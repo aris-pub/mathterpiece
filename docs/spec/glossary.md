@@ -283,6 +283,10 @@ default seed
   it, or, when that file has no variable of type `rand-seed`, the seed of the file rand of the
   standard library. Defined in {doc}`evaluation`.
 
+side effect
+  A change that evaluating an expression makes to anything outside its own value, such as a write to
+  a container, a change of a seed, or a change of a page element ({numref}`evaluation-is-pure`).
+
 site
   The number that each call of a random function has, counted from 0 in the order of the calls in
   the source after the rewrite step. Defined in {doc}`evaluation`.

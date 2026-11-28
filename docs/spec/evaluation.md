@@ -18,7 +18,7 @@ of them.
 This rule exists so that the compiler may compute an expression ahead of time, and the runtime again at any time, and get the same value with no side effects.
 
 ```{rule} evaluation-is-pure
-Evaluating an expression gives a value and has no side effects. The value depends only on what the
+Evaluating an expression gives a value and has no {term}`side effects <side effect>`. The value depends only on what the
 expression reads: containers, {term}`bindings <binding>`, random {term}`seeds <seed>`, and, for a read
 of a position, the frames that apply to that position ({doc}`scene`).
 ```
