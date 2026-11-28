@@ -507,12 +507,13 @@ is on screen. A drag of a fixed-size group writes to its `shift` ({numref}`drag-
 This rule exists so that a shape can be in the scene only part of the time.
 
 ```{rule} exists-when
-`(exists-when S C)` names a shape S declared before it with `(H|none N …)`, and C is a `bool`. A shape declared with `H|none` does not exist while its `exists-when` is
-false, nor while one of its attributes whose type does not include `none` evaluates to `none`
-({numref}`none-only-where-allowed`). Otherwise it exists. While S does not exist, the runtime draws it in no canvas, the pointer
-does not reach it, and every read of S or of an attribute of S evaluates to `none`. Every shape in a
-collection declared with `H|none` is of a type that includes `none`, and does not exist while the
-collection does not. A shape has at most one `exists-when`.
+`(exists-when S C)` names a shape S declared before it with `(H|none N …)`, and C is a `bool`. A
+shape declared with `H|none` does not exist while its `exists-when` is false, nor while one of its
+attributes whose type does not include `none` evaluates to `none`
+({numref}`none-only-where-allowed`). Otherwise it exists. While S does not exist, the runtime draws
+it in no canvas, the pointer does not reach it, and every read of S or of an attribute of S
+evaluates to `none`. Every shape in a group declared with `H|none` is of a type that includes
+`none`, and does not exist while the group does not. A shape has at most one `exists-when`.
 ```
 
 So with `(bool on true)`, `(circle|none c (r 1)) (exists-when c on)` is drawn only while `on` is
