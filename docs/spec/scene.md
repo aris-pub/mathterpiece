@@ -474,30 +474,33 @@ This rule exists so that a group can keep the same size on screen whatever a can
 
 ```{rule} fixed-size-groups
 In a group with `(fixed-size true)`, one unit is one screen pixel: the runtime draws its members as if
-the units of the scene were pixels, whatever a canvas shows. The frames of the group and of the
-collections that it is in apply to its members as to any shape. In an expression written outside the
-declaration of the group, the position of each member of the group is the `shift` of the group. The box of the group has no width and no height: it is
-the single point at the `shift` of the group. The value of
-`fixed-size` is known when compiling, and a fixed-size group in a fixed-size group, at any depth, is
-a compile error.
+the units of the scene were pixels, whatever a canvas shows. The value of `fixed-size` is known when
+compiling, and a fixed-size group in a fixed-size group, at any depth, is a compile error.
 ```
 
 So `(group grip (shift [1 2]) (fixed-size true) (circle c (x 10) (r 6)))` draws a disk of radius 6
 pixels whose center is 10 pixels to the right of `[1 2]`, at the same size on screen in every canvas
-and at every zoom.
+and at every zoom. When a canvas C draws the circle `c` of the fixed-size group `grip`, the position of
+`c` depends on the zoom of C. When C shows 100 pixels per scene unit, the center of `c` appears at
+`[1.1 2]`, and with 50 pixels per unit, at `[1.2 2]`.
 
-When a canvas C draws the circle `c` of the fixed-size group `grip`, the position of `c` depends on
-the zoom of C. When C shows 100 pixels per scene unit, the center of `c` appears at `[1.1 2]`, and with
-50 pixels per unit, at `[1.2 2]`. In an expression written outside the declaration of `grip`, such as
-`(line l (to grip.c.pos))`, the expression `grip.c.pos` evaluates to `[1 2]` and `grip.c.x` to 1. The
-value of an expression depends only on what the expression reads ({numref}`evaluation-is-pure`), so
-it cannot depend on the zoom of a canvas, though the positions of shapes shown in a canvas do.
+This rule exists to fix where the members of a fixed-size group are for the rest of the world model, since where the runtime draws them in the units of the scene depends on the zoom of each canvas.
 
-In
-`(row r (gap 0.5) (circle a (r 1)) (group h (fixed-size true) (circle_ (r 6))) (circle b (r 1)))`, the
-row places `h` as a point: the left edge of `b` is 0.5 to the right of that point, however wide `h` is
-on screen. A drag of a
-fixed-size group writes to its `shift` ({numref}`drag-group-shift`).
+```{rule} fixed-size-positions
+The frames of a fixed-size group and of the groups that it is in apply to its members as to the members
+of any group. In an expression written outside the declaration of a fixed-size group, the position of
+each member of the group is the `shift` of the group. The box of a fixed-size group has no width and no
+height: it is the single point at the `shift` of the group.
+```
+
+So in an expression written outside the declaration of `grip`, such as `(line l (to grip.c.pos))`, the
+expression `grip.c.pos` evaluates to `[1 2]` and `grip.c.x` to 1. The value of an expression depends
+only on what the expression reads ({numref}`evaluation-is-pure`), so it cannot depend on the zoom of a
+canvas, though the positions of shapes shown in a canvas do.
+
+In `(row r (gap 0.5) (circle a (r 1)) (group h (fixed-size true) (circle_ (r 6))) (circle b (r 1)))`,
+the row places `h` as a point: the left edge of `b` is 0.5 to the right of that point, however wide `h`
+is on screen. A drag of a fixed-size group writes to its `shift` ({numref}`drag-group-shift`).
 
 ## Shapes that may not exist
 
