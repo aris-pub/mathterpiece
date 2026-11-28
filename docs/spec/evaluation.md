@@ -31,11 +31,11 @@ This rule exists so that the place where a name is written determines whether it
 A name means one of three things, by where it is written.
 
 - Where a declaration gives its name, the name declares the variable, the object or the function.
-- In an expression, the name evaluates to what it refers to: the value that a variable holds, the
-  value bound to a `let` or `foreach` name, the object, or the function. A name never evaluates to
-  a name.
-- As the target of a writer or of a movement, the name means the container, not the value that it holds
-  ({numref}`writable-targets`).
+- As the target of a writer or of a movement, the name means the container, not the value that it
+  holds ({numref}`writable-targets`).
+- In any other expression, the name evaluates to what it refers to: the value that a variable holds,
+  the value bound to a `let` or `foreach` name, the object, or the function. A name never evaluates
+  to a name.
 ```
 
 So with `(real a 1)` and `(circle c (r a))`, `a` in `(r a)` evaluates to 1, `c` in `c.r` evaluates
