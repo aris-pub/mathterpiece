@@ -507,8 +507,7 @@ is on screen. A drag of a fixed-size group writes to its `shift` ({numref}`drag-
 This rule exists so that a shape can be in the scene only part of the time.
 
 ```{rule} exists-when
-`(exists-when S C)`, in a body that may hold it, names a shape S declared before it with
-`(H|none N …)`, and C is a `bool`. S exists while C is true, and a shape declared with `H|none` and no
+`(exists-when S C)` names a shape S declared before it with `(H|none N …)`, and C is a `bool`. S exists while C is true, and a shape declared with `H|none` and no
 `exists-when` always exists. While S does not exist, the runtime draws it in no canvas, the pointer
 does not reach it, and every read of S or of an attribute of S evaluates to `none`. Every shape in a
 collection declared with `H|none` is of a type that includes `none`, and does not exist while the
