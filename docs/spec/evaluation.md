@@ -28,8 +28,7 @@ of a position, the frames that apply to that position ({doc}`scene`).
 This rule exists so that the place where a name is written determines whether it declares, gives a value or names a container.
 
 ```{rule} what-a-name-means
-A name means one of three things, by where it is written. `(name S)` and a name string `@'…'` mean
-what the name that they spell means where they are written ({numref}`names-from-values`).
+A name means one of three things, by where it is written.
 
 - Where a declaration gives its name, the name declares the variable, the object or the function.
 - In an expression, the name evaluates to what it refers to: the value that a variable holds, the
