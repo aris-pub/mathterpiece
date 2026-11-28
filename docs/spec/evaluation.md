@@ -18,10 +18,9 @@ of them.
 This rule exists so that the compiler may compute an expression ahead of time, and the runtime again at any time, and get the same value with no side effects.
 
 ```{rule} evaluation-is-pure
-Evaluating an expression gives a value and changes nothing, no container, {term}`seed` or page
-element. The value depends only on what the expression reads: containers, {term}`bindings <binding>`,
-the seeds of its random functions, and, for a read of a position, the frame of the expression
-({doc}`scene`).
+Evaluating an expression gives a value and has no side effects. The value depends only on what the
+expression reads: containers, {term}`bindings <binding>`, random {term}`seeds <seed>`, and, for a read
+of a position, the frames that apply to that position ({doc}`scene`).
 ```
 
 ## What a name means
