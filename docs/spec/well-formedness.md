@@ -14,7 +14,7 @@ proves, and the {term}`ranges <range>` that it uses to prove it.
 
 ## No cycles
 
-This rule exists because the runtime computes a bound container from the containers that it reads, and a cycle gives that computation no place to start.
+This rule exists because the runtime computes a bound container from the containers that it reads, and a cycle leaves that computation no place to start.
 
 ```{rule} no-dependency-cycles
 The value of every bound container is computed from the values that its expression reads
@@ -41,7 +41,7 @@ These rules hold for a use of a name inside the form that declares or binds it:
    read `(count g.members)`. The count and the {term}`list` of a `foreach` inside
    the group may not read the group.
 4. The `clip` and the `(defaults …)` of a collection may not read the collection, also after the
-   defaults are given to its members ({numref}`collection-defaults`).
+   defaults are applied to its members ({numref}`collection-defaults`).
 5. A shape may read its own attributes, by its name or through the name that the `(as N)` of its
    motif binds, as long as {numref}`no-dependency-cycles` holds.
 ```
@@ -128,9 +128,9 @@ proves exactly the following, and nothing else:
 1. That every expression, except a clause, is accepted where it is written: its type without
    conditions is a subtype of the expected type without conditions ({numref}`form-types`), and its
    value meets each condition of the expected type ({numref}`constraint-proof`).
-2. That the type of every expression that may give `none` includes `none` ({numref}`may-give-none`,
+2. That the type of every expression that may evaluate to `none` includes `none` ({numref}`may-give-none`,
    {numref}`none-without-ranges`),
-   and that no expression whose arguments are all known while compiling gives
+   and that no expression whose arguments are all known while compiling evaluates to
    `none` ({numref}`none-for-known-arguments`).
 3. That the length of each `foreach` that is known only while drawing has an upper bound below
    10¹⁵⁰, the {term}`number limit` ({numref}`foreach-bounded-length`).
@@ -147,7 +147,7 @@ proves exactly the following, and nothing else:
 So the prover never uses a relation between two values: the range of the divisor of
 `(/ 1 (- k k))` holds values other than 0, although the divisor is always 0. The prover never
 counts and never searches for a value. `(sqrt -1)` is a compile error, since its argument is known
-while compiling and it gives `none`.
+while compiling and it evaluates to `none`.
 
 This rule exists to define the ranges that the prover works with, which the rules after it use.
 
@@ -238,7 +238,7 @@ So with `(real k 1)`, `(/ 1 k)` is a `real|none`, and with `(real k 1 (>= 1))`, 
 (slider size (animation (move k (from 1) (to 5) (duration 0))) (label 'k'))
 ```
 
-This rule exists because an argument that is not a number has no range, so the prover decides whether such an expression may give `none` from the length of a list or the members of a group.
+This rule exists because an argument that is not a number has no range, so the prover decides whether such an expression may evaluate to `none` from the length of a list or the members of a group.
 
 ```{rule} none-without-ranges
 The type of an expression that is not folded, that has an argument that is not a number, and that

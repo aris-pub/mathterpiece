@@ -58,7 +58,7 @@ Each of these evaluates to a primitive:
 
 Numbers, bools, strings and `none` are written as literals. Colors, lists and points result from
 compounds: `(color-of S)` evaluates to the color that the string `S` names ({numref}`color-literals`), `(list-of X…)` evaluates to the list of the values of its items, in order, and
-`(point-of X Y)` evaluates to the point with the coordinates `X` and `Y` ({numref}`lists` gives how
+`(point-of X Y)` evaluates to the point with the coordinates `X` and `Y` ({numref}`lists` states how
 they are written). Since a primitive never
 changes, nothing writes to one: a writer writes to a variable or an attribute, which then holds a
 different value. When a slider writes 2 to the variable `a` of `(real a 1)`, `a` holds 2, and 1 is still 1.
@@ -133,7 +133,7 @@ only items inside an animation. Bead mtp-cg47. There is no `with-lag` and no `la
 :::{admonition} Code differs
 :class: note
 Only shapes have the attribute `name` (`c.name` is `'c'`): `f.name` of a function `f` is the error
-"a func[real real] has no attribute 'name'". Bead mtp-teu1 gives every object `name`.
+"a func[real real] has no attribute 'name'". Bead mtp-teu1 adds `name` to every object.
 :::
 
 ```{diagram} kinds-of-object
@@ -183,7 +183,7 @@ is reused through a group, whose frame applies to every member, through `(defaul
 :::{admonition} Code differs
 :class: note
 The compiler has a type `transform`, whose values come from calls such as `(rotate 30)`, and a
-shape gives its frame with `(translate …)` and `(transform …)`. Bead mtp-1vyc makes the frame a set
+shape sets its frame with `(translate …)` and `(transform …)`. Bead mtp-1vyc makes the frame a set
 of attributes.
 :::
 
@@ -215,7 +215,7 @@ This rule exists to define what a function is in the data model, and that it has
 
 ```{rule} functions
 A function is an object whose only attribute is `name`, and whose behavior is to be called. `(func f …)`
-declares one, and each evaluation of `(fn …)` gives a new one.
+declares one, and each evaluation of `(fn …)` creates a new one.
 ```
 
 So `(func twice ((real x)) (* 2 x))` declares the function `twice`, whose `name` is `'twice'`, and
@@ -226,7 +226,7 @@ may write to, nothing is lost when `(fn …)` makes a new function each time tha
 :::{admonition} Code differs
 :class: note
 The compiler treats functions as primitives: no variable may hold one (bead mtp-wppk), and `(= f g)`
-on two functions compiles, with no result given by the spec.
+on two functions compiles, and the spec states no result for it.
 :::
 
 ## Records
@@ -235,13 +235,13 @@ This rule exists to define the record, an object that holds named values and is 
 
 ```{rule} records
 A record is an object with only the attributes that it is declared with. `(record n …)` declares one,
-and each evaluation of `(rec …)` gives a new one, whose attributes are all bound or const.
+and each evaluation of `(rec …)` creates a new one, whose attributes are all bound or const.
 ```
 
 A font is a record: `(font serif (family 'serif') (style 'normal') (weight 400) (size 12))`
 declares a record with the four attributes `family`, `style`, `weight` and `size`. A text applies
 it with `(face serif)`. Every attribute of a font is bound to the page: it holds its declared value,
-or the value that the page's CSS gives it, so no writer may write to it.
+or the value that the page's CSS sets for it, so no writer may write to it.
 
 :::{admonition} Code differs
 :class: note

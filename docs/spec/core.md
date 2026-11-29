@@ -2,7 +2,7 @@
 # Core and derived forms
 
 On this page, every {term}`form` that the {term}`compiler` accepts is either a {term}`core form` or
-{term}`syntactic sugar`. Each syntactic sugar form is given as a {term}`rewrite` into core forms.
+{term}`syntactic sugar`. Each syntactic sugar form is defined as a {term}`rewrite` into core forms.
 Every head, with its kind and the page that defines it, is listed in {doc}`heads`.
 
 
@@ -43,7 +43,7 @@ By {numref}`declaration-names`, a declared function may take the name of a built
 not an operator: after `(func max ((real a) (real b)) b)`, `(max 1 2)` is 2.
 
 The compiler rewrites every syntactic sugar form before the prove step ({numref}`compile-steps`), so
-the {term}`prover` is given only core forms. The prover checks the {term}`body` of each `foreach`,
+the {term}`prover` receives only core forms. The prover checks the {term}`body` of each `foreach`,
 motif and animation only once, before any copies are made ({numref}`check-bodies-once`). At that point
 the names of a `foreach` and the parameters of a motif or an animation have no value yet, so a form
 whose rewrite would need one of their values is core ({numref}`names-from-values`).
@@ -63,7 +63,7 @@ This rule exists so that every compiler rewrites each sugar form into the same c
 Each form in the first column of this table is syntactic sugar, and means exactly the core forms in the
 second column, when the conditions in the third column hold. A syntactic sugar form whose conditions do not
 hold is a {term}`compile error`. A rewrite may move text or copy it, and each name in the moved or
-copied text refers to what it referred to where it was written. A rewrite may give
+copied text refers to what it referred to where it was written. A rewrite may produce
 syntactic sugar forms, which are rewritten in turn, until no syntactic sugar form is left. In the table, a name in capitals stands for any text that its row allows, and `…` after it for
 any number of such texts.
 
@@ -88,7 +88,7 @@ any number of such texts.
 | `(foreach ((N1 S1) (N2 S2) MORE…) ITEMS…)`, `(foreach ((N S)) ITEMS…)` | `(foreach N1 S1 (foreach ((N2 S2) MORE…) ITEMS…))`, `(foreach N S ITEMS…)` | The names are all different |
 | `(wait T)`, in a movement group | `(move none (duration T))` | |
 | `(animation N (P…) A B MORE…)` | `(animation N (P…) (in-order A B MORE…))` | |
-| `(in-order ARGS… ITEMS…)`, `(at-once ARGS… ITEMS…)` | `(with-lag ARGS… ITEMS…)`, with `(lag 1)` for `in-order`, or `(lag 0)` for `at-once`, added to its `(defaults …)`, which is added when it has none | Its `(defaults …)` gives no `lag` |
+| `(in-order ARGS… ITEMS…)`, `(at-once ARGS… ITEMS…)` | `(with-lag ARGS… ITEMS…)`, with `(lag 1)` for `in-order`, or `(lag 0)` for `at-once`, added to its `(defaults …)`, which is added when it has none | Its `(defaults …)` has no `lag` |
 | `(on-drag S S.pos ITEMS…)`, `(on-drag S S.x ITEMS…)`, `(on-drag S S.y ITEMS…)` | `(on-drag S (as P) (move S.pos (to P) (duration 0)) ITEMS…)`, `(on-drag S (as P) (move S.x (to P.x) (duration 0)) ITEMS…)`, `(on-drag S (as P) (move S.y (to P.y) (duration 0)) ITEMS…)` | `P` is a name that the source does not use ({numref}`pointer-binding`) |
 | `(on-drag S S.shift ITEMS…)`, `(on-drag S S.shift-x ITEMS…)`, `(on-drag S S.shift-y ITEMS…)` | `(on-drag S (as P) (move S.shift (to P) (duration 0)) ITEMS…)`, `(on-drag S (as P) (move S.shift-x (to P.x) (duration 0)) ITEMS…)`, `(on-drag S (as P) (move S.shift-y (to P.y) (duration 0)) ITEMS…)` | `P` is a name that the source does not use |
 | `(on-pointermove T ITEMS…)`, where `T` is a target | `(on-pointermove (as P) (move T (to P) (duration 0)) ITEMS…)` | `P` is a name that the source does not use |
@@ -126,8 +126,8 @@ and mtp-08wd.2 will make them in the rewrite step. Where the result differs toda
 - `(cond (else V))` is {term}`folded <folding>` to the value of `V` and, since it is not a literal,
   marked const (compiler.py:5653-5657), so `(real v (cond (else 3)))` makes `v` a constant, while
   `(real v 3)` declares a free variable that a writer may write to (mtp-ydd4.7.46).
-- `cond` gives a list written in braces among its values the type of all its other values
-  (compiler.py:6629-6641), while an `if` gives it the type of its other branch only
+- `cond` assigns to a list written in braces among its values the type of all its other values
+  (compiler.py:6629-6641), while an `if` assigns to it the type of its other branch only
   (compiler.py:6494-6504) (mtp-08wd.2).
 - `(pos P)` compiles `P` once and splits it (compiler.py:5594-5611), so a random call in `P` is
   accepted, as one site (mtp-ydd4.7.25).
@@ -161,7 +161,7 @@ For example, after `(circle a (r 1) (fill #'red') (stroke #'black'))`, the form
 - `K` is `term`, and `M` is a term of the same formula whose `(term …)` form comes before.
 - The form is a `move` or a `movement`, and `M` is a movement declared at the top level.
 - `K` is a shape head or a motif, and `M` is a record. Then `COPIED…` holds, for each attribute `A`
-  of `M` that `K` takes and that `ARGS…` does not give, the item `(A M.A)`, bound to the attribute of
+  of `M` that `K` takes and that `ARGS…` does not have, the item `(A M.A)`, bound to the attribute of
   the record. An attribute of `M` that `K` does not take is left out.
 
 So after `(record style (color fill #'red') (real stroke-width 1))`, `(circle_ (r 1) (like style))`
@@ -171,8 +171,8 @@ two attributes. A circle with `(like M)` takes the `r` of a record `M` that has 
 not.
 
 Two kinds of item are copied in a way of their own. The string of a text is copied too, though it
-is a positional argument and has no head. A `(pos P)` of `M` gives both `x` and `y`, so when
-`ARGS…` gives exactly one of them, `COPIED…` holds the other, `(x (. P 0))` or `(y (. P 1))`.
+is a positional argument and has no head. A `(pos P)` of `M` sets both `x` and `y`, so when
+`ARGS…` has exactly one of them, `COPIED…` holds the other, `(x (. P 0))` or `(y (. P 1))`.
 
 Since `(like M)` copies the items that are written in the declaration of `M`, a copy does not get the defaults
 of `M`'s collection: `(circle b (like a))` outside the group of `a` has only the items that are written in the declaration of `a`. When an attribute of `M` is bound, the same attribute of the copy is bound to the same expression: if the radius
@@ -206,7 +206,7 @@ their own positions. `(on-drag g g.x)` is an error twice over: `g.x` of a group 
 
 :::{admonition} Code differs
 :class: note
-A group has no `shift-x` and no `shift-y`: the compiler and the runtime give it a `translate`, and
+A group has no `shift-x` and no `shift-y`: the compiler and the runtime add a `translate` to it, and
 the drag writes to that, for `(on-drag g g.pos)` too. Bead mtp-1vyc makes the parts of a frame attributes of
 the shape, and bead mtp-67wi makes a drag of a group's `pos` an error.
 :::
@@ -259,8 +259,8 @@ compiler follow the rule.
 This rule exists to specify what `(. X K)` evaluates to for each kind of `K`, since one form reads attributes, items and members.
 
 ```{rule} dot-name-part
-In `(. X K)`, `K` is any expression. A string `K` gives the attribute of `X` with that label, or the
-member of the group `X` with that name. A number `K` gives the item or the member at that position. A
+In `(. X K)`, `K` is any expression. A string `K` chooses the attribute of `X` with that label, or the
+member of the group `X` with that name. A number `K` chooses the item or the member at that position. A
 `K` that chooses an attribute is known when compiling. A member named like an attribute of its group
 is a compile error.
 ```

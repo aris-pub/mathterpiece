@@ -116,7 +116,7 @@ variable of type `rand-seed` is a {term}`seed` ({numref}`seed-variable`).
 
 :::{admonition} Code differs
 :class: note
-The compiler gives `rand-seed` the constraint `(>= 0)` (`types.py:143`, `RAND_SEED`), so an
+The compiler puts the constraint `(>= 0)` on `rand-seed` (`types.py:143`, `RAND_SEED`), so an
 {term}`int` below 0 does not belong to it. Bead mtp-ydd4.7.30.
 :::
 
@@ -154,7 +154,7 @@ This rule exists to specify the type that each type form stands for.
 `(type-apply T X…)` is `T` with the types `X…` in its brackets, written `T|…`, `T&…` and `T[…]`
 ({numref}`sugar-rewrites`). In `(type-apply T X…)`, `T` is `list`, with exactly one `X`, the item type,
 or `func`, with one `X` or more, the last the result type and the others the parameter types in order.
-`list` with no item type may only be the head of a variable whose value is given, and the variable then
+`list` with no item type may only be the head of a variable that is declared with a value, and the variable then
 has the type of its value.
 ```
 
@@ -212,7 +212,7 @@ This rule exists so that a number that wraps around, such as an angle, never has
 `(mod T lo hi)`, with `T` either `int` or `real` and lo below hi, is the set of the numbers from lo up to
 hi, hi left out, with no order. A number v that a container, a parameter or a function result of the
 type receives is never refused but replaced by lo + ((v - lo) `mod` (hi - lo)). Adding or subtracting a
-number gives a value of the type, and comparing with `<`, `>`, `<=` or `>=` is not allowed. `(unwrap X)`
+number evaluates to a value of the type, and comparing with `<`, `>`, `<=` or `>=` is not allowed. `(unwrap X)`
 is the number of X as an ordinary T.
 ```
 
@@ -223,16 +223,16 @@ error. With `(type hour (mod int 0 12))` and `(func[hour] later ((hour h) (int n
 :::{admonition} Code differs
 :class: note
 The compiler has no modular types. It has the constraint `(wrap lo hi)` on `int`, `ratio` and
-`real`, whose arithmetic gives an ordinary number, so `(+ theta 30)` may be 380. Bead mtp-rk1i.
+`real`, whose arithmetic evaluates to an ordinary number, so `(+ theta 30)` may be 380. Bead mtp-rk1i.
 :::
 
 ## Default values
 
-This rule exists so that a variable or a parameter given no value still holds a value of its type.
+This rule exists so that a variable declared with no value, or a parameter left out, still holds a value of its type.
 
 ```{rule} type-values
 A variable declared with no value, and a parameter with no default that is left out, hold the
-default value of their type, given by the first row of this table that matches the type. Leaving out
+default value of their type, which is listed in the first row of this table that matches the type. Leaving out
 the value of a type that has no default value is a compile error.
 
 | Type | Its default value |
@@ -248,12 +248,12 @@ the value of a type that has no default value is a compile error.
 | `point` | `[0 0]` |
 | `list[T]` | `{}`, and with `(length n)`, n items, each the value of T |
 | a union with `none` | `none` |
-| every other type | none: the variable or the parameter must be given a value |
+| every other type | none: the variable must be declared with a value, and the parameter must be passed one |
 ```
 
 So `(real k (>= 1))` holds 1, `(real k (<= -1))` holds -1, and `(real k (> 1))` is a compile error,
 since its type holds neither a `(>= c)` nor a `(<= c)`, so it has no default value. A parameter whose type is a shape type or an interface has no default
-value, so it must be given wherever it has no default of its own. No variable and no parameter is
+value, so it must be passed wherever it has no default of its own. No variable and no parameter is
 ever left without a value.
 
 ## Conversions
@@ -292,7 +292,7 @@ writer may write lists of another length to them.
 
 ## none
 
-This rule exists so that a missing value never stops the page: a `none` may go into a call, which then gives `none`, or into a shape, which is then not drawn, and nowhere else.
+This rule exists so that a missing value never stops the page: a `none` may go into a call, which then evaluates to `none`, or into a shape, which is then not drawn, and nowhere else.
 
 ```{rule} none-only-where-allowed
 A few built-in functions treat `none` in their own way ({numref}`none-never-a-condition`). A type includes `none` when it is `none` or a union with `none`. A value of such a type may go where the
@@ -383,7 +383,7 @@ movements whose duration is 0.
 | `zero-duration` | `(interface zero-duration (real duration (one-of 0)))` |
 ```
 
-So `(func label-at ((positioned o) (string s)) …)` may be given points, which are primitives, and
+So `(func label-at ((positioned o) (string s)) …)` may be called with points, which are primitives, and
 shapes, which are objects. `(func f ((positioned o)) o.r)` is a compile error, since `positioned`
 lists no `r`. A record whose `r` is a plain `real` is not a subtype of
 `(interface radial (real r (>= 0)))`, since `real` is not a subtype of `(real (>= 0))`.
@@ -460,14 +460,14 @@ This rule exists so that the type of every parameter and the value of every defa
 A parameter `(T N DEFAULT?)` of a function, a motif, a variant or an animation has the type T, written
 with its conditions. Its default, if any, is of type T and known when compiling. A parameter left out
 holds its default, or the default value of T ({numref}`type-values`). A call of a `func` may leave out only
-its last arguments, and a call of a function value gives all of them. A parameter
+its last arguments, and a call of a function value passes all of them. A parameter
 of `fn` may be a bare name where a function type is expected, and then has that type's parameter type.
 ```
 
 So in `(map xs (fn x (* 2 x)))`, with `xs` a `list[real]`, `x` is a real ({doc}`stdlib`). A parameter whose type is a function type holds a function value,
-so a call of it gives all of its arguments.
+so a call of it passes all of its arguments.
 
-This rule exists so that the compiler can give a type to every call, a call of a recursive function included.
+This rule exists so that the compiler can assign a type to every call, a call of a recursive function included.
 
 ```{rule} function-result-type
 The result type of `(func[R] N PARAMS BODY)` is R, and of `(func N PARAMS BODY)` the type of BODY. A
@@ -484,7 +484,7 @@ expression has no expected type.
 
 | The expression | Its expected type |
 |---|---|
-| an argument of a form, positional or named | the type that the signature of the form's head gives that argument ({ref}`signatures`) |
+| an argument of a form, positional or named | the type of that argument in the signature of the form's head ({ref}`signatures`) |
 | the starting value `V` of a variable `(T N V …)` | `T` |
 | an argument of a call of a function | the type of the parameter that the argument is matched to |
 | the body of a function declared with a result type `R` | `R` |
@@ -495,10 +495,10 @@ expression has no expected type.
 
 ## The type of each expression
 
-This rule exists so that every compiler gives each expression the same type.
+This rule exists so that every compiler assigns the same type to each expression.
 
 ```{rule} form-types
-The type of each expression that is given where a type is expected must be a subtype of that type
+The type of each expression that is written where a type is expected must be a subtype of that type
 ({numref}`subtypes`), or the expression must meet its conditions by {numref}`constraint-proof`. Each expression except a clause, and a `let` or a `foreach` written in a body, has this type:
 
 | Expression | Its type |

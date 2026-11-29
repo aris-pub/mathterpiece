@@ -14,7 +14,7 @@ that this page allows, and rejects everything else.
 ## How the grammar is written
 
 The grammar is a list of definitions, `name: definition`. A definition whose name is in capitals
-gives a piece of text that the parser reads whole, such as a name, a number or a string literal,
+defines a piece of text that the parser reads whole, such as a name, a number or a string literal,
 with no {term}`whitespace` or {term}`comment` inside it. A definition whose name is in small letters
 is a rule of {doc}`grammar`. In a definition:
 
@@ -25,7 +25,7 @@ is a rule of {doc}`grammar`. In a definition:
   of `a`, `a+` is one `a` or more, and `( )` groups.
 - `(?!…)` matches no text. It fails when the text that follows matches `…`. A definition that is
   only such a check, such as `NOT_PART`, is used only inside other definitions.
-- `INT.2` gives the definition `INT` the priority 2. A definition with no number has the priority
+- `INT.2` sets the priority of the definition `INT` to 2. A definition with no number has the priority
   0.
 - The tree of forms does not keep the text of a definition whose name starts with `_`.
 
@@ -56,12 +56,12 @@ A byte order mark at any other place, outside string literals and comments, is a
 is not whitespace ({numref}`whitespace-and-comments`) and not a character of a {term}`word`
 ({numref}`word-ends`).
 
-This rule exists so that every compiler gives an error the same line and column.
+This rule exists so that every compiler reports the same line and column for an error.
 
 ```{rule} expression-positions
 Each expression has a position: the line and column of its first character, both counted from 1.
 A newline starts a new line, and every other character, a tab included, adds 1 to the column. An
-expression built from a shorter spelling has the position given in {numref}`parser-sugar`.
+expression built from a shorter spelling has the position stated in {numref}`parser-sugar`.
 ```
 
 ## Whitespace and comments
@@ -79,7 +79,7 @@ source. Neither has any meaning, except inside a string literal, where both are 
 A source holds no carriage return, since {numref}`source-text` turns each one into a newline. So
 U+00A0 (no-break space), U+2028 (line separator), a form feed, a vertical tab and the other
 characters whose Unicode general category is Zs, or whose bidirectional class is WS, B or S, are
-errors outside string literals and comments. {doc}`grammar` gives the places where whitespace and comments may be written, and
+errors outside string literals and comments. {doc}`grammar` lists the places where whitespace and comments may be written, and
 {numref}`interpolated-strings` the places inside an {term}`interpolated string`.
 
 ## Where words end
@@ -261,7 +261,7 @@ This rule exists to specify which text the compiler reads as a color.
 ```{rule} color-literals
 A color is written `#'…'`, syntactic sugar for `(color-of f'…')`. `(color-of S)` is the color that `S`
 names: a CSS color name, `transparent`, or 3, 4, 6 or 8 hex digits, with or without `#`, in either
-case. Any other text is a {term}`compile error` when `S` is known when compiling, and otherwise gives
+case. Any other text is a {term}`compile error` when `S` is known when compiling, and otherwise evaluates to
 `none`, so the type is then `color|none`. A string is read as a color only through `color-of`.
 ```
 
@@ -313,7 +313,7 @@ the braces needs whitespace before it.
 
 For example, `f'{ {a b} }'` has whitespace before the list `{a b}`.
 
-The parser keeps the format spec as written. This page does not give its meaning. Since `:` ends
+The parser keeps the format spec as written. This page does not define its meaning. Since `:` ends
 a word ({numref}`word-ends`), `{x:.2f}` holds the name `x` and the format spec `.2f`. A `:` in an
 expression nested in the expression in braces is an error, so `{(f a:b)}` is an error. A comment
 inside a form in the braces is allowed, since it is inside the form and not around the

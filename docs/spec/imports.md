@@ -24,7 +24,7 @@ those names from it, with `F` and each `Ni` a name of one {term}`name part`. Any
 
 So `(import colors)`, `(import math dot clamp)` and `(import house ink)` are imports, and
 `(import)`, `(import 'colors')`, `(import colors.okabe-ito)` and `(import math (dot))` are compile
-errors. A name given twice, as in `(import math dot dot)`, is a compile error by
+errors. A name listed twice, as in `(import math dot dot)`, is a compile error by
 {numref}`one-declaration-per-scope`.
 
 :::{admonition} Code differs

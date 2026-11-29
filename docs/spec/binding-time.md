@@ -26,7 +26,7 @@ known only while drawing.
 
 So a free container is known only while drawing, since a writer may write to it, and so is every
 expression that reads one. A font is known only while drawing, since the page
-may give it other values through its CSS ({numref}`mtpc-only-boundary`). A random value is known
+may set other values for it through its CSS ({numref}`mtpc-only-boundary`). A random value is known
 only while drawing ({numref}`random-never-folded`).
 
 ```mtp

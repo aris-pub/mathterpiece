@@ -105,7 +105,7 @@ For example, `real|none` is a broadened type.
 
 A {token}`mtp:head` is the head of a form that has no name: a name that ends with `_`, or a
 broadened type whose last word is such a name. The `_` at the end of a head stands for the missing
-name. {numref}`unnamed-head` gives its meaning.
+name. {numref}`unnamed-head` defines its meaning.
 
 ### Strings
 
@@ -115,7 +115,7 @@ name. {numref}`unnamed-head` gives its meaning.
 A {token}`mtp:string` is a plain string or a {term}`TeX string`. An {term}`interpolated string`
 and a {term}`name string` hold text and expressions in braces, each expression with an optional
 {term}`format spec` after a colon, and a name string holds at least one expression.
-{numref}`string-literals` and {numref}`interpolated-strings` give the characters and the escapes
+{numref}`string-literals` and {numref}`interpolated-strings` list the characters and the escapes
 inside each kind.
 
 ## The expressions after syntactic sugar is rewritten
@@ -145,15 +145,15 @@ A literal is a number literal, a string literal, `true`, `false` or `none`, and 
 primitive.
 ```
 
-The type of a literal is given in {numref}`form-types`. Values are
+{numref}`form-types` states the type of a literal. Values are
 defined in {doc}`data-model`.
 
 Each expression is a literal, a name or a form. Each form is a {term}`compound`, a declaration, a
 {term}`clause`, or a `let` or a `foreach` written in a body, by its head and where it is written
 ({doc}`heads`). Each compound is a {term}`call` or a {term}`special form`. A call is a compound
 whose head evaluates to a function, built-in or not, and a call of an operator is a call of a
-built-in function. A special form is a compound that is not a call: its head gives it its own way
-of evaluating its parts ({doc}`evaluation`).
+built-in function. A special form is a compound that is not a call: its head determines how its parts
+are evaluated ({doc}`evaluation`).
 
 So `(+ 1 2)` and `(f x)` are calls, and `(if c a b)`, `(let ((k 2)) k)` and `(. p 'r')` are
 special forms.
@@ -205,8 +205,8 @@ So `(circle_ (r 1))` is `(circle none (r 1))`, and `(line|none_ …)` is `(line|
 
 The parser produces a qualified name, such as `p.r` or `xs[0].y`, as one name
 ({numref}`parser-expressions`). The rewrite step rewrites it into `(. X Y)` forms: `p.r` is
-`(. p 'r')`, and `xs[0].y` is `(. (. xs 0) 'y')` ({numref}`sugar-rewrites`). The meaning of `(. X K)`
-is given in {numref}`dot-name-part`.
+`(. p 'r')`, and `xs[0].y` is `(. (. xs 0) 'y')` ({numref}`sugar-rewrites`). {numref}`dot-name-part` defines the meaning
+of `(. X K)`.
 
 ## The form template
 
@@ -304,8 +304,8 @@ So `(r 1)` in `(circle c (r 1))` is a named argument, `(circle c (r 1) (fill #'r
 `(circle c (fill #'red') (r 1))` are the same form, and
 `(circle d (like c) (r 2))` is allowed. `(circle d (r 2) (like c))` is an error, since its
 `(like …)` is not first. `(canvas v s (x 0))` and `(group g (circle_ (r 1)) (defaults (fill #'red')))`
-are errors, since a named argument comes after the first item of the body. One error that a
-compiler may give for `(canvas v s (x 0))` is "(x …) is a named argument, so it comes before the
+are errors, since a named argument comes after the first item of the body. One error message that a
+compiler may report for `(canvas v s (x 0))` is "(x …) is a named argument, so it comes before the
 canvas's body".
 
 This rule exists because a form with two values for one named argument would have no single meaning.
@@ -315,12 +315,12 @@ A named argument appears at most once in a form: a second is an error.
 ```
 
 So `(circle c (fill #'red') (fill #'blue'))` and `(circle c (r 1) (r 2))` are errors, and
-`(circle c (x 1) (y 2))` is allowed. One error that a compiler may give for the first is "'fill' is
+`(circle c (x 1) (y 2))` is allowed. One error message that a compiler may report for the first is "'fill' is
 given twice".
 
-Since `(pos P)` is `(x …) (y …)` ({numref}`sugar-rewrites`), a form that gives `pos` and also `x`
-or `y` gives `x` or `y` twice, and is an error. The forms that allow a `(like …)` are given in
-{numref}`like-copies`.
+Since `(pos P)` is `(x …) (y …)` ({numref}`sugar-rewrites`), a form that has `pos` and also `x`
+or `y` has `x` or `y` twice, and is an error. {numref}`like-copies` lists the forms that allow a
+`(like …)`.
 
 This rule exists to fix where a docstring goes, so that the compiler can tell it from the other items.
 
@@ -382,8 +382,8 @@ written among the steps of an animation, and `(circle c (let ((k 2)) (r k)))` is
   display allows them only around listeners. Bead mtp-ydd4.7.8 allows them in every body marked
   "yes" in {numref}`bodies-table`.
 - `compiler.py:5158` (`shape_here`) expands every item of a shape, so
-  `(circle c (let ((k 2)) (r k)))` and `(circle c (foreach i 1 (r 2)))` compile, and give the
-  circle a radius of 2. Bead mtp-ydd4.7.9 makes a `let` or a `foreach` among the arguments of a
+  `(circle c (let ((k 2)) (r k)))` and `(circle c (foreach i 1 (r 2)))` compile, and the circle
+  in each has a radius of 2. Bead mtp-ydd4.7.9 makes a `let` or a `foreach` among the arguments of a
   form an error.
 :::
 

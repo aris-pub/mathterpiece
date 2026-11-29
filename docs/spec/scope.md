@@ -59,7 +59,7 @@ its circle: `'d1'` above the circle of `d1`, and `'d2'` above the circle of `d2`
 Inside the body, the parameters, the shapes and the variables of the body are names already:
 `size` is `self.size`, and `c` is `self.c`. So `(as N)` is needed only for the parts of the shape that
 have no name in the body: its `name`, the attributes that it has from its kind, such as `x`, `y`,
-`rotate` or `opacity`, which are given where the shape is declared, and the shape as a whole, as in
+`rotate` or `opacity`, which are set where the shape is declared, and the shape as a whole, as in
 `(f self)` or `(= self picked)`. Every read through `self` is limited by
 {numref}`no-dependency-cycles`: a text in the body may read `self.x`, since the position of the
 shape does not depend on the text, but `(pos (top self 0.2))` in the body is a compile error, since
@@ -80,7 +80,7 @@ a `foreach` written in a body belong to the scope of that body: only the names t
 |---|---|---|
 | the {term}`file scope` | the whole source | every declaration at the top level, every name that an `import` makes usable ({numref}`import-declares-names`), and every declaration in the scene, at any depth |
 | the {term}`body` of a motif, a variant, an animation, a function, a record or a formula | the body | the parameters of the form, the name of its `(as N)`, and every declaration in the body, at any depth |
-| a `let` | for each name, the expressions given to the names after it, and the items of the `let` | the names that it binds |
+| a `let` | for each name, the expressions bound to the names after it, and the items of the `let` | the names that it binds |
 | a `foreach` | the items of the `foreach` | the name that it binds |
 | a listener with `(as N)` | its movement | `N` |
 ```
@@ -119,7 +119,7 @@ name that an import makes usable may be used only after the import.
 :::{admonition} Code differs
 :class: note
 The compiler reads every import of a file before any other form (`compiler.py:745`, `imports`),
-so a name that an import gives may be used above the import. Bead mtp-ydd4.7.12.
+so a name from an import may be used above the import. Bead mtp-ydd4.7.12.
 :::
 
 :::{admonition} Code differs
@@ -135,7 +135,7 @@ This rule exists so that every compiler resolves each name to the same declarati
 
 ```{rule} name-lookup
 A use of a name, and the first {term}`name part` of a {term}`qualified name`, refers to the first of the two below. When neither finds the name, the source is a
-{term}`compile error`. When the file rand gives a name of that text ({ref}`stdlib-rand`), the
+{term}`compile error`. When the file rand defines a name of that text ({ref}`stdlib-rand`), the
 message is "N comes from the standard library: (import rand N)", and for `rand.N` it is "rand.N
 comes from the standard library: (import rand)".
 
@@ -151,8 +151,8 @@ comes from the standard library: (import rand rand-int)", since the random funct
 
 So an inner name hides an outer name of the same text inside its scope: a parameter, a `let`
 name and a `foreach` name hide a name of the file scope, and an attribute of a record hides a
-top-level name inside the record. A declaration in the file scope, and a name that an import
-gives, hide a built-in function or constant from that declaration or import on
+top-level name inside the record. A declaration in the file scope, and a name from an
+import, hide a built-in function or constant from that declaration or import on
 ({numref}`declaration-names`). The name parts of a name after its first are not looked up in any
 scope: `p.r` is `(. p 'r')` ({numref}`sugar-rewrites`), where `'r'` is a label and not a name,
 and what it chooses is defined in {numref}`dot-name-part`.
@@ -193,7 +193,7 @@ This rule exists so that a name inside a motif never means something other than 
 
 ```{rule} motif-names-hide-nothing
 A shape or a variable declared in the body of a motif may not take a name that its file declares at
-the top level, or that an `(import F N…)` gives, before the motif. Such a declaration is a compile
+the top level, or that an `(import F N…)` lists, before the motif. Such a declaration is a compile
 error.
 ```
 
@@ -205,7 +205,7 @@ imported whole makes only its own name usable ({numref}`import-puts-in`), so a m
 
 ## Imports
 
-The file scope of an imported file, and the names that an import gives, are defined in
+The file scope of an imported file, and the names from an import, are defined in
 {doc}`imports`.
 
 ## Names that no declaration or binding takes
