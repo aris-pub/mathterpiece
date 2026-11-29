@@ -562,36 +562,46 @@ seed that is below 0 is a compile error. mtp-ydd4.7.30.
 
 ## Equality
 
-`(!= a b)` is true exactly when `(= a b)` is false.
+`(!= a b)` is true exactly when `(= a b)` is false, for any two expressions `a` and `b`.
 
-This rule exists so that the compiler rejects an `=` whose result could only ever be false, or that would compare things with no equality.
+This rule exists so that the compiler rejects an `=` or a `!=` whose arguments can never be equal, and one that compares functions or movements, which have no equality.
 
 ```{rule} equality-operands
-`(= a b)` and `(!= a b)` are a compile error unless one side's type is a {term}`subtype` of the other's or
-one side is `none`, and on a type that includes a function, a movement or an animation. A list of two
-numbers is not converted to a point.
+`(= a b)` and `(!= a b)` are a compile error in two cases:
+
+- Neither the type of `a` nor the type of `b` is a {term}`subtype` of the other, and neither of the two types is `none`.
+- The type of `a` or the type of `b` includes a function or a movement.
 ```
 
-So `(= p xs)`, with `p` a point and `xs` a list of ints, is a compile error.
+So `(= p xs)`, with `p` a point and `xs` a list of ints, is a compile error, since a list of two
+numbers is not converted to a point.
 
 This rule exists to fix when two values are equal, so that every compiler and runtime give the same result.
 
 ```{rule} equality-by-content
-Primitives are compared by content, and objects by identity. `=` and `!=` never result in `none`:
+`=` and `!=` never result in `none`. `(= a b)` is true for two values `a` and `b` in these cases:
 
 | Type | `(= a b)` is true when |
 |---|---|
 | `none` | both are `none`. `(= none x)` is false for every `x` that is not `none` |
-| `int`, `ratio`, `real` | the two are the same number, exactly: 0 and -0 are equal. An int or a ratio compared with a real first becomes the nearest real, as in arithmetic ({numref}`number-result-types`), so `(= a b)` is true exactly when `(- a b)` is 0: `(= 1/3 0.3333333333333333)` is true |
-| `complex` | both parts are equal. A complex whose second part is 0 equals the real of its first part |
-| `bool`, `string`, a choice | the two are exactly the same |
-| `point`, `list[T]` | they have the same length, and the items at each position are equal |
-| `color` | they are the same color: `(= ink #'#000080')` is true with `(color ink #'navy')`. A light-dark color equals another when both of its modes do, and a color with the same value in both modes is one color. A token is compared by its value in the {term}`live model`, never by a value that the page's CSS sets for it |
-| `font` | every part is equal |
-| a shape, a group, a record, a formula, a term and every other object | the two are the same object. Two circles with the same attributes are not equal |
+| `int`, `ratio`, `real` | the two are the same number, exactly. 0 and -0 are the same number. An int or a ratio compared with a real is first converted to a real by {numref}`number-result-types` |
+| `complex` | their real parts are equal, and their imaginary parts are equal. A complex whose imaginary part is 0 equals the real that is its real part |
+| `bool` | both are `true`, or both are `false` |
+| `string` | the two have the same characters in the same order |
+| `point` | their `x` coordinates are equal, and their `y` coordinates are equal |
+| `list[T]` | they have the same length, and the items at each position are equal |
+| `color` | their channels `r`, `g`, `b` and `a` are equal where the page is light, and also where it is dark ({numref}`color-functions`) |
+| `font` | their family, style, weight and size are equal |
+| every other object | the two are the same object ({numref}`identity`) |
+
+A variable of type `color` or `font` is compared by the value that it holds in the {term}`live model`,
+never by a value that the page's CSS sets for it.
 ```
 
-`(= (+ 0.1 0.2) 0.3)` is false, since `=` on reals is exact: the sum is 0.30000000000000004.
+So `(= 1/3 0.3333333333333333)` is true, and an int or a ratio equals a real exactly when their
+difference is 0. `(= (+ 0.1 0.2) 0.3)` is false, since `=` on reals is exact: the sum is
+0.30000000000000004. `(= ink #'#000080')` is true with `(color ink #'navy')`. Two circles with the
+same attributes are not equal, since they are two objects.
 
 :::{admonition} Code differs
 :class: note
@@ -604,60 +614,62 @@ JavaScript function for each read of a function (web/src/runtime.ts, `functionVa
 
 ### Matching
 
-The runtime uses a separate, tolerant comparison to check whether the scene is in a state. It is
-not equality.
-
 This rule exists so that the runtime can recognize a value that a play or a stepper reached, even after small errors of rounding.
 
 ```{rule} matching
-Two values {term}`match` when they are equal, except that two reals match when they differ by at most
-10⁻¹² or by at most a millionth of the larger one's size, and points and lists of the same length match
-when their items do. Only the runtime matches values: no form gives whether two values match.
+Two values {term}`match` when they are equal, and also in these cases:
+
+- Two reals match when they differ by at most 10⁻¹², or by at most a millionth of the larger of
+  their absolute values.
+- Two points match when their `x` coordinates match and their `y` coordinates match.
+- Two lists of the same length match when the items at each position match.
+
+Only the runtime matches values. No form evaluates to whether two values match.
 ```
 
-The runtime matches values to read the step of a play or a stepper from the scene, and to check
-whether the free variables and attributes that the `on-view` of a canvas writes to still hold their
-values from page load.
+The runtime matches values to read the step of a play or a stepper from the containers
+({doc}`concurrency`), and to decide whether to trigger the `on-view` of a canvas
+({numref}`on-view-trigger`).
 
-The runtime uses `=` to skip writes while drawing: a write of a value equal to the current one is
-skipped, and nothing that depends on it is computed again.
+The runtime compares values with `=`, not by matching, to skip writes while drawing: a write of a
+value that equals the value that the container holds is skipped, and nothing that reads the
+container is computed again.
 
 (termination)=
 ## Termination
 
 A function may call itself, directly, through other functions, or through a function value
-({numref}`self-reference`). There are no other loops: the number of copies of a `foreach` is
-known when compiling, and `range` results in at most 1,000,000 items. So the only computation that
-could go on without end is a chain of calls. Every chain ends at the {term}`call depth limit` when
-folding. How a chain ends while drawing is the open question Q-evaluation-13 below.
+({numref}`self-reference`). mtp has no other loops: the number of copies of a `foreach` is known
+when compiling, and `range` results in at most 1,000,000 items
+({numref}`expressions-that-give-none`). So a chain of calls is the only computation that could go on
+without end.
 
-This rule exists so that a function that calls itself can never run forever, when compiling or while drawing.
+This rule exists so that folding a call of a function that calls itself always ends.
 
 ```{rule} call-depth-limit
-The depth of a call of a function declared with `func` or written with `fn` is 1 plus the number of such
-calls still being computed when it starts. `max-call-depth`, the call depth limit, is 256. A call known in
-the prove step whose folding would go deeper is a compile error of the prove step
-({numref}`step-rejects-or-passes`).
+The depth of a call of a function declared with `func` or written with `fn` is 1 plus the number of
+such calls that are still being computed when it starts. The {term}`call depth limit`,
+`max-call-depth`, is 256. A call that is known in the prove step ({numref}`check-bodies-once`) is a
+compile error of the prove step ({numref}`step-rejects-or-passes`) when folding it would start a
+call whose depth is above `max-call-depth`.
 ```
 
 So `(down 255)` is folded to 255 with
 `(func[int] down ((int m)) (if (<= m 0) 0 (+ 1 (down (- m 1)))))`, and `(down 256)` is a compile
-error, since its innermost call has a depth of 257. A function is recursive when its name is used in
-its body, or in the body of a function whose name is used there, at any depth.
+error, since its innermost call has a depth of 257.
 
-No call while drawing may make a {term}`component` fail ({numref}`no-errors-after-loading`). What
-happens while drawing to a call of a recursive function whose depth would pass `max-call-depth` is
-an open question:
+A function is recursive when its name is used in its body, or in the body of a function whose name
+is used there, at any depth. The spec does not yet define what the runtime does with a call of a
+recursive function whose depth would go above `max-call-depth` while drawing:
 
 :::{admonition} Open question Q-evaluation-13
 :class: warning
 A call of a recursive function whose arguments are known only while drawing may reach a depth
-above `max-call-depth`, and no rule may make that an error while drawing
-({numref}`no-errors-after-loading`). The same holds for a call in the body of a `foreach` or a
-motif that reads the binding of the `foreach` or a parameter of the motif: it is not known in the
-prove step ({numref}`check-bodies-once`), so {numref}`call-depth-limit` does not reject it, and its
-arguments are known only once the expand step has made the copies and the shapes declared with
-each motif. The options:
+above `max-call-depth`, and an error while drawing breaks {numref}`no-errors-after-loading`. A call
+in the body of a `foreach` or a motif that reads the binding of the `foreach` or a parameter of the
+motif has the same problem. Such a call is not known in the prove step ({numref}`check-bodies-once`),
+so it is never a compile error by {numref}`call-depth-limit`, and its arguments are known only after
+the expand step makes the copies and the shapes declared with each motif. The options:
 
 - (a) The compiler rejects a recursive function unless the {term}`prover` can prove that every call
   of it stays within `max-call-depth`.
@@ -665,15 +677,15 @@ each motif. The options:
   and the depth limit goes away.
 :::
 
-A computation can run for a long time, and the spec sets no limit on time.
+The spec sets no limit on the time that a computation takes.
 
 :::{admonition} Code differs
 :class: note
 - **When compiling.** A call with known arguments is folded by compiling its body again with those
   arguments. The compiler catches the `RecursionError` when the nesting is too deep for Python, at a
   depth of about 80, and leaves the call to the runtime (mathterpiece/compiler.py, `fold_call`,
-  line 2530). Working out the range of a call does the same (line 2013). So `(down 80)` above is
-  folded, while `(down 81)` is not, and `(down 256)` compiles.
+  line 2530). The compiler does the same when it works out the range of a call (line 2013). So
+  `(down 80)` above is folded, while `(down 81)` is not, and `(down 256)` compiles.
 - **While drawing.** There is no limit on the depth of calls (web/src/runtime.ts, `call`, line
   1282). Each call uses the JavaScript call stack, and a call that is too deep throws `RangeError:
   Maximum call stack size exceeded`, which is drawn in place of the {term}`view` or the control
@@ -686,36 +698,41 @@ mtp-ydd4.7.15.
 (folding-and-drawing)=
 ## The same value when folded and while drawing
 
-This rule exists so that whether the compiler folds an expression never changes what the page shows.
+This rule exists so that the reader sees the same page whether or not the compiler folds an expression.
 
 ```{rule} same-value-at-both-times
 An expression evaluates to the same value when it is folded as when it is computed while drawing,
-for the same values of what it reads.
+for the same values of everything that it reads ({numref}`evaluation-is-pure`).
 ```
 
-This rule exists so that the compiler and every runtime compute each built-in function to the same bits.
+This rule exists so that the compiler and every runtime compute the result of each built-in function and operator to the same bits.
 
 ```{rule} correctly-rounded-reals
-Each binary64 number in the result of a built-in function or an operator is the binary64 number nearest
-to the exact value at its arguments, ties going to the one whose last bit is 0, at both times.
+Each binary64 number in the result of a call of a built-in function or an operator is the binary64
+number nearest to its exact value for the arguments of the call, ties going to the one whose last
+bit is 0.
 ```
 
-This holds for `+`, `-`, `*`, `/`, `sqrt`, the trigonometric functions in radians and in degrees,
-`exp`, `log`, `^`, `mod`, `dist`, `polar`, `lerp`, `sum`, `rand`, and the conversions between
-degrees and radians. So `(sind 30)` is exactly 0.5, the functions in degrees result in exact values at
-multiples of 90 degrees, and `sum` results in the exact sum rounded once, not in the result of
-adding its items one at a time.
+For example, this rule applies to `+`, `-`, `*`, `/`, `sqrt`, the trigonometric functions in radians
+and in degrees, `exp`, `log`, `^`, `mod`, `dist`, `polar`, `lerp`, `sum`, `rand`, and the
+conversions between degrees and radians. So `(sind 30)` is exactly 0.5, the functions in degrees
+result in exact values for multiples of 90 degrees, and `sum` results in the exact sum rounded once,
+not in the result of adding its items one at a time.
 
 Rounding to the nearest binary64 number never puts two numbers in the opposite order, and neither
-does clamping to the number limit ({numref}`number-limit`). So every value computed at either time
-lies within a range when the prover works out a bound of the range with the same functions, at the
-ends of an interval on which the exact function only rises or only falls, or as an exact value that
-is a binary64 number, such as 1 for the largest value of `sin`.
+does clamping to the number limit ({numref}`number-limit`). So a value computed at either time lies
+within the range that the prover works out, when the prover computes each bound of the range in one
+of these two ways:
+
+- with the same function, for an end of an interval on which the exact function only rises or only
+  falls
+- as an exact value that is a binary64 number, such as 1 for the largest value of `sin`
+
 The prover therefore does not widen the ranges that it works out ({numref}`prover-finds-ranges`).
 
 :::{admonition} Code differs
 :class: note
-The two programs differ in these places, beyond what the rules above allow:
+The compiler and the runtime differ in these places, which the rules above do not allow:
 
 | Where | When compiling | While drawing | Bead |
 |---|---|---|---|
@@ -728,11 +745,11 @@ The two programs differ in these places, beyond what the rules above allow:
 | `mod` of reals | Python's `%`, which is exact | `a - b × ⌊a / b⌋`, so `(mod 5.5 0.1)` is 0 and not 0.0999999999999997 | mtp-ydd4.7.38 |
 | the functions in degrees, for large angles | converted to radians first, so `(cosd (+ 1e15 90))` is 0.98478… | `(x × π) / 180` first, so it is 0.98512… | mtp-ydd4.7.38 |
 
-The exact value of `(cosd (+ 1e15 90))` is the cosine of 10 degrees, 0.98481…, so both times
-are wrong in the fourth digit. The two differ in the last bits elsewhere, which
-{numref}`correctly-rounded-reals` does not allow: `(sind 30)` is 0.49999999999999994 at both times,
-and `sind` differs on 776 of 2,885 angles from -360 to 360 degrees,
-a quarter of a degree apart, and `sin`, `cos`, `tan`, `exp`, `log`, `atan`, `asin`, `acos` and
-`dist` differ in the last bit on 1 to 41 percent of 1,031 values from -8 to 8. Formatting with a
-format spec, `round`, and `sqrt` agreed on every value tried.
+The exact value of `(cosd (+ 1e15 90))` is the cosine of 10 degrees, 0.98481…, so the value at
+each time is wrong in the fourth digit. Other values are wrong in the last bits, which breaks
+{numref}`correctly-rounded-reals`: `(sind 30)` is 0.49999999999999994 at both times. The compiler and
+the runtime differ for `sind` on 776 of 2,885 angles from -360 to 360 degrees, a quarter of a degree
+apart, and for `sin`, `cos`, `tan`, `exp`, `log`, `atan`, `asin`, `acos` and `dist` in the last bit
+on 1 to 41 percent of 1,031 values from -8 to 8. Formatting with a format spec, `round` and `sqrt`
+gave the same result at both times for every value tried.
 :::
