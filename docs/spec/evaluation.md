@@ -332,9 +332,11 @@ the order `int`, `ratio`, `real`, `complex`, except that:
 This rule exists so that every compiler and runtime round a number to the same result.
 
 ```{rule} rounding
-A number is rounded with halves away from zero by `round`, by `places`, and by the {term}`format spec`
-of an {term}`interpolated string`. A real is rounded as the shortest decimal that converts back to the
-same real.
+`round`, `places` and the {term}`format spec` of an {term}`interpolated string` each round a number to
+the nearest value of the kind that they give: an int, a number with K decimal places, or a number with
+the digits that the format spec asks for. A number exactly halfway between the two nearest such values
+is rounded to the one farther from 0. A real is rounded by the decimal with the fewest digits that
+converts back to the same real, and not by its exact binary value.
 ```
 
 So `(round 2.5)` is 3, `(round -2.5)` is -3, and `(places 2.675 2)` is 2.68, although the binary64
