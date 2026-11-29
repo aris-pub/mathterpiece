@@ -33,7 +33,7 @@ brackets: "[" _whitespace_or_comment? items "]"
 
 //: words
 word: one_word ("|" one_word)* | name_string
-one_word: NAME after_brackets? | number | bool | NONE | operator
+one_word: NAME after_brackets? | number | bool | NONE | operator | dot
 after_brackets: (brackets ("." PARTS)?)+
 name_string: name_string_text ("." PARTS | list_brackets)*
 
@@ -44,7 +44,8 @@ head: HEAD | one_word ("|" one_word)* "|" HEAD
 number: INT | RATIO | REAL | IMAG | COMPLEX
 bool: TRUE | FALSE
 color: COLOR
-!operator: "+" | "-" | "*" | "/" | "^" | "<" | "<=" | ">" | ">=" | "=" | "!=" | "."
+!operator: "+" | "-" | "*" | "/" | "^" | "<" | "<=" | ">" | ">=" | "=" | "!="
+!dot: "."
 
 //: strings
 string: STRING | TEX

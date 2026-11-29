@@ -31,7 +31,7 @@ attribute, and never creates a variable or an object that a writer can write to.
 A declaration creates something new in the model: a variable, a type or an object. An `import` is
 a declaration too: it makes the names of another file usable.
 
-A {term}`clause` and a {term}`special form` have no result of their own ({doc}`grammar`).
+A {term}`clause` has no result of its own, and neither has a `let` or a `foreach` written in a body ({doc}`grammar`).
 
 ## Primitives
 

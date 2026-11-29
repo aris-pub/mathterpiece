@@ -84,7 +84,7 @@ mtp-ydd4.7.59.
 | Head | Kind | What it is | Defined in |
 |---|---|---|---|
 | `(T N VALUE C…)` | core | a declaration | {numref}`variables`, {doc}`reactivity` |
-| `free` | core | a compound | {doc}`reactivity`, {doc}`binding-time` |
+| `free` | core | a special form | {doc}`reactivity`, {doc}`binding-time` |
 | `>=`, `>`, `<=`, `<` with one number | core | a clause | {doc}`types` |
 | `length` | core | a clause | {doc}`types` |
 | `one-of` | core | a clause | {doc}`types` |
@@ -97,17 +97,17 @@ mtp-ydd4.7.59.
 | `int`, `ratio`, `real`, `complex`, `unit`, `angle`, `ease`, `curve`, `bool`, `string`, `color`, `point`, `movement`, `none`, `scene` | core | the {term}`built-in types <built-in type>` | {doc}`types` |
 | `circle` and the other shape names | core | the shape types | {doc}`types` |
 | `shape`, `positioned`: the built-in types and {term}`interfaces <interface>` | core | a name | {doc}`types` |
-| `list[T]`, `func[P… R]` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `T1\|T2…`, such as `T\|none` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `T1&T2…`, such as `shape&round` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `type-apply`, `type-union`, `type-intersect` | core | a compound | {numref}`type-forms` |
-| `(T C…)`, a refined type | core | a compound | {doc}`types` |
+| `list[T]`, `func[P… R]` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `T1\|T2…`, such as `T\|none` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `T1&T2…`, such as `shape&round` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `type-apply`, `type-union`, `type-intersect` | core | a special form | {numref}`type-forms` |
+| `(T C…)`, a refined type | core | a special form | {doc}`types` |
 | `colormap` | core | a type | {numref}`the-types` |
 | a name declared by `type` | core | the type that it names | {numref}`type-notation` |
 | a name declared by `interface`, `motif` or `variant` | core | that type | {doc}`types` |
 | `rand-seed` | core | a type | {doc}`types`, {doc}`evaluation` |
 | `list` with no item type | core | a type | {doc}`types` |
-| `(mod T LO HI)` | core | a compound | {numref}`modular-types` |
+| `(mod T LO HI)` | core | a special form | {numref}`modular-types` |
 
 ## The scene, shapes and collections
 
@@ -122,8 +122,8 @@ mtp-ydd4.7.59.
 | `(V N …)` for a variant `V` | core | a declaration | {doc}`scene` |
 | `(H\|none N …)` for a shape head `H` | core | a declaration | {doc}`scene` |
 | `exists-when` | core | a clause | {doc}`scene` |
-| `let` in a body | core | a special form | {doc}`binding-time` |
-| `foreach` in a body | core | a special form | {doc}`binding-time` |
+| `let` in a body | core | a `let` in a body | {doc}`binding-time` |
+| `foreach` in a body | core | a `foreach` in a body | {doc}`binding-time` |
 | a variable in the scene | core | a declaration | {doc}`scene` |
 
 ## Arguments of shapes and collections
@@ -145,7 +145,7 @@ mtp-ydd4.7.59.
 |---|---|---|---|
 | a parameter `(T N DEFAULT?)` | core | a clause | {doc}`types` |
 | a shape or a bound or const variable in a motif's body | core | a declaration |
-| `foreach` or `let` in a motif's body | core | a special form | {doc}`scene` |
+| `foreach` or `let` in a motif's body | core | a `let` or `foreach` in a body | {doc}`scene` |
 | `exists-when` in a motif's body | core | a clause | {doc}`scene` |
 | `as` in a motif | core | a clause | {doc}`scope` |
 | a parameter given to an `M`, for a motif `M`, `(P X)` | core | a clause | {doc}`scene` |
@@ -184,45 +184,46 @@ its own group, are {numref}`self-reference` and {numref}`no-dependency-cycles`.
 
 ## Literals, names and compounds
 
-The heads of this table that are written as {term}`words <word>`, from `.` to `type-of`, are
-{term}`keywords <keyword>` ({numref}`keywords`).
+The heads of this table that are written as {term}`words <word>`, except `else`, `list-of`,
+`color-of`, `point-of` and `or?`, are {term}`keywords <keyword>` ({numref}`keywords`).
 
 | Head | Kind | What it is | Defined in |
 |---|---|---|---|
 | a literal | core | an expression | {doc}`lexical`, {doc}`types` |
 | a name | core | an expression | {doc}`scope` |
-| a name with several name parts, `N.A`, `N[X]` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `.` | core | a compound | {numref}`dot-name-part` |
-| `name` | core | a compound | {doc}`scope`, {numref}`names-from-values` |
-| `if` | core | a compound | {doc}`evaluation` |
-| `when` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `cond`, `and`, `or` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
+| a name with several name parts, `N.A`, `N[X]` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `.` | core | a special form | {numref}`dot-name-part` |
+| `name` | core | a special form | {doc}`scope`, {numref}`names-from-values` |
+| `if` | core | a special form | {doc}`evaluation` |
+| `when` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `cond`, `and`, `or` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
 | `else` | syntactic sugar | a clause | {numref}`sugar-rewrites` |
-| `let` | core | a compound | {doc}`scope`, {doc}`evaluation` |
-| `fn` | core | a compound | {doc}`types`, {doc}`evaluation` |
-| `rec` | core | a compound | {numref}`records` |
-| `list-of` | core | a compound | {numref}`values` |
-| `color-of` | core | a compound | {numref}`color-literals` |
-| a color string `#'…'` | syntactic sugar | a compound | {numref}`parser-sugar` |
-| a list `{X…}` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `point-of` | core | a compound | {numref}`values` |
-| a point `[X Y]` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `as` | core | a compound | {doc}`types` |
-| `type-of` | core | a compound | {doc}`types` |
-| `concat` | core | a compound | {doc}`evaluation` |
-| `fmt` | core | a compound | {doc}`evaluation` |
-| `free` | core | a compound | {doc}`reactivity` |
-| `(F A…)` for a declared function `F` | core | a compound | {doc}`evaluation` |
-| `(L A…)` for a local function value `L` | core | a compound | {doc}`evaluation` |
+| `let` | core | a special form | {doc}`scope`, {doc}`evaluation` |
+| `fn` | core | a special form | {doc}`types`, {doc}`evaluation` |
+| `rec` | core | a special form | {numref}`records` |
+| `list-of` | core | a special form | {numref}`values` |
+| `color-of` | core | a special form | {numref}`color-literals` |
+| a color string `#'…'` | syntactic sugar | a special form | {numref}`parser-sugar` |
+| a list `{X…}` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `point-of` | core | a special form | {numref}`values` |
+| a point `[X Y]` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `as` | core | a special form | {doc}`types` |
+| `type-of` | core | a special form | {doc}`types` |
+| `concat` | core | a special form | {doc}`evaluation` |
+| `fmt` | core | a special form | {doc}`evaluation` |
+| `free` | core | a special form | {doc}`reactivity` |
+| `(F A…)` for a declared function `F` | core | a call | {doc}`evaluation` |
+| `(L A…)` for a local function value `L` | core | a call | {doc}`evaluation` |
+| `or?` | core | a special form | {doc}`evaluation` |
 
 ## Built-in functions and the standard library
 
-These names are built-in functions and constants, except the random functions, which come from the file rand, and the files of the last row. Each call of a built-in function is a compound and a core form ({numref}`built-ins`).
+These names are built-in functions and constants, except the random functions, which come from the file rand, and the files of the last row. Each form whose head is a built-in function is a call and a core form ({numref}`built-ins`).
 
 | Heads | What they are |
 |---|---|
-| `+`, `-`, `*`, `/`, `^`, `mod`, `=`, `!=`, `<`, `<=`, `>`, `>=` | the operators |
-| `not`, `abs`, `or?`, `none?`, `some?`, `somes` | logic, absolute value and `none` |
+| `+`, `-`, `*`, `/`, `^`, `mod`, `=`, `!=`, `<`, `<=`, `>`, `>=` | arithmetic and comparisons. Each of these but `mod` is an {term}`operator` |
+| `not`, `abs`, `none?`, `some?`, `somes` | logic, absolute value and `none` |
 | `sqrt`, `sign`, `exp` | numbers |
 | `round`, `floor`, `ceil`, `places` | rounding. `(round X)`, `(floor X)` and `(ceil X)` evaluate to the int nearest X, at most X, and at least X. `(places X K)` evaluates to X rounded to K decimal places, as a real ({numref}`rounding`) |
 | `unwrap` | `(unwrap X)`, with X of a modular type `(mod T lo hi)`, evaluates to the number of X as an ordinary T ({numref}`modular-types`) |
@@ -262,21 +263,21 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 
 | Head | Kind | What it is | Defined in |
 |---|---|---|---|
-| `move` | core | a compound | {doc}`time` |
+| `move` | core | a special form | {doc}`time` |
 | `from`, `to`, `duration`, `path` | core | a clause | {doc}`time` |
 | `ease` | core | a clause | {doc}`time` |
 | `like` in a form that makes a movement | syntactic sugar | a clause | {numref}`like-copies` |
 | an animation's body of several items | syntactic sugar | the body of an animation | {numref}`sugar-rewrites` |
 | `defaults` in a movement group | core | a clause | {doc}`time` |
 | `loop` | core | a clause | {doc}`time` |
-| `with-lag` | core | a compound | {doc}`time` |
+| `with-lag` | core | a special form | {doc}`time` |
 | `lag` | core | a clause | {doc}`time` |
-| `in-order`, `at-once` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `foreach` in a movement group | core | a special form | {doc}`time`, {doc}`binding-time` |
+| `in-order`, `at-once` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `foreach` in a movement group | core | a `foreach` in a body | {doc}`time`, {doc}`binding-time` |
 | the name of a movement, or of an animation with no parameters, in a movement group | core | a body item | {doc}`time` |
-| `wait` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `jump` | syntactic sugar | a compound | {numref}`sugar-rewrites` |
-| `(A …)` for an animation `A` | core | a compound | {doc}`time`, {numref}`animation-step` |
+| `wait` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `jump` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `(A …)` for an animation `A` | core | a special form | {doc}`time`, {numref}`animation-step` |
 
 ## Page objects and their items
 
@@ -296,8 +297,8 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 | the target of `toggle` | core | a name | {doc}`reactivity` |
 | `(on-pointermove T)` with a target `T` | syntactic sugar | a declaration | {numref}`sugar-rewrites` |
 | `as` on a listener that the pointer triggers | core | a clause | {numref}`pointer-binding` |
-| the target of `on-drag` written as a `(move …)` | core | a compound | {doc}`reactivity`, {numref}`drag-group-shift` |
-| the target of `on-drag` written as a name | syntactic sugar | a compound | {numref}`sugar-rewrites` |
+| the target of `on-drag` written as a `(move …)` | core | a special form | {doc}`reactivity`, {numref}`drag-group-shift` |
+| the target of `on-drag` written as a name | syntactic sugar | a special form | {numref}`sugar-rewrites` |
 | `label` | core | a clause | {doc}`page-interface`, {doc}`accessibility` |
 | `step` on a slider, a dial and a number field | core | a clause | {doc}`page-interface` |
 | `buttons`, `rest`, `labels` on a play | core | a clause | {doc}`page-interface`, {doc}`time` |
@@ -305,7 +306,7 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 | `priority` | core | a clause | {doc}`concurrency` |
 | `stop-propagation` | core | a clause | {doc}`reactivity` |
 | `in` | core | a clause | {doc}`page-interface`, {doc}`lifecycle` |
-| a guard | core | a compound | {doc}`reactivity` |
+| a guard | core | a call or a special form | {doc}`reactivity` |
 | `doc` on a component | core | a clause | {doc}`compiled-format` |
 
 :::{admonition} Code differs

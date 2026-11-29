@@ -21,7 +21,7 @@ class TestKeywords:
     def test_a_keyword_is_not_the_name_of_a_variable(self, keyword):
         compile_error(f"(real {keyword} 1)")
 
-    def test_the_operator_dot_is_a_keyword(self):
+    def test_the_dot_is_a_keyword(self):
         compile_error("(func . ((real a)) a)")
 
     @pytest.mark.parametrize(

@@ -135,8 +135,8 @@ free starting value
 
 head
   The first item of a form. The head of a compound or a declaration is a name, or a form that
-  evaluates to a type. Whether a form is a
-  compound, a declaration, a clause or a special form depends on its head ({numref}`form-template`,
+  evaluates to a type. Whether a form is a compound, a declaration, a clause, or a `let` or a
+  `foreach` written in a body depends on its head ({numref}`form-template`,
   {numref}`parser-expressions`).
 
 brackets
@@ -198,11 +198,16 @@ named argument
 expression
   Anything that the parser produces. After syntactic sugar is rewritten, each expression is a
   literal, a name or a form, and each form is a {term}`compound`, a declaration, a
-  {term}`clause` or a {term}`special form` ({numref}`parser-expressions`).
+  {term}`clause`, or a `let` or a `foreach` written in a body ({numref}`parser-expressions`).
 
 operator
-  One of the words `+ - * / ^ < <= > >= = != .`, read as a name with one name part
-  ({numref}`literal-words`).
+  One of the words `+ - * / ^ < <= > >= = !=`, read as a name with one name part. Each operator is
+  the name of a built-in function, and a call of an operator is a call of that function
+  ({numref}`literal-words`, {numref}`operators`).
+
+dot
+  The word `.`, read as a name with one name part. `(. X K)` is a special form, which evaluates `X`
+  and not `K` ({numref}`literal-words`, {numref}`dot-name-part`, {numref}`forms-evaluate-some-parts`).
 
 positional argument
   An item of a form that comes right after the name, known by its place ({numref}`form-template`).
@@ -229,7 +234,7 @@ TeX string
   LaTeX needs. Its value is an ordinary string ({numref}`tex-strings`).
 
 word
-  A name, a number, an operator, a bool literal or `none` ({numref}`word-ends`).
+  A name, a number, an operator, the dot, a bool literal or `none` ({numref}`word-ends`).
 
 core form
   A form that is not syntactic sugar, such as `(if c a b)` or a call of a function. The
@@ -341,16 +346,23 @@ primitive
   ({numref}`values`).
 
 special form
-  A `let` or a `foreach` written in a body. It is replaced by its items, which may be of any kind
-  that the body holds ({numref}`body-let-foreach`, {doc}`data-model`).
+  A compound that is not a call, such as `(if c a b)` or `(let ((k 2)) k)`. The head of a special
+  form gives it its own way of evaluating its parts ({numref}`parser-expressions`,
+  {numref}`forms-evaluate-some-parts`).
+
+call
+  A compound whose head evaluates to a function, built-in or not, such as `(+ 1 2)` or `(f x)`. A
+  call evaluates every argument, then computes its result from their values
+  ({numref}`parser-expressions`, {numref}`arguments-before-call`).
 
 clause
   A form that is part of the form around it and has no result of its own, such as a named
   argument, `exists-when`, or a binding such as `(k 2)` in `(let ((k 2)) …)` ({doc}`data-model`).
 
 compound
-  A form that evaluates to a primitive, a type, an object or an attribute,
-  and creates nothing that a writer can write to, such as `(+ 1 2)` or `(if f a b)` ({doc}`data-model`).
+  A call or a special form: a form that evaluates to a primitive, a type, an object or an attribute,
+  and creates nothing that a writer can write to, such as `(+ 1 2)` or `(if f a b)`
+  ({numref}`parser-expressions`, {doc}`data-model`).
 
 object
   A value that has an identity and attributes, each of which behaves like a variable, such as the
