@@ -213,13 +213,19 @@ A write of a number to a {term}`container` brings it into the conditions of its 
 number below a `(>= c)` becomes c, a number above a `(<= c)` becomes c, a number written to a
 modular type wraps by {numref}`modular-types`, and a number that breaks a `(> c)` or a `(< c)` is
 not written. A value outside a `(one-of …)`, and a list whose length breaks a `(length n)`, are not
-written either. A number written to an `int` is rounded by {numref}`rounding`. A value not written
+written either. A number written to an `int` is rounded by {numref}`rounding`, and each number in a
+written value is clamped to the {term}`number limit` ({numref}`number-limit`). A value not written
 leaves the container as it was.
 ```
 
-The {term}`number limit` applies to every write too ({numref}`number-limit`). So a slider whose
-`to` is 1.4 stops `p` at exactly 1 with `(real p 0.5 (>= 0) (<= 1))`. Which values
+So a slider whose `to` is 1.4 stops `p` at exactly 1 with `(real p 0.5 (>= 0) (<= 1))`. Which values
 a writer may write at all is defined in {numref}`written-values`.
+
+:::{admonition} Code differs
+:class: note
+`constrain` (web/src/runtime.ts, line 761) clamps a write to the number limit only when the value is
+a single number. mtp-ydd4.7.18.
+:::
 
 ## What the runtime computes again
 
