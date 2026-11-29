@@ -375,7 +375,7 @@ A random value is the value of a call of `rand`, `rand-int`, `choice` or `shuffl
 an import makes usable for them ({numref}`rand-module`). A seed is a free variable of the
 {term}`built-in type` `rand-seed`. Each random value is computed from the value of one seed: the
 seed S of the call's named argument `(seed S)`, or the {term}`default seed` of the file that holds
-the call when the call has no `(seed …)`.
+the call when the call has no `(seed …)`. An S that is not a seed is a compile error.
 ```
 
 So a const variable of type `rand-seed` is not a seed.
