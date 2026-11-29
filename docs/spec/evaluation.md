@@ -63,7 +63,6 @@ Only some of the parts of these forms are evaluated:
 |---|---|
 | `(if c a b)` | `c`, then `a` when `c` is true, or `b` when it is false |
 | `(or? x d)` | `x`, then `d` only when `x` is `none` |
-| `(and a b …)`, `(or a b …)` | the parts in order, stopping at the first part that is false for `and`, or true for `or`, as their rewrites into `if` give ({numref}`sugar-rewrites`) |
 | `(let ((n1 v1) (n2 v2) …) body)` | the expression of each binding that the {term}`body` or a later expression reads, once, in order, then the body. An expression that nothing reads is not evaluated. An expression that is read is evaluated before the body, even when the branch of the body that reads it is not taken |
 | `(fn params body)` | nothing, until the function is called |
 ```
@@ -76,7 +75,8 @@ that branch. The parts of an `and` are evaluated up to the first that is false, 
 `or` up to the first that is true. `(when c x)` is `(if c x none)` ({numref}`rewrite-when`), and its
 parts are evaluated in the same way.
 
-The function passed to a list function is called on the items in order. `any` and `all` with a
+A built-in function that takes a list and a function, such as `map`, `where` or `reduce`
+({numref}`list-functions`), calls the function on the items of the list in order. `any` and `all` with a
 function may stop at the first item at which the result is known: the value is the same
 ({numref}`evaluation-is-pure`).
 
@@ -221,7 +221,7 @@ This rule exists so that the runtime never stops on a missing value: `none` pass
 
 ```{rule} none-propagates
 An attribute of `none` is `none`, so is an {term}`interpolated string` with a part that is `none`, and so
-is a list function given `none` for its list. An expression with an argument that is `none` gives `none`, at both times, except:
+is a built-in function of {numref}`list-functions` given `none` for its list. An expression with an argument that is `none` gives `none`, at both times, except:
 
 - `or?`, `none?`, `some?` and `somes`, which give a value that is not `none` ({doc}`stdlib`)
 - `=` and `!=` ({numref}`equality-by-content`)
@@ -240,7 +240,7 @@ is a list function given `none` for its list. An expression with an argument tha
 - `(reversed {1 (f 0)})`, with `(f 0)` known to be `none`, stops the compiler with a Python
   `TypeError`, since `_Compiler.collection` uses the smallest and the largest known item to compute
   the range of the items (line 2679). Bug mtp-ydd4.7.51.
-- A list function with a list whose type includes `none` is a compile error, "the
+- A built-in function of {numref}`list-functions` with a list whose type includes `none` is a compile error, "the
   collection given to map may be none" (`collection_items`, line 2820), so
   `(map (if (= 1 2) {1} none) (fn ((int x)) x))` is rejected. Bug mtp-ydd4.7.52.
 :::
