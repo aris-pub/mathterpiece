@@ -387,62 +387,58 @@ mtp-nk2w.
 
 ## Randomness
 
-This rule exists so that every random value can be computed again from a seed, and is the same on every page and in every compiler.
+This rule exists so that the runtime can compute every random value again from the value of a seed.
 
 ```{rule} seed-variable
-Every random value is computed from a seed, a free variable of the {term}`built-in type` `rand-seed`,
-whose values are the ints. A random function uses the seed of its `(seed s)`, or else the
-{term}`default seed` of its file ({numref}`default-seed`). A const variable is not a seed.
+A random value is the value of a call of `rand`, `rand-int`, `choice` or `shuffled`, by any name that
+an import makes usable for them ({numref}`rand-module`). A seed is a free variable of the
+{term}`built-in type` `rand-seed`. Each random value is computed from the value of one seed: the
+seed S of the call's named argument `(seed S)`, or the {term}`default seed` of the file that holds
+the call when the call has no `(seed …)`.
 ```
 
-The random functions `rand`, `rand-int`, `choice`, `shuffled` and `next-seed` are declared in the file
-rand of the standard library ({numref}`rand-module`).
+So a const variable of type `rand-seed` is not a seed.
 
-This rule exists so that a random function with no `(seed …)` still has exactly one seed.
+This rule exists so that a call with no `(seed …)` still has exactly one seed.
 
 ```{rule} default-seed
-A file's default seed is the only seed among the names of its {term}`file scope` ({numref}`scopes`).
-It is the seed `seed` of the file rand ({ref}`stdlib-rand`) when the file scope holds no variable of
-type `rand-seed`, if the source imports that file, directly or not. Otherwise the file has no
-default seed.
+The default seed of a file is the seed to which the names of its {term}`file scope` refer
+({numref}`scopes`), when they refer to exactly one seed. It is the seed `seed` of the file rand
+({ref}`stdlib-rand`) when they refer to no variable of type `rand-seed` and the source imports the
+file rand, directly or not. The file has no default seed in every other case. A call of `rand`,
+`rand-int`, `choice` or `shuffled` with no `(seed …)`, or a `(dice-roll)` with no argument, in a
+file that has no default seed is a compile error:
+
+| The names of the file scope refer to | Message |
+|---|---|
+| two seeds or more | "this file declares several seeds: name the one this uses, as (rand 0 1 (seed dots))" |
+| one variable of type `rand-seed` or more, each of them const | "N is const, so it is not a seed: a random value uses a seed that is not const" |
+| no variable of type `rand-seed`, and the source does not import the file rand | "a random value uses a seed: declare one, (rand-seed dots 0), or import the standard one, (import rand seed)" |
 ```
 
-So every call of a random function must hold a `(seed …)` in a file with several seeds. A file that
-holds `(import rand rand-int)` and `(rand-seed dots 7)` has one seed, `dots`, since the import makes
-only the name `rand-int` usable, and no name for the seed of the file rand. A file that holds
-`(import rand)` may use the name `rand.seed`, so it has two seeds with `(rand-seed dots 7)`. A seed
-of the file scope that is declared after a random function is its default seed too, and the random
-function is then a compile error by {numref}`declare-before-use`.
+For example, the names of a file that holds `(import rand rand-int)` and `(rand-seed dots 7)` refer
+to one seed, `dots`, since the import makes only the name `rand-int` usable, and no name for the
+seed of the file rand. A file that holds `(import rand)` may use the name `rand.seed`, so with
+`(rand-seed dots 7)` its names refer to two seeds. A seed that is declared after a call is still the
+default seed, and the call is then a compile error by {numref}`declare-before-use`, "the seed N is
+declared after this: a random value uses a seed declared before it".
 
-These are the messages of the compile errors for a random function with no `(seed …)`, and for a
-`(dice-roll)` with no argument:
-
-| When | Message |
-|---|---|
-| several seeds | "this file declares several seeds: name the one this uses, as (rand 0 1 (seed dots))" |
-| the default seed is declared after it | "the seed N is declared after this: a random value uses a seed declared before it" |
-| only `const` variables of type `rand-seed` | "N is const, so it is not a seed: a random value uses a seed that is not const" |
-| no variable of type `rand-seed`, and the file rand is not imported | "a random value uses a seed: declare one, (rand-seed dots 0), or import the standard one, (import rand seed)" |
-
-This rule exists so that two calls of a random function in one source give different values from the same seed.
+This rule exists so that two calls that use the same seed give different random values, except by chance.
 
 ```{rule} random-site
-Each call of the random function `rand`, `rand-int`, `choice` or `shuffled`, by any name that an
-import makes usable for it, has a {term}`site`: a whole number. A call in a branch that is not
-taken has a site too. The site is written in the expression in the .mtpc ({doc}`compiled-format`).
-The sites are counted from 0, in
-the order in which the calls start in the text of the source after the rewrite step
-({numref}`compile-steps`), read with these changes:
+Each call of `rand`, `rand-int`, `choice` or `shuffled` ({numref}`seed-variable`) has a
+{term}`site`, a whole number. The sites are counted from 0, in the order of
+{numref}`declare-before-use`, with the source read with these changes too:
 
 - Each `(import …)` is read as the declarations of the imported file, in their order in that file.
-- Each `foreach` is read as its copies, in the order of the copy index.
 - Each declaration `(M …)` of an `M`, for a motif `M`, is read as itself, followed by the body of
   `M`. The body of a `motif` declaration is read only in each `M` that the source declares.
 ```
 
-So a call that is written in the arguments of another call starts after it, and so comes after it.
-So each copy and each shape declared with a motif has sites of its own, and so does each copy of a
-call that a {term}`rewrite` makes. The sites in
+So a call in a branch that is not taken has a site too. A call that is written in the arguments of
+another call starts after it, and so has a greater site. The calls in each copy of a `foreach` and
+in each shape declared with a motif have sites of their own, and so does each copy of a call that a
+{term}`rewrite` makes. The sites in
 
 ```mtp
 (scene s
@@ -465,13 +461,19 @@ and the site 2 to the `r` of `c`. It also reads every `import` before any other 
 mtp-ydd4.7.39 makes the compiler follow the rule.
 :::
 
+This rule exists because a call in the body of a function has one site, which every call of the function would share.
+
+```{rule} random-not-in-function
+A call of `rand`, `rand-int`, `choice` or `shuffled` in the body of a function is a compile error.
+```
+
 This rule exists so that every runtime computes the same random value from the same seed and site.
 
 ```{rule} random-hash
-The hash h of whole numbers x₁, …, xₙ is a whole number below 2³², computed with every product taken modulo
-2³², every xor and shift on 32-bit numbers, and `>>` the shift that fills with zeros.
-u(s, p, k) = h(s, p, k) / 2³² for a seed value s, a site p and a whole number k: a number from 0 up
-to 1, never 1.
+The hash h(x₁, …, xₙ) of whole numbers x₁ to xₙ is a whole number from 0 to 2³² - 1, computed by
+the steps below. Each product is taken modulo 2³², each xor and each shift acts on 32-bit numbers,
+`>>` is the right shift that fills with zeros, and x mod 2³² is the whole number from 0 to 2³² - 1
+that differs from x by a multiple of 2³².
 
     h = 0x811c9dc5
     for each x, in order:
@@ -483,22 +485,25 @@ to 1, never 1.
         h = h xor (h >> 15)
 ```
 
-Two seed values that are equal modulo 2³², such as 0, 2³² and -2³², result in the same random
-values, since only each x modulo 2³² enters the hash.
-
 This rule exists so that every runtime turns the same hash into the same random value.
 
 ```{rule} random-values
-The value of the seed is s, and the site is p:
+The number u(s, p, k) is h(s, p, k) / 2³² ({numref}`random-hash`), from 0 up to 1, never 1, for a
+seed value s, a site p and a whole number k. A call that does not give `none` by
+{numref}`expressions-that-give-none` has the value below, with s the value of the seed that the
+call uses, or of S for `next-seed`, p the site of the call, lo and hi the values of LO and HI, xs
+the value of XS, and n the length of xs:
 
-- `(rand)` is u(s, p, 0), and `(rand lo hi)` is lo + u(s, p, 0) × (hi - lo): a real from `lo` to
-  `hi`.
-- `(rand-int lo hi)` is lo + ⌊u(s, p, 0) × (hi - lo + 1)⌋: an int from `lo` to `hi`, both included.
-- `(choice xs)` on a list of n items, n at least 1, is the item at position ⌊u(s, p, 0) × n⌋.
-- `(shuffled xs)` is the items of `xs` in a new order: the items at positions i and
-  ⌊u(s, p, i) × (i + 1)⌋ are swapped, for i from n - 1 down to 1.
-- `(next-seed s)` is h(s, 0x9e3779b9).
+- `(rand)` is u(s, p, 0), and `(rand LO HI)` is lo + u(s, p, 0) × (hi - lo).
+- `(rand-int LO HI)` is lo + ⌊u(s, p, 0) × (hi - lo + 1)⌋.
+- `(choice XS)` is the item of xs at position ⌊u(s, p, 0) × n⌋.
+- `(shuffled XS)` is the list that results from xs when the items at positions i and
+  ⌊u(s, p, i) × (i + 1)⌋ are swapped, for each i from n - 1 down to 1, in that order.
+- `(next-seed S)` is h(s, 0x9e3779b9).
 ```
+
+So two seed values that are equal modulo 2³², such as 0, 2³² and -2³², result in the same random
+values, since h depends only on each x mod 2³².
 
 This rule exists because a seed may change while drawing, so the compiler must never compute a random value ahead of time.
 
@@ -506,25 +511,18 @@ This rule exists because a seed may change while drawing, so the compiler must n
 A random value is known only while drawing ({doc}`binding-time`).
 ```
 
-So the compiler never computes or folds a random value
-({numref}`compiler-never-acts-while-drawing`). The same values of the seeds result in the same
-random values for one .mtpc, on every refresh and in every browser ({numref}`random-values`), and
-every random value that uses a seed is computed again when the seed holds a new value
-({doc}`reactivity`). A change to the source that adds or removes a call of a random function before
-another call changes the site of the later call, and with it the value of the later call, since the
-sites are counted when compiling.
+So the same values of the seeds result in the same random values of one .mtpc, on every refresh and
+in every browser ({numref}`random-values`). Each random value is computed again when its seed holds
+a new value ({doc}`reactivity`). A change to the source that adds or removes a call of `rand`,
+`rand-int`, `choice` or `shuffled` before another such call changes the site of the later call
+({numref}`random-site`), and so its value, since the compiler counts the sites.
 
-`dice-roll` is an animation declared in the file rand ({ref}`stdlib-rand`). `(dice-roll s)`
-creates a movement that writes `(next-seed s)` to the seed `s`, and `(dice-roll)` is
-`(dice-roll d)`, with `d` the default seed ({numref}`default-seed`). Such a write is a roll.
-A roll changes the random values that use `s`, and no others ({numref}`random-values`).
-
-A call of `rand`, `rand-int`, `choice` or `shuffled` inside the body of a function is a compile error.
-A free variable may start at a random value with `free@`, and then does not update when the seed
-changes.
+A roll is a write of `(next-seed s)` to a seed `s`, such as the write by the movement of a
+`(dice-roll s)` ({ref}`stdlib-rand`). So a roll changes the random values that are computed from
+`s`, and no others.
 
 ```{mtp-example}
-; every dot is drawn from the seed dots and the site of its rand
+; the position of every dot is computed from the seed dots and the sites of its two calls of rand
 (import rand rand roll-dice)
 (rand-seed dots 7)
 (scene s
