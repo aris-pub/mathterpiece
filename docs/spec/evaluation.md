@@ -95,7 +95,7 @@ checked once for all their values. Each branch is checked for the values for whi
 ({numref}`if-narrowing`). The same holds for the tests of a `cond` and the parts of an `and` or an
 `or` ({numref}`sugar-rewrites`). `or?` and `let` are checked whole: every part is checked, even a
 part that would not be evaluated because a value before it is known when compiling. An expression
-that results in `none` at known arguments in such a part is a {term}`compile error`
+that gives `none` for known arguments in such a part is a {term}`compile error`
 ({numref}`none-at-known-arguments`):
 
 ```mtp
