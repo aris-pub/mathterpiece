@@ -3,7 +3,7 @@
 This page lists every rule by which the {term}`compiler` rejects a source, with the error for each
 case that the rule rejects. The parse step rejects a source with a {term}`syntax error`, and the
 rewrite and prove steps with a {term}`compile error` ({numref}`step-rejects-or-passes`). The column
-"Step" gives the step that rejects the source ({numref}`compile-steps`).
+"Step" names the step that rejects the source ({numref}`compile-steps`).
 
 By {numref}`conformance`, each error carries the label of at least one rule that the source breaks,
 and by {numref}`what-is-normative`, its wording is free. So the messages below are the wording of
@@ -44,7 +44,7 @@ no message in this spec yet.
 | {numref}`declared-names` | rewrite | the name of a declaration is in quotes | "a name is written bare, not in quotes" |
 | {numref}`declared-names` | rewrite | a scene, a formula, a {term}`view` or a {term}`control` has no name | "a H needs a name" |
 | {numref}`named-arguments-first` | prove | a {term}`named argument` is in the body | "(H …) is a named argument, so it comes before the canvas's body" |
-| {numref}`named-arguments-once` | prove | a named argument is given twice in one form | "'A' is given twice" |
+| {numref}`named-arguments-once` | prove | a named argument is passed twice in one form | "'A' is given twice" |
 | {numref}`docstrings` | prove | a {term}`docstring` is an interpolated string | "a doc is plain text, known when compiling: doc@'text'" |
 | {numref}`contexts` | prove | the body of a form holds an item that its head does not allow, such as a canvas in a scene | "a canvas is declared only at the top level" |
 | {numref}`contexts` | prove | the body of a canvas holds nothing that evaluates to a shape, the scene, `none` or a list of shapes | |
@@ -70,8 +70,8 @@ no message in this spec yet.
 | {numref}`sugar-rewrites` | rewrite | an item of a `palette` is not `(M C)` | "a palette's member is (name color)" |
 | {numref}`sugar-rewrites` | rewrite | the `F` of a `parametric` is not a `curve`, or its `XS` is not a list of reals | |
 | {numref}`sugar-rewrites` | rewrite | the `P` of `(pos P)` holds a call of `rand`, `rand-int`, `choice` or `shuffled` | |
-| {numref}`sugar-rewrites` | rewrite | a `foreach` gives one name twice | "foreach gives 'N' twice" |
-| {numref}`sugar-rewrites` | rewrite | the `(defaults …)` of an `in-order` or an `at-once` gives a `lag` | |
+| {numref}`sugar-rewrites` | rewrite | a `foreach` has one name twice | "foreach gives 'N' twice" |
+| {numref}`sugar-rewrites` | rewrite | the `(defaults …)` of an `in-order` or an `at-once` has a `lag` | |
 | {numref}`drag-group-shift` | prove | the target of an `on-drag` is the `pos`, the `x` or the `y` of a group | "a group has no x of its own: drag its shift, as (on-drag g g.shift)" |
 | {numref}`foreach-bounded-length` | prove | the prover proves no upper bound below the {term}`number limit` for the length of a `foreach` | "the count of a foreach is known when compiling, or has an upper bound, so the copies can be made then: declare it with (<= …)" |
 | {numref}`dot-name-part` | prove | a member of a group is named like an attribute of the group | |
@@ -96,8 +96,8 @@ no message in this spec yet.
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
 | {numref}`name-lookup` | rewrite | a name refers to no declaration, no binding and no built-in | "unknown name 'N'" |
-| {numref}`name-lookup` | rewrite | the name is one that the file rand gives | "N comes from the standard library: (import rand N)" |
-| {numref}`name-lookup` | rewrite | the name is `rand.N`, for a name N that the file rand gives | "rand.N comes from the standard library: (import rand)" |
+| {numref}`name-lookup` | rewrite | the name is one that the file rand defines | "N comes from the standard library: (import rand N)" |
+| {numref}`name-lookup` | rewrite | the name is `rand.N`, for a name N that the file rand defines | "rand.N comes from the standard library: (import rand)" |
 | {numref}`declare-before-use` | rewrite | a name is used before its declaration, its binding or its import | "unknown name 'N'" |
 | {numref}`one-declaration-per-scope` | rewrite | one scope declares, binds or imports a name twice | "'N' is already declared" |
 | {numref}`motif-names-hide-nothing` | rewrite | a shape or a variable in the body of a motif takes a name that the file declares or imports before the motif | "H 'N' would hide the top-level T 'N' (L:C): give it another name" |
@@ -131,8 +131,8 @@ no message in this spec yet.
 | {numref}`type-values` | prove | a parameter with no default, whose type has no default value, is left out | "a T needs a value" |
 | {numref}`form-types` | prove | the type of an expression is not a {term}`subtype` of the type expected there, an `(as T X)` included | "expected T, got U" |
 | {numref}`form-types` | prove | a `(list-of …)` has no items, or only `none` items, and no list type is expected | "an empty list needs its type: write list[T]" |
-| {numref}`none-only-where-allowed` | prove | a value whose type includes `none` is given to a variable whose type does not | "N may be none: give it a default with (or? value default), or declare it T\|none" |
-| {numref}`none-only-where-allowed` | prove | a value whose type includes `none` is given to an attribute of a shape that is not declared `T\|none` | "N's A may be none: give it a default with (or? value default), or declare N as T\|none" |
+| {numref}`none-only-where-allowed` | prove | a value whose type includes `none` goes to a variable whose type does not | "N may be none: give it a default with (or? value default), or declare it T\|none" |
+| {numref}`none-only-where-allowed` | prove | a value whose type includes `none` goes to an attribute of a shape that is not declared `T\|none` | "N's A may be none: give it a default with (or? value default), or declare N as T\|none" |
 | {numref}`interfaces` | prove | a value whose type is an {term}`interface` is read through an attribute that the interface does not list | "a T has no attribute 'A'" |
 | {numref}`motif-and-variant-types` | prove | a `V`, for a variant `V`, sets an attribute that the shape of `V` sets | "a T's A is fixed" |
 | {numref}`motif-and-variant-types` | prove | the shape of a variant does not read one of its parameters | |
@@ -145,9 +145,9 @@ no message in this spec yet.
 
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
-| {numref}`none-for-known-arguments` | prove | an expression whose arguments are known in the prove step gives `none` | |
+| {numref}`none-for-known-arguments` | prove | an expression whose arguments are known in the prove step evaluates to `none` | |
 | {numref}`none-for-known-arguments` | prove | a `rand` or a `rand-int` has both bounds known and `lo` above `hi` | |
-| {numref}`none-never-a-condition` | prove | an expression that can be `none` is the test of an `if`, an `(active …)`, or an item of the list given to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce` | "this value may be none: give it a default with (or? value default)" |
+| {numref}`none-never-a-condition` | prove | an expression that can be `none` is the test of an `if`, an `(active …)`, or an item of the list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce` | "this value may be none: give it a default with (or? value default)" |
 | {numref}`number-limit` | prove | a {term}`literal` is beyond the number limit | "V is beyond ±10^150, the limit of every number" |
 | {numref}`default-seed` | prove | a random function has no `(seed …)` in a file with several seeds | "this file declares several seeds: name the one this uses, as (rand 0 1 (seed dots))" |
 | {numref}`default-seed` | prove | the {term}`default seed` is declared after a random function that uses it | "the seed N is declared after this: a random value uses a seed declared before it" |
@@ -228,7 +228,7 @@ message about another problem, or with a message whose words this spec does not 
 - Words that this spec does not use: the messages for `"`, for a stray `}` and for a part after a
   form (parse.py:274, 615, 372), for `when` and for a variable that holds a function
   (`compiler.py:6758`, `compiler.py:1672`) hold a semicolon. The message for a known argument that
-  gives `none` holds the word "undefined" (`compiler.py:2485`). The message for a const target
+  evaluates to `none` holds the word "undefined" (`compiler.py:2485`). The message for a const target
   holds "it is never written" (`compiler.py:3581`). The message for a `(defaults …)` holds
   "container" for a collection (`compiler.py:5877`), the message for a guard holds "condition"
   (`compiler.py:4773`), the message for an unknown condition holds "constraint" (types.py:448),

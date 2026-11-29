@@ -18,14 +18,14 @@ of them.
 This rule exists so that the compiler may compute an expression ahead of time, and the runtime again at any time, and get the same value with no side effects.
 
 ```{rule} evaluation-is-pure
-Evaluating an expression gives a value and has no {term}`side effects <side effect>`. The value depends only on what the
+An expression evaluates to a value, and evaluating it has no {term}`side effects <side effect>`. The value depends only on what the
 expression reads: containers, {term}`bindings <binding>`, random {term}`seeds <seed>`, and, for a read
 of a position, the frames that apply to that position ({doc}`scene`).
 ```
 
 ## What a name means
 
-This rule exists so that the place where a name is written determines whether it declares, gives a value or names a container.
+This rule exists so that the place where a name is written determines whether it declares, evaluates to a value or names a container.
 
 ```{rule} what-a-name-means
 A name means one of three things, by where it is written.
@@ -96,7 +96,7 @@ checked once for all their values. Each branch is checked for the values for whi
 ({numref}`if-narrowing`). The same holds for the tests of a `cond` and the parts of an `and` or an
 `or` ({numref}`sugar-rewrites`). `or?` and `let` are checked whole: every part is checked, even a
 part that would not be evaluated because a value before it is known when compiling. An expression
-that gives `none` for known arguments in such a part is a {term}`compile error`
+that evaluates to `none` for known arguments in such a part is a {term}`compile error`
 ({numref}`none-for-known-arguments`):
 
 ```mtp
@@ -138,7 +138,7 @@ holds `none` as that item. The first sentence does not apply to these forms:
 - `(none? X)`, which is true when X is `none` and false otherwise, and `(some? X)`, which is false
   when X is `none` and true otherwise
 - `(= A B)` and `(!= A B)`, which are never `none`
-- a call that gives `none` to a parameter whose type includes `none`, which evaluates the body of
+- a call that passes `none` to a parameter whose type includes `none`, which evaluates the body of
   the function with `none` for that parameter
 ```
 
@@ -164,7 +164,7 @@ This rule exists because the runtime cannot choose a branch, decide whether a wr
 
 ```{rule} none-never-a-condition
 The test of an `if` and the `(active …)` of a {term}`writer` are a compile error when their type
-includes `none` ({numref}`none-only-where-allowed`). The list given to `sum`, `count`, `min`, `max`,
+includes `none` ({numref}`none-only-where-allowed`). The list passed to `sum`, `count`, `min`, `max`,
 `any`, `all` or `reduce` is a compile error when the type of its items includes `none`.
 ```
 
@@ -173,14 +173,14 @@ So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c f
 
 ## Expressions that result in none
 
-This rule exists to list where an expression has no value, so that the compiler and the runtime give `none` for the same arguments.
+This rule exists to list where an expression has no value, so that the compiler and the runtime evaluate an expression to `none` for the same arguments.
 
 ```{rule} expressions-that-give-none
-Each expression in the table below gives `none` for the arguments that the table lists, when folded
-and while drawing. It also gives `none` for an argument that is `none` ({numref}`none-propagates`),
+Each expression in the table below evaluates to `none` for the arguments that the table lists, when folded
+and while drawing. It also evaluates to `none` for an argument that is `none` ({numref}`none-propagates`),
 and for no other arguments.
 
-| Expression | Gives `none` for |
+| Expression | Evaluates to `none` for |
 |---|---|
 | `/` | a divisor of 0 |
 | `mod` | a divisor of 0 |
@@ -190,7 +190,7 @@ and for no other arguments.
 | `min`, `max` | no items at all |
 | `tand`, `secd` | 90 + 180k degrees, for every int k |
 | `cscd`, `cotd` | 180k degrees, for every int k |
-| `csc`, `cot` | 0. No {term}`real` is exactly π/2, so `tan` and `sec` give `none` for no argument |
+| `csc`, `cot` | 0. No {term}`real` is exactly π/2, so `tan` and `sec` evaluate to `none` for no argument |
 | `asin`, `acos`, `asind`, `acosd` | an argument below -1 or above 1 |
 | `asec`, `acsc`, `asecd`, `acscd` | an argument strictly between -1 and 1 |
 | `.arg`, the argument of a point or a complex number | the point `[0 0]` and the complex number 0 |
@@ -223,10 +223,10 @@ built-in functions that they call result in `none` ({doc}`stdlib`).
 This rule exists so that the compiler reports an expression that can never have a value, instead of the runtime drawing nothing in its place.
 
 ```{rule} none-for-known-arguments
-An expression is a compile error when all of its arguments are known when compiling and it gives
+An expression is a compile error when all of its arguments are known when compiling and it evaluates to
 `none` for them ({numref}`expressions-that-give-none`). That sentence never applies to `rand` and
 `rand-int`, because their seed is never known when compiling. A call of either one is a compile error
-when its `lo` and `hi` are known when compiling and `lo` is above `hi`, since it then gives `none`
+when its `lo` and `hi` are known when compiling and `lo` is above `hi`, since it then evaluates to `none`
 whatever its seed.
 ```
 
@@ -312,19 +312,19 @@ both by r.
 So `(+ [1 2] [3 4])` is `[4 6]`, `(- p)` is the point whose coordinates are minus those of p, and
 the zero of the vector space is `[0 0]`.
 
-This rule exists so that the compiler can give every arithmetic result a type before it is computed.
+This rule exists so that the compiler can assign a type to every arithmetic result before it is computed.
 
 ```{rule} number-result-types
 The arithmetic functions are the built-in functions `+`, `-`, `*`, `/`, `^`, `mod` and `abs`. An
 int or a ratio in a call of an arithmetic function is first converted to the nearest real when
 another argument of the call is a real or a {term}`complex`, ties going to the real whose last bit
-is 0. An arithmetic function of numbers gives a result of the broadest type of its arguments, in
+is 0. An arithmetic function of numbers evaluates to a result of the broadest type of its arguments, in
 the order `int`, `ratio`, `real`, `complex`, except that:
 
-- `/` gives a ratio for two ints
-- `^` gives an int for an int to an int power whose {term}`range` holds no negative int, a ratio for
+- `/` evaluates to a ratio for two ints
+- `^` evaluates to an int for an int to an int power whose {term}`range` holds no negative int, a ratio for
   an int to any other int power, a complex when an argument is a complex, and a real otherwise
-- `abs` gives a real for a complex
+- `abs` evaluates to a real for a complex
 ```
 
 ### Rounding
@@ -349,7 +349,7 @@ number nearest to 2.675 is below 2.675.
 position. Bug mtp-6yga.
 :::
 
-This rule exists so that a call of `mix` gives the same color when folded as a browser gives for CSS `color-mix()`.
+This rule exists so that a call of `mix` evaluates to the same color when folded as the color that a browser computes for CSS `color-mix()`.
 
 ```{rule} mixed-color-channels
 `mix` rounds each channel of its result to a whole number with halves up, at both times, as
@@ -404,7 +404,7 @@ seed of the file rand. A file that holds `(import rand)` may use the name `rand.
 default seed, and the call is then a compile error by {numref}`declare-before-use`, "the seed N is
 declared after this: a random value uses a seed declared before it".
 
-This rule exists so that two calls that use the same seed give different random values, except by chance.
+This rule exists so that two calls that use the same seed evaluate to different random values, except by chance.
 
 ```{rule} random-site
 Each call of `rand`, `rand-int`, `choice` or `shuffled` ({numref}`seed-variable`) has a
@@ -470,7 +470,7 @@ This rule exists so that every runtime turns the same hash into the same random 
 
 ```{rule} random-values
 The number u(s, p, k) is h(s, p, k) / 2³² ({numref}`random-hash`), from 0 up to 1, never 1, for a
-seed value s, a site p and a whole number k. A call that does not give `none` by
+seed value s, a site p and a whole number k. A call that does not evaluate to `none` by
 {numref}`expressions-that-give-none` has the value below, with s the value of the seed that the
 call uses, or of S for `next-seed`, p the site of the call, lo and hi the values of LO and HI, xs
 the value of XS, and n the length of xs:
@@ -538,7 +538,7 @@ This rule exists so that the compiler rejects an `=` or a `!=` whose arguments c
 So `(= p xs)`, with `p` a point and `xs` a list of ints, is a compile error, since a list of two
 numbers is not converted to a point.
 
-This rule exists to fix when two values are equal, so that every compiler and runtime give the same result.
+This rule exists to fix when two values are equal, so that every compiler and runtime reach the same result.
 
 ```{rule} equality-by-content
 `=` and `!=` never result in `none`. A variable of type `color` or `font` is compared by the value
