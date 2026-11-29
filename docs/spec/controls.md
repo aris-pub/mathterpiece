@@ -1,6 +1,6 @@
 # Controls
 
-A control is a {term}`component` that the reader acts on to write to the world model. This page gives
+A control is a {term}`component` that the reader acts on to write to the world model. This page lists
 the signature of each control ({ref}`signatures`) and what each one writes.
 
 :::{admonition} Code differs

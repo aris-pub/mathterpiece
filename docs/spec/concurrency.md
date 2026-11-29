@@ -89,7 +89,7 @@ cancelled owns nothing after that.
 So a press on a shape with no motion of the pointer emits no write, and a play that writes to the
 shape runs on.
 
-This rule exists so that the illustrator can set which of two writers wins a container, and so that a writer that gives no priority has one all the same.
+This rule exists so that the illustrator can set which of two writers wins a container, and so that a writer that sets no priority has one all the same.
 
 ```{rule} priorities
 Every writer has a priority, an {term}`int` from 1 to 1000, which `(priority n)` sets. A writer with
@@ -143,7 +143,7 @@ runs starts the movement again.
 
 ## Movements of one movement group that write to one container
 
-This rule exists because two movements of one movement group that write to the same container at once would give the container no single value.
+This rule exists because two movements of one movement group that write to the same container at once would leave the container with no single value.
 
 ```{rule} movements-at-once
 Two movements of one movement group that write to the same container ({numref}`target-containers`) at

@@ -18,7 +18,7 @@ So `\term{all}{\frac{\term{top}{a}}{b}}` marks the term `all` and, inside it, th
 This rule exists to fix the attributes of a term, so that a writer may change how a display shows part of a formula.
 
 ````{rule} terms
-A term is an object whose attributes are given by its `(term N …)` form, with this signature, and
+A term is an object whose attributes are set by its `(term N …)` form, with this signature, and
 have their defaults when the formula has no such form for the term:
 
 ```mtp-sig

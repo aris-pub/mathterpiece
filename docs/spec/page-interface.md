@@ -3,7 +3,7 @@
 This page defines how a page places the {term}`components <component>` of a {term}`world model`,
 the attributes and events that the {term}`runtime` puts in the page for each of them, the inputs of
 each view and control, and the CSS custom properties that a page may set. What each control writes
-is defined in {doc}`controls`, and what the runtime gives a screen reader and the keyboard in
+is defined in {doc}`controls`, and what the runtime provides to a screen reader and the keyboard in
 {doc}`accessibility`.
 
 ## The elements of a page
@@ -166,7 +166,7 @@ A page may set these CSS custom properties, and the runtime draws each element w
 it inherits:
 
 - `--mtp-control-rest` and `--mtp-control-active`, two CSS colors: the color of every control at
-  rest, and while the reader presses it, holds it or gives it the focus from the keyboard, or while
+  rest, and while the reader presses it, holds it or moves the focus to it from the keyboard, or while
   a play or a stepper plays. Where the page sets neither, both are the color `--primary-700`, or
   `--primary-600` for a toggle.
 - For each font whose name is N, `--mtp-N-family`, `--mtp-N-style` and `--mtp-N-weight`. In N,
@@ -237,7 +237,7 @@ So in `(canvas v (x -3) (y -2) (width 6) (height 4) s)`, the runtime draws the b
 across and from -2 to 2 up, in `(canvas v s)` the box around the shapes of `s`, and
 `(canvas v (x -3) (width 6) s)` is a compile error whose message holds the names `y` and `height`.
 
-This rule exists so that a canvas with no box given still shows all of its shapes.
+This rule exists so that a canvas that has no box still shows all of its shapes.
 
 ```{rule} canvas-fit
 In a canvas with none of `x`, `y`, `width` and `height`, the runtime draws the box around the canvas's

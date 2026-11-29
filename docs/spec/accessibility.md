@@ -1,6 +1,6 @@
 # Accessibility
 
-This page defines what the {term}`runtime` gives a screen reader and the keyboard for each
+This page defines what the {term}`runtime` provides to a screen reader and the keyboard for each
 {term}`component`, and what it does when the reader asks the browser for reduced motion. The roles,
 names and states below are those of WAI-ARIA 1.2. The inputs of each element are named in
 {numref}`input-names`, and what each control writes is defined in {doc}`controls`.
@@ -18,7 +18,7 @@ holds LaTeX is read as that LaTeX. An option with no label is read as its value,
 ```
 
 So with `(label $'\frac{a+b}{2}')`, the page shows the formula, and a screen reader reads
-`\frac{a+b}{2}`. The names of the inputs that have no label of their own are given in
+`\frac{a+b}{2}`. The names of the inputs that have no label of their own are stated in
 {numref}`jumper-roles`, {numref}`mover-roles` and {numref}`view-reading`.
 
 ## What a screen reader gets
@@ -69,8 +69,8 @@ This rule exists to fix what a screen reader gets for each view.
 
 ```{rule} view-reading
 A readout is its text in the line of the page, which a screen reader reads as any text of the page.
-The runtime gives a canvas no role, no name and no description, and gives the formula of a display
-the role `img`, with no name. The `switch` of a view with a quiet mode is a button named
+The runtime sets no role, no name and no description on a canvas, and sets the role `img` on the
+formula of a display, with no name. The `switch` of a view with a quiet mode is a button named
 `Interactive figure: open it` while the view is quiet, and `Back to the plain figure` while it is
 live.
 ```
@@ -90,7 +90,7 @@ This rule exists so that a screen reader and the keyboard treat an input that th
 ```{rule} inputs-turned-off
 While a control is inactive ({numref}`page-state-attributes`), or belongs to a canvas on the page
 that is not ready ({doc}`lifecycle`), each of its inputs is turned off: a press on it does nothing,
-the keyboard cannot give it the focus, except the row of the bars of a play, and a screen reader
+the keyboard cannot move the focus to it, except the row of the bars of a play, and a screen reader
 reads it as turned off. A `back` at step 0 and a `next` at the last step of a stepper are turned off
 too.
 ```
@@ -128,8 +128,8 @@ the browser's own keys act on a checkbox and a radio button.
 |---|---|
 | a slider, a range slider, a dial | the right and up arrows add one step to the target of the thumb, and the left and down arrows subtract one ({numref}`slider-and-dial`). On a slider and a range slider, Home moves the thumb to `from`, and End to `to`, or to the last step before `to` when there is a step |
 | a number field, a text field | the keys of {numref}`number-field` and {numref}`text-field` |
-| a select or a multi-select of kind `'menu'` | on the `menu`, the down and up arrows, Enter and Space open the list, with the chosen option active, or the first option when none is chosen. In the list, the down and up arrows make the next and the previous option active, Home and End the first and the last, Enter and Space choose the active option, Escape closes the list and gives the focus to the `menu`, and Tab closes the list. A select closes its list once an option is chosen, and a multi-select keeps it open |
-| a select of kind `'buttons'` | the right and down arrows choose the next option and give it the focus, and the left and up arrows the previous one, the last option being followed by the first |
+| a select or a multi-select of kind `'menu'` | on the `menu`, the down and up arrows, Enter and Space open the list, with the chosen option active, or the first option when none is chosen. In the list, the down and up arrows make the next and the previous option active, Home and End the first and the last, Enter and Space choose the active option, Escape closes the list and moves the focus to the `menu`, and Tab closes the list. A select closes its list once an option is chosen, and a multi-select keeps it open |
+| a select of kind `'buttons'` | the right and down arrows choose the next option and move the focus to it, and the left and up arrows the previous one, the last option being followed by the first |
 | a play | Space acts as a press of `button`. With `(buttons true)`, at step k, the right arrow acts as a press of `bar-(k+1)` while k is below N, and the left arrow as a press of `bar-k` while k is above 0, or of `bar-(k-1)` when pressed less than 300 milliseconds after step k started and k is above 1 |
 | a stepper | the right arrow acts as a press of `next`, and the left arrow of `back` |
 ```
