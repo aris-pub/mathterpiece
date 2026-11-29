@@ -299,8 +299,9 @@ choreo `C` is compiled to its steps in place (compiler.py:1714-1729) (mtp-ydd4.7
 This rule exists so that a source can declare and refer to names built from values, such as one name for each copy of a `foreach`.
 
 ```{rule} names-from-values
-`(name S)`, with `S` a string, stands for the name that `S` spells: it declares that name where a
-declaration gives its name, and in an expression it is the object of that name declared before it.
+`(name S)`, with `S` a string, stands for the name that `S` spells: written as the name of a
+declaration, it declares that name, and in an expression it is the object of that name declared
+before it.
 So `(name obj.name)` is `obj`. The prover proves, for every value of `S`, that such an object exists
 and that its type is a subtype of the type expected there.
 ```
