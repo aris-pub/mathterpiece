@@ -388,21 +388,14 @@ The default seed of a file is the seed to which the names of its {term}`file sco
 ({ref}`stdlib-rand`) when they refer to no variable of type `rand-seed` and the source imports the
 file rand, directly or not. The file has no default seed in every other case. A call of `rand`,
 `rand-int`, `choice` or `shuffled` with no `(seed …)`, or a `(dice-roll)` with no argument, in a
-file that has no default seed is a compile error:
-
-| The names of the file scope refer to | Message |
-|---|---|
-| two seeds or more | "this file declares several seeds: name the one this uses, as (rand 0 1 (seed dots))" |
-| one variable of type `rand-seed` or more, each of them const | "N is const, so it is not a seed: a random value uses a seed that is not const" |
-| no variable of type `rand-seed`, and the source does not import the file rand | "a random value uses a seed: declare one, (rand-seed dots 0), or import the standard one, (import rand seed)" |
+file that has no default seed is a compile error.
 ```
 
 For example, the names of a file that holds `(import rand rand-int)` and `(rand-seed dots 7)` refer
 to one seed, `dots`, since the import makes only the name `rand-int` usable, and no name for the
 seed of the file rand. A file that holds `(import rand)` may use the name `rand.seed`, so with
 `(rand-seed dots 7)` its names refer to two seeds. A seed that is declared after a call is still the
-default seed, and the call is then a compile error by {numref}`declare-before-use`, "the seed N is
-declared after this: a random value uses a seed declared before it".
+default seed, and the call is then a compile error by {numref}`declare-before-use`.
 
 This rule exists so that two calls that use the same seed evaluate to different random values, except by chance.
 
