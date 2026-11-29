@@ -1,7 +1,7 @@
 (core-inventory)=
 # Inventory of heads
 
-This page lists every head of mtp, by the context where it is written. Each table lists the heads of one context. The column "Defined in" gives the page where a core
+This page lists every head of mtp, by the context where it is written. Each table lists the heads of one context. The column "Defined in" lists the page where a core
 form's meaning is defined, the rule for a syntactic sugar form, or {doc}`stdlib` for a built-in.
 
 (top-level-heads)=
@@ -148,7 +148,7 @@ mtp-ydd4.7.59.
 | `foreach` or `let` in a motif's body | core | a `let` or `foreach` in a body | {doc}`scene` |
 | `exists-when` in a motif's body | core | a clause | {doc}`scene` |
 | `as` in a motif | core | a clause | {doc}`scope` |
-| a parameter given to an `M`, for a motif `M`, `(P X)` | core | a clause | {doc}`scene` |
+| a parameter passed to an `M`, for a motif `M`, `(P X)` | core | a clause | {doc}`scene` |
 | `x`, `y`, `shift`, `shift-x`, `shift-y`, `rotate`, `scale-x`, `scale-y` on an `M` | core | a clause | {doc}`scene` |
 | `pos` on an `M` | syntactic sugar | a clause | {numref}`sugar-rewrites` |
 | `clip` on an `M` | core | a clause | {doc}`scene` |
@@ -231,22 +231,22 @@ These names are built-in functions and constants, except the random functions, w
 | `polar`, `dist` | points |
 | `rgb`, `mix`, `tint`, `shade`, `light-dark` | colors. `(rgb R G B)` and `(rgb R G B A)` evaluate to the color with the red, green, blue and alpha channels R, G, B and A, each a real from 0 to 1, and A is 1 when it is left out |
 | `log`, `min`, `max`, `lerp` | with a varying number or type of arguments |
-| `range` | `(range LO HI (gap G))`: the numbers from `LO`, `G` apart, up to `HI` and not including it. `G` is 1 when the range gives neither `gap` nor `num`. `(range LO HI (num N))`: `N` numbers evenly apart, from `LO` to `HI`, both included. `gap` and `num` are {term}`named arguments <named argument>` of `range` |
+| `range` | `(range LO HI (gap G))`: the numbers from `LO`, `G` apart, up to `HI` and not including it. `G` is 1 when the range has neither `gap` nor `num`. `(range LO HI (num N))`: `N` numbers evenly apart, from `LO` to `HI`, both included. `gap` and `num` are {term}`named arguments <named argument>` of `range` |
 | `rand`, `rand-int`, `choice`, `shuffled`, `next-seed` | random values and seeds, which a source names only through the file rand of the standard library ({numref}`rand-module`). `rand`, `rand-int`, `choice` and `shuffled` take the named argument `(seed S)`, and use the {term}`default seed` of the file that holds them when it is left out ({numref}`default-seed`) |
-| `steps` | an ease: `(steps N (at P))` gives the ease of N equal jumps, each at the fraction P of its interval, so jump k comes at (k − 1 + P)/N. P is from 0 to 1 and known when compiling, and is 1 when `(at …)` is left out. So `(steps 1 (at P))` is 0 before P and 1 from P on |
+| `steps` | an ease: `(steps N (at P))` evaluates to the ease of N equal jumps, each at the fraction P of its interval, so jump k comes at (k − 1 + P)/N. P is from 0 to 1 and known when compiling, and is 1 when `(at …)` is left out. So `(steps 1 (at P))` is 0 before P and 1 from P on |
 | `map`, `where`, `first`, `sorted`, `reversed`, `reduce`, `sum`, `count`, `any`, `all` | lists. `(first XS F)` is the first item of XS for which `(F item)` is true, and `none` when there is none |
 | `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` | points on a shape's box |
 | `pi`, `tau`, `euler` | constants |
-| the files `colors`, `eases`, `fonts`, `marks`, `math`, `rand` | the standard library: files written in mtp, and the file `rand`, which the compiler gives ({ref}`stdlib-rand`) |
+| the files `colors`, `eases`, `fonts`, `marks`, `math`, `rand` | the standard library: files written in mtp, and the file `rand`, which the compiler provides ({ref}`stdlib-rand`) |
 
 :::{admonition} Code differs
 :class: note
-The compiler accepts `(range n)` as `(range 0 n (gap 1))`, and rejects a `range` that gives
+The compiler accepts `(range n)` as `(range 0 n (gap 1))`, and rejects a `range` that has
 neither `gap` nor `num`, such as `(range 0 n)`, with "range is (range n), (range start stop (gap g))
 or (range start stop (num n))". Bead mtp-z8i1 makes the compiler follow the rule.
 :::
 
-A call of `steps` gives an ease, which is a function, so `steps` is a built-in function and not a
+A call of `steps` evaluates to an ease, which is a function, so `steps` is a built-in function and not a
 keyword. By {numref}`declaration-names`, a declaration or a binding named `steps` takes the place
 of the built-in function from that declaration or binding on.
 
@@ -363,7 +363,7 @@ and `(canvas v c)` are allowed.
 ## Heads that are errors
 
 These heads were once part of the language, or belong in another context. No body holds them, so
-each is a compile error ({numref}`contexts`). The compiler gives a message about what to write in
+each is a compile error ({numref}`contexts`). The compiler reports what to write in
 their place. They are not forms of the language.
 
 | Head | Where | The message, in short |
@@ -372,11 +372,11 @@ their place. They are not forms of the language.
 | `autoplay` | on a control | use a canvas's `(on-ready …)` |
 | `exclusive` | on a writer | use `(priority n)` |
 | `when` | on a control or a listener | use `(active bool)` |
-| `value` | on a toggle | give the bool its start where it is declared |
+| `value` | on a toggle | write the starting value of the bool where it is declared |
 | `buttons` | on a stepper | a stepper stops after each step |
 | `dash-offset` | as an item | write `(dash {4 2} 1)` |
 | `move` | in a canvas | a canvas takes no `(move …)` |
-| `term` | at the top level | a term is given inside its formula |
+| `term` | at the top level | a term is declared inside its formula |
 | `pointer-events` | on a group or a shape of a motif | write `(defaults (pointer-events B))` |
 
 :::{admonition} Code differs

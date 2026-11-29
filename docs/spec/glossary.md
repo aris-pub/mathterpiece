@@ -106,7 +106,7 @@ type
   A named set of values, primitives or objects, known when compiling ({numref}`what-a-type-is`).
 
 built-in type
-  One of the types that mtp gives, such as `real`, `point` or `circle`, whose name no declaration
+  One of the types that mtp provides, such as `real`, `point` or `circle`, whose name no declaration
   and no binding takes ({numref}`declaration-names`).
 
 comment
@@ -158,12 +158,12 @@ letter
 
 point
   A primitive with two real coordinates, `x` and `y`, which are also its attributes `0` and `1`.
-  Given by the compound `(point-of X Y)`, which is also written `[X Y]`. The points form a vector
+  The compound `(point-of X Y)`, which is also written `[X Y]`, evaluates to a point. The points form a vector
   space ({numref}`values`, {numref}`point-arithmetic`).
 
 list
-  A primitive of a list type `list[T]`: items of type T, in order, of any length. Given by the
-  compound `(list-of …)`, which is also written with its items in braces, such as `{0 1 2}` ({numref}`the-types`, {numref}`lists`).
+  A primitive of a list type `list[T]`: items of type T, in order, of any length. The compound
+  `(list-of …)`, which is also written with its items in braces, such as `{0 1 2}`, evaluates to a list ({numref}`the-types`, {numref}`lists`).
 
 literal
   A number, a string, a color, `true`, `false` or `none`, written in the source, such as `2.5` or
@@ -251,7 +251,7 @@ standard library
 
 prover
   The part of the compiler that does the prove step: it checks types, proves ranges and
-  conditions, and checks every invariant of the world model. It is given only core forms. See
+  conditions, and checks every invariant of the world model. It receives only core forms. See
   {numref}`compile-steps`.
 
 rewrite
@@ -302,7 +302,7 @@ declaration
   file usable ({numref}`declarations-and-bindings`).
 
 binding
-  A name that a `let`, a `foreach` or a parameter gives to a value for a part of a source. A binding
+  A name that a `let`, a `foreach` or a parameter binds to a value for a part of a source. A binding
   creates nothing ({numref}`declarations-and-bindings`).
 
 scope
@@ -311,7 +311,7 @@ scope
 
 file scope
   The scope of a whole file. Its names are the names of its top-level declarations, the names
-  that its imports give, and the names of the declarations of its scene at any depth
+  from its imports, and the names of the declarations of its scene at any depth
   ({numref}`scopes`).
 
 file to import
@@ -347,7 +347,7 @@ primitive
 
 special form
   A compound that is not a call, such as `(if c a b)` or `(let ((k 2)) k)`. The head of a special
-  form gives it its own way of evaluating its parts ({numref}`parser-expressions`,
+  form determines how its parts are evaluated ({numref}`parser-expressions`,
   {numref}`forms-evaluate-some-parts`).
 
 call

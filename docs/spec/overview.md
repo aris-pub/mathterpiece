@@ -11,7 +11,7 @@ stated in {ref}`scope`, and {numref}`declare-before-use` is a citation of it.
 (signatures)=
 ## How signatures are written
 
-A signature gives a head with all of its arguments, and the type of each. The spec uses signatures
+A signature lists a head with all of its arguments, and the type of each. The spec uses signatures
 to describe heads. A signature is not mtp source:
 
 ```mtp-sig

@@ -100,10 +100,10 @@ when compiling ({doc}`binding-time`) and reads no parameter or variable of a bod
 So an error in such a body is about the body as written, and not about a copy or about one `dot`. For
 example,
 `(motif dot ((real k)) (circle_ (r (/ 1 k))))` is a compile error at `(/ 1 k)`, since
-`k` may be 0, whatever each `dot` gives for `k`. With `(real k 1 (>= 1))` as the parameter, the
+`k` may be 0, whatever value each `dot` passes for `k`. With `(real k 1 (>= 1))` as the parameter, the
 motif compiles.
 
-This rule exists so that compiling a source gives either one error from one step or a complete .mtpc, and never a partial .mtpc.
+This rule exists so that compiling a source produces either one error from one step or a complete .mtpc, and never a partial .mtpc.
 
 ```{rule} step-rejects-or-passes
 Each of the parse, rewrite and prove steps either rejects the source, the parse step with a
@@ -112,7 +112,7 @@ after a rejection, and the later steps never reject. So the compiler either reje
 writes a valid .mtpc ({doc}`compiled-format`).
 ```
 
-What the error of a rejected source holds is given in {numref}`conformance`.
+{numref}`conformance` states what the error of a rejected source holds.
 
 This rule exists to specify what the compiler does when it cannot prove a condition of a bound container, instead of rejecting the source.
 
@@ -139,10 +139,10 @@ Bead mtp-08wd.1 changes the compiler to use this order of steps and to check eac
 
 ## Running the compiler
 
-This rule exists to fix what the compiler is given and what it produces.
+This rule exists to fix what the compiler reads and what it produces.
 
 ```{rule} compiler-input-output
-The compiler is given one source file, and either rejects it with an error ({numref}`conformance`) or
+The compiler takes one source file as input, and either rejects it with an error ({numref}`conformance`) or
 writes one .mtpc for it.
 ```
 
@@ -153,7 +153,7 @@ of a world model is placed, and these are not part of this spec either.
 
 ## What the compiler must do and must never do
 
-The compiler resolves every name, gives every expression except a clause a type and checks it, and either rejects
+The compiler resolves every name, assigns a type to every expression except a clause and checks it, and either rejects
 the source or writes a valid .mtpc, by {numref}`compile-steps` and {numref}`step-rejects-or-passes`.
 
 This rule exists because the reader waits for the runtime, and not for the compiler.
@@ -166,7 +166,7 @@ compiling slower.
 This rule exists so that a .mtpc can be rebuilt, compared and cached by its bytes.
 
 ```{rule} compiler-same-bytes
-The same source and the same imported files always give the same .mtpc, byte for byte
+The same source and the same imported files always compile to the same .mtpc, byte for byte
 ({doc}`compiled-format`).
 ```
 
@@ -224,12 +224,12 @@ When the reader opens the page, the browser and the runtime do the following, in
    dial.mtpc, and checks it ({numref}`runtime-loads-mtpc`). The `src` attribute may instead name a
    block `<script type="application/json">` of the page that holds the .mtpc, as in
    `src="#dial-data"` ({doc}`page-interface`).
-3. The runtime builds the live model of dial.mtpc, once: the free variable `a` is given its
+3. The runtime builds the live model of dial.mtpc, once: the free variable `a` is set to its
    starting value 0.6, and every bound variable and attribute is computed from it
    ({numref}`runtime-builds-live-model`). The page refers to this live model by the `id` attribute
    of the element, `dial`.
 4. In each element whose `model` attribute is `dial`, the runtime draws the component of
-   that live model that the element's `name` attribute gives: the canvas `v`, the slider `turn` and
+   that live model that the element's `name` attribute names: the canvas `v`, the slider `turn` and
    the readout `now` ({numref}`runtime-serves-components`). The author may place these elements
    anywhere in the page, inside a sentence too.
 5. When the reader drags the slider, the slider writes to `a`. The position of `dot` and the text of
@@ -268,7 +268,7 @@ the page show an error.
 This rule follows from a principle of the design of mtp: a state that breaks a rule of the spec
 cannot be represented. No source can hold such a state, since the compiler checks every type
 and condition before the page opens. No reader can reach one, since a computation that has no
-value gives the value `none` instead of failing, and a written value is brought into the conditions of
+value evaluates to `none` instead of failing, and a written value is brought into the conditions of
 the container that it is written to. For example, a line declared `line|none` is not drawn while it is `none`
 ({numref}`expressions-that-give-none`, {doc}`evaluation`), and a write of -1 to a variable
 declared with `(>= 0)` writes 0 ({numref}`writes-to-conditions`). The principle is a goal of
@@ -366,10 +366,10 @@ version that its compiler implements.
 
 ## Conformance
 
-This rule exists to separate what every implementation must give the same from what each may choose.
+This rule exists to separate what must be the same in every implementation from what each may choose.
 
 ```{rule} what-is-normative
-Every conforming implementation gives the same: which sources are accepted, the meaning of each
+These are the same in every conforming implementation: which sources are accepted, the meaning of each
 .mtpc, and what the runtime does. Nothing else is normative.
 ```
 
