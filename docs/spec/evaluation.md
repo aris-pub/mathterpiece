@@ -265,7 +265,7 @@ by `somes`, in every other place that the {term}`reader` sees ({doc}`types`).
 This rule exists so that the compiler and the runtime hold every number the same way, and so compute the same results.
 
 ```{rule} number-types
-There are four types of number ({doc}`types`). Each is held this way, when folded and while
+A value of each of the four types of number ({doc}`types`) is held as follows, when folded and while
 drawing:
 
 | Type | Held as |
@@ -281,14 +281,14 @@ drawing:
 The runtime divides the two numbers of a ratio when it loads the .mtpc (web/src/runtime.ts, lines
 934 to 937), and computes ints and ratios as binary64 numbers (web/src/builtins.ts). The compiler
 computes them exactly, with Python's `Fraction` and ints (mathterpiece/compiler.py, `_fold`, line
-7913). So `(= (+ (/ n 10) 1/5) 3/10)` is false while drawing with `(int n 1)`, which a slider
-writes to, and the readout of the example below holds False at n = 1. `(+ (^ 2 60) 1)` is folded to
+7913). So while drawing, `(= (+ (/ n 10) 1/5) 3/10)` is false when n is 1, and the readout of the
+example below holds False when a slider writes 1 to n. `(+ (^ 2 60) 1)` is folded to
 1152921504606846977, and the runtime reads that value from the .mtpc as 1152921504606846976.
 mtp-ydd4.7.13.
 :::
 
 ```{mtp-example}
-; at n = 1 the sum is exactly 3/10, when folded and while drawing
+; for n = 1 the sum is exactly 3/10, when folded and while drawing
 (int n 1 (>= 0) (<= 10))
 (slider pick (animation (move n (from 0) (to 10) (duration 0))) (label 'n'))
 (readout r f'n/10 + 1/5 = 3/10 is {(= (+ (/ n 10) 1/5) 3/10)}')
@@ -297,22 +297,28 @@ mtp-ydd4.7.13.
 This rule exists to define arithmetic on points, which the runtime uses for positions.
 
 ```{rule} point-arithmetic
-The points form a vector space over the reals: `+` and `-` work coordinate by coordinate, `(* r p)`,
-`(* p r)` and `(/ p r)` scale both coordinates by the real `r`, `(- p)` negates both, and the zero is
-`[0 0]`.
+The points form a vector space over the reals. `+` and `-` of points compute the x coordinate of
+the result from the x coordinates of their arguments, and the y coordinate from the y coordinates.
+`(* r p)` and `(* p r)` multiply both coordinates of a point p by a real r, and `(/ p r)` divides
+both by r.
 ```
+
+So `(+ [1 2] [3 4])` is `[4 6]`, `(- p)` is the point whose coordinates are minus those of p, and
+the zero of the vector space is `[0 0]`.
 
 This rule exists so that the compiler can give every arithmetic result a type before it is computed.
 
 ```{rule} number-result-types
-An int or a ratio that meets a real is first converted to the nearest real, ties going to the real
-whose last bit is 0. An arithmetic result has the broadest type of its arguments, in the order
-`int`, `ratio`, `real`, `complex`, except that:
+The arithmetic functions are the built-in functions `+`, `-`, `*`, `/`, `^`, `mod` and `abs`. An
+int or a ratio in a call of an arithmetic function is first converted to the nearest real when
+another argument of the call is a real or a {term}`complex`, ties going to the real whose last bit
+is 0. An arithmetic function of numbers gives a result of the broadest type of its arguments, in
+the order `int`, `ratio`, `real`, `complex`, except that:
 
-- `/` of two ints gives a ratio
-- `^` of an int to an int power gives an int when the power's range holds no negative int, and a ratio
-  otherwise. It gives a complex with a {term}`complex` argument, and otherwise a real.
-- `abs` of a complex gives a real
+- `/` gives a ratio for two ints
+- `^` gives an int for an int to an int power whose {term}`range` holds no negative int, a ratio for
+  an int to any other int power, a complex when an argument is a complex, and a real otherwise
+- `abs` gives a real for a complex
 ```
 
 ### The number limit
@@ -320,15 +326,17 @@ whose last bit is 0. An arithmetic result has the broadest type of its arguments
 This rule exists so that no number ever overflows, at either time.
 
 ```{rule} number-limit
-Every number lies within the number limit, -10¹⁵⁰ to 10¹⁵⁰, at both times:
+Every number lies within the {term}`number limit`, -10¹⁵⁰ to 10¹⁵⁰, at both times. The numbers in
+a value are the value itself when it is an int, a ratio or a real, the two parts of a complex, the
+two coordinates of a point, and the numbers in each item of a list. The number limit holds because
+of the following:
 
-- Every call of an operator or a built-in function gives its exact value, rounded where it is a binary64 number by
-  {numref}`correctly-rounded-reals`, then clamped to the limit, number by number, the parts of complex
-  numbers, points and lists included.
-- A number written to a container is clamped to the limit, number by number.
+- Each number in the value of a call of a built-in function is computed exactly, rounded by
+  {numref}`correctly-rounded-reals` when it is a binary64 number, then clamped to the limit.
+- Each number in a value written to a container is clamped to the limit.
 - A {term}`literal` beyond the limit is a compile error.
-- An int or a ratio is clamped to exactly -10¹⁵⁰ or 10¹⁵⁰, and a real to `1e150`, the binary64 number
-  nearest to 10¹⁵⁰, just below it, or to minus that number.
+- An int or a ratio is clamped to exactly -10¹⁵⁰ or 10¹⁵⁰, and a binary64 number to `-1e150` or
+  `1e150`, the binary64 number nearest to 10¹⁵⁰, just below it.
 ```
 
 So no call overflows, and no call results in `none` because of the size of its result. An
@@ -337,8 +345,8 @@ int or a ratio inside the number limit stays exact. `(* 1e100 1e100)` is `1e150`
 call, so `(* 1e150 1e150 1e-200)` is `1e100`, since the exact product of the three is
 clamped once.
 
-A starting value known when compiling is a literal or a result, so a starting value beyond the
-number limit is always a literal: `(real k 1e200)` is a compile error, and
+A starting value that is known when compiling is a literal or the result of a call, so a starting
+value beyond the number limit is always a literal: `(real k 1e200)` is a compile error, and
 `(real k (* 1e100 1e100))` and `(real k free@(* 1e100 1e100))` start at `1e150`. A literal is not
 clamped, because a literal is not the result of a call.
 
@@ -353,13 +361,14 @@ mtp-ydd4.7.18.
 This rule exists so that every compiler and runtime round a number to the same result.
 
 ```{rule} rounding
-Halves go away from zero wherever a number is rounded, except a channel of a mixed color
-({numref}`mixed-color-channels`), on the number's shortest exact decimal form. This applies to `round`, to `places`, to a write to an
-int, and to the {term}`format spec` of an interpolated string. `round` never gives `none`. A number
-written to an int is clamped to the int's range first ({doc}`types`).
+A number is rounded with halves away from zero by `round` and `places`, when it is written to an
+int, and when it is formatted by the {term}`format spec` of an {term}`interpolated string`. A real is
+rounded as the shortest decimal that converts back to the same real. A number written to an int is
+clamped to the int's range before it is rounded ({doc}`types`).
 ```
 
-So 2.5 gives 3, -2.5 gives -3, and 2.675 to two places gives 2.68.
+So `(round 2.5)` is 3, `(round -2.5)` is -3, and `(places 2.675 2)` is 2.68, although the binary64
+number nearest to 2.675 is below 2.675.
 
 :::{admonition} Code differs
 :class: note
@@ -368,14 +377,14 @@ So 2.5 gives 3, -2.5 gives -3, and 2.675 to two places gives 2.68.
 position. Bug mtp-6yga.
 :::
 
-This rule exists so that a color that the compiler mixes matches the color that a browser mixes.
+This rule exists so that a call of `mix` gives the same color when folded as a browser gives for CSS `color-mix()`.
 
 ```{rule} mixed-color-channels
-Each channel of a mixed color is rounded to a whole number, halves up, at both times, as CSS
-`color-mix()` does in browsers.
+`mix` rounds each channel of its result to a whole number with halves up, at both times, as
+browsers round the channels of CSS `color-mix()`.
 ```
 
-So `(mix #'#000000' #'#050505' 0.5)` is `#030303ff`, since its channels are 2.5.
+So `(mix #'#000000' #'#050505' 0.5)` is `#030303ff`, since each channel of the exact mix is 2.5.
 
 :::{admonition} Code differs
 :class: note
