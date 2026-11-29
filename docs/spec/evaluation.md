@@ -45,16 +45,6 @@ a declaration, and declares the variable `k`.
 
 ## Evaluation order
 
-This rule exists to fix the order of evaluation, so that every compiler and runtime compute a call the same way.
-
-```{rule} arguments-before-call
-A call of a function, a built-in function or an {term}`operator` evaluates every argument, then computes
-its result from their values. The forms of {numref}`forms-evaluate-some-parts` are the only exceptions.
-```
-
-The order in which the arguments of one call are evaluated does not change the value
-({numref}`evaluation-is-pure`), since every argument is evaluated.
-
 This rule exists so that a part that is not evaluated, such as the untaken branch of an `if`, can never make an error or a `none`.
 
 ```{rule} forms-evaluate-some-parts
@@ -80,6 +70,16 @@ A built-in function that takes a list and a function, such as `map`, `where` or 
 ({numref}`list-functions`), calls the function on the items of the list in order. `any` and `all` with a
 function may stop at the first item at which the result is known: the value is the same
 ({numref}`evaluation-is-pure`).
+
+This rule exists to fix the order of evaluation, so that every compiler and runtime compute a call the same way.
+
+```{rule} arguments-before-call
+A call of a function, a built-in function or an {term}`operator` evaluates every argument, then computes
+its result from their values. The forms of {numref}`forms-evaluate-some-parts` are the only exceptions.
+```
+
+The order in which the arguments of one call are evaluated does not change the value
+({numref}`evaluation-is-pure`), since every argument is evaluated.
 
 ### Which parts the prove step checks
 
@@ -122,6 +122,54 @@ for `cond`). So `b` and `c` in the example above are rejected with "division by 
 stops at the first test that is known to be true only while a call is folded (line 6614).
 mtp-08wd.2.
 :::
+
+## How none propagates
+
+This rule exists so that the runtime never stops because a value is `none`: each call that uses the value is `none` too, up to an `or?` that replaces it with a default.
+
+```{rule} none-propagates
+A call of a {term}`function` or an {term}`operator` with an argument that is `none` is `none`, and
+the body of a function is not evaluated in such a call. A point with a coordinate that is `none`
+and an {term}`interpolated string` with a part that is `none` are `none` too. An `if` is `none`
+only when the branch taken is `none`. A `(list-of …)` with an item that is `none` is a list that
+holds `none` as that item. The first sentence does not apply to these calls:
+
+- `(or? X D)`, which is X when X is not `none`, and D otherwise
+- `(none? X)`, which is true when X is `none` and false otherwise, and `(some? X)`, which is false
+  when X is `none` and true otherwise
+- `(= A B)` and `(!= A B)`
+- a call that gives `none` to a parameter whose type includes `none`, which evaluates the body of
+  the function with `none` for that parameter
+```
+
+So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`, and `(or? (f 0) 5)`
+is 5. `{1 (f 0)}` is a list of two items, and its item 1 is `none`. `(map {1 0} f)` is
+`{1 none}`, and `(reversed {1 (f 0)})` is `{none 1}`. A call of `h` with `none` is `none`, with
+`(func h ((real x)) 5)`, and a call of `g` with `none` is 5, with `(func g ((real|none x)) (or? x 5))`.
+
+:::{admonition} Code differs
+:class: note
+- `_Compiler.call` (mathterpiece/compiler.py, lines 1962 to 1973) folds the body with an argument
+  that is `none`, also for a parameter whose type does not include `none`. So a call of `h` with
+  `none` results in 5, with `(func h ((real x)) 5)`. Bug mtp-ydd4.7.50.
+- `(reversed {1 (f 0)})`, with `(f 0)` known to be `none`, stops the compiler with a Python
+  `TypeError`, since `_Compiler.collection` uses the smallest and the largest known item to compute
+  the range of the items (line 2679). Bug mtp-ydd4.7.51.
+- A built-in function of {numref}`list-functions` with a list whose type includes `none` is a compile error, "the
+  collection given to map may be none" (`collection_items`, line 2820), so
+  `(map (if (= 1 2) {1} none) (fn ((int x)) x))` is rejected. Bug mtp-ydd4.7.52.
+:::
+
+This rule exists because the runtime cannot choose a branch, decide whether a writer is active, or combine the items of a list, when the test, the `(active …)` or an item is `none`.
+
+```{rule} none-never-a-condition
+The test of an `if` and the `(active …)` of a {term}`writer` are a compile error when their type
+includes `none` ({numref}`none-only-where-allowed`). The list given to `sum`, `count`, `min`, `max`,
+`any`, `all` or `reduce` is a compile error when the type of its items includes `none`.
+```
+
+So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c false) 1 2)` compiles.
+`(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1.
 
 ## Expressions that result in none
 
@@ -218,56 +266,6 @@ the type of each such expression includes `none` ({numref}`may-give-none`).
 (readout r (or? f'sec θ = {(secd theta):.3f}' 'sec θ has no value at 90°'))
 ```
 
-## How none propagates
-
-This rule exists so that the runtime never stops because a value is `none`: each call that uses the value is `none` too, up to an `or?` that replaces it with a default.
-
-```{rule} none-propagates
-A call of a {term}`function` or an {term}`operator` with an argument that is `none` is `none`, and
-the body of a function is not evaluated in such a call. A point with a coordinate that is `none`
-and an {term}`interpolated string` with a part that is `none` are `none` too. An `if` is `none`
-only when the branch taken is `none`. A `(list-of …)` with an item that is `none` is a list that
-holds `none` as that item.
-
-The first sentence does not apply to these calls:
-
-- `(or? X D)`, which is X when X is not `none`, and D otherwise
-- `(none? X)`, which is true when X is `none` and false otherwise, and `(some? X)`, which is false
-  when X is `none` and true otherwise
-- `(= A B)` and `(!= A B)`
-- a call that gives `none` to a parameter whose type includes `none`, which evaluates the body of
-  the function with `none` for that parameter
-```
-
-So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`, and `(or? (f 0) 5)`
-is 5. `{1 (f 0)}` is a list of two items, and its item 1 is `none`. `(map {1 0} f)` is
-`{1 none}`, and `(reversed {1 (f 0)})` is `{none 1}`. A call of `h` with `none` is `none`, with
-`(func h ((real x)) 5)`, and a call of `g` with `none` is 5, with `(func g ((real|none x)) (or? x 5))`.
-
-:::{admonition} Code differs
-:class: note
-- `_Compiler.call` (mathterpiece/compiler.py, lines 1962 to 1973) folds the body with an argument
-  that is `none`, also for a parameter whose type does not include `none`. So a call of `h` with
-  `none` results in 5, with `(func h ((real x)) 5)`. Bug mtp-ydd4.7.50.
-- `(reversed {1 (f 0)})`, with `(f 0)` known to be `none`, stops the compiler with a Python
-  `TypeError`, since `_Compiler.collection` uses the smallest and the largest known item to compute
-  the range of the items (line 2679). Bug mtp-ydd4.7.51.
-- A built-in function of {numref}`list-functions` with a list whose type includes `none` is a compile error, "the
-  collection given to map may be none" (`collection_items`, line 2820), so
-  `(map (if (= 1 2) {1} none) (fn ((int x)) x))` is rejected. Bug mtp-ydd4.7.52.
-:::
-
-This rule exists because the runtime cannot choose a branch, decide whether a writer is active, or combine the items of a list, when the test, the `(active …)` or an item is `none`.
-
-```{rule} none-never-a-condition
-The test of an `if` and the `(active …)` of a {term}`writer` are a compile error when their type
-includes `none` ({numref}`none-only-where-allowed`). The list given to `sum`, `count`, `min`, `max`,
-`any`, `all` or `reduce` is a compile error when the type of its items includes `none`.
-```
-
-So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c false) 1 2)` compiles.
-`(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1.
-
 ## Numbers
 
 This rule exists so that the compiler and the runtime hold every number the same way, and so compute the same results.
@@ -328,41 +326,6 @@ the order `int`, `ratio`, `real`, `complex`, except that:
   an int to any other int power, a complex when an argument is a complex, and a real otherwise
 - `abs` gives a real for a complex
 ```
-
-### The number limit
-
-This rule exists so that no number ever overflows, at either time.
-
-```{rule} number-limit
-Every number lies within the {term}`number limit`, -10¹⁵⁰ to 10¹⁵⁰, at both times. The numbers in
-a value are the value itself when it is an int, a ratio or a real, the two parts of a complex, the
-two coordinates of a point, and the numbers in each item of a list. The number limit holds because
-of the following:
-
-- Each number in the value of a call of a built-in function is computed exactly, rounded by
-  {numref}`correctly-rounded-reals` when it is a binary64 number, then clamped to the limit.
-- Each number in a value written to a container is clamped to the limit.
-- A {term}`literal` beyond the limit is a compile error.
-- An int or a ratio is clamped to exactly -10¹⁵⁰ or 10¹⁵⁰, and a binary64 number to `-1e150` or
-  `1e150`, the binary64 number nearest to 10¹⁵⁰, just below it.
-```
-
-So no call overflows, and no call results in `none` because of the size of its result. An
-int or a ratio inside the number limit stays exact. `(* 1e100 1e100)` is `1e150`, and
-`(* (^ 10 100) (^ 10 100))` is exactly 10¹⁵⁰. A call with several arguments is one
-call, so `(* 1e150 1e150 1e-200)` is `1e100`, since the exact product of the three is
-clamped once.
-
-A starting value that is known when compiling is a literal or the result of a call, so a starting
-value beyond the number limit is always a literal: `(real k 1e200)` is a compile error, and
-`(real k (* 1e100 1e100))` and `(real k free@(* 1e100 1e100))` start at `1e150`. A literal is not
-clamped, because a literal is not the result of a call.
-
-:::{admonition} Code differs
-:class: note
-`constrain` (web/src/runtime.ts, line 761) clamps a write only when the value is a single number.
-mtp-ydd4.7.18.
-:::
 
 ### Rounding
 
@@ -577,7 +540,9 @@ numbers is not converted to a point.
 This rule exists to fix when two values are equal, so that every compiler and runtime give the same result.
 
 ```{rule} equality-by-content
-`=` and `!=` never result in `none`. `(= a b)` is true for two values `a` and `b` in these cases:
+`=` and `!=` never result in `none`. A variable of type `color` or `font` is compared by the value
+that it holds in the {term}`live model`, never by a value that the page's CSS sets for it. `(= a b)` is
+true for two values `a` and `b` in these cases:
 
 | Type | `(= a b)` is true when |
 |---|---|
@@ -591,9 +556,6 @@ This rule exists to fix when two values are equal, so that every compiler and ru
 | `color` | their channels `r`, `g`, `b` and `a` are equal where the page is light, and also where it is dark ({numref}`color-functions`) |
 | `font` | their family, style, weight and size are equal |
 | every other object | the two are the same object ({numref}`identity`) |
-
-A variable of type `color` or `font` is compared by the value that it holds in the {term}`live model`,
-never by a value that the page's CSS sets for it.
 ```
 
 So `(= 1/3 0.3333333333333333)` is true, and an int or a ratio equals a real exactly when their
@@ -615,14 +577,13 @@ JavaScript function for each read of a function (web/src/runtime.ts, `functionVa
 This rule exists so that the runtime can recognize a value that a play or a stepper reached, even after small errors of rounding.
 
 ```{rule} matching
-Two values {term}`match` when they are equal, and also in these cases:
+Only the runtime matches values, and no form evaluates to whether two values match. Two values
+{term}`match` when they are equal, and also in these cases:
 
 - Two reals match when they differ by at most 10⁻¹², or by at most a millionth of the larger of
   their absolute values.
 - Two points match when their `x` coordinates match and their `y` coordinates match.
 - Two lists of the same length match when the items at each position match.
-
-Only the runtime matches values. No form evaluates to whether two values match.
 ```
 
 The runtime matches values to read the step of a play or a stepper from the containers
@@ -750,4 +711,39 @@ the runtime differ for `sind` on 776 of 2,885 angles from -360 to 360 degrees, a
 apart, and for `sin`, `cos`, `tan`, `exp`, `log`, `atan`, `asin`, `acos` and `dist` in the last bit
 on 1 to 41 percent of 1,031 values from -8 to 8. Formatting with a format spec, `round` and `sqrt`
 gave the same result at both times for every value tried.
+:::
+
+## The number limit
+
+This rule exists so that no number ever overflows, at either time.
+
+```{rule} number-limit
+Every number lies within the {term}`number limit`, -10¹⁵⁰ to 10¹⁵⁰, at both times. The numbers in
+a value are the value itself when it is an int, a ratio or a real, the two parts of a complex, the
+two coordinates of a point, and the numbers in each item of a list. The number limit holds because
+of the following:
+
+- Each number in the value of a call of a built-in function is computed exactly, rounded by
+  {numref}`correctly-rounded-reals` when it is a binary64 number, then clamped to the limit.
+- Each number in a value written to a container is clamped to the limit.
+- A {term}`literal` beyond the limit is a compile error.
+- An int or a ratio is clamped to exactly -10¹⁵⁰ or 10¹⁵⁰, and a binary64 number to `-1e150` or
+  `1e150`, the binary64 number nearest to 10¹⁵⁰, just below it.
+```
+
+So no call overflows, and no call results in `none` because of the size of its result. An
+int or a ratio inside the number limit stays exact. `(* 1e100 1e100)` is `1e150`, and
+`(* (^ 10 100) (^ 10 100))` is exactly 10¹⁵⁰. A call with several arguments is one
+call, so `(* 1e150 1e150 1e-200)` is `1e100`, since the exact product of the three is
+clamped once.
+
+A starting value that is known when compiling is a literal or the result of a call, so a starting
+value beyond the number limit is always a literal: `(real k 1e200)` is a compile error, and
+`(real k (* 1e100 1e100))` and `(real k free@(* 1e100 1e100))` start at `1e150`. A literal is not
+clamped, because a literal is not the result of a call.
+
+:::{admonition} Code differs
+:class: note
+`constrain` (web/src/runtime.ts, line 761) clamps a write only when the value is a single number.
+mtp-ydd4.7.18.
 :::
