@@ -171,15 +171,16 @@ So no expression results in an infinity or NaN: a real is always finite ({numref
 The functions of the {term}`standard library` are written in mtp, and result in `none` where the
 built-in functions that they call result in `none` ({doc}`stdlib`).
 
-This rule exists so that an expression known to have no value is reported when compiling, rather than giving `none` on the page.
+This rule exists so that the compiler reports an expression that can never have a value, instead of the runtime drawing nothing in its place.
 
 ```{rule} none-for-known-arguments
-An expression whose arguments are known in the prove step ({numref}`check-bodies-once`) and give `none` by
-{numref}`expressions-that-give-none` is a compile error, and so are `rand` and `rand-int` with both bounds
-known and `lo` above `hi`, though their seed is never known when compiling.
+An expression is a compile error when all of its arguments are known when compiling and it gives
+`none` for them ({numref}`expressions-that-give-none`). A call of `rand` or `rand-int` is a compile
+error when its `lo` and `hi` are known when compiling and `lo` is above `hi`, even though its seed is
+never known when compiling.
 ```
 
-So `(sqrt -1)`, `(or? (sqrt -1) 0)` and `(rand-int 10 3)` are compile errors. `(/ 1 i)` in
+So `(sqrt -1)`, `(/ 1 0)`, `(or? (sqrt -1) 0)` and `(rand-int 10 3)` are compile errors. `(/ 1 i)` in
 `(scene s (foreach i 3 (circle_ (r (/ 1 i)))))` results in `none` when `i` is 0, so its type
 includes `none`, and the type of `r` does not include `none`: this is a compile error at
 `(/ 1 i)` in the body. The scene compiles with `(r (or? (/ 1 i) 1))`, and the copy for `i` = 0
