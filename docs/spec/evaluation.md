@@ -63,6 +63,7 @@ Only some of the parts of these forms are evaluated:
 |---|---|
 | `(if c a b)` | `c`, then `a` when `c` is true, or `b` when it is false |
 | `(or? x d)` | `x`, then `d` only when `x` is `none` |
+| `(and a b …)`, `(or a b …)` | the parts in order, stopping at the first part that is false for `and`, or true for `or`, as their rewrites into `if` give ({numref}`sugar-rewrites`) |
 | `(let ((n1 v1) (n2 v2) …) body)` | the expression of each binding that the {term}`body` or a later expression reads, once, in order, then the body. An expression that nothing reads is not evaluated. An expression that is read is evaluated before the body, even when the branch of the body that reads it is not taken |
 | `(fn params body)` | nothing, until the function is called |
 ```
