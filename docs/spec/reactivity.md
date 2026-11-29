@@ -98,8 +98,8 @@ the point where the reader clicked.
 
 :::{admonition} Code differs
 :class: note
-- In the compiler, an `on-drag` holds exactly one `(move …)`, written without a duration, and there
-  is no interface `instant`. Beads mtp-rk1i and mtp-idcs.
+- An `on-drag` in the compiler holds exactly one `(move …)`, written without a duration, and the
+  compiler has no interface `instant`. Beads mtp-rk1i and mtp-idcs.
 - The compiler takes the movement of a listener as `(animation …)`, a `(move …)` or a use of a
   choreo, anywhere among its arguments, and a listener with no movement compiles
   (`compiler.py:4006`, `animated`). An `on-pointermove` takes a target, not a movement. No listener
@@ -135,8 +135,8 @@ This rule exists so that one press drags exactly one shape.
 
 ```{rule} dragged-shape
 A press drags at most one shape: the first, from the shape hit up through the collections that hold
-it, that is the source of an `on-drag` in the view whose `active` holds. Of several such `on-drag` on
-one shape, the first written is triggered. A press that drags no shape triggers no `on-drag`,
+it, that is the source of an `on-drag` in the view whose `active` holds. The first written of several
+such `on-drag` on one shape is triggered. A press that drags no shape triggers no `on-drag`,
 `on-dragstart` or `on-dragend`.
 ```
 
@@ -146,13 +146,13 @@ This rule exists so that an event on a shape reaches the listeners on the collec
 An event that triggers `on-click`, `on-release`, `on-dragstart`, `on-dragend` or `on-pointermove`
 triggers each listener of that kind whose `active` holds, first on the shape on which the event
 happens ({numref}`listener-triggers`), then on each collection that holds it, in order up to the
-scene. When a listener that the event triggers has a `stop-propagation` that holds, the event goes
-no further than the shape of that listener. An `on-pointermove` without a source is triggered after those on shapes,
-unless the event stopped before the scene.
+scene. The event goes no further than the shape of a listener that the event triggers and that has a
+`stop-propagation` that holds. An `on-pointermove` without a source is triggered after those on
+shapes, unless the event stopped before the scene.
 ```
 
-So with `(on-click c …)` on a circle `c` in a group `g` and `(on-click g …)`, a click on `c`
-triggers both, the one on `c` first, and with `(stop-propagation true)` on the one on `c`, only that one.
+So a click on a circle `c` in a group `g` triggers both `(on-click c …)` and `(on-click g …)`, the
+one on `c` first, and triggers only the one on `c` when that one has `(stop-propagation true)`.
 
 This rule exists because a finger has no hover and is never quite still, so the runtime tells a tap from a drag by a distance.
 
@@ -188,15 +188,15 @@ that a writer has started goes on being executed when the `active` of the writer
 This rule exists so that a writer can keep its writes within limits that hold for that writer alone, while other writers may write past them.
 
 ```{rule} guard-limits
-Before a writer writes a number to a container A, the runtime brings the number into each guard
-`(OP A B)` of that writer ({numref}`writer-guards`), with B evaluated at that moment: a number below B
+The runtime brings a number into each guard `(OP A B)` of a writer ({numref}`writer-guards`) before
+the writer writes the number to a container A, with B evaluated at that moment: a number below B
 becomes B when OP is `>` or `>=`, and a number above B becomes B when OP is `<` or `<=`. The guards
 limit every write of the writer, those of its movements included, and a guard on the `x` or the `y`
 of a shape limits that part of a write to its `pos`. The number is then written by
 {numref}`writes-to-conditions`.
 ```
 
-So with `(on-drag c c.pos (<= c.x 5))`, a drag of `c` past an `x` of 5 holds it at 5, and a
+So a drag of `c` past an `x` of 5 holds it at 5 with `(on-drag c c.pos (<= c.x 5))`, and a
 slider with no guard may still write 8 to `c.x`.
 
 :::{admonition} Code differs
@@ -209,15 +209,16 @@ A guard limits only a number that is written to exactly the container that it na
 This rule exists so that a container always holds a value that meets the conditions of its type, whatever a writer writes.
 
 ```{rule} writes-to-conditions
-A write of a number to a {term}`container` brings it into the conditions of its declared type: below a
-`(>= c)` it becomes c, above a `(<= c)` it becomes c, into a modular type it wraps by
-{numref}`modular-types`, and a number that breaks a `(> c)` or a `(< c)` is not written. A value outside a
-`(one-of …)`, and a list whose length breaks a `(length n)`, are not written either. A number written
-to an `int` is rounded by {numref}`rounding`. A value not written leaves the container as it was.
+A write of a number to a {term}`container` brings it into the conditions of its declared type: a
+number below a `(>= c)` becomes c, a number above a `(<= c)` becomes c, a number written to a
+modular type wraps by {numref}`modular-types`, and a number that breaks a `(> c)` or a `(< c)` is
+not written. A value outside a `(one-of …)`, and a list whose length breaks a `(length n)`, are not
+written either. A number written to an `int` is rounded by {numref}`rounding`. A value not written
+leaves the container as it was.
 ```
 
-The {term}`number limit` applies to every write too ({numref}`number-limit`). So with
-`(real p 0.5 (>= 0) (<= 1))`, a slider whose `to` is 1.4 stops `p` at exactly 1. Which values
+The {term}`number limit` applies to every write too ({numref}`number-limit`). So a slider whose
+`to` is 1.4 stops `p` at exactly 1 with `(real p 0.5 (>= 0) (<= 1))`. Which values
 a writer may write at all is defined in {numref}`written-values`.
 
 ## What the runtime computes again
@@ -228,12 +229,12 @@ This rule exists so that the runtime can find, for each write, the bound contain
 A bound container depends on each container that its expression may read: directly, through each
 function that it calls, and, where the container read is known only while drawing, as in
 `g[side].pos`, on each container that the read may read. A read of a position depends also on the
-attributes of each frame through which the runtime converts the value ({doc}`scene`). When a
-bound container A depends on a container B, and B depends on a container C, A depends on C too.
+attributes of each frame through which the runtime converts the value ({doc}`scene`). A bound
+container A depends on a container C too when A depends on a container B and B depends on C.
 ```
 
-So with `(real k 1)`, `(real d (* 2 k))` and `(circle c (r d))`, `c.r` depends on `d` and on `k`,
-and no bound container depends on `c.r`.
+So `c.r` depends on `d` and on `k`, and no bound container depends on `c.r`, with `(real k 1)`,
+`(real d (* 2 k))` and `(circle c (r d))`.
 
 This rule exists so that after a write, the runtime computes again only what the write can change.
 
@@ -253,14 +254,14 @@ and the container is then no longer stale. A read of a bound container that is n
 the value that the runtime last computed for it.
 ```
 
-So after a write, the runtime computes again only the bound containers that depend on the container
-written to and that are read, each of them once. By {numref}`evaluation-is-pure`, each of them then
-holds the value that its expression evaluates to at that moment.
+So the runtime computes again after a write only the bound containers that depend on the container
+written to and that are read, each of them once. Each of them then holds the value that its
+expression evaluates to at that moment ({numref}`evaluation-is-pure`).
 
 This rule exists so that every component on the page draws the values that the live model holds.
 
 ```{rule} components-draw-again
-After each write that changes a container, and before the browser draws its next frame, each
-component that reads the container, or a container that the write marked stale, draws again with
-the values that the live model holds.
+Each component that reads a container that a write changes, or a container that the write marked
+stale, draws again with the values that the live model holds, after the write and before the
+browser draws its next frame.
 ```

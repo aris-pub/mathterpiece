@@ -48,16 +48,17 @@ This rule exists to define the value that a movement writes to its target at eac
 
 ```{rule} movement-value
 A movement that starts at the instant s and lasts d seconds runs from s to s + d. Its progress at an
-instant t is p = (t - s)/d, and is 1 when d is 0. At each instant t at which the runtime draws while
-the movement runs, the movement writes to its target the value P(X0, X1, E(p)): X0 is the value of the
-target and X1 the value of the `to` when the movement starts ({numref}`ends-read-at-start`), E is its
-ease, and P its path. Its last write is the value at p = 1, even when the runtime next draws after
-s + d. It writes nothing before s and nothing after its last write.
+instant t is p = (t - s)/d, and is 1 when d is 0. The movement writes to its target the value
+P(X0, X1, E(p)) at each instant t at which the runtime draws while the movement runs: X0 is the value
+of the target and X1 the value of the `to` when the movement starts ({numref}`ends-read-at-start`), E
+is its ease, and P its path. Its last write is the value at p = 1, even when the runtime next draws
+after s + d. It writes nothing before s and nothing after its last write.
 ```
 
-So with `k` at 0, `(move k (to 1) (duration 2))` with no ease writes 0.5 to `k` at 1 second, and 1 at
-2 seconds. `(jump k 3)` writes 3 at its start. Each write is decided by {numref}`write-decision`, and
-an accepted write is brought into the conditions of the target ({numref}`writes-to-conditions`).
+So `(move k (to 1) (duration 2))` with no ease writes 0.5 to `k` at 1 second, and 1 at 2 seconds,
+with `k` at 0. `(jump k 3)` writes 3 at its start. Each write is decided by
+{numref}`write-decision`, and an accepted write is brought into the conditions of the target
+({numref}`writes-to-conditions`).
 
 This rule exists to define the straight line, the path of every movement that gives no `path`, for each type of target.
 
@@ -71,8 +72,8 @@ P(X0, X1, u), the straight line from X0 to X1, is the following for each type of
 | `color` | X0 when u is at most 0, X1 when u is at least 1, and `(mix X0 X1 u)` between them, with `none` mixed as the transparent color |
 | any other type | X0 while u is below 1, and X1 from u = 1 |
 
-When X0 or X1 is `none` and the target is not a color, P(X0, X1, u) is X0 while u is below 1 and X1 from
-u = 1, the path is not used, and u is 1 from the start unless the ease is `(steps 1 (at Q))`.
+P(X0, X1, u) is X0 while u is below 1 and X1 from u = 1 when X0 or X1 is `none` and the target is not
+a color. The path is then not used, and u is 1 from the start unless the ease is `(steps 1 (at Q))`.
 ```
 
 So a movement of a bool, a string or a list changes its value at one instant. A movement with a
@@ -89,7 +90,7 @@ The ease of a movement whose target is a bool, a string or of a {term}`choice ty
 ```
 
 So `(move shown (to true) (duration 1) (ease (steps 1 (at 0.5))))` changes `shown` at 0.5 seconds,
-and with no ease, `shown` changes at the start ({numref}`movement-defaults`).
+and `shown` changes at the start with no ease ({numref}`movement-defaults`).
 
 :::{admonition} Code differs
 :class: note
@@ -106,8 +107,8 @@ and they stay fixed while it runs. A member of a movement group whose lag is at 
 the member before it, even when the two start at one instant, and so does every movement inside it.
 Two movements that start at one instant, with neither starting after the other, start together. The
 movements that start together read before any of them writes, and a movement reads what every
-movement that starts before it has written. For a target that stands for several containers
-({numref}`target-containers`), X0 is the value of the first member that has the attribute.
+movement that starts before it has written. X0 is the value of the first member that has the
+attribute, for a target that stands for several containers ({numref}`target-containers`).
 ```
 
 So `(at-once (move a (to b)) (move b (to a)))` swaps `a` and `b`, and
@@ -120,8 +121,8 @@ This rule exists so that a movement inside a movement group need not give its du
 ```{rule} movement-defaults
 A member of a movement group that gives no `duration`, `ease` or `lag` of its own takes the one
 that the `(defaults …)` of the group gives. The `(defaults …)` of a movement group may hold only
-`duration`, `ease` and `lag`, and applies only to its members ({numref}`animation-step`). When
-neither the movement nor the group gives one:
+`duration`, `ease` and `lag`, and applies only to its members ({numref}`animation-step`). The
+following holds when neither the movement nor the group gives one:
 
 - A movement with no duration is a compile error, "this move needs a duration".
 - The ease of a movement whose target is a bool, a string or of a choice type is
@@ -133,8 +134,8 @@ neither the movement nor the group gives one:
 
 So `(button b (move k (to 1)))` is a compile error, and
 `(in-order (defaults (duration 0.5)) (move a (to 1)) (move b (to 1) (duration 2)))` lasts 2.5
-seconds. Since `(in-order …)` and `(at-once …)` add a lag to their `(defaults …)`
-({numref}`sugar-rewrites`), every member of them has one.
+seconds. Every member of `(in-order …)` and `(at-once …)` has a lag, since they add one to their
+`(defaults …)` ({numref}`sugar-rewrites`).
 
 :::{admonition} Code differs
 :class: note
@@ -176,20 +177,20 @@ This rule exists to fix the arguments of `with-lag`, the form that creates a mov
 This rule exists to place each member of a movement group in time, as each member of a group is placed in space by its position.
 
 ```{rule} lag-starts
-The first member of a movement group starts when the group starts. Each later member starts when
-the member before it has run for its lag times its duration: when the member before it starts at s
-and lasts d seconds, a member with the lag L starts at s + L × d. A lag above 1 leaves a pause between
-the two. After a member whose duration is `none` ({numref}`movement-duration`), a member with a
-lag above 0 never starts. The lag of the first member, and the lag of a movement that is not a member
-of a movement group, place nothing.
+The first member of a movement group starts when the group starts. Each later member starts when the
+member before it has run for its lag times its duration: a member with the lag L starts at s + L × d
+when the member before it starts at s and lasts d seconds. A lag above 1 leaves a pause between the
+two. A member with a lag above 0 that comes after a member whose duration is `none`
+({numref}`movement-duration`) never starts. The lag of the first member, and the lag of a movement
+that is not a member of a movement group, place nothing.
 ```
 
-So in `(in-order a b)`, which is `(with-lag (defaults (lag 1)) a b)`, `b` starts when `a` ends, and
-in `(at-once a b)` both start together. In
-`(with-lag (defaults (lag 0.25) (duration 1)) (move a (to 1)) (move b (to 1)) (move c (to 1)))`,
-`b` starts at 0.25 seconds and `c` at 0.5 seconds. Each copy that a `foreach` in the body makes is
-a member, in the order of the copies ({numref}`foreach-copies`), so
-`(at-once (foreach d dots (move d.r (to 0) (duration 1))))` shrinks every dot at once.
+So `b` starts when `a` ends in `(in-order a b)`, which is `(with-lag (defaults (lag 1)) a b)`, and
+both start together in `(at-once a b)`. `b` starts at 0.25 seconds and `c` at 0.5 seconds in
+`(with-lag (defaults (lag 0.25) (duration 1)) (move a (to 1)) (move b (to 1)) (move c (to 1)))`.
+Each copy that a `foreach` in the body makes is a member, in the order of the copies
+({numref}`foreach-copies`), so `(at-once (foreach d dots (move d.r (to 0) (duration 1))))` shrinks
+every dot at once.
 
 :::{admonition} Code differs
 :class: note
@@ -214,8 +215,8 @@ its target, and a movement with a `from` jumps back to it, since its `from` is a
 
 :::{admonition} Code differs
 :class: note
-Only an `(animation …)` takes `(loop …)` (compiler.py:3268-3285), and in the compiler an animation
-is a movement group and not a template. Bead mtp-cg47.
+Only an `(animation …)` takes `(loop …)` (compiler.py:3268-3285), and an animation is a movement
+group and not a template in the compiler. Bead mtp-cg47.
 :::
 
 This rule exists so that a source can read how long a movement lasts, including a movement that never ends.
@@ -230,39 +231,40 @@ is `none`.
 ```
 
 So `(in-order a b)` lasts as long as `a` and `b` together, and `(at-once a b)` as long as the longer
-of the two. With `m` a movement that loops forever, `(real d m.duration)` is a compile error, since
-`m.duration` is `none`, and `(real|none d m.duration)` is `none`.
+of the two. `(real d m.duration)` is a compile error when `m` is a movement that loops forever,
+since `m.duration` is `none`, and `(real|none d m.duration)` is `none`.
 
 This rule exists because a movement group places its members in time once, when it starts, and a write that another writer rejects must not move the rest in time.
 
 ```{rule} start-times-fixed
-When a movement starts, the start of every movement inside it is fixed, by {numref}`lag-starts`
-and {numref}`group-loop`. A rejected write and a cancelled writer ({doc}`concurrency`) make no
-movement start at another instant.
+The start of every movement inside a movement is fixed when that movement starts, by
+{numref}`lag-starts` and {numref}`group-loop`. A rejected write and a cancelled writer
+({doc}`concurrency`) make no movement start at another instant.
 ```
 
-So when the reader drags `k` while a play runs `(in-order (move k (to 1) (duration 1)) (move j (to 1) (duration 1)))`,
-the movement of `j` still starts at 1 second, whatever happens to the writes to `k`.
+So the movement of `j` still starts at 1 second when the reader drags `k` while a play runs
+`(in-order (move k (to 1) (duration 1)) (move j (to 1) (duration 1)))`, whatever happens to the
+writes to `k`.
 
 This rule exists so that a movement group can hold a movement or an animation by its name.
 
 ```{rule} movement-names
-In a movement group, the name of a movement declared with `movement` is that movement, and the
-name of an animation `A` with no parameters is `(A)`.
+The name of a movement declared with `movement` is that movement, and the name of an animation `A`
+with no parameters is `(A)`, in a movement group.
 ```
 
-So after `(movement grow c.r (to 2) (duration 1))`, `(in-order grow (wait 1))` plays `grow` and then
-waits for 1 second.
+So `(in-order grow (wait 1))`, written after `(movement grow c.r (to 2) (duration 1))`, plays `grow`
+and then waits for 1 second.
 
 ## Steps of a play and a stepper
 
 This rule exists to define the steps through which a play and a stepper go.
 
 ```{rule} movement-steps
-The steps of the effect of a play or a stepper ({numref}`mover-signatures`) are these. When the
-effect is a movement group whose members after the first all have the lag 1, as those of an
-`in-order` do, its steps are its members, in order, and for a movement group that loops, the members
-of one round. Every other effect is one step.
+The steps of the effect of a play or a stepper ({numref}`mover-signatures`) are these. The steps of
+an effect that is a movement group whose members after the first all have the lag 1, as those of an
+`in-order` do, are its members, in order, and the members of one round for a movement group that
+loops. Every other effect is one step.
 ```
 
 So `(play p (in-order grow (wait 1) shrink))` has three steps, `(play p (at-once grow shrink))` has one,
@@ -290,20 +292,20 @@ movements in place of `M` are an `(in-order …)` of them ({numref}`sugar-rewrit
 This rule exists to define what `(A …)` creates, so that every compiler writes the same movements for it.
 
 ```{rule} animation-movements
-With an animation `A`, `(A X1 … Xk)` creates an `A`, which is a movement. It is a core form, like
+`(A X1 … Xk)` creates an `A`, which is a movement, for an animation `A`. It is a core form, like
 `(M …)` for a motif `M`, and it may be written where a movement may be written. k must be at least
-the position of the last parameter with no default, except for `dice-roll` ({doc}`stdlib`). In the
-expand step, the compiler replaces it with the body of `A`, with each parameter replaced by the value
-of its argument, or by its default when `(A …)` gives no argument for it. The prover checks that the
-type of each argument is a {term}`subtype` of the type of its parameter, and an argument may be any
-expression that may be written in each place in the body where its parameter is written.
+the position of the last parameter with no default, except for `dice-roll` ({doc}`stdlib`). The
+compiler replaces it with the body of `A` in the expand step, with each parameter replaced by the
+value of its argument, or by its default when `(A …)` gives no argument for it. The prover checks
+that the type of each argument is a {term}`subtype` of the type of its parameter, and an argument
+may be any expression that may be written in each place in the body where its parameter is written.
 ```
 
 So a `(A …)` written as a member of a movement group is one member of that group
-({numref}`animation-step`). With a variable `k`, `(pulse (* 2 k))` is a compile error when the
+({numref}`animation-step`). `(pulse (* 2 k))`, with a variable `k`, is a compile error when the
 parameter of `pulse` is written as a duration, by {numref}`known-durations`, and is accepted when it
-is written as a `to`. By {numref}`declare-before-use`, the body of `A` may not hold an `(A …)`,
-directly or through the bodies of other animations.
+is written as a `to`. The body of `A` may not hold an `(A …)`, directly or through the bodies of
+other animations ({numref}`declare-before-use`).
 
 This rule exists because a movement in the body of an animation writes to containers, and a parameter is not one, except a seed.
 
@@ -311,15 +313,14 @@ This rule exists because a movement in the body of an animation writes to contai
 A parameter is bound to a value, such as a number or a shape, and not to a variable. A movement in
 the body may write to an attribute of a shape that is the argument of a parameter, such as
 `who.opacity`, but may not write to the parameter itself. A parameter of type `rand-seed` is the one
-exception: its argument must be the name of a seed, and in the body the parameter is replaced by
+exception: its argument must be the name of a seed, and the parameter is replaced in the body by
 that seed and not by its value, so a movement whose target is the parameter writes to the seed. Any
 other argument for such a parameter is a compile error, "the argument for P is the name of a seed,
 as in (A dots)".
 ```
 
-So with the animation `dice-roll` of the file rand,
-`(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`, `(dice-roll s)` creates a movement
-that writes to the seed `s`.
+So `(dice-roll s)` creates a movement that writes to the seed `s`, with the animation `dice-roll` of
+the file rand, `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`.
 
 :::{admonition} Code differs
 :class: note

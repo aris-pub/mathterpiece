@@ -9,9 +9,9 @@ This rule exists so that the prover can give every call of a built-in function a
 
 ```{rule} builtin-tables
 Each built-in function is given by its signature ({ref}`signatures`) and by a row of a table of
-this page, which gives the value of a call, its result type and its range ({numref}`ranges`). In
-the type of an argument or of a result, `T`, `U` and `A` stand for any type, the same type at
-every place in one signature. A range given as "its type" is the range of the result type
+this page, which gives the value of a call, its result type and its range ({numref}`ranges`). `T`,
+`U` and `A` stand for any type in the type of an argument or of a result, the same type at every
+place in one signature. A range given as "its type" is the range of the result type
 ({numref}`range-rules`), and a call whose result is not a number has no range. A call evaluates to
 `none` only at the arguments that {numref}`expressions-that-give-none` lists, and its type includes
 `none` only as {numref}`none-only-where-allowed`, {numref}`may-give-none` and
@@ -95,18 +95,18 @@ This rule exists to give the built-in functions on numbers, which cannot be writ
 | `(abs X)` | the absolute value of X | {numref}`number-result-types` | {numref}`range-rules` |
 | `(sqrt X)` | the square root of X | `real` | from the square root of the lower end of X to the square root of its upper end, each end below 0 taken as 0 |
 | `(exp X)` | e to the power X | `real` | from e to the power of the lower end of X to e to the power of its upper end |
-| `(log X BASE)` | the logarithm of X to the base BASE, and the natural logarithm when BASE is left out | `real` | when the ranges of X and BASE hold no value at which `log` evaluates to `none`, the smallest and the largest of ln x / ln b, for x each end of X and b each end of BASE, b being e when BASE is left out. Otherwise the whole number limit |
+| `(log X BASE)` | the logarithm of X to the base BASE, and the natural logarithm when BASE is left out | `real` | the smallest and the largest of ln x / ln b, for x each end of X and b each end of BASE, b being e when BASE is left out, when the ranges of X and BASE hold no value at which `log` evaluates to `none`. Otherwise the whole number limit |
 | `(sign X)` | -1 when X is below 0, 0 when X is 0, and 1 when X is above 0 | `int` | from the sign of the lower end of X to the sign of its upper end |
 | `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | `int` | the ends of X, each rounded in the same way |
-| `(places X K)` | X rounded to K decimal places ({numref}`rounding`), and to tens, hundreds and so on for K below 0 | `real` | the smallest and the largest of the ends of X, each rounded to each int of the range of K. When the range of K holds more than 21 ints, the whole number limit |
-| `(unwrap X)` | for X of type `(mod T lo hi)`, the number of X as a T ({numref}`modular-types`) | T | from lo to hi |
-| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, a list counting as its items | `real` | for `min`, from the smallest lower end to the smallest upper end of the items, and for `max`, from the largest lower end to the largest upper end |
+| `(places X K)` | X rounded to K decimal places ({numref}`rounding`), and to tens, hundreds and so on for K below 0 | `real` | the smallest and the largest of the ends of X, each rounded to each int of the range of K. The whole number limit when the range of K holds more than 21 ints |
+| `(unwrap X)` | the number of X as a T ({numref}`modular-types`), for X of type `(mod T lo hi)` | T | from lo to hi |
+| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, a list counting as its items | `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
 | `(lerp A B T)` | A + (B - A) × T | the type of A | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, `(places 1234 -2)` is 1200, and `(max g.r)` is the largest radius of
-the members of a group `g`. With `(real k 1 (>= 0) (<= 3))`, the range of `(sign (- k 1))` is -1 to
-1, and the range of `(floor (* 1.5 k))` is 0 to 4.
+the members of a group `g`. The range of `(sign (- k 1))` is -1 to 1, and the range of
+`(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`.
 
 ## Angles
 
@@ -264,7 +264,7 @@ This rule exists to give the built-in functions that make colors, which cannot b
 | `(mix C D T)` | the color T of the way from C to D, as CSS `color-mix(in srgb, C, D p%)` computes it with p = 100 × T, with premultiplied alpha, each channel rounded by {numref}`mixed-color-channels` |
 | `(tint C T)` | `(mix C #'#ffffff' T)` |
 | `(shade C T)` | `(mix C #'#000000' T)` |
-| `(light-dark L D)` | the color that is L where the page is light and D where it is dark, by the CSS `color-scheme` of the place where it is drawn. Its light value is the light value of L, and its dark value the dark value of D. When the two values are the same, it is that one color |
+| `(light-dark L D)` | the color that is L where the page is light and D where it is dark, by the CSS `color-scheme` of the place where it is drawn. Its light value is the light value of L, and its dark value the dark value of D. It is that one color when the two values are the same |
 
 Each result is a `color`. `mix`, `tint` and `shade` mix the light values together and the dark
 values together.
@@ -309,26 +309,26 @@ This rule exists to give the functions on lists, which take a list of any type, 
 
 | Call | Its value | Result type | Range |
 |---|---|---|---|
-| `(map XS F)` | the list of `(F x)` for each item x of XS, in order | `list[U]`, with `none` added to U when T includes `none` and the parameter of F does not | of each item, the range of the body of F |
+| `(map XS F)` | the list of `(F x)` for each item x of XS, in order | `list[U]`, with `none` added to U when T includes `none` and the parameter of F does not | the range of the body of F, for each item |
 | `(where XS F)` | the items x of XS for which `(F x)` is true, in order | `list[T]` | |
 | `(first XS F)` | the first item x of XS for which `(F x)` is true, and `none` when there is none | `T\|none` | the range of the items of XS |
 | `(sorted XS F)` | the items of XS by `(F x)`, smallest first, items with equal values of `(F x)` in their order in XS | `list[T]` | |
 | `(reversed XS)` | the items of XS in the opposite order | `list[T]` | |
 | `(reduce XS START F)` | `(F … (F (F START x₀) x₁) … xₙ₋₁)`, for the items x₀ to xₙ₋₁ of XS, and START when XS is empty | A | its type |
 | `(sum XS)` | the sum of the items | the item type of XS | its type |
-| `(count XS F)` | the number of items x of XS for which `(F x)` is true, and with F left out, the number of items | `int` | n, when F is left out and XS has the known length n, and otherwise from 0 to the upper end of the number limit |
-| `(any XS F)`, `(all XS F)` | `true` when `(F x)` is true for at least one item x, or for every item, and with F left out, when at least one item, or every item, is true | `bool` | |
+| `(count XS F)` | the number of items x of XS for which `(F x)` is true, and the number of items with F left out | `int` | n, when F is left out and XS has the known length n, and otherwise from 0 to the upper end of the number limit |
+| `(any XS F)`, `(all XS F)` | `true` when `(F x)` is true for at least one item x, or for every item, and when at least one item, or every item, is true with F left out | `bool` | |
 | `(somes XS)` | the items of XS that are not `none`, in order | `list[T]` | |
 
-In each of these calls, XS may also be a group, which stands for the list of its members, and in a
-`map`, an int N, which stands for `(range 0 N)`. The parameter of F that takes an item of XS has the
+XS may also be a group, which stands for the list of its members, in each of these calls, and an
+int N, which stands for `(range 0 N)`, in a `map`. The parameter of F that takes an item of XS has the
 range of the items of XS: from the smallest to the largest item when XS is known in the prove step,
 and otherwise the range of an item of a list ({numref}`range-rules`). The parameter of the F of a
 `reduce` that takes the value so far has the range of A.
 ````
 
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list of known length 3 whose items have the
-range 2 to 6, and in `(map xs (fn x (* 2 x)))`, with `xs` a `list[real]`, `x` is a real
+range 2 to 6, and `x` is a real in `(map xs (fn x (* 2 x)))`, with `xs` a `list[real]`
 ({numref}`parameters`). `(first {1 4 9} (fn ((int k)) (> k 3)))` is 4.
 
 This rule exists to give `range`, which makes a list of numbers from its ends.
@@ -345,11 +345,11 @@ This rule exists to give `range`, which makes a list of numbers from its ends.
 `(range LO HI (gap G))` is the list of the numbers LO + k × G, for k = 0, 1, 2 and so on, that are
 below HI when G is above 0, and above HI when G is below 0. G is 1 when the range gives neither
 `gap` nor `num`. `(range LO HI (num N))` is the list of N numbers evenly apart from LO to HI, both
-included, and the list of LO alone when N is 1. When every argument is known in the prove step, the
-items are ints exactly when they are all whole and LO, HI and G are ints, or with `num`, LO and HI
-are ints. Otherwise the list is a `list[int]` when LO, HI and G are ints, and a `list[real]` when
-one of them is not or when the range gives `num`. The range of the items is from the smaller of the
-lower ends of LO and HI to the larger of their upper ends.
+included, and the list of LO alone when N is 1. The items of a range whose arguments are all known
+in the prove step are ints exactly when they are all whole and LO, HI and G are ints, or LO and HI
+are ints with `num`. Otherwise the list is a `list[int]` when LO, HI and G are ints, and a
+`list[real]` when one of them is not or when the range gives `num`. The range of the items is from
+the smaller of the lower ends of LO and HI to the larger of their upper ends.
 ````
 
 So `(range 0 5)` is `{0 1 2 3 4}`, `(range 5 0 (gap -2))` is `{5 3 1}`, and `(range 0 1 (num 5))`
@@ -390,7 +390,7 @@ Each value is the binary64 number nearest to it.
 :class: note
 - The compiler names `sorted`, `reversed`, `tint` and `shade` `sort`, `reverse`, `lighten` and
   `darken` (mathterpiece/builtins.py, line 347, and compiler.py, line 189). It has no `first`,
-  `places`, `unwrap`, `rgb` or `steps`. In their place, `(round X K)` rounds to K places, and
+  `places`, `unwrap`, `rgb` or `steps`. `(round X K)` rounds to K places instead, and
   `(step N)` and `(step-ease P)` are eases ({doc}`heads`).
 - The compiler has the built-in functions `to-polar`, `rotate`, `translate`, `scale` and
   `transform`, which the spec does not have (builtins.py, lines 341 to 345, and compiler.py,
@@ -664,9 +664,9 @@ given here as signatures, and the function `tick-gap`:
 
 | Motif | What it draws |
 |---|---|
-| `axes` | the x-axis from `left` to `right` and the y-axis from `bottom` to `top`, through `[0 0]`, with a head of kind `'dart'` at the upper end of each when `arrows` is true. With `(ticks s)`, a tick every s along each axis, counted from 0, without one at 0, each with its number beside it when `numbers` is true. Each tick is 8 pixels long, and its number 8 pixels from the axis |
+| `axes` | the x-axis from `left` to `right` and the y-axis from `bottom` to `top`, through `[0 0]`, with a head of kind `'dart'` at the upper end of each when `arrows` is true. A tick every s along each axis, counted from 0, without one at 0, each with its number beside it when `numbers` is true, with `(ticks s)`. Each tick is 8 pixels long, and its number 8 pixels from the axis |
 | `grid` | a line across at every multiple of `step` from `bottom` to `top`, and a line up at every multiple of `step` from `left` to `right`, with the stroke opacity `stroke-opacity`. `left`, `right`, `bottom`, `top` and `step` are const |
-| `angle-mark` | at its position, an arc of radius `r` from the direction `from` to the direction `to`, counterclockwise, and `label` 12 pixels outside the middle of the arc. When the angle from `from` to `to` is 90 degrees, a square with sides of 0.7 × `r` in place of the arc |
+| `angle-mark` | an arc of radius `r` at its position, from the direction `from` to the direction `to`, counterclockwise, and `label` 12 pixels outside the middle of the arc. A square with sides of 0.7 × `r` in place of the arc when the angle from `from` to `to` is 90 degrees |
 | `measure` | a line from `from` to `to` with a bar at each end, and `label` 6 pixels above the middle of the line |
 
 Each mark draws its lines and its text in `stroke`, and in `ink` when `stroke` is `none`, with a
@@ -915,7 +915,7 @@ and `(import rand …)` makes them usable in the same way as the names of any ot
 |---|---|
 | `rand`, `rand-int`, `choice`, `shuffled`, `next-seed` | the random functions ({numref}`random-signatures`), which the compiler implements |
 | `seed` | the {term}`seed` that a file with no seed of its own uses ({numref}`default-seed`), as if declared `(rand-seed seed 0)` |
-| `dice-roll` | an animation, as if declared `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`: each `dice-roll` writes the next value of the seed `s` to `s` at once. In a `(dice-roll)` with no argument, `s` is the {term}`default seed` of the file that holds the `(dice-roll)` |
+| `dice-roll` | an animation, as if declared `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`: each `dice-roll` writes the next value of the seed `s` to `s` at once. `s` in a `(dice-roll)` with no argument is the {term}`default seed` of the file that holds the `(dice-roll)` |
 ```
 
 This rule exists to give the arguments, the result type and the range of each random function.
@@ -957,8 +957,8 @@ is a compile error, "N is only called, as (N …)".
 ```
 
 Each call of `rand`, `rand-int`, `choice` or `shuffled` has a {term}`site` of its own
-({numref}`random-site`), so a random function is never a value. For example, after
-`(import rand rand)`, `(map xs rand)` is a compile error.
+({numref}`random-site`), so a random function is never a value. `(map xs rand)` is a compile error
+after `(import rand rand)`, for example.
 
 :::{admonition} Code differs
 :class: note
@@ -980,5 +980,5 @@ write of `(next-seed s)` to the seed `s`.
 (button roll (dice-roll) (label 'roll'))
 ```
 
-Here the source declares no seed, so `(rand-int 1 6)` uses the seed `seed` of the file rand, which
+The source here declares no seed, so `(rand-int 1 6)` uses the seed `seed` of the file rand, which
 starts at 0, and the button `roll` writes the next value of that seed to it.

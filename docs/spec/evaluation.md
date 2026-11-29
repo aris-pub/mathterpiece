@@ -6,9 +6,9 @@ This page defines how an {term}`expression` is computed: the order in which its 
 the arguments at which an expression results in `none`, how `none` propagates, the numbers and their
 limits, random values, equality, and how deep a chain of calls can go.
 
-An expression is computed at one of two times ({doc}`binding-time`). When every value that it
-reads is known when compiling, the {term}`compiler` computes it in the fold step and writes the
-value into the {term}`.mtpc` in place of the expression. This is {term}`folding`. Otherwise the
+An expression is computed at one of two times ({doc}`binding-time`). The {term}`compiler` computes
+an expression in the fold step when every value that it reads is known when compiling, and writes
+the value into the {term}`.mtpc` in place of the expression. This is {term}`folding`. Otherwise the
 {term}`runtime` computes it while drawing, again each time a value that it reads changes
 ({doc}`reactivity`). Every rule on this page applies at both times, unless the rule is stated for one
 of them.
@@ -39,8 +39,8 @@ A name means one of three things, by where it is written.
   evaluates to a name.
 ```
 
-So with `(real a 1)` and `(circle c (r a))`, `a` in `(r a)` evaluates to 1, `c` in `c.r` evaluates
-to the circle, and `a` in `(slider s a (from 0) (to 2))` means the container `a`.
+So `a` in `(r a)` evaluates to 1, `c` in `c.r` evaluates to the circle, and `a` in
+`(slider s a (from 0) (to 2))` means the container `a`, with `(real a 1)` and `(circle c (r a))`.
 
 ## Evaluation order
 
@@ -51,8 +51,8 @@ A call of a function, a built-in function or an {term}`operator` evaluates every
 its result from their values. The forms of {numref}`forms-evaluate-some-parts` are the only exceptions.
 ```
 
-By {numref}`evaluation-is-pure`, and since every argument is evaluated, the order in which the
-arguments of one call are evaluated does not change the value.
+The order in which the arguments of one call are evaluated does not change the value
+({numref}`evaluation-is-pure`), since every argument is evaluated.
 
 This rule exists so that a part that is not evaluated, such as the untaken branch of an `if`, can never make an error or a `none`.
 
@@ -67,7 +67,7 @@ Only some of the parts of these forms are evaluated:
 | `(fn params body)` | nothing, until the function is called |
 ```
 
-So in `(let ((s (walk k))) (if c s 0))`, `walk` is called whether `c` is true or not.
+So `walk` is called in `(let ((s (walk k))) (if c s 0))` whether `c` is true or not.
 
 `cond`, `and` and `or` are {term}`syntactic sugar` for `if` forms ({numref}`sugar-rewrites`). So the
 tests of a `cond` are evaluated in order, up to the first that is true, and then only the value of
@@ -76,23 +76,23 @@ that branch. The parts of an `and` are evaluated up to the first that is false, 
 parts are evaluated in the same way.
 
 The function passed to a list function is called on the items in order. `any` and `all` with a
-function may stop at the first item at which the result is known: by {numref}`evaluation-is-pure`,
-the value is the same.
+function may stop at the first item at which the result is known: the value is the same
+({numref}`evaluation-is-pure`).
 
 ### Which parts the prove step proves
 
 This rule exists so that a branch that can never run does not stop a source from compiling.
 
 ```{rule} known-condition-takes-one-branch
-When the test of an `if` is known in the prove step ({numref}`check-bodies-once`), only the branch taken
-is checked and folded.
+Only the branch taken is checked and folded when the test of an `if` is known in the prove step
+({numref}`check-bodies-once`).
 ```
 
-So inside the body of a `foreach` or a motif, the prove step checks both branches of an `if` whose
-test reads the binding of the `foreach` or a parameter of the motif, since the body is checked
-once for all their values. Each branch is checked for the values for which it runs
-({numref}`if-narrowing`). By {numref}`sugar-rewrites`, the same holds for the tests of a `cond`
-and the parts of an `and` or an `or`. `or?` and `let` are proved whole: every part is proved, even a
+So the prove step checks both branches of an `if` that is inside the body of a `foreach` or a motif
+and whose test reads the binding of the `foreach` or a parameter of the motif, since the body is
+checked once for all their values. Each branch is checked for the values for which it runs
+({numref}`if-narrowing`). The same holds for the tests of a `cond` and the parts of an `and` or an
+`or` ({numref}`sugar-rewrites`). `or?` and `let` are proved whole: every part is proved, even a
 part that would not be evaluated because a value before it is known when compiling. An expression
 that results in `none` at known arguments in such a part is a {term}`compile error`
 ({numref}`none-at-known-arguments`):
@@ -116,8 +116,8 @@ the body is checked once.
 :class: note
 `cond`, `and` and `or` are compiled whole: every part is compiled, even a part that would not be
 evaluated (mathterpiece/compiler.py, lines 6519 to 6531 for `and` and `or`, and 6608 to 6662
-for `cond`). So `b` and `c` in the example above are rejected with "division by zero". Only while
-a call is folded does `cond` stop at the first test that is known to be true (line 6614).
+for `cond`). So `b` and `c` in the example above are rejected with "division by zero". `cond`
+stops at the first test that is known to be true only while a call is folded (line 6614).
 mtp-08wd.2.
 :::
 
@@ -126,9 +126,9 @@ mtp-08wd.2.
 This rule exists to list where an expression has no value, so that the compiler and the runtime give `none` for the same arguments.
 
 ```{rule} expressions-that-give-none
-Besides an argument that is `none` ({numref}`none-propagates`), an expression results in `none` at
-these arguments, when folded and while drawing. At every other argument, an expression does not
-result in `none`.
+An expression results in `none` at these arguments, besides an argument that is `none`
+({numref}`none-propagates`), when folded and while drawing. An expression does not result in `none`
+at any other argument.
 
 | Expression | Results in `none` at |
 |---|---|
@@ -155,9 +155,9 @@ result in `none`.
 :::{admonition} Code differs
 :class: note
 - A folded call whose body results in `none` by this rule is a compile error for `min` and `max` of an
-  empty list, `range` with more than 1,000,000 items, and `xs[i]` outside -n to n - 1. For example,
-  with `(func f ((list[real] x)) (min x))`, `(f (as list[real] {}))` is rejected, and so is
-  `(f 3)` with `(func f ((int x)) (. {1 2 3} x))`. `min` and `max` of a known empty list
+  empty list, `range` with more than 1,000,000 items, and `xs[i]` outside -n to n - 1.
+  `(f (as list[real] {}))` is rejected with `(func f ((list[real] x)) (min x))`, for example, and so
+  is `(f 3)` with `(func f ((int x)) (. {1 2 3} x))`. `min` and `max` of a known empty list
   (mathterpiece/compiler.py, line 2435) and a known position outside a list (line 6369) raise the
   error directly, and not through `known_or_none` (line 2217), which returns `none` while a call is
   folded. `range` results in `none` there, but the type of the body of `f` does not include `none`, so
@@ -178,18 +178,18 @@ An expression whose arguments are known in the prove step ({numref}`check-bodies
 known and `lo` above `hi`, though their seed is never known when compiling.
 ```
 
-So `(sqrt -1)`, `(or? (sqrt -1) 0)` and `(rand-int 10 3)` are compile errors. In
-`(scene s (foreach i 3 (circle_ (r (/ 1 i)))))`, `(/ 1 i)` results in `none` when `i` is 0, so its type
+So `(sqrt -1)`, `(or? (sqrt -1) 0)` and `(rand-int 10 3)` are compile errors. `(/ 1 i)` in
+`(scene s (foreach i 3 (circle_ (r (/ 1 i)))))` results in `none` when `i` is 0, so its type
 includes `none`, and the type of `r` does not include `none`: this is a compile error at
-`(/ 1 i)` in the body. With `(r (or? (/ 1 i) 1))`, the scene compiles, and the copy for `i` = 0
+`(/ 1 i)` in the body. The scene compiles with `(r (or? (/ 1 i) 1))`, and the copy for `i` = 0
 has a radius of 1.
 
 :::{admonition} Code differs
 :class: note
 - The compiler checks each copy of a `foreach` with the value of its variable, so
   `(r (or? (/ 1 i) 1))` is rejected with "division by zero" at copy 0. mtp-08wd.1.
-- Neither `rand` nor `rand-int` checks that `lo` is at most `hi`. While drawing, `(rand-int 10 3)`
-  evaluates to an int from 4 to 10 by the formula of {numref}`random-values`. The compiler sets the
+- Neither `rand` nor `rand-int` checks that `lo` is at most `hi`. `(rand-int 10 3)` evaluates to an
+  int from 4 to 10 while drawing, by the formula of {numref}`random-values`. The compiler sets the
   {term}`range` of the result from `lo` to `hi` (mathterpiece/compiler.py, lines 2262 and 2273), here
   from 10 to 3, so it accepts `((int (>= 3) (<= 5)) b (rand-int 5 3))`. Bug mtp-y7vp.
 :::
@@ -198,9 +198,9 @@ A function body is checked once, with each parameter ranging over its declared t
 ({numref}`check-bodies-once`). A call whose arguments are all known when compiling is folded: the
 fold step computes the body with those arguments, and an expression in the body that results in
 `none` at those arguments results in `none` there too ({numref}`expressions-that-give-none`). So an
-`or?` in the body may replace the `none` with a default. With
-`(func[real] f ((real t)) (let ((b (or? (sqrt t) 0))) (if (> t 0) b 1)))`, `(f -1)` is 1. With
-`(func f ((real x)) (/ 1 x))`, the result type includes `none`, and `(f 0)` is `none`.
+`or?` in the body may replace the `none` with a default. `(f -1)` is 1 with
+`(func[real] f ((real t)) (let ((b (or? (sqrt t) 0))) (if (> t 0) b 1)))`. The result type of
+`(func f ((real x)) (/ 1 x))` includes `none`, and `(f 0)` is `none`.
 `(func[real] f ((real x)) (/ 1 x))` is a compile error at `(/ 1 x)`, since its body results in
 `none` when `x` is 0 and its declared result type does not include `none`.
 
@@ -234,8 +234,8 @@ is a list function given `none` for its list. An expression with an argument tha
 :::{admonition} Code differs
 :class: note
 - `_Compiler.call` (mathterpiece/compiler.py, lines 1962 to 1973) folds the body with an argument
-  that is `none`, also for a parameter whose type does not include `none`. So with
-  `(func h ((real x)) 5)`, a call of `h` with `none` results in 5. Bug mtp-ydd4.7.50.
+  that is `none`, also for a parameter whose type does not include `none`. So a call of `h` with
+  `none` results in 5, with `(func h ((real x)) 5)`. Bug mtp-ydd4.7.50.
 - `(reversed {1 (f 0)})`, with `(f 0)` known to be `none`, stops the compiler with a Python
   `TypeError`, since `_Compiler.collection` uses the smallest and the largest known item to compute
   the range of the items (line 2679). Bug mtp-ydd4.7.51.
@@ -253,8 +253,8 @@ be `none` there is a compile error ({doc}`types`).
 ```
 
 A shape declared `T|none` is not drawn while it is `none`, and `none` as a `fill` or a `stroke`
-means no fill or no stroke. In every other place that the {term}`reader` sees, `none` must be
-replaced with a default by `or?`, or left out of a list by `somes` ({doc}`types`).
+means no fill or no stroke. `none` must be replaced with a default by `or?`, or left out of a list
+by `somes`, in every other place that the {term}`reader` sees ({doc}`types`).
 
 ## Numbers
 
@@ -277,8 +277,8 @@ drawing:
 The runtime divides the two numbers of a ratio when it loads the .mtpc (web/src/runtime.ts, lines
 934 to 937), and computes ints and ratios as binary64 numbers (web/src/builtins.ts). The compiler
 computes them exactly, with Python's `Fraction` and ints (mathterpiece/compiler.py, `_fold`, line
-7913). So with `(int n 1)`, which a slider writes to, `(= (+ (/ n 10) 1/5) 3/10)` is false while
-drawing, and the readout of the example below holds False at n = 1. `(+ (^ 2 60) 1)` is folded to
+7913). So `(= (+ (/ n 10) 1/5) 3/10)` is false while drawing with `(int n 1)`, which a slider
+writes to, and the readout of the example below holds False at n = 1. `(+ (^ 2 60) 1)` is folded to
 1152921504606846977, and the runtime reads that value from the .mtpc as 1152921504606846976.
 mtp-ydd4.7.13.
 :::
@@ -301,13 +301,13 @@ The points form a vector space over the reals: `+` and `-` work coordinate by co
 This rule exists so that the compiler can give every arithmetic result a type before it is computed.
 
 ```{rule} number-result-types
-Where a real meets an int or a ratio, the int or the ratio is first converted to the nearest real, ties
-going to the real whose last bit is 0. An arithmetic result has the broadest type of its arguments, in the order `int`, `ratio`, `real`, `complex`,
-except that:
+An int or a ratio that meets a real is first converted to the nearest real, ties going to the real
+whose last bit is 0. An arithmetic result has the broadest type of its arguments, in the order
+`int`, `ratio`, `real`, `complex`, except that:
 
 - `/` of two ints gives a ratio
 - `^` of an int to an int power gives an int when the power's range holds no negative int, and a ratio
-  otherwise. With a {term}`complex` argument it gives a complex, and otherwise a real.
+  otherwise. It gives a complex with a {term}`complex` argument, and otherwise a real.
 - `abs` of a complex gives a real
 ```
 
@@ -349,11 +349,11 @@ mtp-ydd4.7.18.
 This rule exists so that every compiler and runtime round a number to the same result.
 
 ```{rule} rounding
-Wherever a number is rounded, except a channel of a mixed color ({numref}`mixed-color-channels`), halves
-go away from zero, on the number's shortest exact decimal form: 2.5 gives 3, -2.5 gives -3, and 2.675 to
-two places gives 2.68. This applies to `round`, to `places`, to a write to an int, and to the
-{term}`format spec` of an interpolated string. `round` never gives `none`. A number written to an int is
-clamped to the int's range first ({doc}`types`).
+Halves go away from zero wherever a number is rounded, except a channel of a mixed color
+({numref}`mixed-color-channels`), on the number's shortest exact decimal form: 2.5 gives 3, -2.5
+gives -3, and 2.675 to two places gives 2.68. This applies to `round`, to `places`, to a write to an
+int, and to the {term}`format spec` of an interpolated string. `round` never gives `none`. A number
+written to an int is clamped to the int's range first ({doc}`types`).
 ```
 
 :::{admonition} Code differs
@@ -396,16 +396,16 @@ rand of the standard library ({numref}`rand-module`).
 This rule exists so that a random function with no `(seed …)` still has exactly one seed.
 
 ```{rule} default-seed
-A file's default seed is the only seed among the names of its {term}`file scope` ({numref}`scopes`). When
-the file scope holds no variable of type `rand-seed`, it is the seed `seed` of the file rand
-({ref}`stdlib-rand`), if the source imports that file, directly or not. Otherwise the file has no default
-seed.
+A file's default seed is the only seed among the names of its {term}`file scope` ({numref}`scopes`).
+It is the seed `seed` of the file rand ({ref}`stdlib-rand`) when the file scope holds no variable of
+type `rand-seed`, if the source imports that file, directly or not. Otherwise the file has no
+default seed.
 ```
 
-So in a file with several seeds, every call of a random function must hold a `(seed …)`. A file that
+So every call of a random function must hold a `(seed …)` in a file with several seeds. A file that
 holds `(import rand rand-int)` and `(rand-seed dots 7)` has one seed, `dots`, since the import makes
 only the name `rand-int` usable, and no name for the seed of the file rand. A file that holds
-`(import rand)` may use the name `rand.seed`, so with `(rand-seed dots 7)` it has two seeds. A seed
+`(import rand)` may use the name `rand.seed`, so it has two seeds with `(rand-seed dots 7)`. A seed
 of the file scope that is declared after a random function is its default seed too, and the random
 function is then a compile error by {numref}`declare-before-use`.
 
@@ -437,7 +437,7 @@ the order in which the calls start in the text of the source after the rewrite s
 
 So a call that is written in the arguments of another call starts after it, and so comes after it.
 So each copy and each shape declared with a motif has sites of its own, and so does each copy of a
-call that a {term}`rewrite` makes. In
+call that a {term}`rewrite` makes. The sites in
 
 ```mtp
 (scene s
@@ -446,16 +446,16 @@ call that a {term}`rewrite` makes. In
   (dot d (k (rand 0 1))))
 ```
 
-where `dot` is a motif whose body holds one `rand`, the sites are 0 for the `r` of `c`, 1 and 2 for
-the outer and the inner call in its `x`, 3 and 4 for the copies of the `foreach`, 5 for the `k` of
-`d`, and 6 for the `rand` in the body of `dot`.
+are 0 for the `r` of `c`, 1 and 2 for the outer and the inner call in its `x`, 3 and 4 for the
+copies of the `foreach`, 5 for the `k` of `d`, and 6 for the `rand` in the body of `dot`, where
+`dot` is a motif whose body holds one `rand`.
 
 :::{admonition} Code differs
 :class: note
 The compiler counts the sites in the order in which it compiles the calls (`_Compiler.random`,
-mathterpiece/compiler.py, line 2255). Within a shape, it compiles the attributes in the order of
+mathterpiece/compiler.py, line 2255). It compiles the attributes within a shape in the order of
 the shape's table of attributes (`SHAPE_ATTRS`, line 268), with `pos` last, and not in the order in
-which they are written. So in the example above it assigns the sites 0 and 1 to the `x` of `c`,
+which they are written. So it assigns the sites 0 and 1 to the `x` of `c` in the example above,
 and the site 2 to the `r` of `c`. It also reads every `import` before any other form (line 745). Bead
 mtp-ydd4.7.39 makes the compiler follow the rule.
 :::
@@ -464,9 +464,9 @@ This rule exists so that every runtime computes the same random value from the s
 
 ```{rule} random-hash
 The hash h of whole numbers x₁, …, xₙ is a whole number below 2³², computed with every product taken modulo
-2³², every xor and shift on 32-bit numbers, and `>>` the shift that fills with zeros. For a seed
-value s, a site p and a whole number k, u(s, p, k) = h(s, p, k) / 2³², a number from 0 up to 1,
-never 1.
+2³², every xor and shift on 32-bit numbers, and `>>` the shift that fills with zeros.
+u(s, p, k) = h(s, p, k) / 2³² for a seed value s, a site p and a whole number k: a number from 0 up
+to 1, never 1.
 
     h = 0x811c9dc5
     for each x, in order:
@@ -478,20 +478,20 @@ never 1.
         h = h xor (h >> 15)
 ```
 
-Since only each x modulo 2³² enters the hash, two seed values that are equal modulo 2³², such as 0,
-2³² and -2³², result in the same random values.
+Two seed values that are equal modulo 2³², such as 0, 2³² and -2³², result in the same random
+values, since only each x modulo 2³² enters the hash.
 
 This rule exists so that every runtime turns the same hash into the same random value.
 
 ```{rule} random-values
-With s the value of the seed and p the site:
+The value of the seed is s, and the site is p:
 
 - `(rand)` is u(s, p, 0), and `(rand lo hi)` is lo + u(s, p, 0) × (hi - lo): a real from `lo` to
   `hi`.
 - `(rand-int lo hi)` is lo + ⌊u(s, p, 0) × (hi - lo + 1)⌋: an int from `lo` to `hi`, both included.
 - `(choice xs)` on a list of n items, n at least 1, is the item at position ⌊u(s, p, 0) × n⌋.
-- `(shuffled xs)` is the items of `xs` in a new order: for i from n - 1 down to 1, the items at
-  positions i and ⌊u(s, p, i) × (i + 1)⌋ are swapped.
+- `(shuffled xs)` is the items of `xs` in a new order: the items at positions i and
+  ⌊u(s, p, i) × (i + 1)⌋ are swapped, for i from n - 1 down to 1.
 - `(next-seed s)` is h(s, 0x9e3779b9).
 ```
 
@@ -502,17 +502,17 @@ A random value is known only while drawing ({doc}`binding-time`).
 ```
 
 So the compiler never computes or folds a random value
-({numref}`compiler-never-acts-while-drawing`). By {numref}`random-values`, for one .mtpc, the same
-values of the seeds result in the same random values, on every refresh and in every browser, and
-when a seed holds a new value, every random value that uses it is computed again ({doc}`reactivity`).
-Since the sites are counted when compiling, a change to the source that adds or removes a call of a
-random function before another call changes the site of the later call, and with it the value of
-the later call.
+({numref}`compiler-never-acts-while-drawing`). The same values of the seeds result in the same
+random values for one .mtpc, on every refresh and in every browser ({numref}`random-values`), and
+every random value that uses a seed is computed again when the seed holds a new value
+({doc}`reactivity`). A change to the source that adds or removes a call of a random function before
+another call changes the site of the later call, and with it the value of the later call, since the
+sites are counted when compiling.
 
 `dice-roll` is an animation declared in the file rand ({ref}`stdlib-rand`). `(dice-roll s)`
 creates a movement that writes `(next-seed s)` to the seed `s`, and `(dice-roll)` is
 `(dice-roll d)`, with `d` the default seed ({numref}`default-seed`). Such a write is a roll.
-By {numref}`random-values`, a roll changes the random values that use `s`, and no others.
+A roll changes the random values that use `s`, and no others ({numref}`random-values`).
 
 A call of `rand`, `rand-int`, `choice` or `shuffled` inside the body of a function is a compile error.
 A free variable may start at a random value with `free@`, and then does not update when the seed
@@ -568,13 +568,13 @@ Primitives are compared by content, and objects by identity. `=` and `!=` never 
 | a shape, a group, a record, a formula, a term and every other object | the two are the same object. Two circles with the same attributes are not equal |
 ```
 
-Since `=` on reals is exact, `(= (+ 0.1 0.2) 0.3)` is false: the sum is 0.30000000000000004.
+`(= (+ 0.1 0.2) 0.3)` is false, since `=` on reals is exact: the sum is 0.30000000000000004.
 
 :::{admonition} Code differs
 :class: note
 The compiler accepts `=` and `!=` with every type (mathterpiece/compiler.py, line 6443), so
-`(= sind sind)` and `(= t t)` for a transition `t` compile. While drawing, `equal`
-(web/src/builtins.ts, line 258) compares functions with `===`, and the runtime makes a new
+`(= sind sind)` and `(= t t)` for a transition `t` compile. `equal` (web/src/builtins.ts, line
+258) compares functions with `===` while drawing, and the runtime makes a new
 JavaScript function for each read of a function (web/src/runtime.ts, `functionValue` and
 `builtinValue`), so `(= f f)` is false. mtp-08wd.4.
 :::
@@ -596,7 +596,7 @@ The runtime matches values to read the step of a play or a stepper from the scen
 whether the free variables and attributes that the `on-view` of a canvas writes to still hold their
 values from page load.
 
-While drawing, the runtime uses `=` to skip writes: a write of a value equal to the current one is
+The runtime uses `=` to skip writes while drawing: a write of a value equal to the current one is
 skipped, and nothing that depends on it is computed again.
 
 (termination)=
@@ -605,8 +605,8 @@ skipped, and nothing that depends on it is computed again.
 A function may call itself, directly, through other functions, or through a function value
 ({numref}`self-reference`). There are no other loops: the number of copies of a `foreach` is
 known when compiling, and `range` results in at most 1,000,000 items. So the only computation that
-could go on without end is a chain of calls. When folding, every chain ends at the
-{term}`call depth limit`. How a chain ends while drawing is the open question Q-evaluation-13 below.
+could go on without end is a chain of calls. Every chain ends at the {term}`call depth limit` when
+folding. How a chain ends while drawing is the open question Q-evaluation-13 below.
 
 This rule exists so that a function that calls itself can never run forever, when compiling or while drawing.
 
@@ -617,12 +617,12 @@ the prove step whose folding would go deeper is a compile error of the prove ste
 ({numref}`step-rejects-or-passes`).
 ```
 
-So with `(func[int] down ((int m)) (if (<= m 0) 0 (+ 1 (down (- m 1)))))`, `(down 255)` is folded
-to 255, and `(down 256)` is a compile error, since its innermost call has a depth of 257. A
-function is recursive when its name is used in its body, or in the body of a function whose name is
-used there, at any depth.
+So `(down 255)` is folded to 255 with
+`(func[int] down ((int m)) (if (<= m 0) 0 (+ 1 (down (- m 1)))))`, and `(down 256)` is a compile
+error, since its innermost call has a depth of 257. A function is recursive when its name is used in
+its body, or in the body of a function whose name is used there, at any depth.
 
-By {numref}`no-errors-after-loading`, no call while drawing may make a {term}`component` fail. What
+No call while drawing may make a {term}`component` fail ({numref}`no-errors-after-loading`). What
 happens while drawing to a call of a recursive function whose depth would pass `max-call-depth` is
 an open question:
 
@@ -647,14 +647,14 @@ A computation can run for a long time, and the spec sets no limit on time.
 :::{admonition} Code differs
 :class: note
 - **When compiling.** A call with known arguments is folded by compiling its body again with those
-  arguments. When the nesting is too deep for Python, at a depth of about 80, the compiler catches
-  the `RecursionError` and leaves the call to the runtime (mathterpiece/compiler.py, `fold_call`,
+  arguments. The compiler catches the `RecursionError` when the nesting is too deep for Python, at a
+  depth of about 80, and leaves the call to the runtime (mathterpiece/compiler.py, `fold_call`,
   line 2530). Working out the range of a call does the same (line 2013). So `(down 80)` above is
   folded, while `(down 81)` is not, and `(down 256)` compiles.
 - **While drawing.** There is no limit on the depth of calls (web/src/runtime.ts, `call`, line
   1282). Each call uses the JavaScript call stack, and a call that is too deep throws `RangeError:
   Maximum call stack size exceeded`, which is drawn in place of the {term}`view` or the control
-  (web/src/elements.ts, `guard`, line 324). In Node 26 this happens past a depth of about 1740,
+  (web/src/elements.ts, `guard`, line 324). This happens past a depth of about 1740 in Node 26,
   and the depth depends on the browser. This breaks {numref}`no-errors-after-loading`.
 
 mtp-ydd4.7.15.
@@ -684,10 +684,10 @@ multiples of 90 degrees, and `sum` results in the exact sum rounded once, not in
 adding its items one at a time.
 
 Rounding to the nearest binary64 number never puts two numbers in the opposite order, and neither
-does clamping to the number limit ({numref}`number-limit`). So when the
-prover works out a bound of a range with the same functions, at the ends of an interval on which
-the exact function only rises or only falls, or as an exact value that is a binary64 number, such
-as 1 for the largest value of `sin`, every value computed at either time lies within the range.
+does clamping to the number limit ({numref}`number-limit`). So every value computed at either time
+lies within a range when the prover works out a bound of the range with the same functions, at the
+ends of an interval on which the exact function only rises or only falls, or as an exact value that
+is a binary64 number, such as 1 for the largest value of `sin`.
 The prover therefore does not widen the ranges that it works out ({numref}`prover-finds-ranges`).
 
 :::{admonition} Code differs
@@ -705,8 +705,8 @@ The two programs differ in these places, beyond what the rules above allow:
 | `mod` of reals | Python's `%`, which is exact | `a - b × ⌊a / b⌋`, so `(mod 5.5 0.1)` is 0 and not 0.0999999999999997 | mtp-ydd4.7.38 |
 | the functions in degrees, for large angles | converted to radians first, so `(cosd (+ 1e15 90))` is 0.98478… | `(x × π) / 180` first, so it is 0.98512… | mtp-ydd4.7.38 |
 
-For `(cosd (+ 1e15 90))` the exact value is the cosine of 10 degrees, 0.98481…, so both times
-are wrong in the fourth digit. Elsewhere the two differ in the last bits, which
+The exact value of `(cosd (+ 1e15 90))` is the cosine of 10 degrees, 0.98481…, so both times
+are wrong in the fourth digit. The two differ in the last bits elsewhere, which
 {numref}`correctly-rounded-reals` does not allow: `(sind 30)` is 0.49999999999999994 at both times,
 and `sind` differs on 776 of 2,885 angles from -360 to 360 degrees,
 a quarter of a degree apart, and `sin`, `cos`, `tan`, `exp`, `log`, `atan`, `asin`, `acos` and
