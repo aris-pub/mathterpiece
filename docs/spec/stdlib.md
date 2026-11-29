@@ -13,8 +13,8 @@ this page, which states the value of a call, its result type and its range ({num
 `U` and `A` stand for any type in the type of an argument or of a result, the same type at every
 place in one signature. A range written as "its type" is the range of the result type
 ({numref}`range-rules`), and a call whose result is not a number has no range. A call evaluates to
-`none` only at the arguments that {numref}`expressions-that-give-none` lists, and its type includes
-`none` only as {numref}`none-only-where-allowed`, {numref}`may-give-none` and
+`none` only at the arguments that {numref}`expressions-that-evaluate-to-none` lists, and its type includes
+`none` only as {numref}`none-only-where-allowed`, {numref}`may-evaluate-to-none` and
 {numref}`none-without-ranges` state.
 ```
 
@@ -829,7 +829,7 @@ numbers are.'
 A point has the attributes `x`, `y`, `mod` and `arg`, so the distance of a point `p` from `[0 0]` is
 `p.mod` and its angle is `p.arg` ({doc}`data-model`). Each function that divides by a number that
 can be 0, such as the cross product of two parallel segments in `line-meet`, evaluates to `none`
-there ({numref}`expressions-that-give-none`).
+there ({numref}`expressions-that-evaluate-to-none`).
 
 (stdlib-text)=
 ### The file text

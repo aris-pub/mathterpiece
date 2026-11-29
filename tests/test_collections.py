@@ -240,7 +240,7 @@ class TestRange:
         e = bound("(real a 1 (>= 0) (<= 4)) (list v (range a 10 (gap 1)))")
         assert _type_range(e.type.item) == (0, 10)
 
-    def test_a_gap_that_may_be_0_may_give_none(self):
+    def test_a_gap_that_may_be_0_may_evaluate_to_none(self):
         assert isinstance(
             typ("(real g 1 (>= -1) (<= 1)) (list[real]|none v (range 0 5 (gap g)))"), Maybe
         )
@@ -326,7 +326,7 @@ class TestRangeEdges:
         error("(list v (range 0 5 (num 1.5)))", "range's num is an int")
         error("(real|none k) (list v (range k 5 (gap 1)))", "range's start is a real")
 
-    def test_a_num_that_may_be_negative_may_give_none(self):
+    def test_a_num_that_may_be_negative_may_evaluate_to_none(self):
         assert isinstance(typ("(int n 1 (>= -1)) (list[real]|none v (range 0 1 (num n)))"), Maybe)
         assert not isinstance(typ("(int n 1 (>= 0)) (list v (range 0 1 (num n)))"), Maybe)
 
