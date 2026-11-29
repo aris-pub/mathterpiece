@@ -86,8 +86,8 @@ This rule exists so that every copy of a canvas becomes ready at the same moment
 A canvas becomes ready in every copy at once, at the first moment when the `on-view` of one of its
 copies ends. A canvas with no `on-view` is ready when the page opens, and a canvas with a copy that
 comes into view without triggering its `on-view` ({numref}`on-view-trigger`) is ready from that
-moment. Once ready, a canvas stays ready. A display and a readout are ready when the page opens, and
-the page is ready once every view on it is ready.
+moment. A canvas stays ready once it is ready. A display and a readout are ready when the page
+opens, and the page is ready once every view on it is ready.
 ```
 
 :::{admonition} Code differs
@@ -100,10 +100,10 @@ although the `on-view` of the first copy has ended. Bead mtp-ydd4.7.102.
 This rule exists so that the reader acts on a canvas only once it has reached state 0.
 
 ```{rule} before-ready
-Until a canvas is ready, the listeners in its body that the pointer triggers ({numref}`listener-triggers`)
-are not triggered in it, and the reader cannot make it live ({numref}`quiet-and-live`). Until then, a
-control takes no input when it writes to a container on which a shape that the canvas may draw
-depends, and the canvas has a copy on the page.
+The listeners in the body of a canvas that the pointer triggers ({numref}`listener-triggers`) are not
+triggered in it, and the reader cannot make it live ({numref}`quiet-and-live`), until the canvas is
+ready. A control takes no input until then when it writes to a container on which a shape that the
+canvas may draw depends, and the canvas has a copy on the page.
 ```
 
 This rule exists so that a canvas can start a movement once, when the reader can first act on it.
@@ -129,7 +129,8 @@ the focus is in the copy, makes it quiet again, and the runtime then triggers ea
 view. An `on-quiet` in a view with no `on-live` is a compile error.
 ```
 
-So when a copy becomes quiet, every container that its `on-quiet` does not write to keeps its value.
+So every container that the `on-quiet` of a copy does not write to keeps its value when the copy
+becomes quiet.
 
 :::{admonition} Code differs
 :class: note
@@ -141,10 +142,10 @@ mtp-ydd4.7.103.
 This rule exists so that a quiet view takes no input from the pointer, and a reader who scrolls past it on a phone is not caught by it.
 
 ```{rule} while-quiet
-While a copy is quiet, the listeners in its body that the pointer triggers
-({numref}`listener-triggers`) are not triggered in it, and a quiet copy of a canvas neither pans nor
-zooms, so a finger on it scrolls the page. When a copy of a canvas becomes quiet, it drops what the
-reader panned and zoomed. A control whose `(in …)` names views is hidden while every copy of each of
+The listeners in the body of a copy that the pointer triggers ({numref}`listener-triggers`) are not
+triggered in it while the copy is quiet, and a quiet copy of a canvas neither pans nor zooms, so a
+finger on it scrolls the page. A copy of a canvas drops what the reader panned and zoomed when it
+becomes quiet. A control whose `(in …)` names views is hidden while every copy of each of
 those views is quiet.
 ```
 
@@ -153,13 +154,13 @@ those views is quiet.
 This rule exists so that a canvas can move a shape on the screen as it starts or stops drawing it, without any change to the live model.
 
 ```{rule} show-and-hide
-Once a canvas is ready, the runtime triggers the `on-show` of a shape in a copy when the copy starts
+The runtime triggers the `on-show` of a shape in a copy of a ready canvas when the copy starts
 drawing the shape, and its `on-hide` when the copy stops drawing it, such as when an item of the
-canvas starts or stops evaluating to the shape. The copy stops drawing the shape only when the movement
-of the `on-hide` ends. Before the canvas is ready, a copy starts and stops drawing a shape at once,
-with no `on-show` or `on-hide`. An `on-show` or an `on-hide` on a collection is triggered for each
-shape that the collection holds, at any depth, unless the shape or a collection nearer to it has its
-own of the same kind.
+canvas starts or stops evaluating to the shape. The copy stops drawing the shape only when the
+movement of the `on-hide` ends. A copy starts and stops drawing a shape at once, with no `on-show`
+or `on-hide`, before the canvas is ready. An `on-show` or an `on-hide` on a collection is triggered
+for each shape that the collection holds, at any depth, unless the shape or a collection nearer to
+it has its own of the same kind.
 ```
 
 This rule exists because a shape that a canvas does not draw is hidden, with `drawn` 0 and `opacity` 0, so the movement of an `on-show` and that of an `on-hide` must both write to these two attributes.
@@ -175,32 +176,32 @@ are two listeners of one kind on one shape in one canvas.
 This rule exists so that an `on-show` or an `on-hide` moves the shape on the screen while the shape in the live model keeps every attribute ({numref}`runtime-adds-no-objects`).
 
 ```{rule} stand-ins
-While the movement of an `on-show` or an `on-hide` is executed in a copy, the copy draws a stand-in in
-place of the shape, and the movement writes to the stand-in. Each attribute of the stand-in holds the
+A copy draws a stand-in in place of the shape while the movement of an `on-show` or an `on-hide` is
+executed in it, and the movement writes to the stand-in. Each attribute of the stand-in holds the
 value of the same attribute of the shape, plus an offset for each attribute that the movement writes
 to. A move turns its `from` and its `to` into offsets from the value of the shape when the move
-starts, and writes only the offset, so a move with no `to` ends on the value of the shape. For a
-color, the stand-in blends from the value of the move to the color of the shape instead, and `drawn`
-is written with no offset. The pointer passes through a stand-in, and the copy drops the stand-in
-when the movement ends.
+starts, and writes only the offset, so a move with no `to` ends on the value of the shape. The
+stand-in blends from the value of the move to the color of the shape instead for a color, and
+`drawn` is written with no offset. The pointer passes through a stand-in, and the copy drops the
+stand-in when the movement ends.
 ```
 
-So with an `on-show` that writes to `name.y` from -6, a text `name` whose `y` is -4 rises from -6 to
--4, and when a writer writes -3 to `name.y` meanwhile, the stand-in ends on -3.
+So a text `name` whose `y` is -4 rises from -6 to -4 with an `on-show` that writes to `name.y` from
+-6, and the stand-in ends on -3 when a writer writes -3 to `name.y` meanwhile.
 
 This rule exists so that a shape that the reader shows and hides again in quick succession turns back from where it is drawn, with no jump.
 
 ```{rule} show-and-hide-reversed
-When a copy starts drawing a shape again while its `on-hide` is executed, or stops drawing it while
-its `on-show` is executed, the movement being executed ends, and the other one starts from the
-stand-in as it is drawn at that moment. A shape that stops existing while a copy draws it is hidden by
+The movement being executed ends, and the other one starts from the stand-in as it is drawn at that
+moment, when a copy starts drawing a shape again while its `on-hide` is executed, or stops drawing it
+while its `on-show` is executed. A shape that stops existing while a copy draws it is hidden by
 its `on-hide` on a stand-in that keeps the last values of the shape.
 ```
 
 This rule exists so that a state set by a play or a stepper looks the same however the reader reached it.
 
 ```{rule} states-drawn-at-once
-While a play or a stepper sets a state ({doc}`time`), each copy starts and stops drawing shapes at
-once, with no `on-show` or `on-hide`, and each `on-show` and `on-hide` being executed ends at once,
-with its stand-in where its movement would end.
+Each copy starts and stops drawing shapes at once, with no `on-show` or `on-hide`, while a play or a
+stepper sets a state ({doc}`time`), and each `on-show` and `on-hide` being executed at that moment
+ends at once, with its stand-in where its movement would end.
 ```

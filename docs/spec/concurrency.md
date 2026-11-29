@@ -30,9 +30,9 @@ written to its target, and owns nothing after that ({numref}`owners`).
 
 :::{admonition} Open question
 :class: warning
-A writer whose effect takes no time owns nothing once it has emitted its write. So when the reader
-clicks a toggle while a play runs, a later write of the play to the same bool is accepted, and the
-bool changes back. The runtime does this today. The options:
+A writer whose effect takes no time owns nothing once it has emitted its write. So a later write of
+a play to the same bool is accepted, and the bool changes back, when the reader clicks a toggle
+while the play runs. The runtime does this today. The options:
 
 - (a) Keep it so.
 - (b) A writer whose effect takes no time keeps its container from every writer that was triggered
@@ -43,8 +43,8 @@ This rule exists because the stand-ins of a canvas are written to only by `on-sh
 
 ```{rule} stand-in-writers
 `on-show` and `on-hide` emit writes only to the stand-ins of a canvas
-({numref}`runtime-adds-no-objects`), and no other writer emits writes to a stand-in. Between the two,
-the write of the one triggered later is accepted on a stand-in, by {numref}`write-decision`.
+({numref}`runtime-adds-no-objects`), and no other writer emits writes to a stand-in. The write of the
+one of the two triggered later is accepted on a stand-in, by {numref}`write-decision`.
 ```
 
 So an `on-show` that is triggered while the `on-hide` of the same shape plays cancels the `on-hide`,
@@ -102,8 +102,9 @@ no `(priority …)` has the priority of its kind:
 | page | a writer that the reader does not trigger: `on-ready` | 300 |
 ```
 
-So with no `(priority …)`, nothing that the reader does cuts an `on-view` short, and an `on-ready`
-that loops forever is cut short by any writer that the reader triggers and that writes to one of its containers.
+So nothing that the reader does cuts an `on-view` short, and an `on-ready` that loops forever is cut
+short by any writer that the reader triggers and that writes to one of its containers, when no
+writer has a `(priority …)`.
 `(button b (move k (to 1) (duration 2)) (priority 800))` wins `k` from a drag.
 
 ## The rule for every write
@@ -114,15 +115,15 @@ This rule exists to decide each write that two writers emit to one container, th
 A write that writer A emits to the container v, clamped first by the guards of A
 ({numref}`writer-guards`), is decided so:
 
-1. When v has an owner B other than A, and the priority of A is below that of B, or the same and A
-   was triggered before B, the write is rejected.
+1. The write is rejected when v has an owner B other than A, and the priority of A is below that of
+   B, or the same and A was triggered before B.
 2. Otherwise the write is accepted: it is brought into the conditions of v
-   ({numref}`writes-to-conditions`), and A becomes the owner of v. When B owned v, B is cancelled.
+   ({numref}`writes-to-conditions`), and A becomes the owner of v. B is cancelled when B owned v.
 ```
 
-So when the reader presses a button while a play runs that writes to the same containers, both of
-priority 500, the button's writes are accepted and the play is cancelled. At the same priority, the
-writer that was triggered later wins, and not the one whose write comes later. A writer never
+So the button's writes are accepted and the play is cancelled when the reader presses a button while
+a play runs that writes to the same containers, both of priority 500. The writer that was triggered
+later wins at the same priority, and not the one whose write comes later. A writer never
 cancels itself, since it is already the owner of the containers that it writes to.
 
 This rule exists to define what a cancelled writer and a rejected write each do to the rest of a writer's effect.
@@ -152,12 +153,13 @@ starts before the other ends.
 ```
 
 So `(at-once (move k (to 2) (duration 1)) (move k (to 3) (duration 1)))` is a compile error, and
-`(at-once (move k (to 0) (duration 0)) (in-order (wait 2) (move k (to 1))))` is not. For a
-polyline `pl`, `(at-once (move pl.x (to 3)) (move pl.points (to {[0 0] [2 0]})))` is a compile
-error, and `(at-once (move pl.x (to 3)) (move pl.y (to 3)))` is not. The `shift` of a group is a
-container of the group and not of its members, so `(at-once (move g.shift (to [1 1])) (move c.x (to 3)))`
-is allowed for a member `c` of `g`. `(move k (from 0) (to 1) (duration 1))` is not a compile error,
-since the movement after its `jump` starts after it ({numref}`sugar-rewrites`).
+`(at-once (move k (to 0) (duration 0)) (in-order (wait 2) (move k (to 1))))` is not.
+`(at-once (move pl.x (to 3)) (move pl.points (to {[0 0] [2 0]})))` is a compile error for a polyline
+`pl`, and `(at-once (move pl.x (to 3)) (move pl.y (to 3)))` is not. The `shift` of a group is a
+container of the group and not of its members, so
+`(at-once (move g.shift (to [1 1])) (move c.x (to 3)))` is allowed for a member `c` of `g`.
+`(move k (from 0) (to 1) (duration 1))` is not a compile error, since the movement after its `jump`
+starts after it ({numref}`sugar-rewrites`).
 
 :::{admonition} Code differs
 :class: note
