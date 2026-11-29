@@ -332,10 +332,9 @@ the order `int`, `ratio`, `real`, `complex`, except that:
 This rule exists so that every compiler and runtime round a number to the same result.
 
 ```{rule} rounding
-A number is rounded with halves away from zero by `round` and `places`, when it is written to an
-int, and when it is formatted by the {term}`format spec` of an {term}`interpolated string`. A real is
-rounded as the shortest decimal that converts back to the same real. A number written to an int is
-clamped to the int's range before it is rounded ({doc}`types`).
+A number is rounded with halves away from zero by `round`, by `places`, and by the {term}`format spec`
+of an {term}`interpolated string`. A real is rounded as the shortest decimal that converts back to the
+same real.
 ```
 
 So `(round 2.5)` is 3, `(round -2.5)` is -3, and `(places 2.675 2)` is 2.68, although the binary64
@@ -590,10 +589,6 @@ The runtime matches values to read the step of a play or a stepper from the cont
 ({doc}`concurrency`), and to decide whether to trigger the `on-view` of a canvas
 ({numref}`on-view-trigger`).
 
-The runtime compares values with `=`, not by matching, to skip writes while drawing: a write of a
-value that equals the value that the container holds is skipped, and nothing that reads the
-container is computed again.
-
 (termination)=
 ## Termination
 
@@ -725,7 +720,6 @@ of the following:
 
 - Each number in the value of a call of a built-in function is computed exactly, rounded by
   {numref}`correctly-rounded-reals` when it is a binary64 number, then clamped to the limit.
-- Each number in a value written to a container is clamped to the limit.
 - A {term}`literal` beyond the limit is a compile error.
 - An int or a ratio is clamped to exactly -10¹⁵⁰ or 10¹⁵⁰, and a binary64 number to `-1e150` or
   `1e150`, the binary64 number nearest to 10¹⁵⁰, just below it.
@@ -741,9 +735,3 @@ A starting value that is known when compiling is a literal or the result of a ca
 value beyond the number limit is always a literal: `(real k 1e200)` is a compile error, and
 `(real k (* 1e100 1e100))` and `(real k free@(* 1e100 1e100))` start at `1e150`. A literal is not
 clamped, because a literal is not the result of a call.
-
-:::{admonition} Code differs
-:class: note
-`constrain` (web/src/runtime.ts, line 761) clamps a write only when the value is a single number.
-mtp-ydd4.7.18.
-:::
