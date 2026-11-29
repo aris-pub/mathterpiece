@@ -80,7 +80,7 @@ A built-in function that takes a list and a function, such as `map`, `where` or 
 function may stop at the first item at which the result is known: the value is the same
 ({numref}`evaluation-is-pure`).
 
-### Which parts the prove step proves
+### Which parts the prove step checks
 
 This rule exists so that a branch that can never run does not stop a source from compiling.
 
@@ -93,7 +93,7 @@ So the prove step checks both branches of an `if` that is inside the body of a `
 and whose test reads the binding of the `foreach` or a parameter of the motif, since the body is
 checked once for all their values. Each branch is checked for the values for which it runs
 ({numref}`if-narrowing`). The same holds for the tests of a `cond` and the parts of an `and` or an
-`or` ({numref}`sugar-rewrites`). `or?` and `let` are proved whole: every part is proved, even a
+`or` ({numref}`sugar-rewrites`). `or?` and `let` are checked whole: every part is checked, even a
 part that would not be evaluated because a value before it is known when compiling. An expression
 that results in `none` at known arguments in such a part is a {term}`compile error`
 ({numref}`none-at-known-arguments`):
@@ -104,13 +104,13 @@ that results in `none` at known arguments in such a part is a {term}`compile err
 (real b (cond ((= x 0) 0) (else (/ 1 x))))   ; compiles, and b is 0
 (bool c (and (> x 0) (> (/ 1 x) 2)))         ; compiles, and c is false
 (real d (let ((u (/ 1 x))) 0))               ; division by zero, at (/ 1 x)
-(real e (if (= x 0) 0 'not a number'))       ; compiles: the string is never proved
+(real e (if (= x 0) 0 'not a number'))       ; compiles: the string is never checked
 ```
 
 A folded call is computed by evaluating its body, not by checking it again, so a folded call of a
 function that calls itself ends at its base case. The copies of a `foreach` can form a chain, in
 which copy k reads copy k - 1 through `(name …)`, as in `(if (= k 0) 1 (* 2 (. (name
-f'd-{(- k 1)}') x)))`. {numref}`names-from-values` defines how the prover proves such a name when
+f'd-{(- k 1)}') x)))`. {numref}`names-from-values` defines how the prover checks such a name when
 the body is checked once.
 
 :::{admonition} Code differs

@@ -233,7 +233,7 @@ word
 
 core form
   A form that is not syntactic sugar, such as `(if c a b)` or a call of a function. The
-  prover proves core forms, and the runtime runs them. See {numref}`kinds-of-form` and
+  prover checks core forms, and the runtime runs them. See {numref}`kinds-of-form` and
   {numref}`built-ins`.
 
 built-in
