@@ -37,7 +37,7 @@ These rules hold for a use of a name inside the form that declares or binds it:
 2. A variable, a `let` name and a parameter may not read themselves: `(real k (+ k 1))` is a
    compile error.
 3. A shape in a group, at any depth, may not read the whole group in its own form: an attribute of
-   all the members, such as `g.x`, a list function over `g.members`, a call of a function with
+   all the members, such as `g.x`, a built-in function of {numref}`list-functions` over `g.members`, a call of a function with
    `g.members` as an argument, or a member chosen by a position known only while drawing. It may
    read `(count g.members)`. The count and the {term}`list` of a `foreach` inside
    the group may not read the group.
