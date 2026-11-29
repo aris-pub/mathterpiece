@@ -3,15 +3,15 @@
 
 This page defines how an {term}`expression` is computed: the order in which its parts are
 {term}`evaluated <evaluation>`, the {term}`forms <form>` of which only some parts are evaluated,
-the arguments at which an expression results in `none`, how `none` propagates, the numbers and their
+the arguments for which an expression evaluates to `none`, how `none` propagates, the numbers and their
 limits, random values, equality, and how deep a chain of calls can go.
 
 An expression is computed at one of two times ({doc}`binding-time`). The {term}`compiler` computes
 an expression in the fold step when every value that it reads is known when compiling, and writes
 the value into the {term}`.mtpc` in place of the expression. This is {term}`folding`. Otherwise the
 {term}`runtime` computes it while drawing, again each time a value that it reads changes
-({doc}`reactivity`). Every rule on this page applies at both times, unless the rule is stated for one
-of them.
+({doc}`reactivity`). Every rule on this page applies when folding and while drawing, unless the rule
+is stated for one of them.
 
 ## Evaluation changes nothing
 
@@ -352,7 +352,7 @@ position. Bug mtp-6yga.
 This rule exists so that a call of `mix` evaluates to the same color when folded as the color that a browser computes for CSS `color-mix()`.
 
 ```{rule} mixed-color-channels
-`mix` rounds each channel of its result to a whole number with halves up, at both times, as
+`mix` rounds each channel of its result to a whole number with halves up, as
 browsers round the channels of CSS `color-mix()`.
 ```
 
@@ -665,7 +665,7 @@ result in exact values for multiples of 90 degrees, and `sum` results in the exa
 not in the result of adding its items one at a time.
 
 Rounding to the nearest binary64 number never puts two numbers in the opposite order, and neither
-does clamping to the number limit ({numref}`number-limit`). So a value computed at either time lies
+does clamping to the number limit ({numref}`number-limit`). So a value computed when folding or while drawing lies
 within the range that the prover works out, when the prover computes each bound of the range in one
 of these two ways:
 
@@ -692,19 +692,19 @@ The compiler and the runtime differ in these places, which the rules above do no
 
 The exact value of `(cosd (+ 1e15 90))` is the cosine of 10 degrees, 0.98481…, so the value at
 each time is wrong in the fourth digit. Other values are wrong in the last bits, which breaks
-{numref}`correctly-rounded-reals`: `(sind 30)` is 0.49999999999999994 at both times. The compiler and
+{numref}`correctly-rounded-reals`: `(sind 30)` is 0.49999999999999994 when folded and while drawing. The compiler and
 the runtime differ for `sind` on 776 of 2,885 angles from -360 to 360 degrees, a quarter of a degree
 apart, and for `sin`, `cos`, `tan`, `exp`, `log`, `atan`, `asin`, `acos` and `dist` in the last bit
 on 1 to 41 percent of 1,031 values from -8 to 8. Formatting with a format spec, `round` and `sqrt`
-gave the same result at both times for every value tried.
+gave the same result when folded and while drawing for every value tried.
 :::
 
 ## The number limit
 
-This rule exists so that no number ever overflows, at either time.
+This rule exists so that no number ever overflows.
 
 ```{rule} number-limit
-Every number lies within the {term}`number limit`, -10¹⁵⁰ to 10¹⁵⁰, at both times. The numbers in
+Every number lies within the {term}`number limit`, -10¹⁵⁰ to 10¹⁵⁰. The numbers in
 a value are the value itself when it is an int, a ratio or a real, the two parts of a complex, the
 two coordinates of a point, and the numbers in each item of a list. The number limit holds because
 of the following:
