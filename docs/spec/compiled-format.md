@@ -67,20 +67,23 @@ This rule exists so that a reference to an entry is never ambiguous, whatever na
 ```{rule} mtpc-references
 Every reference to an entry is its id, with two exceptions, which are names: a parameter or a `let`
 binding in an expression is written `["local", T, name]` ({numref}`mtpc-expressions`), and a declared
-type is written by its name, which is the name of an entry of `types`, as in `"of": "dial"`.
+type is written by its name, which is the name of an entry of `types`.
 ```
+
+For example, the member `"of": "dial"` holds the declared type `dial`, written by its name.
 
 This rule exists so that the author can place a component of the model by the name that the source gives it.
 
 ```{rule} mtpc-names
 `names` maps the name of each entry that has a name to its id. The name is the one that the author
-writes in a page: `theta`, `m0` for a member of a group, and `d1.face` for the shape `face` in the
-body of the motif of the shape `d1`. An entry declared with no name ({numref}`unnamed-head`) has no
-member in `names`. The member `"name"` of an entry holds its own name only, such as `face`, and is
+writes in a page. An entry declared with no name ({numref}`unnamed-head`) has no
+member in `names`. The member `"name"` of an entry holds its own name only, and is
 `null` for an entry with no name.
 ```
 
-So `<mtp-canvas model="dial" name="v">` places the canvas whose id is `names.v` ({doc}`page-interface`).
+So `<mtp-canvas model="dial" name="v">` places the canvas whose id is `names.v` ({doc}`page-interface`). The names in a page are, for
+example, `theta`, `m0` for a member of a group, and `d1.face` for the shape `face` in the body of the
+motif of the shape `d1`. The member `"name"` of the entry `d1.face` holds `face`.
 
 This rule exists so that a .mtpc holds no more than its page can use.
 
@@ -96,25 +99,26 @@ This rule exists so that a value that many shapes have is written once, which ke
 ```{rule} mtpc-shared
 For each kind of shape and each attribute of that kind, `shared` may hold one value, which every
 shape of that kind with no value of its own for that attribute has. The kind is the `kind` of the
-shape, such as `circle`, or `instance:` followed by the name of the motif for a shape declared with a
+shape, or `instance:` followed by the name of the motif for a shape declared with a
 motif. A program that reads the .mtpc copies each value of `shared` into every shape of its kind that
 has no value of its own for that attribute, before it reads anything else but the type table, and
 then reads the file as if every attribute were written in each shape.
 ```
 
 So with three circles of radius 1 and one of radius 2, `shared` may hold `{"circle": {"r": …}}` for
-the radius 1, and only the fourth circle then has an `r` of its own.
+the radius 1, and only the fourth circle then has an `r` of its own. The kind of these shapes is `circle`.
 
 This rule exists so that a type that many entries have is written once, which keeps the file small.
 
 ```{rule} mtpc-type-table
-`type-table` lists structured types, each once: the types that are not a plain name such as
-`"real"`. Where a structured type is the whole value of the `type` of an entry or of an attribute,
+`type-table` lists structured types, each once: the types that are not a plain name. Where a structured type is the whole value of the `type` of an entry or of an attribute,
 the second item of an expression, the type of a parameter, the `result` of a function, the `type` of a
 declared type or the `base` of a variant, it may be written as its position in `type-table`. A type
 inside another type is written in full. A program that reads the .mtpc puts each type back in its
 place before it reads anything else, and before it copies the values of `shared`.
 ```
+
+For example, `"real"` is a plain name, so it is not in `type-table`.
 
 ## Types
 
@@ -247,8 +251,7 @@ position of each item, by {numref}`random-values`. A call of `next-seed` is writ
 This rule exists so that the runtime knows, for each container, whether a writer may write to it and how its value is computed.
 
 ```{rule} mtpc-containers
-A variable, an attribute of an entry, and each value that a component reads, such as its `active` and
-the limit of a guard, is written in one of these forms:
+A variable, an attribute of an entry, and each value that a component reads is written in one of these forms:
 
     {"type": T, "free": V}
     {"type": T, "start": e, "deps": [[id, attr], …]}
@@ -259,6 +262,8 @@ e, which the runtime evaluates once, when it builds the {term}`live model` ({ter
 its type has a `["const"]` condition, it is fixed, or it is a token ({numref}`mtpc-variable-entries`).
 ```
 
+For example, the `active` of a component and the limit of a guard are values that a component reads.
+
 An attribute that a variant fixes has `"fixed": true` in each shape of that variant. An attribute of a
 shape declared with a motif that comes from a variable of the body of the motif has `"doc"`, a
 string, when that variable has a {term}`docstring`.
@@ -268,10 +273,13 @@ This rule exists so that the runtime computes a bound container again only when 
 ```{rule} mtpc-deps
 The `deps` of a bound or a started container list every container that its expression can read:
 directly, through every function that it calls, and through the names that its functions read
-from around them. Where a read depends on a value known only while drawing, such as `g[side].pos`,
-`deps` lists every container that the read may read, here the `pos` of every member. `[id, null]` is
+from around them. Where a read depends on a value known only while drawing,
+`deps` lists every container that the read may read. `[id, null]` is
 the variable whose id is `id`.
 ```
+
+For example, the read `g[side].pos` depends on a value known only while drawing, so `deps` lists
+the `pos` of every member of `g`.
 
 This rule exists so that the runtime never computes a value that the compiler has already computed.
 

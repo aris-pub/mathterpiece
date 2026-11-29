@@ -18,7 +18,7 @@ This rule exists to separate the forms that create something from the forms that
 ```{rule} declarations-and-bindings
 A declaration is a {term}`form` that creates a variable, a type or an object, or, for an `import`, makes
 the names of another file usable ({doc}`data-model`). What it creates exists whether or not it has a
-name: `(circle_ (r 1))` creates a circle with no name. A binding names a value for part of a source and
+name. A binding names a value for part of a source and
 creates nothing. The bindings are the names of a `let` and a `foreach`, the parameters of a function,
 a motif, a variant or an animation, and the `N` of an `(as N)`, which is the shape being declared in a
 motif and the pointer's position in a listener ({numref}`pointer-binding`). The language binds no name of
@@ -28,7 +28,7 @@ its own.
 So `(real a 1)`, `(circle c (r a))`, `(canvas v s)`, `(func twice ((real x)) (* 2 x))` and
 `(type unit real (>= 0) (<= 1))` are declarations, and so is a listener written in a
 canvas, such as `(on-click c (move a (to 0) (duration 1)))`, which creates a listener with no name. In
-`(let ((k 2)) (circle c (r k)))`, the circle `c` is a declaration and `k` is a binding.
+`(let ((k 2)) (circle c (r k)))`, the circle `c` is a declaration and `k` is a binding. `(circle_ (r 1))` creates a circle with no name.
 
 In a pointer listener, `(as N)` is used like this:
 
@@ -215,12 +215,12 @@ This rule exists so that a keyword or a built-in type always means the same thin
 ```{rule} declaration-names
 No declaration or binding, of any kind, may take as its name a {term}`keyword` ({numref}`keywords`), a
 {term}`built-in type` ({numref}`the-types`) or an {term}`operator`. It may take the name of any other
-built-in function or constant, such as `pi`, and from there on the name refers to what it declares or
+built-in function or constant, and from there on the name refers to what it declares or
 binds ({numref}`name-lookup`).
 ```
 
 So `(real if 1)` and `(circle line …)` are compile errors, and
-`(func max ((real a) (real b)) a)` and `(real pi 3)` are allowed. `scene`, `movement`,
+`(func max ((real a) (real b)) a)` and `(real pi 3)` are allowed. `pi` is a built-in constant. `scene`, `movement`,
 `animation` and `func` are both built-in types and keywords. `true`, `false` and `none` are literals,
 never names ({numref}`name-characters`). The built-in functions and constants are found only by the
 second step of {numref}`name-lookup`. The names of the {term}`standard library` are not built-ins:

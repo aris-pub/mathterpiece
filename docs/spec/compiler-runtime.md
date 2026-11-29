@@ -296,7 +296,7 @@ This rule exists so that a world model holds exactly what its source declares, w
 
 ```{rule} runtime-adds-no-objects
 The objects of a live model are exactly those that its source creates ({doc}`data-model`). What the
-runtime draws beyond them, such as a stand-in, only changes how a component looks: nothing reads it,
+runtime draws beyond them only changes how a component looks: nothing reads it,
 and it writes to nothing.
 ```
 
@@ -340,10 +340,12 @@ that a `foreach` makes is written out in the .mtpc ({numref}`compile-steps`).
 This rule exists to name the .mtpc files that the runtime may refuse, even though they match the schema.
 
 ```{rule} corrupt-mtpc
-A .mtpc that matches its schema but breaks a rule of this spec is corrupt, such as one that refers
-to an object that it does not hold, or that leaves an expression known when compiling unfolded. A
+A .mtpc that matches its schema but breaks a rule of this spec is corrupt. A
 conforming compiler never writes one.
 ```
+
+For example, a .mtpc that refers to an object that it does not hold, or that leaves an expression
+known when compiling unfolded, is corrupt.
 
 This rule exists so that a runtime can catch as many corrupt files as possible with the schema alone.
 
@@ -368,11 +370,11 @@ This rule exists to separate what every implementation must give the same from w
 
 ```{rule} what-is-normative
 Every conforming implementation gives the same: which sources are accepted, the meaning of each
-.mtpc, and what the runtime does. Nothing else is normative, such as the wording of an error, the
-bytes of a .mtpc, or how the compiler is run.
+.mtpc, and what the runtime does. Nothing else is normative.
 ```
 
-So two conforming compilers may write different bytes for one source, as long as a runtime builds
+So the wording of an error, the bytes of a .mtpc and how the compiler is run are not normative.
+Two conforming compilers may write different bytes for one source, as long as a runtime builds
 the same live model from both. For example, the members of a JSON object may be written in any
 order, so one compiler may write `{"r": 1, "x": 0}` where another writes `{"x": 0, "r": 1}`.
 
@@ -381,13 +383,14 @@ This rule exists to define when an implementation of the compiler or of the runt
 ```{rule} conformance
 - A compiler conforms when it rejects exactly the sources that break a rule of this spec, and
   otherwise writes a .mtpc with the meaning that {doc}`compiled-format` defines. Each error carries
-  the label of at least one broken rule checked in the step that rejects the source, such as
-  `declare-before-use`.
+  the label of at least one broken rule checked in the step that rejects the source.
 - A runtime conforms when it loads every valid .mtpc of the versions that it implements, and keeps
   its live model as this spec defines.
 
 Each conforms only when it also follows every rule of this page about it.
 ```
+
+For example, an error may carry the label `declare-before-use`.
 
 :::{admonition} Code differs
 :class: note

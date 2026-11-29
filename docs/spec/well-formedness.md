@@ -34,10 +34,9 @@ This rule exists because a form that reads what it declares could need a value b
 These rules hold for a use of a name inside the form that declares or binds it:
 
 1. A function may call itself in its own {term}`body`.
-2. A variable, a `let` name and a parameter may not read themselves: `(real k (+ k 1))` is a
-   compile error.
+2. A variable, a `let` name and a parameter may not read themselves.
 3. A shape in a group, at any depth, may not read the whole group in its own form: an attribute of
-   all the members, such as `g.x`, a built-in function of {numref}`list-functions` over `g.members`, a call of a function with
+   all the members, a built-in function of {numref}`list-functions` over `g.members`, a call of a function with
    `g.members` as an argument, or a member chosen by a position known only while drawing. It may
    read `(count g.members)`. The count and the {term}`list` of a `foreach` inside
    the group may not read the group.
@@ -46,6 +45,9 @@ These rules hold for a use of a name inside the form that declares or binds it:
 5. A shape may read its own attributes, by its name or through the name that the `(as N)` of its
    motif binds, as long as {numref}`no-dependency-cycles` holds.
 ```
+
+So `(real k (+ k 1))` is a compile error. `g.x` is an attribute of all the members of a group `g`,
+so a shape in `g` may not read it in its own form.
 
 Every other read of a declaration in its own form, or of its collection, such as an `exists-when`
 that reads its own shape or a member that reads the `shift` of its group, is limited only by
@@ -128,7 +130,7 @@ proves exactly the following, and nothing else:
    value meets each condition of the expected type ({numref}`constraint-proof`).
 2. That the type of every expression that may give `none` includes `none` ({numref}`may-give-none`,
    {numref}`none-without-ranges`),
-   and that no expression whose arguments are all known while compiling, such as `(sqrt -1)`, gives
+   and that no expression whose arguments are all known while compiling gives
    `none` ({numref}`none-for-known-arguments`).
 3. That the length of each `foreach` that is known only while drawing has an upper bound below
    10¹⁵⁰, the {term}`number limit` ({numref}`foreach-bounded-length`).
@@ -144,7 +146,8 @@ proves exactly the following, and nothing else:
 
 So the prover never uses a relation between two values: the range of the divisor of
 `(/ 1 (- k k))` holds values other than 0, although the divisor is always 0. The prover never
-counts and never searches for a value.
+counts and never searches for a value. `(sqrt -1)` is a compile error, since its argument is known
+while compiling and it gives `none`.
 
 This rule exists to define the ranges that the prover works with, which the rules after it use.
 
@@ -172,7 +175,7 @@ share. Every range is clamped to the number limit, as the values of the expressi
 ({numref}`number-limit`): an end beyond it is replaced by the end of the number limit, 10¹⁵⁰ or
 -10¹⁵⁰ for an int or a ratio, and `1e150` or `-1e150` for a real. The whole number limit is the
 range from the lower end to the upper end of the number limit. Each end in the table that is worked
-out from several ends, such as the sum of the lower ends, is one call of the same function on those
+out from several ends is one call of the same function on those
 ends, and is clamped once. The range of each expression is the following:
 
 | Expression | Its range |
@@ -201,7 +204,9 @@ ends, and is clamped once. The range of each expression is the following:
 | any other expression | the range of its type |
 ```
 
-So `(map g (fn p (dist o p)))` is a `list[(real (>= 0))]` ({doc}`stdlib`).
+So `(map g (fn p (dist o p)))` is a `list[(real (>= 0))]` ({doc}`stdlib`). The sum of the lower ends
+in the row for `(+ A B …)` is worked out from several ends, so it is one call of `+` and is clamped
+once.
 
 With `(real k 1 (>= 0) (<= 10))`, the range of `(* 2 k)` is 0 to 20, and of `(- 5 k)`, -5 to 5. With
 `(func clamped ((real x) (real lo) (real hi)) (min hi (max lo x)))`, `(clamped x 0 1)` has the range 0
@@ -295,20 +300,17 @@ A branch of an `if` is checked only for the values for which it runs. In `(if (O
 N is a name whose range the prover works out, c is a number known in the prove step, and OP is one
 of `=`, `!=`, `<`, `<=`, `>` and `>=`, the range of N in A is the part of its range for which the
 comparison holds, and in B the part for which it fails. `(OP c N)` narrows as the comparison with N
-first that holds for the same values: `(< c N)` as `(> N c)`, and `(= c N)` as `(= N c)`. `cond`,
+first that holds for the same values. `cond`,
 `when`, `and` and `or` narrow through their {term}`rewrites <rewrite>` into `if`
 ({numref}`sugar-rewrites`). No other condition narrows a range. With lo and hi the ends of the range
 of N:
 
 - For an int N, the part in A is from the smallest to the largest of the ints from lo to hi for
-  which the comparison holds, and the part in B is the same for the ints for which it fails. So
-  with c an int from lo + 1 to hi, `(< N c)` sets the upper end of the range in A to c - 1, and
-  `(!= N c)` changes the range only when c is lo or hi.
+  which the comparison holds, and the part in B is the same for the ints for which it fails.
 - For a real N, a part in which N is at most c is from lo to the smaller of hi and c, and a part in
   which N is at least c is from the larger of lo and c to hi. A part in which N is below c is from
   lo to the smaller of hi and the largest binary64 number below c, and a part in which N is above c
-  is from the larger of lo and the smallest binary64 number above c to hi. So with `(> N 0)`, the
-  range of N in A does not hold 0. The part in which N is c is from c to c, and the part in which N
+  is from the larger of lo and the smallest binary64 number above c to hi. The part in which N is c is from c to c, and the part in which N
   is not c is the range of N with an end that equals c moved to the next binary64 number inside it.
 - For a ratio N, a part in which N is below c, or at most c, is from lo to the smaller of hi and c,
   and a part in which N is above c, or at least c, is from the larger of lo and c to hi. The part in
@@ -318,14 +320,19 @@ of N:
   nothing in it.
 ```
 
+So `(< c N)` narrows as `(> N c)`, and `(= c N)` as `(= N c)`. `(< N c)`, for an int N and an int c
+from lo + 1 to hi, sets the upper end of the range in A to c - 1, and `(!= N c)` changes the range
+only when c is lo or hi. The range of N in A does not hold 0 with `(> N 0)`, for a real N.
+
 This rule exists to specify which reads of N get the narrowed range.
 
 ```{rule} narrowed-reads
 The range of N changes only for the reads of N in A and in B that read the same declaration or
-binding as the N of the condition. A name whose value is computed from N outside the `if`, such as a
-`let` name, keeps its range. In an `if` inside A or B, the range of N is the part set by the outer
+binding as the N of the condition. A name whose value is computed from N outside the `if` keeps its range. In an `if` inside A or B, the range of N is the part set by the outer
 `if`.
 ```
+
+For example, a `let` name whose value is computed from N outside the `if` keeps its range.
 
 In the source below, the body of the `foreach` is checked for `k` from 0 to 59
 ({numref}`check-bodies-once`). So `k` in the second branch of `(if (= k 0) …)` is from 1 to 59,

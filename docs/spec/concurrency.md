@@ -22,11 +22,12 @@ is one of these:
 - A gesture that the reader holds: an `on-drag`, and the thumb of a slider or a dial while the reader
   holds it. It emits a write at each motion of the pointer, from the press to the release.
 - One write that takes no time: each motion of the pointer for an `on-pointermove`, and every other
-  action of the reader on a jumper, such as a click on a toggle. It ends once it has emitted its write.
+  action of the reader on a jumper. It ends once it has emitted its write.
 ```
 
 So a button emits writes for as long as its movement runs, and a toggle ends as soon as it has
-written to its target, and owns nothing after that ({numref}`owners`).
+written to its target, and owns nothing after that ({numref}`owners`). A click on a toggle, for
+example, is one write that takes no time.
 
 :::{admonition} Open question
 :class: warning

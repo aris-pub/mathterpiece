@@ -155,13 +155,15 @@ This rule exists so that a canvas can move a shape on the screen as it starts or
 
 ```{rule} show-and-hide
 The runtime triggers the `on-show` of a shape in a copy of a ready canvas when the copy starts
-drawing the shape, and its `on-hide` when the copy stops drawing it, such as when an item of the
-canvas starts or stops evaluating to the shape. The copy stops drawing the shape only when the
+drawing the shape, and its `on-hide` when the copy stops drawing it. The copy stops drawing the shape only when the
 movement of the `on-hide` ends. A copy starts and stops drawing a shape at once, with no `on-show`
 or `on-hide`, before the canvas is ready. An `on-show` or an `on-hide` on a collection is triggered
 for each shape that the collection holds, at any depth, unless the shape or a collection nearer to
 it has its own of the same kind.
 ```
+
+For example, a copy starts or stops drawing a shape when an item of the canvas starts or stops
+evaluating to the shape.
 
 This rule exists because a shape that a canvas does not draw is hidden, with `drawn` 0 and `opacity` 0, so the movement of an `on-show` and that of an `on-hide` must both write to these two attributes.
 

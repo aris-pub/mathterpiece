@@ -17,8 +17,10 @@ This rule exists so that the rewrite step can tell, for each form, whether it ha
 
 ```{rule} kinds-of-form
 Every form is either syntactic sugar ({numref}`sugar-form`) or a core form, by the whole form and not
-only its head: `(foreach ((a s) (b t)) …)` is sugar, and `(foreach a s …)` is core.
+only its head.
 ```
+
+So `(foreach ((a s) (b t)) …)` is sugar, and `(foreach a s …)` is core.
 
 This rule exists to define which forms the rewrite step may rewrite, so that it never needs a value or a type, which the prove step works out only later.
 
@@ -302,9 +304,11 @@ This rule exists so that a source can declare and refer to names built from valu
 `(name S)`, with `S` a string, stands for the name that `S` spells: written as the name of a
 declaration, it declares that name, and in an expression it is the object of that name declared
 before it.
-So `(name obj.name)` is `obj`. The prover proves, for every value of `S`, that such an object exists
+The prover proves, for every value of `S`, that such an object exists
 and that its type is a subtype of the type expected there.
 ```
+
+So `(name obj.name)` is `obj`.
 
 For example, take this `foreach`:
 

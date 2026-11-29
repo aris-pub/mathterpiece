@@ -52,15 +52,14 @@ The members of the scene and of a group are the shapes declared in its {term}`bo
 the source after the expand step ({numref}`compile-steps`). A group is a shape, so every shape of the
 scene that is not declared in the body of a motif or in a `(clip …)` is a member of exactly one group
 or of the scene, and they form a tree whose root is the scene. A shape is in a group when it is a
-member of that group or of a group in it, at any depth: in `(group g (group h (circle c)))`, `c` is
-in `h` and in `g`. The attribute `members` of the scene and of each group is the {term}`list` of its
+member of that group or of a group in it, at any depth. The attribute `members` of the scene and of each group is the {term}`list` of its
 members, and a member may also be read by its position or its name ({numref}`dot-name-part`). The
 runtime draws the members of each in this order, each member over the members before it.
 ```
 
 So in `(scene s (group g (circle a) (circle b)) (circle c))`, `s.members` is `{g c}` and
 `g.members` is `{a b}`, and the runtime draws `a`, then `b`, then `c` over both. Being in a group
-and being a member of it differ: in `(group g (group h (circle c)))`, `c` is in `g` but is not a
+and being a member of it differ: in `(group g (group h (circle c)))`, `c` is in `h` and in `g` but is not a
 member of `g`, and `g.members` is `{h}`. A
 shape declared in the body of a motif is not a member of anything: it is an attribute of the shape
 declared with the motif ({numref}`motif-shapes`). The shape of a `(clip …)` is not a member either

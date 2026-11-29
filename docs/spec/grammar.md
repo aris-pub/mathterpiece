@@ -48,9 +48,10 @@ This rule exists so that the parser can always tell where one item of a form end
 Within a form, a `[…]`, a `{…}` or brackets, two expressions are separated by whitespace or a
 comment unless one of them is a form. More exactly, an expression that ends with a form's `)` may be
 followed directly by any expression that does not start with `.` or `[`, and any other expression
-may be followed directly only by a form. So `(f a(b)c)` holds three items after `f`, and
-`(f 'a''b')` is an error.
+may be followed directly only by a form.
 ```
+
+So `(f a(b)c)` holds three items after `f`, and `(f 'a''b')` is an error.
 
 ### Lists and brackets
 
@@ -60,20 +61,24 @@ may be followed directly only by a form. So `(f a(b)c)` holds three items after 
 This rule exists to specify how the parser reads a list and a point, which are written in brackets and not as forms.
 
 ```{rule} lists
-A {term}`list` is written in braces, `{0 1}`, and is syntactic sugar for `(list-of …)` with the same
-items. A point is written in square brackets with two items, `[0 1]`, and is sugar for
+A {term}`list` is written in braces, and is syntactic sugar for `(list-of …)` with the same
+items. A point is written in square brackets with two items, and is sugar for
 `(point-of …)` ({numref}`sugar-rewrites`). A `[` right after a list's `}` starts brackets holding
-one expression: `{a b c}[h]`.
+one expression.
 ```
+
+So `{0 1}` is a list, `[0 1]` is a point, and `{a b c}[h]` is a list followed by brackets that hold
+`h`.
 
 This rule exists to specify how the parser reads an item or an attribute written after a name.
 
 ```{rule} name-brackets
-A `[` right after a {term}`name` starts brackets holding one expression or more: `xs[0]`,
-`func[real real]`. Brackets may follow brackets, and `.` and more {term}`name parts <name part>` may
-follow them: `a[0].b[1]`. A `[` after whitespace starts a point: `xs [0 1]` is the name `xs` and
-the point `[0 1]`.
+A `[` right after a {term}`name` starts brackets holding one expression or more. Brackets may follow brackets, and `.` and more
+{term}`name parts <name part>` may follow them. A `[` after whitespace starts a point.
 ```
+
+So `xs[0]`, `func[real real]` and `a[0].b[1]` are names with brackets, and `xs [0 1]` is the name
+`xs` and the point `[0 1]`.
 
 ### Words
 
@@ -86,10 +91,12 @@ the point `[0 1]`.
 This rule exists to specify how the parser reads a type written with `|`.
 
 ```{rule} broadened-types
-A broadened type is two or more words joined by `|` with no whitespace, such as `real|none`, each a
+A broadened type is two or more words joined by `|` with no whitespace, each a
 name, a name with brackets, a number, a {term}`bool` literal or an {term}`operator <operator>`. It is
 syntactic sugar for `(type-union …)` of its words ({numref}`sugar-rewrites`).
 ```
+
+For example, `real|none` is a broadened type.
 
 ### Heads
 
@@ -182,11 +189,12 @@ its `.` or `[`.
 This rule exists to specify the form that the parser makes from a head that ends with `_`.
 
 ```{rule} unnamed-head
-When a form's head ends with `_`, the parser removes the `_` and puts `none` in as the second item:
-`(circle_ (r 1))` is `(circle none (r 1))`. For a broadened type, this applies to its last word:
-`(line|none_ …)` is `(line|none none …)`. The head `none_` is a {term}`compile error`, since a variable
+When a form's head ends with `_`, the parser removes the `_` and puts `none` in as the second item.
+For a broadened type, this applies to its last word. The head `none_` is a {term}`compile error`, since a variable
 of type `none` could only hold `none`.
 ```
+
+So `(circle_ (r 1))` is `(circle none (r 1))`, and `(line|none_ …)` is `(line|none none …)`.
 
 The parser produces a qualified name, such as `p.r` or `xs[0].y`, as one name
 ({numref}`parser-expressions`). The rewrite step rewrites it into `(. X Y)` forms: `p.r` is
@@ -205,12 +213,14 @@ says which of these it has ({ref}`signatures`):
 - The {term}`positional arguments <positional argument>` come next, in the head's order, a fixed number
   of them. One that is not required may be left out only with every one after it.
 - The {term}`named arguments <named argument>` come next ({numref}`named-arguments-first`). Each is a form
-  whose head means something only inside the form that holds it, as `r` does in a circle, and which
+  whose head means something only inside the form that holds it, and which
   holds at most two positional arguments and a body, never a named argument.
 - The {term}`docstring` comes next ({numref}`docstrings`).
 - The body comes last ({numref}`contexts`). Whatever a form takes in a varying number goes in its body,
   and the head says whether the body's order matters.
 ```
+
+For example, the head `r` means something only inside a circle.
 
 Some forms, taken apart by the template:
 
@@ -279,25 +289,27 @@ So the second item of each of these is not a name:
 This rule exists so that the compiler can tell named arguments from the body by their place.
 
 ```{rule} named-arguments-first
-A named argument is a form whose head names one of the named arguments that the form allows, such as
-`(r 1)` in `(circle c (r 1))`. Named arguments come after the positional arguments and before the
-body, in any order, except that `(like …)` comes first. A named argument in the body is an error, such
-as "(x …) is a named argument, so it comes before the canvas's body".
+A named argument is a form whose head names one of the named arguments that the form allows. Named arguments come after the positional arguments and before the
+body, in any order, except that `(like …)` comes first. A named argument in the body is an error.
 ```
 
-So `(circle c (r 1) (fill #'red'))` and `(circle c (fill #'red') (r 1))` are the same form, and
+So `(r 1)` in `(circle c (r 1))` is a named argument, `(circle c (r 1) (fill #'red'))` and
+`(circle c (fill #'red') (r 1))` are the same form, and
 `(circle d (like c) (r 2))` is allowed. `(circle d (r 2) (like c))` is an error, since its
 `(like …)` is not first. `(canvas v s (x 0))` and `(group g (circle_ (r 1)) (defaults (fill #'red')))`
-are errors, since a named argument comes after the first item of the body.
+are errors, since a named argument comes after the first item of the body. One error that a
+compiler may give for `(canvas v s (x 0))` is "(x …) is a named argument, so it comes before the
+canvas's body".
 
 This rule exists because a form with two values for one named argument would have no single meaning.
 
 ```{rule} named-arguments-once
-A named argument appears at most once in a form: a second is an error, such as "'fill' is given twice".
+A named argument appears at most once in a form: a second is an error.
 ```
 
 So `(circle c (fill #'red') (fill #'blue'))` and `(circle c (r 1) (r 2))` are errors, and
-`(circle c (x 1) (y 2))` is allowed.
+`(circle c (x 1) (y 2))` is allowed. One error that a compiler may give for the first is "'fill' is
+given twice".
 
 Since `(pos P)` is `(x …) (y …)` ({numref}`sugar-rewrites`), a form that gives `pos` and also `x`
 or `y` gives `x` or `y` twice, and is an error. The forms that allow a `(like …)` are given in
@@ -334,12 +346,14 @@ list has no body, and an item that the head does not allow in the body is an err
 This rule exists to specify what `let` and `foreach` become when written in a body, and where they may be written.
 
 ```{rule} body-let-foreach
-A `let` or a `foreach` written in a body, such as `(let ((name value) …) item…)` or
-`(foreach i n item…)`, is replaced by its items, with its names bound: once for `let`, and once for
+A `let` or a `foreach` written in a body is replaced by its items, with its names bound: once for `let`, and once for
 each value for `foreach`. They may be written in every body that {numref}`bodies-table` marks "yes",
 the top level of a source and of a file to import included, and nowhere else. Their items are of the
 kinds that the body around them holds, except that a `foreach` holds no scene, motif or function.
 ```
+
+For example, `(let ((name value) …) item…)` and `(foreach i n item…)` are a `let` and a `foreach`
+written in a body.
 
 :::{admonition} Code differs
 :class: note

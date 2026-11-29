@@ -262,15 +262,15 @@ This rule exists to define the steps through which a play and a stepper go.
 
 ```{rule} movement-steps
 The steps of the effect of a play or a stepper ({numref}`mover-signatures`) are these. The steps of
-an effect that is a movement group whose members after the first all have the lag 1, as those of an
-`in-order` do, are its members, in order, and the members of one round for a movement group that
+an effect that is a movement group whose members after the first all have the lag 1 are its members, in order, and the members of one round for a movement group that
 loops. Every other effect is one step.
 ```
 
 So `(play p (in-order grow (wait 1) shrink))` has three steps, `(play p (at-once grow shrink))` has one,
 and a member that is a movement group is one step ({numref}`animation-step`). The effect
 `(fade-in c)` of an animation `fade-in` has the steps of the body of `fade-in`, since the expand
-step replaces it with that body ({numref}`animation-movements`).
+step replaces it with that body ({numref}`animation-movements`). The members of an `in-order` after
+the first all have the lag 1.
 
 (animation-uses)=
 ## `(A …)` for an animation `A`
@@ -310,9 +310,8 @@ other animations ({numref}`declare-before-use`).
 This rule exists because a movement in the body of an animation writes to containers, and a parameter is not one, except a seed.
 
 ```{rule} animation-parameters
-A parameter is bound to a value, such as a number or a shape, and not to a variable. A movement in
-the body may write to an attribute of a shape that is the argument of a parameter, such as
-`who.opacity`, but may not write to the parameter itself. A parameter of type `rand-seed` is the one
+A parameter is bound to a value, and not to a variable. A movement in
+the body may write to an attribute of a shape that is the argument of a parameter, but may not write to the parameter itself. A parameter of type `rand-seed` is the one
 exception: its argument must be the name of a seed, and the parameter is replaced in the body by
 that seed and not by its value, so a movement whose target is the parameter writes to the seed. Any
 other argument for such a parameter is a compile error, "the argument for P is the name of a seed,
@@ -320,7 +319,9 @@ as in (A dots)".
 ```
 
 So `(dice-roll s)` creates a movement that writes to the seed `s`, with the animation `dice-roll` of
-the file rand, `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`.
+the file rand, `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`. A parameter may be bound, for example,
+to a number or to a shape. A movement may write to `who.opacity` when the argument of the parameter `who`
+is a shape.
 
 :::{admonition} Code differs
 :class: note

@@ -227,14 +227,14 @@ This rule exists so that the runtime can find, for each write, the bound contain
 
 ```{rule} dependencies
 A bound container depends on each container that its expression may read: directly, through each
-function that it calls, and, where the container read is known only while drawing, as in
-`g[side].pos`, on each container that the read may read. A read of a position depends also on the
+function that it calls, and, where the container read is known only while drawing, on each container that the read may read. A read of a position depends also on the
 attributes of each frame through which the runtime converts the value ({doc}`scene`). A bound
 container A depends on a container C too when A depends on a container B and B depends on C.
 ```
 
 So `c.r` depends on `d` and on `k`, and no bound container depends on `c.r`, with `(real k 1)`,
-`(real d (* 2 k))` and `(circle c (r d))`.
+`(real d (* 2 k))` and `(circle c (r d))`. `g[side].pos` reads a container that is known only while
+drawing.
 
 This rule exists so that after a write, the runtime computes again only what the write can change.
 

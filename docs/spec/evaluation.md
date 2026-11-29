@@ -30,7 +30,7 @@ This rule exists so that the place where a name is written determines whether it
 ```{rule} what-a-name-means
 A name means one of three things, by where it is written.
 
-- A name written as the name of a declaration, such as `k` in `(real k 1)`, declares the variable,
+- A name written as the name of a declaration declares the variable,
   the object or the function.
 - A name written as the target of a writer or of a movement means the container, not the value that
   it holds ({numref}`writable-targets`).
@@ -40,7 +40,8 @@ A name means one of three things, by where it is written.
 ```
 
 So `a` in `(r a)` evaluates to 1, `c` in `c.r` evaluates to the circle, and `a` in
-`(slider s a (from 0) (to 2))` means the container `a`, with `(real a 1)` and `(circle c (r a))`.
+`(slider s a (from 0) (to 2))` means the container `a`, with `(real a 1)` and `(circle c (r a))`. `k` in `(real k 1)` is the name of
+a declaration, and declares the variable `k`.
 
 ## Evaluation order
 
@@ -353,11 +354,12 @@ This rule exists so that every compiler and runtime round a number to the same r
 
 ```{rule} rounding
 Halves go away from zero wherever a number is rounded, except a channel of a mixed color
-({numref}`mixed-color-channels`), on the number's shortest exact decimal form: 2.5 gives 3, -2.5
-gives -3, and 2.675 to two places gives 2.68. This applies to `round`, to `places`, to a write to an
+({numref}`mixed-color-channels`), on the number's shortest exact decimal form. This applies to `round`, to `places`, to a write to an
 int, and to the {term}`format spec` of an interpolated string. `round` never gives `none`. A number
 written to an int is clamped to the int's range first ({doc}`types`).
 ```
+
+So 2.5 gives 3, -2.5 gives -3, and 2.675 to two places gives 2.68.
 
 :::{admonition} Code differs
 :class: note
@@ -550,9 +552,10 @@ This rule exists so that the compiler rejects an `=` whose result could only eve
 ```{rule} equality-operands
 `(= a b)` and `(!= a b)` are a compile error unless one side's type is a {term}`subtype` of the other's or
 one side is `none`, and on a type that includes a function, a movement or an animation. A list of two
-numbers is not converted to a point: `(= p xs)`, with `p` a point and `xs` a list of ints, is a compile
-error.
+numbers is not converted to a point.
 ```
+
+So `(= p xs)`, with `p` a point and `xs` a list of ints, is a compile error.
 
 This rule exists to fix when two values are equal, so that every compiler and runtime give the same result.
 
