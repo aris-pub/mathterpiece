@@ -127,11 +127,11 @@ mtp-08wd.2.
 This rule exists to list where an expression has no value, so that the compiler and the runtime give `none` for the same arguments.
 
 ```{rule} expressions-that-give-none
-An expression results in `none` at these arguments, besides an argument that is `none`
-({numref}`none-propagates`), when folded and while drawing. An expression does not result in `none`
-at any other argument.
+Each expression in the table below gives `none` for the arguments that the table lists, when folded
+and while drawing. It also gives `none` for an argument that is `none` ({numref}`none-propagates`),
+and for no other arguments.
 
-| Expression | Results in `none` at |
+| Expression | Gives `none` for |
 |---|---|
 | `/` | a divisor of 0 |
 | `mod` | a divisor of 0 |
@@ -141,7 +141,7 @@ at any other argument.
 | `min`, `max` | no items at all |
 | `tand`, `secd` | 90 + 180k degrees, for every int k |
 | `cscd`, `cotd` | 180k degrees, for every int k |
-| `csc`, `cot` | 0. No {term}`real` is exactly π/2, so `tan` and `sec` result in `none` at no argument |
+| `csc`, `cot` | 0. No {term}`real` is exactly π/2, so `tan` and `sec` give `none` for no argument |
 | `asin`, `acos`, `asind`, `acosd` | an argument below -1 or above 1 |
 | `asec`, `acsc`, `asecd`, `acscd` | an argument strictly between -1 and 1 |
 | `.arg`, the argument of a point or a complex number | the point `[0 0]` and the complex number 0 |
