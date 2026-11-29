@@ -96,7 +96,7 @@ checked once for all their values. Each branch is checked for the values for whi
 `or` ({numref}`sugar-rewrites`). `or?` and `let` are checked whole: every part is checked, even a
 part that would not be evaluated because a value before it is known when compiling. An expression
 that gives `none` for known arguments in such a part is a {term}`compile error`
-({numref}`none-at-known-arguments`):
+({numref}`none-for-known-arguments`):
 
 ```mtp
 (real x 0 (const))
@@ -173,7 +173,7 @@ built-in functions that they call result in `none` ({doc}`stdlib`).
 
 This rule exists so that an expression known to have no value is reported when compiling, rather than giving `none` on the page.
 
-```{rule} none-at-known-arguments
+```{rule} none-for-known-arguments
 An expression whose arguments are known in the prove step ({numref}`check-bodies-once`) and give `none` by
 {numref}`expressions-that-give-none` is a compile error, and so are `rand` and `rand-int` with both bounds
 known and `lo` above `hi`, though their seed is never known when compiling.

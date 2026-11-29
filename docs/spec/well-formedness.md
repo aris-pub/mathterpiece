@@ -129,7 +129,7 @@ proves exactly the following, and nothing else:
 2. That the type of every expression that may give `none` includes `none` ({numref}`may-give-none`,
    {numref}`none-without-ranges`),
    and that no expression whose arguments are all known while compiling, such as `(sqrt -1)`, gives
-   `none` ({numref}`none-at-known-arguments`).
+   `none` ({numref}`none-for-known-arguments`).
 3. That the length of each `foreach` that is known only while drawing has an upper bound below
    10¹⁵⁰, the {term}`number limit` ({numref}`foreach-bounded-length`).
 4. That for every value of `S`, an object named by `S` is declared before each `(name S)`

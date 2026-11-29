@@ -145,8 +145,8 @@ no message in this spec yet.
 
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
-| {numref}`none-at-known-arguments` | prove | an expression whose arguments are known in the prove step gives `none` | |
-| {numref}`none-at-known-arguments` | prove | a `rand` or a `rand-int` has both bounds known and `lo` above `hi` | |
+| {numref}`none-for-known-arguments` | prove | an expression whose arguments are known in the prove step gives `none` | |
+| {numref}`none-for-known-arguments` | prove | a `rand` or a `rand-int` has both bounds known and `lo` above `hi` | |
 | {numref}`none-never-a-condition` | prove | an expression that can be `none` is the test of an `if`, an `(active …)`, or an item of the list given to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce` | "this value may be none: give it a default with (or? value default)" |
 | {numref}`number-limit` | prove | a {term}`literal` is beyond the number limit | "V is beyond ±10^150, the limit of every number" |
 | {numref}`default-seed` | prove | a random function has no `(seed …)` in a file with several seeds | "this file declares several seeds: name the one this uses, as (rand 0 1 (seed dots))" |
