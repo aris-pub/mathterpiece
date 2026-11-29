@@ -315,7 +315,7 @@ For example, take this `foreach`:
     (circle @'d-{k}' (pos [k 0]) (r (/ prev.r 2)))))
 ```
 
-Each circle has half the radius of the one before it, which `prev` names. The prover proves the
+Each circle has half the radius of the one before it, which `prev` names. The prover checks the
 body once, for k from 1 to 4, so `prev` names one of `d-0` to `d-3`, each a circle that comes
 before.
 

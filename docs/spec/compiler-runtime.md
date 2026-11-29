@@ -153,7 +153,7 @@ of a world model is placed, and these are not part of this spec either.
 
 ## What the compiler must do and must never do
 
-The compiler resolves every name, gives every expression except a clause a type and proves it, and either rejects
+The compiler resolves every name, gives every expression except a clause a type and checks it, and either rejects
 the source or writes a valid .mtpc, by {numref}`compile-steps` and {numref}`step-rejects-or-passes`.
 
 This rule exists because the reader waits for the runtime, and not for the compiler.
