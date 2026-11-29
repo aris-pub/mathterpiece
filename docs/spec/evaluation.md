@@ -220,20 +220,29 @@ the type of each such expression includes `none` ({numref}`may-give-none`).
 
 ## How none propagates
 
-This rule exists so that the runtime never stops on a missing value: `none` passes through to where it is handled.
+This rule exists so that the runtime never stops because a value is `none`: each call that uses the value is `none` too, up to an `or?` that replaces it with a default.
 
 ```{rule} none-propagates
-An attribute of `none` is `none`, so is an {term}`interpolated string` with a part that is `none`, and so
-is a built-in function of {numref}`list-functions` given `none` for its list. An expression with an argument that is `none` gives `none`, at both times, except:
+A call of a {term}`function` or an {term}`operator` with an argument that is `none` is `none`, and
+the body of a function is not evaluated in such a call. A point with a coordinate that is `none`
+and an {term}`interpolated string` with a part that is `none` are `none` too. An `if` is `none`
+only when the branch taken is `none`. A `(list-of …)` with an item that is `none` is a list that
+holds `none` as that item.
 
-- `or?`, `none?`, `some?` and `somes`, which give a value that is not `none` ({doc}`stdlib`)
-- `=` and `!=` ({numref}`equality-by-content`)
-- a call whose parameter's type includes `none`, which evaluates its body with `none`. A parameter
-  whose type does not include `none` makes the call `none` without evaluating the body.
-- `(list-of …)`, which gives a list holding `none`. A point with a coordinate that is `none` is `none`.
-- `if`, which is `none` only when the branch taken is
-- `map`, `reversed` and a read of a list's item, which pass `none` items through
+The first sentence does not apply to these calls:
+
+- `(or? X D)`, which is X when X is not `none`, and D otherwise
+- `(none? X)`, which is true when X is `none` and false otherwise, and `(some? X)`, which is false
+  when X is `none` and true otherwise
+- `(= A B)` and `(!= A B)`
+- a call that gives `none` to a parameter whose type includes `none`, which evaluates the body of
+  the function with `none` for that parameter
 ```
+
+So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`, and `(or? (f 0) 5)`
+is 5. `{1 (f 0)}` is a list of two items, and its item 1 is `none`. `(map {1 0} f)` is
+`{1 none}`, and `(reversed {1 (f 0)})` is `{none 1}`. A call of `h` with `none` is `none`, with
+`(func h ((real x)) 5)`, and a call of `g` with `none` is 5, with `(func g ((real|none x)) (or? x 5))`.
 
 :::{admonition} Code differs
 :class: note
@@ -248,17 +257,16 @@ is a built-in function of {numref}`list-functions` given `none` for its list. An
   `(map (if (= 1 2) {1} none) (fn ((int x)) x))` is rejected. Bug mtp-ydd4.7.52.
 :::
 
-This rule exists because a test or a count that meets `none` has no value that the runtime could use.
+This rule exists because the runtime cannot choose a branch, decide whether a writer is active, or combine the items of a list, when the test, the `(active …)` or an item is `none`.
 
 ```{rule} none-never-a-condition
-The test of an `if`, the `(active …)` of a {term}`control` or a {term}`listener`, and an item of the list
-given to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce` are never `none`. An expression that can
-be `none` there is a compile error ({doc}`types`).
+The test of an `if` and the `(active …)` of a {term}`writer` are a compile error when their type
+includes `none` ({numref}`none-only-where-allowed`). The list given to `sum`, `count`, `min`, `max`,
+`any`, `all` or `reduce` is a compile error when the type of its items includes `none`.
 ```
 
-A shape declared `T|none` is not drawn while it is `none`, and `none` as a `fill` or a `stroke`
-means no fill or no stroke. `none` must be replaced with a default by `or?`, or left out of a list
-by `somes`, in every other place that the {term}`reader` sees ({doc}`types`).
+So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c false) 1 2)` compiles.
+`(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1.
 
 ## Numbers
 
