@@ -1,6 +1,6 @@
 """Conformance tests of the rule equality-operands (docs/spec/evaluation.md)."""
 
-from ._shared import EQUAL_FUNCTIONS, accepted, compile_error, pytest, rule, value
+from ._shared import accepted, compile_error, pytest, rule, value
 
 
 @rule("equality-operands")
@@ -17,7 +17,6 @@ class TestEqualityOperands:
     def test_one_side_is_none(self):
         accepted("(real k 1) (bool v (= k none))")
 
-    @EQUAL_FUNCTIONS
     @pytest.mark.parametrize(
         "src",
         [
@@ -26,5 +25,5 @@ class TestEqualityOperands:
             "(bool v (!= {sind} {cosd}))",
         ],
     )
-    def test_functions_transitions_and_animations(self, src):
-        compile_error(src)
+    def test_functions_and_movements_are_compared(self, src):
+        accepted(src)

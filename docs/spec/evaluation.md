@@ -519,13 +519,11 @@ seed that is below 0 is a compile error. mtp-ydd4.7.30.
 
 `(!= a b)` is true exactly when `(= a b)` is false, for any two expressions `a` and `b`.
 
-This rule exists so that the compiler rejects an `=` or a `!=` whose arguments can never be equal, and one that compares functions or movements, which have no equality.
+This rule exists so that the compiler rejects an `=` or a `!=` whose arguments can never be equal.
 
 ```{rule} equality-operands
-`(= a b)` and `(!= a b)` are a compile error in two cases:
-
-- Neither the type of `a` nor the type of `b` is a {term}`subtype` of the other, and neither of the two types is `none`.
-- The type of `a` or the type of `b` includes a function or a movement.
+`(= a b)` and `(!= a b)` are a compile error when neither the type of `a` nor the type of `b` is a
+{term}`subtype` of the other, and neither of the two types is `none`.
 ```
 
 So `(= p xs)`, with `p` a point and `xs` a list of ints, is a compile error, since a list of two
@@ -559,9 +557,7 @@ same attributes are not equal, since they are two objects.
 
 :::{admonition} Code differs
 :class: note
-The compiler accepts `=` and `!=` with every type (mathterpiece/compiler.py, line 6443), so
-`(= sind sind)` and `(= t t)` for a transition `t` compile. `equal` (web/src/builtins.ts, line
-258) compares functions with `===` while drawing, and the runtime makes a new
+`equal` (web/src/builtins.ts, line 258) compares functions with `===` while drawing, and the runtime makes a new
 JavaScript function for each read of a function (web/src/runtime.ts, `functionValue` and
 `builtinValue`), so `(= f f)` is false. mtp-08wd.4.
 :::

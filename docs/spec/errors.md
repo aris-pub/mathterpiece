@@ -154,7 +154,6 @@ no message in this spec yet.
 | {numref}`default-seed` | prove | the only variables of type `rand-seed` are const | "N is const, so it is not a seed: a random value uses a seed that is not const" |
 | {numref}`default-seed` | prove | the file has no variable of type `rand-seed`, and does not import the file rand | "a random value uses a seed: declare one, (rand-seed dots 0), or import the standard one, (import rand seed)" |
 | {numref}`equality-operands` | prove | neither side of `=` or `!=` has a type that is a subtype of the type of the other, and neither side is `none` | "expected T, got U" |
-| {numref}`equality-operands` | prove | a side of `=` or `!=` has a type that includes a function, a movement or an animation | |
 | {numref}`call-depth-limit` | prove | a call known in the prove step would go deeper than the {term}`call depth limit` when folded | |
 
 ## Well-formedness
