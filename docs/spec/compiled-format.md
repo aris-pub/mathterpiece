@@ -4,7 +4,7 @@ This page defines version 1 of the format of the {term}`.mtpc`: the parts of the
 part means. The schema of version 1 is the file
 [mtpc.schema.json](https://github.com/aris-pub/mathterpiece/blob/main/docs/spec/mtpc.schema.json),
 which is part of this spec, and which holds every rule of this page that a JSON schema can express
-({numref}`schema-strength`). The .mtpc of the smallest world model is given in {doc}`compiler-runtime`.
+({numref}`schema-strength`). The .mtpc of the smallest world model is in {doc}`compiler-runtime`.
 
 Every expression in the file has its type, so that the runtime never checks a type
 ({numref}`runtime-no-type-work-while-drawing`). Every bound container lists the containers that it
@@ -72,7 +72,7 @@ type is written by its name, which is the name of an entry of `types`.
 
 For example, the member `"of": "dial"` holds the declared type `dial`, written by its name.
 
-This rule exists so that the author can place a component of the model by the name that the source gives it.
+This rule exists so that the author can place a component of the model by the name that it has in the source.
 
 ```{rule} mtpc-names
 `names` maps the name of each entry that has a name to its id. The name is the one that the author
@@ -194,7 +194,7 @@ A value is written as JSON and read by its type, which is always written with it
 This rule exists so that the runtime can turn each expression into a function once, when the .mtpc loads.
 
 ```{rule} mtpc-expressions
-An expression is written as an array: a string that gives its kind, its type, then its parts. Its type
+An expression is written as an array: a string that names its kind, its type, then its parts. Its type
 is the type that the prover worked out, so the type of an expression that may evaluate to `none` is a
 `{"union": [T, "none"]}`, and the runtime tests for `none` only there.
 
@@ -205,7 +205,7 @@ is the type that the prover worked out, so the type of an expression that may ev
 | an interpolated string | `["format", T, part…]`, with T `"string"`, or `{"union": ["string", "none"]}` when a part may be `none`. Each part is a string, or `[e, spec]`, with spec the {term}`format spec`, `""` when it has none |
 | a read of a variable | `["read", T, id, null, frame]` ({numref}`mtpc-frames`) |
 | a read of an attribute | `["read", T, id, attr, frame]` |
-| an entry as a value, such as a group given to `map` | `["obj", T, id]` |
+| an entry as a value, such as a group passed to `map` | `["obj", T, id]` |
 | a number brought into an interval | `["wrap", T, e, lo, hi]`: the value of e brought into the interval from lo up to hi ({numref}`modular-types`), and `none` when e evaluates to `none`. It is written wherever a value that may lie outside the interval goes into a type with a `wrap` condition |
 | a value checked against conditions | `["check", T, e, [C, …]]`: the value of e, and `none` when it breaks one of the conditions C. It is written wherever the prover cannot prove a condition of a bound value ({numref}`unproved-conditions`), so T includes `none` |
 | a parameter or a `let` binding | `["local", T, name]` |
@@ -319,7 +319,7 @@ every other entry ({numref}`what-reads-what`). An entry whose declaration has a 
 ({numref}`docstrings`) also has `"doc"`, its text.
 ```
 
-This rule exists to give the members of a variable, and to mark the variables that a page may restyle.
+This rule exists to list the members of a variable, and to mark the variables that a page may restyle.
 
 ```{rule} mtpc-variable-entries
 An entry of kind `variable` has `"value"`, its value, free, started or bound ({numref}`mtpc-containers`),
@@ -331,7 +331,7 @@ attribute that reads that binding reads this variable, so the runtime computes t
 time a container that it reads changes.
 ```
 
-This rule exists to give the members of the scene, of the shapes and of the other entries of the world model that are not components.
+This rule exists to list the members of the scene, of the shapes and of the other entries of the world model that are not components.
 
 ```{rule} mtpc-model-entries
 | Kind | Its other members |
@@ -349,17 +349,17 @@ Every shape declared with a motif or a variant is written in full, so the runtim
 shape from a motif or a variant.
 ```
 
-This rule exists to give the members of each view.
+This rule exists to list the members of each view.
 
 ```{rule} mtpc-view-entries
 | Kind | Its other members |
 |---|---|
-| `canvas` | `"shows"`: the items of its body, in the order written, which is the order in which the runtime draws them, the later ones on top. Each is the id of a shape, or a container for an item that evaluates to a shape, `none` or a list of shapes, such as `(when show d)`. `"transition"`: an id or `null`. `"attrs"`: `x`, `y`, `width`, `height`, `transform`, `pan` and `zoom`. A canvas that gives none of `x`, `y`, `width` and `height` has `"fit": true`, and no `x`, `y`, `width` or `height` in its `"attrs"` or in `shared`. A canvas that gives all four has no `"fit"` |
+| `canvas` | `"shows"`: the items of its body, in the order written, which is the order in which the runtime draws them, the later ones on top. Each is the id of a shape, or a container for an item that evaluates to a shape, `none` or a list of shapes, such as `(when show d)`. `"transition"`: an id or `null`. `"attrs"`: `x`, `y`, `width`, `height`, `transform`, `pan` and `zoom`. A canvas that has none of `x`, `y`, `width` and `height` has `"fit": true`, and no `x`, `y`, `width` or `height` in its `"attrs"` or in `shared`. A canvas that has all four has no `"fit"` |
 | `readout` | `"attrs"`: `value`, its string, and `font` |
 | `display` | `"formula"`: the id of its formula. `"as"`: `"block"` or `"inline"` |
 ```
 
-This rule exists to give the members of each control.
+This rule exists to list the members of each control.
 
 ```{rule} mtpc-control-entries
 Every control has `"conditions"` ({numref}`mtpc-writer-conditions`), `"active"`, a bool, free,
@@ -372,15 +372,15 @@ the control writes to, each of which must be ready before the reader may use the
 |---|---|
 | `button`, `play`, `stepper`, and `slider` with an `"animation"` | `"animation"`: an id. A play has `"labels"`, when it has labels: one string for each step of its animation, which is each item of its body, inside a `loop` around the whole body if there is one. A play has `"rest"`, when it has one: the seconds of a wait that the runtime adds after every step of its animation but the last. `"attrs"`: `label`, `stops` for a slider, the number of positions at which its knob stops, `buttons` for a play, and the attributes that the reader's actions write to: `position` for a slider, and `playing` and `step` for a play and a stepper. `step` is the step that is playing or paused, or else the highest step whose state the scene is in, counted from 1, and 0 in explore mode |
 | `toggle` | `"target"`: `[id, attr]`, the bool that it writes to. `"animation"`: the id of the animation that the runtime plays after each flip, or `null`. `"attrs"`: `label`, `value` |
-| `slider` with a `"target"` | `"target"`: `[id, attr]`, the number that it writes to. `"attrs"`: `label`, `from`, `to`, `step` and `ticks`. `step` and `ticks` are of type `{"union": ["real", "none"]}`, and are `null` when the source gives none |
+| `slider` with a `"target"` | `"target"`: `[id, attr]`, the number that it writes to. `"attrs"`: `label`, `from`, `to`, `step` and `ticks`. `step` and `ticks` are of type `{"union": ["real", "none"]}`, and are `null` when the source has none |
 | `range-slider` | `"low"` and `"high"`: each `[id, attr]`, the numbers `LOW` and `HIGH` that it writes to. `"attrs"`: as for a slider with a `"target"` |
-| `dial` | `"target"`: `[id, attr]`, a number whose type has a `wrap` condition, which gives the interval of one turn. `"attrs"`: `label`, `step` and `ticks`, as for a slider |
-| `number-field` | `"target"`: `[id, attr]`. `"attrs"`: `label`, `step`, 1 when the source gives none, and `buttons` and `typing`, `true` when the source gives none |
+| `dial` | `"target"`: `[id, attr]`, a number whose type has a `wrap` condition, which states the interval of one turn. `"attrs"`: `label`, `step` and `ticks`, as for a slider |
+| `number-field` | `"target"`: `[id, attr]`. `"attrs"`: `label`, `step`, 1 when the source has none, and `buttons` and `typing`, `true` when the source has none |
 | `text-field` | `"target"`: `[id, attr]`, the string that it writes to. `"attrs"`: `label` |
-| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"as"`: its `kind`, `"menu"` when the source gives none. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L, "label-tex": true}`, with V and L free, started or bound, `"label"` only when the option has a label, and `"label-tex"` only when that label is a TeX string. `"attrs"`: `label` |
+| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"as"`: its `kind`, `"menu"` when the source has none. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L, "label-tex": true}`, with V and L free, started or bound, `"label"` only when the option has a label, and `"label-tex"` only when that label is a TeX string. `"attrs"`: `label` |
 ```
 
-This rule exists to give the members of each listener.
+This rule exists to list the members of each listener.
 
 ```{rule} mtpc-listener-entries
 Every listener has `"conditions"` ({numref}`mtpc-writer-conditions`), except `on-show` and `on-hide`,

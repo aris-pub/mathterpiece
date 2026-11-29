@@ -3,15 +3,15 @@
 This page defines every {term}`built-in` function and constant ({numref}`built-ins`), and every
 file of the {term}`standard library`. The built-in types are defined in {doc}`types`.
 
-## How the built-in functions are given
+## How the built-in functions are defined
 
-This rule exists so that the prover can give every call of a built-in function a type and a range from this page alone.
+This rule exists so that the prover can assign a type and a range to every call of a built-in function from this page alone.
 
 ```{rule} builtin-tables
-Each built-in function is given by its signature ({ref}`signatures`) and by a row of a table of
-this page, which gives the value of a call, its result type and its range ({numref}`ranges`). `T`,
+Each built-in function is defined by its signature ({ref}`signatures`) and by a row of a table of
+this page, which states the value of a call, its result type and its range ({numref}`ranges`). `T`,
 `U` and `A` stand for any type in the type of an argument or of a result, the same type at every
-place in one signature. A range given as "its type" is the range of the result type
+place in one signature. A range written as "its type" is the range of the result type
 ({numref}`range-rules`), and a call whose result is not a number has no range. A call evaluates to
 `none` only at the arguments that {numref}`expressions-that-give-none` lists, and its type includes
 `none` only as {numref}`none-only-where-allowed`, {numref}`may-give-none` and
@@ -21,7 +21,7 @@ place in one signature. A range given as "its type" is the range of the result t
 So `(sqrt k)` with `(real k 4 (>= 1) (<= 9))` is a `real` whose range is 1 to 3, by the row of
 `sqrt` in {numref}`number-functions`.
 
-This rule exists so that the prover knows which calls of built-in functions give lists of a known length.
+This rule exists so that the prover knows which calls of built-in functions evaluate to lists of a known length.
 
 ```{rule} builtin-known-lengths
 A call of `map`, `sorted`, `reversed` or `shuffled` has the {term}`known length` of its list, when
@@ -31,7 +31,7 @@ number of its items. No other call of a built-in function has a known length.
 
 ## Operators, `mod` and `not`
 
-This rule exists to give the arguments of the built-in functions whose names are {term}`operators <operator>`, and of `mod` and `not`, whose results other rules define.
+This rule exists to list the arguments of the built-in functions whose names are {term}`operators <operator>`, and of `mod` and `not`, whose results other rules define.
 
 ```{rule} operators
 | Function | Arguments | Its value |
@@ -45,11 +45,11 @@ This rule exists to give the arguments of the built-in functions whose names are
 | `=`, `!=` | two values | {numref}`equality-operands`, {numref}`equality-by-content` |
 | `not` | one bool | `true` for `false`, and `false` for `true` |
 
-The result type of `+`, `-`, `*`, `/`, `^` and `mod` is given by {numref}`number-result-types`, and its range
-by {numref}`range-rules`. `+` and `-` also take points, and `*` and `/` a point and reals
+The result type of `+`, `-`, `*`, `/`, `^` and `mod` is stated in {numref}`number-result-types`, and its range
+in {numref}`range-rules`. `+` and `-` also take points, and `*` and `/` a point and reals
 ({numref}`point-arithmetic`). `+`, `-` and `*` also take lists of numbers that all have the same
 known length, item by item, and `*` takes reals with such a list, each of which multiplies every item.
-A comparison and `not` give a `bool`.
+A comparison and `not` evaluate to a `bool`.
 ```
 
 So `(+ {1 2} {10 20})` is `{11 22}`, and `(* 2 {1 2})` is `{2 4}`. `(< a b c)` is a compile
@@ -57,7 +57,7 @@ error, since `<` takes two arguments.
 
 ## Numbers
 
-This rule exists to give the built-in functions on numbers, which cannot be written in mtp with results that are correctly rounded ({numref}`correctly-rounded-reals`).
+This rule exists to list the built-in functions on numbers, which cannot be written in mtp with results that are correctly rounded ({numref}`correctly-rounded-reals`).
 
 ````{rule} number-functions
 ```mtp-sig
@@ -110,7 +110,7 @@ the members of a group `g`. The range of `(sign (- k 1))` is -1 to 1, and the ra
 
 ## Angles
 
-This rule exists to give the trigonometric functions, in radians and in degrees, and the conversions between the two.
+This rule exists to list the trigonometric functions, in radians and in degrees, and the conversions between the two.
 
 ````{rule} angle-functions
 ```mtp-sig
@@ -194,7 +194,7 @@ and `(sind 30)` is exactly 0.5 ({numref}`correctly-rounded-reals`).
 
 ## Points
 
-This rule exists to give the built-in functions that make a point from a distance and an angle, and that measure the distance between two points.
+This rule exists to list the built-in functions that make a point from a distance and an angle, and that measure the distance between two points.
 
 ````{rule} point-functions
 ```mtp-sig
@@ -211,7 +211,7 @@ This rule exists to give the built-in functions that make a point from a distanc
 
 ## Points on the box of a shape
 
-This rule exists to give the functions that place one shape against another, by the box of the other.
+This rule exists to list the functions that place one shape against another, by the box of the other.
 
 ````{rule} box-points
 ```mtp-sig
@@ -235,7 +235,7 @@ This rule exists to give the functions that place one shape against another, by 
 `(top S)`, `(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of that side of the box
 of S ({doc}`scene`), and `(top-left S)` and the others to that corner of it, the top being
 toward the larger y. GAP, 0 when it is left out, moves the point out from the box by GAP on each
-side that the name gives. Each result is a `point`, in the frame of the expression that holds the
+side that is in the name. Each result is a `point`, in the frame of the expression that holds the
 call, as every read of a position is ({numref}`evaluation-is-pure`).
 ````
 
@@ -243,7 +243,7 @@ So `(top-right p 0.05)` is 0.05 to the right of the box of `p` and 0.05 above it
 
 ## Colors
 
-This rule exists to give the built-in functions that make colors, which cannot be written in mtp, since only these functions read and set the channels of a color.
+This rule exists to list the built-in functions that make colors, which cannot be written in mtp, since only these functions read and set the channels of a color.
 
 ````{rule} color-functions
 ```mtp-sig
@@ -276,7 +276,7 @@ is the color `#'red'`.
 
 ## Lists
 
-This rule exists to give the functions on lists, which take a list of any type, and so cannot be written in mtp.
+This rule exists to list the functions on lists, which take a list of any type, and so cannot be written in mtp.
 
 ````{rule} list-functions
 ```mtp-sig
@@ -331,7 +331,7 @@ So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list of known length 3 whose i
 range 2 to 6, and `x` is a real in `(map xs (fn x (* 2 x)))`, with `xs` a `list[real]`
 ({numref}`parameters`). `(first {1 4 9} (fn ((int k)) (> k 3)))` is 4.
 
-This rule exists to give `range`, which makes a list of numbers from its ends.
+This rule exists to define `range`, which makes a list of numbers from its ends.
 
 ````{rule} range-function
 ```mtp-sig
@@ -343,12 +343,12 @@ This rule exists to give `range`, which makes a list of numbers from its ends.
 ```
 
 `(range LO HI (gap G))` is the list of the numbers LO + k × G, for k = 0, 1, 2 and so on, that are
-below HI when G is above 0, and above HI when G is below 0. G is 1 when the range gives neither
+below HI when G is above 0, and above HI when G is below 0. G is 1 when the range has neither
 `gap` nor `num`. `(range LO HI (num N))` is the list of N numbers evenly apart from LO to HI, both
 included, and the list of LO alone when N is 1. The items of a range whose arguments are all known
 in the prove step are ints exactly when they are all whole and LO, HI and G are ints, or LO and HI
 are ints with `num`. Otherwise the list is a `list[int]` when LO, HI and G are ints, and a
-`list[real]` when one of them is not or when the range gives `num`. The range of the items is from
+`list[real]` when one of them is not or when the range has `num`. The range of the items is from
 the smaller of the lower ends of LO and HI to the larger of their upper ends.
 ````
 
@@ -357,7 +357,7 @@ is `{0 0.25 0.5 0.75 1}`.
 
 ## Eases
 
-This rule exists to give `steps`, which makes an ease from numbers, and so is a function whose result is a function, which no function written in mtp may be ({numref}`function-types`).
+This rule exists to define `steps`, which makes an ease from numbers, and so is a function whose result is a function, which no function written in mtp may be ({numref}`function-types`).
 
 ````{rule} steps-ease
 ```mtp-sig
@@ -374,7 +374,7 @@ So `(steps 1 (at P))` is 0 before P and 1 from P on.
 
 ## Constants
 
-This rule exists to give the built-in constants.
+This rule exists to list the built-in constants.
 
 ```{rule} constants
 | Constant | Its value | Type |
@@ -399,7 +399,7 @@ Each value is the binary64 number nearest to it.
   (builtins.py, lines 325 to 334), and the functions in degrees take only a `real`. Bead mtp-dp9y.
 - The range of `(rand lo hi)` and of `(rand-int lo hi)` is the whole number limit unless both
   bounds are known when compiling (compiler.py, lines 2507 to 2523).
-- `places` with a negative K gives the whole number limit as its range when an end of X is 10¹⁵ or
+- `places` with a negative K has the whole number limit as its range when an end of X is 10¹⁵ or
   more (compiler.py, line 7166).
 
 Beads mtp-qnfd, mtp-6a4r and mtp-08wd.12 make the compiler follow the rules.
@@ -407,13 +407,13 @@ Beads mtp-qnfd, mtp-6a4r and mtp-08wd.12 make the compiler follow the rules.
 
 ## The files of the standard library
 
-This rule exists to name the files that come with mtp, so that every compiler gives the same names to an import of one of them.
+This rule exists to name the files that come with mtp, so that every compiler assigns the same names to an import of one of them.
 
 ```{rule} library-files
 The standard library has the files `style`, `colors`, `eases`, `marks`, `math`, `geometry`,
 `text`, `animations` and `rand`, and no others. Each file but rand is a {term}`file to import`
-written in mtp, which holds exactly the declarations that its rule below gives, and the file rand
-is given by {numref}`rand-module`. A source imports each of them like any other file
+written in mtp, which holds exactly the declarations that its rule below lists, and the file rand
+is defined by {numref}`rand-module`. A source imports each of them like any other file
 ({doc}`imports`), and has none of their names without an import ({numref}`import-puts-in`).
 ```
 
@@ -423,7 +423,7 @@ So `(import math clamped)` makes the name `clamped` usable, and `(import eases)`
 (stdlib-style)=
 ### The file style
 
-This rule exists to give the colors and the fonts of the default look of mtp, each with a value for a light page and one for a dark page.
+This rule exists to list the colors and the fonts of the default look of mtp, each with a value for a light page and one for a dark page.
 
 ````{rule} style-file
 The file `style` holds exactly these declarations:
@@ -476,7 +476,7 @@ near-white on a dark one.
 (stdlib-colors)=
 ### The file colors
 
-This rule exists to give palettes for telling series and categories apart, and colormaps for showing a number as a color.
+This rule exists to list palettes for telling series and categories apart, and colormaps for showing a number as a color.
 
 ````{rule} colors-file
 The file `colors` holds exactly these declarations:
@@ -533,13 +533,13 @@ and cyan are faint.'
 
 Each palette is a record whose members are named by their hues, so `(var pal tab10 okabe-ito)` may
 swap one palette for the other. The colors of `viridis`, `magma` and `cividis` are 17 colors evenly
-apart, taken from the colormaps of matplotlib of the same names. A world model gives a colormap
-its own numbers, such as `(viridis (/ depth 50))`.
+apart, taken from the colormaps of matplotlib of the same names. A world model passes its own numbers
+to a colormap, such as `(viridis (/ depth 50))`.
 
 (stdlib-eases)=
 ### The file eases
 
-This rule exists to give the eases that movements use most.
+This rule exists to list the eases that movements use most.
 
 ````{rule} eases-file
 The file `eases` holds exactly these declarations:
@@ -622,11 +622,11 @@ lie from 0 to 1 ({numref}`range-rules`), as the parameter of the ease requires. 
 (stdlib-marks)=
 ### The file marks
 
-This rule exists to give the marks that are drawn over a world model most often, each of which draws something with no arguments.
+This rule exists to list the marks that are drawn over a world model most often, each of which draws something with no arguments.
 
 ````{rule} marks-file
 The file `marks` imports `ink` from the file style, and declares these motifs, whose parameters are
-given here as signatures, and the function `tick-gap`:
+listed here as signatures, and the function `tick-gap`:
 
 ```mtp-sig
 (axes NAME
@@ -692,7 +692,7 @@ every 2.
 (stdlib-math)=
 ### The file math
 
-This rule exists to give the functions on numbers that can be written in mtp.
+This rule exists to list the functions on numbers that can be written in mtp.
 
 ````{rule} math-file
 The file `math` holds exactly these declarations:
@@ -737,7 +737,7 @@ gives d. none when a is b.'
 (stdlib-geometry)=
 ### The file geometry
 
-This rule exists to give the functions on points, segments and circles that figures use most.
+This rule exists to list the functions on points, segments and circles that figures use most.
 
 ````{rule} geometry-file
 The file `geometry` holds exactly these declarations:
@@ -834,7 +834,7 @@ there ({numref}`expressions-that-give-none`).
 (stdlib-text)=
 ### The file text
 
-This rule exists to give the functions that write numbers in the subscript and superscript digits of plain text, which is not typeset.
+This rule exists to list the functions that write numbers in the subscript and superscript digits of plain text, which is not typeset.
 
 ````{rule} text-file
 The file `text` holds exactly these declarations:
@@ -863,7 +863,7 @@ So `(subscript 12)` is `'₁₂'`, and `f'x{(superscript 2)}'` is `'x²'`.
 (stdlib-animations)=
 ### The file animations
 
-This rule exists to give the animations that figures use most, each played on a shape.
+This rule exists to list the animations that figures use most, each played on a shape.
 
 ````{rule} animations-file
 The file `animations` holds exactly these declarations:
@@ -918,7 +918,7 @@ and `(import rand …)` makes them usable in the same way as the names of any ot
 | `dice-roll` | an animation, as if declared `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`: each `dice-roll` writes the next value of the seed `s` to `s` at once. `s` in a `(dice-roll)` with no argument is the {term}`default seed` of the file that holds the `(dice-roll)` |
 ```
 
-This rule exists to give the arguments, the result type and the range of each random function.
+This rule exists to state the arguments, the result type and the range of each random function.
 
 ````{rule} random-signatures
 ```mtp-sig
