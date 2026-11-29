@@ -214,8 +214,8 @@ This rule exists so that a keyword or a built-in type always means the same thin
 
 ```{rule} declaration-names
 No declaration or binding, of any kind, may take as its name a {term}`keyword` ({numref}`keywords`), a
-{term}`built-in type` ({numref}`the-types`) or an {term}`operator`. It may take the name of any other
-built-in function or constant, and from there on the name refers to what it declares or
+{term}`built-in type` ({numref}`the-types`), an {term}`operator`, `concat` or `fmt`. It may take the
+name of any other built-in function or constant, and from there on the name refers to what it declares or
 binds ({numref}`name-lookup`).
 ```
 
