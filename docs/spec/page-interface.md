@@ -28,7 +28,7 @@ This rule exists to specify how a page places each view and control, and what th
 
 ```{rule} component-elements
 A page places a view or a control with an element whose tag is `mtp-` followed by the head of its
-declaration, such as `<mtp-canvas>` or `<mtp-number-field>`. The `model` attribute of the element
+declaration. The `model` attribute of the element
 is the `id` of an `<mtp-model>`, and its `name` attribute is the name of the component. The element
 may stand anywhere in the page, inside a paragraph too, and may be added to the page at any time.
 A component may be placed in several elements, its copies, and every copy shows the same live
@@ -38,7 +38,8 @@ shows a `<pre class="mtp-error">` that holds the error in place of the content o
 
 So `<mtp-slider model="dial" name="turn"></mtp-slider>` places the slider `turn` of the live model
 `dial`, and two `<mtp-canvas model="dial" name="v">` elements show the same scene, each with its own
-page state ({numref}`page-state`). A listener has no element ({numref}`runtime-serves-components`).
+page state ({numref}`page-state`). A listener has no element ({numref}`runtime-serves-components`). A canvas is placed with
+`<mtp-canvas>`, and a number field with `<mtp-number-field>`.
 
 ## Page state
 
@@ -205,8 +206,10 @@ This rule exists so that a listener acts only in the view where the reader can s
 
 ```{rule} listeners-in-views
 The runtime triggers a listener only for events in the view whose body holds it. A listener on that
-view itself is written without the view's name: `(on-view (move …))`.
+view itself is written without the view's name.
 ```
+
+So the `on-view` of a view is written `(on-view (move …))`.
 
 A listener may be written only in the body of a view, and only in these views:
 

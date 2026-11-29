@@ -139,11 +139,13 @@ Types ({numref}`type-notation`) may be written only where a type is expected, an
 written there. A type written anywhere else, or a value written where a type is expected, is a
 {term}`compile error`. These are the places where a type is expected:
 
-- the head of a declaration, such as `real` in `(real a 1)`, and the `TYPE` of `(var NAME TYPE DEFAULT)`
+- the head of a declaration, and the `TYPE` of `(var NAME TYPE DEFAULT)`
 - the type of a parameter, `(T N DEFAULT?)`, and of an interface item, `(T A C…)`
 - the `T` of `(type N T C…)`, the `R` of `(func[R] …)`, and the `T` of `(is X T)` and `(as T X)`
 - every item of the three type forms, the `T` of `(mod T lo hi)`, and the `T` of `(T C…)`
 ```
+
+For example, `real` in `(real a 1)` is the head of a declaration.
 
 This rule exists to specify the type that each type form stands for.
 
@@ -259,12 +261,12 @@ ever left without a value.
 This rule exists so that no value changes type without a form in the source that asks for it.
 
 ```{rule} conversions
-No value changes type unless a form asks for it, such as `round`, `color-of` or `unwrap`.
+No value changes type unless a form asks for it.
 ```
 
 So `(string s 'red')` followed by `(circle d (fill s))` is a compile error, while
 `(circle d (fill (color-of s)))` is allowed. An int is accepted where a real is expected because
-`int` is a subtype of `real` ({numref}`subtypes`), not because it is converted.
+`int` is a subtype of `real` ({numref}`subtypes`), not because it is converted. `round`, `color-of` and `unwrap` are such forms.
 
 ## Known lengths
 
@@ -438,11 +440,12 @@ This rule exists so that every function is known when compiling, which the prove
 ```{rule} function-types
 A function declared with `func` has the type `func[P1 … Pn R]`, its parameter types and result type, and
 `(fn PARAMS BODY)` the same with BODY's type as R. No variable may hold a function, and no function may
-evaluate to one, nor to a value that holds one, such as a list of functions.
+evaluate to one, nor to a value that holds one.
 ```
 
 So `(list[func[real real]] fs {sind cosd})` and `(func g () sind)` are compile errors, while a
-parameter may be a function, as in `(func twice ((func[real real] f) (real x)) (f (f x)))`.
+parameter may be a function, as in `(func twice ((func[real real] f) (real x)) (f (f x)))`. A list of functions is a value that holds a
+function.
 
 :::{admonition} Code differs
 :class: note
@@ -457,11 +460,12 @@ This rule exists so that the type of every parameter and the value of every defa
 A parameter `(T N DEFAULT?)` of a function, a motif, a variant or an animation has the type T, written
 with its conditions. Its default, if any, is of type T and known when compiling. A parameter left out
 holds its default, or the default value of T ({numref}`type-values`). A call of a `func` may leave out only
-its last arguments, and a call of a function value, such as a parameter, gives all of them. A parameter
+its last arguments, and a call of a function value gives all of them. A parameter
 of `fn` may be a bare name where a function type is expected, and then has that type's parameter type.
 ```
 
-So in `(map xs (fn x (* 2 x)))`, with `xs` a `list[real]`, `x` is a real ({doc}`stdlib`).
+So in `(map xs (fn x (* 2 x)))`, with `xs` a `list[real]`, `x` is a real ({doc}`stdlib`). A parameter whose type is a function type holds a function value,
+so a call of it gives all of its arguments.
 
 This rule exists so that the compiler can give a type to every call, a call of a recursive function included.
 

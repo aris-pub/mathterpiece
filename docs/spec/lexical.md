@@ -99,8 +99,10 @@ are errors: none of them is one word. The grammar rejects them, as the parser do
 This rule exists to keep the syntax uniform and easy to read and to parse: only a name is followed by `.` or `[`.
 
 ```{rule} no-name-part-after-form
-The `)` that closes a form is never followed directly by `.` or `[`: `(sorted xs).x` is an error.
+The `)` that closes a form is never followed directly by `.` or `[`.
 ```
+
+So `(sorted xs).x` is an error.
 
 A part of the value of a form is read with the form `(. X Y)` ({numref}`dot-name-part`), as
 `(. (sorted xs) 0)`.
@@ -143,13 +145,14 @@ such as after `|` in a {term}`broadened type` or after a `.` that follows {term}
 This rule exists so that the parser can tell a head with no name from a name that holds an underscore.
 
 ```{rule} name-underscore
-An underscore may end the head of a form, right after its last name part, as in `(circle_ (r 1))`,
+An underscore may end the head of a form, right after its last name part,
 and may appear nowhere else. Such a head matches {token}`mtp:HEAD`.
 ```
 
 So an underscore in any other place is an error: `x_` as an argument, `a_b`, `_x`, `_` alone,
 `a_.b`, `a._`, `_.a` and `_[0]`. An underscore at the end of the head of a form means that the form
-has no name ({numref}`unnamed-head`).
+has no name ({numref}`unnamed-head`). For example, the head of `(circle_ (r 1))` ends with an
+underscore.
 
 ## Bools, none and the operators
 
@@ -217,17 +220,19 @@ This rule exists so that the parser reads every number to the same value and the
 A digit is an ASCII digit `0` to `9`. A word that matches a number definition is a number of that
 kind, the first of COMPLEX, IMAG, RATIO, REAL and INT that matches it whole:
 
-- {token}`mtp:INT` is an {term}`int`, of any size: `007` is 7 and `+4` is 4.
-- {token}`mtp:RATIO` is a {term}`ratio`, an exact fraction reduced, with the sign on the numerator only:
-  `-2/4` is `-1/2`. A denominator of 0 is an error.
+- {token}`mtp:INT` is an {term}`int`, of any size.
+- {token}`mtp:RATIO` is a {term}`ratio`, an exact fraction reduced, with the sign on the numerator only.
+  A denominator of 0 is an error.
 - {token}`mtp:REAL` is a {term}`real`, the binary64 number nearest to the decimal, with a decimal point or
-  an exponent: `2.5`, `1.`, `.5`, `1e3`.
-- {token}`mtp:IMAG` is a {term}`complex` with real part 0, such as `2i`.
-- {token}`mtp:COMPLEX` is a complex with both parts, real first, each read as a real: `1+2i`.
+  an exponent.
+- {token}`mtp:IMAG` is a {term}`complex` with real part 0.
+- {token}`mtp:COMPLEX` is a complex with both parts, real first, each read as a real.
 ```
 
 So `٣` (ARABIC-INDIC DIGIT THREE) and `²` are not digits. `1-2` is an error, since it is no
-number, and the difference of 2 and 1 is written `(- 2 1)`.
+number, and the difference of 2 and 1 is written `(- 2 1)`. `007` is 7, `+4` is 4 and `-2/4` is `-1/2`.
+`2.5`, `1.`, `.5` and `1e3` are reals, `2i` is a complex with real part 0, and `1+2i` is a complex
+with both parts.
 
 ## Strings
 
@@ -244,10 +249,11 @@ feed. Any other backslash is an error, and every other character, a line feed in
 This rule exists so that TeX can be written with its backslashes as they are, without an escape for each one.
 
 ```{rule} tex-strings
-A TeX string is written `$'…'`. Inside it, `\'` is a quote and every other character is itself, so
-`\frac` and `\\` stay as written. A backslash and the next character are read as a pair, so in
-`$'a\\'` the last quote closes the string. Its value is an ordinary string.
+A TeX string is written `$'…'`. Inside it, `\'` is a quote and every other character is itself. A backslash and the next character are read as a pair. Its value
+is an ordinary string.
 ```
+
+So `\frac` and `\\` stay as written, and the last quote of `$'a\\'` closes the string.
 
 This rule exists to specify which text the compiler reads as a color.
 
@@ -301,8 +307,10 @@ An interpolated string is `f'…'`, a {term}`name string` `@'…'`, and a color 
 stand for `{` and `}`. A single `{` opens braces holding one expression, then an optional format spec,
 then `}`, with no comment inside. A format spec is `:` followed by any characters but `{`, `}` and
 `'`. A stray `}` is an error, and a name string holds braces at least once. A list written first in
-the braces needs whitespace before it: `f'{ {a b} }'`.
+the braces needs whitespace before it.
 ```
+
+For example, `f'{ {a b} }'` has whitespace before the list `{a b}`.
 
 The parser keeps the format spec as written. This page does not give its meaning. Since `:` ends
 a word ({numref}`word-ends`), `{x:.2f}` holds the name `x` and the format spec `.2f`. A `:` in an
