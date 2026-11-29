@@ -29,12 +29,12 @@ that list has one, and a call of `range` whose arguments are all known in the pr
 number of its items. No other call of a built-in function has a known length.
 ```
 
-## Operators
+## Operators, `mod` and `not`
 
-This rule exists to give the arguments of each {term}`operator`, whose results other rules define.
+This rule exists to give the arguments of the built-in functions whose names are {term}`operators <operator>`, and of `mod` and `not`, whose results other rules define.
 
 ```{rule} operators
-| Operator | Arguments | Its value |
+| Function | Arguments | Its value |
 |---|---|---|
 | `+`, `*` | one number or more | the sum, the product |
 | `-` | one number or more | minus the number, and with several, the first minus the others |
@@ -45,7 +45,7 @@ This rule exists to give the arguments of each {term}`operator`, whose results o
 | `=`, `!=` | two values | {numref}`equality-operands`, {numref}`equality-by-content` |
 | `not` | one bool | `true` for `false`, and `false` for `true` |
 
-The result type of an arithmetic operator is given by {numref}`number-result-types`, and its range
+The result type of `+`, `-`, `*`, `/`, `^` and `mod` is given by {numref}`number-result-types`, and its range
 by {numref}`range-rules`. `+` and `-` also take points, and `*` and `/` a point and reals
 ({numref}`point-arithmetic`). `+`, `-` and `*` also take lists of numbers that all have the same
 known length, item by item, and `*` takes reals with such a list, each of which multiplies every item.

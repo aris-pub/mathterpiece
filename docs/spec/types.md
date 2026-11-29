@@ -499,7 +499,7 @@ This rule exists so that every compiler gives each expression the same type.
 
 ```{rule} form-types
 The type of each expression that is given where a type is expected must be a subtype of that type
-({numref}`subtypes`), or the expression must meet its conditions by {numref}`constraint-proof`. Each expression except a clause and a special form has this type:
+({numref}`subtypes`), or the expression must meet its conditions by {numref}`constraint-proof`. Each expression except a clause, and a `let` or a `foreach` written in a body, has this type:
 
 | Expression | Its type |
 |---|---|
@@ -516,7 +516,7 @@ The type of each expression that is given where a type is expected must be a sub
 | `(let (…) B)` | the type of B |
 | `(fn PARAMS B)` | {numref}`function-types` |
 | a call `(F A…)` of a function | the result type of F, with `none` added as {numref}`none-only-where-allowed` states |
-| a call of a built-in function or an operator | the result type in {doc}`stdlib`, {numref}`number-result-types` for arithmetic, with `none` added as {numref}`none-only-where-allowed` and {numref}`may-give-none` state |
+| a call of a built-in function | the result type in {doc}`stdlib`, {numref}`number-result-types` for arithmetic, with `none` added as {numref}`none-only-where-allowed` and {numref}`may-give-none` state |
 | `(= A B)`, `(!= A B)` | `bool` ({numref}`equality-operands`) |
 | an {term}`interpolated string` | `string`, with `none` added when the type of one of its expressions includes `none` ({numref}`none-propagates`) |
 | `(name S)` | the type of the declaration that it names ({numref}`names-from-values`) |

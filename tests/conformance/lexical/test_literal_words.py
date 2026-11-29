@@ -9,7 +9,7 @@ class TestLiteralWords:
         assert items("(f true false none)") == (BoolLit(True), BoolLit(False), NoneLit())
 
     @pytest.mark.parametrize("op", ["+", "-", "*", "/", "^", "<", "<=", ">", ">=", "=", "!=", "."])
-    def test_each_operator_is_a_name_of_one_part(self, op):
+    def test_each_operator_and_the_dot_is_a_name_of_one_part(self, op):
         assert items(f"(f {op})") == (name(op),)
 
     @pytest.mark.parametrize(

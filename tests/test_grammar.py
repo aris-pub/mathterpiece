@@ -462,6 +462,9 @@ class Reading(Transformer):
     def operator(self, c):
         return Name((c[0].value,))
 
+    def dot(self, c):
+        return Name((c[0].value,))
+
     def string(self, c):
         (t,) = c
         if t.type == "TEX":

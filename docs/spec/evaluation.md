@@ -48,7 +48,7 @@ a declaration, and declares the variable `k`.
 This rule exists so that a part that is not evaluated, such as the untaken branch of an `if`, can never make an error or a `none`.
 
 ```{rule} forms-evaluate-some-parts
-Only some of the parts of these forms are evaluated:
+Only some of the parts of these special forms are evaluated:
 
 | Form | The parts that are evaluated |
 |---|---|
@@ -56,6 +56,7 @@ Only some of the parts of these forms are evaluated:
 | `(or? x d)` | `x`, then `d` only when `x` is `none` |
 | `(let ((n1 v1) (n2 v2) …) body)` | the expression of each binding that the {term}`body` or a later expression reads, once, in order, then the body. An expression that nothing reads is not evaluated. An expression that is read is evaluated before the body, even when the branch of the body that reads it is not taken |
 | `(fn params body)` | nothing, until the function is called |
+| `(. X K)` | `X`. `K` is not evaluated |
 ```
 
 So `walk` is called in `(let ((s (walk k))) (if c s 0))` whether `c` is true or not.
@@ -74,8 +75,7 @@ function may stop at the first item at which the result is known: the value is t
 This rule exists to fix the order of evaluation, so that every compiler and runtime compute a call the same way.
 
 ```{rule} arguments-before-call
-A call of a function, a built-in function or an {term}`operator` evaluates every argument, then computes
-its result from their values. The forms of {numref}`forms-evaluate-some-parts` are the only exceptions.
+A {term}`call` evaluates every argument, then computes its result from their values.
 ```
 
 The order in which the arguments of one call are evaluated does not change the value
@@ -128,11 +128,11 @@ mtp-08wd.2.
 This rule exists so that the runtime never stops because a value is `none`: each call that uses the value is `none` too, up to an `or?` that replaces it with a default.
 
 ```{rule} none-propagates
-A call of a {term}`function` or an {term}`operator` with an argument that is `none` is `none`, and
+A {term}`call` with an argument that is `none` is `none`, and
 the body of a function is not evaluated in such a call. A point with a coordinate that is `none`
 and an {term}`interpolated string` with a part that is `none` are `none` too. An `if` is `none`
 only when the branch taken is `none`. A `(list-of …)` with an item that is `none` is a list that
-holds `none` as that item. The first sentence does not apply to these calls:
+holds `none` as that item. The first sentence does not apply to these forms:
 
 - `(or? X D)`, which is X when X is not `none`, and D otherwise
 - `(none? X)`, which is true when X is `none` and false otherwise, and `(some? X)`, which is false
@@ -664,10 +664,10 @@ An expression evaluates to the same value when it is folded as when it is comput
 for the same values of everything that it reads ({numref}`evaluation-is-pure`).
 ```
 
-This rule exists so that the compiler and every runtime compute the result of each built-in function and operator to the same bits.
+This rule exists so that the compiler and every runtime compute the result of each built-in function to the same bits.
 
 ```{rule} correctly-rounded-reals
-Each binary64 number in the result of a call of a built-in function or an operator is the binary64
+Each binary64 number in the result of a call of a built-in function is the binary64
 number nearest to its exact value for the arguments of the call, ties going to the one whose last
 bit is 0.
 ```

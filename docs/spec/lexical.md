@@ -87,7 +87,7 @@ errors outside string literals and comments. {doc}`grammar` gives the places whe
 This rule exists so that the parser splits text into words the same way in every compiler.
 
 ```{rule} word-ends
-A word is a name, a number, an {term}`operator`, a {term}`bool` literal or `none`. A word runs from its
+A word is a name, a number, an {term}`operator`, the {term}`dot`, a {term}`bool` literal or `none`. A word runs from its
 first character up to whitespace, the end of the source, or one of `( ) [ ] { } " | ; :`, and that
 text must be exactly one word.
 ```
@@ -154,16 +154,17 @@ So an underscore in any other place is an error: `x_` as an argument, `a_b`, `_x
 has no name ({numref}`unnamed-head`). For example, the head of `(circle_ (r 1))` ends with an
 underscore.
 
-## Bools, none and the operators
+## Bools, none, the operators and the dot
 
 ```{mtp-grammar} bools-and-none
 ```
 
-This rule exists to specify which words the parser reads as bools, as `none` and as operators, and not as names.
+This rule exists to specify which words the parser reads as bools, as `none`, as operators and as the dot, and not as names.
 
 ```{rule} literal-words
 `true` and `false` are the bool literals, and `none` is the literal `none`. `+ - * / ^ < <= > >= =
-!= .` are the operators, names of one name part that are never followed directly by `[`.
+!=` are the operators, and `.` is the dot, a word of its own. Each operator and the dot is a name of
+one name part that is never followed directly by `[`.
 ```
 
 So `+[0]` is an error. `true[0]`, `none[0]` and `3[0]` are errors too, since by
@@ -191,7 +192,7 @@ Each keyword is the head of a form of the language.
 | Declarations of {term}`listeners <listener>` | `on-drag`, `on-click`, `on-release`, `on-dragstart`, `on-dragend`, `on-enter`, `on-leave`, `on-pointermove`, `on-show`, `on-hide`, `on-view`, `on-ready`, `on-live`, `on-quiet` |
 | Declarations of functions, types and animations | `func`, `colormap`, `type`, `interface`, `motif`, `variant`, `animation` |
 | Other items of {term}`bodies <body>` | `import`, `let`, `foreach`, `exists-when`, `term`, `doc` |
-| Compounds | `.`, `name`, `if`, `when`, `cond`, `and`, `or`, `fn`, `rec`, `type-of`, `as`, `free`, `concat`, `fmt` |
+| Special forms | `.`, `name`, `if`, `when`, `cond`, `and`, `or`, `fn`, `rec`, `type-of`, `as`, `free`, `concat`, `fmt` |
 | Movements and their collections | `move`, `wait`, `jump`, `with-lag`, `lag`, `at-once`, `in-order` |
 :::
 
@@ -282,8 +283,8 @@ no `rgb`. Bead mtp-ivdt.
 This rule exists to specify how the parser reads `H@X`, a short way of writing a form of one name and one expression.
 
 ```{rule} prefix-forms
-`H@X`, written with nothing between its parts, is `(H X)`, where H is a name that is neither an
-operator nor ends with `_`, and X is any expression that is not itself a prefixed form. Besides a
+`H@X`, written with nothing between its parts, is `(H X)`, where H is a name that is not an
+operator, is not the dot and does not end with `_`, and X is any expression that is not itself a prefixed form. Besides a
 name string `@'…'` ({numref}`interpolated-strings`), `@` appears nowhere else.
 ```
 

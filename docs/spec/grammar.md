@@ -136,7 +136,7 @@ expression of a source is one of these:
 | none | `none` | nothing |
 ```
 
-An operator is a name with one name part ({numref}`literal-words`).
+An operator and the {term}`dot` are each a name with one name part ({numref}`literal-words`).
 
 This rule exists to define which expressions are literals, which several later rules refer to.
 
@@ -149,7 +149,14 @@ The type of a literal is given in {numref}`form-types`. Values are
 defined in {doc}`data-model`.
 
 Each expression is a literal, a name or a form. Each form is a {term}`compound`, a declaration, a
-{term}`clause` or a {term}`special form`, by its head and where it is written ({doc}`heads`).
+{term}`clause`, or a `let` or a `foreach` written in a body, by its head and where it is written
+({doc}`heads`). Each compound is a {term}`call` or a {term}`special form`. A call is a compound
+whose head evaluates to a function, built-in or not, and a call of an operator is a call of a
+built-in function. A special form is a compound that is not a call: its head gives it its own way
+of evaluating its parts ({doc}`evaluation`).
+
+So `(+ 1 2)` and `(f x)` are calls, and `(if c a b)`, `(let ((k 2)) k)` and `(. p 'r')` are
+special forms.
 
 A clause, such as a named argument, `exists-when` in a scene or a formula, or a {term}`binding` and the
 list that holds it, as `(k 2)` and `((k 2))` in `(let ((k 2)) …)`, is part of the form around it
@@ -157,15 +164,15 @@ and has no result of its own. The names of a `let` and of a `foreach`, and the p
 function, a motif, a variant or an animation, are bindings ({numref}`declarations-and-bindings`).
 
 The signature of each head lists which kinds of expression each of its arguments and its body
-may hold ({ref}`signatures`, {numref}`contexts`). A special form is a `let` or a `foreach` written in a body: it is replaced by its items, which may be
-of any kind that the body holds ({numref}`body-let-foreach`). A `let` written in an argument holds one
-expression and is a compound.
+may hold ({ref}`signatures`, {numref}`contexts`). A `let` or a `foreach` written in a body is
+replaced by its items, which may be of any kind that the body holds ({numref}`body-let-foreach`). A
+`let` written in an argument holds one expression and is a special form.
 
 ```{diagram} kinds-of-expression
 :file: diagrams/kinds-of-expression.svg
 :max-width: 35rem
 
-The six kinds of expression after syntactic sugar is rewritten. Compounds, declarations, clauses and special forms are forms.
+The six kinds of expression after syntactic sugar is rewritten. Compounds, declarations, clauses, and a `let` or a `foreach` written in a body are forms. Each compound is a call or a special form.
 ```
 
 This rule exists so that every compiler turns each short spelling into the same form.
@@ -361,9 +368,9 @@ The compiler accepts a scene, a motif and a function in a `foreach` at the top l
 each a compile error.
 :::
 
-So a `let` and a `foreach` may never be written as special forms among the positional arguments or the
+So a `let` and a `foreach` that are replaced by their items may never be written among the positional arguments or the
 named arguments of a form, or in the body of a function, which holds one expression: there a `let`
-is a compound, and a `foreach` is an error. `(let ((k 2)) (real a k))` may be written at the top level, a `let` may be
+is a special form, and a `foreach` is an error. `(let ((k 2)) (real a k))` may be written at the top level, a `let` may be
 written among the steps of an animation, and `(circle c (let ((k 2)) (r k)))` is an error, because
 `(r k)` is a named argument of the circle.
 
