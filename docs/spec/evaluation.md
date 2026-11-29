@@ -137,7 +137,7 @@ holds `none` as that item. The first sentence does not apply to these calls:
 - `(or? X D)`, which is X when X is not `none`, and D otherwise
 - `(none? X)`, which is true when X is `none` and false otherwise, and `(some? X)`, which is false
   when X is `none` and true otherwise
-- `(= A B)` and `(!= A B)`
+- `(= A B)` and `(!= A B)`, which are never `none`
 - a call that gives `none` to a parameter whose type includes `none`, which evaluates the body of
   the function with `none` for that parameter
 ```
