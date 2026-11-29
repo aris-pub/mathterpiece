@@ -56,7 +56,7 @@ Only some of the parts of these special forms are evaluated:
 | `(or? x d)` | `x`, then `d` only when `x` is `none` |
 | `(let ((n1 v1) (n2 v2) …) body)` | the expression of each binding that the {term}`body` or a later expression reads, once, in order, then the body. An expression that nothing reads is not evaluated. An expression that is read is evaluated before the body, even when the branch of the body that reads it is not taken |
 | `(fn params body)` | nothing, until the function is called |
-| `(. X K)` | `X`. `K` is not evaluated |
+| `(type-of X)` | nothing: `X` is not evaluated ({numref}`form-types`) |
 ```
 
 So `walk` is called in `(let ((s (walk k))) (if c s 0))` whether `c` is true or not.
