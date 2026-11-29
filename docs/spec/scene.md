@@ -67,7 +67,7 @@ declared with the motif ({numref}`motif-shapes`). The shape of a `(clip …)` is
 
 ## Fonts
 
-This rule exists to fix the parts of a font and their defaults, which a text uses for each part that its font does not give.
+This rule exists to fix the parts of a font and their defaults, which a text uses for each part that its font does not set.
 
 ````{rule} font-parts
 A font is a record ({numref}`records`) with this signature:
@@ -137,7 +137,7 @@ This rule exists to fix the named arguments of each kind of shape, their types a
 
 ````{rule} shape-signatures
 These are the signatures of the shapes that are not groups. Each named argument in them is an
-attribute of the shape, of the type and with the default that the signature gives. `(like shape)`
+attribute of the shape, of the type and with the default in the signature. `(like shape)`
 stands for the arguments of {numref}`shape-arguments`, and `(like positioned)` stands for
 `(x:real 0) (y:real 0)`. The shapes in the first group take their position as arguments. The shapes
 in the second group take points instead, and have no `x` or `y` among their arguments, but they
@@ -235,7 +235,7 @@ defaults ({numref}`font-parts`).
 This rule exists to fix what the runtime draws for each kind of shape.
 
 ```{rule} shape-kinds
-The runtime draws each kind of shape as the table below gives. A line, a polyline, a bezier and an
+The runtime draws each kind of shape as the table below states. A line, a polyline, a bezier and an
 arc have no inside, so the runtime draws no fill for them, whatever their `fill` is. The `controls`
 of a bezier are one point or two, and their number is known when compiling ({numref}`known-lengths`),
 or it is a {term}`compile error`.
@@ -291,7 +291,7 @@ This rule exists to fix how much of the stroke of a shape the runtime draws for 
 
 ```{rule} drawn-strokes
 The runtime draws the share `drawn` of the stroke of a shape, measured along the stroke from its
-start, and the fill whole. The stroke of each shape starts and runs as the table below gives, and is
+start, and the fill whole. The stroke of each shape starts and runs as the table below states, and is
 dashed as it is when whole. A head at the end of the stroke is drawn at the end of the share drawn,
 and a head at its start is drawn when `drawn` is above 0. The stroke of a text is always drawn whole,
 so `drawn` changes nothing on a text.
@@ -320,8 +320,8 @@ This rule exists to fix how the frames of a shape and of the collections that ho
 The frame of a shape, a collection or the scene is its `shift-x`, `shift-y`, `rotate`, `scale-x`
 and `scale-y` ({doc}`data-model`). The runtime draws a shape by applying its own frame to everything
 that its attributes place, its position included, then the frame of each collection that it is in,
-from the nearest out, and last the frame of the scene. `(shift P)` gives `shift-x` the x of P and
-`shift-y` its y, and a form that gives `shift` with `shift-x` or `shift-y` is a compile error.
+from the nearest out, and last the frame of the scene. `(shift P)` sets `shift-x` to the x of P and
+`shift-y` to its y, and a form that has `shift` with `shift-x` or `shift-y` is a compile error.
 ```
 
 So `(group g (shift-x 5) (circle p (x 1)))` draws `p` at x 6, while the attribute `p.x` holds 1.
@@ -369,7 +369,7 @@ This rule exists to fix the named arguments of the forms that declare a group.
 ```
 
 As for every other shape ({numref}`shape-signatures`), each named argument of a group is an
-attribute of it, of the type and with the default that the signature gives. The one exception is
+attribute of it, of the type and with the default in the signature. The one exception is
 `(defaults …)`, which holds items and not a value, so it is a clause and not an attribute. Apart from
 these, its `name` and its `members` ({numref}`members`), a group has no attribute of its own.
 ````
@@ -386,7 +386,7 @@ This rule exists to define what reading and writing an attribute of a collection
 For a collection `g` and an attribute `A` that `g` does not have, `g.A` is a spread. A read of
 `g.A` evaluates to the list of the `A` of each member of `g`, in order, with `none` for a member that has
 no `A`. A write of a value to `g.A` writes that value to the `A` of each shape in `g`, at any depth,
-that is not a collection. The type of a spread is given in {numref}`form-types`, and when a spread
+that is not a collection. The type of a spread is stated in {numref}`form-types`, and when a spread
 may be written to in {numref}`writable-targets`.
 ```
 
@@ -403,10 +403,10 @@ above. Bead mtp-ydd4.7.104.
 
 ## Defaults on a group and on a shape declared with a motif
 
-This rule exists to fix which attributes a `(defaults …)` may give each kind of shape, since each kind has only some of them.
+This rule exists to fix which attributes a `(defaults …)` may set for each kind of shape, since each kind has only some of them.
 
 ```{rule} default-attributes
-The default attributes of a shape are the attributes that a `(defaults …)` may give it: every
+The default attributes of a shape are the attributes that a `(defaults …)` may set for it: every
 attribute of `(like shape)` except the frame, and except `stroke`, `stroke-width`, `dash`,
 `dash-offset`, `line-cap`, `line-join` and `drawn` on a text, together with `halign`, `valign` and
 `face` on a text, `head-start`, `head-end` and `head-size` on a line, a polyline, a bezier and an
@@ -444,7 +444,7 @@ error.
 
 The box of a member is the smallest rectangle, with sides along the axes, around its geometry after
 its own frame, in the frame of the row or the column, with strokes and heads left out. The move that
-a row or a column gives a member applies after the frame of the member.
+a row or a column adds to a member applies after the frame of the member.
 ```
 
 So `(row cells (gap 2) (foreach q 5 (rect_ (width 32) (height 26))))` places five cells 2 apart,
@@ -526,7 +526,7 @@ This rule exists to define the shape that `(M …)` declares for a motif `M`, an
 ```{rule} motif-shapes
 `(M N (P X)… ARGS…)` declares an `M`: a shape of type `M` whose attributes are its parameters, the
 shapes and variables of the body of `M` ({doc}`data-model`), `x` and `y`, of type `real` and default
-0, and the frame. Each parameter `P` holds its argument X, or its default when the form gives none,
+0, and the frame. Each parameter `P` holds its argument X, or its default when the form has none,
 and is free, bound or const as a variable whose value is X ({numref}`variables`). The `x` and the `y`
 of an `M` place the origin of its body, and its frame applies after them ({numref}`frames`). `ARGS…`
 may hold a `(defaults …)` ({numref}`collection-defaults`) and a `(clip …)` ({numref}`clips`). A read or
@@ -542,7 +542,7 @@ the body of an `M` in the order written, at the place of the `M` in the order of
 :::{admonition} Code differs
 :class: note
 The compiler writes a shape declared with a motif as a collection of the shapes of its body (bead
-mtp-ar1u), and gives it `(translate P)` and `(transform T)` for its frame (compiler.py:339). Bead
+mtp-ar1u), and uses `(translate P)` and `(transform T)` for its frame (compiler.py:339). Bead
 mtp-1vyc.
 :::
 
@@ -550,7 +550,7 @@ This rule exists to define the shape that `(V …)` declares for a variant `V`.
 
 ```{rule} variant-shapes
 `(V N (P X)… ARGS…)` declares a `V`: the shape S of the variant ({numref}`motif-and-variant-types`),
-with each parameter `P` replaced by its argument X, or by its default when the form gives none, and with
+with each parameter `P` replaced by its argument X, or by its default when the form has none, and with
 the named arguments `ARGS…` of the kind of S. Each parameter is an attribute of the `V`, as for a
 motif ({numref}`motif-shapes`).
 ```

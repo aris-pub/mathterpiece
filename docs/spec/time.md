@@ -60,7 +60,7 @@ with `k` at 0. `(jump k 3)` writes 3 at its start. Each write is decided by
 {numref}`write-decision`, and an accepted write is brought into the conditions of the target
 ({numref}`writes-to-conditions`).
 
-This rule exists to define the straight line, the path of every movement that gives no `path`, for each type of target.
+This rule exists to define the straight line, the path of every movement that has no `path`, for each type of target.
 
 ```{rule} straight-line
 P(X0, X1, u), the straight line from X0 to X1, is the following for each type of target:
@@ -94,8 +94,8 @@ and `shown` changes at the start with no ease ({numref}`movement-defaults`).
 
 :::{admonition} Code differs
 :class: note
-The compiler has `(step-ease Q)` in place of `(steps 1 (at Q))`, and gives a bool, a string or a
-choice type the ease `(step 1)`, which changes at the start (compiler.py:3482-3500). Beads
+The compiler has `(step-ease Q)` in place of `(steps 1 (at Q))`, and uses the ease `(step 1)` for a
+bool, a string or a choice type, which changes at the start (compiler.py:3482-3500). Beads
 mtp-ydd4.7.40 and mtp-6a4r.
 :::
 
@@ -116,13 +116,13 @@ So `(at-once (move a (to b)) (move b (to a)))` swaps `a` and `b`, and
 second movement starts after the first one, at the same instant. A movement in the second round of
 a loop reads what the reader changed during the first round ({numref}`group-loop`).
 
-This rule exists so that a movement inside a movement group need not give its duration, its ease and its lag, and so that every movement has each of them.
+This rule exists so that a movement inside a movement group need not state its duration, its ease and its lag, and so that every movement has each of them.
 
 ```{rule} movement-defaults
-A member of a movement group that gives no `duration`, `ease` or `lag` of its own takes the one
-that the `(defaults …)` of the group gives. The `(defaults …)` of a movement group may hold only
+A member of a movement group that has no `duration`, `ease` or `lag` of its own takes the one
+in the `(defaults …)` of the group. The `(defaults …)` of a movement group may hold only
 `duration`, `ease` and `lag`, and applies only to its members ({numref}`animation-step`). The
-following holds when neither the movement nor the group gives one:
+following holds when neither the movement nor the group has one:
 
 - A movement with no duration is a compile error, "this move needs a duration".
 - The ease of a movement whose target is a bool, a string or of a choice type is
@@ -139,7 +139,7 @@ seconds. Every member of `(in-order …)` and `(at-once …)` has a lag, since t
 
 :::{admonition} Code differs
 :class: note
-The compiler gives the defaults of an animation, an `in-order` and an `at-once` to every movement
+The compiler applies the defaults of an animation, an `in-order` and an `at-once` to every movement
 inside them, at any depth, and not only to their members (compiler.py:3308-3330). Bead mtp-ydd4.7.26.
 :::
 
@@ -296,7 +296,7 @@ This rule exists to define what `(A …)` creates, so that every compiler writes
 `(M …)` for a motif `M`, and it may be written where a movement may be written. k must be at least
 the position of the last parameter with no default, except for `dice-roll` ({doc}`stdlib`). The
 compiler replaces it with the body of `A` in the expand step, with each parameter replaced by the
-value of its argument, or by its default when `(A …)` gives no argument for it. The prover checks
+value of its argument, or by its default when `(A …)` has no argument for it. The prover checks
 that the type of each argument is a {term}`subtype` of the type of its parameter, and an argument
 may be any expression that may be written in each place in the body where its parameter is written.
 ```
