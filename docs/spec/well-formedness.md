@@ -128,7 +128,7 @@ proves exactly the following, and nothing else:
 1. That every expression, except a clause, is accepted where it is written: its type without
    conditions is a subtype of the expected type without conditions ({numref}`form-types`), and its
    value meets each condition of the expected type ({numref}`constraint-proof`).
-2. That the type of every expression that may evaluate to `none` includes `none` ({numref}`may-give-none`,
+2. That the type of every expression that may evaluate to `none` includes `none` ({numref}`may-evaluate-to-none`,
    {numref}`none-without-ranges`),
    and that no expression whose arguments are all known while compiling evaluates to
    `none` ({numref}`none-for-known-arguments`).
@@ -222,10 +222,10 @@ largest upper end of the items.
 
 This rule exists to determine which expressions may result in `none`, and so which types must include `none`.
 
-```{rule} may-give-none
+```{rule} may-evaluate-to-none
 The type of an expression that is not folded, and whose arguments are all numbers, includes `none`
 when the ranges of its arguments, each taken on its own, hold values at which the expression
-evaluates to `none` by {numref}`expressions-that-give-none`.
+evaluates to `none` by {numref}`expressions-that-evaluate-to-none`.
 ```
 
 So with `(real k 1)`, `(/ 1 k)` is a `real|none`, and with `(real k 1 (>= 1))`, a `real`.
@@ -242,7 +242,7 @@ This rule exists because an argument that is not a number has no range, so the p
 
 ```{rule} none-without-ranges
 The type of an expression that is not folded, that has an argument that is not a number, and that
-{numref}`expressions-that-give-none` lists, includes `none`, except in these cases:
+{numref}`expressions-that-evaluate-to-none` lists, includes `none`, except in these cases:
 
 | Expression | Its type does not include `none` when |
 |---|---|

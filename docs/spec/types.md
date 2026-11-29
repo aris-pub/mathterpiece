@@ -396,7 +396,7 @@ declared with one is a compile error. Bead mtp-mo3r.
 :::
 
 ```{mtp-example}
-; the circle c and the dot d both have a real r, so both are subtypes of radial, and either may be given to area
+; the circle c and the dot d both have a real r, so both are subtypes of radial, and either may be passed to area
 (interface radial (real r))
 (func area ((radial o)) (* pi o.r o.r))
 (motif dot ((real r 0.5 (>= 0))) (circle face (r r) (fill #'steelblue')))
@@ -505,7 +505,7 @@ The type of each expression that is written where a type is expected must be a s
 |---|---|
 | a literal | `int`, `ratio`, `real` or `complex` for a number, by how it is written ({numref}`number-literals`), `string` for a string literal or a {term}`TeX string`, `bool` for `true` and `false`, and `none` for `none` |
 | a name | the type of what it refers to ({numref}`name-lookup`). For a variable declared `list` with no item type, and for a `let` name, the type of its value. For the name of a `foreach`: `int` over a count, the item type over a list, and the union of the types of the members over a group |
-| `(. X K)` | the type of the attribute or the member that K chooses ({numref}`dot-name-part`). An item of a list: the item type. A coordinate of a point: `real`. A member of a group chosen while drawing: the union of the types of the members. When the type of X is a union, K may choose an attribute only when every type in the union has it, and the type is the union of their types of that attribute. Each with `none` added as {numref}`may-give-none` states |
+| `(. X K)` | the type of the attribute or the member that K chooses ({numref}`dot-name-part`). An item of a list: the item type. A coordinate of a point: `real`. A member of a group chosen while drawing: the union of the types of the members. When the type of X is a union, K may choose an attribute only when every type in the union has it, and the type is the union of their types of that attribute. Each with `none` added as {numref}`may-evaluate-to-none` states |
 | `(list-of X…)` | a list of the union of the types of its items. With no items, or only `none` items, a compile error, unless `list[T]` is expected, and the type is then `list[T]` |
 | `(color-of S)` | `color` when S is known when compiling, `color\|none` otherwise ({numref}`color-literals`) |
 | `(point-of X Y)` | `point`, with `none` added as {numref}`none-only-where-allowed` states |
@@ -516,7 +516,7 @@ The type of each expression that is written where a type is expected must be a s
 | `(let (…) B)` | the type of B |
 | `(fn PARAMS B)` | {numref}`function-types` |
 | a call `(F A…)` of a function | the result type of F, with `none` added as {numref}`none-only-where-allowed` states |
-| a call of a built-in function | the result type in {doc}`stdlib`, {numref}`number-result-types` for arithmetic, with `none` added as {numref}`none-only-where-allowed` and {numref}`may-give-none` state |
+| a call of a built-in function | the result type in {doc}`stdlib`, {numref}`number-result-types` for arithmetic, with `none` added as {numref}`none-only-where-allowed` and {numref}`may-evaluate-to-none` state |
 | `(= A B)`, `(!= A B)` | `bool` ({numref}`equality-operands`) |
 | an {term}`interpolated string` | `string`, with `none` added when the type of one of its expressions includes `none` ({numref}`none-propagates`) |
 | `(name S)` | the type of the declaration that it names ({numref}`names-from-values`) |

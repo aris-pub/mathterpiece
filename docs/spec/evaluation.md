@@ -175,7 +175,7 @@ So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c f
 
 This rule exists to list where an expression has no value, so that the compiler and the runtime evaluate an expression to `none` for the same arguments.
 
-```{rule} expressions-that-give-none
+```{rule} expressions-that-evaluate-to-none
 Each expression in the table below evaluates to `none` for the arguments that the table lists, when folded
 and while drawing. It also evaluates to `none` for an argument that is `none` ({numref}`none-propagates`),
 and for no other arguments.
@@ -224,7 +224,7 @@ This rule exists so that the compiler reports an expression that can never have 
 
 ```{rule} none-for-known-arguments
 An expression is a compile error when all of its arguments are known when compiling and it evaluates to
-`none` for them ({numref}`expressions-that-give-none`). That sentence never applies to `rand` and
+`none` for them ({numref}`expressions-that-evaluate-to-none`). That sentence never applies to `rand` and
 `rand-int`, because their seed is never known when compiling. A call of either one is a compile error
 when its `lo` and `hi` are known when compiling and `lo` is above `hi`, since it then evaluates to `none`
 whatever its seed.
@@ -249,7 +249,7 @@ has a radius of 1.
 A function body is checked once, with each parameter ranging over its declared type
 ({numref}`check-bodies-once`). A call whose arguments are all known when compiling is folded: the
 fold step computes the body with those arguments, and an expression in the body that results in
-`none` at those arguments results in `none` there too ({numref}`expressions-that-give-none`). So an
+`none` at those arguments results in `none` there too ({numref}`expressions-that-evaluate-to-none`). So an
 `or?` in the body may replace the `none` with a default. `(f -1)` is 1 with
 `(func[real] f ((real t)) (let ((b (or? (sqrt t) 0))) (if (> t 0) b 1)))`. The result type of
 `(func f ((real x)) (/ 1 x))` includes `none`, and `(f 0)` is `none`.
@@ -257,7 +257,7 @@ fold step computes the body with those arguments, and an expression in the body 
 `none` when `x` is 0 and its declared result type does not include `none`.
 
 The prover works out, from the ranges of their arguments, which expressions can result in `none`, and
-the type of each such expression includes `none` ({numref}`may-give-none`).
+the type of each such expression includes `none` ({numref}`may-evaluate-to-none`).
 
 ```{mtp-example}
 ; sec θ has no value at 90°, and there the readout holds its default text
@@ -471,7 +471,7 @@ This rule exists so that every runtime turns the same hash into the same random 
 ```{rule} random-values
 The number u(s, p, k) is h(s, p, k) / 2³² ({numref}`random-hash`), from 0 up to 1, never 1, for a
 seed value s, a site p and a whole number k. A call that does not evaluate to `none` by
-{numref}`expressions-that-give-none` has the value below, with s the value of the seed that the
+{numref}`expressions-that-evaluate-to-none` has the value below, with s the value of the seed that the
 call uses, or of S for `next-seed`, p the site of the call, lo and hi the values of LO and HI, xs
 the value of XS, and n the length of xs:
 
@@ -597,7 +597,7 @@ The runtime matches values to read the step of a play or a stepper from the cont
 A function may call itself, directly, through other functions, or through a function value
 ({numref}`self-reference`). mtp has no other loops: the number of copies of a `foreach` is known
 when compiling, and `range` results in at most 1,000,000 items
-({numref}`expressions-that-give-none`). So a chain of calls is the only computation that could go on
+({numref}`expressions-that-evaluate-to-none`). So a chain of calls is the only computation that could go on
 without end.
 
 This rule exists so that folding a call of a function that calls itself always ends.

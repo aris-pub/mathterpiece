@@ -315,8 +315,8 @@ A named argument appears at most once in a form: a second is an error.
 ```
 
 So `(circle c (fill #'red') (fill #'blue'))` and `(circle c (r 1) (r 2))` are errors, and
-`(circle c (x 1) (y 2))` is allowed. One error message that a compiler may report for the first is "'fill' is
-given twice".
+`(circle c (x 1) (y 2))` is allowed. One error message that a compiler may report for the first is "'fill'
+appears twice".
 
 Since `(pos P)` is `(x …) (y …)` ({numref}`sugar-rewrites`), a form that has `pos` and also `x`
 or `y` has `x` or `y` twice, and is an error. {numref}`like-copies` lists the forms that allow a
