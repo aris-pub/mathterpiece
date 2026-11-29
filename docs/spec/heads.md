@@ -209,8 +209,8 @@ The heads of this table that are written as {term}`words <word>`, except `else`,
 | a point `[X Y]` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
 | `as` | core | a special form | {doc}`types` |
 | `type-of` | core | a special form | {doc}`types` |
-| `concat` | core | a special form | {doc}`evaluation` |
-| `fmt` | core | a special form | {doc}`evaluation` |
+| `concat` | core | a call of a built-in function | {doc}`evaluation` |
+| `fmt` | core | a call of a built-in function | {doc}`evaluation` |
 | `free` | core | a special form | {doc}`reactivity` |
 | `(F A…)` for a declared function `F` | core | a call | {doc}`evaluation` |
 | `(L A…)` for a local function value `L` | core | a call | {doc}`evaluation` |
