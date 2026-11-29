@@ -30,8 +30,8 @@ This rule exists so that the place where a name is written determines whether it
 ```{rule} what-a-name-means
 A name means one of three things, by where it is written.
 
-- A name written where a declaration gives its name declares the variable, the object or the
-  function.
+- A name written as the name of a declaration, such as `k` in `(real k 1)`, declares the variable,
+  the object or the function.
 - A name written as the target of a writer or of a movement means the container, not the value that
   it holds ({numref}`writable-targets`).
 - A name written in any other expression evaluates to what it refers to: the value that a variable
