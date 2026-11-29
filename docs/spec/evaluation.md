@@ -175,10 +175,10 @@ This rule exists so that the compiler reports an expression that can never have 
 
 ```{rule} none-for-known-arguments
 An expression is a compile error when all of its arguments are known when compiling and it gives
-`none` for them ({numref}`expressions-that-give-none`). A call of `rand` or `rand-int` is also a
-compile error when its `lo` and `hi` are known when compiling and `lo` is above `hi`, since it then
-gives `none` whatever its seed. The sentence before does not cover these calls, because their seed is
-never known when compiling.
+`none` for them ({numref}`expressions-that-give-none`). That sentence never applies to `rand` and
+`rand-int`, because their seed is never known when compiling. A call of either one is a compile error
+when its `lo` and `hi` are known when compiling and `lo` is above `hi`, since it then gives `none`
+whatever its seed.
 ```
 
 So `(sqrt -1)`, `(/ 1 0)`, `(or? (sqrt -1) 0)` and `(rand-int 10 3)` are compile errors. `(/ 1 i)` in
