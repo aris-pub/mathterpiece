@@ -540,7 +540,7 @@ true for two values `a` and `b` in these cases:
 |---|---|
 | `none` | both are `none`. `(= none x)` is false for every `x` that is not `none` |
 | `int`, `ratio`, `real` | the two are the same number, exactly. 0 and -0 are the same number. An int or a ratio compared with a real is first converted to a real by {numref}`number-result-types` |
-| `complex` | their real parts are equal, and their imaginary parts are equal. A complex whose imaginary part is 0 equals the real that is its real part |
+| `complex` | their real parts are equal, and their imaginary parts are equal. A complex whose imaginary part is 0 equals the real that is its real part, and an int or a ratio compared with a complex is first converted to a real |
 | `bool` | both are `true`, or both are `false` |
 | `string` | the two have the same characters in the same order |
 | `point` | their `x` coordinates are equal, and their `y` coordinates are equal |
