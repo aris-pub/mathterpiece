@@ -11,7 +11,7 @@ This rule exists to fix the arguments of the forms that create one movement, so 
 
 ````{rule} move-signature
 ```mtp-sig
-(move TARGET
+(move TARGET:T|none
   (to:T TARGET)
   (duration:(real (>= 0)) 0)
   (ease:ease E)
@@ -19,11 +19,11 @@ This rule exists to fix the arguments of the forms that create one movement, so 
   (lag:(real (>= 0)) 0.5)
   (doc:string ''))
 
-(movement NAME TARGET (like move))
+(movement NAME TARGET:T|none (like move))
 ```
 
-`TARGET` is the container that the movement writes to ({numref}`writable-targets`), or `none`, and
-`T` is the type of `TARGET`. `(move …)` results in a new movement with no name, and
+`TARGET` is the container that the movement writes to ({numref}`writable-targets`), whose type is
+`T`, or `none`. `(move …)` results in a new movement with no name, and
 `(movement NAME …)` is a top-level form that declares the movement `NAME`. A duration is a number
 of seconds. E is `(steps 1 (at 0))` when `T` is `bool`, `string` or a {term}`choice type`, and the
 straight ease E(p) = p otherwise. P is the straight line ({numref}`straight-line`). A movement whose
