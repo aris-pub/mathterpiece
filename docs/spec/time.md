@@ -14,8 +14,8 @@ This rule exists to fix the arguments of the forms that create one movement, so 
 (move TARGET:T|none
   (to:T TARGET)
   (duration:(real (>= 0)) 0)
-  (ease:ease E)
-  (path:func[T T real T] P)
+  (ease:ease (fn ((unit t)) t))
+  (path:func[T T real T] lerp)
   (lag:(real (>= 0)) 0.5)
   (doc:string ''))
 
@@ -25,8 +25,7 @@ This rule exists to fix the arguments of the forms that create one movement, so 
 `TARGET` is the container that the movement writes to ({numref}`writable-targets`), whose type is
 `T`, or `none`. `(move …)` results in a new movement with no name, and
 `(movement NAME …)` is a top-level form that declares the movement `NAME`. A duration is a number
-of seconds. E is `(steps 1 (at 0))` when `T` is `bool`, `string` or a {term}`choice type`, and the
-straight ease E(p) = p otherwise. P is the straight line ({numref}`straight-line`). A movement whose
+of seconds. `lerp` is the built-in function of {numref}`number-functions`. A movement whose
 target is `none` writes to nothing, and has only the named arguments
 `duration`, `lag` and `doc`. A movement with no `to` ends at the value that its target holds when it
 starts.
@@ -48,16 +47,16 @@ This rule exists to define the value that a movement writes to its target at eac
 
 ```{rule} movement-value
 A movement made by `(move …)` that starts at the instant s and lasts d seconds runs from s to s + d.
-Its progress at an instant t is p = (t - s)/d, and is 1 when d is 0. The movement writes to its
-target the value P(X0, X1, E(p)) at each instant t at which the runtime draws while the movement
-runs. X0 is the value of the target and X1 the value of the `to` at the instant s, and both stay
-fixed while the movement runs. E is the ease of the movement, and P its path. Its last write is the
-value for p = 1, even when the runtime next draws after s + d, and it writes nothing before s and
-nothing after its last write.
+Its progress at an instant t is p = (t - s)/d. The movement writes to its target the value P(X0, X1,
+E(p)) at each instant t at which the runtime draws while the movement runs, and a movement of
+duration 0 writes X1 once, at s, without its path or its ease. X0 is the value of the target and X1
+the value of the `to` at the instant s, and both stay fixed while the movement runs. E is the ease
+of the movement, and P its path. Its last write is the value for p = 1, even when the runtime next
+draws after s + d, and it writes nothing before s and nothing after its last write.
 ```
 
 So a movement that starts at 0 seconds and lasts 2 seconds writes P(X0, X1, E(0.5)) at 1 second
-and P(X0, X1, E(1)) at 2 seconds, and a movement of duration 0 writes P(X0, X1, E(1)) once, at its
+and P(X0, X1, E(1)) at 2 seconds, and a movement of duration 0 writes X1 once, at its
 start. The runtime decides each of these writes by {numref}`write-decision`.
 
 This rule exists because a target that stands for several containers may hold a different value in each, and a movement starts from one value.
@@ -68,52 +67,26 @@ members of a group ({numref}`target-containers`) is the value of that attribute 
 that has it, in the order in which the runtime draws the shapes of the group ({numref}`members`).
 ```
 
-This rule exists to define the straight line, the path of every movement that has no `path`, for each type of target.
-
-```{rule} straight-line
-The path `P` of a `(move …)` with no `path` ({numref}`move-signature`) is the straight line from X0
-to X1 ({numref}`movement-value`). The straight line P(X0, X1, u), for a real u, is the following for
-each type of target:
-
-| The type of the target | P(X0, X1, u) |
-|---|---|
-| `int`, `ratio`, `real` | X0 + (X1 - X0) × u, for every u |
-| `point` | the same, for `x` and for `y` |
-| `color` | X0 when u is at most 0, X1 when u is at least 1, and `(mix X0 X1 u)` between them, with `none` mixed as the transparent color |
-| any other type | X0 while u is below 1, and X1 from u = 1 |
-```
-
-So a u above 1 or below 0 results in a number past X1 or X0, and a movement of a bool, a string or
-a list changes its value at one instant.
-
 This rule exists because no value lies between `none` and a value that is not a color, so a movement from or to `none` changes at one instant.
 
 ```{rule} none-ends
 A movement whose X0 or X1 is `none` ({numref}`movement-value`), and whose target is not a color,
-does not use its path. It writes X0 before the progress Q and X1 from Q on when its ease is
-`(steps 1 (at Q))`, and X1 from its start otherwise.
+does not use its path, and writes X1 from its start.
 ```
 
 So `(move m (to none) (duration 1))`, with `(real|none m 2)`, results in a movement that writes
 `none` to `m` from its start. A `to` of `none` is a compile error for a target whose type does not
 include `none` ({numref}`written-values`).
 
-This rule exists so that a movement of a value that cannot change smoothly changes at one instant, and never stops at a value between its ends.
+This rule exists because a value that has no values in between, such as a bool or a string, cannot change gradually.
 
-```{rule} discrete-eases
-The ease of a movement whose target is a bool, a string or of a {term}`choice type` must be
-`(steps 1 (at Q))`, for a progress Q ({numref}`steps-ease`). Any other ease is a compile error.
+```{rule} discrete-targets
+A movement whose target is not a number, a point, a color or `none` is a compile error when its
+duration is not 0.
 ```
 
-So `(move shown (to true) (duration 1) (ease (steps 1 (at 0.5))))` results in a movement that
-changes `shown` to `true` at 0.5 seconds.
-
-:::{admonition} Code differs
-:class: note
-The compiler has `(step-ease Q)` in place of `(steps 1 (at Q))`, and uses the ease `(step 1)` for a
-bool, a string or a choice type, which changes at the start (compiler.py:3482-3500). Beads
-mtp-ydd4.7.40 and mtp-6a4r.
-:::
+So `(jump shown true)` writes `true` to `shown` at once, and `(in-order (wait 1) (jump shown true))`
+writes it after 1 second. `(move shown (to true) (duration 1))` is a compile error.
 
 ## Movement groups
 
@@ -150,7 +123,7 @@ movement lasts 0.5 seconds and the second 2 seconds. Every member of an `(in-ord
 `(at-once …)` has a lag, since the rewrite of each adds a `lag` to its `(defaults …)`
 ({numref}`sugar-rewrites`). `(move k (to 1) (duration 2))`, with `k` at 0, results in a movement
 that writes 0.5 to `k` at 1 second and 1 at 2 seconds, and `(jump k 3)` in one that writes 3 at its
-start. A movement of a bool with no ease changes its value at its start.
+start.
 
 :::{admonition} Code differs
 :class: note

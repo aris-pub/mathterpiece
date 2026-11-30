@@ -80,7 +80,7 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 (max
   ITEMS:real|list[real]+)
 
-(lerp A:real|point B:real|point T:real)
+(lerp A:real|point|color B:real|point|color T:real)
 ```
 
 | Call | Its value | Result type | Range |
@@ -94,7 +94,7 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 | `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | `real` | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
 | `(unwrap X)`, for X of a type `(mod T lo hi)` | {numref}`modular-types` | T | from lo to hi |
 | `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items | `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
-| `(lerp A B T)` | A + (B - A) × T | the type of A | its type |
+| `(lerp A B T)` | A + (B - A) × T for two numbers or two points. For two colors, `(mix A B T)` with T brought into 0 to 1, where a color that is `none` is the transparent color | the type of A | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, `(places 1234 -2)` is 1200, and `(max g.r)` is the largest radius of
