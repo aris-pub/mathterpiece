@@ -7,28 +7,39 @@ defines what happens when two writers write to one container.
 
 ## Movements
 
-This rule exists to fix the arguments of the forms that create one movement, so that the compiler can check each of them.
+This rule exists to fix the arguments that the two forms that create one movement share, so that the compiler can check each of them.
 
-````{rule} move-signature
+````{rule} movement-arguments
+`TARGET` is the container that the movement writes to ({numref}`writable-targets`), whose type is
+`T`, or `none`. A duration is a number of seconds, and `lerp` is the built-in function of
+{numref}`number-functions`. A movement whose target is `none` writes to nothing, and has only the
+named arguments `duration`, `lag` and `doc`. A movement with no `to` ends at the value that its
+target holds when it starts. The forms `movement` and `move` take these arguments, which their
+signatures write as `(like movement-arguments)`:
+
 ```mtp-sig
-(move TARGET:T|none
+(movement-arguments
   (to:T TARGET)
   (duration:(real (>= 0)) 0)
   (ease:ease (fn ((unit t)) t))
   (path:func[T T real T] lerp)
   (lag:(real (>= 0)) 0.5)
   (doc:string ''))
+```
+````
 
-(movement NAME TARGET:T|none (like move))
+This rule exists to fix the two forms that create one movement: a declaration that names it, and a compound that creates a new movement each time that it is evaluated.
+
+````{rule} movement-signatures
+```mtp-sig
+(movement NAME TARGET:T|none (like movement-arguments))
+
+(move TARGET:T|none (like movement-arguments))
 ```
 
-`TARGET` is the container that the movement writes to ({numref}`writable-targets`), whose type is
-`T`, or `none`. `(move …)` results in a new movement with no name, and
-`(movement NAME …)` is a top-level form that declares the movement `NAME`. A duration is a number
-of seconds. `lerp` is the built-in function of {numref}`number-functions`. A movement whose
-target is `none` writes to nothing, and has only the named arguments
-`duration`, `lag` and `doc`. A movement with no `to` ends at the value that its target holds when it
-starts.
+`(movement NAME …)` is a top-level form that declares the movement `NAME`. `(move …)` is a compound
+that results in a new movement with no name each time that it is evaluated, as `(fn …)` does for a
+function and `(rec …)` for a record ({numref}`functions`, {numref}`records`).
 ````
 
 So `(move k (to 1) (duration 2))` results in a movement that writes to `k` for 2 seconds and ends
@@ -46,13 +57,14 @@ Beads mtp-kir3 and mtp-idcs.
 This rule exists to define the value that a movement writes to its target at each instant, which makes a movement a function of time.
 
 ```{rule} movement-value
-A movement made by `(move …)` that starts at the instant s and lasts d seconds runs from s to s + d.
-Its progress at an instant t is p = (t - s)/d. The movement writes to its target the value P(X0, X1,
-E(p)) at each instant t at which the runtime draws while the movement runs, and a movement of
-duration 0 writes X1 once, at s, without its path or its ease. X0 is the value of the target and X1
-the value of the `to` at the instant s, and both stay fixed while the movement runs. E is the ease
-of the movement, and P its path. Its last write is the value for p = 1, even when the runtime next
-draws after s + d, and it writes nothing before s and nothing after its last write.
+A movement made by `(movement …)` or `(move …)` that starts at the instant s and lasts d seconds
+runs from s to s + d. Its progress at an instant t is p = (t - s)/d. The movement writes to its
+target the value P(X0, X1, E(p)) at each instant t at which the runtime draws while the movement
+runs, and a movement of duration 0 writes X1 once, at s, without its path or its ease. X0 is the
+value of the target and X1 the value of the `to` at the instant s, and both stay fixed while the
+movement runs. E is the ease of the movement, and P its path. Its last write is the value for p = 1,
+even when the runtime next draws after s + d, and it writes nothing before s and nothing after its
+last write.
 ```
 
 So a movement that starts at 0 seconds and lasts 2 seconds writes P(X0, X1, E(0.5)) at 1 second
@@ -113,7 +125,7 @@ This rule exists so that the illustrator need not write the duration, the ease a
 ```{rule} movement-defaults
 A member of a movement group that has no `duration`, `ease` or `lag` of its own has the one in the
 `(defaults …)` of the group ({numref}`animation-step`). A movement that has neither its own nor one
-from a `(defaults …)` has the default of its signature ({numref}`move-signature`,
+from a `(defaults …)` has the default of its signature ({numref}`movement-signatures`,
 {numref}`with-lag-signature`).
 ```
 
@@ -216,7 +228,7 @@ This rule exists so that an expression may read how long a movement lasts, inclu
 
 ```{rule} movement-duration
 Every movement has the const attribute `duration`: the number of seconds that it lasts, a real, or
-`none` when it never ends. The `duration` of a `(move …)` is set by {numref}`move-signature` and
+`none` when it never ends. The `duration` of a `(move …)` is set by {numref}`movement-signatures` and
 {numref}`movement-defaults`. The `duration` of a movement group is the sum of the durations of its
 rounds ({numref}`group-loop`), and `none` when it loops without end or when one of its rounds never
 ends.
