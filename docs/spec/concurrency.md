@@ -149,7 +149,7 @@ This rule exists because two movements of one movement group that write to the s
 Two movements of one movement group that write to the same container ({numref}`target-containers`) at
 times that overlap are a compile error. A movement writes from its start up to its start plus its
 duration ({numref}`movement-value`), and a movement whose duration is `none` writes from its start on.
-Two times overlap when the two movements start together ({numref}`ends-read-at-start`), or when each
+Two times overlap when the two movements start together ({numref}`start-order`), or when each
 starts before the other ends.
 ```
 
