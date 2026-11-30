@@ -14,29 +14,17 @@ This rule exists to fix the arguments of each listener on a view, so that the co
 
 ````{rule} view-listener-signatures
 ```mtp-sig
-(on-view MOVEMENT:movement
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 1000)
-  (doc:string '')
-  CONDITIONS:bool*)
+(on-view MOVEMENT:movement (like listener)
+  (priority:(int (>= 1) (<= 1000)) 1000))
 
-(on-ready MOVEMENT:movement
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 300)
-  (doc:string '')
-  CONDITIONS:bool*)
+(on-ready MOVEMENT:movement (like listener)
+  (priority:(int (>= 1) (<= 1000)) 300))
 
-(on-live MOVEMENT:movement
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+(on-live MOVEMENT:movement (like listener)
+  (priority:(int (>= 1) (<= 1000)) 500))
 
-(on-quiet MOVEMENT:movement
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+(on-quiet MOVEMENT:movement (like listener)
+  (priority:(int (>= 1) (<= 1000)) 500))
 
 (on-show SOURCE:shape MOVEMENT:movement
   (doc:string ''))
@@ -46,7 +34,7 @@ This rule exists to fix the arguments of each listener on a view, so that the co
 ```
 
 `MOVEMENT` is the movement that the runtime executes when the listener is triggered. `SOURCE` is a
-shape that the canvas may draw. `CONDITIONS` are the guards of the listener ({numref}`writer-guards`).
+shape that the canvas may draw.
 ````
 
 ## Quiet and live

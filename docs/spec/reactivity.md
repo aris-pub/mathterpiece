@@ -71,76 +71,66 @@ A guard limits only a number that is written to exactly the container that it na
 
 ## The listeners on shapes and terms
 
-This rule exists to fix the arguments of each listener on a shape or a term, so that the compiler can check every such listener in a source.
+This rule exists to fix the arguments that every listener but `on-show` and `on-hide` shares.
+
+````{rule} listener-arguments
+Every listener but `on-show` and `on-hide` takes these arguments, which the signatures of listeners
+write as `(like listener)`, and whose `CONDITIONS` are the guards of the listener
+({numref}`writer-guards`):
+
+```mtp-sig
+(listener
+  (active:bool true)
+  (doc:string '')
+  CONDITIONS:bool*)
+```
+````
+
+This rule exists to fix the arguments of each listener that the reader triggers with the pointer, so that the compiler can check each listener against them.
 
 ````{rule} listener-signatures
 ```mtp-sig
-(on-drag SOURCE:shape|term MOVEMENT:instant
+(on-drag SOURCE:shape|term MOVEMENT:instant (like listener)
   (as:NAME none)
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 700)
-  (doc:string '')
-  CONDITIONS:bool*)
+  (priority:(int (>= 1) (<= 1000)) 700))
 
-(on-pointermove SOURCE:shape? MOVEMENT:instant
+(on-pointermove SOURCE:shape? MOVEMENT:instant (like listener)
   (as:NAME none)
-  (active:bool true)
   (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 700)
-  (doc:string '')
-  CONDITIONS:bool*)
+  (priority:(int (>= 1) (<= 1000)) 700))
 
-(on-click SOURCE:shape|term MOVEMENT:movement
+(on-click SOURCE:shape|term MOVEMENT:movement (like listener)
   (as:NAME none)
-  (active:bool true)
   (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+  (priority:(int (>= 1) (<= 1000)) 500))
 
-(on-release SOURCE:shape MOVEMENT:movement
+(on-release SOURCE:shape MOVEMENT:movement (like listener)
   (as:NAME none)
-  (active:bool true)
   (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+  (priority:(int (>= 1) (<= 1000)) 500))
 
-(on-dragstart SOURCE:shape MOVEMENT:movement
+(on-dragstart SOURCE:shape MOVEMENT:movement (like listener)
   (as:NAME none)
-  (active:bool true)
   (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+  (priority:(int (>= 1) (<= 1000)) 500))
 
-(on-dragend SOURCE:shape MOVEMENT:movement
+(on-dragend SOURCE:shape MOVEMENT:movement (like listener)
   (as:NAME none)
-  (active:bool true)
   (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+  (priority:(int (>= 1) (<= 1000)) 500))
 
-(on-enter SOURCE:shape|term MOVEMENT:movement
+(on-enter SOURCE:shape|term MOVEMENT:movement (like listener)
   (as:NAME none)
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+  (priority:(int (>= 1) (<= 1000)) 500))
 
-(on-leave SOURCE:shape|term MOVEMENT:movement
+(on-leave SOURCE:shape|term MOVEMENT:movement (like listener)
   (as:NAME none)
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+  (priority:(int (>= 1) (<= 1000)) 500))
 ```
 
 `SOURCE` is the shape or the term on which the reader acts. `MOVEMENT` is the movement that the
 runtime executes: for an `on-drag`, at each motion of the pointer from the press that triggers the
-listener to the release, and for every other listener, each time that it is triggered. `CONDITIONS`
-are the guards of the listener ({numref}`writer-guards`).
+listener to the release, and for every other listener, each time that it is triggered.
 ````
 
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
