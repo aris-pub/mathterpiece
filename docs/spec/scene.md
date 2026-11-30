@@ -353,7 +353,7 @@ This rule exists to fix the named arguments of the forms that declare a group.
 ```mtp-sig
 (group NAME
   (shift-x:real 0) (shift-y:real 0) (rotate:real 0) (scale-x:real 1) (scale-y:real 1)
-  (defaults ITEMS:(A V)*)
+  (defaults ITEMS:(A V)+)
   (clip:circle|rect|ellipse|triangle|polygon|ring|none none)
   (fixed-size:bool false)
   (doc:string '')

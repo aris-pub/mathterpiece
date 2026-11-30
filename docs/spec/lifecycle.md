@@ -100,7 +100,7 @@ for a canvas with no `on-view`.
 This rule exists so that the compiler can work out state 0, and so that every `on-view` ends.
 
 ```{rule} on-view-movement
-The movement of an `on-view` that holds a movement group with `(loop)` ({numref}`group-loop`) is a
+The movement of an `on-view` that holds a movement group with `(rounds none)` ({numref}`group-rounds`) is a
 compile error, and so is a `(move …)` in it whose `to` reads its target or a container that depends
 on its target ({numref}`dependencies`).
 ```
@@ -160,7 +160,7 @@ The runtime triggers the `on-ready` of a canvas when the canvas becomes ready, o
 and not once for each copy.
 ```
 
-So a movement group with `(loop)` that is to run while the reader uses a canvas may be written in
+So a movement group with `(rounds none)` that is to run while the reader uses a canvas may be written in
 its `on-ready`, and not in its `on-view` ({numref}`on-view-movement`).
 
 ## Showing and hiding a shape

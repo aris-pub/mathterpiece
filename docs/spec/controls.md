@@ -20,7 +20,7 @@ Every control takes these arguments, which the signatures below write as `(like 
 (control
   (label:string '')
   (active:bool true)
-  (in VIEWS:view*)
+  (in VIEWS:view+)
   (priority:(int (>= 1) (<= 1000)) 500)
   (doc:string '')
   CONDITIONS:bool*)
@@ -207,7 +207,7 @@ This rule exists to fix the arguments of each mover, so that the compiler can ch
 (play NAME EFFECT:movement
   (buttons:bool false)
   (rest:(real (>= 0)) 0)
-  (labels LABELS:string*)
+  (labels LABELS:string+)
   (like control))
 
 (stepper NAME EFFECT:movement (like control))

@@ -108,8 +108,8 @@ This rule exists to fix the arguments of `with-lag`, the form that creates a mov
 ```mtp-sig
 (with-lag
   (lag:(real (>= 0)) 0.5)
-  (loop COUNT:(int (>= 1))?)
-  (defaults ITEMS:(duration|ease|lag)*)
+  (rounds:(int (>= 1))|none 1)
+  (defaults ITEMS:(duration|ease|lag)+)
   (doc:string '')
   MEMBERS:movement*)
 ```
@@ -146,7 +146,7 @@ inside them, at any depth, and not only to their members (compiler.py:3308-3330)
 This rule exists so that the compiler can compute the start of every member of a movement group, relative to the start of the group.
 
 ```{rule} known-durations
-The duration and the lag of a movement, and the count of a `(loop …)`, must be known when compiling
+The duration and the lag of a movement, and the `rounds` of a movement group, must be known when compiling
 ({numref}`known-when-compiling`). A duration, a lag or a count that is not known when compiling is
 a compile error.
 ```
@@ -202,17 +202,16 @@ at the same instant.
 
 This rule exists to define how a movement group repeats its members.
 
-```{rule} group-loop
+```{rule} group-rounds
 Each time that a movement group plays its members is a round, which lasts from its start to the
-latest end of its members ({numref}`lag-starts`). A movement group with `(loop n)` plays n rounds,
-one after another, a movement group with `(loop)` plays rounds without end, and a movement group
-with no `(loop …)` plays one round. Each round starts when the round before it ends, and every member
+latest end of its members ({numref}`lag-starts`). A movement group with `(rounds n)` plays n rounds,
+one after another, and a movement group with `(rounds none)` plays rounds without end. Each round starts when the round before it ends, and every member
 starts again in it, so each movement reads its X0 and X1 again ({numref}`movement-value`). A
-movement group with `(loop)`, or with `(loop n)` for an n above 1, whose round lasts 0 seconds is a
+movement group with `(rounds none)`, or with `(rounds n)` for an n above 1, whose round lasts 0 seconds is a
 compile error.
 ```
 
-So `(in-order (loop) (move a (to 1) (duration 1)) (move a (to 0) (duration 1)))` results in a
+So `(in-order (rounds none) (move a (to 1) (duration 1)) (move a (to 0) (duration 1)))` results in a
 movement that moves `a` to 1 and back, without end. A movement with no `from` carries on in each
 round from where the round before left its target, and a movement with a `from` jumps back to it,
 since its `from` is a `jump` ({numref}`sugar-rewrites`). A movement in the second round reads what
@@ -220,7 +219,7 @@ the reader changed during the first round ({numref}`ends-read-at-start`).
 
 :::{admonition} Code differs
 :class: note
-Only an `(animation …)` takes `(loop …)` (compiler.py:3268-3285), and an animation is a movement
+The compiler has `(loop n)` and `(loop)` in place of `(rounds n)` and `(rounds none)`, and only an `(animation …)` takes them (compiler.py:3268-3285), and an animation is a movement
 group and not a template in the compiler. Bead mtp-cg47.
 :::
 
@@ -230,7 +229,7 @@ This rule exists so that an expression may read how long a movement lasts, inclu
 Every movement has the const attribute `duration`: the number of seconds that it lasts, a real, or
 `none` when it never ends. The `duration` of a `(move …)` is set by {numref}`movement-signatures` and
 {numref}`movement-defaults`. The `duration` of a movement group is the sum of the durations of its
-rounds ({numref}`group-loop`), and `none` when it loops without end or when one of its rounds never
+rounds ({numref}`group-rounds`), and `none` when it loops without end or when one of its rounds never
 ends.
 ```
 
@@ -242,7 +241,7 @@ This rule exists so that the members of a movement group start at the instants s
 
 ```{rule} start-times-fixed
 The start of every movement inside a movement group is fixed when the group starts, by
-{numref}`lag-starts` and {numref}`group-loop`. No rejected write and no cancelled writer
+{numref}`lag-starts` and {numref}`group-rounds`. No rejected write and no cancelled writer
 ({doc}`concurrency`) changes the start of a movement.
 ```
 

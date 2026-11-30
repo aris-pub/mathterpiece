@@ -269,7 +269,7 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 | `like` in a form that makes a movement | syntactic sugar | a clause | {numref}`like-copies` |
 | an animation's body of several items | syntactic sugar | the body of an animation | {numref}`sugar-rewrites` |
 | `defaults` in a movement group | core | a clause | {doc}`time` |
-| `loop` | core | a clause | {doc}`time` |
+| `rounds` | core | a clause | {doc}`time` |
 | `with-lag` | core | a special form | {doc}`time` |
 | `lag` | core | a clause | {doc}`time` |
 | `in-order`, `at-once` | syntactic sugar | a special form | {numref}`sugar-rewrites` |

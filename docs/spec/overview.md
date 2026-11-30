@@ -41,8 +41,9 @@ to describe heads. A signature is not mtp source:
   `X:K+` is one item or more. K says what each item may be: a type, for an expression of that type,
   or a head, for a form with that head. `K1|K2` is either of them. The items come in the order
   written.
-- A named argument may hold several items, written the same way: `(in VIEWS:view*)`. A named argument
-  whose items are marked `*` may be left out, and then it holds no items.
+- A named argument may hold several items, written the same way: `(in VIEWS:view+)`. A named argument
+  whose items are marked `+` may be left out, and when it is written, it holds at least one item, so
+  `(in)` is a compile error.
 
 ## Terms
 

@@ -286,7 +286,7 @@ reads the color `yellow` as a key (mtp-ydd4.7.19).
 This rule exists to specify how the runtime plays a movement group inside another one.
 
 ```{rule} animation-step
-A movement group inside another one is one step of it. It plays its members with its own `(loop …)`, and the
+A movement group inside another one is one step of it. It plays its members with its own `rounds`, and the
 `(defaults …)` of the outer group do not apply inside it.
 ```
 
