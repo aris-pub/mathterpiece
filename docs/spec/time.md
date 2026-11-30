@@ -13,10 +13,10 @@ This rule exists to fix the arguments of the forms that create one movement, so 
 ```mtp-sig
 (move TARGET
   (to:T TARGET)
-  (duration:(real (>= 0))|none none)
-  (ease:ease|none none)
-  (path:func[T T real T]|none none)
-  (lag:(real (>= 0))|none none)
+  (duration:(real (>= 0)) 0)
+  (ease:ease E)
+  (path:func[T T real T] P)
+  (lag:(real (>= 0)) 0.5)
   (doc:string ''))
 
 (movement NAME TARGET (like move))
@@ -25,8 +25,9 @@ This rule exists to fix the arguments of the forms that create one movement, so 
 `TARGET` is the container that the movement writes to ({numref}`writable-targets`), or `none`, and
 `T` is the type of `TARGET`. `(move …)` results in a new movement with no name, and
 `(movement NAME …)` is a top-level form that declares the movement `NAME`. A duration is a number
-of seconds. A `duration`, an `ease`, a `path` or a `lag` of `none` is one that the form does not
-set. A movement whose target is `none` writes to nothing, and has only the named arguments
+of seconds. E is `(steps 1 (at 0))` when `T` is `bool`, `string` or a {term}`choice type`, and the
+straight ease E(p) = p otherwise. P is the straight line ({numref}`straight-line`). A movement whose
+target is `none` writes to nothing, and has only the named arguments
 `duration`, `lag` and `doc`. A movement with no `to` ends at the value that its target holds when it
 starts.
 ````
@@ -70,7 +71,7 @@ that has it, in the order in which the runtime draws the shapes of the group ({n
 This rule exists to define the straight line, the path of every movement that has no `path`, for each type of target.
 
 ```{rule} straight-line
-The path `P` of a `(move …)` whose `path` is `none` ({numref}`move-signature`) is the straight line from X0
+The path `P` of a `(move …)` with no `path` ({numref}`move-signature`) is the straight line from X0
 to X1 ({numref}`movement-value`). The straight line P(X0, X1, u), for a real u, is the following for
 each type of target:
 
@@ -121,7 +122,7 @@ This rule exists to fix the arguments of `with-lag`, the form that creates a mov
 ````{rule} with-lag-signature
 ```mtp-sig
 (with-lag
-  (lag:(real (>= 0)) L)
+  (lag:(real (>= 0)) 0.5)
   (loop COUNT:(int (>= 1))?)
   (defaults ITEMS:(duration|ease|lag)*)
   (doc:string '')
@@ -130,24 +131,20 @@ This rule exists to fix the arguments of `with-lag`, the form that creates a mov
 
 `(with-lag …)` results in a new movement group whose members are `MEMBERS`, in order. A `foreach`
 in `MEMBERS` adds each of its copies as a member, in the order of the copies
-({numref}`foreach-copies`). `L` is the lag of the movement group as a member of another movement
-group, like the `lag` of a `(move …)`.
+({numref}`foreach-copies`). Its `lag` is its lag as a member of another movement group, like the
+`lag` of a `(move …)`.
 ````
 
 This rule exists so that the illustrator need not write the duration, the ease and the lag of each movement inside a movement group, and so that every movement has each of them.
 
 ```{rule} movement-defaults
 A member of a movement group that has no `duration`, `ease` or `lag` of its own has the one in the
-`(defaults …)` of the group ({numref}`animation-step`). The following holds for a movement that has
-neither its own `duration`, `ease` or `lag` nor one from a `(defaults …)`:
-
-- A `(move …)` with no duration is a compile error.
-- A movement whose target is a bool, a string or of a choice type has the ease `(steps 1 (at 0))`,
-  and every other movement has the ease E(p) = p.
-- A member with no lag, other than the first member of its group, is a compile error.
+`(defaults …)` of the group ({numref}`animation-step`). A movement that has neither its own nor one
+from a `(defaults …)` has the default of its signature ({numref}`move-signature`,
+{numref}`with-lag-signature`).
 ```
 
-So `(button b (move k (to 1)))` is a compile error. In
+So `(button b (move k (to 1)))` writes 1 to `k` at once, since the default duration is 0. In
 `(in-order (defaults (duration 0.5)) (move a (to 1)) (move b (to 1) (duration 2)))`, the first
 movement lasts 0.5 seconds and the second 2 seconds. Every member of an `(in-order …)` or an
 `(at-once …)` has a lag, since the rewrite of each adds a `lag` to its `(defaults …)`
