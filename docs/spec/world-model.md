@@ -39,3 +39,14 @@ The {term}`live model` is the world model that the runtime builds from one compi
 ({numref}`runtime-builds-live-model`), with the current value of each container. A page holds one
 live model for each compiled model that it loads.
 ```
+
+## What reads and writes the live model
+
+This rule exists to fix what may read the live model and what may change it, which the pages on views, writers and reactions rely on.
+
+```{rule} live-model-access
+The live model holds the value of every container of the world model while a page is open, and
+nothing else holds them. A {term}`view` reads the live model and never writes to it. A
+{term}`writer`, which is a control or a listener, is the only thing that writes to it. A script of
+the page reads the live model and never writes to it ({numref}`script-reads-values`).
+```

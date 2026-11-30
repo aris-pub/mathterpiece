@@ -17,7 +17,8 @@ use any software for making web pages, an AI assistant included, and is encourag
 tools that they already prefer.
 
 A page object is a view, a control or a listener. A component is a view or a control: the author
-places each one on the page. A control and a listener are {term}`writers <writer>`. A {term}`view` is where the runtime draws part of the world
+places each one on the page. A control and a listener are {term}`writers <writer>`, the only things
+that write to the live model ({numref}`live-model-access`). A {term}`view` is where the runtime draws part of the world
 model for the reader: shapes in a canvas, a line of text in a readout and a formula in a display. A
 {term}`control` is a slider, a button, a play, a stepper or a toggle, and the reader presses, drags
 or clicks it to write to a variable or an attribute of the world model. A {term}`listener` is written inside a view and
