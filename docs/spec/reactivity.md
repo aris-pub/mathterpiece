@@ -1,11 +1,15 @@
 # Reactivity
 
-This page defines the {term}`listeners <listener>` that the reader triggers with the pointer on a
-shape or a term. It also defines how the `active` and the guards of a {term}`writer` and the
-conditions of a container limit each write, and which bound containers the runtime computes again
-after a write. {doc}`lifecycle` defines the listeners that are triggered when a view changes,
-{doc}`controls` defines the controls, and {doc}`concurrency` defines what happens when two writers
-write to one container.
+This page defines three things, in this order:
+
+- when a {term}`writer` may write, and how its guards and the conditions of the container change the
+  value that it writes
+- the {term}`listeners <listener>` that the reader triggers with the pointer, on a shape or on a term
+  of a formula
+- which bound containers the runtime computes again after a write
+
+The controls are defined in {doc}`controls`, the listeners that react to a view in {doc}`lifecycle`,
+and what happens when two writers write to the same container in {doc}`concurrency`.
 
 ## What limits a writer and its writes
 
