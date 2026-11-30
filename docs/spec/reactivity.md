@@ -71,16 +71,18 @@ A guard limits only a number that is written to exactly the container that it na
 
 ## The listeners on shapes and terms
 
-This rule exists to fix the arguments that every listener but `on-show` and `on-hide` shares.
+This rule exists to fix the arguments that every listener on a shape or a term shares.
 
 ````{rule} listener-arguments
-Every listener but `on-show` and `on-hide` takes these arguments, which the signatures of listeners
-write as `(like listener)`, and whose `CONDITIONS` are the guards of the listener
-({numref}`writer-guards`):
+Every listener on a shape or a term takes these arguments, which the signatures of these listeners
+write as `(like listener)`. D is 700 for `on-drag` and `on-pointermove`, and 500 for every other such
+listener. `CONDITIONS` are the guards of the listener ({numref}`writer-guards`):
 
 ```mtp-sig
 (listener
+  (as:NAME none)
   (active:bool true)
+  (priority:(int (>= 1) (<= 1000)) D)
   (doc:string '')
   CONDITIONS:bool*)
 ```
@@ -90,42 +92,26 @@ This rule exists to fix the arguments of each listener that the reader triggers 
 
 ````{rule} listener-signatures
 ```mtp-sig
-(on-drag SOURCE:shape|term MOVEMENT:instant (like listener)
-  (as:NAME none)
-  (priority:(int (>= 1) (<= 1000)) 700))
+(on-drag SOURCE:shape|term MOVEMENT:instant (like listener))
 
 (on-pointermove SOURCE:shape? MOVEMENT:instant (like listener)
-  (as:NAME none)
-  (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 700))
+  (stop-propagation:bool false))
 
 (on-click SOURCE:shape|term MOVEMENT:movement (like listener)
-  (as:NAME none)
-  (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 500))
+  (stop-propagation:bool false))
 
 (on-release SOURCE:shape MOVEMENT:movement (like listener)
-  (as:NAME none)
-  (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 500))
+  (stop-propagation:bool false))
 
 (on-dragstart SOURCE:shape MOVEMENT:movement (like listener)
-  (as:NAME none)
-  (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 500))
+  (stop-propagation:bool false))
 
 (on-dragend SOURCE:shape MOVEMENT:movement (like listener)
-  (as:NAME none)
-  (stop-propagation:bool false)
-  (priority:(int (>= 1) (<= 1000)) 500))
+  (stop-propagation:bool false))
 
-(on-enter SOURCE:shape|term MOVEMENT:movement (like listener)
-  (as:NAME none)
-  (priority:(int (>= 1) (<= 1000)) 500))
+(on-enter SOURCE:shape|term MOVEMENT:movement (like listener))
 
-(on-leave SOURCE:shape|term MOVEMENT:movement (like listener)
-  (as:NAME none)
-  (priority:(int (>= 1) (<= 1000)) 500))
+(on-leave SOURCE:shape|term MOVEMENT:movement (like listener))
 ```
 
 `SOURCE` is the shape or the term on which the reader acts. `MOVEMENT` is the movement that the
