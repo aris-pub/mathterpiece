@@ -13,10 +13,10 @@ This rule exists to fix the arguments of the forms that create one movement, so 
 ```mtp-sig
 (move TARGET
   (to:T TARGET)
-  (duration:(real (>= 0)) D)
-  (ease:ease E)
-  (path:func[T T real T] P)
-  (lag:(real (>= 0)) L)
+  (duration:(real (>= 0))|none none)
+  (ease:ease|none none)
+  (path:func[T T real T]|none none)
+  (lag:(real (>= 0))|none none)
   (doc:string ''))
 
 (movement NAME TARGET (like move))
@@ -25,8 +25,10 @@ This rule exists to fix the arguments of the forms that create one movement, so 
 `TARGET` is the container that the movement writes to ({numref}`writable-targets`), or `none`, and
 `T` is the type of `TARGET`. `(move …)` results in a new movement with no name, and
 `(movement NAME …)` is a top-level form that declares the movement `NAME`. A duration is a number
-of seconds. A movement whose target is `none` writes to nothing, and has only the named arguments
-`duration` and `lag`. A movement with no `to` ends at the value that its target holds when it starts.
+of seconds. A `duration`, an `ease`, a `path` or a `lag` of `none` is one that the form does not
+set. A movement whose target is `none` writes to nothing, and has only the named arguments
+`duration`, `lag` and `doc`. A movement with no `to` ends at the value that its target holds when it
+starts.
 ````
 
 So `(move k (to 1) (duration 2))` results in a movement that writes to `k` for 2 seconds and ends
@@ -61,14 +63,14 @@ This rule exists because a target that stands for several containers may hold a 
 
 ```{rule} group-target-start
 The X0 of a movement ({numref}`movement-value`) whose target stands for one attribute of several
-members of a group ({numref}`target-containers`) is the value of that attribute in the first member
-that has it.
+members of a group ({numref}`target-containers`) is the value of that attribute in the first shape
+that has it, in the order in which the runtime draws the shapes of the group ({numref}`members`).
 ```
 
 This rule exists to define the straight line, the path of every movement that has no `path`, for each type of target.
 
 ```{rule} straight-line
-The path `P` of a `(move …)` with no `path` ({numref}`move-signature`) is the straight line from X0
+The path `P` of a `(move …)` whose `path` is `none` ({numref}`move-signature`) is the straight line from X0
 to X1 ({numref}`movement-value`). The straight line P(X0, X1, u), for a real u, is the following for
 each type of target:
 
@@ -99,8 +101,7 @@ This rule exists so that a movement of a value that cannot change smoothly chang
 
 ```{rule} discrete-eases
 The ease of a movement whose target is a bool, a string or of a {term}`choice type` must be
-`(steps 1 (at Q))`, for a progress Q ({numref}`steps-ease`). Any other ease is a compile error, "an
-ease for a bool takes only the values 0 and 1".
+`(steps 1 (at Q))`, for a progress Q ({numref}`steps-ease`). Any other ease is a compile error.
 ```
 
 So `(move shown (to true) (duration 1) (ease (steps 1 (at 0.5))))` results in a movement that
@@ -140,11 +141,10 @@ A member of a movement group that has no `duration`, `ease` or `lag` of its own 
 `(defaults …)` of the group ({numref}`animation-step`). The following holds for a movement that has
 neither its own `duration`, `ease` or `lag` nor one from a `(defaults …)`:
 
-- A `(move …)` with no duration is a compile error, "this move needs a duration".
+- A `(move …)` with no duration is a compile error.
 - A movement whose target is a bool, a string or of a choice type has the ease `(steps 1 (at 0))`,
   and every other movement has the ease E(p) = p.
-- A member with no lag, other than the first member of its group, is a compile error, "this
-  movement needs a lag".
+- A member with no lag, other than the first member of its group, is a compile error.
 ```
 
 So `(button b (move k (to 1)))` is a compile error. In
@@ -165,8 +165,8 @@ This rule exists so that the compiler can compute the start of every member of a
 
 ```{rule} known-durations
 The duration and the lag of a movement, and the count of a `(loop …)`, must be known when compiling
-({numref}`known-when-compiling`). A duration that is not known when compiling is a compile error, "a
-duration is a number of seconds known when compiling", and so is such a lag or count.
+({numref}`known-when-compiling`). A duration, a lag or a count that is not known when compiling is
+a compile error.
 ```
 
 So `(move k (to 1) (duration (* 2 a)))` is a compile error when `a` is free, and the `to` of a
@@ -226,8 +226,8 @@ latest end of its members ({numref}`lag-starts`). A movement group with `(loop n
 one after another, a movement group with `(loop)` plays rounds without end, and a movement group
 with no `(loop …)` plays one round. Each round starts when the round before it ends, and every member
 starts again in it, so each movement reads its X0 and X1 again ({numref}`movement-value`). A
-movement group with a `(loop …)` whose round lasts 0 seconds is a compile error, "this movement group
-loops, but a round of it takes no time".
+movement group with `(loop)`, or with `(loop n)` for an n above 1, whose round lasts 0 seconds is a
+compile error.
 ```
 
 So `(in-order (loop) (move a (to 1) (duration 1)) (move a (to 0) (duration 1)))` results in a
@@ -295,7 +295,7 @@ movement. It is a core form, and it may be written wherever a movement may be wr
 least the position of the last parameter with no default, except for `dice-roll` ({doc}`stdlib`).
 
 The compiler replaces `(A X1 … Xk)` with the body of `A` in the expand step, with each parameter
-replaced by the value of its argument, or by its default when `(A …)` has no argument for it. The
+replaced by its argument, or by its default when `(A …)` has no argument for it. The
 prover checks that the type of each argument is a {term}`subtype` of the type of its parameter. An
 argument may be any expression that may be written in each place in the body where its parameter
 is written.
@@ -324,8 +324,7 @@ This rule exists so that a movement in the body of an animation can write to a s
 A parameter of type `rand-seed` is the one exception to {numref}`animation-parameters`: the compiler
 replaces it in the body by the seed that is its argument, and not by the value of that seed, so a
 movement whose target is the parameter writes to that seed. Its argument must be the name of a
-seed, and any other argument is a compile error, "the argument for P is the name of a seed, as in
-(A dots)".
+seed, and any other argument is a compile error.
 ```
 
 So `(dice-roll s)` results in a movement that writes to the seed `s`, with the animation `dice-roll`
