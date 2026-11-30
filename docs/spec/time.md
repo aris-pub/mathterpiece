@@ -97,8 +97,8 @@ A movement whose target is not a number, a point, a color or `none` is a compile
 duration is not 0.
 ```
 
-So `(jump shown true)` writes `true` to `shown` at once, and `(in-order (wait 1) (jump shown true))`
-writes it after 1 second. `(move shown (to true) (duration 1))` is a compile error.
+So `(jump shown true)` writes `true` to `shown` at once, and `(move shown (to true) (duration 1))` is a
+compile error.
 
 ## Movement groups
 
@@ -119,6 +119,11 @@ in `MEMBERS` adds each of its copies as a member, in the order of the copies
 ({numref}`foreach-copies`). Its `lag` is its lag as a member of another movement group, like the
 `lag` of a `(move …)`.
 ````
+
+`(in-order …)` and `(at-once …)` are syntactic sugar for a `(with-lag …)` whose `(defaults …)` holds
+`(lag 1)` or `(lag 0)` ({numref}`sugar-rewrites`). So the members of an `in-order` play one after
+another, the members of an `at-once` start together, and `(in-order (wait 1) (jump shown true))`
+writes `true` to `shown` after 1 second.
 
 This rule exists so that the illustrator need not write the duration, the ease and the lag of each movement inside a movement group, and so that every movement has each of them.
 
