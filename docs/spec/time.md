@@ -268,7 +268,8 @@ This rule exists to fix the arguments of the form that declares an animation, wh
 
 `NAME` is the name of the animation and of the movement type that it declares
 ({numref}`motif-and-variant-types`). `PARAMS` are the parameters of the animation
-({numref}`parameters`), and `BODY` is one movement.
+({numref}`parameters`), and `BODY` is one movement, which may be a movement group, such as an
+`(in-order …)` that holds several movements.
 ````
 
 So `(animation pulse () a b)` is `(animation pulse () (in-order a b))` ({numref}`sugar-rewrites`).
