@@ -115,7 +115,7 @@ class _Rewriter:
         """The items of a form, each rewritten. A (pos …) item becomes two items."""
         out: list[Node] = []
         for item in items:
-            if _head(item) == "pos":
+            if _head(item) == "pos" and len(item.items) == 2 and "pos" not in self.types:
                 out.extend(self.node(x, parent) for x in self.pos(item))
             elif _head(item) == "wait" and parent in MOVEMENT_GROUPS:
                 out.append(self.node(self.wait(item), parent))
@@ -169,8 +169,6 @@ class _Rewriter:
 
     def pos(self, form: Form) -> list[Node]:
         """(pos P) as (x …) (y …)."""
-        if len(form.items) != 2:
-            raise CompileError("pos takes one point", form.pos)
         p = form.items[1]
         free = _head(p) == "free" and len(p.items) == 2
         if free:
@@ -394,10 +392,10 @@ class _Rewriter:
             return form
         parts = target.parts
         if not (
-            _plain(shape)
-            and len(parts) == 2
-            and parts[0] == _plain(shape)
-            and parts[1] in DRAG_PARTS
+            isinstance(shape, Name)
+            and parts[:-1] == shape.parts
+            and isinstance(parts[-1], str)
+            and parts[-1] in DRAG_PARTS
         ):
             raise CompileError(
                 "the target of an on-drag written as a name is the position, x, y or shift of"
@@ -406,7 +404,7 @@ class _Rewriter:
             )
         pos = form.pos
         p = self.unused_name(pos)
-        part = DRAG_PARTS[parts[1]]
+        part = DRAG_PARTS[parts[-1]]
         to = p if part is None else _dot(p, StrLit(part, pos), pos)
         move = self.instant_move(target, to, pos)
         return Form((form.items[0], shape, _form(pos, "as", p), move, *form.items[3:]), pos)

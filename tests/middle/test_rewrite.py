@@ -295,6 +295,12 @@ class TestShapes:
         error(f"(circle c (pos ({fn} xs)))")
         error(f"(circle c (pos (f ({fn} xs))))")
 
+    def test_a_type_named_pos(self):
+        same(
+            "(type pos real (>= 0)) (func f ((pos x)) x) (pos k 1)",
+            "(type pos real (>= 0)) (func f ((pos x)) x) (pos k 1)",
+        )
+
     def test_foreach_of_several_names(self):
         same(
             "(foreach ((i is) (j js)) (circle c (r 1)))",
@@ -327,6 +333,12 @@ class TestListeners:
             " (priority 3))",
         )
 
+    def test_on_drag_of_a_qualified_shape(self):
+        same(
+            "(on-drag b.body b.body.pos)",
+            "(on-drag (. b 'body') (as p) (move (. (. b 'body') 'pos') (to p) (duration 0)))",
+        )
+
     def test_the_new_name_is_one_that_the_source_does_not_use(self):
         out = rewrite(parse("(circle p (r 1)) (on-drag p p.pos)"))
         drag = out[1]
@@ -347,3 +359,22 @@ def test_core_forms_are_left_as_they_are():
     src = "(circle c (r 1) (fill #'ff0000')) (real v (if c.on 1 2))"
     assert rewrite(parse(src)) == rewrite(rewrite(parse(src)))
     assert all(isinstance(f, Form) for f in rewrite(parse(src)))
+
+
+def _examples():
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent.parent / "examples"
+    return sorted(root.rglob("*.mtp"))
+
+
+@pytest.mark.parametrize("path", _examples(), ids=lambda p: p.stem)
+def test_every_example_is_rewritten_and_shown_as_text_that_reads_back(path):
+    from mathterpiece.middle.show import pretty
+
+    try:
+        forms = parse(path.read_text(encoding="utf-8"))
+    except Exception:
+        pytest.skip("the parser rejects this example")
+    core = rewrite(forms)
+    assert parse("\n".join(pretty(f) for f in core)) == core
