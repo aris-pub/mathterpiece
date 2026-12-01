@@ -256,3 +256,67 @@ class TestImports:
     def test_an_import_makes_its_names_usable_from_its_place_on(self, tmp_path):
         with pytest.raises(CompileError):
             self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(real v lib.k) (import lib)")
+
+
+def _labels(form):
+    return [x.items[0].parts[0] for x in form.items[2:] if hasattr(x, "items") and x.items]
+
+
+class TestLike:
+    def test_a_shape_copies_the_items_that_it_does_not_have(self):
+        r = resolved(
+            "(scene s (circle a (r 1) (fill #'ff0000') (stroke #'000000'))"
+            " (circle b (like a) (r 2)))"
+        )
+        b = r.forms[0].items[3]
+        assert sorted(_labels(b)) == ["fill", "r", "stroke"]
+        assert [x for x in b.items[2:] if x.items[0].parts[0] == "r"][0].items[1].value == 2
+
+    def test_copied_names_refer_to_what_they_referred_to_in_the_declaration(self):
+        r = resolved(
+            "(real k 1) (scene s (circle a (r k)))"
+            " (func f ((real k)) (* 2 k))"
+            " (motif m ((real k 1)) (circle c (like a)))"
+        )
+        k_decl = r.forms[0].items[1].decl
+        copied_r = [x for x in r.forms[3].items[3].items if hasattr(x, "items")][-1]
+        assert copied_r.items[1].decl == k_decl
+
+    def test_pos_of_the_copied_shape_and_one_of_x_and_y(self):
+        r = resolved("(scene s (circle a (pos [1 2])) (circle b (like a) (x 5)))")
+        b = r.forms[0].items[3]
+        assert sorted(_labels(b)) == ["x", "y"]
+
+    def test_the_string_of_a_text_is_copied(self):
+        r = resolved("(scene s (text t 'hi' (x 1)) (text u (like t) (x 2)))")
+        assert r.forms[0].items[3].items[2].value == "hi"
+
+    def test_a_record_gives_the_attributes_that_the_shape_takes(self):
+        r = resolved(
+            "(record style (color fill #'ff0000') (real stroke-width 1) (real size 3))"
+            " (scene s (circle c (r 1) (like style)))"
+        )
+        c = r.forms[1].items[2]
+        assert sorted(_labels(c)) == ["fill", "r", "stroke-width"]
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(scene s (rect a (width 1)) (circle b (like a)))",
+            "(scene s (group g (circle a (r 1))) (group h (like g)))",
+            "(scene s (circle b (like a)))",
+            "(real k 1) (scene s (circle b (like k)))",
+        ],
+    )
+    def test_a_like_of_another_kind_is_an_error(self, src):
+        error(src)
+
+    def test_an_instance_copies_an_instance_of_the_same_motif(self):
+        r = resolved(
+            "(motif dot ((real size 1)) (circle c (r size)))"
+            " (scene s (dot d1 (size 2) (x 1)) (dot d2 (like d1) (x 3)))"
+        )
+        assert sorted(_labels(r.forms[1].items[3])) == ["size", "x"]
+
+    def test_an_instance_is_not_a_motif(self):
+        error("(motif dot () (circle c (r 1))) (scene s (dot d1) (d1 d2))")
