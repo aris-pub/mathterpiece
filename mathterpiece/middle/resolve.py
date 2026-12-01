@@ -266,6 +266,7 @@ class _Resolver:
         # The files that declare names built from strings, whose names are known only after the
         # expand step.
         self.built_files: set[Path] = set()
+        self.built_exports: set[int] = set()
         self.decls: dict[int, Decl] = {}
         # Each declaration resolved so far, by the key of its name, for (like …) to copy.
         self.declared: dict[int, Form] = {}
@@ -557,6 +558,9 @@ class _Resolver:
         if not names:
             name = scope.add(file, "file", node.items[1].pos)
             self.exports[name.decl] = exported
+            if built:
+                # The file may declare more names with (name S): the prove step checks them.
+                self.built_exports.add(name.decl)
             return Form((node.items[0], name), node.pos)
         out = []
         for n in names:
@@ -895,6 +899,17 @@ class _Resolver:
                 out.append(self.named(x, h, named.get(h), scope, as_scope))
                 continue
             slot = slots[min(k, len(slots) - 1)] if slots else None
+            while (
+                slot is not None
+                and slot["mult"] == "?"
+                and slot["type"] not in ("movement", "instant")
+                and k + 1 < len(slots)
+                and _head(x) in ("move", "with-lag")
+            ):
+                # An optional argument left out, such as the source of an on-pointermove, before
+                # the movement.
+                k += 1
+                slot = slots[k]
             if slot is None or (k >= len(slots) and slot["mult"] not in ("*", "+")):
                 raise CompileError(
                     f"{head} takes no item like this one", getattr(x, "pos", node.pos)
@@ -1019,9 +1034,10 @@ class _Resolver:
             if isinstance(whole, Ref) and whole.decl in self.exports and isinstance(key, StrLit):
                 # F.N for a file F imported whole is the name N of that file (Rule import-puts-in).
                 exported = self.exports[whole.decl]
-                if key.value not in exported:
+                if key.value in exported:
+                    return Ref(key.value, exported[key.value], node.pos)
+                if whole.decl not in self.built_exports:
                     raise CompileError(f"{whole.text}.mtp has no name {key.value!r}", key.pos)
-                return Ref(key.value, exported[key.value], node.pos)
             return Form((items[0], whole, key), node.pos)
         if head == "let":
             return self.let(node, scope, self.expr)
