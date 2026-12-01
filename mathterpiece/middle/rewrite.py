@@ -26,7 +26,8 @@ from mathterpiece.nodes import (
 # The built-in types of Rule the-types (docs/spec/types.md), and the two type heads of
 # Rule type-forms.
 BUILTIN_TYPES = frozenset(
-    """int ratio real complex unit nonneg angle bool string color point none func list ease curve colormap
+    """int ratio real complex unit nonneg angle bool string color point none func list ease curve
+    colormap
     rand-seed shape circle rect ellipse line triangle polyline polygon bezier arc ring text group
     scene formula term record font movement movement-group page-object component view control
     listener writer jumper mover canvas readout display slider button play stepper toggle instant
@@ -38,6 +39,7 @@ TYPE_DECLARATIONS = frozenset({"motif", "variant", "animation", "interface", "ty
 # its members.
 GROUP_ARGUMENTS = frozenset({"lag", "rounds", "defaults", "doc"})
 MOVEMENT_GROUPS = frozenset({"with-lag", "in-order", "at-once"})
+MOVEMENT_HEADS = MOVEMENT_GROUPS | {"move", "jump", "wait"}
 RANDOM_FUNCTIONS = frozenset({"rand", "rand-int", "choice", "shuffled"})
 DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "shift-y": "y"}
 
@@ -411,6 +413,9 @@ class _Rewriter:
 
     def sugar_on_pointermove(self, form: Form) -> Node:
         if len(form.items) < 2 or not isinstance(form.items[1], Name):
+            return form
+        if any(_head(x) in MOVEMENT_HEADS or _head(x) == "as" for x in form.items[2:]):
+            # The name is the source of a listener that has its own movement, not a target.
             return form
         pos = form.pos
         p = self.unused_name(pos)

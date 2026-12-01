@@ -1,0 +1,746 @@
+"""Name resolution, the second half of the rewrite step (Rule compile-steps): each use of a name in
+the core forms is replaced by a Ref to the declaration or binding that it refers to, and each name
+that a form declares or binds by a Def, by the rules of docs/spec/scope.md.
+
+The heads, their positional arguments and their named arguments come from the signatures of the
+spec (signatures.py). The forms that have no signature block are handled by hand below, from the
+inventory of heads (docs/spec/heads.md)."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.rewrite import BUILTIN_TYPES
+from mathterpiece.middle.signatures import SIGNATURES
+from mathterpiece.nodes import NOPOS, Bar, Form, Name, Node, NoneLit, Pos, StrLit
+
+
+@dataclass(frozen=True, slots=True)
+class Ref:
+    """A use of a name: decl is the key of what it refers to in the Resolved table."""
+
+    text: str
+    decl: int
+    pos: Pos = field(default=NOPOS, compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Def:
+    """A name that a form declares or binds."""
+
+    text: str
+    decl: int
+    pos: Pos = field(default=NOPOS, compare=False)
+
+
+@dataclass
+class Decl:
+    key: int
+    text: str
+    # What the name is: a head such as "circle", "func" or "motif" for a declaration, "binding"
+    # for a let, foreach, parameter or (as N) name, "import" for a name that an import makes
+    # usable, and "builtin" for a built-in function or constant.
+    kind: str
+    pos: Pos = NOPOS
+
+
+@dataclass
+class Resolved:
+    forms: tuple
+    decls: dict[int, Decl]
+
+
+# The keywords of Rule keywords (docs/spec/lexical.md).
+KEYWORDS = frozenset(
+    """scene formula record palette movement circle rect ellipse line triangle polyline polygon
+    bezier arc ring text group row column parametric canvas readout display slider button play
+    stepper toggle on-drag on-click on-release on-dragstart on-dragend on-enter on-leave
+    on-pointermove on-show on-hide on-view on-ready on-live on-quiet func colormap type interface
+    motif variant animation import let foreach exists-when term doc . name if when cond and or or?
+    fn rec type-of as free list-of color-of point-of collect move wait jump with-lag lag at-once
+    in-order""".split()
+)
+OPERATORS = frozenset("+ - * / ^ < <= > >= = != not mod".split())
+CONSTANTS = frozenset({"pi", "tau", "euler"})
+BUILTIN_FUNCTIONS = (
+    frozenset(
+        head
+        for head, sigs in SIGNATURES.items()
+        if all(s["page"] == "builtins" for s in sigs) and head != "box-point"
+    )
+    | OPERATORS
+    # Defined in Rule may-evaluate-to-none (docs/spec/evaluation.md), which has no signature block.
+    | frozenset({"none?", "some?"})
+)
+# The names of the file rand, which Rule name-lookup names in its message.
+RAND_NAMES = frozenset({"rand", "rand-int", "choice", "shuffled", "next-seed", "seed", "dice-roll"})
+SHAPE_HEADS = frozenset(
+    """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
+    column""".split()
+)
+VIEW_HEADS = frozenset({"canvas", "readout", "display"})
+LISTENER_HEADS = frozenset(
+    h for h, sigs in SIGNATURES.items() if any("listener" in s["like"] for s in sigs)
+) | frozenset({"on-view", "on-ready", "on-live", "on-quiet", "on-show", "on-hide"})
+# The named arguments of the heads that have no signature block (docs/spec/heads.md).
+CANVAS_LABELS = frozenset(
+    """x y width height shift shift-x shift-y rotate scale-x scale-y pan zoom toggle-duration
+    toggle-ease doc label""".split()
+)
+READOUT_LABELS = frozenset({"font", "doc", "label"})
+DISPLAY_LABELS = frozenset({"kind", "doc", "label"})
+# Forms whose body is a scope of its own (Rule scopes).
+CONDITION_HEADS = frozenset({">=", ">", "<=", "<", "length", "one-of", "const"})
+# (like positioned) stands for (x:real 0) (y:real 0) (docs/spec/scene.md).
+EXTRA_LIKES = {"positioned": {"x": {"value": "real"}, "y": {"value": "real"}}}
+# Named arguments that a rule states but no signature block lists: the defaults of a formula
+# (Rule formula-defaults).
+EXTRA_NAMED = {"formula": {"defaults": {"args": []}}}
+
+
+def resolve(forms: tuple[Node, ...]) -> Resolved:
+    """Each name of the core forms of a source resolved, by Rule name-lookup."""
+    r = _Resolver()
+    file = _Scope(None, r)
+    out = tuple(r.item(f, file) for f in forms)
+    return Resolved(out, r.decls)
+
+
+def _head(node: Node) -> str | None:
+    if isinstance(node, Form) and node.items:
+        first = node.items[0]
+        if isinstance(first, Name) and len(first.parts) == 1 and isinstance(first.parts[0], str):
+            return first.parts[0]
+    return None
+
+
+def _text(node: Node) -> str | None:
+    if isinstance(node, Name) and len(node.parts) == 1 and isinstance(node.parts[0], str):
+        return node.parts[0]
+    return None
+
+
+def _merged(head: str) -> dict:
+    """The signature of a head, with each (like X) put in, and alternatives joined."""
+    out: dict = {"positional": None, "named": {}}
+    for sig in SIGNATURES.get(head, []):
+        if sig["page"] == "overview" and len(SIGNATURES[head]) > 1:
+            continue
+        if out["positional"] is None or len(sig["positional"]) > len(out["positional"]):
+            out["positional"] = list(sig["positional"])
+        out["named"].update(sig["named"])
+        for like in sig["like"]:
+            if like in EXTRA_LIKES:
+                out["named"].update(EXTRA_LIKES[like])
+                continue
+            inner = _merged(like)
+            out["named"].update(inner["named"])
+            out["positional"] = out["positional"] + [
+                p for p in inner["positional"] if p not in out["positional"]
+            ]
+    if out["positional"] is None:
+        out["positional"] = []
+    out["named"].update(EXTRA_NAMED.get(head, {}))
+    return out
+
+
+class _Scope:
+    """A scope of Rule scopes. A let or foreach scope holds only its own bindings: the declarations
+    in its items go to the body scope around it."""
+
+    def __init__(self, parent: _Scope | None, resolver: _Resolver, *, body: bool = True):
+        self.parent = parent
+        self.r = resolver
+        self.names: dict[str, int] = {}
+        self.body: _Scope = self if body or parent is None else parent.body
+        self.file: _Scope = self if parent is None else parent.file
+
+    def add(self, text: str, kind: str, pos: Pos) -> Def:
+        if (
+            text in KEYWORDS
+            or text in BUILTIN_TYPES
+            or text in OPERATORS
+            or text in ("concat", "fmt")
+        ):
+            raise CompileError(
+                f"{text!r} is a keyword or a built-in type and names nothing else", pos
+            )
+        if text in self.names:
+            raise CompileError(f"{text!r} is declared twice in one scope", pos)
+        key = self.r.new(text, kind, pos)
+        self.names[text] = key
+        return Def(text, key, pos)
+
+    def lookup(self, text: str, pos: Pos) -> Ref | Name:
+        scope: _Scope | None = self
+        while scope is not None:
+            if text in scope.names:
+                key = scope.names[text]
+                if key in self.r.open and self.r.decls[key].kind not in (
+                    "func",
+                    *SHAPE_HEADS,
+                    "motif",
+                ):
+                    raise CompileError(f"{text!r} reads itself", pos)
+                return Ref(text, key, pos)
+            scope = scope.parent
+        if text in BUILTIN_FUNCTIONS or text in CONSTANTS or text in ("concat", "fmt"):
+            return Ref(text, self.r.builtin(text), pos)
+        if text in RAND_NAMES:
+            raise CompileError(f"{text} comes from the standard library: (import rand {text})", pos)
+        if self.r.built_names:
+            # A name built from a string, (name S), is known only once S is: the prove step
+            # resolves the names that may be among them (docs/spec/scope.md).
+            return Name((text,), pos)
+        raise CompileError(f"no declaration of {text!r} comes before this use", pos)
+
+
+class _Resolver:
+    def __init__(self):
+        self.decls: dict[int, Decl] = {}
+        self.builtins: dict[str, int] = {}
+        self.open: set[int] = set()
+        # Whether a declaration so far takes its name from a string, by (name S) or as a term of a
+        # formula whose string is not known before the fold step.
+        self.built_names = False
+
+    def new(self, text: str, kind: str, pos: Pos) -> int:
+        key = len(self.decls) + 1
+        self.decls[key] = Decl(key, text, kind, pos)
+        return key
+
+    def builtin(self, text: str) -> int:
+        if text not in self.builtins:
+            self.builtins[text] = self.new(text, "builtin", NOPOS)
+        return self.builtins[text]
+
+    def kind_of(self, node: Node, scope: _Scope) -> str | None:
+        """The kind of the declaration that a name refers to, without failing when it has none."""
+        text = _text(node)
+        s: _Scope | None = scope
+        while text is not None and s is not None:
+            if text in s.names:
+                return self.decls[s.names[text]].kind
+            s = s.parent
+        return None
+
+    # Items of bodies: declarations, let, foreach, exists-when and the rest.
+
+    def item(self, node: Node, scope: _Scope) -> Node:
+        if not isinstance(node, Form) or not node.items:
+            return self.expr(node, scope)
+        head = _head(node)
+        first = node.items[0]
+        if head == "import":
+            return self.import_(node, scope)
+        if head == "let":
+            return self.let(node, scope, self.item)
+        if head == "foreach":
+            return self.foreach(node, scope, self.item)
+        if head in ("exists-when", "doc", "opt"):
+            return Form((first, *(self.expr(x, scope) for x in node.items[1:])), node.pos)
+        if (
+            head in ("func", "colormap")
+            or _head(first) == "type-apply"
+            and _text(first.items[1]) == "func"
+        ):
+            return self.function(node, scope)
+        if head in ("motif", "variant", "animation"):
+            return self.template(node, scope, head)
+        if head == "type":
+            return self.type_decl(node, scope)
+        if head == "interface":
+            return self.interface(node, scope)
+        if head in ("record", "rec"):
+            return self.record(node, scope)
+        if head == "var":
+            name = self.define(node.items[1], scope, "var")
+            return Form(
+                (
+                    first,
+                    name,
+                    self.type_(node.items[2], scope),
+                    *(self.expr(x, scope) for x in node.items[3:]),
+                ),
+                node.pos,
+            )
+        if head in VIEW_HEADS:
+            return self.view(node, scope, head)
+        if head in SIGNATURES or head in SHAPE_HEADS:
+            return self.signed(node, scope, head)
+        if self.is_type(first, scope):
+            return self.variable_or_shape(node, scope)
+        kind = self.kind_of(first, scope)
+        if kind in ("motif", "variant"):
+            return self.instance(node, scope, kind)
+        if _head(first) == "." and self.kind_of(first.items[1], scope) == "import":
+            # A motif or a variant of an imported file, written through the file's name.
+            return self.instance(node, scope, "import")
+        return self.expr(node, scope)
+
+    def define(self, node: Node, scope: _Scope, kind: str) -> Node:
+        """The name of a declaration: a Def, none for a declaration with no name, or (name S)."""
+        if isinstance(node, NoneLit):
+            return node
+        if _head(node) == "name":
+            self.built_names = True
+            return Form((node.items[0], *(self.expr(x, scope) for x in node.items[1:])), node.pos)
+        text = _text(node)
+        if text is None:
+            raise CompileError(
+                "expected the name of the declaration here", getattr(node, "pos", NOPOS)
+            )
+        target = scope.body
+        if getattr(target, "motif", False) and text in target.file.names:
+            raise CompileError(
+                f"{text!r} is declared at the top level of the file, so a motif may not declare it",
+                node.pos,
+            )
+        return target.add(text, kind, node.pos)
+
+    def let(self, node: Form, scope: _Scope, then) -> Form:
+        if len(node.items) < 2 or not isinstance(node.items[1], Form):
+            raise CompileError("a let takes a list of (NAME VALUE)", node.pos)
+        inner = _Scope(scope, self, body=False)
+        pairs = []
+        for pair in node.items[1].items:
+            if not (isinstance(pair, Form) and len(pair.items) == 2 and _text(pair.items[0])):
+                raise CompileError("each binding of a let is (NAME VALUE)", pair.pos)
+            value = self.expr(pair.items[1], inner)
+            pairs.append(
+                Form(
+                    (inner.add(_text(pair.items[0]), "binding", pair.items[0].pos), value), pair.pos
+                )
+            )
+        body = [then(x, inner) for x in node.items[2:]]
+        return Form((node.items[0], Form(tuple(pairs), node.items[1].pos), *body), node.pos)
+
+    def foreach(self, node: Form, scope: _Scope, then) -> Form:
+        if len(node.items) < 3 or not _text(node.items[1]):
+            raise CompileError("a foreach takes a name and a list or a count", node.pos)
+        over = self.expr(node.items[2], scope)
+        inner = _Scope(scope, self, body=False)
+        name = inner.add(_text(node.items[1]), "binding", node.items[1].pos)
+        body = [then(x, inner) for x in node.items[3:]]
+        return Form((node.items[0], name, over, *body), node.pos)
+
+    def import_(self, node: Form, scope: _Scope) -> Form:
+        if len(node.items) < 2 or not _text(node.items[1]):
+            raise CompileError("an import names a file", node.pos)
+        names = node.items[2:]
+        if not names:
+            return Form(
+                (node.items[0], scope.add(_text(node.items[1]), "import", node.items[1].pos)),
+                node.pos,
+            )
+        out = []
+        for n in names:
+            if not _text(n):
+                raise CompileError("an import lists names", getattr(n, "pos", node.pos))
+            out.append(scope.add(_text(n), "import", n.pos))
+        return Form((node.items[0], node.items[1], *out), node.pos)
+
+    def params(self, node: Node, outer: _Scope, inner: _Scope) -> Node:
+        """A list of parameters (T N DEFAULT?). The types and defaults are read in the scope
+        around the form, so a default never reads another parameter."""
+        if not isinstance(node, Form):
+            raise CompileError("expected a list of parameters", getattr(node, "pos", NOPOS))
+        out = []
+        for p in node.items:
+            if _text(p):
+                out.append(inner.add(_text(p), "binding", p.pos))
+                continue
+            if not (isinstance(p, Form) and len(p.items) >= 2 and _text(p.items[1])):
+                raise CompileError("each parameter is (TYPE NAME DEFAULT?)", p.pos)
+            type_ = self.type_(p.items[0], outer)
+            default = [self.condition(x, outer) for x in p.items[2:]]
+            out.append(
+                Form(
+                    (type_, inner.add(_text(p.items[1]), "binding", p.items[1].pos), *default),
+                    p.pos,
+                )
+            )
+        return Form(tuple(out), node.pos)
+
+    def function(self, node: Form, scope: _Scope) -> Form:
+        head = node.items[0]
+        kind = "colormap" if _head(node) == "colormap" else "func"
+        if kind == "colormap":
+            name = self.define(node.items[1], scope, kind)
+            items = [self.named_or_expr(x, scope, {"positions", "doc"}) for x in node.items[2:]]
+            return Form((head, name, *items), node.pos)
+        if len(node.items) < 4:
+            raise CompileError("a func takes a name, parameters and a body", node.pos)
+        head = head if isinstance(head, Name) else self.type_(head, scope)
+        name = self.define(node.items[1], scope, kind)
+        if isinstance(name, Def):
+            self.open.add(name.decl)
+        body = _Scope(scope, self)
+        params = self.params(node.items[2], scope, body)
+        rest = [
+            self.expr(x, body) if _head(x) != "doc" else self.item(x, scope) for x in node.items[3:]
+        ]
+        if isinstance(name, Def):
+            self.open.discard(name.decl)
+        return Form((head, name, params, *rest), node.pos)
+
+    def template(self, node: Form, scope: _Scope, head: str) -> Form:
+        """A motif, a variant or an animation: a name, parameters and a body."""
+        if len(node.items) < 3:
+            raise CompileError(f"a {head} takes a name, parameters and a body", node.pos)
+        name = self.define(node.items[1], scope, head)
+        body = _Scope(scope, self)
+        body.motif = head in ("motif", "variant")
+        params = self.params(node.items[2], scope, body)
+        items = []
+        for x in node.items[3:]:
+            if _head(x) == "as" and len(x.items) == 2 and _text(x.items[1]):
+                items.append(
+                    Form(
+                        (x.items[0], body.add(_text(x.items[1]), "binding", x.items[1].pos)), x.pos
+                    )
+                )
+            elif head == "animation":
+                items.append(self.named_or_expr(x, body, {"doc"}))
+            else:
+                items.append(self.item(x, body))
+        return Form((node.items[0], name, params, *items), node.pos)
+
+    def type_decl(self, node: Form, scope: _Scope) -> Form:
+        if len(node.items) < 3:
+            raise CompileError("a type takes a name and a type", node.pos)
+        name = self.define(node.items[1], scope, "type")
+        return Form(
+            (
+                node.items[0],
+                name,
+                self.type_(node.items[2], scope),
+                *(self.condition(c, scope) for c in node.items[3:]),
+            ),
+            node.pos,
+        )
+
+    def interface(self, node: Form, scope: _Scope) -> Form:
+        name = self.define(node.items[1], scope, "interface")
+        out = []
+        for a in node.items[2:]:
+            if not (isinstance(a, Form) and len(a.items) >= 2):
+                raise CompileError(
+                    "each item of an interface is (TYPE ATTRIBUTE CONDITION…)", a.pos
+                )
+            out.append(
+                Form(
+                    (
+                        self.type_(a.items[0], scope),
+                        a.items[1],
+                        *(self.condition(c, scope) for c in a.items[2:]),
+                    ),
+                    a.pos,
+                )
+            )
+        return Form((node.items[0], name, *out), node.pos)
+
+    def record(self, node: Form, scope: _Scope) -> Form:
+        rec = _head(node) == "rec"
+        name = None if rec else self.define(node.items[1], scope, "record")
+        body = _Scope(scope, self)
+        items = [self.item(x, body) for x in node.items[(1 if rec else 2) :]]
+        return Form((node.items[0], *([name] if name is not None else []), *items), node.pos)
+
+    def view(self, node: Form, scope: _Scope, head: str) -> Form:
+        labels = {"canvas": CANVAS_LABELS, "readout": READOUT_LABELS, "display": DISPLAY_LABELS}[
+            head
+        ]
+        name = self.define(node.items[1], scope, head)
+        out = []
+        for x in node.items[2:]:
+            h = _head(x)
+            if h in LISTENER_HEADS:
+                out.append(self.item(x, scope))
+            else:
+                out.append(self.named_or_expr(x, scope, labels))
+        return Form((node.items[0], name, *out), node.pos)
+
+    def named_or_expr(self, x: Node, scope: _Scope, labels) -> Node:
+        if _head(x) in labels:
+            return Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos)
+        return self.expr(x, scope)
+
+    def is_type(self, node: Node, scope: _Scope) -> bool:
+        """Whether a head is a type, so that the form declares a variable or a shape."""
+        if isinstance(node, Bar):
+            return True
+        text = _text(node)
+        if text is not None:
+            return text in BUILTIN_TYPES or self.kind_of(node, scope) in ("type", "interface")
+        h = _head(node)
+        if h in ("type-apply", "type-union", "type-intersect", "modular"):
+            return True
+        return isinstance(node, Form) and bool(node.items) and self.is_type(node.items[0], scope)
+
+    def shape_head(self, node: Node, scope: _Scope) -> str | None:
+        """The shape head of a head such as circle|none, or the motif of M|none."""
+        if _head(node) == "type-union":
+            for t in node.items[1:]:
+                if _text(t) in SHAPE_HEADS or self.kind_of(t, scope) in ("motif", "variant"):
+                    return _text(t)
+        return None
+
+    def variable_or_shape(self, node: Form, scope: _Scope) -> Form:
+        first = node.items[0]
+        shape = self.shape_head(first, scope)
+        if shape in SHAPE_HEADS:
+            return self.signed(node, scope, shape, head_node=self.type_(first, scope))
+        if shape is not None:
+            return self.instance(
+                node, scope, self.kind_of(Name((shape,)), scope), head_node=self.type_(first, scope)
+            )
+        if len(node.items) < 2:
+            raise CompileError("a variable takes a name", node.pos)
+        type_ = self.type_(first, scope)
+        name = self.define(node.items[1], scope, "variable")
+        if isinstance(name, Def):
+            self.open.add(name.decl)
+        rest = [self.condition(x, scope) for x in node.items[2:]]
+        if isinstance(name, Def):
+            self.open.discard(name.decl)
+        return Form((type_, name, *rest), node.pos)
+
+    def instance(self, node: Form, scope: _Scope, kind: str, head_node: Node | None = None) -> Form:
+        """(M N ARG…) for a motif or a variant M: its arguments are named, by its parameters and
+        by the arguments of a shape, so each is (LABEL VALUE)."""
+        head = head_node if head_node is not None else self.expr(node.items[0], scope)
+        name = self.define(node.items[1], scope, kind) if len(node.items) > 1 else None
+        if isinstance(name, Def):
+            self.open.add(name.decl)
+        out = []
+        for x in node.items[2:]:
+            if _head(x) == "like" and len(x.items) == 2:
+                out.append(Form((x.items[0], self.expr(x.items[1], scope)), x.pos))
+            elif _head(x) == "defaults":
+                out.append(self.defaults(x, scope))
+            elif _head(x) in ("let", "foreach", "exists-when"):
+                out.append(self.item(x, scope))
+            elif isinstance(x, Form) and _head(x):
+                out.append(Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos))
+            else:
+                out.append(self.expr(x, scope))
+        if isinstance(name, Def):
+            self.open.discard(name.decl)
+        return Form((head, *([name] if name is not None else []), *out), node.pos)
+
+    def defaults(self, x: Form, scope: _Scope) -> Form:
+        pairs = []
+        for p in x.items[1:]:
+            if not (isinstance(p, Form) and len(p.items) >= 2 and _head(p)):
+                raise CompileError(
+                    "each item of defaults is (ATTRIBUTE VALUE)", getattr(p, "pos", x.pos)
+                )
+            pairs.append(Form((p.items[0], *(self.expr(v, scope) for v in p.items[1:])), p.pos))
+        return Form((x.items[0], *pairs), x.pos)
+
+    def signed(self, node: Form, scope: _Scope, head: str, head_node: Node | None = None) -> Form:
+        """A form whose head has a signature: its items are matched to the named arguments by
+        their heads, and the rest to the positional arguments in order."""
+        sig = _merged(head)
+        named, slots = sig["named"], sig["positional"]
+        outer = scope
+        if head == "formula":
+            # A formula makes a scope of its own, for its terms and variables (Rule scopes), and
+            # its string declares its terms (Rule formula-terms).
+            scope = _Scope(scope, self)
+            strings = [x for x in node.items[2:3] if isinstance(x, StrLit)]
+            if strings:
+                for term in re.findall(r"\\term\{([^}]*)\}", strings[0].value):
+                    scope.add(term, "term", strings[0].pos)
+            else:
+                self.built_names = True
+        as_scope = scope
+        for x in node.items[1:]:
+            if _head(x) == "as" and "as" in named and len(x.items) == 2 and _text(x.items[1]):
+                as_scope = _Scope(scope, self, body=False)
+                as_scope.add(_text(x.items[1]), "binding", x.items[1].pos)
+        out: list[Node] = []
+        k = 0
+        name_def = None
+        for x in node.items[1:]:
+            h = _head(x)
+            if h == "like" and len(x.items) == 2:
+                out.append(Form((x.items[0], self.expr(x.items[1], scope)), x.pos))
+                continue
+            if h in named or h in ("let", "foreach") and k >= len(slots):
+                out.append(self.named(x, h, named.get(h), scope, as_scope))
+                continue
+            slot = slots[min(k, len(slots) - 1)] if slots else None
+            if slot is None or (k >= len(slots) and slot["mult"] not in ("*", "+")):
+                raise CompileError(
+                    f"{head} takes no item like this one", getattr(x, "pos", node.pos)
+                )
+            if slot["mult"] not in ("*", "+"):
+                k += 1
+            if slot["name"] == "N" and head == "term":
+                out.append(scope.lookup(_text(x), x.pos) if _text(x) else self.expr(x, scope))
+            elif slot["name"] == "NAME":
+                name_def = self.define(x, outer, head)
+                if isinstance(name_def, Def):
+                    self.open.add(name_def.decl)
+                out.append(name_def)
+            elif (
+                slot["type"]
+                and slot["type"].startswith("(")
+                and (
+                    "shape" in slot["type"] or "variable" in slot["type"] or "term" in slot["type"]
+                )
+            ):
+                out.append(self.item(x, scope))
+            elif slot["type"] in ("movement", "instant"):
+                out.append(self.expr(x, as_scope))
+            else:
+                out.append(self.expr(x, scope))
+        if isinstance(name_def, Def):
+            self.open.discard(name_def.decl)
+        first = head_node if head_node is not None else node.items[0]
+        return Form((first, *out), node.pos)
+
+    def named(
+        self, x: Form, label: str, spec: dict | None, scope: _Scope, as_scope: _Scope
+    ) -> Node:
+        if label == "as" and as_scope is not scope:
+            return Form(
+                (
+                    x.items[0],
+                    Def(_text(x.items[1]), as_scope.names[_text(x.items[1])], x.items[1].pos),
+                ),
+                x.pos,
+            )
+        if label in ("let", "foreach"):
+            return self.item(x, scope)
+        if label == "defaults":
+            return self.defaults(x, scope)
+        return Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos)
+
+    # Types and conditions.
+
+    def type_(self, node: Node, scope: _Scope) -> Node:
+        text = _text(node)
+        if text is not None:
+            if text in BUILTIN_TYPES:
+                return node
+            return scope.lookup(text, node.pos)
+        if isinstance(node, NoneLit):
+            return node
+        if isinstance(node, Bar):
+            return Form(
+                (Name(("type-union",), node.pos), *(self.type_(t, scope) for t in node.items)),
+                node.pos,
+            )
+        h = _head(node)
+        if h in ("type-apply", "type-union", "type-intersect"):
+            return Form((node.items[0], *(self.type_(t, scope) for t in node.items[1:])), node.pos)
+        if h == "modular":
+            return Form(
+                (
+                    node.items[0],
+                    self.type_(node.items[1], scope),
+                    *(self.expr(v, scope) for v in node.items[2:]),
+                ),
+                node.pos,
+            )
+        if isinstance(node, Form) and node.items:
+            return Form(
+                (
+                    self.type_(node.items[0], scope),
+                    *(self.condition(c, scope) for c in node.items[1:]),
+                ),
+                node.pos,
+            )
+        raise CompileError("expected a type", getattr(node, "pos", NOPOS))
+
+    def condition(self, node: Node, scope: _Scope) -> Node:
+        if _head(node) in CONDITION_HEADS or _head(node) == "doc":
+            return Form((node.items[0], *(self.expr(v, scope) for v in node.items[1:])), node.pos)
+        return self.expr(node, scope)
+
+    # Expressions.
+
+    def expr(self, node: Node, scope: _Scope) -> Node:
+        text = _text(node)
+        if text is not None:
+            if text in BUILTIN_TYPES:
+                return node
+            return scope.lookup(text, node.pos)
+        if isinstance(node, Name):
+            raise CompileError("a name with parts is left after the rewrite step", node.pos)
+        if not isinstance(node, Form) or not node.items:
+            return node
+        head = _head(node)
+        items = node.items
+        if head == ".":
+            key = items[2]
+            key = key if isinstance(key, StrLit) else self.expr(key, scope)
+            return Form((items[0], self.expr(items[1], scope), key), node.pos)
+        if head == "let":
+            return self.let(node, scope, self.expr)
+        if head == "foreach":
+            return self.foreach(node, scope, self.expr)
+        if head == "fn":
+            if len(items) < 3:
+                raise CompileError("fn takes parameters and a body", node.pos)
+            inner = _Scope(scope, self)
+            params = items[1]
+            if _text(params):
+                p = inner.add(_text(params), "binding", params.pos)
+            else:
+                p = self.params(params, scope, inner)
+            return Form((items[0], p, *(self.expr(x, inner) for x in items[2:])), node.pos)
+        if head in ("type-apply", "type-union", "type-intersect", "modular"):
+            return self.type_(node, scope)
+        if head == "as" and len(items) == 3:
+            return Form(
+                (items[0], self.type_(items[1], scope), self.expr(items[2], scope)), node.pos
+            )
+        if head == "rec":
+            return self.record(node, scope)
+        if head in ("move", "with-lag"):
+            return self.signed(node, scope, head)
+        if head in (
+            "if",
+            "name",
+            "free",
+            "list-of",
+            "point-of",
+            "color-of",
+            "or?",
+            "type-of",
+            "opt",
+        ):
+            return Form((items[0], *(self.expr(x, scope) for x in items[1:])), node.pos)
+        if (
+            head in SIGNATURES
+            and head not in BUILTIN_FUNCTIONS
+            and head not in RAND_NAMES
+            and scope.r.kind_of(items[0], scope) is None
+        ):
+            return self.item(node, scope)
+        fn = self.expr(items[0], scope)
+        kind = self.decls[fn.decl].kind if isinstance(fn, Ref) else None
+        labels = (
+            _merged(head)["named"] if head in SIGNATURES and kind in ("builtin", "import") else {}
+        )
+        args = []
+        for x in items[1:]:
+            if (
+                _head(x) in labels
+                or kind == "animation"
+                and _head(x)
+                and not self.callable(x, scope)
+            ):
+                args.append(Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos))
+            else:
+                args.append(self.expr(x, scope))
+        return Form((fn, *args), node.pos)
+
+    def callable(self, x: Form, scope: _Scope) -> bool:
+        return self.kind_of(x.items[0], scope) is not None or _head(x) in BUILTIN_FUNCTIONS
