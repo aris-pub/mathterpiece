@@ -417,9 +417,9 @@ This rule exists to define `min` and `max`, which find the smallest and the larg
 
 ````{rule} min-and-max
 ```mtp-sig
-(min ITEMS:real|list[real]+):real
+(min ITEMS:N|list[N]+):N|none
 
-(max ITEMS:real|list[real]+):real
+(max ITEMS:N|list[N]+):N|none
 
 (min XS:list[T] (key:func[T real])):T|none
 
@@ -428,12 +428,12 @@ This rule exists to define `min` and `max`, which find the smallest and the larg
 
 | Call | Its value | Range |
 |---|---|---|
-| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
+| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items, and `none` when there are no items | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
 | `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | the range of the items of XS |
 ````
 
 So `(max g.r)` is the largest radius of the members of a group `g`, and `(min ps (key (fn p (dist p q))))`
-is the point of `ps` nearest to `q`.
+is the point of `ps` nearest to `q`. N is `int`, `ratio` or `real`, since complex numbers have no order.
 
 This rule exists so that the prover can work out the range of each read of a parameter of the function that a built-in function on lists calls.
 
