@@ -335,7 +335,8 @@ This rule exists so that a movement group can hold a movement or an animation by
 ```{rule} movement-names
 A member of a movement group may be written as a name. The name of a movement declared with
 `movement` stands for that movement, and the name `A` of an animation with no parameters stands for
-`(A)` ({numref}`animation-movements`).
+`(A)` ({numref}`animation-movements`). The name of an animation that has parameters, even when each of
+them has a default, is a compile error as a member.
 ```
 
 So `(in-order grow (wait 1))`, written after `(movement grow c.r (to 2) (duration 1))`, results in a
