@@ -316,7 +316,7 @@ The file `math` holds exactly these declarations:
 
 (func mean ((list[real] xs))
   doc@'The mean of the items of a list, and none for an empty list.'
-  (/ (sum xs) (count xs)))
+  (/ (sum xs) xs.length))
 
 (func sigmoid ((real x))
   doc@'The logistic curve: 1 / (1 + e^−x), from 0 far left to 1 far right, 1/2 at 0.'
