@@ -349,6 +349,24 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 (all XS:list[T] F:func[T bool])
 
 (somes XS:list[T|none])
+
+(joined XS:list[T]+)
+
+(flattened XS:list[list[T]])
+
+(slice XS:list[T] FROM:int TO:int)
+
+(has? XS:list[T] X:T)
+
+(position XS:list[T] X:T)
+
+(distinct XS:list[T])
+
+(repeated X:T N:(int (>= 0)))
+
+(least XS:list[T] F:func[T real])
+
+(greatest XS:list[T] F:func[T real])
 ```
 
 | Call | Its value | Result type | Range |
@@ -364,6 +382,14 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 | `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | `bool` | |
 | `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
 | `(somes XS)` | the items of XS that are not `none`, in order | `list[T]` | |
+| `(joined XS…)` | the items of each list, the lists in order | `list[T]` | |
+| `(flattened XS)` | the items of each list that is an item of XS, in order | `list[T]` | |
+| `(slice XS FROM TO)` | the items of XS from the position FROM up to TO, TO left out, where a negative position counts back from the end as in `xs[i]`, and a position past an end is taken as that end | `list[T]` | |
+| `(has? XS X)` | `true` exactly when an item of XS equals X ({numref}`equality-by-content`) | `bool` | |
+| `(position XS X)` | the position of the first item of XS that equals X, and `none` when there is none | `int\|none` | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
+| `(distinct XS)` | the items of XS, each item that equals an item before it left out, in order | `list[T]` | |
+| `(repeated X N)` | the list of N items, each X | `list[T]` | |
+| `(least XS F)`, `(greatest XS F)` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | `T\|none` | the range of the items of XS |
 
 ````
 
@@ -382,11 +408,13 @@ each result of F, has the range of the type A.
 This rule exists to state which calls of built-in functions evaluate to lists of a known length.
 
 ```{rule} builtin-known-lengths
-A call of `map`, `sorted` or `reversed` has the {term}`known length` of its list XS when XS has
-one, and a call of
-`range` whose arguments are all known in the prove step has the number of its items as its known
-length. A call of `+`, `-` or `*` on lists has the known length of those lists. No other call of a
-built-in function has a known length.
+A call of `map`, `sorted` or `reversed` has the {term}`known length` of its list XS when XS has one,
+and a call of `range` whose arguments are all known in the prove step has the number of its items as
+its known length. A call of `+`, `-` or `*` on lists has the known length of those lists. A call of
+`joined` has the sum of the known lengths of its lists when each has one, a call of `repeated` whose
+N is known in the prove step has the known length N, and a call of `slice` whose XS has a known
+length and whose FROM and TO are known in the prove step has the number of items that it takes. No
+other call of a built-in function has a known length.
 ```
 
 So `(map {1 2 3} (fn k (* 2 k)))` has the known length 3.
