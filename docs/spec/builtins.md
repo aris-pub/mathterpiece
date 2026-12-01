@@ -264,29 +264,32 @@ This rule exists to define the built-in functions that evaluate to a point on th
 
 ````{rule} box-points
 ```mtp-sig
-(top S:shape GAP:real?0)
+(box-point S:shape GAP:real?0)
 
-(bottom S:shape GAP:real?0)
+(top (like box-point))
 
-(left S:shape GAP:real?0)
+(bottom (like box-point))
 
-(right S:shape GAP:real?0)
+(left (like box-point))
 
-(top-left S:shape GAP:real?0)
+(right (like box-point))
 
-(top-right S:shape GAP:real?0)
+(top-left (like box-point))
 
-(bottom-left S:shape GAP:real?0)
+(top-right (like box-point))
 
-(bottom-right S:shape GAP:real?0)
+(bottom-left (like box-point))
+
+(bottom-right (like box-point))
 ```
 
-The top of the box of a shape ({numref}`shape-box`) is its side toward the larger y. `(top S)`,
-`(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of the side of the box of S that
-is in the name of the function. `(top-left S)`, `(top-right S)`, `(bottom-left S)` and
-`(bottom-right S)` evaluate to the corner of that box that is in the name of the function. Each
-result is then moved out from the box by GAP, past each side in the name of the function. Each result is a `point` in the frame of the expression that holds the
-call ({numref}`evaluation-is-pure`).
+`(like box-point)` stands for the arguments S and GAP that these functions share. The top of the box
+of a shape ({numref}`shape-box`) is its side toward the larger y. `(top S)`, `(bottom S)`, `(left
+S)` and `(right S)` evaluate to the middle of the side of the box of S that is in the name of the
+function, and `(top-left S)`, `(top-right S)`, `(bottom-left S)` and `(bottom-right S)` to the
+corner of that box that is in the name of the function. Each result is then moved out from the box
+by GAP, past each side in the name of the function. Each result is a `point` in the frame of the
+expression that holds the call ({numref}`evaluation-is-pure`).
 ````
 
 So `(top-right p 0.05)` is 0.05 to the right of the box of `p` and 0.05 above it.
