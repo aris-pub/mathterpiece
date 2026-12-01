@@ -13,6 +13,10 @@ the result type in words. The rule's table holds the value of a call and its ran
 - `T`, `U` and `A`, written as a type or within a type, each stand for any one type, which is the
   same type everywhere in the signature and the table row of one function.
 - `N` stands in the same way for one of the number types `int`, `ratio`, `real` and `complex`.
+- A call is accepted when some choice of types for its letters makes the type of each argument a
+  {term}`subtype` of the type of its parameter, and each letter is then the narrowest such type. A
+  letter is never a union that no argument's type already holds, so `(joined {1} {'a'})` is a
+  compile error.
 - A range written as "its type" is the range of the result type ({numref}`range-rules`).
 - An empty cell of a Range column stands for a result that has no range.
 - An end of a range written with π is the binary64 number nearest to its exact value.
