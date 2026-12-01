@@ -219,7 +219,7 @@ and for no other arguments.
 
 So no expression results in an infinity or NaN: a real is always finite ({numref}`number-types`).
 The functions of the {term}`standard library` are written in mtp, and result in `none` where the
-built-in functions that they call result in `none` ({doc}`stdlib`).
+built-in functions that they call result in `none` ({doc}`builtins`).
 
 This rule exists so that the compiler reports an expression that can never have a value, instead of the runtime drawing nothing in its place.
 

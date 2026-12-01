@@ -142,7 +142,7 @@ comes from the standard library: (import rand)".
 1. The declaration or binding of the name in the innermost scope around the use that has the name
    before the use ({numref}`declare-before-use`), or, for an imported name, its declaration in the
    imported file.
-2. A built-in function or constant of that name ({doc}`stdlib`).
+2. A built-in function or constant of that name ({doc}`builtins`).
 ```
 
 So a source that calls `(rand-int 1 6)` and imports no `rand-int` is a compile error, "rand-int

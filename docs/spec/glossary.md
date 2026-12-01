@@ -247,7 +247,7 @@ built-in
 
 standard library
   The files that come with mtp, such as `math` and `rand`, which a source imports like any other
-  file. See {numref}`built-ins` and {doc}`stdlib`.
+  file. See {numref}`built-ins` and {doc}`builtins`.
 
 prover
   The part of the compiler that does the prove step: it checks types, proves ranges and

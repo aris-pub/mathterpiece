@@ -282,7 +282,7 @@ every item of a list is a list of known length m, the list has `(length m)` in i
 - a bound container, an `if` or a call of a `func` whose expression, branches or body have the same
   known length: that length
 - a spread `g.A` of a group, and `g.members`: the number of members
-- a call of a {term}`built-in` function: the length that {doc}`stdlib` states
+- a call of a {term}`built-in` function: the length that {doc}`builtins` states
 ```
 
 So the length of `(list xs {side 0 1})` is known, 3, even when `side` is known only while
@@ -464,7 +464,7 @@ its last arguments, and a call of a function value passes all of them. A paramet
 of `fn` may be a bare name where a function type is expected, and then has that type's parameter type.
 ```
 
-So in `(map xs (fn x (* 2 x)))`, with `xs` a `list[real]`, `x` is a real ({doc}`stdlib`). A parameter whose type is a function type holds a function value,
+So in `(map xs (fn x (* 2 x)))`, with `xs` a `list[real]`, `x` is a real ({doc}`builtins`). A parameter whose type is a function type holds a function value,
 so a call of it passes all of its arguments.
 
 This rule exists so that the compiler can assign a type to every call, a call of a recursive function included.
@@ -516,7 +516,7 @@ The type of each expression that is written where a type is expected must be a s
 | `(let (…) B)` | the type of B |
 | `(fn PARAMS B)` | {numref}`function-types` |
 | a call `(F A…)` of a function | the result type of F, with `none` added as {numref}`none-only-where-allowed` states |
-| a call of a built-in function | the result type in {doc}`stdlib`, {numref}`number-result-types` for arithmetic, with `none` added as {numref}`none-only-where-allowed` and {numref}`may-evaluate-to-none` state |
+| a call of a built-in function | the result type in {doc}`builtins`, {numref}`number-result-types` for arithmetic, with `none` added as {numref}`none-only-where-allowed` and {numref}`may-evaluate-to-none` state |
 | `(= A B)`, `(!= A B)` | `bool` ({numref}`equality-operands`) |
 | an {term}`interpolated string` | `string`, with `none` added when the type of one of its expressions includes `none` ({numref}`none-propagates`) |
 | `(name S)` | the type of the declaration that it names ({numref}`names-from-values`) |

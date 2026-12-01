@@ -2,7 +2,7 @@
 # Inventory of heads
 
 This page lists every head of mtp, by the context where it is written. Each table lists the heads of one context. The column "Defined in" lists the page where a core
-form's meaning is defined, the rule for a syntactic sugar form, or {doc}`stdlib` for a built-in.
+form's meaning is defined, the rule for a syntactic sugar form, or {doc}`builtins` for a built-in.
 
 (top-level-heads)=
 ## Top-level forms
