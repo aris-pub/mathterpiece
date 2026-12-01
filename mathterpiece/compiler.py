@@ -30,6 +30,7 @@ from mathterpiece.builtins import (
     range_by_count,
     range_by_gap,
 )
+from mathterpiece.errors import CompileError
 from mathterpiece.model import (
     Attribute,
     Expr,
@@ -405,13 +406,6 @@ EXISTS = "\0exists"
 OWN = "\0own"
 # (like x) comes before every other keyword argument (the author, 2026-11-06).
 LIKE_FIRST = "(like …) comes first, before the other arguments"
-
-
-class CompileError(Exception):
-    def __init__(self, msg: str, pos: Pos):
-        super().__init__(f"{pos}: {msg}")
-        self.msg = msg
-        self.pos = pos
 
 
 PARAMETRIC_SAMPLES = 361

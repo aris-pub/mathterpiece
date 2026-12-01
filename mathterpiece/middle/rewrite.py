@@ -1,0 +1,418 @@
+"""The rewrite step of Rule compile-steps (docs/spec/compiler-runtime.md): each syntactic sugar form
+is rewritten into core forms, by the table of Rule sugar-rewrites (docs/spec/core.md).
+
+A rewrite may produce sugar forms, so each result is rewritten again until no sugar is left. A form
+is matched against the table before its parts are rewritten, since some rows look at the parts as
+they were written (the target S.pos of an on-drag, for one)."""
+
+from collections.abc import Iterator
+
+from mathterpiece.errors import CompileError
+from mathterpiece.nodes import (
+    Bar,
+    BoolLit,
+    Brackets,
+    Form,
+    IntLit,
+    ListLit,
+    Name,
+    Node,
+    NoneLit,
+    PointLit,
+    Pos,
+    StrLit,
+)
+
+# The built-in types of Rule the-types (docs/spec/types.md), and the two type heads of
+# Rule type-forms.
+BUILTIN_TYPES = frozenset(
+    """int ratio real complex unit angle bool string color point none func list ease curve colormap
+    rand-seed shape circle rect ellipse line triangle polyline polygon bezier arc ring text group
+    scene formula term record font movement movement-group page-object component view control
+    listener writer jumper mover canvas readout display slider button play stepper toggle instant
+    positioned zero-duration""".split()
+)
+# The declarations whose name is the name of a type.
+TYPE_DECLARATIONS = frozenset({"motif", "variant", "animation", "interface", "type"})
+# The named arguments of with-lag (docs/spec/time.md): the other items of a movement group are
+# its members.
+GROUP_ARGUMENTS = frozenset({"lag", "rounds", "defaults", "doc"})
+MOVEMENT_GROUPS = frozenset({"with-lag", "in-order", "at-once"})
+RANDOM_FUNCTIONS = frozenset({"rand", "rand-int", "choice", "shuffled"})
+DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "shift-y": "y"}
+
+
+def rewrite(forms: tuple[Node, ...]) -> tuple[Node, ...]:
+    """The core forms that the forms of a source mean."""
+    return _Rewriter(forms).top(forms)
+
+
+def _head(node: Node) -> str | None:
+    """The plain name at the head of a form, if it has one."""
+    if isinstance(node, Form) and node.items:
+        first = node.items[0]
+        if isinstance(first, Name) and len(first.parts) == 1 and isinstance(first.parts[0], str):
+            return first.parts[0]
+    return None
+
+
+def _plain(node: Node) -> str | None:
+    """The text of a plain name, with no parts after it."""
+    if isinstance(node, Name) and len(node.parts) == 1 and isinstance(node.parts[0], str):
+        return node.parts[0]
+    return None
+
+
+def _name(text: str, pos: Pos) -> Name:
+    return Name((text,), pos)
+
+
+def _form(pos: Pos, head: str, *items: Node) -> Form:
+    return Form((_name(head, pos), *items), pos)
+
+
+def _dot(x: Node, key: Node, pos: Pos) -> Form:
+    return _form(pos, ".", x, key)
+
+
+def _walk(node: Node) -> Iterator[Node]:
+    yield node
+    children: tuple = ()
+    if isinstance(node, (Form, ListLit, PointLit, Bar, Brackets)):
+        children = node.items
+    elif isinstance(node, Name):
+        children = tuple(p for p in node.parts if not isinstance(p, str))
+    for child in children:
+        yield from _walk(child)
+
+
+class _Rewriter:
+    def __init__(self, forms: tuple[Node, ...]):
+        self.types = set(BUILTIN_TYPES)
+        self.used: set[str] = set()
+        for form in forms:
+            for node in _walk(form):
+                if _head(node) in TYPE_DECLARATIONS and len(node.items) > 1:
+                    declared = _plain(node.items[1])
+                    if declared:
+                        self.types.add(declared)
+                if isinstance(node, Name):
+                    self.used.update(p for p in node.parts if isinstance(p, str))
+
+    def unused_name(self, pos: Pos) -> Name:
+        """A name that the source does not use, for the binding of a pointer (Rule
+        pointer-binding)."""
+        text, k = "p", 0
+        while text in self.used:
+            k += 1
+            text = f"p-{k}"
+        return _name(text, pos)
+
+    def top(self, forms: tuple[Node, ...]) -> tuple[Node, ...]:
+        return tuple(self.items(forms, None))
+
+    def items(self, items: tuple[Node, ...], parent: str | None) -> list[Node]:
+        """The items of a form, each rewritten. A (pos …) item becomes two items."""
+        out: list[Node] = []
+        for item in items:
+            if _head(item) == "pos":
+                out.extend(self.node(x, parent) for x in self.pos(item))
+            elif _head(item) == "wait" and parent in MOVEMENT_GROUPS:
+                out.append(self.node(self.wait(item), parent))
+            else:
+                out.append(self.node(item, parent))
+        return out
+
+    def node(self, node: Node, parent: str | None = None) -> Node:
+        if isinstance(node, ListLit):
+            return self.node(_form(node.pos, "list-of", *node.items))
+        if isinstance(node, PointLit):
+            if len(node.items) != 2:
+                raise CompileError(f"a point has two items, not {len(node.items)}", node.pos)
+            return self.node(_form(node.pos, "point-of", *node.items))
+        if isinstance(node, Bar):
+            return self.node(_form(node.pos, "type-union", *node.items))
+        if isinstance(node, Name):
+            return self.name(node)
+        if isinstance(node, Form):
+            head = _head(node)
+            sugar = getattr(self, "sugar_" + head.replace("-", "_"), None) if head else None
+            if sugar is not None:
+                core = sugar(node)
+                if core is not node:
+                    return self.node(core, parent)
+            if not node.items:
+                return node
+            first = self.node(node.items[0])
+            return Form((first, *self.items(node.items[1:], head)), node.pos)
+        return node
+
+    def name(self, node: Name) -> Node:
+        first = node.parts[0]
+        if isinstance(first, str):
+            acc: Node = _name(first, node.pos)
+            is_type = first in self.types
+        else:
+            acc, is_type = self.node(first), False
+        for k, part in enumerate(node.parts[1:]):
+            if isinstance(part, str):
+                acc = _dot(acc, StrLit(part, node.pos), node.pos)
+            elif isinstance(part, Brackets):
+                if not (is_type and k == 0):
+                    raise CompileError("an item is chosen by one expression in brackets", part.pos)
+                acc = _form(node.pos, "type-apply", acc, *(self.node(x) for x in part.items))
+            elif is_type and k == 0:
+                acc = _form(node.pos, "type-apply", acc, self.node(part))
+            else:
+                acc = _dot(acc, self.node(part), node.pos)
+        return acc
+
+    def pos(self, form: Form) -> list[Node]:
+        """(pos P) as (x …) (y …)."""
+        if len(form.items) != 2:
+            raise CompileError("pos takes one point", form.pos)
+        p = form.items[1]
+        free = _head(p) == "free" and len(p.items) == 2
+        if free:
+            p = p.items[1]
+        if isinstance(p, PointLit) and len(p.items) == 2:
+            x, y = p.items
+        else:
+            for node in _walk(p):
+                if _head(node) in RANDOM_FUNCTIONS:
+                    raise CompileError(
+                        "pos would copy a random call into x and y, which then draw two values:"
+                        " hold the point in a let first",
+                        node.pos,
+                    )
+            x, y = _dot(p, IntLit(0, p.pos), p.pos), _dot(p, IntLit(1, p.pos), p.pos)
+        if free:
+            x, y = _form(form.pos, "free", x), _form(form.pos, "free", y)
+        return [_form(form.pos, "x", x), _form(form.pos, "y", y)]
+
+    def wait(self, form: Form) -> Form:
+        if len(form.items) != 2:
+            raise CompileError("wait takes one duration", form.pos)
+        return _form(
+            form.pos, "move", NoneLit(form.pos), _form(form.pos, "duration", form.items[1])
+        )
+
+    def sugar_when(self, form: Form) -> Node:
+        if len(form.items) != 3:
+            raise CompileError("when takes exactly two arguments, a test and a value", form.pos)
+        return _form(form.pos, "if", form.items[1], form.items[2], NoneLit(form.pos))
+
+    def sugar_cond(self, form: Form) -> Node:
+        clauses = form.items[1:]
+        for k, clause in enumerate(clauses):
+            last = k == len(clauses) - 1
+            if not (isinstance(clause, Form) and len(clause.items) == 2):
+                raise CompileError("each clause of a cond is (test value)", form.pos)
+            if (_plain(clause.items[0]) == "else") != last:
+                raise CompileError("a cond ends with (else value), and has one else", clause.pos)
+        if not clauses:
+            raise CompileError("a cond ends with (else value)", form.pos)
+        if len(clauses) == 1:
+            return clauses[0].items[1]
+        test, value = clauses[0].items
+        rest = Form((form.items[0], *clauses[1:]), form.pos)
+        return _form(form.pos, "if", test, value, rest)
+
+    def sugar_and(self, form: Form) -> Node:
+        return self.chain(
+            form, lambda a, rest: _form(form.pos, "if", a, rest, BoolLit(False, form.pos))
+        )
+
+    def sugar_or(self, form: Form) -> Node:
+        return self.chain(
+            form, lambda a, rest: _form(form.pos, "if", a, BoolLit(True, form.pos), rest)
+        )
+
+    def chain(self, form: Form, make) -> Node:
+        args = form.items[1:]
+        if not args:
+            raise CompileError(f"{_head(form)} takes one argument or more", form.pos)
+        if len(args) == 1:
+            return args[0]
+        return make(args[0], Form((form.items[0], *args[1:]), form.pos))
+
+    def sugar_collect(self, form: Form) -> Node:
+        pos, items = form.pos, form.items
+        if len(items) < 3:
+            raise CompileError("collect takes bindings, a list and a body", pos)
+        bindings = items[1]
+        if _plain(bindings):
+            if len(items) < 4:
+                raise CompileError("collect takes a name, a list and a body", pos)
+            x, xs, args, body = bindings, items[2], items[3:-1], items[-1]
+            tests = [a for a in args if _head(a) == "where" and len(a.items) == 2]
+            if len(tests) != len(args) or len(tests) > 1:
+                raise CompileError("collect takes at most one (where TEST) before its body", pos)
+            if tests:
+                xs = _form(pos, "where", xs, _form(pos, "fn", x, tests[0].items[1]))
+            return _form(pos, "map", xs, _form(pos, "fn", x, body))
+        if not (isinstance(bindings, Form) and bindings.items):
+            raise CompileError("the bindings of a collect are a name or a list of (X XS)", pos)
+        for b in bindings.items:
+            if not (
+                isinstance(b, Form)
+                and len(b.items) in (2, 3)
+                and all(_plain(n) for n in b.items[:-1])
+            ):
+                raise CompileError("each binding of a collect is (X XS) or (X I XS)", b.pos)
+        rest = items[2:]
+        if len(bindings.items) > 1:
+            first = Form(bindings.items[:1], bindings.pos)
+            others = Form(bindings.items[1:], bindings.pos)
+            inner = Form((items[0], others, *rest), pos)
+            return _form(pos, "flattened", Form((items[0], first, inner), pos))
+        (binding,) = bindings.items
+        if len(binding.items) == 2:
+            return Form((items[0], *binding.items, *rest), pos)
+        x, i, xs = binding.items
+        item = _dot(xs, i, pos)
+
+        def bound(e: Node) -> Node:
+            return _form(pos, "let", Form((Form((x, item), pos),), pos), e)
+
+        args = [
+            Form((a.items[0], bound(a.items[1])), a.pos)
+            if _head(a) == "where" and len(a.items) == 2
+            else a
+            for a in rest[:-1]
+        ]
+        length = _dot(xs, StrLit("length", pos), pos)
+        span = _form(pos, "range", IntLit(0, pos), length)
+        return Form((items[0], i, span, *args, bound(rest[-1])), pos)
+
+    def sugar_jump(self, form: Form) -> Node:
+        if len(form.items) != 3:
+            raise CompileError("jump takes exactly two arguments, a target and a value", form.pos)
+        pos = form.pos
+        target, value = form.items[1:]
+        return _form(
+            pos, "move", target, _form(pos, "to", value), _form(pos, "duration", IntLit(0, pos))
+        )
+
+    def sugar_move(self, form: Form) -> Node:
+        froms = [k for k, a in enumerate(form.items) if _head(a) == "from"]
+        if not froms:
+            return form
+        if len(froms) > 1 or len(form.items[froms[0]].items) != 2 or len(form.items) < 2:
+            raise CompileError("a move has at most one (from F)", form.pos)
+        pos, k = form.pos, froms[0]
+        target, start = form.items[1], form.items[k].items[1]
+        rest = Form(form.items[:k] + form.items[k + 1 :], pos)
+        return _form(pos, "in-order", _form(pos, "jump", target, start), rest)
+
+    def sugar_in_order(self, form: Form) -> Node:
+        return self.group(form, 1)
+
+    def sugar_at_once(self, form: Form) -> Node:
+        return self.group(form, 0)
+
+    def group(self, form: Form, lag: int) -> Node:
+        pos = form.pos
+        items = list(form.items[1:])
+        args = [a for a in items if _head(a) in GROUP_ARGUMENTS]
+        members = [a for a in items if _head(a) not in GROUP_ARGUMENTS]
+        added = _form(pos, "lag", IntLit(lag, pos))
+        defaults = [a for a in args if _head(a) == "defaults"]
+        if defaults:
+            if any(_head(d) == "lag" for d in defaults[0].items[1:]):
+                raise CompileError(
+                    f"the defaults of {_head(form)} set no lag: write a with-lag instead", pos
+                )
+            args = [Form((*a.items, added), a.pos) if a is defaults[0] else a for a in args]
+        else:
+            args.append(_form(pos, "defaults", added))
+        return _form(pos, "with-lag", *args, *members)
+
+    def sugar_animation(self, form: Form) -> Node:
+        if len(form.items) < 4:
+            return form
+        args = [a for a in form.items[3:] if _head(a) == "doc"]
+        body = [a for a in form.items[3:] if _head(a) != "doc"]
+        if len(body) < 2:
+            return form
+        return Form((*form.items[:3], *args, _form(form.pos, "in-order", *body)), form.pos)
+
+    def sugar_palette(self, form: Form) -> Node:
+        pos = form.pos
+        if len(form.items) < 2:
+            raise CompileError("a palette takes a name", pos)
+        colors = []
+        for item in form.items[2:]:
+            if not (isinstance(item, Form) and len(item.items) == 2 and _plain(item.items[0])):
+                raise CompileError("each item of a palette is (NAME COLOR)", item.pos)
+            colors.append(_form(item.pos, "color", *item.items))
+        return _form(pos, "record", form.items[1], *colors)
+
+    def sugar_parametric(self, form: Form) -> Node:
+        pos = form.pos
+        if len(form.items) < 4:
+            raise CompileError("parametric takes a name, a list and a curve", pos)
+        name, xs, f = form.items[1:4]
+        points = _form(pos, "points", _form(pos, "map", xs, f))
+        return _form(pos, "polyline", name, points, *form.items[4:])
+
+    def sugar_foreach(self, form: Form) -> Node:
+        pos = form.pos
+        if len(form.items) < 2:
+            return form
+        bindings = form.items[1]
+        if not (
+            isinstance(bindings, Form)
+            and bindings.items
+            and all(isinstance(b, Form) for b in bindings.items)
+        ):
+            return form
+        for b in bindings.items:
+            if not (len(b.items) == 2 and _plain(b.items[0])):
+                raise CompileError("each binding of a foreach is (NAME LIST)", b.pos)
+        names = [_plain(b.items[0]) for b in bindings.items]
+        if len(set(names)) != len(names):
+            raise CompileError("the names of a foreach are all different", bindings.pos)
+        first, *others = bindings.items
+        if not others:
+            return Form((form.items[0], *first.items, *form.items[2:]), pos)
+        inner = Form((form.items[0], Form(tuple(others), bindings.pos), *form.items[2:]), pos)
+        return Form((form.items[0], *first.items, inner), pos)
+
+    def sugar_on_drag(self, form: Form) -> Node:
+        if len(form.items) < 3:
+            return form
+        shape, target = form.items[1], form.items[2]
+        if not isinstance(target, Name):
+            return form
+        parts = target.parts
+        if not (
+            _plain(shape)
+            and len(parts) == 2
+            and parts[0] == _plain(shape)
+            and parts[1] in DRAG_PARTS
+        ):
+            raise CompileError(
+                "the target of an on-drag written as a name is the position, x, y or shift of"
+                " the dragged shape: write a (move …) for any other target",
+                target.pos,
+            )
+        pos = form.pos
+        p = self.unused_name(pos)
+        part = DRAG_PARTS[parts[1]]
+        to = p if part is None else _dot(p, StrLit(part, pos), pos)
+        move = self.instant_move(target, to, pos)
+        return Form((form.items[0], shape, _form(pos, "as", p), move, *form.items[3:]), pos)
+
+    def sugar_on_pointermove(self, form: Form) -> Node:
+        if len(form.items) < 2 or not isinstance(form.items[1], Name):
+            return form
+        pos = form.pos
+        p = self.unused_name(pos)
+        move = self.instant_move(form.items[1], p, pos)
+        return Form((form.items[0], _form(pos, "as", p), move, *form.items[2:]), pos)
+
+    def instant_move(self, target: Node, to: Node, pos: Pos) -> Form:
+        return _form(
+            pos, "move", target, _form(pos, "to", to), _form(pos, "duration", IntLit(0, pos))
+        )
