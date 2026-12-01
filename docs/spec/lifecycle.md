@@ -149,8 +149,9 @@ An `on-view` whose movement is or holds, at any depth, a movement group with `(r
 This rule exists so that the compiler can work out state 0.
 
 ```{rule} on-view-reads-no-target
-A `(move …)` in the movement of an `on-view` is a compile error when its `to` reads the target of the
-move, or a container that depends on that target ({numref}`dependencies`).
+A movement made by `(movement …)` or `(move …)` that the movement of an `on-view` holds at any depth,
+after the expand step, is a compile error when its `to` reads the target of that movement, or a
+container that depends on that target ({numref}`dependencies`).
 ```
 
 This rule exists to define the first moment when the reader can see a copy of a view.
