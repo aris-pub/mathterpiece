@@ -333,7 +333,7 @@ gives d. none when a is b.'
 
 (func[int] binomial ((int n (>= 0)) (int k (>= 0)))
   doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!), and 0 when k is above n.'
-  (if (> k n) 0 (/ (factorial n) (* (factorial k) (factorial (- n k))))))
+  (if (> k n) 0 (floor (/ (factorial n) (* (factorial k) (factorial (- n k)))))))
 
 (func[int] gcd ((int a) (int b))
   doc@'The greatest common divisor of a and b, by Euclid\'s algorithm. (gcd 0 0) is 0.'
