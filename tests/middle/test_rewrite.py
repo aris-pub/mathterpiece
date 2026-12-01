@@ -295,6 +295,12 @@ class TestShapes:
         error(f"(circle c (pos ({fn} xs)))")
         error(f"(circle c (pos (f ({fn} xs))))")
 
+    def test_a_type_named_pos(self):
+        same(
+            "(type pos real (>= 0)) (func f ((pos x)) x) (pos k 1)",
+            "(type pos real (>= 0)) (func f ((pos x)) x) (pos k 1)",
+        )
+
     def test_foreach_of_several_names(self):
         same(
             "(foreach ((i is) (j js)) (circle c (r 1)))",

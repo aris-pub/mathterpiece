@@ -115,7 +115,7 @@ class _Rewriter:
         """The items of a form, each rewritten. A (pos …) item becomes two items."""
         out: list[Node] = []
         for item in items:
-            if _head(item) == "pos":
+            if _head(item) == "pos" and len(item.items) == 2 and "pos" not in self.types:
                 out.extend(self.node(x, parent) for x in self.pos(item))
             elif _head(item) == "wait" and parent in MOVEMENT_GROUPS:
                 out.append(self.node(self.wait(item), parent))
@@ -169,8 +169,6 @@ class _Rewriter:
 
     def pos(self, form: Form) -> list[Node]:
         """(pos P) as (x …) (y …)."""
-        if len(form.items) != 2:
-            raise CompileError("pos takes one point", form.pos)
         p = form.items[1]
         free = _head(p) == "free" and len(p.items) == 2
         if free:

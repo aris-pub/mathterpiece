@@ -6,13 +6,16 @@ test checks that compiling fails, and the kind of the error (a syntax error of t
 a compile error of a later step), and never the wording of the error."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 from helpers import doc as _doc
 from hypothesis import settings
 
-from mathterpiece.compiler import CompileError, compile_source
+from mathterpiece.compiler import CompileError
+from mathterpiece.compiler import compile_source as _old_compile_source
+from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.model import Model
 from mathterpiece.mtpc import write
 from mathterpiece.nodes import Form, Name
@@ -20,6 +23,17 @@ from mathterpiece.parse import ParseError, parse
 
 ROOT = Path(__file__).parent.parent.parent
 SPEC = ROOT / "docs" / "spec"
+# With MTP_MIDDLE=1, each source passes through the rewrite step of the new compiler before the old
+# compiler, so that the suite checks that the rewrite step rejects only what the spec rejects.
+MIDDLE = os.environ.get("MTP_MIDDLE") == "1"
+
+
+def compile_source(src: str, path: Path | None = None):
+    if MIDDLE:
+        rewrite(parse(src))
+    return _old_compile_source(src, path=path)
+
+
 # What a step of compiling raises when it rejects a source.
 REJECTION = (ParseError, CompileError)
 
