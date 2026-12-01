@@ -30,6 +30,7 @@ list: "[" list_items "]" list_brackets*
     | "{" list_items "}" list_brackets* -> list_in_braces
 list_brackets: "[" _whitespace_or_comment? expression _whitespace_or_comment? "]"
 brackets: "[" _whitespace_or_comment? items "]"
+        | "[" expression? COLON expression? "]" -> slice_brackets
 
 //: words
 word: one_word ("|" one_word)* | name_string
@@ -51,7 +52,7 @@ color: COLOR
 string: STRING | TEX
 interpolated: F_QUOTE (TEXT | braces)* QUOTE
 name_string_text: AT_QUOTE TEXT? braces (TEXT | braces)* QUOTE
-braces: "{" _WHITESPACE? expression _WHITESPACE? FORMAT? "}"
+braces: "{" _WHITESPACE? expression _WHITESPACE? (FORMAT | "}")
 
 //: whitespace-and-comments
 _whitespace_or_comment: (_WHITESPACE | _COMMENT)+
@@ -134,4 +135,8 @@ F_QUOTE.1: "f'"
 AT_QUOTE: "@'"
 QUOTE: "'"
 TEXT: (/[^'\\{}]/ | ESCAPE | "{{" | "}}")+
-FORMAT: ":" /[^{}']*/
+// A format spec runs to the brace that closes the braces, and holds no bracket, so that a colon
+// in the brackets of a slice is never read as a format spec.
+FORMAT: ":" /[^{}'\[\]]*/ "}"
+
+COLON: ":"

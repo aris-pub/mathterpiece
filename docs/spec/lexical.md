@@ -308,7 +308,7 @@ This rule exists to specify how the parser reads a string with expressions insid
 An interpolated string is `f'…'`, a {term}`name string` `@'…'`, and a color string `#'…'`
 ({numref}`color-literals`). Their text has the escapes of {numref}`string-literals`, and `{{` and `}}`
 stand for `{` and `}`. A single `{` opens braces holding one expression, then an optional format spec,
-then `}`, with no comment inside. A format spec is `:` followed by any characters but `{`, `}` and
+then `}`, with no comment inside. A format spec is `:` followed by any characters but `{`, `}`, `[`, `]` and
 `'`. A stray `}` is an error, and a name string holds braces at least once. A list written first in
 the braces needs whitespace before it.
 ```
@@ -317,7 +317,8 @@ For example, `f'{ {a b} }'` has whitespace before the list `{a b}`.
 
 The parser keeps the format spec as written. This page does not define its meaning. Since `:` ends
 a word ({numref}`word-ends`), `{x:.2f}` holds the name `x` and the format spec `.2f`. A `:` in an
-expression nested in the expression in braces is an error, so `{(f a:b)}` is an error. A comment
+expression nested in the expression in braces is an error, except in the brackets of a slice, so
+`{(f a:b)}` is an error and `{xs[1:3]}` holds the slice `xs[1:3]`. A comment
 inside a form in the braces is allowed, since it is inside the form and not around the
 expression: `f'{(f ; c\n x)}'` holds the form `(f x)`. `f'{x ; c\n}'` is an error.
 
