@@ -59,7 +59,7 @@ The file `style` holds exactly these declarations:
 (font mono (family '"Source Code Pro", ui-monospace, monospace'))
 (font math (family '"Latin Modern Math", "STIX Two Math", "Cambria Math", math'))
 
-(font text (like sans) (size 16) doc@'Labels and running text.')
+(font label (like sans) (size 16) doc@'Labels and running text.')
 (font variable (like serif) (style 'italic') (size 18) doc@'Names of variables, such as x.')
 (font number (like mono) (size 14) doc@'Numbers in readouts and on axes.')
 (font code (like mono) (size 13) doc@'Source code.')
