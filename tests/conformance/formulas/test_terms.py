@@ -92,8 +92,7 @@ class TestTerms:
             name, "#'yellow'"
         )
         accepted(
-            "(formula f $'\\term{v}{x}')"
-            f" (button b (animation (move f.v.{name} (to {to}) (duration 0.2))))"
+            f"(formula f $'\\term{{v}}{{x}}') (button b (move f.v.{name} (to {to}) (duration 0.2)))"
         )
 
     def test_an_exists_when_of_a_term(self):

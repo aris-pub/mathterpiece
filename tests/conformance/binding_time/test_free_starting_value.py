@@ -10,14 +10,8 @@ class TestFreeStartingValue:
         assert free(d, "r") == 6
 
     def test_the_container_is_free_and_a_writer_may_write_to_it(self):
-        accepted(
-            "(real c 3 (const)) (real r free@(* 2 c))"
-            " (slider sl (animation (move r (from 0) (to 1) (duration 0))))"
-        )
-        accepted(
-            "(real a 1) (real r free@(* 2 a))"
-            " (slider sl (animation (move r (from 0) (to 1) (duration 0))))"
-        )
+        accepted("(real c 3 (const)) (real r free@(* 2 c)) (button b (move r (to 1) (duration 0)))")
+        accepted("(real a 1) (real r free@(* 2 a)) (button b (move r (to 1) (duration 0)))")
 
     def test_a_start_known_only_while_drawing_is_not_bound(self):
         assert not is_bound("(real a 1) (real v free@(* 2 a))", "v")

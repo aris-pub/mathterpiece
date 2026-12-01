@@ -38,9 +38,7 @@ class TestWhatTheProverProves:
         compile_error("(scene s (circle c (r 1) (width 2)))")
 
     def test_a_source_that_breaks_a_rule_of_well_formedness(self):
-        compile_error(
-            "(real a 0) (real k (* 2 a)) (button b (animation (move k (to 1) (duration 0))))"
-        )
+        compile_error("(real a 0) (real k (* 2 a)) (button b (move k (to 1) (duration 0)))")
 
 
 @rule("prover-proves")

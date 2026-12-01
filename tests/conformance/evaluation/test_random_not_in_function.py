@@ -9,4 +9,6 @@ class TestRandomNotInFunction:
         compile_error(RAND + "(rand-seed s 1) (func f ((real x)) (+ x (rand))) (real v (f 1))")
 
     def test_a_random_call_in_the_body_of_fn(self):
-        compile_error(RAND + "(rand-seed s 1) (list[int] v (map {1 2} (fn ((int x)) (+ x (rand-int 1 6)))))")
+        compile_error(
+            RAND + "(rand-seed s 1) (list[int] v (map {1 2} (fn ((int x)) (+ x (rand-int 1 6)))))"
+        )

@@ -30,10 +30,7 @@ MIDDLE = os.environ.get("MTP_MIDDLE") == "1"
 
 
 def compile_source(src: str, path: Path | None = None):
-    # Many tests still write a writer's effect as (animation …), as today's compiler reads it, and
-    # not by the signatures of docs/spec/controls.md, so the new steps cannot read them yet
-    # (bead mtp-08wd.43).
-    if MIDDLE and "(animation (" not in src:
+    if MIDDLE:
         resolve(rewrite(parse(src)), path=path)
     return _old_compile_source(src, path=path)
 

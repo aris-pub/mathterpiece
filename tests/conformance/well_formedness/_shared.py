@@ -49,8 +49,12 @@ LIST_ITEM_CONDITION = xfail("mtp-08wd.30", "an item of a list whose condition is
 
 ITEM_BY_INDEX = xfail("mtp-08wd.33", "an item of a list literal has the range of that item alone")
 
-CHOREO_ARGUMENT = xfail(
-    "mtp-ydd4.7.56", "a choreo binds a parameter to the name that is its argument"
+CONTROLS = xfail("mtp-9e62", "a slider is written (slider N TARGET (from LO) (to HI))")
+
+GROUP_EFFECT = xfail("mtp-cg47", "an on-show and an on-hide take no at-once")
+
+POINTER_AS = xfail(
+    "mtp-ydd4.7.100", "no listener takes (as N), and an on-drag reads the name pointer"
 )
 
 INT_LIMIT_END = 10**150
@@ -129,7 +133,9 @@ __all__ = [
     "LENGTH_ARGUMENT",
     "LIST_ITEM_CONDITION",
     "ITEM_BY_INDEX",
-    "CHOREO_ARGUMENT",
+    "CONTROLS",
+    "GROUP_EFFECT",
+    "POINTER_AS",
     "INT_LIMIT_END",
     "lit",
     "probe",

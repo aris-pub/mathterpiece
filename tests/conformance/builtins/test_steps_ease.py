@@ -17,7 +17,7 @@ def at(ease: str, t: float) -> float:
 
 
 def move(ease: str, decls: str = "") -> str:
-    return f"{decls} (real a 0) (button b (animation (move a (to 1) (duration 1) (ease {ease}))))"
+    return f"{decls} (real a 0) (button b (move a (to 1) (duration 1) (ease {ease})))"
 
 
 @rule("steps-ease")

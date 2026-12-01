@@ -16,7 +16,7 @@ class TestOneDeclarationPerScope:
             "(func f ((real x) (real x)) x)",
             "(motif m () (circle c (r 1)) (circle c (r 2)))",
             "(motif m ((real c 1)) (circle c (r 1)))",
-            "(import math dot dot)",
+            "(import math mean mean)",
             pytest.param("(real v (let ((a 1) (a 2)) a))", marks=LET_TWICE),
         ],
     )

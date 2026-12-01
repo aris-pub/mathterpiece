@@ -1,6 +1,8 @@
 """Conformance tests of the rule default-seed (docs/spec/evaluation.md)."""
 
-from ._shared import RAND, accepted, compile_error, in_folder, rule, same_meaning
+from ._shared import DICE_ROLL, RAND, accepted, compile_error, in_folder, rule, same_meaning
+
+DICE = "(import rand rand next-seed dice-roll) "
 
 
 @rule("default-seed")
@@ -54,27 +56,30 @@ class TestDefaultSeed:
             tmp_path / "a.mtp",
         )
 
-    def test_roll_dice_with_no_seed(self):
+    @DICE_ROLL
+    def test_dice_roll_with_no_seed(self):
         same_meaning(
-            RAND + "(rand-seed s 1) (button b (animation (roll-dice)))",
-            RAND + "(rand-seed s 1) (button b (animation (roll-dice s)))",
+            DICE + "(rand-seed s 1) (button b (dice-roll))",
+            DICE + "(rand-seed s 1) (button b (dice-roll s))",
         )
 
-    def test_roll_dice_with_no_seed_by_the_name_of_the_file(self, tmp_path):
+    @DICE_ROLL
+    def test_dice_roll_with_no_seed_by_the_name_of_the_file(self, tmp_path):
         same_meaning(
-            "(import rand) (button b (animation (rand.roll-dice)))",
-            "(import rand) (button b (animation (rand.roll-dice rand.seed)))",
+            "(import rand) (button b (rand.dice-roll))",
+            "(import rand) (button b (rand.dice-roll rand.seed))",
             tmp_path / "a.mtp",
         )
 
-    def test_roll_dice_is_its_choreo(self):
+    @DICE_ROLL
+    def test_dice_roll_is_its_animation(self):
         same_meaning(
-            RAND + "(rand-seed s 1) (button b (animation (roll-dice s)))",
-            RAND + "(rand-seed s 1) (button b (animation (set s (next-seed s))))",
+            DICE + "(rand-seed s 1) (button b (dice-roll s))",
+            DICE + "(rand-seed s 1) (button b (jump s (next-seed s)))",
         )
 
-    def test_roll_dice_needs_a_seed(self):
-        compile_error(RAND + "(real k 1) (button b (animation (roll-dice k)))")
+    def test_dice_roll_needs_a_seed(self):
+        compile_error(DICE + "(real k 1) (button b (dice-roll k))")
 
-    def test_roll_dice_with_several_seeds(self):
-        compile_error(RAND + "(rand-seed s 1) (rand-seed t 2) (button b (animation (roll-dice)))")
+    def test_dice_roll_with_several_seeds(self):
+        compile_error(DICE + "(rand-seed s 1) (rand-seed t 2) (button b (dice-roll))")

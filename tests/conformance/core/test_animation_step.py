@@ -8,6 +8,6 @@ class TestAnimationStep:
     @ANIMATION_STEP
     def test_an_animation_as_a_step(self):
         accepted(
-            "(real k 0) (animation a (move k (to 1) (duration 1))"
-            " (animation (loop 2) (move k (to 2) (duration 1))))"
+            "(real k 0) (animation a () (move k (to 1) (duration 1))"
+            " (in-order (rounds 2) (move k (to 2) (duration 1))))"
         )

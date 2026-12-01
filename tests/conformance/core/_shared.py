@@ -57,9 +57,19 @@ BOUNDED_LIST = xfail("mtp-ydd4.7.37", "a foreach over a list whose length is not
 
 STEP_EASE = xfail("mtp-ydd4.7.40", "step and step-ease are read only as the value of an ease")
 
+JUMP = xfail("mtp-96um", "the compiler has (set V X) in place of (jump V X)")
+
+ANIMATION = xfail(
+    "mtp-cg47", "an animation is a movement group with no parameters, and a choreo the template"
+)
+
+MOVEMENT = xfail("mtp-kir3", "the compiler has transition in place of movement")
+
+DOT_STRING = xfail("mtp-g3xb", "(. X K) takes a label, not a string, as K")
+
 SCENE = "(scene s (circle p (r 1)) (group g (circle q (r 2))))\n"
 
-RAND = "(import rand rand rand-int pick shuffle next-seed roll-dice) "
+RAND = "(import rand rand rand-int next-seed) "
 
 FREE = "(bool a true) (bool b true) (bool c false)\n"
 

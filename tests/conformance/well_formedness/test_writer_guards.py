@@ -1,6 +1,7 @@
 """Conformance tests of the rule writer-guards (docs/spec/well-formedness.md)."""
 
 from ._shared import (
+    CONTROLS,
     GUARD_LIMIT,
     GUARD_ORDER,
     accepted,
@@ -25,7 +26,7 @@ def drag(*guards: str, before: str = "") -> str:
 
 
 def button(guard: str, before: str = "(real k 0) ") -> str:
-    return f"{before}(button b (animation (move k (to 3) (duration 1))) {guard})"
+    return f"{before}(button b (move k (to 3) (duration 1)) {guard})"
 
 
 @rule("writer-guards")
@@ -64,9 +65,10 @@ class TestGuardForms:
 
     def test_a_guard_of_a_control(self):
         accepted(button("(<= k 2)"))
-        accepted(
-            "(real k 0) (slider sl (animation (move k (from 0) (to 3) (duration 0))) (<= k 2))"
-        )
+
+    @CONTROLS
+    def test_a_guard_of_a_slider(self):
+        accepted("(real k 0) (slider sl k (from 0) (to 3) (<= k 2))")
 
     def test_a_guard_of_a_control_on_a_container_that_it_does_not_write_to(self):
         compile_error(button("(<= j 2)", "(real k 0) (real j 0) "))
@@ -98,8 +100,7 @@ class TestLimits:
             " (canvas v s (on-drag c c.pos (<= c.x d.x)))",
             "(scene s (circle c (r 1))) (real m (+ c.x 1))"
             " (canvas v s (on-drag c c.pos (<= c.x m)))",
-            "(real k 0) (real j (* 2 k))"
-            " (button b (animation (move k (to 3) (duration 1))) (<= k j))",
+            "(real k 0) (real j (* 2 k)) (button b (move k (to 3) (duration 1)) (<= k j))",
         ],
     )
     def test_a_limit_that_reads_the_target_through_a_bound_container(self, src):

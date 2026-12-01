@@ -25,7 +25,7 @@ class TestStepRejectsOrPasses:
         [
             FIGURE,
             RAND + "(rand-seed s 1) (real v (rand))",
-            "(real k 0) (button b (animation (move k (to 1) (duration 1))))",
+            "(real k 0) (button b (move k (to 1) (duration 1)))",
         ],
     )
     def test_an_accepted_source_gives_a_valid_mtpc(self, src):

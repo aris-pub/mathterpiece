@@ -14,7 +14,7 @@ MOVE = "(move c.r (to 2) (duration 1))"
 @rule("live-model-access")
 class TestLiveModelAccess:
     def test_a_control_writes(self):
-        accepted(SCENE + " (slider k (animation (move a (from 0) (to 2) (duration 0))))")
+        accepted(SCENE + " (button b (move a (to 2) (duration 0)))")
 
     def test_a_listener_writes(self):
         accepted(SCENE + writes("c.r", "2", "c"))

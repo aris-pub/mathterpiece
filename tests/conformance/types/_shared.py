@@ -41,9 +41,12 @@ FUNCTION_VALUES = xfail("mtp-ydd4.7.43", "a list of functions and a function res
 
 RECURSION = xfail("mtp-127y", "a function that calls itself may leave out its result type")
 
+RECORD = xfail("mtp-h732", "the compiler has namespace in place of record")
+
 FACTORIAL = "((int n)) (if (= n 0) 1 (* n (f (- n 1)))))"
 
 __all__ = [
+    "RECORD",
     "pytest",
     "accepted",
     "compile_error",

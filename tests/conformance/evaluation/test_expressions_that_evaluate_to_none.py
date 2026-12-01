@@ -5,7 +5,6 @@ from ._shared import (
     GIVES_NONE,
     GIVES_NONE_FOLD_REJECTS,
     PICK,
-    RAND,
     accepted,
     pytest,
     rule,
@@ -56,8 +55,8 @@ class TestOperationsThatGiveNone:
         accepted(src)
 
     @PICK
-    def test_pick_on_a_list_that_is_not_empty_never_gives_none(self):
-        accepted(RAND + "(rand-seed sd 1) (real v (pick {1 2}))")
+    def test_choice_on_a_list_that_is_not_empty_never_gives_none(self):
+        accepted("(import rand choice) (rand-seed sd 1) (real v (choice {1 2}))")
 
     def test_a_bound_value_that_may_break_its_constraint(self):
         m = accepted("(real k 1 (>= 0) (<= 2)) (real|none v (* 2 k) (<= 3))")

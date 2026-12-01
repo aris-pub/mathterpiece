@@ -16,11 +16,12 @@ class TestImportForm:
         )
 
     def test_a_file_of_the_standard_library(self):
-        assert accepted("(import math dot clamp) (real v (clamp 5 0 1))").get("v").value.value == 1
+        m = accepted("(import math mean smoothstep) (real|none v (smoothstep 0 2 5))")
+        assert m.get("v").value.value == 1
 
     @pytest.mark.parametrize(
         "src",
-        ["(import)", "(import 'colors')", "(import colors.okabe-ito)", "(import math (dot))"],
+        ["(import)", "(import 'colors')", "(import colors.okabe-ito)", "(import math (mean))"],
     )
     def test_any_other_import_is_a_compile_error(self, src):
         compile_error(src)

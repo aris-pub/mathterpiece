@@ -13,7 +13,7 @@ class TestImportPutsIn:
     @IMPORT_DOT
     def test_import_and_the_dot_form(self, tmp_path):
         lib = {"lib.mtp": "(real k 3 (const))\n"}
-        m = in_folder(tmp_path, lib, "(import lib)\n(real v (. lib k))\n")
+        m = in_folder(tmp_path, lib, "(import lib)\n(real v (. lib 'k'))\n")
         assert m.get("v").value.value == 3
 
     def test_import_of_names(self, tmp_path):

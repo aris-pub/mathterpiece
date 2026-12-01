@@ -1,9 +1,11 @@
 """Conformance tests of the rule body-let-foreach (docs/spec/grammar.md)."""
 
 from ._shared import (
+    ANIMATION_TEMPLATE,
     ARGUMENT_LET,
     BODY_LET,
     GROUP_EXISTS_WHEN,
+    MOVEMENT,
     REJECTION,
     accepted,
     compile_error,
@@ -66,34 +68,40 @@ class TestBodyLetForeach:
     def test_a_function_in_a_foreach_reads_its_names(self):
         assert value("(foreach i 3 (func @'f{i}' ((real x)) (* i x))) (real v (f2 3))", "v") == 6
 
+    @ANIMATION_TEMPLATE
     def test_an_animation_in_a_let_reads_its_names(self):
-        m = accepted("(real a 0) (let ((k 2)) (animation an (move a (to k) (duration k))))")
+        m = accepted("(real a 0) (let ((k 2)) (animation an () (move a (to k) (duration k))))")
         assert m.get("an").attrs["duration"].value == 2
 
+    @ANIMATION_TEMPLATE
     def test_an_animation_in_a_foreach_reads_its_names(self):
         m = accepted(
-            "(real a 0) (foreach i {1 2} (animation @'an{i}' (move a (to i) (duration i))))"
+            "(real a 0) (foreach i {1 2} (animation @'an{i}' () (move a (to i) (duration i))))"
         )
         assert m.get("an2").attrs["duration"].value == 2
 
-    def test_a_transition_in_a_let_reads_its_names(self):
-        accepted("(real a 0) (let ((k 2)) (transition t a (to k) (duration k)))")
+    @MOVEMENT
+    def test_a_movement_in_a_let_reads_its_names(self):
+        accepted("(real a 0) (let ((k 2)) (movement t a (to k) (duration k)))")
 
-    def test_a_transition_in_a_foreach_reads_its_names(self):
-        d = mtpc("(real a 0) (foreach i 2 (transition @'t{i}' a (to i) (duration 1)))")
+    @MOVEMENT
+    def test_a_movement_in_a_foreach_reads_its_names(self):
+        d = mtpc("(real a 0) (foreach i 2 (movement @'t{i}' a (to i) (duration 1)))")
         assert {"t0", "t1"} <= set(d["names"])
 
-    def test_a_choreo_in_a_let_keeps_its_values_where_it_is_used(self):
+    @ANIMATION_TEMPLATE
+    def test_an_animation_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
-            "(real a 0) (let ((k 2)) (choreo go ((real d k)) (move a (to k) (duration d))))"
-            " (real k 5 (const)) (animation an (go))"
+            "(real a 0) (let ((k 2)) (animation go ((real d k)) (move a (to k) (duration d))))"
+            " (real k 5 (const)) (animation an () (go))"
         )
         assert m.get("an").attrs["duration"].value == 2
 
-    def test_a_choreo_in_a_foreach_reads_its_names(self):
+    @ANIMATION_TEMPLATE
+    def test_an_animation_in_a_foreach_keeps_its_values_where_it_is_used(self):
         m = accepted(
-            "(real a 0) (foreach i {1 2} (choreo @'go{i}' () (move a (to i) (duration i))))"
-            " (animation an (go2))"
+            "(real a 0) (foreach i {1 2} (animation @'go{i}' () (move a (to i) (duration i))))"
+            " (animation an () (go2))"
         )
         assert m.get("an").attrs["duration"].value == 2
 
@@ -162,11 +170,11 @@ class TestBodyLetForeach:
 
     @BODY_LET
     def test_a_let_in_an_animation(self):
-        accepted("(real k 0) (animation a (let ((t 1)) (move k (to 1) (duration t))))")
+        accepted("(real k 0) (animation a () (let ((t 1)) (move k (to 1) (duration t))))")
 
     @BODY_LET
-    def test_a_let_in_a_namespace(self):
-        accepted("(namespace n (let ((t 1)) (real k t)))")
+    def test_a_let_in_a_record(self):
+        accepted("(record n (let ((t 1)) (real k t)))")
 
     @pytest.mark.parametrize(
         "src",

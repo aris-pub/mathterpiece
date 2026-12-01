@@ -7,7 +7,7 @@ import pytest
 
 from ..support import accepted, compile_error, in_folder, is_bound, mtpc, obj, same_meaning, value
 
-RAND = "(import rand rand rand-int pick shuffle next-seed roll-dice) "
+RAND = "(import rand rand rand-int next-seed) "
 
 # The binary64 number nearest to 10^150, to which a real is clamped.
 REAL_LIMIT = 1e150
@@ -33,6 +33,10 @@ FOLDED_NONE = xfail("mtp-ydd4.7.48", "min, max, range and xs[i] reject a folded 
 
 PICK = xfail("mtp-ydd4.7.49", "pick always has a type that includes none")
 
+RANDOM_NAMES = xfail("mtp-o3cc", "the file rand names choice pick and shuffled shuffle")
+
+DICE_ROLL = xfail("mtp-ydd4.7.89", "the file rand names dice-roll roll-dice")
+
 NONE_ARGUMENT = xfail("mtp-ydd4.7.50", "a call folds its body with an argument that is none")
 
 REVERSE = xfail("mtp-ydd4.7.51", "reverse of a known list that holds none raises TypeError")
@@ -54,6 +58,8 @@ SEED_SIGN = xfail("mtp-ydd4.7.30", "the type rand-seed is an int of at least 0")
 SITES = xfail("mtp-ydd4.7.39", "the compiler counts the sites in the order in which it compiles")
 
 EQUAL_FUNCTIONS = xfail("mtp-08wd.4", "the compiler accepts = and != with every type")
+
+MOVEMENT = xfail("mtp-kir3", "the compiler has transition in place of movement")
 
 DEPTH = xfail("mtp-ydd4.7.15", "a call is folded only to a depth of about 80")
 
@@ -87,7 +93,12 @@ GIVES_NONE = [
     ("(acsc x)", "real", "0"),
     ("(asecd x)", "real", "-0.5"),
     ("(acscd x)", "real", "0.9"),
-    ("(to-polar [x 0])", "real", "0"),
+    pytest.param(
+        "(let ((p [x 0])) p.arg)",
+        "real",
+        "0",
+        marks=xfail("mtp-1vyc", "a point has no attribute arg, and the compiler has to-polar"),
+    ),
     ("(range 0 1 (gap x))", "real", "0"),
     ("(range 0 1 (num x))", "int", "-1"),
 ]
