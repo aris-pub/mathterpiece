@@ -363,6 +363,34 @@ items as its known length. No other call of a built-in function has a known leng
 
 So `(map {1 2 3} (fn k (* 2 k)))` has the known length 3.
 
+## Strings
+
+This rule exists to define the two built-in functions into which every interpolated string is rewritten, so that the compiler and the runtime write the same text for each value.
+
+````{rule} string-functions
+```mtp-sig
+(concat PARTS:string+)
+
+(fmt X:int|ratio|real|complex|bool|string|point|list FORMAT:string?)
+```
+
+| Call | Its value | Result type |
+|---|---|---|
+| `(concat PARTS…)` | the strings of PARTS, joined in order | `string` |
+| `(fmt X)` | X written as a {term}`literal` writes it: an int in decimal digits, a ratio as `N/D` in lowest terms, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex as `A+Bi`, a bool as `true` or `false`, a string as itself, a point as `[x y]`, and a list as `{…}` with its items written in the same way | `string` |
+| `(fmt X FORMAT)` | X, a number or a string, formatted by FORMAT as the format specification mini-language of Python 3.12 formats it, except that a number is rounded by {numref}`rounding` | `string` |
+````
+
+So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`parser-sugar`), is
+`'x = 0.33!'` when `x` is 1/3, and `f'{p}'` is `'[1.0 2.5]'` for the point `[1 2.5]`. A FORMAT
+for a value that is not a number or a string is a compile error.
+
+:::{admonition} Code differs
+:class: note
+The runtime writes a bool as `True` or `False`, a point and a list as a Python tuple such as
+`(1.0, 2.5)`, a ratio as a real, and a complex as `(1+2j)` (web/src/runtime.ts, `show`).
+:::
+
 ## Eases
 
 This rule exists to define `steps`, which makes an ease from numbers, and so cannot be written in mtp, because no function written in mtp may evaluate to a function ({numref}`function-types`).
