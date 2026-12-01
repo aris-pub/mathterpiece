@@ -286,7 +286,8 @@ This rule exists to define the built-in functions that evaluate to a point on th
 (bottom-right (like box-point)):point
 ```
 
-`(like box-point)` stands for the arguments S and GAP that these functions share. The top of the box
+`(like box-point)` stands for the arguments S and GAP that these functions share, and `box-point` is
+not a function. The top of the box
 of a shape ({numref}`shape-box`) is its side toward the larger y. `(top S)`, `(bottom S)`, `(left
 S)` and `(right S)` evaluate to the middle of the side of the box of S that is in the name of the
 function, and `(top-left S)`, `(top-right S)`, `(bottom-left S)` and `(bottom-right S)` to the
