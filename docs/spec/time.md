@@ -34,7 +34,7 @@ This rule exists to fix the two forms that create one movement: a declaration th
 ```mtp-sig
 (movement NAME TARGET:T|none (like movement-arguments))
 
-(move TARGET:T|none (like movement-arguments))
+(move TARGET:T|none (like movement-arguments)):movement
 ```
 
 `(movement NAME …)` is a top-level form that declares the movement `NAME`. `(move …)` is a compound
@@ -111,7 +111,7 @@ This rule exists to fix the arguments of `with-lag`, the form that creates a mov
   (rounds:(int (>= 1))|none 1)
   (defaults ITEMS:(duration|ease|lag)+)
   (doc:string '')
-  MEMBERS:movement*)
+  MEMBERS:movement*):movement-group
 ```
 
 `(with-lag …)` results in a new movement group whose members are `MEMBERS`, in order. A `foreach`
