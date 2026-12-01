@@ -12,6 +12,7 @@ the result type in words. The rule's table holds the value of a call and its ran
 
 - `T`, `U` and `A`, written as a type or within a type, each stand for any one type, which is the
   same type everywhere in the signature and the table row of one function.
+- `N` stands in the same way for one of the number types `int`, `ratio`, `real` and `complex`.
 - A range written as "its type" is the range of the result type ({numref}`range-rules`).
 - An empty cell of a Range column stands for a result that has no range.
 - An end of a range written with π is the binary64 number nearest to its exact value.
@@ -95,7 +96,9 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 
 ````{rule} number-functions
 ```mtp-sig
-(abs X:int|ratio|real|complex)
+(abs X:N):N
+
+(abs X:complex):real
 
 (sqrt X:real):real
 
@@ -124,7 +127,7 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 
 | Call | Its value | Range |
 |---|---|---|
-| `(abs X)` | the absolute value of X. Its type is stated in {numref}`number-result-types` | {numref}`range-rules` |
+| `(abs X)` | the absolute value of X, for a complex its modulus | {numref}`range-rules` |
 | `(sqrt X)` | the square root of X | from the square root of the lower end of X to the square root of its upper end, each end below 0 taken as 0 |
 | `(exp X)` | e to the power X | from e to the power of the lower end of X to e to the power of its upper end |
 | `(log X BASE)` | the logarithm of X to the base BASE | from the smallest to the largest of ln x / ln b, for x each end of X and b each end of BASE, or b = e when BASE is left out, when the ranges of X and BASE hold no value for which `log` evaluates to `none`, and otherwise the whole number limit |
@@ -293,21 +296,21 @@ This rule exists to define `range`, which makes a list of numbers from its ends.
 
 ````{rule} range-function
 ```mtp-sig
-(range LO:real HI:real
-  (gap:real 1))
+(range LO:N HI:N
+  (gap:N 1)):list[N]
 
-(range LO:real HI:real
-  (num:int))
+(range LO:N HI:N
+  (num:int)):list[N]
 ```
 
 `(range LO HI (gap G))` is the list of the numbers LO, LO + G, LO + 2 × G and so on that are below
-HI when G is above 0, and above HI when G is below 0. `(range LO HI (num N))` is the list of N
-numbers evenly apart from LO to HI, both included, and the list of LO alone when N is 1. A call of
-`range` whose arguments are all known in the prove step has the type `list[int]` exactly when its
-items are all whole and either LO, HI and G are ints, or LO and HI are ints and the call has `num`.
-Every other call of `range` has the type `list[int]` when LO, HI and G are ints and the call has no
-`num`, and `list[real]` otherwise. The range of the items is from the smaller of the lower ends of
-LO and HI to the larger of their upper ends.
+HI when G is above 0, and above HI when G is below 0. `(range LO HI (num K))` is the list of K
+numbers evenly apart from LO to HI, both included, and the list of LO alone when K is 1. N is `int`
+or `real`. A call of `range` whose arguments are all known in the prove step has the type
+`list[int]` exactly when its items are all whole and either LO, HI and G are ints, or LO and HI are
+ints and the call has `num`. Every other call of `range` has the type `list[int]` when LO, HI and G
+are ints and the call has no `num`, and `list[real]` otherwise. The range of the items is from the
+smaller of the lower ends of LO and HI to the larger of their upper ends.
 ````
 
 So `(range 0 5)` is `{0 1 2 3 4}`, `(range 5 0 (gap -2))` is `{5 3 1}`, and `(range 0 1 (num 5))`
@@ -394,7 +397,7 @@ This rule exists to define the built-in functions that read the items of a list 
 
 ````{rule} list-reading
 ```mtp-sig
-(sum XS:list[int]|list[ratio]|list[real]|list[complex])
+(sum XS:list[N]):N
 
 (has? XS:list[T] X:T):bool
 
@@ -403,7 +406,7 @@ This rule exists to define the built-in functions that read the items of a list 
 
 | Call | Its value | Range |
 |---|---|---|
-| `(sum XS)` | the sum of the items, and 0 when XS is empty. Its type is the item type of XS | its type |
+| `(sum XS)` | the sum of the items, and 0 when XS is empty | its type |
 | `(has? XS X)` | `true` exactly when an item of XS equals X ({numref}`equality-by-content`) | |
 | `(position XS X)` | the position of the first item of XS that equals X, and `none` when there is none | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
 ````
