@@ -98,14 +98,8 @@ Every writer but `on-show` and `on-hide` has a priority, an {term}`int` from 1 t
 This rule exists so that a writer with no `(priority …)` has a priority all the same.
 
 ```{rule} default-priorities
-A writer with no `(priority …)` has the priority of its kind:
-
-| Kind | The writers | Priority |
-|---|---|---|
-| view | `on-view` | 1000 |
-| gesture | an `on-drag` and the thumb of a slider or a dial, from the first accepted write to the release, and an `on-pointermove` | 700 |
-| reader | every other writer that the reader triggers, such as a press of a button, a play or a stepper, a key, a click on a toggle, `on-click`, `on-enter`, `on-leave`, `on-live` and `on-quiet` | 500 |
-| page | a writer that the reader does not trigger: `on-ready` | 300 |
+A writer with no `(priority …)` has the default priority that its signature lists
+({numref}`listener-arguments`, {numref}`view-listener-signatures`, {numref}`control-arguments`).
 ```
 
 ## Deciding each write

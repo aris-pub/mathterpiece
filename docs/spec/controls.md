@@ -109,6 +109,8 @@ interval, so it wraps. On both:
   whole number.
 - With `(ticks s)`, a tick is drawn every s from the start. Without it, there is a tick at each step,
   and none when there is no step.
+- A slider or a dial with no `(priority …)` has the priority 700 while the reader holds its thumb, and
+  the priority of {numref}`control-arguments` at every other moment.
 ```
 
 This rule exists to specify how the runtime keeps the two values of a range slider in order.
