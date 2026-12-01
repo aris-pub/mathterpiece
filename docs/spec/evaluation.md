@@ -198,7 +198,6 @@ and for no other arguments.
 | `choice` | an empty {term}`list` |
 | `first` | a list in which no item x makes `(F x)` true |
 | `position` | a list in which no item equals X |
-| `least`, `greatest` | an empty list |
 | `range` | a gap of 0, a negative count `num`, and more than 1,000,000 items |
 | `xs[i]` | a position outside -n to n - 1, on a list of n items |
 | `g[k]` | a member that the group does not have |
