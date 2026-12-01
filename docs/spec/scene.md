@@ -95,13 +95,13 @@ This rule exists to fix the named arguments that the shapes of every kind share,
 ```mtp-sig
 (shape NAME
   (shift-x:real 0) (shift-y:real 0) (rotate:real 0) (scale-x:real 1) (scale-y:real 1)
-  (fill:color|none (light-dark #'#000000' #'#ffffff'))
+  (fill:color|none (light-dark #'000000' #'ffffff'))
   (stroke:color|none none)
   (stroke-width:(real (>= 0)) 1)
   (opacity:unit 1)
   (fill-opacity:unit 1)
   (stroke-opacity:unit 1)
-  (dash LENGTHS:list[(real (>= 0))] OFFSET:real?)
+  (dash LENGTHS:list[(real (>= 0))] OFFSET:real=0)
   (line-cap:(string (one-of 'butt' 'round' 'square')) 'butt')
   (line-join:(string (one-of 'miter' 'round' 'bevel')) 'miter')
   (drawn:unit 1)
@@ -120,7 +120,7 @@ mean the following.
 | `fill` | the color of the inside of the shape, and with `none`, no fill. By default black on a light page and white on a dark one |
 | `stroke`, `stroke-width` | the color and the width of the line that the runtime draws along the edge of the shape, its stroke, and with `none`, no stroke |
 | `opacity`, `fill-opacity`, `stroke-opacity` | how opaque the shape, its fill and its stroke are. The alpha of a color, `fill-opacity` and `stroke-opacity` multiply, and `opacity` fades the drawn shape as a whole, so a fill does not show through a stroke that overlaps it |
-| `dash`, `dash-offset` | the lengths of the dashes and the gaps between them in turn, and the distance by which that pattern is shifted along the stroke. `(dash L O)` sets `dash` to L and `dash-offset` to O, or to 0 when O is left out. With no `dash`, `dash` is `{}` and the stroke is solid |
+| `dash`, `dash-offset` | the lengths of the dashes and the gaps between them in turn, and the distance by which that pattern is shifted along the stroke. `(dash L O)` sets `dash` to L and `dash-offset` to O. With no `dash`, `dash` is `{}` and the stroke is solid |
 | `line-cap`, `line-join` | the shape of the ends of a stroke, and the shape of its corners |
 | `drawn` | the share of the stroke that is drawn |
 | `pointer-events` | with `false`, the pointer passes through the shape to what is drawn under it, so the pointer triggers no listener on the shape |

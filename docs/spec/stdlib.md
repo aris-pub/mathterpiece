@@ -26,28 +26,28 @@ This rule exists to list the colors of the default look of mtp, each with a valu
 The file `style` holds exactly these declarations:
 
 ```mtp
-(color red (light-dark #'#ac2e2b' #'#f26b6c'))
-(color orange (light-dark #'#c0522b' #'#f79a41'))
-(color yellow (light-dark #'#d57a01' #'#ffd31b'))
-(color green (light-dark #'#71a05b' #'#98df96'))
-(color teal (light-dark #'#158c7f' #'#39cbb5'))
-(color blue (light-dark #'#0561b3' #'#6aa2ce'))
-(color purple (light-dark #'#8b3be2' #'#a37cff'))
-(color pink (light-dark #'#e54393' #'#c16291'))
+(color red (light-dark #'ac2e2b' #'f26b6c'))
+(color orange (light-dark #'c0522b' #'f79a41'))
+(color yellow (light-dark #'d57a01' #'ffd31b'))
+(color green (light-dark #'71a05b' #'98df96'))
+(color teal (light-dark #'158c7f' #'39cbb5'))
+(color blue (light-dark #'0561b3' #'6aa2ce'))
+(color purple (light-dark #'8b3be2' #'a37cff'))
+(color pink (light-dark #'e54393' #'c16291'))
 
-(color gray-0 (light-dark #'#ffffff' #'#13181b'))
-(color gray-50 (light-dark #'#fcfefe' #'#1c242a'))
-(color gray-100 (light-dark #'#edf0f2' #'#2a3740'))
-(color gray-200 (light-dark #'#dae1e5' #'#38454f'))
-(color gray-300 (light-dark #'#c2ccd3' #'#475662'))
-(color gray-400 (light-dark #'#b3bfc7' #'#566877'))
-(color gray-500 (light-dark #'#a9b7c1' #'#67798a'))
-(color gray-600 (light-dark #'#8b9fad' #'#7a8a99'))
-(color gray-700 (light-dark #'#5f7186' #'#8c9ba8'))
-(color gray-800 (light-dark #'#51636f' #'#a0acb7'))
-(color gray-900 (light-dark #'#3c4952' #'#b5bfc8'))
-(color gray-950 (light-dark #'#13181b' #'#ced6dc'))
-(color gray-1000 (light-dark #'#000000' #'#e8edf0'))
+(color gray-0 (light-dark #'ffffff' #'13181b'))
+(color gray-50 (light-dark #'fcfefe' #'1c242a'))
+(color gray-100 (light-dark #'edf0f2' #'2a3740'))
+(color gray-200 (light-dark #'dae1e5' #'38454f'))
+(color gray-300 (light-dark #'c2ccd3' #'475662'))
+(color gray-400 (light-dark #'b3bfc7' #'566877'))
+(color gray-500 (light-dark #'a9b7c1' #'67798a'))
+(color gray-600 (light-dark #'8b9fad' #'7a8a99'))
+(color gray-700 (light-dark #'5f7186' #'8c9ba8'))
+(color gray-800 (light-dark #'51636f' #'a0acb7'))
+(color gray-900 (light-dark #'3c4952' #'b5bfc8'))
+(color gray-950 (light-dark #'13181b' #'ced6dc'))
+(color gray-1000 (light-dark #'000000' #'e8edf0'))
 
 (color paper gray-0 doc@'The page.')
 (color ink gray-900 doc@'Text and lines.')
@@ -84,46 +84,46 @@ The file `colors` holds exactly these declarations:
 color blindness, which makes them a good choice for plots. They are not made for contrast with the
 page: on a light page, orange, sky-blue and yellow are faint. On a dark page black becomes a
 near-white, and the others are as published.'
-  (orange #'#e69f00')
-  (sky-blue #'#56b4e9')
-  (bluish-green #'#009e73')
-  (yellow #'#f0e442')
-  (blue #'#0072b2')
-  (vermillion #'#d55e00')
-  (reddish-purple #'#cc79a7')
-  (black (light-dark #'#000000' #'#e8edf0')))
+  (orange #'e69f00')
+  (sky-blue #'56b4e9')
+  (bluish-green #'009e73')
+  (yellow #'f0e442')
+  (blue #'0072b2')
+  (vermillion #'d55e00')
+  (reddish-purple #'cc79a7')
+  (black (light-dark #'000000' #'e8edf0')))
 
 (palette tab10
   doc@'Matplotlib\'s ten default colors, made to look distinct to readers with typical color vision,
 on both pages. They are not made for color blindness: under protanopia orange and green look the
 same. They are not made for contrast with the page either: on a light page, orange, pink, olive
 and cyan are faint.'
-  (blue #'#1f77b4')
-  (orange #'#ff7f0e')
-  (green #'#2ca02c')
-  (red #'#d62728')
-  (purple #'#9467bd')
-  (brown #'#8c564b')
-  (pink #'#e377c2')
-  (gray #'#7f7f7f')
-  (olive #'#bcbd22')
-  (cyan #'#17becf'))
+  (blue #'1f77b4')
+  (orange #'ff7f0e')
+  (green #'2ca02c')
+  (red #'d62728')
+  (purple #'9467bd')
+  (brown #'8c564b')
+  (pink #'e377c2')
+  (gray #'7f7f7f')
+  (olive #'bcbd22')
+  (cyan #'17becf'))
 
 (colormap viridis
-    {#'#440154' #'#48186a' #'#472d7b' #'#424086' #'#3b528b' #'#33638d' #'#2c728e' #'#26828e' #'#21918c'
-     #'#1fa088' #'#28ae80' #'#3fbc73' #'#5ec962' #'#84d44b' #'#addc30' #'#d8e219' #'#fde725'}
+    {#'440154' #'48186a' #'472d7b' #'424086' #'3b528b' #'33638d' #'2c728e' #'26828e' #'21918c'
+     #'1fa088' #'28ae80' #'3fbc73' #'5ec962' #'84d44b' #'addc30' #'d8e219' #'fde725'}
   doc@'Dark purple through blue and green to yellow, from 0 to 1.')
 (colormap magma
-    {#'#000004' #'#0a0822' #'#1d1147' #'#36106b' #'#51127c' #'#6a1c81' #'#832681' #'#9c2e7f' #'#b73779'
-     #'#d0416f' #'#e75263' #'#f56b5c' #'#fc8961' #'#fea772' #'#fec488' #'#fde2a3' #'#fcfdbf'}
+    {#'000004' #'0a0822' #'1d1147' #'36106b' #'51127c' #'6a1c81' #'832681' #'9c2e7f' #'b73779'
+     #'d0416f' #'e75263' #'f56b5c' #'fc8961' #'fea772' #'fec488' #'fde2a3' #'fcfdbf'}
   doc@'Black through purple and red to pale yellow, from 0 to 1.')
 (colormap cividis
-    {#'#00224e' #'#002e6a' #'#1a386f' #'#32436d' #'#434e6c' #'#535a6d' #'#61656f' #'#6f7073' #'#7d7c78'
-     #'#8c8878' #'#9b9476' #'#aba072' #'#bcae6c' #'#cdbb63' #'#dec958' #'#f0d846' #'#fee838'}
+    {#'00224e' #'002e6a' #'1a386f' #'32436d' #'434e6c' #'535a6d' #'61656f' #'6f7073' #'7d7c78'
+     #'8c8878' #'9b9476' #'aba072' #'bcae6c' #'cdbb63' #'dec958' #'f0d846' #'fee838'}
   doc@'Blue to yellow, readable with the common kinds of color blindness.')
 (colormap blue-white-red
-    {#'#053061' #'#2166ac' #'#4393c3' #'#92c5de' #'#d1e5f0' #'#f7f7f7' #'#fddbc7' #'#f4a582' #'#d6604d'
-     #'#b2182b' #'#67001f'}
+    {#'053061' #'2166ac' #'4393c3' #'92c5de' #'d1e5f0' #'f7f7f7' #'fddbc7' #'f4a582' #'d6604d'
+     #'b2182b' #'67001f'}
   doc@'For values on either side of a middle: ColorBrewer\'s eleven, blue to white to red.')
 ```
 ````
