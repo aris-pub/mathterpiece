@@ -167,6 +167,19 @@ class TestCollect:
             " (fn i (let ((x (. xs i))) i))))",
         )
 
+    def test_a_later_list_reads_an_earlier_name(self):
+        same(
+            "(f (collect ((row rows) (cell row)) cell))",
+            "(f (flattened (map rows (fn row (map row (fn cell cell))))))",
+        )
+
+    def test_the_list_of_a_binding_with_an_index_does_not_read_its_index(self):
+        # The i in (g i) is an i from outside the collect, so the index is bound to a new name.
+        same(
+            "(f (collect ((x i (g i))) i))",
+            "(f (map (range 0 (. (g i) 'length')) (fn p (let ((x (. (g i) p)) (i p)) i))))",
+        )
+
     def test_two_bindings(self):
         same(
             "(f (collect ((x xs) (y ys)) (* x y)))",

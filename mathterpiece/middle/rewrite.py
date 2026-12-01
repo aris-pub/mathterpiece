@@ -270,10 +270,17 @@ class _Rewriter:
         if len(binding.items) == 2:
             return Form((items[0], *binding.items, *rest), pos)
         x, i, xs = binding.items
-        item = _dot(xs, i, pos)
+        index = i
+        reads_index = any(isinstance(n, Name) and n.parts[0] == _plain(i) for n in _walk(xs))
+        if reads_index:
+            # XS is moved inside the function of the index, where it must still read the i
+            # from outside, so the index is bound to a new name first.
+            index = self.unused_name(pos)
+        item = _dot(xs, index, pos)
+        names = [Form((x, item), pos)] + ([Form((i, index), pos)] if reads_index else [])
 
         def bound(e: Node) -> Node:
-            return _form(pos, "let", Form((Form((x, item), pos),), pos), e)
+            return _form(pos, "let", Form(tuple(names), pos), e)
 
         args = [
             Form((a.items[0], bound(a.items[1])), a.pos)
@@ -283,7 +290,7 @@ class _Rewriter:
         ]
         length = _dot(xs, StrLit("length", pos), pos)
         span = _form(pos, "range", IntLit(0, pos), length)
-        return Form((items[0], i, span, *args, bound(rest[-1])), pos)
+        return Form((items[0], index, span, *args, bound(rest[-1])), pos)
 
     def sugar_jump(self, form: Form) -> Node:
         if len(form.items) != 3:
