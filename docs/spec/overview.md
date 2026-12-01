@@ -45,6 +45,8 @@ to describe heads. A signature is not mtp source:
 - A named argument may hold several items, written the same way: `(in VIEWS:view+)`. A named argument
   whose items are marked `+` may be left out, and when it is written, it holds at least one item, so
   `(in)` is a compile error.
+- `(…):R`, after the parenthesis that closes a signature, is the type of the value of the form. A
+  form that declares something has none.
 
 ## Terms
 

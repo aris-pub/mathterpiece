@@ -130,9 +130,23 @@ class MtpSigLexer(RegexLexer):
             (r"([A-Z][A-Z0-9_]*)(:)", bygroups(Name.Variable, Punctuation), "type"),
             (r"[A-Z][A-Z0-9_]*", Name.Variable),
             (r"\s+", Whitespace),
+            # Only a result type follows a ')' with a colon (the author, 2026-12-01).
+            (r"(?<=\))(:)", Operator.Word, "result"),
             (r"[()]", Punctuation),
             (r"'[^']*'", String),
             (r"[^\s():']+", Text),
+        ],
+        # A result type runs to the first space or the end of the line outside its own parentheses
+        # and brackets, and is one token class, so that mtp.css can tint it as one unit.
+        "result": [
+            (r"[(\[]", Name.Decorator, "result-nest"),
+            (r"[^\s()\[\]]+", Name.Decorator),
+            default("#pop"),
+        ],
+        "result-nest": [
+            (r"[(\[]", Name.Decorator, "#push"),
+            (r"[)\]]", Name.Decorator, "#pop"),
+            (r"[^()\[\]]+", Name.Decorator),
         ],
         # A type runs to the first space or ')' outside its own parentheses.
         "type": [

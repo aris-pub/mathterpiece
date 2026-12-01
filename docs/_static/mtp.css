@@ -223,10 +223,12 @@ code.mtp-inline.highlight { background-color: var(--pst-color-surface); }
 html {
   --mtp-sig-head: #204a87; --mtp-sig-name: #b35000; --mtp-sig-arg: #346604; --mtp-sig-type: #204a87;
   --mtp-sig-number: #ce5c00; --mtp-sig-string: #5c3566; --mtp-sig-comment: #5f615c;
+  --mtp-sig-result-bg: #e6e2ee;
 }
 html[data-theme="dark"] {
   --mtp-sig-head: #729fcf; --mtp-sig-name: #fcaf3e; --mtp-sig-arg: #8ae234; --mtp-sig-type: #729fcf;
   --mtp-sig-number: #e9b96e; --mtp-sig-string: #ad7fa8; --mtp-sig-comment: #babdb6;
+  --mtp-sig-result-bg: #3a3550;
 }
 div.highlight-mtp-sig pre {
   background: none; border: 0; box-shadow: none; padding: 0.25rem 0; line-height: 1.6;
@@ -243,6 +245,9 @@ html[data-theme] div.highlight-mtp-sig .highlight .o { color: var(--mtp-sig-type
 html[data-theme] div.highlight-mtp-sig .highlight :is(.m, .mi, .mf) { color: var(--mtp-sig-number); }
 html[data-theme] div.highlight-mtp-sig .highlight :is(.s, .kc) { color: var(--mtp-sig-string); }
 html[data-theme] div.highlight-mtp-sig .highlight .c { color: var(--mtp-sig-comment); font-style: normal; }
+/* The colon and the result type of a signature are tinted as one unit (the author, 2026-12-01). */
+html[data-theme] div.highlight-mtp-sig .highlight .ow { color: var(--mtp-sig-comment); background: var(--mtp-sig-result-bg); border-radius: 3px 0 0 3px; padding: 1px 0 1px 5px; margin-left: .35em; }
+html[data-theme] div.highlight-mtp-sig .highlight .nd { color: var(--mtp-sig-type); background: var(--mtp-sig-result-bg); border-radius: 0 3px 3px 0; padding: 1px 5px 1px 0; }
 
 /* Tables (the author, 2026-11-23): no stripes, a thin line between rows, column headings in small
    gray capitals, and the code in the first column in bold, in the text's color, with no box. */

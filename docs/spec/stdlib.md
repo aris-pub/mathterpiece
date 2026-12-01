@@ -516,27 +516,27 @@ This rule exists to state the arguments, the result type and the range of each r
 ````{rule} random-signatures
 ```mtp-sig
 (rand LO:real? HI:real?
-  (seed:rand-seed|none none))
+  (seed:rand-seed|none none)):real
 
 (rand-int LO:int HI:int
-  (seed:rand-seed|none none))
+  (seed:rand-seed|none none)):int
 
 (choice XS:list[T]
-  (seed:rand-seed|none none))
+  (seed:rand-seed|none none)):T
 
 (shuffled XS:list[T]
-  (seed:rand-seed|none none))
+  (seed:rand-seed|none none)):list[T]
 
-(next-seed S:rand-seed)
+(next-seed S:rand-seed):rand-seed
 ```
 
-| Call | Its value ({numref}`random-values`) | Result type | Range |
-|---|---|---|---|
-| `(rand LO HI)` | a real from LO up to HI, and from 0 up to 1 when both are left out | `real` | from LO to HI when both are known in the prove step, from 0 to 1 when both are left out, and otherwise the whole number limit |
-| `(rand-int LO HI)` | an int from LO to HI, both included | `int` | from LO to HI when both are known in the prove step, and otherwise the whole number limit |
-| `(choice XS)` | one item of XS | `T` | the range of the items of XS |
-| `(shuffled XS)` | the items of XS in a new order | `list[T]`, with the {term}`known length` of XS when XS has one | |
-| `(next-seed S)` | the next value of the seed S | `rand-seed` | its type |
+| Call | Its value ({numref}`random-values`) | Range |
+|---|---|---|
+| `(rand LO HI)` | a real from LO up to HI, and from 0 up to 1 when both are left out | from LO to HI when both are known in the prove step, from 0 to 1 when both are left out, and otherwise the whole number limit |
+| `(rand-int LO HI)` | an int from LO to HI, both included | from LO to HI when both are known in the prove step, and otherwise the whole number limit |
+| `(choice XS)` | one item of XS | the range of the items of XS |
+| `(shuffled XS)` | the items of XS in a new order, in a list that has the {term}`known length` of XS when XS has one | |
+| `(next-seed S)` | the next value of the seed S | its type |
 
 A call of `rand` has both LO and HI or neither.
 ````
