@@ -392,10 +392,10 @@ class _Rewriter:
             return form
         parts = target.parts
         if not (
-            _plain(shape)
-            and len(parts) == 2
-            and parts[0] == _plain(shape)
-            and parts[1] in DRAG_PARTS
+            isinstance(shape, Name)
+            and parts[:-1] == shape.parts
+            and isinstance(parts[-1], str)
+            and parts[-1] in DRAG_PARTS
         ):
             raise CompileError(
                 "the target of an on-drag written as a name is the position, x, y or shift of"
@@ -404,7 +404,7 @@ class _Rewriter:
             )
         pos = form.pos
         p = self.unused_name(pos)
-        part = DRAG_PARTS[parts[1]]
+        part = DRAG_PARTS[parts[-1]]
         to = p if part is None else _dot(p, StrLit(part, pos), pos)
         move = self.instant_move(target, to, pos)
         return Form((form.items[0], shape, _form(pos, "as", p), move, *form.items[3:]), pos)
