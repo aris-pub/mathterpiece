@@ -69,6 +69,7 @@ any number of such texts.
 
 | Written | Means exactly | Conditions |
 |---|---|---|
+| `N[A:B]`, `N[A:]`, `N[:B]` | `(slice N A B)`, `(slice N A N.length)`, `(slice N 0 B)` | `N` does not name a type |
 | `N.A`, `N[X]`, where `N` does not name a type | `(. N 'A')`, `(. N X)`. A chain is rewritten from left to right: `p.pos.x` is `(. (. p 'pos') 'x')`, and `g[0].r` is `(. (. g 0) 'r')` | The name is written as an expression, as the target of a writer or as a head: `(marks.grid g …)` is `((. marks 'grid') g …)`. The name of a declaration is not rewritten |
 | `T[X…]`, where `T` names a type | `(type-apply T X…)`: `list[int]` is `(type-apply list int)`, and `func[real real]` is `(type-apply func real real)` | |
 | `T1\|T2…` | `(type-union T1 T2…)`: `real\|none` is `(type-union real none)` | |
@@ -106,7 +107,8 @@ declared function `f`.
 as {x² | x ∈ xs, x > 0}. `(collect ((x xs) (y ys)) (where (!= x y)) (* x y))` is the list of the
 products of every item of `xs` with every item of `ys` that differs from it, the items of `xs` outermost.
 `(collect ((x i xs)) (* i x))` multiplies each item by its position, and `(collect ((x i xs)) (+ x ys[i]))`
-adds the items of two lists of one length, pair by pair.
+adds the items of two lists of one length, pair by pair. `xs[1:3]` is `(slice xs 1 3)`, the items at the
+positions 1 and 2, `xs[2:]` all the items from position 2, and `xs[:-1]` all but the last.
 
 :::{admonition} Code differs
 :class: note

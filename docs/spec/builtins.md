@@ -368,6 +368,8 @@ This rule exists to define the built-in functions that make a list from other li
 
 (distinct XS:list[T])
 
+(distinct XS:list[T] (key:func[T U]))
+
 (repeated X:T N:(int (>= 0)))
 ```
 
@@ -379,11 +381,13 @@ This rule exists to define the built-in functions that make a list from other li
 | `(flattened XS)` | the items of each list that is an item of XS, in order | `list[T]` | |
 | `(slice XS FROM TO)` | the items of XS from the position FROM up to TO, TO left out, where a negative position counts back from the end as in `xs[i]`, and a position past an end is taken as that end | `list[T]` | |
 | `(distinct XS)` | the items of XS, each item that equals an item before it left out, in order | `list[T]` | |
+| `(distinct XS (key F))` | the items of XS, each item x for which `(F x)` equals `(F y)` for an item y before it left out, in order | `list[T]` | |
 | `(repeated X N)` | the list of N items, each X | `list[T]` | |
 ````
 
 So `(joined {1 2} {3})` is `{1 2 3}`, `(slice {5 6 7 8} 1 3)` is `{6 7}`, `(slice xs -2 xs.length)` is the
-last two items of `xs`, and `(distinct {1 2 1 3})` is `{1 2 3}`.
+last two items of `xs`, `(distinct {1 2 1 3})` is `{1 2 3}`, and `(distinct ps (key (fn p p.x)))` keeps the first point of
+`ps` at each x.
 
 This rule exists to define the built-in functions that read the items of a list without calling a function on them.
 

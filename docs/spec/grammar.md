@@ -73,7 +73,8 @@ So `{0 1}` is a list, `[0 1]` is a point, and `{a b c}[h]` is a list followed by
 This rule exists to specify how the parser reads an item or an attribute written after a name.
 
 ```{rule} name-brackets
-A `[` right after a {term}`name` starts brackets holding one expression or more. Brackets may follow brackets, and `.` and more
+A `[` right after a {term}`name` starts brackets holding one expression or more, or a slice: two
+expressions with `:` between them, either of which may be left out. Brackets may follow brackets, and `.` and more
 {term}`name parts <name part>` may follow them. A `[` after whitespace starts a point.
 ```
 
