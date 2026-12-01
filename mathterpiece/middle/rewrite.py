@@ -350,6 +350,9 @@ class _Rewriter:
             raise CompileError("a palette takes a name", pos)
         colors = []
         for item in form.items[2:]:
+            if _head(item) == "doc":
+                colors.append(item)
+                continue
             if not (isinstance(item, Form) and len(item.items) == 2 and _plain(item.items[0])):
                 raise CompileError("each item of a palette is (NAME COLOR)", item.pos)
             colors.append(_form(item.pos, "color", *item.items))

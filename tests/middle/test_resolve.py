@@ -122,8 +122,7 @@ class TestDeclareBeforeUse:
     def test_a_name_from_an_import_comes_after_the_import(self):
         error("(real v (cubic-out 0.5)) (import eases cubic-out)")
         assert (
-            target("(import eases cubic-out) (real v (cubic-out 0.5))", "cubic-out").kind
-            == "import"
+            target("(import eases cubic-out) (real v (cubic-out 0.5))", "cubic-out").kind == "func"
         )
 
 
@@ -184,3 +183,76 @@ class TestDeclarationNames:
 def test_names_built_from_strings_are_left_for_the_prove_step():
     r = resolved("(scene s (foreach k 2 (circle @'c-{k}' (r 1)))) (real v c-1.r)")
     assert not any(isinstance(x, Ref) and x.text == "c-1" for x in refs(r.forms[1]))
+
+
+class TestImports:
+    def files(self, tmp_path, files: dict[str, str], main: str):
+        for name, text in files.items():
+            (tmp_path / name).write_text(text)
+        path = tmp_path / "main.mtp"
+        path.write_text(main)
+        return resolve(rewrite(parse(main)), path=path)
+
+    def test_an_imported_name_refers_to_the_declaration_in_its_file(self, tmp_path):
+        r = self.files(
+            tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import lib k) (real v (* 2 k))"
+        )
+        assert r.decls[[x for x in refs(r.forms[1]) if x.text == "k"][0].decl].kind == "variable"
+
+    def test_a_file_imported_whole_is_read_through_its_name(self, tmp_path):
+        r = self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import lib) (real v lib.k)")
+        k = [x for x in refs(r.forms[1]) if isinstance(x, Ref)][0]
+        assert (k.text, r.decls[k.decl].kind) == ("k", "variable")
+
+    def test_a_name_that_the_file_does_not_have(self, tmp_path):
+        with pytest.raises(CompileError, match="has no name"):
+            self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import lib j)")
+        with pytest.raises(CompileError, match="has no name"):
+            self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import lib) (real v lib.j)")
+
+    def test_a_file_that_no_folder_holds(self, tmp_path):
+        with pytest.raises(CompileError, match="no nothing.mtp"):
+            self.files(tmp_path, {}, "(import nothing)")
+
+    def test_the_name_must_match_its_case(self, tmp_path):
+        with pytest.raises(CompileError):
+            self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import Lib)")
+
+    def test_a_file_next_to_the_source_comes_before_the_library(self, tmp_path):
+        r = self.files(tmp_path, {"math.mtp": "(real mine 1 (const))"}, "(import math mine)")
+        assert r.forms[0].items[2].text == "mine"
+
+    def test_the_standard_library(self, tmp_path):
+        r = self.files(tmp_path, {}, "(import math clamped) (real v (clamped 2 0 1))")
+        assert r.decls[[x for x in refs(r.forms[1]) if x.text == "clamped"][0].decl].kind == "func"
+
+    def test_the_file_rand_has_no_mtp_file(self, tmp_path):
+        r = self.files(tmp_path, {}, "(import rand rand-int) (int v (rand-int 1 6))")
+        assert r.decls[[x for x in refs(r.forms[1]) if x.text == "rand-int"][0].decl].kind == "func"
+
+    def test_a_file_imported_twice_is_read_once(self, tmp_path):
+        files = {"a.mtp": "(import c k)", "b.mtp": "(import c k)", "c.mtp": "(real k 1 (const))"}
+        r = self.files(tmp_path, files, "(import a k) (import b)")
+        assert r.forms[0].items[2].decl == [d for d in r.decls.values() if d.text == "k"][0].key
+
+    def test_a_file_that_imports_itself(self, tmp_path):
+        with pytest.raises(CompileError, match="imports itself"):
+            self.files(tmp_path, {"a.mtp": "(import b)", "b.mtp": "(import a)"}, "(import a)")
+
+    def test_an_imported_file_uses_only_its_own_names(self, tmp_path):
+        with pytest.raises(CompileError):
+            self.files(tmp_path, {"lib.mtp": "(real v (* 2 k) (const))"}, "(real k 1) (import lib)")
+
+    def test_a_file_imported_whole_is_not_a_name_of_the_importing_file(self, tmp_path):
+        files = {"house.mtp": "(import colors)", "colors.mtp": "(real k 1 (const))"}
+        with pytest.raises(CompileError, match="has no name"):
+            self.files(tmp_path, files, "(import house colors)")
+
+    @pytest.mark.parametrize("held", ["(scene s (circle c (r 1)))", "(real k 1)"])
+    def test_what_a_file_to_import_may_not_hold(self, tmp_path, held):
+        with pytest.raises(CompileError, match="may not hold"):
+            self.files(tmp_path, {"lib.mtp": held}, "(import lib)")
+
+    def test_an_import_makes_its_names_usable_from_its_place_on(self, tmp_path):
+        with pytest.raises(CompileError):
+            self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(real v lib.k) (import lib)")
