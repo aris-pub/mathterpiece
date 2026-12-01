@@ -258,6 +258,13 @@ or it is a {term}`compile error`.
 So `(circle c (r 2) (fill #'teal'))` is a disk of radius 2 around `[0 0]`, and `(arc a (to 90))` is
 the quarter of the circle of radius 1 from the point `[1 0]` to the point `[0 1]`.
 
+This rule exists to define the box of a shape, which rows, columns and the built-in functions that place one shape against another use.
+
+```{rule} shape-box
+The box of a shape is the smallest rectangle, with sides along the axes, around its geometry after
+its own frame, in the frame of the group or the scene that holds it, with strokes and heads left out.
+```
+
 This rule exists to fix the position of each shape that has no position of its own, and what a write to that position does.
 
 ```{rule} positions
@@ -440,11 +447,9 @@ starts `gap` after the box of the member before it, to the right in a row and do
 lined up with the box of the first member by the side that `align` names, or by their middles
 when `align` is `'middle'`. A member
 that does not exist takes no space. A row or a column that holds a text, at any depth, is a compile
-error.
-
-The box of a member is the smallest rectangle, with sides along the axes, around its geometry after
-its own frame, in the frame of the row or the column, with strokes and heads left out. The move that
-a row or a column adds to a member applies after the frame of the member.
+error. The box of a member is its box
+({numref}`shape-box`), and the move that a row or a column adds to a member applies after the frame
+of the member.
 ```
 
 So `(row cells (gap 2) (foreach q 5 (rect_ (width 32) (height 26))))` places five cells 2 apart,
