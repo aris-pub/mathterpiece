@@ -1,0 +1,72 @@
+"""Conformance tests of the rule the-scene (docs/spec/scene.md)."""
+
+from ._shared import (
+    DOC,
+    FRAME,
+    FRAMES,
+    accepted,
+    compile_error,
+    examples,
+    free,
+    given,
+    mtpc,
+    rule,
+    same_meaning,
+    st,
+    value,
+)
+
+HEX = st.text(alphabet="0123456789abcdef", min_size=6, max_size=6)
+
+
+@rule("the-scene")
+class TestTheScene:
+    def test_a_source_with_no_scene(self):
+        accepted("(real k 1)")
+
+    def test_a_source_with_two_scenes(self):
+        compile_error("(scene s (circle c)) (scene t (circle d))")
+
+    def test_the_background_is_none_by_default(self):
+        same_meaning("(scene s (circle c))", "(scene s (background none) (circle c))")
+        assert free(mtpc("(scene s (circle c))"), "s", "background") is None
+
+    @examples(30)
+    @given(HEX)
+    def test_the_background_is_a_color(self, hex):
+        d = mtpc(f"(scene s (background #'{hex}') (circle c))")
+        assert free(d, "s", "background") == f"#{hex}ff"
+
+    def test_a_background_that_is_not_a_color(self):
+        compile_error("(scene s (background 3) (circle c))")
+
+    @FRAMES
+    def test_the_frame_and_the_doc_have_defaults(self):
+        same_meaning("(scene s (circle c))", f"(scene s {FRAME} (doc '') (circle c))")
+
+    @FRAMES
+    def test_the_frame_is_attributes_of_the_scene(self):
+        d = mtpc("(scene s (scale-y -1) (rotate 30) (circle c))")
+        assert free(d, "s", "scale-y") == -1 and free(d, "s", "rotate") == 30
+
+    @DOC
+    def test_the_doc_is_an_attribute_of_the_scene(self):
+        assert value("(scene s (doc 'a disk') (circle c)) (string v s.doc)", "v") == "a disk"
+
+    def test_the_items_of_the_body(self):
+        accepted(
+            "(scene s (real k 1 (>= 0)) (bool on true) (circle c (r k)) (circle|none d)"
+            " (exists-when d on) (let ((a 2)) (circle e (r a))) (foreach i 2 (circle @'f-{i}')))"
+        )
+
+    def test_a_function_in_the_body(self):
+        compile_error("(scene s (func f ((real x)) x) (circle c))")
+
+    def test_a_canvas_in_the_body(self):
+        compile_error("(scene s (canvas v s) (circle c))")
+
+    def test_a_variable_of_the_body_is_read_by_its_name(self):
+        accepted("(scene s (real k 1 (>= 0)) (circle c (r k))) (real v (* 2 k))")
+
+    def test_a_variable_of_the_body_is_not_an_attribute_of_the_scene(self):
+        compile_error("(scene s (real k 1 (>= 0)) (circle c (r k))) (real v s.k)")
