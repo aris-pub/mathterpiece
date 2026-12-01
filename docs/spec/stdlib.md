@@ -10,20 +10,18 @@ This rule exists so that the prover can assign a type and a range to every call 
 ```{rule} builtin-tables
 Each built-in function is defined by its signature ({ref}`signatures`) and by the rule of this page
 that lists it, which states the value of a call, its result type and its range ({numref}`ranges`).
-Within a type, in a signature or in a table, `T`, `U` and `A` each stand for any one type, which is
-the same at every place in one signature. A range written as "its type" is the range of the result
-type ({numref}`range-rules`), and an empty cell of a Range column stands for a result that has no
-range. The arguments for which a call evaluates to `none` are listed in
+`T`, `U` and `A`, written as a type or within a type, each stand for any one type, which is the same
+type everywhere in the signature and the table row of one function. A range written as "its type"
+is the range of the result type ({numref}`range-rules`). An empty cell of a Range column stands for
+a result that has no range. The arguments for which a call evaluates to `none` are listed in
 {numref}`expressions-that-evaluate-to-none`, and the type of a call includes `none` as
 {numref}`none-only-where-allowed`, {numref}`may-evaluate-to-none` and {numref}`none-without-ranges`
 state.
 ```
 
-So `(sqrt k)` is a `real` whose range is 1 to 3, with `(real k 4 (>= 1) (<= 9))`.
-
 ## Operators, `mod` and `not`
 
-This rule exists to define the built-in functions whose names are {term}`operators <operator>`, and `mod` and `not`, whose result types and ranges other rules state.
+This rule exists to define the values of the built-in functions whose names are {term}`operators <operator>`, and of `mod` and `not`.
 
 ```{rule} operators
 | Function | Arguments | Its value |
@@ -38,15 +36,52 @@ This rule exists to define the built-in functions whose names are {term}`operato
 | `not` | one bool | `true` for `false`, and `false` for `true` |
 
 The result type of `+`, `-`, `*`, `/`, `^` and `mod` is stated in {numref}`number-result-types`,
-and its range in {numref}`range-rules`. `+` and `-` also take points, and `*` and `/` a point and
-a real ({numref}`point-arithmetic`). `+`, `-` and `*` of lists of numbers that all have the same
-known length evaluate to the list of their results for the items at each position. `*` of reals
-and one such list multiplies every item of the list by each real. `<`, `<=`, `>`, `>=` and `not`
-evaluate to a `bool`.
+and its range in {numref}`range-rules`. The arguments of `+` and `-` may also be points, and the
+arguments of `*` and `/` may be a point and a real ({numref}`point-arithmetic`). A call of `+`, `-`
+or `*` whose arguments are lists of numbers that all have the same known length evaluates to the
+list of the results for the items in each position. A call of `*` whose arguments are reals and one
+list of numbers with a known length evaluates to the list of the items of the list, each multiplied
+by every real. A call of `<`, `<=`, `>`, `>=` or `not` evaluates to a `bool`.
 ```
 
 So `(+ {1 2} {10 20})` is `{11 22}`, `(* 2 {1 2})` is `{2 4}`, and `(mod -1 360)` is 359.
-`(< a b c)` is a compile error, since `<` takes two arguments.
+`(< a b c)` is a compile error, since a call of `<` has two arguments.
+
+## Colors
+
+This rule exists to define the built-in functions that make colors, which cannot be written in mtp, because only these functions read or set the channels of a color.
+
+````{rule} color-functions
+```mtp-sig
+(rgb R:unit G:unit B:unit A:unit?)
+
+(mix C:color D:color T:unit)
+
+(tint C:color T:unit)
+
+(shade C:color T:unit)
+
+(light-dark L:color D:color)
+```
+
+Each result is a `color`. A color has two sets of the channels `r`, `g`, `b` and `a`: its light
+value, which is drawn on a part of the page whose CSS `color-scheme` is light, and its dark value,
+which is drawn on a part whose `color-scheme` is dark. The light value of a result of `mix`,
+`tint` or `shade` is computed from the light values of its arguments, and its dark value from
+their dark values.
+
+| Call | Its value |
+|---|---|
+| `(rgb R G B A)` | the color whose channels `r`, `g`, `b` and `a` are R, G, B and A in both its light value and its dark value, with A 1 when it is left out |
+| `(mix C D T)` | the color that lies the fraction T of the way from C to D, which, for p = 100 × T, is the color of CSS `color-mix(in srgb, C, D p%)` with premultiplied alpha, each channel rounded by {numref}`mixed-color-channels` |
+| `(tint C T)` | `(mix C #'#ffffff' T)` |
+| `(shade C T)` | `(mix C #'#000000' T)` |
+| `(light-dark L D)` | the color whose light value is the light value of L, and whose dark value is the dark value of D |
+````
+
+So `(mix c d 0.5)`, for two colors `c` and `d`, is halfway between the light values of `c` and `d`
+where the page is light, and halfway between their dark values where it is dark, and
+`(light-dark #'red' #'#ff0000')` is the color `#'red'`.
 
 ## Numbers
 
@@ -94,12 +129,13 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 | `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | `real` | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
 | `(unwrap X)`, for X of a type `(mod T lo hi)` | {numref}`modular-types` | T | from lo to hi |
 | `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items | `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
-| `(lerp A B T)` | A + (B - A) × T for two numbers or two points. For two colors, `(mix A B T)` with T brought into 0 to 1, where a color that is `none` is the transparent color | the type of A | its type |
+| `(lerp A B T)` | A + (B - A) × T for two numbers or two points, and `(mix A B T)` ({numref}`color-functions`) for two colors, with T clamped to the range 0 to 1 and a color that is `none` taken as the transparent color | the type of A | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, `(places 1234 -2)` is 1200, and `(max g.r)` is the largest radius of
 the members of a group `g`. The range of `(sign (- k 1))` is -1 to 1, and the range of
-`(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`.
+`(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`. `(sqrt j)` is a `real` whose range
+is 1 to 3, with `(real j 4 (>= 1) (<= 9))`.
 
 ## Angles
 
@@ -188,7 +224,7 @@ and `(sind 30)` is exactly 0.5 ({numref}`correctly-rounded-reals`).
 
 ## Points
 
-This rule exists to define the built-in functions that make a point from a distance and an angle, and that measure the distance between two points.
+This rule exists to define `polar` and `dist`, the built-in functions on points.
 
 ````{rule} point-functions
 ```mtp-sig
@@ -199,7 +235,7 @@ This rule exists to define the built-in functions that make a point from a dista
 
 | Call | Its value | Result type | Range |
 |---|---|---|---|
-| `(polar R A)` | the point `[R × cos A°, R × sin A°]`, which is at the distance R from `[0 0]` in the direction of A degrees counterclockwise from the x-axis | `point` | |
+| `(polar R A)` | the point whose x is R × cos A° and whose y is R × sin A° | `point` | |
 | `(dist P Q)` | the distance between P and Q | `real` | from 0 to the upper end of the number limit |
 ````
 
@@ -226,51 +262,16 @@ This rule exists to define the built-in functions that evaluate to a point on th
 (bottom-right S:shape GAP:real?)
 ```
 
-`(top S)`, `(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of the side of the box
-of S ({doc}`scene`) that is in the name of the function. `(top-left S)`, `(top-right S)`,
-`(bottom-left S)` and `(bottom-right S)` evaluate to the corner of that box that is in the name of
-the function. The top of a box is its side toward the larger y. The point moves out from the box
-by GAP toward each side in the name of the function, and GAP is 0 when it is left out. Each result
-is a `point` in the frame of the expression that holds the call ({numref}`evaluation-is-pure`).
+The top of the box of a shape ({doc}`scene`) is its side toward the larger y. `(top S)`,
+`(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of the side of the box of S that
+is in the name of the function. `(top-left S)`, `(top-right S)`, `(bottom-left S)` and
+`(bottom-right S)` evaluate to the corner of that box that is in the name of the function. Each
+result is then moved out from the box by GAP, past each side in the name of the function, and GAP
+is 0 when it is left out. Each result is a `point` in the frame of the expression that holds the
+call ({numref}`evaluation-is-pure`).
 ````
 
 So `(top-right p 0.05)` is 0.05 to the right of the box of `p` and 0.05 above it.
-
-## Colors
-
-This rule exists to define the built-in functions that make colors, which cannot be written in mtp, because only these functions read or set the channels of a color.
-
-````{rule} color-functions
-```mtp-sig
-(rgb R:unit G:unit B:unit A:unit?)
-
-(mix C:color D:color T:unit)
-
-(tint C:color T:unit)
-
-(shade C:color T:unit)
-
-(light-dark L:color D:color)
-```
-
-Each result is a `color`. A color has two sets of the channels `r`, `g`, `b` and `a`: its light
-value, which is drawn on a part of the page whose CSS `color-scheme` is light, and its dark value,
-which is drawn on a part whose `color-scheme` is dark. `mix`, `tint` and `shade` compute the light
-value of their result from the light values of their colors, and its dark value from their dark
-values.
-
-| Call | Its value |
-|---|---|
-| `(rgb R G B A)` | the color whose channels `r`, `g`, `b` and `a` are R, G, B and A in both its light value and its dark value, with A 1 when it is left out |
-| `(mix C D T)` | the color that lies the fraction T of the way from C to D, as CSS `color-mix(in srgb, C, D p%)` computes it with premultiplied alpha for p = 100 × T, each channel rounded by {numref}`mixed-color-channels` |
-| `(tint C T)` | `(mix C #'#ffffff' T)` |
-| `(shade C T)` | `(mix C #'#000000' T)` |
-| `(light-dark L D)` | the color whose light value is the light value of L, and whose dark value is the dark value of D |
-````
-
-So `(mix ink paper 0.5)` is halfway between the light values of `ink` and `paper` where the page is
-light, and halfway between their dark values where it is dark, and `(light-dark #'red' #'#ff0000')`
-is the color `#'red'`.
 
 ## Lists
 
@@ -285,8 +286,8 @@ This rule exists to define `range`, which makes a list of numbers from its ends.
   (num:int))
 ```
 
-`(range LO HI (gap G))` is the list of the numbers LO + k × G, for k = 0, 1, 2 and so on, that are
-below HI when G is above 0, and above HI when G is below 0. `(range LO HI (num N))` is the list of N
+`(range LO HI (gap G))` is the list of the numbers LO, LO + G, LO + 2 × G and so on that are below
+HI when G is above 0, and above HI when G is below 0. `(range LO HI (num N))` is the list of N
 numbers evenly apart from LO to HI, both included, and the list of LO alone when N is 1. A call of
 `range` whose arguments are all known in the prove step has the type `list[int]` exactly when its
 items are all whole and either LO, HI and G are ints, or LO and HI are ints and the call has `num`.
@@ -298,7 +299,7 @@ LO and HI to the larger of their upper ends.
 So `(range 0 5)` is `{0 1 2 3 4}`, `(range 5 0 (gap -2))` is `{5 3 1}`, and `(range 0 1 (num 5))`
 is `{0 0.25 0.5 0.75 1}`.
 
-This rule exists to define the built-in functions on lists, which take lists of any item type, and so cannot be written in mtp.
+This rule exists to define the built-in functions on lists, which cannot be written in mtp because their arguments are lists of any item type.
 
 ````{rule} list-functions
 ```mtp-sig
@@ -338,16 +339,17 @@ This rule exists to define the built-in functions on lists, which take lists of 
 | `(reversed XS)` | the items of XS in the opposite order | `list[T]` | |
 | `(reduce XS START F)` | `(F … (F (F START x₀) x₁) … xₙ₋₁)`, for the items x₀ to xₙ₋₁ of XS, and START when XS is empty | A | its type |
 | `(sum XS)` | the sum of the items, and 0 when XS is empty | the item type of XS | its type |
-| `(count XS F)` | the number of items x of XS for which `(F x)` is true, and the number of items with F left out | `int` | n, when F is left out and XS has the known length n, and otherwise from 0 to the upper end of the number limit |
+| `(count XS F)` | the number of items x of XS for which `(F x)` is true, and the number of items with F left out | `int` | from the known length of XS to the same number, when F is left out and XS has a known length, and otherwise from 0 to the upper end of the number limit |
 | `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | `bool` | |
 | `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
 | `(somes XS)` | the items of XS that are not `none`, in order | `list[T]` | |
 
 XS may also be a group, which stands for the list of its members, and in a `map` an int N, which
-stands for `(range 0 N)` ({numref}`range-function`). The parameter of F that takes an item of XS
-has the range of the items of XS: from the smallest to the largest item when XS is known in the
-prove step, and otherwise the range of an item of a list ({numref}`range-rules`). The parameter of
-the F of a `reduce` that takes the value so far has the range of the type A.
+stands for `(range 0 N)` ({numref}`range-function`). The parameter of F that is passed an item of
+XS has the range of the items of XS: from the smallest to the largest item when XS is known in the
+prove step, and otherwise the range of an item of a list ({numref}`range-rules`). The first
+parameter of the F of a `reduce`, which is passed START and then each result of F, has the range of
+the type A.
 ````
 
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list whose items have the range 2 to 6, and
@@ -377,13 +379,12 @@ This rule exists to define the two built-in functions into which every interpola
 | Call | Its value | Result type |
 |---|---|---|
 | `(concat PARTS…)` | the strings of PARTS, joined in order | `string` |
-| `(fmt X)` | X written as a {term}`literal` writes it: an int in decimal digits, a ratio as `N/D` in lowest terms, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex as `A+Bi`, a bool as `true` or `false`, a string as itself, a point as `[x y]`, and a list as `{…}` with its items written in the same way | `string` |
-| `(fmt X FORMAT)` | X, a number or a string, formatted by FORMAT as the format specification mini-language of Python 3.12 formats it, except that a number is rounded by {numref}`rounding` | `string` |
+| `(fmt X)` | the text of X: an int in decimal digits, a ratio with numerator N and denominator D in lowest terms as `N/D`, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex with real part A and imaginary part B as `A+Bi`, a bool as `true` or `false`, a string as itself, a point with coordinates x and y as `[x y]`, and a list as `{…}` with its items written in the same way | `string` |
+| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT as Python 3.12 formats it, except that a number is rounded by {numref}`rounding`. X is a number or a string, and a call with any other X is a compile error | `string` |
 ````
 
 So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`parser-sugar`), is
-`'x = 0.33!'` when `x` is 1/3, and `f'{p}'` is `'[1.0 2.5]'` for the point `[1 2.5]`. A FORMAT
-for a value that is not a number or a string is a compile error.
+`'x = 0.33!'` when `x` is 1/3, and `f'{p}'` is `'[1.0 2.5]'` for the point `[1 2.5]`.
 
 :::{admonition} Code differs
 :class: note
@@ -401,8 +402,9 @@ This rule exists to define `steps`, which makes an ease from numbers, and so can
   (at:unit 1))
 ```
 
-`(steps N (at P))` evaluates to the `ease` ({numref}`the-types`) of N equal jumps, in which jump k,
-for each k from 1 to N, comes at (k - 1 + P) / N. P is known when compiling.
+`(steps N (at P))` evaluates to the `ease` ({numref}`the-types`) that starts at 0 and jumps up by
+1/N at each of the N times P / N, (1 + P) / N and so on up to (N - 1 + P) / N. A call of `steps`
+whose P is not known when compiling is a compile error.
 ````
 
 So `(steps 1 (at P))` is 0 before P and 1 from P on.
@@ -431,7 +433,7 @@ The value of each constant is the binary64 number nearest to the number in its r
   `transform`, which the spec does not have (builtins.py, lines 341 to 345, and compiler.py,
   line 2634). Bead mtp-1vyc.
 - The inverse functions in degrees evaluate to a `real`, with the range -90 to 90 or 0 to 180
-  (builtins.py, lines 325 to 334), and the functions in degrees take only a `real`. Bead mtp-dp9y.
+  (builtins.py, lines 325 to 334), and the arguments of the functions in degrees may only be reals. Bead mtp-dp9y.
 - The range of `(rand lo hi)` and of `(rand-int lo hi)` is the whole number limit unless both
   bounds are known when compiling (compiler.py, lines 2507 to 2523).
 - `places` with a negative K has the whole number limit as its range when an end of X is 10¹⁵ or
