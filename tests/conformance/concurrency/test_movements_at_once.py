@@ -1,0 +1,125 @@
+"""Conformance tests of the rule movements-at-once (docs/spec/concurrency.md)."""
+
+from hypothesis import example, given
+from hypothesis import strategies as st
+
+from ..support import examples
+from ._shared import (
+    GROUPS,
+    GROUPS_AND_DURATION,
+    ROUNDS,
+    SCENE,
+    SHIFT,
+    WITH_LAG,
+    accepted,
+    compile_error,
+    rule,
+)
+
+
+def button(movement: str) -> str:
+    return f"{SCENE}(button b {movement})"
+
+
+@rule("movements-at-once")
+class TestMovementsAtOnce:
+    @GROUPS
+    def test_two_movements_of_one_container_that_start_together(self):
+        accepted(button("(at-once (move k (to 2) (duration 1)) (move j (to 3) (duration 1)))"))
+        compile_error(button("(at-once (move k (to 2) (duration 1)) (move k (to 3) (duration 1)))"))
+
+    @GROUPS
+    def test_two_movements_of_duration_0_that_start_together(self):
+        accepted(button("(at-once (move k (to 2) (duration 0)) (move j (to 3) (duration 0)))"))
+        compile_error(button("(at-once (move k (to 2) (duration 0)) (move k (to 3) (duration 0)))"))
+
+    @GROUPS_AND_DURATION
+    def test_a_movement_that_starts_after_the_other_ends(self):
+        accepted(
+            button("(at-once (move k (to 0) (duration 0)) (in-order (wait 2) (move k (to 1))))")
+        )
+
+    @GROUPS
+    def test_an_in_order_of_two_movements_of_one_container(self):
+        accepted(button("(in-order (move k (to 1) (duration 1)) (move k (to 2) (duration 1)))"))
+
+    @GROUPS
+    def test_a_movement_inside_a_member(self):
+        accepted(
+            button(
+                "(at-once (in-order (move j (to 1) (duration 1)) (move k (to 1) (duration 1)))"
+                " (move k (to 2) (duration 1)))"
+            )
+        )
+        compile_error(
+            button(
+                "(at-once (in-order (move j (to 1) (duration 1)) (move k (to 1) (duration 1)))"
+                " (move k (to 2) (duration 3)))"
+            )
+        )
+
+    def test_a_movement_with_a_from(self):
+        accepted(button("(move k (from 0) (to 1) (duration 1))"))
+
+    def test_two_movement_groups(self):
+        accepted(
+            SCENE
+            + "(button b (move k (to 1) (duration 1))) (button d (move k (to 2) (duration 1)))"
+        )
+
+    @GROUPS_AND_DURATION
+    def test_the_x_and_the_points_of_a_polyline(self):
+        accepted(button("(at-once (move pl.x (to 3)) (move pl.y (to 3)))"))
+        compile_error(button("(at-once (move pl.x (to 3)) (move pl.points (to {[0 0] [2 0]})))"))
+
+    @GROUPS
+    def test_the_pos_and_the_x_of_a_shape(self):
+        accepted(
+            button("(at-once (move c.pos (to [1 1]) (duration 1)) (move c.r (to 2) (duration 1)))")
+        )
+        compile_error(
+            button("(at-once (move c.pos (to [1 1]) (duration 1)) (move c.x (to 2) (duration 1)))")
+        )
+
+    @GROUPS
+    def test_an_attribute_of_a_group_and_that_attribute_of_a_member(self):
+        accepted(button("(at-once (move g.r (to 1) (duration 1)) (move c.r (to 2) (duration 1)))"))
+        compile_error(
+            button("(at-once (move g.r (to 1) (duration 1)) (move a.r (to 2) (duration 1)))")
+        )
+
+    @SHIFT
+    def test_the_shift_of_a_group_and_the_x_of_a_member(self):
+        accepted(button("(at-once (move g.shift (to [1 1])) (move a.x (to 3)))"))
+
+    @WITH_LAG
+    def test_a_member_that_starts_before_the_member_before_it_ends(self):
+        accepted(
+            button(
+                "(with-lag (defaults (lag 1)) (move k (to 1) (duration 2))"
+                " (move k (to 2) (duration 2)))"
+            )
+        )
+        compile_error(
+            button(
+                "(with-lag (defaults (lag 0.5)) (move k (to 1) (duration 2))"
+                " (move k (to 2) (duration 2)))"
+            )
+        )
+
+    @WITH_LAG
+    @examples(30)
+    @example(0.0, 1.0)
+    @given(st.floats(0, 0.99, allow_nan=False), st.floats(1, 10, allow_nan=False))
+    def test_every_lag_below_1_and_every_lag_of_at_least_1(self, below, above):
+        two = "(move k (to 1) (duration 1)) (move k (to 2) (duration 1))"
+        accepted(button(f"(with-lag (defaults (lag {above!r})) {two})"))
+        compile_error(button(f"(with-lag (defaults (lag {below!r})) {two})"))
+
+    @ROUNDS
+    def test_a_movement_that_never_ends(self):
+        endless = "(in-order (rounds none) (move k (to 1) (duration 1)))"
+        accepted(button(f"(at-once {endless} (in-order (wait 5) (move j (to 2) (duration 1))))"))
+        compile_error(
+            button(f"(at-once {endless} (in-order (wait 5) (move k (to 2) (duration 1))))")
+        )
