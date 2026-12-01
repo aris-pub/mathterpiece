@@ -320,7 +320,7 @@ LO and HI to the larger of their upper ends.
 So `(range 0 5)` is `{0 1 2 3 4}`, `(range 5 0 (gap -2))` is `{5 3 1}`, and `(range 0 1 (num 5))`
 is `{0 0.25 0.5 0.75 1}`.
 
-This rule exists to define the built-in functions on lists, which cannot be written in mtp because their arguments are lists of any item type.
+This rule exists to define the built-in functions that call a function on each item of a list, which cannot be written in mtp because their lists may hold items of any type.
 
 ````{rule} list-functions
 ```mtp-sig
@@ -332,11 +332,7 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 
 (sorted XS:list[T] F:func[T real])
 
-(reversed XS:list[T])
-
 (reduce XS:list[T] START:A F:func[A T A])
-
-(sum XS:list[int]|list[ratio]|list[real]|list[complex])
 
 (count XS:list[T] F:func[T bool])
 
@@ -347,22 +343,6 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 (all XS:list[bool])
 
 (all XS:list[T] F:func[T bool])
-
-(somes XS:list[T|none])
-
-(joined XS:list[T]+)
-
-(flattened XS:list[list[T]])
-
-(slice XS:list[T] FROM:int TO:int)
-
-(has? XS:list[T] X:T)
-
-(position XS:list[T] X:T)
-
-(distinct XS:list[T])
-
-(repeated X:T N:(int (>= 0)))
 
 (least XS:list[T] F:func[T real])
 
@@ -375,26 +355,68 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 | `(where XS F)` | the items x of XS for which `(F x)` is true, in order | `list[T]` | |
 | `(first XS F)` | the first item x of XS for which `(F x)` is true, and `none` when there is none | `T\|none` | the range of the items of XS |
 | `(sorted XS F)` | the items x of XS in the order of `(F x)`, smallest first, and items with equal values of `(F x)` in their order in XS | `list[T]` | |
-| `(reversed XS)` | the items of XS in the opposite order | `list[T]` | |
 | `(reduce XS START F)` | `(F … (F (F START x₀) x₁) … xₙ₋₁)`, for the items x₀ to xₙ₋₁ of XS, and START when XS is empty | A | its type |
-| `(sum XS)` | the sum of the items, and 0 when XS is empty | the item type of XS | its type |
 | `(count XS F)` | the number of items x of XS for which `(F x)` is true | `int` | from 0 to the known length of XS when XS has one, and otherwise from 0 to the upper end of the number limit |
 | `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | `bool` | |
 | `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
-| `(somes XS)` | the items of XS that are not `none`, in order | `list[T]` | |
-| `(joined XS…)` | the items of each list, the lists in order | `list[T]` | |
-| `(flattened XS)` | the items of each list that is an item of XS, in order | `list[T]` | |
-| `(slice XS FROM TO)` | the items of XS from the position FROM up to TO, TO left out, where a negative position counts back from the end as in `xs[i]`, and a position past an end is taken as that end | `list[T]` | |
-| `(has? XS X)` | `true` exactly when an item of XS equals X ({numref}`equality-by-content`) | `bool` | |
-| `(position XS X)` | the position of the first item of XS that equals X, and `none` when there is none | `int\|none` | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
-| `(distinct XS)` | the items of XS, each item that equals an item before it left out, in order | `list[T]` | |
-| `(repeated X N)` | the list of N items, each X | `list[T]` | |
 | `(least XS F)`, `(greatest XS F)` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | `T\|none` | the range of the items of XS |
-
 ````
 
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list whose items have the range 2 to 6, and
 `(first {1 4 9} (fn ((int k)) (> k 3)))` is 4.
+
+This rule exists to define the built-in functions that make a list from other lists, which cannot be written in mtp because their lists may hold items of any type.
+
+````{rule} list-building
+```mtp-sig
+(reversed XS:list[T])
+
+(somes XS:list[T|none])
+
+(joined XS:list[T]+)
+
+(flattened XS:list[list[T]])
+
+(slice XS:list[T] FROM:int TO:int)
+
+(distinct XS:list[T])
+
+(repeated X:T N:(int (>= 0)))
+```
+
+| Call | Its value | Result type | Range |
+|---|---|---|---|
+| `(reversed XS)` | the items of XS in the opposite order | `list[T]` | |
+| `(somes XS)` | the items of XS that are not `none`, in order | `list[T]` | |
+| `(joined XS…)` | the items of each list, the lists in order | `list[T]` | |
+| `(flattened XS)` | the items of each list that is an item of XS, in order | `list[T]` | |
+| `(slice XS FROM TO)` | the items of XS from the position FROM up to TO, TO left out, where a negative position counts back from the end as in `xs[i]`, and a position past an end is taken as that end | `list[T]` | |
+| `(distinct XS)` | the items of XS, each item that equals an item before it left out, in order | `list[T]` | |
+| `(repeated X N)` | the list of N items, each X | `list[T]` | |
+````
+
+So `(joined {1 2} {3})` is `{1 2 3}`, `(slice {5 6 7 8} 1 3)` is `{6 7}`, `(slice xs -2 xs.length)` is the
+last two items of `xs`, and `(distinct {1 2 1 3})` is `{1 2 3}`.
+
+This rule exists to define the built-in functions that read the items of a list without calling a function on them.
+
+````{rule} list-reading
+```mtp-sig
+(sum XS:list[int]|list[ratio]|list[real]|list[complex])
+
+(has? XS:list[T] X:T)
+
+(position XS:list[T] X:T)
+```
+
+| Call | Its value | Result type | Range |
+|---|---|---|---|
+| `(sum XS)` | the sum of the items, and 0 when XS is empty | the item type of XS | its type |
+| `(has? XS X)` | `true` exactly when an item of XS equals X ({numref}`equality-by-content`) | `bool` | |
+| `(position XS X)` | the position of the first item of XS that equals X, and `none` when there is none | `int\|none` | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
+````
+
+So `(has? {1 2 3} 2)` is `true`, and `(position {5 6 7} 7)` is 2.
 
 This rule exists so that the prover can work out the range of each read of a parameter of the function that a built-in function on lists calls.
 

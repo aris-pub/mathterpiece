@@ -36,7 +36,7 @@ These rules hold for a use of a name inside the form that declares or binds it:
 1. A function may call itself in its own {term}`body`.
 2. A variable, a `let` name and a parameter may not read themselves.
 3. A shape in a group, at any depth, may not read the whole group in its own form: an attribute of
-   all the members, a built-in function of {numref}`list-functions` over `g.members`, a call of a function with
+   all the members, a built-in function on lists ({doc}`builtins`) over `g.members`, a call of a function with
    `g.members` as an argument, or a member chosen by a position known only while drawing. It may
    read `g.members.length`. The count and the {term}`list` of a `foreach` inside
    the group may not read the group.
