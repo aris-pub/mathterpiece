@@ -3,22 +3,22 @@
 This page defines every {term}`built-in` function and constant ({numref}`built-ins`). The built-in
 types are defined in {doc}`types`, and the files of the {term}`standard library` in {doc}`stdlib`.
 
-## How the built-in functions are defined
+## How to read this page
 
-This rule exists so that the prover can assign a type and a range to every call of a built-in function from this page alone.
-
-```{rule} builtin-tables
 Each built-in function is defined by its signature ({ref}`signatures`) and by the rule of this page
-that lists it, which states the value of a call, its result type and its range ({numref}`ranges`).
-`T`, `U` and `A`, written as a type or within a type, each stand for any one type, which is the same
-type everywhere in the signature and the table row of one function. A range written as "its type"
-is the range of the result type ({numref}`range-rules`). An empty cell of a Range column stands for
-a result that has no range, and an end of a range written with π is the binary64 number nearest to
-its exact value. The arguments for which a call evaluates to `none` are listed in
+that lists it. The rule's table holds the value of a call, its result type and its range
+({numref}`ranges`):
+
+- `T`, `U` and `A`, written as a type or within a type, each stand for any one type, which is the
+  same type everywhere in the signature and the table row of one function.
+- A range written as "its type" is the range of the result type ({numref}`range-rules`).
+- An empty cell of a Range column stands for a result that has no range.
+- An end of a range written with π is the binary64 number nearest to its exact value.
+
+The arguments for which a call evaluates to `none` are listed in
 {numref}`expressions-that-evaluate-to-none`, and the type of a call includes `none` as
 {numref}`none-only-where-allowed`, {numref}`may-evaluate-to-none` and {numref}`none-without-ranges`
 state.
-```
 
 ## Operators, `mod` and `not`
 
