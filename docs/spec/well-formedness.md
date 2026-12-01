@@ -19,7 +19,9 @@ This rule exists because the runtime computes a bound container from the contain
 ```{rule} no-dependency-cycles
 The value of every bound container is computed from the values that its expression reads
 ({doc}`reactivity`). These reads make no cycle: no bound container reads itself, directly or through
-other bound containers.
+other bound containers. Whether a shape declared with `H|none` exists is a bound container that reads
+its `exists-when` ({numref}`exists-when`), and every read of that shape, or of an attribute of it, also
+reads that container.
 ```
 
 By {numref}`declare-before-use`, an expression reads only declarations and bindings that come
