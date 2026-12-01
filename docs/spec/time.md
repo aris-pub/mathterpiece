@@ -339,19 +339,3 @@ A member of a movement group may be written as a name. The name of a movement de
 
 So `(in-order grow (wait 1))`, written after `(movement grow c.r (to 2) (duration 1))`, results in a
 movement that plays `grow` and then waits for 1 second.
-
-## Steps of a play and a stepper
-
-This rule exists to define the steps through which a play and a stepper go.
-
-```{rule} movement-steps
-The steps of the effect of a play or a stepper ({numref}`mover-signatures`) are the members of one
-round of the effect, in order, when the effect is a movement group whose members after the first
-all have the lag 1. Every other effect is one step.
-```
-
-So `(play p (in-order grow (wait 1) shrink))` has three steps, since every member of an `in-order`
-after the first has the lag 1 ({numref}`sugar-rewrites`), and `(play p (at-once grow shrink))` has
-one. A member that is a movement group is one step ({numref}`animation-step`). The effect
-`(fade-in c)` of an animation `fade-in` has the steps of the body of `fade-in`, since the expand
-step replaces it with that body ({numref}`animation-movements`).
