@@ -93,8 +93,8 @@ include `none` ({numref}`written-values`).
 This rule exists because a value that has no values in between, such as a bool or a string, cannot change gradually.
 
 ```{rule} discrete-targets
-A movement whose target is not a number, a point, a color or `none` is a compile error when its
-duration is not 0.
+A movement whose target has a type that, with `none` left out, is not a number type, `point` or
+`color` is a compile error when its duration is not 0.
 ```
 
 So `(jump shown true)` writes `true` to `shown` at once, and `(move shown (to true) (duration 1))` is a
