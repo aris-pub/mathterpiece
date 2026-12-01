@@ -268,7 +268,7 @@ This rule exists to define the built-in functions that evaluate to a point on th
 (bottom-right S:shape GAP:real?)
 ```
 
-The top of the box of a shape ({doc}`scene`) is its side toward the larger y. `(top S)`,
+The top of the box of a shape ({numref}`shape-box`) is its side toward the larger y. `(top S)`,
 `(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of the side of the box of S that
 is in the name of the function. `(top-left S)`, `(top-right S)`, `(bottom-left S)` and
 `(bottom-right S)` evaluate to the corner of that box that is in the name of the function. Each
