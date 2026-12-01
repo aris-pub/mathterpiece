@@ -20,10 +20,10 @@ signatures write as `(like movement-arguments)`:
 ```mtp-sig
 (movement-arguments
   (to:T TARGET)
-  (duration:(real (>= 0)) 0)
+  (duration:nonneg 0)
   (ease:ease (fn ((unit t)) t))
   (path:func[T T real T] lerp)
-  (lag:(real (>= 0)) 0.5)
+  (lag:nonneg 0.5)
   (doc:string ''))
 ```
 ````
@@ -107,7 +107,7 @@ This rule exists to fix the arguments of `with-lag`, the form that creates a mov
 ````{rule} with-lag-signature
 ```mtp-sig
 (with-lag
-  (lag:(real (>= 0)) 0.5)
+  (lag:nonneg 0.5)
   (rounds:(int (>= 1))|none 1)
   (defaults ITEMS:(duration|ease|lag)+)
   (doc:string '')

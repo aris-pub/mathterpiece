@@ -208,7 +208,7 @@ This rule exists to fix the arguments of each mover, so that the compiler can ch
 
 (play NAME EFFECT:movement
   (buttons:bool false)
-  (rest:(real (>= 0)) 0)
+  (rest:nonneg 0)
   (labels LABELS:string+)
   (like control))
 

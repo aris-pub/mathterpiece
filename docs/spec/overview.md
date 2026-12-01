@@ -16,7 +16,7 @@ to describe heads. A signature is not mtp source:
 
 ```mtp-sig
 (circle NAME (like shape)
-  (r:(real (>= 0)) 1)
+  (r:nonneg 1)
   (doc:string ''))
 
 (text NAME VALUE:string (like shape)
