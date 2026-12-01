@@ -126,6 +126,10 @@ class TestOperators:
             "(list[real] v (- {1 2} 1))",
             "(list[real] v (/ {1 2} 2))",
             "(list[real] v (* {'a'} 2))",
+            pytest.param(
+                "(list[real] v (* {1 2} {3 4} 2))",
+                marks=xfail("mtp-08wd.28", "* of two lists and a real is accepted"),
+            ),
         ],
     )
     def test_other_calls_on_lists_are_compile_errors(self, src):
