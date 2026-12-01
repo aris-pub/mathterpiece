@@ -316,8 +316,9 @@ of N:
 - For a ratio N, a part in which N is below c, or at most c, is from lo to the smaller of hi and c,
   and a part in which N is above c, or at least c, is from the larger of lo and c to hi. The part in
   which N is c is from c to c, and the part in which N is not c is from lo to hi.
-- When a part holds no int, for an int N, or when its lower end is above its upper end, or when lo
-  and hi are both c in the part in which N is not c, the branch never runs, and the prover checks
+- When a part holds no int, for an int N, when its lower end is above its upper end, when lo
+  and hi are both c in the part in which N is not c, or when c lies outside the range of N in the
+  part in which N is c, the branch never runs, and the prover checks
   nothing in it.
 ```
 
