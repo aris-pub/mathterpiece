@@ -61,7 +61,7 @@ whose `color-scheme` is dark. A built-in function on colors computes the light v
 from the light values of its arguments, and its dark value from their dark values.
 ```
 
-This rule exists to define the built-in functions that make colors, which cannot be written in mtp, because only these functions read or set the channels of a color.
+This rule exists to define the built-in functions that make colors.
 
 ````{rule} color-functions
 ```mtp-sig
@@ -92,7 +92,7 @@ where the page is light, and halfway between their dark values where it is dark,
 
 ## Numbers
 
-This rule exists to list the built-in functions on numbers, which cannot be written in mtp with results that are correctly rounded ({numref}`correctly-rounded-reals`).
+This rule exists to list the built-in functions on numbers.
 
 ````{rule} number-functions
 ```mtp-sig
@@ -316,7 +316,7 @@ smaller of the lower ends of LO and HI to the larger of their upper ends.
 So `(range 0 5)` is `{0 1 2 3 4}`, `(range 5 0 (gap -2))` is `{5 3 1}`, and `(range 0 1 (num 5))`
 is `{0 0.25 0.5 0.75 1}`.
 
-This rule exists to define the built-in functions that call a function on each item of a list, which cannot be written in mtp because their lists may hold items of any type.
+This rule exists to define the built-in functions that call a function on each item of a list.
 
 ````{rule} list-functions
 ```mtp-sig
@@ -356,7 +356,7 @@ This rule exists to define the built-in functions that call a function on each i
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list whose items have the range 2 to 6, and
 `(first {1 4 9} (fn ((int k)) (> k 3)))` is 4.
 
-This rule exists to define the built-in functions that make a list from other lists, which cannot be written in mtp because their lists may hold items of any type.
+This rule exists to define the built-in functions that make a list from other lists.
 
 ````{rule} list-building
 ```mtp-sig
@@ -491,7 +491,7 @@ The runtime writes a bool as `True` or `False`, a point and a list as a Python t
 
 ## Eases
 
-This rule exists to define `steps`, which evaluates to an ease. `steps` cannot be written in mtp, since no function written in mtp may evaluate to a function ({numref}`function-types`).
+This rule exists to define `steps`, which evaluates to an ease.
 
 ````{rule} steps-ease
 ```mtp-sig

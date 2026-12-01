@@ -299,7 +299,7 @@ declare axes with a tick at every whole number and a grid with a line every 2.
 (stdlib-math)=
 ### The file math
 
-This rule exists to list the functions on numbers that can be written in mtp.
+This rule exists to list the functions on numbers that the standard library defines.
 
 ````{rule} math-file
 The file `math` holds exactly these declarations:
