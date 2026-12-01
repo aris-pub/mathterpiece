@@ -53,7 +53,7 @@ the source after the expand step ({numref}`compile-steps`). A group is a shape, 
 scene that is not declared in the body of a motif or in a `(clip …)` is a member of exactly one group
 or of the scene, and they form a tree whose root is the scene. A shape is in a group when it is a
 member of that group or of a group in it, at any depth. The attribute `members` of the scene and of each group is the {term}`list` of its
-members, and a member may also be read by its position or its name ({numref}`dot-name-part`). The
+members, and a member may also be read by its index or its name ({numref}`dot-name-part`). The
 runtime draws the members of each in this order, each member over the members before it.
 ```
 

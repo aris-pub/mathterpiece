@@ -56,7 +56,7 @@ This rule exists so that every part of the file can refer to a variable or an ob
 ```{rule} mtpc-objects
 `objects` lists every variable and every object of the world model, each as an entry: the
 variables, the shapes, the `transition` and `animation` objects, and the components. The id of an
-entry is its position in `objects`, counted from 0. The entries come in the order of their
+entry is its index in `objects`, counted from 0. The entries come in the order of their
 declarations in the source, depth first: a collection comes before its members, the members of a
 shape declared with a motif come right after that shape, and a `transition` or an `animation` written
 as an item in the form of another entry comes right before that entry.
@@ -213,7 +213,7 @@ is the type that the prover worked out, so the type of an expression that may ev
 | a call of an entry of `functions` | `["call", T, id, arg…]`, with every argument, the defaults included |
 | a call of a function value | `["apply", T, e, arg…]` |
 | a function as a value | `["func", T, id, [name…]]` for an entry of `functions`, with the names from around a function written with `fn` that its body reads, and `["builtinfunc", T, name]` for a built-in function |
-| a part, `(. X K)` | `["part", T, e, key]`, with key the label of an attribute, a string, or an expression for a position or for the name of a member |
+| a part, `(. X K)` | `["part", T, e, key]`, with key the label of an attribute, a string, or an expression for an index or for the name of a member |
 | an attribute of every member of a group, `g.A` | `["spread", T, e, attr]`, a list |
 | `if` | `["if", T, c, a, b]` |
 | `cond` | `["cond", T, [[c, v], …], else]` |
@@ -242,7 +242,7 @@ A call of `rand`, `rand-int`, `choice` or `shuffled` is written `[N, T, site, se
 ({numref}`random-site`), and seed the expression of the {term}`seed` that the call uses, a read of a
 variable of type `rand-seed`. The arguments are `lo` and `hi`, which a `rand` may leave out, or the
 list. The runtime computes the value from the value of the seed, the site and, for `shuffle`, the
-position of each item, by {numref}`random-values`. A call of `next-seed` is written
+index of each item, by {numref}`random-values`. A call of `next-seed` is written
 `["builtin", T, "next-seed", seed]`.
 ```
 
