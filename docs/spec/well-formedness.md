@@ -184,7 +184,7 @@ ends, and is clamped once. The range of each expression is the following:
 | a number known in the prove step | from the number to the number |
 | the range of a type | the ends set by its comparisons: c for a `(>= c)` and a `(<= c)`, and for a `(> c)` and a `(< c)` the nearest value past c that the type holds, which is the next int for an int, the next binary64 number for a real, and c for a ratio. From lo to hi for a modular type `(modular T lo hi)`, and the end of the {term}`number limit` for a side with no bound ({numref}`number-limit`) |
 | a read of a free container | the range of its type |
-| a read of a bound container | the range of its expression, and the range of the conditions of its declared type, each side with no bound left out |
+| a read of a bound container | the range of its expression, and the range of the conditions of its declared type, each side with no bound left out. For a list, the same holds for the range of its items |
 | a parameter, in its body | the range of its type ({numref}`check-bodies-once`), and for a parameter of an `fn` passed to a {term}`built-in` function, the range that {doc}`builtins` lists for it |
 | a `let` name | the range of its value |
 | the name of a `foreach` over a count X | from 0 to the upper end of the range of X, minus 1 |
