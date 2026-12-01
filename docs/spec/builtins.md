@@ -370,12 +370,6 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list whose items have the range 2 to 6, and
 `(first {1 4 9} (fn ((int k)) (> k 3)))` is 4.
 
-This rule exists so that `map` can be called on the numbers below a count.
-
-```{rule} map-on-a-count
-The XS of a `map` may be an int N, which stands for `(range 0 N)` ({numref}`range-function`).
-```
-
 This rule exists so that the prover can work out the range of each read of a parameter of the function that a built-in function on lists calls.
 
 ```{rule} list-function-parameter-ranges
@@ -389,7 +383,7 @@ This rule exists to state which calls of built-in functions evaluate to lists of
 
 ```{rule} builtin-known-lengths
 A call of `map`, `sorted` or `reversed` has the {term}`known length` of its list XS when XS has
-one, a `map` whose XS is an int N known in the prove step has the known length N, and a call of
+one, and a call of
 `range` whose arguments are all known in the prove step has the number of its items as its known
 length. A call of `+`, `-` or `*` on lists has the known length of those lists. No other call of a
 built-in function has a known length.
