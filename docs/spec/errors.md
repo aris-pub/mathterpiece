@@ -184,6 +184,12 @@ no message in this spec yet.
 |---|---|---|---|
 | {numref}`movements-at-once` | prove | two movements of one movement group write to the same container at times that overlap | |
 
+## Standard library
+
+| Rule | Step | The source is rejected when | Message |
+|---|---|---|---|
+| {numref}`string-functions` | prove | a `fmt` has a FORMAT and an X that is neither a number nor a string | |
+
 ## Controls
 
 | Rule | Step | The source is rejected when | Message |
