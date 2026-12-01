@@ -151,6 +151,15 @@ def _head(node: Node) -> str | None:
     return None
 
 
+def _head_label(node: Node) -> str | None:
+    """The label of a named argument, written as a name at the head of a form."""
+    if isinstance(node, Form) and node.items and isinstance(node.items[0], Name):
+        first = node.items[0]
+        if len(first.parts) == 1 and isinstance(first.parts[0], str):
+            return first.parts[0]
+    return None
+
+
 def _text(node: Node) -> str | None:
     if isinstance(node, Name) and len(node.parts) == 1 and isinstance(node.parts[0], str):
         return node.parts[0]
@@ -253,6 +262,10 @@ class _Resolver:
         # expand step.
         self.built_files: set[Path] = set()
         self.decls: dict[int, Decl] = {}
+        # Each declaration resolved so far, by the key of its name, for (like …) to copy.
+        self.declared: dict[int, Form] = {}
+        # The motif or variant of each shape declared with one, by the key of the shape's name.
+        self.instance_of: dict[int, int] = {}
         self.builtins: dict[str, int] = {}
         self.open: set[int] = set()
         # Whether a declaration so far takes its name from a string, by (name S) or as a term of a
@@ -406,6 +419,8 @@ class _Resolver:
         kind = self.kind_of(first, scope)
         if kind in ("motif", "variant"):
             return self.instance(node, scope, kind)
+        if kind == "instance":
+            raise CompileError(f"{_text(first)!r} is a shape, not a motif or a variant", node.pos)
         if _head(first) == "." and self.kind_of(first.items[1], scope) == "file":
             # A motif or a variant of an imported file, written through the file's name.
             return self.instance(node, scope, "import")
@@ -605,7 +620,10 @@ class _Resolver:
         name = None if rec else self.define(node.items[1], scope, "record")
         body = _Scope(scope, self)
         items = [self.item(x, body) for x in node.items[(1 if rec else 2) :]]
-        return Form((node.items[0], *([name] if name is not None else []), *items), node.pos)
+        result = Form((node.items[0], *([name] if name is not None else []), *items), node.pos)
+        if isinstance(name, Def):
+            self.declared[name.decl] = result
+        return result
 
     def view(self, node: Form, scope: _Scope, head: str) -> Form:
         labels = {"canvas": CANVAS_LABELS, "readout": READOUT_LABELS, "display": DISPLAY_LABELS}[
@@ -670,13 +688,17 @@ class _Resolver:
         """(M N ARG…) for a motif or a variant M: its arguments are named, by its parameters and
         by the arguments of a shape, so each is (LABEL VALUE)."""
         head = head_node if head_node is not None else self.expr(node.items[0], scope)
-        name = self.define(node.items[1], scope, kind) if len(node.items) > 1 else None
+        name = self.define(node.items[1], scope, "instance") if len(node.items) > 1 else None
+        motif = self.motif_key(head)
         if isinstance(name, Def):
             self.open.add(name.decl)
+            if motif is not None:
+                self.instance_of[name.decl] = motif
         out = []
+        likes = []
         for x in node.items[2:]:
             if _head(x) == "like" and len(x.items) == 2:
-                out.append(Form((x.items[0], self.expr(x.items[1], scope)), x.pos))
+                likes.append(x)
             elif _head(x) == "defaults":
                 out.append(self.defaults(x, scope))
             elif _head(x) in ("let", "foreach", "exists-when"):
@@ -685,9 +707,72 @@ class _Resolver:
                 out.append(Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos))
             else:
                 out.append(self.expr(x, scope))
+        for x in likes:
+            out.extend(self.copies(x, scope, "instance", motif, out, None))
         if isinstance(name, Def):
             self.open.discard(name.decl)
-        return Form((head, *([name] if name is not None else []), *out), node.pos)
+        result = Form((head, *([name] if name is not None else []), *out), node.pos)
+        if isinstance(name, Def):
+            self.declared[name.decl] = result
+        return result
+
+    def motif_key(self, head: Node) -> int | None:
+        """The key of the motif or variant that the head of an instance names."""
+        if isinstance(head, Ref):
+            return head.decl
+        if _head(head) == "type-union":
+            return next((t.decl for t in head.items[1:] if isinstance(t, Ref)), None)
+        return None
+
+    def copies(
+        self, like: Form, scope: _Scope, head: str, motif: int | None, out: list, value
+    ) -> list:
+        """The items that (like M) copies into a form, by Rule like-copies: each item of the
+        declaration of M, as written, whose head the form does not have. Names in the copied items
+        were resolved where M is declared, so they still refer to what they referred to there."""
+        m = like.items[1]
+        if _text(m) is None:
+            raise CompileError("like takes the name of a declaration", like.pos)
+        ref = scope.lookup(_text(m), m.pos)
+        if not isinstance(ref, Ref) or ref.decl not in self.declared:
+            raise CompileError(f"like copies a declaration, and {_text(m)!r} is not one", m.pos)
+        source = self.declared[ref.decl]
+        kind = self.decls[ref.decl].kind
+        have = {_head_label(x) for x in out} - {None}
+        if kind == "record" and (head in SHAPE_HEADS or head == "instance"):
+            labels = set(_merged(head)["named"]) if head in SHAPE_HEADS else None
+            copied = []
+            for item in source.items[2:]:
+                if (
+                    isinstance(item, Form)
+                    and len(item.items) > 1
+                    and isinstance(item.items[1], Def)
+                ):
+                    attr = item.items[1].text
+                    if attr not in have and (labels is None or attr in labels):
+                        dot = Form((Name((".",), like.pos), ref, StrLit(attr, like.pos)), like.pos)
+                        copied.append(Form((Name((attr,), like.pos), dot), like.pos))
+            return copied
+        same = (
+            kind == head
+            and head not in ("group", "row", "column")
+            or head == "instance"
+            and kind == "instance"
+            and self.instance_of.get(ref.decl) == motif
+            or head in ("font", "term", "movement", "move")
+            and kind in (head, "movement" if head == "move" else head)
+        )
+        if not same:
+            raise CompileError(f"(like {_text(m)}) copies a declaration of another kind", m.pos)
+        copied = []
+        for item in source.items[1:]:
+            label = _head_label(item)
+            if label is not None and label not in have and label != "like":
+                copied.append(item)
+        if head == "text" and value is None:
+            strings = [x for x in source.items[2:3] if _head_label(x) is None]
+            copied = strings + copied
+        return copied
 
     def defaults(self, x: Form, scope: _Scope) -> Form:
         pairs = []
@@ -723,10 +808,12 @@ class _Resolver:
         out: list[Node] = []
         k = 0
         name_def = None
+        likes = []
+        value = None
         for x in node.items[1:]:
             h = _head(x)
             if h == "like" and len(x.items) == 2:
-                out.append(Form((x.items[0], self.expr(x.items[1], scope)), x.pos))
+                likes.append(x)
                 continue
             if h in named or h in ("let", "foreach") and k >= len(slots):
                 out.append(self.named(x, h, named.get(h), scope, as_scope))
@@ -756,11 +843,25 @@ class _Resolver:
             elif slot["type"] in ("movement", "instant"):
                 out.append(self.expr(x, as_scope))
             else:
+                if slot["name"] == "VALUE":
+                    value = x
                 out.append(self.expr(x, scope))
+        for x in likes:
+            for item in self.copies(x, scope, head, None, out, value):
+                if _head_label(item) is None:
+                    # The string of a text is positional: it goes right after the name.
+                    out.insert(1 if isinstance(name_def, (Def, NoneLit)) else 0, item)
+                else:
+                    out.append(item)
         if isinstance(name_def, Def):
             self.open.discard(name_def.decl)
         first = head_node if head_node is not None else node.items[0]
-        return Form((first, *out), node.pos)
+        result = Form((first, *out), node.pos)
+        if isinstance(name_def, Def):
+            self.declared[name_def.decl] = result
+        elif head == "term" and out and isinstance(out[0], Ref):
+            self.declared.setdefault(out[0].decl, result)
+        return result
 
     def named(
         self, x: Form, label: str, spec: dict | None, scope: _Scope, as_scope: _Scope
