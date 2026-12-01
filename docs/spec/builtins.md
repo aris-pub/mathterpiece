@@ -114,12 +114,6 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 
 (unwrap X:modular)
 
-(min
-  ITEMS:real|list[real]+)
-
-(max
-  ITEMS:real|list[real]+)
-
 (lerp A:real B:real T:real)
 
 (lerp A:point B:point T:real)
@@ -137,12 +131,10 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 | `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | `int` | the ends of X, each rounded in the same way |
 | `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | `real` | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
 | `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | T | from lo to hi |
-| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items | `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
 | `(lerp A B T)` | A + (B - A) × T for two numbers or two points, and `(mix A B T)` ({numref}`color-functions`) for two colors, with T clamped to the range 0 to 1 and a color that is `none` taken as the transparent color | the type of A | its type |
 ````
 
-So `(places 2.675 2)` is 2.68, `(places 1234 -2)` is 1200, and `(max g.r)` is the largest radius of
-the members of a group `g`. The range of `(sign (- k 1))` is -1 to 1, and the range of
+So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1 to 1, and the range of
 `(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`. `(sqrt j)` is a `real` whose range
 is 1 to 3, with `(real j 4 (>= 1) (<= 9))`.
 
@@ -343,10 +335,6 @@ This rule exists to define the built-in functions that call a function on each i
 (all XS:list[bool])
 
 (all XS:list[T] F:func[T bool])
-
-(min XS:list[T] (key:func[T real]))
-
-(max XS:list[T] (key:func[T real]))
 ```
 
 | Call | Its value | Result type | Range |
@@ -359,7 +347,6 @@ This rule exists to define the built-in functions that call a function on each i
 | `(count XS F)` | the number of items x of XS for which `(F x)` is true | `int` | from 0 to the known length of XS when XS has one, and otherwise from 0 to the upper end of the number limit |
 | `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | `bool` | |
 | `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
-| `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | `T\|none` | the range of the items of XS |
 ````
 
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list whose items have the range 2 to 6, and
@@ -417,6 +404,28 @@ This rule exists to define the built-in functions that read the items of a list 
 ````
 
 So `(has? {1 2 3} 2)` is `true`, and `(position {5 6 7} 7)` is 2.
+
+This rule exists to define `min` and `max`, which find the smallest and the largest of several numbers, or the item of a list with the smallest or the largest key.
+
+````{rule} min-and-max
+```mtp-sig
+(min ITEMS:real|list[real]+)
+
+(max ITEMS:real|list[real]+)
+
+(min XS:list[T] (key:func[T real]))
+
+(max XS:list[T] (key:func[T real]))
+```
+
+| Call | Its value | Result type | Range |
+|---|---|---|---|
+| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items | `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
+| `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | `T\|none` | the range of the items of XS |
+````
+
+So `(max g.r)` is the largest radius of the members of a group `g`, and `(min ps (key (fn p (dist p q))))`
+is the point of `ps` nearest to `q`.
 
 This rule exists so that the prover can work out the range of each read of a parameter of the function that a built-in function on lists calls.
 
