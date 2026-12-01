@@ -392,7 +392,7 @@ This rule exists to define what reading and writing an attribute of a collection
 ```{rule} spreads
 For a collection `g` and an attribute `A` that `g` does not have, `g.A` is a spread. A read of
 `g.A` evaluates to the list of the `A` of each member of `g`, in order, with `none` for a member that has
-no `A`. A write of a value to `g.A` writes that value to the `A` of each shape in `g`, at any depth,
+no `A`, and `g.A` is a compile error when no member of `g` has `A`. A write of a value to `g.A` writes that value to the `A` of each shape in `g`, at any depth,
 that is not a collection. The type of a spread is stated in {numref}`form-types`, and when a spread
 may be written to in {numref}`writable-targets`.
 ```
