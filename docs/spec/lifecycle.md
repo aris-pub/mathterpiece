@@ -121,6 +121,15 @@ becomes true, and leaves it when `show` becomes false again.
 
 ## From page load to ready
 
+This rule exists because a canvas has one state 0, which the movement of one `on-view` reaches.
+
+```{rule} one-on-view
+Two `on-view` listeners in the body of one canvas are a compile error.
+```
+
+So two movements that a canvas plays when it first comes into view are written as one `on-view`
+whose movement is an `(at-once …)` of the two.
+
 This rule exists to name the values from which a canvas starts, before and after its `on-view`.
 
 ```{rule} start-states
