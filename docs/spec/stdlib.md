@@ -13,7 +13,8 @@ that lists it, which states the value of a call, its result type and its range (
 `T`, `U` and `A`, written as a type or within a type, each stand for any one type, which is the same
 type everywhere in the signature and the table row of one function. A range written as "its type"
 is the range of the result type ({numref}`range-rules`). An empty cell of a Range column stands for
-a result that has no range. The arguments for which a call evaluates to `none` are listed in
+a result that has no range, and an end of a range written with π is the binary64 number nearest to
+its exact value. The arguments for which a call evaluates to `none` are listed in
 {numref}`expressions-that-evaluate-to-none`, and the type of a call includes `none` as
 {numref}`none-only-where-allowed`, {numref}`may-evaluate-to-none` and {numref}`none-without-ranges`
 state.
@@ -49,6 +50,15 @@ So `(+ {1 2} {10 20})` is `{11 22}`, `(* 2 {1 2})` is `{2 4}`, and `(mod -1 360)
 
 ## Colors
 
+This rule exists to define the light value and the dark value of a color, which the built-in functions on colors compute apart.
+
+```{rule} light-and-dark-values
+A color has two sets of the channels `r`, `g`, `b` and `a`: its light value, which is drawn on a
+part of the page whose CSS `color-scheme` is light, and its dark value, which is drawn on a part
+whose `color-scheme` is dark. A built-in function on colors computes the light value of its result
+from the light values of its arguments, and its dark value from their dark values.
+```
+
 This rule exists to define the built-in functions that make colors, which cannot be written in mtp, because only these functions read or set the channels of a color.
 
 ````{rule} color-functions
@@ -64,11 +74,6 @@ This rule exists to define the built-in functions that make colors, which cannot
 (light-dark L:color D:color)
 ```
 
-Each result is a `color`. A color has two sets of the channels `r`, `g`, `b` and `a`: its light
-value, which is drawn on a part of the page whose CSS `color-scheme` is light, and its dark value,
-which is drawn on a part whose `color-scheme` is dark. The light value of a result of `mix`,
-`tint` or `shade` is computed from the light values of its arguments, and its dark value from
-their dark values.
 
 | Call | Its value |
 |---|---|
@@ -115,7 +120,11 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 (max
   ITEMS:real|list[real]+)
 
-(lerp A:real|point|color B:real|point|color T:real)
+(lerp A:real B:real T:real)
+
+(lerp A:point B:point T:real)
+
+(lerp A:color B:color T:real)
 ```
 
 | Call | Its value | Result type | Range |
@@ -214,9 +223,6 @@ This rule exists to list the trigonometric functions, in radians and in degrees,
 | `(deg X)` | X, a number of degrees | `real` | its type |
 | `(to-rad X)` | the number of radians in X degrees, X × π / 180 | `real` | its type |
 | `(to-turn X)` | the number of turns in X degrees, X / 360 | `real` | its type |
-
-Each end of a range in this table that is written with π is the binary64 number nearest to its
-exact value.
 ````
 
 So `(asind -0.5)` is the angle 330, since an `angle` lies from 0 up to 360 ({numref}`the-types`),
@@ -344,23 +350,36 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 | `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
 | `(somes XS)` | the items of XS that are not `none`, in order | `list[T]` | |
 
-XS may also be a group, which stands for the list of its members, and in a `map` an int N, which
-stands for `(range 0 N)` ({numref}`range-function`). The parameter of F that is passed an item of
-XS has the range of the items of XS: from the smallest to the largest item when XS is known in the
-prove step, and otherwise the range of an item of a list ({numref}`range-rules`). The first
-parameter of the F of a `reduce`, which is passed START and then each result of F, has the range of
-the type A.
 ````
 
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list whose items have the range 2 to 6, and
 `(first {1 4 9} (fn ((int k)) (> k 3)))` is 4.
 
+This rule exists so that a built-in function on lists can be called on the members of a group, and `map` on the numbers below a count.
+
+```{rule} list-function-lists
+The list XS of a built-in function of {numref}`list-functions` may be a group, which stands for the
+list of its members, and the XS of a `map` may be an int N, which stands for `(range 0 N)`
+({numref}`range-function`).
+```
+
+This rule exists so that the prover can work out the range of each read of a parameter of the function that a built-in function on lists calls.
+
+```{rule} list-function-parameter-ranges
+The parameter of F that is passed an item of XS has the range of the items of XS: from the smallest
+to the largest item when XS is known in the prove step, and otherwise the range of an item of a list
+({numref}`range-rules`). The first parameter of the F of a `reduce`, which is passed START and then
+each result of F, has the range of the type A.
+```
+
 This rule exists to state which calls of built-in functions evaluate to lists of a known length.
 
 ```{rule} builtin-known-lengths
 A call of `map`, `sorted` or `reversed` has the {term}`known length` of its list XS when XS has
-one, and a call of `range` whose arguments are all known in the prove step has the number of its
-items as its known length. No other call of a built-in function has a known length.
+one, a `map` whose XS is an int N known in the prove step has the known length N, and a call of
+`range` whose arguments are all known in the prove step has the number of its items as its known
+length. A call of `+`, `-` or `*` on lists has the known length of those lists. No other call of a
+built-in function has a known length.
 ```
 
 So `(map {1 2 3} (fn k (* 2 k)))` has the known length 3.
