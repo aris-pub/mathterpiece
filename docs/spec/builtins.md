@@ -254,6 +254,10 @@ This rule exists to define `polar` and `dist`, the built-in functions on points.
 | `(dist P Q)` | the distance between P and Q | `real` | from 0 to the upper end of the number limit |
 ````
 
+So `(polar 2 90)` is the point `[0 2]`. There is no `to-polar`: the attributes `mod` and `arg` of a
+point are its distance from `[0 0]` and its angle in degrees ({doc}`data-model`), so `p.mod` and
+`p.arg` evaluate to the R and the A of `(polar R A)` for the point `p`.
+
 ## Points on the box of a shape
 
 This rule exists to define the built-in functions that evaluate to a point on the box of a shape, so that one shape can be placed against another.
