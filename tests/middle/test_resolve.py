@@ -346,7 +346,8 @@ class TestDefaultSeed:
     def test_a_call_with_its_own_seed_is_left_as_it_is(self):
         assert (
             self.seed_of(
-                "(import rand rand-int) (rand-seed a 1) (rand-seed b 2) (int v (rand-int 1 6 (seed b)))"
+                "(import rand rand-int) (rand-seed a 1) (rand-seed b 2)"
+                " (int v (rand-int 1 6 (seed b)))"
             )
             == "b"
         )
@@ -362,3 +363,14 @@ def _forms(node):
 def _label(node):
     first = node.items[0] if node.items else None
     return first.parts[0] if hasattr(first, "parts") else None
+
+
+def test_an_on_pointermove_with_no_source_binds_its_as_in_its_movement():
+    r = resolved("(real q 0) (scene s) (canvas v s (on-pointermove (as p) (move q (to p.x))))")
+    assert (
+        target(
+            "(real q 0) (scene s) (canvas v s (on-pointermove (as p) (move q (to p.x))))", "p"
+        ).kind
+        == "binding"
+    )
+    assert r

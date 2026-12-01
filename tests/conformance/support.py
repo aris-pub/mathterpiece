@@ -29,9 +29,14 @@ SPEC = ROOT / "docs" / "spec"
 MIDDLE = os.environ.get("MTP_MIDDLE") == "1"
 
 
-def compile_source(src: str, path: Path | None = None):
-    if MIDDLE:
+def _middle(src: str, path: Path | None) -> None:
+    # The examples are remade once the whole spec is done, so they are still in today's syntax.
+    if MIDDLE and not (path is not None and "examples" in path.parts):
         resolve(rewrite(parse(src)), path=path)
+
+
+def compile_source(src: str, path: Path | None = None):
+    _middle(src, path)
     return _old_compile_source(src, path=path)
 
 
@@ -84,6 +89,7 @@ def accepted(src: str, path: Path | None = None) -> Model:
 
 def mtpc(src: str, path: Path | None = None) -> dict:
     """The .mtpc of a source, as JSON, with its type table and shared values put back in place."""
+    _middle(src, path)
     return _doc(src, path=path)
 
 
