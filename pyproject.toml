@@ -58,6 +58,8 @@ markers = [
 
 [tool.ruff]
 line-length = 100
+# Written by scripts/spec_signatures.py.
+extend-exclude = ["mathterpiece/middle/signatures.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

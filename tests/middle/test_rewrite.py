@@ -351,6 +351,12 @@ class TestListeners:
             "(on-pointermove (as p) (move k (to p) (duration 0)) (priority 3))",
         )
 
+    def test_on_pointermove_of_a_source_with_a_movement_is_core(self):
+        same(
+            "(on-pointermove f.t (as q) (move k (to q.x)))",
+            "(on-pointermove (. f 't') (as q) (move k (to (. q 'x'))))",
+        )
+
     def test_on_pointermove_with_its_own_movement_is_core(self):
         same("(on-pointermove (as q) (move k (to q)))", "(on-pointermove (as q) (move k (to q)))")
 

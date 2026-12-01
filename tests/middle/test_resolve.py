@@ -1,0 +1,186 @@
+"""Tests of name resolution in the new compiler (mathterpiece/middle/resolve.py), by the rules of
+docs/spec/scope.md."""
+
+import pytest
+
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.resolve import Def, Ref, resolve
+from mathterpiece.middle.rewrite import rewrite
+from mathterpiece.parse import parse
+
+
+def resolved(src: str):
+    return resolve(rewrite(parse(src)))
+
+
+def error(src: str) -> None:
+    with pytest.raises(CompileError):
+        resolved(src)
+
+
+def refs(node, out=None):
+    """Each Ref and Def in a node, in order."""
+    out = [] if out is None else out
+    if isinstance(node, (Ref, Def)):
+        out.append(node)
+    for child in getattr(node, "items", ()) or ():
+        refs(child, out)
+    return out
+
+
+def target(src: str, text: str, k: int = -1):
+    """The declaration that the k-th use of a name refers to."""
+    r = resolved(src)
+    uses = [x for f in r.forms for x in refs(f) if isinstance(x, Ref) and x.text == text]
+    return r.decls[uses[k].decl]
+
+
+class TestDeclarationsAndBindings:
+    def test_a_use_refers_to_its_declaration(self):
+        r = resolved("(real a 1) (real b (* 2 a))")
+        a_def = r.forms[0].items[1]
+        assert isinstance(a_def, Def)
+        assert [x for x in refs(r.forms[1]) if isinstance(x, Ref) and x.text == "a"][
+            0
+        ].decl == a_def.decl
+
+    def test_a_built_in_function(self):
+        assert target("(real b (sqrt 2))", "sqrt").kind == "builtin"
+
+    def test_the_language_binds_no_self_and_no_pointer(self):
+        error("(motif m () (circle c (r 1)) (text_ self.name))")
+        error(
+            "(scene s (circle c (r 1))) (real k 1) (canvas v s (on-drag c (move k (to pointer.x))))"
+        )
+
+
+class TestScopes:
+    def test_a_let_binds_its_names_for_the_names_after_it_and_its_items(self):
+        assert target("(real v (let ((a 1) (b (* 2 a))) (+ a b)))", "a").kind == "binding"
+        error("(real v (let ((b (* 2 a)) (a 1)) b))")
+
+    def test_a_foreach_binds_its_name_in_its_items(self):
+        assert target("(scene s (foreach k 3 (circle_ (r k))))", "k").kind == "binding"
+        error("(scene s (foreach k 3 (circle_ (r 1))) (circle c (r k)))")
+
+    def test_a_declaration_in_a_body_foreach_belongs_to_the_body(self):
+        assert target("(scene s (foreach k 1 (circle c (r k)))) (real v c.r)", "c").kind == "circle"
+
+    def test_the_shapes_of_the_scene_are_names_of_the_file(self):
+        assert target("(scene s (group g (circle c (r 1)))) (real v c.r)", "c").kind == "circle"
+
+    def test_a_parameter_is_used_only_in_its_body(self):
+        assert target("(func f ((real x)) (* 2 x))", "x").kind == "binding"
+        error("(func f ((real x)) x) (real v x)")
+
+    def test_a_default_never_reads_another_parameter(self):
+        error("(func f ((real x) (real y x)) y)")
+
+    def test_the_as_of_a_listener_is_bound_in_its_movement_only(self):
+        scene = "(scene s (circle c (r 1))) (real k 1) "
+        assert (
+            target(scene + "(canvas v s (on-drag c (as p) (move k (to p.x))))", "p").kind
+            == "binding"
+        )
+        error(scene + "(canvas v s (on-drag c (as p) (move k (to 1)) (< p.x 1)))")
+
+    def test_the_as_of_a_motif_is_bound_in_its_body(self):
+        assert (
+            target("(motif m () (as self) (circle c (r 1)) (text_ self.name))", "self").kind
+            == "binding"
+        )
+
+    def test_a_formula_declares_its_terms_by_its_string(self):
+        src = "(formula f $'\\term{a}{x}' (term a (fill #'ff0000')))"
+        assert target(src, "a").kind == "term"
+        error("(formula f $'x' (term a (fill #'ff0000')))")
+
+    def test_a_record_attribute_is_used_inside_the_record_only(self):
+        assert target("(record r (real a 1) (real b (* 2 a)))", "a").kind == "variable"
+        error("(record r (real a 1)) (real v a)")
+
+    def test_a_later_binding_of_collect_reads_an_earlier_name(self):
+        assert target("(real v (sum (collect ((xs {{1}}) (x xs)) x)))", "xs").kind == "binding"
+
+
+class TestDeclareBeforeUse:
+    def test_a_name_used_before_its_declaration_is_an_error(self):
+        error("(real b (* 2 a)) (real a 1)")
+
+    def test_two_functions_may_not_call_each_other(self):
+        error("(func f ((real x)) (g x)) (func g ((real x)) (f x))")
+
+    def test_a_function_may_call_itself(self):
+        assert target("(func f ((int n)) (if (= n 0) 1 (* n (f (- n 1)))))", "f").kind == "func"
+
+    def test_a_variable_may_not_read_itself(self):
+        error("(real a (* 2 a))")
+
+    def test_a_shape_may_read_its_own_attributes(self):
+        assert target("(scene s (circle c (r 1) (stroke-width (/ c.r 10))))", "c").kind == "circle"
+
+    def test_a_name_from_an_import_comes_after_the_import(self):
+        error("(real v (cubic-out 0.5)) (import eases cubic-out)")
+        assert (
+            target("(import eases cubic-out) (real v (cubic-out 0.5))", "cubic-out").kind
+            == "import"
+        )
+
+
+class TestNameLookup:
+    def test_an_inner_name_hides_an_outer_one(self):
+        assert target("(real x 1) (func f ((real x)) (* 10 x))", "x").kind == "binding"
+
+    def test_a_declaration_hides_a_built_in_function(self):
+        assert target("(func max ((real a) (real b)) a) (real v (max 1 2))", "max").kind == "func"
+
+    def test_a_random_function_comes_from_the_standard_library(self):
+        with pytest.raises(CompileError, match=r"\(import rand rand-int\)"):
+            resolved("(int v (rand-int 1 6))")
+
+    def test_an_unknown_name(self):
+        error("(real v (* 2 nothing))")
+
+    def test_the_label_after_a_dot_is_not_looked_up(self):
+        assert [
+            x.text for x in refs(resolved("(scene s (circle c (r 1))) (real v c.r)").forms[1])
+        ] == ["v", "c"]
+
+
+class TestOneDeclarationPerScope:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real a 1) (real a 2)",
+            "(type unit2 real (>= 0)) (real unit2 1)",
+            "(func f ((real x) (real x)) x)",
+            "(real v (let ((a 1) (a 2)) a))",
+            "(scene s (group g (circle c (r 1))) (group h (circle c (r 2))))",
+        ],
+    )
+    def test_a_second_declaration_is_an_error(self, src):
+        error(src)
+
+    def test_a_motif_may_not_take_a_top_level_name(self):
+        error("(real c 1) (motif m () (circle c (r 1)))")
+
+    def test_two_motifs_may_each_have_a_member_c(self):
+        resolved(
+            "(motif m () (circle c (r 1))) (motif n () (circle c (r 2))) (scene s (circle c (r 3)))"
+        )
+
+
+class TestDeclarationNames:
+    @pytest.mark.parametrize(
+        "name", ["if", "circle", "real", "scene", "+", "concat", "fmt", "nonneg"]
+    )
+    def test_a_keyword_a_type_an_operator_concat_and_fmt_name_nothing(self, name):
+        error(f"(real {name} 1)")
+
+    def test_the_name_of_a_built_in_function_may_be_taken(self):
+        resolved("(real pi 3) (real v (* 2 pi))")
+
+
+def test_names_built_from_strings_are_left_for_the_prove_step():
+    r = resolved("(scene s (foreach k 2 (circle @'c-{k}' (r 1)))) (real v c-1.r)")
+    assert not any(isinstance(x, Ref) and x.text == "c-1" for x in refs(r.forms[1]))

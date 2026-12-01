@@ -9,7 +9,7 @@ from ._shared import DISCRETE, JUMP, SCENE, accepted, compile_error, pytest, rul
 DISCRETE_TARGETS = [
     ("(bool shown false)", "shown", "true"),
     ("(string w 'a')", "w", "'b'"),
-    ("(list[real] xs {0 1})", "xs", "{1 2}"),
+    ("(bool|none shown false)", "shown", "true"),
 ]
 
 GRADUAL_TARGETS = [
@@ -18,6 +18,8 @@ GRADUAL_TARGETS = [
     ("(point p [0 0])", "p", "[1 1]"),
     (SCENE, "c.fill", "#'blue'"),
     ("(real|none m 2)", "m", "none"),
+    ("(list[real] xs {0 1})", "xs", "{1 2}"),
+    ("(list[point] ps {[0 0]})", "ps", "{[1 1]}"),
 ]
 
 
