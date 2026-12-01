@@ -2,6 +2,8 @@
 
 from ._shared import accepted, compile_error, mtpc, rule
 
+LIVE = "(on-live (move k (to 1) (duration 0)))"
+
 
 @rule("named-arguments-first")
 class TestOptionalArgumentsFirst:
@@ -21,13 +23,13 @@ class TestOptionalArgumentsFirst:
         compile_error("(formula f $'\\term{a}{x}' (term a (fill #'red')) (defaults (padding 3)))")
 
     def test_the_font_of_a_readout(self):
-        compile_error("(font f (size 12)) (readout r 'x' (on-live (animation)) (font f))")
+        compile_error(f"(real k 0) (font f (size 12)) (readout r 'x' {LIVE} (font f))")
 
     def test_the_kind_of_a_display(self):
-        compile_error("(formula f $'x') (display d f (on-live (animation)) (kind 'block'))")
+        compile_error(f"(real k 0) (formula f $'x') (display d f {LIVE} (kind 'block'))")
 
     def test_the_font_of_a_readout_before_its_listeners(self):
-        accepted("(font f (size 12)) (readout r 'x' (font f) (on-live (animation)))")
+        accepted(f"(real k 0) (font f (size 12)) (readout r 'x' (font f) {LIVE})")
 
     def test_the_kind_of_a_display_before_its_listeners(self):
-        accepted("(formula f $'x') (display d f (kind 'block') (on-live (animation)))")
+        accepted(f"(real k 0) (formula f $'x') (display d f (kind 'block') {LIVE})")

@@ -21,7 +21,7 @@ class TestNoneAtKnownInputs:
             "(real v (sqrt -1))",
             "(real v (or? (sqrt -1) 0))",
             "(real v (/ 1 0))",
-            "(scene s (group g (circle c (r 1)))) (real v (. (. g 5) r))",
+            "(scene s (group g (circle c (r 1)))) (real v (. (. g 5) 'r'))",
             "(scene s (foreach i 3 (circle_ (r (/ 1 i)))))",
             "(func[real] f ((real x)) (/ 1 x))",
         ],

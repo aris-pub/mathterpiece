@@ -37,6 +37,10 @@ BOUND_IN_FILE = xfail(None, "a file to import may not hold a bound variable")
 
 FREE_COLOR = xfail(None, "a file to import may hold a free color variable")
 
+RECORD = xfail("mtp-h732", "the compiler has namespace in place of record")
+
+LIBRARY = xfail("mtp-08wd.12", "the compiler reads the files of mathterpiece/stdlib")
+
 
 def rejected_in(folder: Path, files: dict[str, str], main: str) -> None:
     """Writes the files into the folder, and a later step than the parse step rejects main."""
@@ -58,6 +62,8 @@ __all__ = [
     "xfail",
     "_case_blind",
     "IMPORT_DOT",
+    "RECORD",
+    "LIBRARY",
     "IMPORT_CASE",
     "QUALIFIED",
     "BOUND_IN_FILE",

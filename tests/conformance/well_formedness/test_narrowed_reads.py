@@ -24,7 +24,7 @@ class TestNarrowedReads:
         accepted(f("(if (> k 0) (let ((m k)) (g m)) 1)"))
 
     def test_a_parameter_of_the_same_name_in_the_branch_is_another_binding(self):
-        compile_error(f("(if (> k 0) (map {0 1} (fn (int k) (g k))) {})", "list[int]"))
+        compile_error(f("(if (> k 0) (map {0 1} (fn ((int k)) (g k))) {})", "list[int]"))
 
     @NARROWING
     def test_an_if_inside_a_branch_starts_from_the_part_set_by_the_outer_if(self):

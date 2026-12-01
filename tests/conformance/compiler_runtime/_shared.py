@@ -30,7 +30,7 @@ from ..support import (
     syntax_error,
 )
 
-RAND = "(import rand rand rand-int pick shuffle next-seed roll-dice) "
+RAND = "(import rand rand rand-int next-seed) "
 
 rule = pytest.mark.rule
 
@@ -42,6 +42,16 @@ def xfail(bead: str, why: str):
 LABEL = xfail("mtp-ydd4.7.53", "an error carries no label of a rule")
 
 STEPS = xfail("mtp-08wd.1", "each copy of a foreach is proved with the value of its variable")
+
+TEMPLATE = xfail(
+    "mtp-cg47", "an animation is a movement group with no parameters, and a choreo the template"
+)
+
+LISTENER_FORMS = xfail(
+    "mtp-cg47",
+    "an on-show takes no at-once, and an on-pointermove on a shape takes no (as N)"
+    " (mtp-ydd4.7.100)",
+)
 
 FIGURE = "(real k 1 (>= 0) (<= 2))\n(scene s (circle c (r k)))\n(canvas v s)\n"
 
@@ -86,14 +96,14 @@ LISTENERS = """(real k 0 (>= 0) (<= 1))
 (point p [0 0])
 (scene s (circle c (r 1)))
 (canvas v s
-  (on-click c (animation (move k (to 1) (duration 1))))
-  (on-enter c (animation (move k (to 1) (duration 1))))
+  (on-click c (move k (to 1) (duration 1)))
+  (on-enter c (move k (to 1) (duration 1)))
   (on-drag c c.pos)
-  (on-show c (animation (at-once (move c.opacity (to 1) (duration 0))
-                                 (move c.drawn (to 1) (duration 1)))))
-  (on-pointermove c p)
+  (on-show c (at-once (move c.opacity (to 1) (duration 0))
+                      (move c.drawn (to 1) (duration 1))))
+  (on-pointermove c (as ptr) (move p (to ptr) (duration 0)))
   (on-pointermove p)
-  (on-view (animation (move k (to 1) (duration 1)))))
+  (on-view (move k (to 1) (duration 1))))
 (canvas w s)
 """
 

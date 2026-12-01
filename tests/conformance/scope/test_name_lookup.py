@@ -1,6 +1,6 @@
 """Conformance tests of the rule name-lookup (docs/spec/scope.md)."""
 
-from ._shared import accepted, compile_error, pytest, rule, value
+from ._shared import RECORD, accepted, compile_error, pytest, rule, value
 
 
 @rule("name-lookup")
@@ -16,8 +16,9 @@ class TestNameLookup:
         src = "(real i 5 (const)) (scene s (foreach i 2 (circle @'c-{i}' (r (+ i 1)))))"
         assert value(src + " (real v c-1.r)", "v") == 2
 
+    @RECORD
     def test_an_attribute_of_a_record_hides_a_top_level_name_inside_the_record(self):
-        src = "(real w 5 (const)) (namespace n (real w 1 (const)) (real u w)) (real v n.u)"
+        src = "(real w 5 (const)) (record n (real w 1 (const)) (real u w)) (real v n.u)"
         assert value(src, "v") == 1
 
     def test_a_built_in_is_found_when_no_scope_has_the_name(self):

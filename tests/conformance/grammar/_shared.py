@@ -39,7 +39,7 @@ def xfail(bead: str, why: str):
     return pytest.mark.xfail(strict=True, reason=f"{bead}: {why}")
 
 
-ANIMATION = "(animation (move k (to 1) (duration 1)))"
+ANIMATION = "(move k (to 1) (duration 1))"
 
 BODY_LET = xfail("mtp-ydd4.7.8", "a let is an error in some bodies that hold items")
 
@@ -48,6 +48,14 @@ ARGUMENT_LET = xfail("mtp-ydd4.7.9", "a let or a foreach among the arguments of 
 GROUP_EXISTS_WHEN = xfail("mtp-ydd4.7.10", "a group keeps every exists-when until its end")
 
 IMPORT_ORDER = xfail("mtp-ydd4.7.12", "every import is read before any other form")
+
+ANIMATION_TEMPLATE = xfail(
+    "mtp-cg47", "an animation is a movement group with no parameters, and a choreo the template"
+)
+
+MOVEMENT = xfail("mtp-kir3", "the compiler has transition in place of movement")
+
+RECORD = xfail("mtp-h732", "the compiler has namespace in place of record")
 
 D = name(".")
 

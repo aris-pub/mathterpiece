@@ -50,6 +50,8 @@ TEXT_BOX = xfail("mtp-08wd.39", "the box points of a text are a compile error")
 
 DOC = xfail("mtp-08wd.36", "doc is not an attribute of a shape or of the scene")
 
+DOT_STRING = xfail("mtp-g3xb", "(. X K) takes a label, not a string, as K")
+
 TEXT_VALUE = xfail("mtp-08wd.37", "a text with no value compiles")
 
 FIXED_SIZE_CONST = xfail("mtp-08wd.38", "fixed-size takes only the literals true and false")
@@ -149,6 +151,7 @@ def deps(d: dict, name: str) -> list:
 
 __all__ = [
     "pytest",
+    "DOT_STRING",
     "example",
     "given",
     "st",

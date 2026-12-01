@@ -5,9 +5,12 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
+    ANIMATION,
     CHOREO_ARGUMENT,
     COND_ELSE,
+    DOT_STRING,
     FREE,
+    JUMP,
     LOCAL_PART,
     PALETTE_TYPE,
     PARAMETRIC,
@@ -55,15 +58,17 @@ def cond_rewrite(clauses, last) -> str:
 
 @rule("sugar-rewrites")
 class TestSugarRewrites:
+    @DOT_STRING
     def test_a_name_with_parts(self):
-        same_meaning(SCENE + "(real v p.r)", SCENE + "(real v (. p r))")
+        same_meaning(SCENE + "(real v p.r)", SCENE + "(real v (. p 'r'))")
 
+    @DOT_STRING
     def test_a_chain_of_parts_is_read_from_left_to_right(self):
         same_meaning(
             "(point q [1 2]) (scene s (circle p (pos q) (r 1))) (real v p.pos.x)",
-            "(point q [1 2]) (scene s (circle p (pos q) (r 1))) (real v (. (. p pos) x))",
+            "(point q [1 2]) (scene s (circle p (pos q) (r 1))) (real v (. (. p 'pos') 'x'))",
         )
-        same_meaning(SCENE + "(real v g[0].r)", SCENE + "(real v (. (. g 0) r))")
+        same_meaning(SCENE + "(real v g[0].r)", SCENE + "(real v (. (. g 0) 'r'))")
 
     @LOCAL_PART
     def test_a_part_is_rewritten_with_the_name_in_scope(self):
@@ -134,24 +139,26 @@ class TestSugarRewrites:
     def test_maybe_is_not_a_type(self):
         compile_error("((maybe real) k none)")
 
-    def test_set(self):
+    @JUMP
+    def test_jump(self):
         same_meaning(
-            "(real k 0) (button b (animation (set k 3)))",
-            "(real k 0) (button b (animation (move k (to 3) (duration 0))))",
+            "(real k 0) (button b (jump k 3))",
+            "(real k 0) (button b (move k (to 3) (duration 0)))",
         )
 
-    def test_set_wherever_a_move_is_written(self):
+    @JUMP
+    def test_jump_wherever_a_move_is_written(self):
         same_meaning(
-            "(real k 0) (button b (set k 3))", "(real k 0) (button b (move k (to 3) (duration 0)))"
+            "(real k 0) (button b (jump k 3))", "(real k 0) (button b (move k (to 3) (duration 0)))"
         )
         same_meaning(
-            SCENE + "(real k 0) (canvas v s (on-click p (set k 3)))",
+            SCENE + "(real k 0) (canvas v s (on-click p (jump k 3)))",
             SCENE + "(real k 0) (canvas v s (on-click p (move k (to 3) (duration 0))))",
         )
 
-    def test_set_takes_a_target_and_a_value(self):
-        compile_error("(real k 0) (button b (animation (set k)))")
-        compile_error("(real k 0) (button b (animation (set k 1 2)))")
+    def test_jump_takes_a_target_and_a_value(self):
+        compile_error("(real k 0) (button b (jump k))")
+        compile_error("(real k 0) (button b (jump k 1 2))")
 
     @PARAMETRIC
     def test_parametric(self):
@@ -162,7 +169,7 @@ class TestSugarRewrites:
 
     @PALETTE_TYPE
     def test_palette(self):
-        same_meaning("(palette p (a #'red'))", "(namespace p (color a #'red'))")
+        same_meaning("(palette p (a #'red'))", "(record p (color a #'red'))")
 
     def test_pos_of_a_literal_list(self):
         same_meaning(
@@ -179,7 +186,7 @@ class TestSugarRewrites:
     def test_pos_of_a_random_point_is_an_error(self):
         compile_error(
             RAND + "(rand-seed sd 1) (list[point] corners {[0 0] [1 1]} (const))"
-            " (scene s (circle c (pos (or? (pick corners) [0 0])) (r 1)))"
+            " (scene s (circle c (pos (or? corners[(rand-int 0 1)] [0 0])) (r 1)))"
         )
 
     def test_pos_of_a_free_starting_value(self):
@@ -207,28 +214,22 @@ class TestSugarRewrites:
     @WAIT
     def test_wait(self):
         same_meaning(
-            "(real k 0) (button b (animation (wait 1) (move k (to 1) (duration 1))))",
-            "(real k 0) (button b (animation (move none (duration 1)) (move k (to 1) (duration "
-            "1))))",
+            "(real k 0) (button b (in-order (wait 1) (move k (to 1) (duration 1))))",
+            "(real k 0)"
+            " (button b (in-order (move none (duration 1)) (move k (to 1) (duration 1))))",
         )
 
+    @ANIMATION
     def test_an_animation_of_several_items(self):
         same_meaning(
-            "(real k 0) (animation a (move k (to 1) (duration 1)) (move k (to 2) (duration 1)))",
-            "(real k 0) (animation a (in-order (move k (to 1) (duration 1)) (move k (to 2) "
+            "(real k 0) (animation a () (move k (to 1) (duration 1)) (move k (to 2) (duration 1)))",
+            "(real k 0) (animation a () (in-order (move k (to 1) (duration 1)) (move k (to 2) "
             "(duration 1))))",
         )
 
-    def test_a_control_plays_a_move_as_an_animation_of_that_move(self):
-        same_meaning(
-            "(real k 0) (button b (move k (to 1) (duration 1)))",
-            "(real k 0) (button b (animation (move k (to 1) (duration 1))))",
-        )
-
-    def test_a_move_and_an_animation_on_one_control(self):
+    def test_two_movements_on_one_control(self):
         compile_error(
-            "(real k 0) (button b (move k (to 1) (duration 1)) (animation (move k (to 2) (duration "
-            "1))))"
+            "(real k 0) (button b (move k (to 1) (duration 1)) (move k (to 2) (duration 1)))"
         )
 
     # What the two spellings of a drag do is checked with the runtime, in
@@ -240,28 +241,31 @@ class TestSugarRewrites:
     def test_on_drag_of_another_name_is_an_error(self):
         compile_error("(real k 0)" + SCENE + "(canvas v s (on-drag p k))")
 
-    def test_a_use_of_a_choreo(self):
+    @ANIMATION
+    def test_a_use_of_an_animation(self):
         same_meaning(
-            "(real k 0) (choreo pulse ((real t 1)) (move k (to t) (duration 1))) (button b (pulse "
-            "2))",
-            "(real k 0) (button b (animation (move k (to 2) (duration 1))))",
+            "(real k 0) (animation pulse ((real t 1)) (move k (to t) (duration 1)))"
+            " (button b (pulse 2))",
+            "(real k 0) (button b (move k (to 2) (duration 1)))",
         )
 
-    def test_a_use_of_a_choreo_with_a_default(self):
+    @ANIMATION
+    def test_a_use_of_an_animation_with_a_default(self):
         same_meaning(
-            "(real k 0) (choreo pulse ((real t 1)) (move k (to t) (duration 1))) (button b "
-            "(pulse))",
-            "(real k 0) (button b (animation (move k (to 1) (duration 1))))",
+            "(real k 0) (animation pulse ((real t 1)) (move k (to t) (duration 1)))"
+            " (button b (pulse))",
+            "(real k 0) (button b (move k (to 1) (duration 1)))",
         )
 
-    def test_a_use_of_a_choreo_with_too_few_arguments(self):
+    def test_a_use_of_an_animation_with_too_few_arguments(self):
         compile_error(
-            "(real k 0) (choreo pulse ((real t)) (move k (to t) (duration 1))) (button b (pulse))"
+            "(real k 0) (animation pulse ((real t)) (move k (to t) (duration 1)))"
+            " (button b (pulse))"
         )
 
     @CHOREO_ARGUMENT
-    def test_an_argument_of_a_choreo_may_be_any_expression_allowed_in_its_place(self):
+    def test_an_argument_of_an_animation_may_be_any_expression_allowed_in_its_place(self):
         accepted(
-            "(real k 0) (real j 1) (choreo pulse ((real t 1)) (move k (to t) (duration 1)))"
+            "(real k 0) (real j 1) (animation pulse ((real t 1)) (move k (to t) (duration 1)))"
             " (button b (pulse (* 2 j)))"
         )

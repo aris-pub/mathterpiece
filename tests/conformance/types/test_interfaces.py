@@ -1,6 +1,6 @@
 """Conformance tests of the rule interfaces (docs/spec/types.md)."""
 
-from ._shared import MOVEMENT_INTERFACES, accepted, compile_error, rule
+from ._shared import MOVEMENT_INTERFACES, RECORD, accepted, compile_error, rule
 
 
 @rule("interfaces")
@@ -20,8 +20,9 @@ class TestInterfaces:
             " (scene s (circle c (r 1)) (dot d (r 0.5))) (real v (area c)) (real w (area d))"
         )
 
+    @RECORD
     def test_an_attribute_must_be_of_a_subtype_of_the_listed_type(self):
-        src = "(namespace rec (real r 1)) (func f ((radial o)) o.r) (real v (f rec))"
+        src = "(record rec (real r 1)) (func f ((radial o)) o.r) (real v (f rec))"
         accepted("(interface radial (real r)) " + src)
         compile_error("(interface radial (real r (>= 0))) " + src)
 

@@ -1,20 +1,21 @@
 """Conformance tests of the rule import-file-holds (docs/spec/imports.md)."""
 
-from ._shared import BOUND_IN_FILE, FREE_COLOR, in_folder, pytest, rejected_in, rule
+from ._shared import BOUND_IN_FILE, FREE_COLOR, RECORD, in_folder, pytest, rejected_in, rule
 
 
 @rule("import-file-holds")
 class TestImportFileHolds:
+    @RECORD
     def test_the_forms_that_a_file_to_import_may_hold(self, tmp_path):
         lib = {
-            "lib.mtp": "(import math dot)\n"
+            "lib.mtp": "(import math mean)\n"
             "(type pos real (>= 0))\n"
             "(interface inky (color ink))\n"
             "(func f ((pos x)) x)\n"
             "(colormap cm {#'red' #'blue'})\n"
             "(motif m () (circle_ (r 1)))\n"
             "(variant sq ((real side 1)) (rect_ (width side) (height side)))\n"
-            "(namespace n (real a 1 (const)))\n"
+            "(record n (real a 1 (const)))\n"
             "(palette pal (ink #'navy'))\n"
             "(font fo (size 12))\n"
             "(rand-seed sd 1)\n"
@@ -35,7 +36,7 @@ class TestImportFileHolds:
         [
             "(real k 1)\n",
             "(scene s (circle c (r 1)))\n",
-            "(real k 0 (const))\n(slider sl (animation (move k (from 0) (to 1) (duration 0))))\n",
+            "(real k 0 (const))\n(slider sl k (from 0) (to 1))\n",
             "(formula fo $'x')\n",
             pytest.param("(color ink #'navy')\n", marks=FREE_COLOR),
         ],

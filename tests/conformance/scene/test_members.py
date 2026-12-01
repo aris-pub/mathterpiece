@@ -1,6 +1,6 @@
 """Conformance tests of the rule members (docs/spec/scene.md)."""
 
-from ._shared import accepted, compile_error, ids, mtpc, obj, rule, value
+from ._shared import DOT_STRING, accepted, compile_error, ids, mtpc, obj, rule, value
 
 NESTED = "(scene s (group g (circle a) (circle b)) (circle c))"
 
@@ -22,12 +22,14 @@ class TestMembers:
         assert value(NESTED + " (int v g.members.length)", "v") == 2
         accepted(NESTED + " (list[shape] v g.members)")
 
+    @DOT_STRING
     def test_a_member_is_read_by_its_index(self):
-        assert value(NESTED + " (string v (. (. s 1) name))", "v") == "c"
-        assert value(NESTED + " (string v (. (. g 1) name))", "v") == "b"
+        assert value(NESTED + " (string v (. (. s 1) 'name'))", "v") == "c"
+        assert value(NESTED + " (string v (. (. g 1) 'name'))", "v") == "b"
 
+    @DOT_STRING
     def test_a_member_is_read_by_its_name(self):
-        assert value(NESTED + " (string v (. (. g 'b') name))", "v") == "b"
+        assert value(NESTED + " (string v (. (. g 'b') 'name'))", "v") == "b"
 
     def test_the_members_after_the_expand_step(self):
         d = mtpc("(scene s (circle a) (foreach i 3 (circle @'c-{i}')) (circle b))")

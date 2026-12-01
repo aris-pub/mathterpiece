@@ -78,7 +78,7 @@ class TestRangesOfReads:
         range_is("(func f (((real (>= 0) (<= 2)) x)) (probe x))", 0, 2)
 
     def test_a_parameter_of_a_function_passed_to_a_built_in_function(self):
-        range_is("(list[int] v (map {1 2 3} (fn (int x) (probe x))))", 1, 3, "int")
+        range_is("(list[int] v (map {1 2 3} (fn ((int x)) (probe x))))", 1, 3, "int")
 
     def test_a_let_name(self):
         expr_range_is(K, "(let ((m (* 2 k))) m)", -6, 4)

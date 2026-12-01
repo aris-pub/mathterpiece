@@ -15,9 +15,9 @@ OBJECT_ARGUMENT = xfail(None, "a call with an object as its argument is not fold
 
 RANDOM_NAMES = xfail(None, "the compiler names choice pick, and shuffled shuffle")
 
-PAGE_READ = xfail(None, "a variable at the top level may read a control")
+CONTROLS = xfail("mtp-9e62", "a slider is written (slider N TARGET (from LO) (to HI))")
 
-SLIDER = "(slider sz (animation (move size (from 0) (to 2) (duration 0))))"
+SLIDER = "(slider sz size (from 0) (to 2))"
 
 __all__ = [
     "pytest",
@@ -33,6 +33,6 @@ __all__ = [
     "xfail",
     "OBJECT_ARGUMENT",
     "RANDOM_NAMES",
-    "PAGE_READ",
     "SLIDER",
+    "CONTROLS",
 ]

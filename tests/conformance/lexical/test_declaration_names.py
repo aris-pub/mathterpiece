@@ -14,7 +14,7 @@ class TestDeclarationNames:
             pytest.param("(func f ((real if)) if)", marks=KEYWORD_NAMES),
             pytest.param("(real v (let ((if 2)) if))", marks=KEYWORD_NAMES),
             pytest.param("(scene s (foreach if 2 (circle_ (r 1))))", marks=KEYWORD_NAMES),
-            pytest.param("(namespace n (real if 1))", marks=KEYWORD_NAMES),
+            "(record n (real if 1))",
             pytest.param("(palette p (if #'red'))", marks=KEYWORD_NAMES),
             pytest.param("(formula if $'x')", marks=KEYWORD_NAMES),
             pytest.param("(motif if () (circle_ (r 1)))", marks=KEYWORD_NAMES),

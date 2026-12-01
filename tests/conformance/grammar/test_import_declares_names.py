@@ -7,7 +7,7 @@ from ._shared import IMPORT_ORDER, REJECTION, in_folder, pytest, rule
 class TestImportDeclaresNames:
     def test_a_name_used_after_the_import(self, tmp_path):
         in_folder(
-            tmp_path, {}, "(import colors)\n(scene s (circle c (fill colors.tab10-named.red)))\n"
+            tmp_path, {}, "(import colors)\n(scene s (circle c (fill (colors.viridis 0.5))))\n"
         )
 
     @IMPORT_ORDER
@@ -16,5 +16,5 @@ class TestImportDeclaresNames:
             in_folder(
                 tmp_path,
                 {},
-                "(scene s (circle c (fill colors.tab10-named.red)))\n(import colors)\n",
+                "(scene s (circle c (fill (colors.viridis 0.5))))\n(import colors)\n",
             )

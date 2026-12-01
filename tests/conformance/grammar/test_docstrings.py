@@ -11,7 +11,6 @@ class TestDocstrings:
             "(real k 1 doc@'d' (>= 0))",
             "(func f ((real x)) doc@'d' (* 2 x))",
             "(scene s (circle c (r 1) doc@'d'))",
-            "(scene s (circle c (r 1))) (canvas v s (on-click c doc@'d'))",
             f"(real k 0) (button b {ANIMATION} doc@'d')",
             f"(real k 0) (play p {ANIMATION} doc@'d')",
             f"(real k 0) (scene s (circle c (r 1))) (canvas v s (on-click c {ANIMATION} doc@'d'))",

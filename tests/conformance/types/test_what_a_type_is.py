@@ -15,4 +15,4 @@ class TestWhatATypeIs:
 
     @UNION
     def test_a_variable_whose_type_is_an_interface(self):
-        accepted("(interface inky (color ink)) (namespace day (color ink #'navy')) (inky look day)")
+        accepted("(interface inky (color ink)) (record day (color ink #'navy')) (inky look day)")

@@ -1,10 +1,18 @@
 """Conformance tests of the rule writable-targets (docs/spec/well-formedness.md)."""
 
-from ._shared import LIST_ITEM_WRITE, accepted, compile_error, pytest, rule
+from ._shared import (
+    CONTROLS,
+    GROUP_EFFECT,
+    LIST_ITEM_WRITE,
+    accepted,
+    compile_error,
+    pytest,
+    rule,
+)
 
 
 def button(target: str, to: str = "2") -> str:
-    return f"(button b (animation (move {target} (to {to}) (duration 0))))"
+    return f"(button b (move {target} (to {to}) (duration 0)))"
 
 
 def drag(scene: str, target: str) -> str:
@@ -13,8 +21,8 @@ def drag(scene: str, target: str) -> str:
 
 def on_show(attr: str, to: str) -> str:
     return (
-        f"(canvas v s (on-show c (animation (at-once (move c.drawn (to 1) (duration 1))"
-        f" (move c.opacity (to 1) (duration 0)) (move c.{attr} (to {to}) (duration 1))))))"
+        f"(canvas v s (on-show c (at-once (move c.drawn (to 1) (duration 1))"
+        f" (move c.opacity (to 1) (duration 0)) (move c.{attr} (to {to}) (duration 1)))))"
     )
 
 
@@ -40,12 +48,10 @@ class TestFreeContainers:
     def test_a_target_that_is_not_a_name(self):
         compile_error("(real k 0) " + button("(+ k 1)"))
 
+    @CONTROLS
     def test_a_slider_writes_to_a_free_variable_only(self):
-        accepted("(real k 0) (slider sl (animation (move k (from 0) (to 1) (duration 0))))")
-        compile_error(
-            "(real a 0) (real k (* 2 a))"
-            " (slider sl (animation (move k (from 0) (to 1) (duration 0))))"
-        )
+        accepted("(real k 0) (slider sl k (from 0) (to 1))")
+        compile_error("(real a 0) (real k (* 2 a)) (slider sl k (from 0) (to 1))")
 
 
 @rule("writable-targets")
@@ -121,13 +127,15 @@ class TestItemsAndMembersByIndex:
 
 @rule("writable-targets")
 class TestOnShowAndOnHide:
+    @GROUP_EFFECT
     @pytest.mark.parametrize("attr, to", [("r", "2"), ("x", "0")])
     def test_a_movement_of_an_on_show_writes_to_a_bound_attribute_of_its_shape(self, attr, to):
         accepted("(real k 1 (>= 0)) (scene s (circle c (r (* 2 k)) (x k))) " + on_show(attr, to))
 
+    @GROUP_EFFECT
     def test_a_movement_of_an_on_hide_writes_to_a_bound_attribute_of_its_shape(self):
         accepted(
             "(real k 1 (>= 0)) (scene s (circle c (r (* 2 k))))"
-            " (canvas v s (on-hide c (animation (at-once (move c.drawn (to 0) (duration 1))"
-            " (move c.opacity (to 0) (duration 0)) (move c.r (to 0) (duration 1))))))"
+            " (canvas v s (on-hide c (at-once (move c.drawn (to 0) (duration 1))"
+            " (move c.opacity (to 0) (duration 0)) (move c.r (to 0) (duration 1)))))"
         )

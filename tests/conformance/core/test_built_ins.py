@@ -16,10 +16,10 @@ class TestBuiltIns:
         assert value("(real v (max 1 2))", "v") == 2
 
     def test_the_standard_library_is_ordinary_declarations(self, tmp_path):
-        m = in_folder(tmp_path, {}, "(import math)\n(real v (math.clamp 5 0 2))\n")
-        assert m.get("v").value.value == 2
+        m = in_folder(tmp_path, {}, "(import math)\n(real|none v (math.smoothstep 0 2 5))\n")
+        assert m.get("v").value.value == 1
         # A declaration of the source may take a name that the library declares.
-        accepted("(func clamp ((real x)) x) (real v (clamp 5))")
+        accepted("(func smoothstep ((real x)) x) (real v (smoothstep 5))")
 
     def test_a_declared_function_takes_the_name_of_a_built_in(self):
         assert value("(func max ((real a) (real b)) b) (real v (max 1 2))", "v") == 2
@@ -33,6 +33,5 @@ class TestBuiltIns:
 @STEP_EASE
 def test_step_is_a_library_function_that_a_declaration_may_replace():
     compile_error(
-        "(real step 3) (real k 0) (button b (animation (move k (to 1) (duration 1) (ease (step "
-        "2)))))"
+        "(real step 3) (real k 0) (button b (move k (to 1) (duration 1) (ease (step 2))))"
     )

@@ -46,8 +46,8 @@ class TestGroups:
         [
             "(circle b (r g.r))",
             "(circle b (r (max g.r)))",
-            "(circle b (r (sum (map g.members (fn (shape m) 1)))))",
-            "(circle b (r (count g.members (fn (shape m) true))))",
+            "(circle b (r (sum (map g.members (fn ((shape m)) 1)))))",
+            "(circle b (r (count g.members (fn ((shape m)) true))))",
             "(group h (circle b (r g.r)))",
             "(group h (group i (circle b (r (max g.r)))))",
         ],

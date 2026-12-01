@@ -1,6 +1,6 @@
 """Conformance tests of the rule scopes (docs/spec/scope.md)."""
 
-from ._shared import accepted, compile_error, pytest, rule, value
+from ._shared import RECORD, accepted, compile_error, pytest, rule, value
 
 
 @rule("scopes")
@@ -14,7 +14,7 @@ class TestScopes:
             "(func f ((real x)) x) (real v x)",
             "(func f ((real a) (real b a)) b)",
             "(motif dot () (circle face (r 1))) (scene s (dot d1)) (real v face.r)",
-            "(namespace n (real a 1)) (real v a)",
+            "(record n (real a 1)) (real v a)",
             "(formula f $'\\term{a}{x}' (term a (fill #'red'))) (color|none v a.fill)",
         ],
     )
@@ -37,8 +37,11 @@ class TestScopes:
 
     def test_a_member_of_a_body_is_used_outside_through_its_declaration(self):
         accepted("(motif dot () (circle face (r 1))) (scene s (dot d1)) (real v d1.face.r)")
-        accepted("(namespace n (real a 1) (real b a)) (real v n.b)")
         accepted("(formula f $'\\term{a}{x}' (term a (fill #'red'))) (color|none v f.a.fill)")
+
+    @RECORD
+    def test_an_attribute_of_a_record_is_used_outside_through_the_record(self):
+        accepted("(record n (real a 1) (real b a)) (real v n.b)")
 
     def test_a_let_in_a_motif_body_declares_into_the_body(self):
         src = "(motif m () (let ((k 1)) (circle c (r k)))) (scene s (m d)) (real v d.c.r)"

@@ -1,7 +1,6 @@
 """Conformance tests of the rule unproved-conditions (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    CHOREO_ARGUMENT,
     LIST_ITEM_CONDITION,
     accepted,
     compile_error,
@@ -45,11 +44,10 @@ class TestUnprovedConditions:
     def test_an_argument_of_a_call_and_of_a_motif(self, src):
         compile_error(src)
 
-    @CHOREO_ARGUMENT
     def test_an_argument_of_an_animation(self):
         compile_error(
-            "(real a 1) (real k 0) (choreo an (((real (>= 0)) w)) (move k (to w) (duration 0)))"
-            " (button b (animation (an a)))"
+            "(real a 1) (real k 0) (animation an (((real (>= 0)) w)) (move k (to w) (duration 0)))"
+            " (button b (an a))"
         )
 
     @pytest.mark.parametrize(
@@ -82,4 +80,4 @@ class TestUnprovedConditions:
         accepted("(real a 1) (list[(real (>= 0))] xs {(abs a) 1})")
 
     def test_a_value_that_a_writer_writes(self):
-        accepted("(real a 1) (real k 0 (>= 0)) (button b (animation (move k (to a) (duration 0))))")
+        accepted("(real a 1) (real k 0 (>= 0)) (button b (move k (to a) (duration 0)))")

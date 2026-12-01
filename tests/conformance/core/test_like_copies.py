@@ -1,6 +1,6 @@
 """Conformance tests of the rule like-copies (docs/spec/core.md)."""
 
-from ._shared import compile_error, rule, same_meaning
+from ._shared import MOVEMENT, compile_error, rule, same_meaning
 
 
 @rule("like-copies")
@@ -47,12 +47,11 @@ class TestLikeCopies:
             "(formula f $'\\term{a}{x}\\term{b}{y}' (term a (fill #'red')) (term b (fill #'red')))",
         )
 
+    @MOVEMENT
     def test_like_on_a_move(self):
         same_meaning(
-            "(real k 0) (transition t k (to 1) (duration 2)) (button b (animation (move k (like t) "
-            "(to 3))))",
-            "(real k 0) (transition t k (to 1) (duration 2)) (button b (animation (move k (to 3) "
-            "(duration 2))))",
+            "(real k 0) (movement t k (to 1) (duration 2)) (button b (move k (like t) (to 3)))",
+            "(real k 0) (movement t k (to 1) (duration 2)) (button b (move k (to 3) (duration 2)))",
         )
 
     def test_like_on_an_instance_copies_its_defaults(self):

@@ -35,7 +35,9 @@ class TestListItemRanges:
         expr_range_is(decls, "(let ((xs {k 5})) (. xs i))", 0, 5)
 
     def test_the_parameter_of_a_function_passed_to_map(self):
-        range_is(real_var("k", 0, 1) + " (list[real] v (map {k 5} (fn (real x) (probe x))))", 0, 5)
+        range_is(
+            real_var("k", 0, 1) + " (list[real] v (map {k 5} (fn ((real x)) (probe x))))", 0, 5
+        )
 
     def test_the_name_of_a_foreach_over_the_list(self):
         src = real_var("k", 1, 2) + " (scene s (foreach x {k 3} (circle_ (r (probe x)))))"
