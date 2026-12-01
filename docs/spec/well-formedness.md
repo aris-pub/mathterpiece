@@ -35,13 +35,14 @@ These rules hold for a use of a name inside the form that declares or binds it:
 
 1. A function may call itself in its own {term}`body`.
 2. A variable, a `let` name and a parameter may not read themselves.
-3. A shape in a group, at any depth, may not read the whole group in its own form: an attribute of
-   all the members, a built-in function on lists ({doc}`builtins`) over `g.members`, a call of a function with
-   `g.members` as an argument, or a member chosen by an index known only while drawing. It may
-   read `g.members.length`. The count and the {term}`list` of a `foreach` inside
-   the group may not read the group.
-4. The `clip` and the `(defaults …)` of a collection may not read the collection, also after the
-   defaults are applied to its members ({numref}`collection-defaults`).
+3. A shape in a group, at any depth, may not read the whole group in its own form. A read of the
+   whole group is a read of an attribute of all the members, a built-in function on lists
+   ({doc}`builtins`) over `g.members`, a call of a function with `g.members` as an argument, or a
+   member chosen by an index known only while drawing. It may
+   read `g.members.length`, and a member chosen by its name or by an index known in the prove step.
+   The count and the {term}`list` of a `foreach` inside the group may not read the whole group.
+4. The `clip` and the `(defaults …)` of a collection may not read the whole collection, as item 3
+   defines it, also after the defaults are applied to its members ({numref}`collection-defaults`).
 5. A shape may read its own attributes, by its name or through the name that the `(as N)` of its
    motif binds, as long as {numref}`no-dependency-cycles` holds.
 ```
