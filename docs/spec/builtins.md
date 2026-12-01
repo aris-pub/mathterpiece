@@ -502,7 +502,7 @@ This rule exists to define `steps`, which evaluates to an ease.
 `(steps N (at P))` evaluates to the `ease` ({numref}`the-types`) whose value at a time t is the
 number of the N times P / N, (1 + P) / N, and so on up to (N - 1 + P) / N, that are at t or before
 it, divided by N. A call of `steps`
-whose P is not known when compiling is a compile error.
+whose N or P is not known when compiling is a compile error.
 ````
 
 So `(steps 1 (at P))` is 0 before P and 1 from P on.
