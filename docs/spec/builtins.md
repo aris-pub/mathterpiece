@@ -63,7 +63,7 @@ This rule exists to define the built-in functions that make colors, which cannot
 
 ````{rule} color-functions
 ```mtp-sig
-(rgb R:unit G:unit B:unit A:unit?)
+(rgb R:unit G:unit B:unit A:unit=1)
 
 (mix C:color D:color T:unit)
 
@@ -77,16 +77,16 @@ This rule exists to define the built-in functions that make colors, which cannot
 
 | Call | Its value |
 |---|---|
-| `(rgb R G B A)` | the color whose channels `r`, `g`, `b` and `a` are R, G, B and A in both its light value and its dark value, with A 1 when it is left out |
+| `(rgb R G B A)` | the color whose channels `r`, `g`, `b` and `a` are R, G, B and A in both its light value and its dark value |
 | `(mix C D T)` | the color that lies the fraction T of the way from C to D, which, for p = 100 × T, is the color of CSS `color-mix(in srgb, C, D p%)` with premultiplied alpha, each channel rounded by {numref}`mixed-color-channels` |
-| `(tint C T)` | `(mix C #'#ffffff' T)` |
-| `(shade C T)` | `(mix C #'#000000' T)` |
+| `(tint C T)` | `(mix C #'ffffff' T)` |
+| `(shade C T)` | `(mix C #'000000' T)` |
 | `(light-dark L D)` | the color whose light value is the light value of L, and whose dark value is the dark value of D |
 ````
 
 So `(mix c d 0.5)`, for two colors `c` and `d`, is halfway between the light values of `c` and `d`
 where the page is light, and halfway between their dark values where it is dark, and
-`(light-dark #'red' #'#ff0000')` is the color `#'red'`.
+`(light-dark #'red' #'ff0000')` is the color `#'red'`.
 
 ## Numbers
 
@@ -100,7 +100,7 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 
 (exp X:real)
 
-(log X:real BASE:real?)
+(log X:real BASE:real=euler)
 
 (sign X:real)
 
@@ -132,7 +132,7 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 | `(abs X)` | the absolute value of X | {numref}`number-result-types` | {numref}`range-rules` |
 | `(sqrt X)` | the square root of X | `real` | from the square root of the lower end of X to the square root of its upper end, each end below 0 taken as 0 |
 | `(exp X)` | e to the power X | `real` | from e to the power of the lower end of X to e to the power of its upper end |
-| `(log X BASE)` | the logarithm of X to the base BASE, and the natural logarithm when BASE is left out | `real` | from the smallest to the largest of ln x / ln b, for x each end of X and b each end of BASE, or b = e when BASE is left out, when the ranges of X and BASE hold no value for which `log` evaluates to `none`, and otherwise the whole number limit |
+| `(log X BASE)` | the logarithm of X to the base BASE | `real` | from the smallest to the largest of ln x / ln b, for x each end of X and b each end of BASE, or b = e when BASE is left out, when the ranges of X and BASE hold no value for which `log` evaluates to `none`, and otherwise the whole number limit |
 | `(sign X)` | -1 when X is below 0, 0 when X is 0, and 1 when X is above 0 | `int` | from the sign of the lower end of X to the sign of its upper end |
 | `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | `int` | the ends of X, each rounded in the same way |
 | `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | `real` | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
@@ -251,29 +251,28 @@ This rule exists to define the built-in functions that evaluate to a point on th
 
 ````{rule} box-points
 ```mtp-sig
-(top S:shape GAP:real?)
+(top S:shape GAP:real=0)
 
-(bottom S:shape GAP:real?)
+(bottom S:shape GAP:real=0)
 
-(left S:shape GAP:real?)
+(left S:shape GAP:real=0)
 
-(right S:shape GAP:real?)
+(right S:shape GAP:real=0)
 
-(top-left S:shape GAP:real?)
+(top-left S:shape GAP:real=0)
 
-(top-right S:shape GAP:real?)
+(top-right S:shape GAP:real=0)
 
-(bottom-left S:shape GAP:real?)
+(bottom-left S:shape GAP:real=0)
 
-(bottom-right S:shape GAP:real?)
+(bottom-right S:shape GAP:real=0)
 ```
 
 The top of the box of a shape ({numref}`shape-box`) is its side toward the larger y. `(top S)`,
 `(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of the side of the box of S that
 is in the name of the function. `(top-left S)`, `(top-right S)`, `(bottom-left S)` and
 `(bottom-right S)` evaluate to the corner of that box that is in the name of the function. Each
-result is then moved out from the box by GAP, past each side in the name of the function, and GAP
-is 0 when it is left out. Each result is a `point` in the frame of the expression that holds the
+result is then moved out from the box by GAP, past each side in the name of the function. Each result is a `point` in the frame of the expression that holds the
 call ({numref}`evaluation-is-pure`).
 ````
 

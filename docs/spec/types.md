@@ -243,7 +243,7 @@ the value of a type that has no default value is a compile error.
 | a refined number type whose conditions 0 breaks | c, when the type holds `(>= c)`. Otherwise c, when the type holds `(<= c)`. Otherwise none |
 | `bool` | `false` |
 | `string` | `''` |
-| `color` | black, `#'#000000'` |
+| `color` | black, `#'000000'` |
 | `font` | the font of the defaults of a font ({doc}`scene`) |
 | `point` | `[0 0]` |
 | `list[T]` | `{}`, and with `(length n)`, n items, each the value of T |

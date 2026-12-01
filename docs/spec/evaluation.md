@@ -357,7 +357,7 @@ This rule exists so that a call of `mix` evaluates to the same color when folded
 browsers round the channels of CSS `color-mix()`.
 ```
 
-So `(mix #'#000000' #'#050505' 0.5)` is `#030303ff`, since each channel of the exact mix is 2.5.
+So `(mix #'000000' #'050505' 0.5)` is `#030303ff`, since each channel of the exact mix is 2.5.
 
 :::{admonition} Code differs
 :class: note
@@ -553,7 +553,7 @@ true for two values `a` and `b` in these cases:
 
 So `(= 1/3 0.3333333333333333)` is true, and an int or a ratio equals a real exactly when their
 difference is 0. `(= (+ 0.1 0.2) 0.3)` is false, since `=` on reals is exact: the sum is
-0.30000000000000004. `(= ink #'#000080')` is true with `(color ink #'navy')`. Two circles with the
+0.30000000000000004. `(= ink #'000080')` is true with `(color ink #'navy')`. Two circles with the
 same attributes are not equal, since they are two objects.
 
 :::{admonition} Code differs

@@ -266,7 +266,7 @@ case. Any other text is a {term}`compile error` when `S` is known when compiling
 `none`, so the type is then `color|none`. A string is read as a color only through `color-of`.
 ```
 
-So `#'red'`, `#'#ff0000'` and `#'ff0000'` are the same color, and `#'#f00'` is too, and
+So `#'red'`, `#'ff0000'` and `#'ff0000'` are the same color, and `#'f00'` is too, and
 `#'#{h}'` is the color whose hex digits are the string `h`. No CSS color
 name is made only of hex digits, so a name and a hex color are never confused. `(fill 'red')` is a compile error, since `'red'` is a string.
 

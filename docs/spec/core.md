@@ -270,8 +270,8 @@ attribute `shift-x` of a group `g`, and with `(let ((k 1)) xs[k])`, `xs[k]` is i
 `xs`. The text after a dot is a label and not a name, so it chooses the attribute or the member
 even when another declaration or a binding has the same name: the attributes of a record, the terms of a
 formula, and the members of a shape whose type is a motif. A palette is a record
-({numref}`sugar-rewrites`), so with `(color yellow #'#ffd700')` and
-`(palette marks (yellow #'#e6c200') (blue #'#0072b2'))` at the top level, `marks.yellow` is the
+({numref}`sugar-rewrites`), so with `(color yellow #'ffd700')` and
+`(palette marks (yellow #'e6c200') (blue #'0072b2'))` at the top level, `marks.yellow` is the
 attribute `yellow` of the record `marks`, and not the color `yellow`.
 
 :::{admonition} Code differs
