@@ -1,0 +1,112 @@
+"""Tests of the types that the new prove step gives (mathterpiece/middle/prove.py), by
+docs/spec/types.md and the signatures of docs/spec/builtins.md."""
+
+import pytest
+
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.prove import prove
+from mathterpiece.middle.resolve import resolve
+from mathterpiece.middle.rewrite import rewrite
+from mathterpiece.middle.types import (
+    BOOL,
+    COMPLEX,
+    INT,
+    NONE,
+    POINT,
+    RATIO,
+    REAL,
+    STRING,
+    FuncT,
+    ListT,
+    union,
+)
+from mathterpiece.parse import parse
+
+
+def types(src: str) -> dict:
+    r = resolve(rewrite(parse(src)))
+    t = prove(r)
+    return {d.text: t[k] for k, d in r.decls.items() if k in t}
+
+
+def type_of(expr: str, decls: str = "") -> object:
+    """The type of an expression, read through a let so that no declared type hides it."""
+    return types(
+        f"{decls} (real|int|ratio|complex|bool|string|point|none dummy 0)"
+        f" (func f () (let ((probe {expr})) probe))"
+    )["probe"]
+
+
+def error(src: str) -> None:
+    with pytest.raises(CompileError):
+        prove(resolve(rewrite(parse(src))))
+
+
+@pytest.mark.parametrize(
+    "expr, t",
+    [
+        ("1", INT),
+        ("1/2", RATIO),
+        ("1.5", REAL),
+        ("1+2i", COMPLEX),
+        ("'a'", STRING),
+        ("true", BOOL),
+        ("(+ 1 2)", INT),
+        ("(+ 1 2.5)", REAL),
+        ("(/ 1 2)", RATIO),
+        ("(* 2 1+1i)", COMPLEX),
+        ("(< 1 2)", BOOL),
+        ("(point-of 1 2)", POINT),
+        ("(list-of 1 2)", ListT(INT, 2)),
+        ("(if true 1 2.5)", REAL),
+        ("(sqrt 2)", REAL),
+        ("(abs 2)", INT),
+        ("(abs 3+4i)", REAL),
+        ("(sum (list-of 1 2))", INT),
+        ("(first (list-of 1 2) (fn ((int x)) (> x 1)))", union(INT, NONE)),
+        ("(map (list-of 1 2) (fn ((int x)) (* 2.5 x)))", ListT(REAL)),
+        ("(somes (list-of 1 none))", ListT(INT)),
+    ],
+)
+def test_the_type_of_an_expression(expr, t):
+    assert type_of(expr) == t
+
+
+def test_a_declared_function_has_its_parameter_and_result_types():
+    assert types("(func f ((real x)) (* 2 x))")["f"] == FuncT((REAL,), REAL)
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(real v 'a')",
+        "(int v 2.5)",
+        "(real v (if 1 2 3))",
+        "(real v (sqrt 'a'))",
+        "(real v (+ 1 'a'))",
+        "(bool v (not 1))",
+        "(real v (< 'a' 1))",
+        "(list[int] v (joined (list-of 1) (list-of 'a')))",
+        "(func[int] f ((int x)) (/ x 2))",
+        "(func f ((real x)) x) (real v (f 'a'))",
+        "(func f ((real x)) x) (real v (f 1 2))",
+    ],
+)
+def test_a_type_that_is_not_the_expected_one_is_a_compile_error(src):
+    error(src)
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(real v 1)",
+        "(real v 1/2)",
+        "(complex v 2)",
+        "(list[real] v (list-of 1 2))",
+        "(real|none v none)",
+        "(func[real] f ((int x)) x)",
+        "(real v (max 1 2.5))",
+    ],
+)
+def test_a_subtype_is_accepted(src):
+    prove(resolve(rewrite(parse(src))))

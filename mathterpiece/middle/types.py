@@ -1,0 +1,254 @@
+"""The types of the prove step (docs/spec/types.md): each type is a set of values, and a type is a
+subtype of another exactly when it is a subset of it (Rule subtypes).
+
+Ranges and other conditions are kept on Refined. Unknown stands for the type of an expression that
+the prove step does not type yet: it is a subtype and a supertype of every type, so that a source
+is never rejected for a form that the prover does not check."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from fractions import Fraction
+
+# The number types, each a subset of the next (Rule number-types).
+NUMBERS = ("int", "ratio", "real", "complex")
+
+
+class Type:
+    pass
+
+
+@dataclass(frozen=True)
+class Unknown(Type):
+    def __str__(self) -> str:
+        return "?"
+
+
+@dataclass(frozen=True)
+class Prim(Type):
+    """int, ratio, real, complex, bool, string, color, point, none."""
+
+    name: str
+
+    def __str__(self) -> str:
+        return self.name
+
+
+@dataclass(frozen=True)
+class ListT(Type):
+    item: Type
+    length: int | None = None
+
+    def __str__(self) -> str:
+        n = f" (length {self.length})" if self.length is not None else ""
+        return f"list[{self.item}]{n}"
+
+
+@dataclass(frozen=True)
+class FuncT(Type):
+    params: tuple[Type, ...] | None
+    result: Type
+
+    def __str__(self) -> str:
+        if self.params is None:
+            return "func"
+        return "func[" + " ".join(str(t) for t in (*self.params, self.result)) + "]"
+
+
+@dataclass(frozen=True)
+class Obj(Type):
+    """A type of objects: a shape kind, shape, a motif or a variant (by the key of its
+    declaration), scene, formula, term, record, font, movement and the rest of Rule the-types."""
+
+    kind: str
+    key: int | None = None
+
+    def __str__(self) -> str:
+        return self.kind if self.key is None else f"{self.kind}#{self.key}"
+
+
+@dataclass(frozen=True)
+class Union(Type):
+    members: frozenset
+
+    def __str__(self) -> str:
+        return "|".join(sorted(str(m) for m in self.members))
+
+
+@dataclass(frozen=True)
+class Refined(Type):
+    """(T C…): a number type with a range, a list or string with a length, or a choice type."""
+
+    base: Type
+    lo: Fraction | float | None = None
+    hi: Fraction | float | None = None
+    lo_open: bool = False
+    hi_open: bool = False
+    one_of: tuple | None = None
+
+    def __str__(self) -> str:
+        parts = [str(self.base)]
+        if self.lo is not None:
+            parts.append(f"({'>' if self.lo_open else '>='} {self.lo})")
+        if self.hi is not None:
+            parts.append(f"({'<' if self.hi_open else '<='} {self.hi})")
+        if self.one_of is not None:
+            parts.append("(one-of " + " ".join(map(repr, self.one_of)) + ")")
+        return "(" + " ".join(parts) + ")"
+
+
+@dataclass(frozen=True)
+class Modular(Type):
+    base: Type
+    lo: Fraction | float
+    hi: Fraction | float
+
+    def __str__(self) -> str:
+        return f"(modular {self.base} {self.lo} {self.hi})"
+
+
+UNKNOWN = Unknown()
+INT, RATIO, REAL, COMPLEX = (Prim(n) for n in NUMBERS)
+BOOL, STRING, COLOR, POINT, NONE = (Prim(n) for n in ("bool", "string", "color", "point", "none"))
+UNIT = Refined(REAL, Fraction(0), Fraction(1))
+NONNEG = Refined(REAL, Fraction(0))
+ANGLE = Modular(REAL, Fraction(0), Fraction(360))
+
+# The object types and the types that hold them, from Rule the-types: each maps to the types
+# directly above it.
+SHAPE_KINDS = (
+    "circle rect ellipse line triangle polyline polygon bezier arc ring text group".split()
+)
+OBJECT_PARENTS: dict[str, tuple[str, ...]] = {
+    **{k: ("shape",) for k in SHAPE_KINDS},
+    "shape": (),
+    "motif": ("shape",),
+    "variant": ("shape",),
+    "animation": ("movement",),
+    "scene": (),
+    "formula": (),
+    "term": (),
+    "record": (),
+    "font": ("record",),
+    "movement": (),
+    "movement-group": ("movement",),
+    "page-object": (),
+    "component": ("page-object",),
+    "view": ("component",),
+    "control": ("component", "writer"),
+    "listener": ("page-object", "writer"),
+    "writer": ("page-object",),
+    "jumper": ("control",),
+    "mover": ("control",),
+    "canvas": ("view",),
+    "readout": ("view",),
+    "display": ("view",),
+    "slider": ("jumper",),
+    "toggle": ("jumper",),
+    "button": ("mover",),
+    "play": ("mover",),
+    "stepper": ("mover",),
+}
+
+
+def union(*types: Type) -> Type:
+    """The union of types, flattened, with each type that another holds left out."""
+    flat: list[Type] = []
+    for t in types:
+        flat.extend(t.members if isinstance(t, Union) else [t])
+    if any(isinstance(t, Unknown) for t in flat):
+        return UNKNOWN
+    kept: list[Type] = []
+    for t in flat:
+        if any(t is not k and subtype(t, k) for k in kept):
+            continue
+        kept = [k for k in kept if not subtype(k, t)] + [t]
+    return kept[0] if len(kept) == 1 else Union(frozenset(kept))
+
+
+def has_none(t: Type) -> bool:
+    return t == NONE or isinstance(t, Union) and NONE in t.members
+
+
+def without_none(t: Type) -> Type:
+    if isinstance(t, Union):
+        rest = [m for m in t.members if m != NONE]
+        return union(*rest) if rest else NONE
+    return t
+
+
+def base(t: Type) -> Type:
+    """The type without its conditions."""
+    return t.base if isinstance(t, Refined) else t
+
+
+def _number_rank(t: Type) -> int | None:
+    t = base(t)
+    if isinstance(t, Prim) and t.name in NUMBERS:
+        return NUMBERS.index(t.name)
+    return None
+
+
+def _obj_above(kind: str, other: str) -> bool:
+    if kind == other:
+        return True
+    return any(_obj_above(p, other) for p in OBJECT_PARENTS.get(kind, ()))
+
+
+def _within(a: Refined | Type, b: Refined) -> bool:
+    """Whether the range of a lies inside the range of b."""
+    lo, hi = (a.lo, a.hi) if isinstance(a, Refined) else (None, None)
+    lo_open = a.lo_open if isinstance(a, Refined) else False
+    hi_open = a.hi_open if isinstance(a, Refined) else False
+    if b.lo is not None:
+        if lo is None or lo < b.lo or lo == b.lo and b.lo_open and not lo_open:
+            return False
+    if b.hi is not None:
+        if hi is None or hi > b.hi or hi == b.hi and b.hi_open and not hi_open:
+            return False
+    return True
+
+
+def subtype(a: Type, b: Type) -> bool:
+    """Whether every value of a is a value of b (Rule subtypes)."""
+    if isinstance(a, Unknown) or isinstance(b, Unknown) or a == b:
+        return True
+    if isinstance(a, Union):
+        return all(subtype(m, b) for m in a.members)
+    if isinstance(b, Union):
+        return any(subtype(a, m) for m in b.members)
+    if isinstance(b, Refined):
+        if not subtype(base(a), b.base):
+            return False
+        if b.one_of is not None:
+            return (
+                isinstance(a, Refined) and a.one_of is not None and set(a.one_of) <= set(b.one_of)
+            )
+        return _within(a, b)
+    if isinstance(a, Refined):
+        if a.one_of is not None and _number_rank(b) is not None:
+            return subtype(a.base, b)
+        return subtype(a.base, b)
+    if isinstance(a, Modular) or isinstance(b, Modular):
+        # A modular type is a subtype only of itself (Rule subtypes).
+        return False
+    ra, rb = _number_rank(a), _number_rank(b)
+    if ra is not None and rb is not None:
+        return ra <= rb
+    if isinstance(a, ListT) and isinstance(b, ListT):
+        length_ok = b.length is None or a.length == b.length
+        return length_ok and subtype(a.item, b.item)
+    if isinstance(a, FuncT) and isinstance(b, FuncT):
+        if b.params is None:
+            return True
+        if a.params is None or len(a.params) != len(b.params):
+            return False
+        # A function on more values is also a function on fewer: parameters go the other way.
+        return all(subtype(q, p) for p, q in zip(a.params, b.params, strict=True)) and subtype(
+            a.result, b.result
+        )
+    if isinstance(a, Obj) and isinstance(b, Obj):
+        if a.key is not None:
+            return a == b or b.key is None and _obj_above(a.kind, b.kind)
+        return b.key is None and _obj_above(a.kind, b.kind)
+    return False

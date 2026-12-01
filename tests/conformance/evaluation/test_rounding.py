@@ -40,12 +40,13 @@ class TestRounding:
     def test_round_halves_away_from_zero(self, x):
         assert value(f"(int v (round {x!r}))", "v") == int(rounded(x, 0))
 
+    @pytest.mark.xfail(strict=True, reason="mtp-08wd.12: the compiler has no places")
     @examples(300)
     @example(0.125, 2)
     @example(2.675, 2)
     @given(REALS.filter(lambda x: abs(x) < 1e15), PLACES)
-    def test_round_to_decimal_places_on_the_shortest_decimal_form(self, x, places):
-        assert value(f"(real v (round {x!r} {places}))", "v") == float(rounded(x, places))
+    def test_places_rounds_on_the_shortest_decimal_form(self, x, places):
+        assert value(f"(real v (places {x!r} {places}))", "v") == float(rounded(x, places))
 
     # Whether a zero keeps its sign is not part of this rule, so a result of zero is left out.
     @examples(300)
