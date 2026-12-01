@@ -150,8 +150,9 @@ This rule exists so that the compiler can work out state 0.
 
 ```{rule} on-view-reads-no-target
 A movement made by `(movement …)` or `(move …)` that the movement of an `on-view` holds at any depth,
-after the expand step, is a compile error when its `to` reads the target of that movement, or a
-container that depends on that target ({numref}`dependencies`).
+after the expand step, is a compile error when its `to` reads the target of that movement, one of the
+containers that the target stands for ({numref}`target-containers`), or a container that depends on
+one of them ({numref}`dependencies`).
 ```
 
 This rule exists to define the first moment when the reader can see a copy of a view.
