@@ -17,33 +17,33 @@ The lifecycle of a view, from the moment when the page opens.
 
 ## The listeners on views
 
+This rule exists to fix the arguments that `on-view`, `on-ready`, `on-live` and `on-quiet` share.
+
+````{rule} view-listener-arguments
+`on-view`, `on-ready`, `on-live` and `on-quiet` take these arguments, which their signatures write as
+`(like view-listener)`. D is 1000 for `on-view`, 300 for `on-ready`, and 500 for `on-live` and
+`on-quiet`. `CONDITIONS` are the guards of the listener ({numref}`writer-guards`):
+
+```mtp-sig
+(view-listener
+  (active:bool true)
+  (priority:(int (>= 1) (<= 1000)) D)
+  (doc:string '')
+  CONDITIONS:bool*)
+```
+````
+
 This rule exists to fix the arguments of each listener on a view, so that the compiler can check every such listener in a source.
 
 ````{rule} view-listener-signatures
 ```mtp-sig
-(on-view MOVEMENT:movement
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 1000)
-  (doc:string '')
-  CONDITIONS:bool*)
+(on-view MOVEMENT:movement (like view-listener))
 
-(on-ready MOVEMENT:movement
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 300)
-  (doc:string '')
-  CONDITIONS:bool*)
+(on-ready MOVEMENT:movement (like view-listener))
 
-(on-live MOVEMENT:movement
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+(on-live MOVEMENT:movement (like view-listener))
 
-(on-quiet MOVEMENT:movement
-  (active:bool true)
-  (priority:(int (>= 1) (<= 1000)) 500)
-  (doc:string '')
-  CONDITIONS:bool*)
+(on-quiet MOVEMENT:movement (like view-listener))
 
 (on-show SOURCE:shape MOVEMENT:movement
   (doc:string ''))
@@ -53,8 +53,7 @@ This rule exists to fix the arguments of each listener on a view, so that the co
 ```
 
 `MOVEMENT` is the movement that the runtime executes when the listener is triggered. `SOURCE` is a
-shape, the source of the listener. `CONDITIONS` are the guards of the listener
-({numref}`writer-guards`).
+shape, the source of the listener.
 ````
 
 ## Quiet and live
