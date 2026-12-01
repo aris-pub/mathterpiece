@@ -286,13 +286,10 @@ This rule exists so that the runtime never computes a value that the compiler ha
 ```{rule} mtpc-folded
 A variable or an attribute whose value is known when compiling is written as free, with a `["const"]`
 condition in its type, whether the source declares it const or the compiler folded its expression.
-The exception is a variable or an attribute whose expression is the name of a const variable or of a
-built-in constant, or a read of a const attribute: it is written as free, with no `["const"]`
-condition.
 ```
 
 So `(real a (* 2 pi))` is written `{"type": {"refine": "real", "constraints": [["const"]]}, "free": 6.283185307179586}`,
-and `(real b pi)` is written `{"type": "real", "free": 3.141592653589793}`.
+and so is `(real b pi)`, with the value 3.141592653589793.
 
 This rule exists so that the runtime reads every attribute of every shape from the file, and never from defaults of its own.
 

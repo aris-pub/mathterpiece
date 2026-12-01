@@ -34,6 +34,11 @@ class TestAnimationMovements:
         compile_error(button("(pulse)", PULSE))
 
     @TEMPLATE
+    def test_a_use_gives_at_most_one_argument_for_each_parameter(self):
+        accepted(button("(pulse 2 3)", PULSE))
+        compile_error(button("(pulse 2 3 4)", PULSE))
+
+    @TEMPLATE
     def test_the_type_of_an_argument_is_a_subtype_of_the_type_of_its_parameter(self):
         accepted(button("(pulse 2 3)", PULSE))
         compile_error(button("(pulse 'a')", PULSE))
