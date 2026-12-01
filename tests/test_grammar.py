@@ -35,6 +35,15 @@ from mathterpiece.nodes import (
     StrLit,
 )
 from mathterpiece.parse import ParseError, parse
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Slice:
+    """The brackets xs[A:B] of the spec's grammar, which today's parser does not read (mtp-08wd.24)."""
+
+    start: object
+    end: object
 
 ROOT = Path(__file__).parent.parent
 GRAMMAR = ROOT / "docs" / "spec" / "mtp.lark"
@@ -286,7 +295,9 @@ REJECTED = [
 # Sources on which the grammar, which states the decided language, and today's parser differ.
 # Each one names the bead that will change the parser. Once the parser follows the spec on a
 # source, test_known_difference fails, and the entry is removed.
-KNOWN_DIFFERENCES: dict = {}
+KNOWN_DIFFERENCES: dict = {
+    "(f xs[1:3] xs[:2] xs[2:] xs[1:-1] {xs[0:2]})": "mtp-08wd.24",
+}
 
 # For the random sources, which no list could name in advance: the parser as it will be once each
 # bead is done. A step is removed together with the last KNOWN_DIFFERENCES entry of its bead.
@@ -407,6 +418,12 @@ class Reading(Transformer):
         items = next(x for x in c if isinstance(x, list))
         return items[0] if len(items) == 1 else Brackets(tuple(items))
 
+    def slice_brackets(self, c):
+        colon = next(i for i, x in enumerate(c) if isinstance(x, Token) and x.type == "COLON")
+        start = next((x for x in c[:colon] if not isinstance(x, Token)), None)
+        end = next((x for x in c[colon + 1:] if not isinstance(x, Token)), None)
+        return Slice(start, end)
+
     def word(self, c):
         return c[0] if len(c) == 1 else Bar(tuple(c))
 
@@ -494,7 +511,7 @@ class Reading(Transformer):
 
     def braces(self, c):
         expr = next(x for x in c if not isinstance(x, Token))
-        spec = next((x.value[1:] for x in c if isinstance(x, Token) and x.type == "FORMAT"), None)
+        spec = next((x.value[1:-1] for x in c if isinstance(x, Token) and x.type == "FORMAT"), None)
         if spec is None:
             return Form((Name(("fmt",)), expr))
         return Form((Name(("fmt",)), expr, StrLit(spec)))
