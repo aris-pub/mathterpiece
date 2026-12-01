@@ -79,6 +79,10 @@ any number of such texts.
 | `(cond (C1 V1) MORE… (else V))`, `(cond (else V))` | `(if C1 V1 (cond MORE… (else V)))`, `V` | |
 | `(and A B MORE…)`, `(and A)` | `(if A (and B MORE…) false)`, `A` | |
 | `(or A B MORE…)`, `(or A)` | `(if A true (or B MORE…))`, `A` | |
+| `(collect X XS BODY)`, `(collect X XS (where TEST) BODY)` | `(map XS (fn X BODY))`, `(map (where XS (fn X TEST)) (fn X BODY))` | X is a name |
+| `(collect ((X XS)) ARGS… BODY)` | `(collect X XS ARGS… BODY)` | |
+| `(collect ((X I XS)) ARGS… BODY)` | `(collect I (range 0 XS.length) ARGS… (let ((X XS[I])) BODY))`, where the `TEST` of a `(where TEST)` in `ARGS…` is read as `(let ((X XS[I])) TEST)` | X and I are names |
+| `(collect (B1 B2 MORE…) ARGS… BODY)` | `(flattened (collect (B1) (collect (B2 MORE…) ARGS… BODY)))` | B1, B2 and each of MORE… is `(X XS)` or `(X I XS)` |
 | `(jump V X)` | `(move V (to X) (duration 0))` | Exactly two arguments |
 | `(move V (from F) ARGS…)` | `(in-order (jump V F) (move V ARGS…))` | A `(move …)` has no `from` of its own: it starts from the current value of `V` |
 | `(palette N (M C)…)` | `(record N (color M C)…)` | Each item is `(M C)` |
@@ -97,6 +101,12 @@ any number of such texts.
 So `(parametric p (range -2 2 (num 361)) (fn t [t (* t t)]) (stroke #'teal'))` is the parabola
 through 361 points from [-2 4] to [2 4], and `(parametric p (range 0 1 (num 50)) f)` draws a
 declared function `f`.
+
+`(collect x xs (where (> x 0)) (^ x 2))` is the list of the squares of the positive items of `xs`,
+as {x² | x ∈ xs, x > 0}. `(collect ((x xs) (y ys)) (where (!= x y)) (* x y))` is the list of the
+products of every item of `xs` with every item of `ys` that differs from it, the items of `xs` outermost.
+`(collect ((x i xs)) (* i x))` multiplies each item by its position, and `(collect ((x i xs)) (+ x ys[i]))`
+adds the items of two lists of one length, pair by pair.
 
 :::{admonition} Code differs
 :class: note
