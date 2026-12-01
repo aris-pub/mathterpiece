@@ -262,7 +262,7 @@ The parameters of the motifs are these:
 (angle-mark NAME
   (from:real 0)
   (to:real 90)
-  (r:(real (>= 0)) 22)
+  (r:nonneg 22)
   (label:string '')
   (stroke:color|none none))
 

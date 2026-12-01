@@ -55,6 +55,7 @@ from these, as {numref}`what-a-type-is` lists:
 |---|---|---|
 | `int`, `ratio`, `real`, `complex` | the numbers of each kind | {numref}`number-types` |
 | `unit` | the reals from 0 to 1 | the same type as `(real (>= 0) (<= 1))` |
+| `nonneg` | the reals that are 0 or more | the same type as `(real (>= 0))` |
 | `angle` | the angles in degrees, from 0 up to 360 | the same type as `(modular real 0 360)` ({numref}`modular-types`). The trigonometric functions in degrees take an angle, and their inverses evaluate to one |
 | `bool` | `true` and `false` | |
 | `string` | the {term}`strings <string>` | the strings of formulas among them |

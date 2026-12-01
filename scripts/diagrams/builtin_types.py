@@ -6,6 +6,7 @@ title, optional lines of text and children, and computes every size and position
 widths, the gaps and the paddings. Two kinds of box overlap other boxes instead of nesting:
 
 - a band crosses the bottom edges of its targets and has its label below them (unit, instant),
+- an outer band encloses another band and has its label below it (nonneg, around unit),
 - a frame encloses its targets and has its label below them (writer).
 
 Run: uv run --no-project python scripts/diagrams/builtin_types.py
@@ -132,6 +133,14 @@ class Band(Overlap):
 
 class Frame(Overlap):
     pass
+
+
+@dataclass(eq=False)
+class OuterBand(Overlap):
+    """A band drawn around another band of the same box, for a set that holds the other band's set,
+    with its label below the inner band."""
+
+    inner: str = ""
 
 
 class SideBand(Overlap):
@@ -301,6 +310,13 @@ def place_overlap(container: Box, ov: Overlap) -> None:
         x0 = r[2] - BAND_DEPTH
         ov.lx, ov.ly, ov.w, ov.h = x0, mid - h / 2, BAND_DEPTH + BAND_LABEL_GAP + lw + BAND_PAD, h
         return
+    if isinstance(ov, OuterBand):
+        inner = next(o for o in container.overlaps if o.title == ov.inner)
+        x0, y0 = inner.lx - BAND_INSET, inner.ly - BAND_INSET
+        x1 = inner.lx + inner.w + BAND_INSET
+        y1 = inner.ly + inner.h + th + BAND_PAD
+        ov.lx, ov.ly, ov.w, ov.h = x0, y0, x1 - x0, y1 - y0
+        return
     if isinstance(ov, Band):
         leaf_rects = [rel_rect(t, container) for t in leaves]
         x0 = min(r[0] for r in leaf_rects) + BAND_INSET
@@ -386,6 +402,10 @@ def draw_overlap(ov: Overlap, container_targets: list[Box], out: list[str]) -> N
         lw, _ = lines_size(lines)
         draw_lines(out, lines, right + BAND_LABEL_GAP + lw / 2, ov.y + (ov.h - th) / 2, "middle")
         return
+    if isinstance(ov, OuterBand):
+        _, th = lines_size(lines)
+        draw_lines(out, lines, ov.x + ov.w / 2, ov.y + ov.h - th - BAND_PAD / 2, "middle")
+        return
     if isinstance(ov, Band):
         low = max(t.y + t.h for t in container_targets)
         draw_lines(out, lines, ov.x + ov.w / 2, low + BAND_LABEL_GAP, "middle")
@@ -412,7 +432,9 @@ PRIMITIVES = box(
         box("real",
             box("ratio",
                 box("int", sub=("same set:", Code("rand-seed")), align="start")),
-            overlaps=[Band("unit", ("int", "ratio"), ("the reals from 0 to 1",))])),
+            overlaps=[Band("unit", ("int", "ratio"), ("the reals from 0 to 1",)),
+                      OuterBand("nonneg", ("int", "ratio"), ("the reals 0 or more",),
+                                inner="unit")])),
     group(
         group(*(box(t) for t in ["bool", "string", "color", "point", "none"]), direction="row",
               uniform=True),
@@ -461,7 +483,7 @@ VALUES = box("values", PRIMITIVES, OBJECTS, title_cls=LABEL, gap=14)
 DESCRIPTION = (
     "The built-in types as sets. Values are primitives or objects. Among the primitives, int is "
     "inside ratio, inside real, inside complex. rand-seed is the same set as int. unit, the reals "
-    "from 0 to 1, is inside real and overlaps int and ratio. bool, string, color, point and none "
+    "from 0 to 1, is inside real and overlaps int and ratio, and so is nonneg, the reals 0 or more, which holds unit. bool, string, color, point and none "
     "are separate, and so is each list type, such as list[T1] and list[T2], and each modular "
     "type, such as angle, which is (modular real 0 360), and (modular int 0 12). Among the objects, shape "
     "holds a box for each shape type (circle, rect, ellipse, line, triangle, polyline, polygon, "

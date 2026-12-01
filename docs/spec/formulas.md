@@ -27,9 +27,9 @@ have their defaults when the formula has no such form for the term:
   (opacity:unit 1)
   (background:color|none none)
   (outline:color|none none)
-  (outline-width:(real (>= 0)) 1)
-  (padding:(real (>= 0)) 0)
-  (rounding:(real (>= 0)) 0))
+  (outline-width:nonneg 1)
+  (padding:nonneg 0)
+  (rounding:nonneg 0))
 ```
 
 `TEX` is the attribute `tex`, which the runtime shows in place of the text that `\term{N}{…}` marks,

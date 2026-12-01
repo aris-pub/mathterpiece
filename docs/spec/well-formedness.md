@@ -204,7 +204,7 @@ ends, and is clamped once. The range of each expression is the following:
 | any other expression | the range of its type |
 ```
 
-So `(map g (fn p (dist o p)))` is a `list[(real (>= 0))]` ({doc}`builtins`). The sum of the lower ends
+So `(map g (fn p (dist o p)))` is a `list[nonneg]` ({doc}`builtins`). The sum of the lower ends
 in the row for `(+ A B …)` is worked out from several ends, so it is one call of `+` and is clamped
 once.
 
