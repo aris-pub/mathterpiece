@@ -193,7 +193,7 @@ Each keyword is the head of a form of the language.
 | Declarations of {term}`listeners <listener>` | `on-drag`, `on-click`, `on-release`, `on-dragstart`, `on-dragend`, `on-enter`, `on-leave`, `on-pointermove`, `on-show`, `on-hide`, `on-view`, `on-ready`, `on-live`, `on-quiet` |
 | Declarations of functions, types and animations | `func`, `colormap`, `type`, `interface`, `motif`, `variant`, `animation` |
 | Other items of {term}`bodies <body>` | `import`, `let`, `foreach`, `exists-when`, `term`, `doc` |
-| Special forms | `.`, `name`, `if`, `when`, `cond`, `and`, `or`, `or?`, `fn`, `rec`, `type-of`, `as`, `free`, `list-of`, `color-of`, `point-of` |
+| Special forms | `.`, `name`, `if`, `when`, `cond`, `and`, `or`, `or?`, `fn`, `rec`, `type-of`, `as`, `free`, `list-of`, `color-of`, `point-of`, `collect` |
 | Movements and their collections | `move`, `wait`, `jump`, `with-lag`, `lag`, `at-once`, `in-order` |
 :::
 

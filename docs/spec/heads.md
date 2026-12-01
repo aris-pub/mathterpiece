@@ -197,6 +197,7 @@ The heads of this table that are written as {term}`words <word>`, except `else`,
 | `if` | core | a special form | {doc}`evaluation` |
 | `when` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
 | `cond`, `and`, `or` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
+| `collect` | syntactic sugar | a special form | {numref}`sugar-rewrites` |
 | `else` | syntactic sugar | a clause | {numref}`sugar-rewrites` |
 | `let` | core | a special form | {doc}`scope`, {doc}`evaluation` |
 | `fn` | core | a special form | {doc}`types`, {doc}`evaluation` |
