@@ -63,7 +63,7 @@ This rule exists to define the built-in functions that make colors, which cannot
 
 ````{rule} color-functions
 ```mtp-sig
-(rgb R:unit G:unit B:unit A:unit=1)
+(rgb R:unit G:unit B:unit A:unit?1)
 
 (mix C:color D:color T:unit)
 
@@ -100,7 +100,7 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 
 (exp X:real)
 
-(log X:real BASE:real=euler)
+(log X:real BASE:real?euler)
 
 (sign X:real)
 
@@ -251,21 +251,21 @@ This rule exists to define the built-in functions that evaluate to a point on th
 
 ````{rule} box-points
 ```mtp-sig
-(top S:shape GAP:real=0)
+(top S:shape GAP:real?0)
 
-(bottom S:shape GAP:real=0)
+(bottom S:shape GAP:real?0)
 
-(left S:shape GAP:real=0)
+(left S:shape GAP:real?0)
 
-(right S:shape GAP:real=0)
+(right S:shape GAP:real?0)
 
-(top-left S:shape GAP:real=0)
+(top-left S:shape GAP:real?0)
 
-(top-right S:shape GAP:real=0)
+(top-right S:shape GAP:real?0)
 
-(bottom-left S:shape GAP:real=0)
+(bottom-left S:shape GAP:real?0)
 
-(bottom-right S:shape GAP:real=0)
+(bottom-right S:shape GAP:real?0)
 ```
 
 The top of the box of a shape ({numref}`shape-box`) is its side toward the larger y. `(top S)`,

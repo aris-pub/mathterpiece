@@ -101,7 +101,7 @@ This rule exists to fix the named arguments that the shapes of every kind share,
   (opacity:unit 1)
   (fill-opacity:unit 1)
   (stroke-opacity:unit 1)
-  (dash LENGTHS:list[(real (>= 0))] OFFSET:real=0)
+  (dash LENGTHS:list[(real (>= 0))] OFFSET:real?0)
   (line-cap:(string (one-of 'butt' 'round' 'square')) 'butt')
   (line-join:(string (one-of 'miter' 'round' 'bevel')) 'miter')
   (drawn:unit 1)
