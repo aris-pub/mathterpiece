@@ -338,7 +338,7 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 
 (sum XS:list[int]|list[ratio]|list[real]|list[complex])
 
-(count XS:list[T] F:func[T bool]?)
+(count XS:list[T] F:func[T bool])
 
 (any XS:list[bool])
 
@@ -360,7 +360,7 @@ This rule exists to define the built-in functions on lists, which cannot be writ
 | `(reversed XS)` | the items of XS in the opposite order | `list[T]` | |
 | `(reduce XS START F)` | `(F … (F (F START x₀) x₁) … xₙ₋₁)`, for the items x₀ to xₙ₋₁ of XS, and START when XS is empty | A | its type |
 | `(sum XS)` | the sum of the items, and 0 when XS is empty | the item type of XS | its type |
-| `(count XS F)` | the number of items x of XS for which `(F x)` is true, and the number of items with F left out | `int` | from the known length of XS to the same number, when F is left out and XS has a known length, and otherwise from 0 to the upper end of the number limit |
+| `(count XS F)` | the number of items x of XS for which `(F x)` is true | `int` | from 0 to the known length of XS when XS has one, and otherwise from 0 to the upper end of the number limit |
 | `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | `bool` | |
 | `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
 | `(somes XS)` | the items of XS that are not `none`, in order | `list[T]` | |
