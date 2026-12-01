@@ -337,7 +337,7 @@ This rule exists to define the built-in functions on lists, which take lists of 
 | `(sorted XS F)` | the items x of XS in the order of `(F x)`, smallest first, and items with equal values of `(F x)` in their order in XS | `list[T]` | |
 | `(reversed XS)` | the items of XS in the opposite order | `list[T]` | |
 | `(reduce XS START F)` | `(F … (F (F START x₀) x₁) … xₙ₋₁)`, for the items x₀ to xₙ₋₁ of XS, and START when XS is empty | A | its type |
-| `(sum XS)` | the sum of the items | the item type of XS | its type |
+| `(sum XS)` | the sum of the items, and 0 when XS is empty | the item type of XS | its type |
 | `(count XS F)` | the number of items x of XS for which `(F x)` is true, and the number of items with F left out | `int` | n, when F is left out and XS has the known length n, and otherwise from 0 to the upper end of the number limit |
 | `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | `bool` | |
 | `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
