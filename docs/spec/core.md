@@ -106,9 +106,9 @@ declared function `f`.
 `(collect x xs (where (> x 0)) (^ x 2))` is the list of the squares of the positive items of `xs`,
 as {x² | x ∈ xs, x > 0}. `(collect ((x xs) (y ys)) (where (!= x y)) (* x y))` is the list of the
 products of every item of `xs` with every item of `ys` that differs from it, the items of `xs` outermost.
-`(collect ((x i xs)) (* i x))` multiplies each item by its position, and `(collect ((x i xs)) (+ x ys[i]))`
+`(collect ((x i xs)) (* i x))` multiplies each item by its index, and `(collect ((x i xs)) (+ x ys[i]))`
 adds the items of two lists of one length, pair by pair. `xs[1:3]` is `(slice xs 1 3)`, the items at the
-positions 1 and 2, `xs[2:]` all the items from position 2, and `xs[:-1]` all but the last.
+indices 1 and 2, `xs[2:]` all the items from index 2, and `xs[:-1]` all but the last.
 
 :::{admonition} Code differs
 :class: note
@@ -272,7 +272,7 @@ This rule exists to specify what `(. X K)` evaluates to for each kind of `K`, si
 
 ```{rule} dot-name-part
 In `(. X K)`, `K` is any expression. A string `K` chooses the attribute of `X` with that label, or the
-member of the group `X` with that name. A number `K` chooses the item or the member at that position. A
+member of the group `X` with that name. A number `K` chooses the item or the member at that index. A
 `K` that chooses an attribute is known when compiling. A member named like an attribute of its group
 is a compile error.
 ```

@@ -37,7 +37,7 @@ These rules hold for a use of a name inside the form that declares or binds it:
 2. A variable, a `let` name and a parameter may not read themselves.
 3. A shape in a group, at any depth, may not read the whole group in its own form: an attribute of
    all the members, a built-in function on lists ({doc}`builtins`) over `g.members`, a call of a function with
-   `g.members` as an argument, or a member chosen by a position known only while drawing. It may
+   `g.members` as an argument, or a member chosen by an index known only while drawing. It may
    read `g.members.length`. The count and the {term}`list` of a `foreach` inside
    the group may not read the group.
 4. The `clip` and the `(defaults …)` of a collection may not read the collection, also after the
@@ -70,7 +70,7 @@ these also hold:
   stands for the attributes of its members, and the `x`, the `y` and the `pos` of a line, a
   triangle, a polyline, a polygon and a bezier. An attribute of a collection with no members may not
   be a target.
-- An item of a list, and a member of a group chosen by its position, must be chosen by a position
+- An item of a list, and a member of a group chosen by its index, must be chosen by an index
   known when compiling. Writing to an item puts a new list into the container that holds the list.
 - A movement of an `on-show` or an `on-hide` writes to the stand-in of its shape, so it may write to an
   attribute of that shape that is bound ({doc}`lifecycle`).

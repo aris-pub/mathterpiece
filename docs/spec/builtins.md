@@ -42,7 +42,7 @@ The result type of `+`, `-`, `*`, `/`, `^` and `mod` is stated in {numref}`numbe
 and its range in {numref}`range-rules`. The arguments of `+` and `-` may also be points, and the
 arguments of `*` and `/` may be a point and a real ({numref}`point-arithmetic`). A call of `+`, `-`
 or `*` whose arguments are lists of numbers that all have the same known length evaluates to the
-list of the results for the items in each position. A call of `*` whose arguments are reals and one
+list of the results for the items at each index. A call of `*` whose arguments are reals and one
 list of numbers with a known length evaluates to the list of the items of the list, each multiplied
 by every real. A call of `<`, `<=`, `>`, `>=` or `not` evaluates to a `bool`.
 ```
@@ -383,7 +383,7 @@ This rule exists to define the built-in functions that make a list from other li
 | `(somes XS)` | the items of XS that are not `none`, in order | |
 | `(joined XS…)` | the items of each list, the lists in order | |
 | `(flattened XS)` | the items of each list that is an item of XS, in order | |
-| `(slice XS FROM TO)` | the items of XS from the position FROM up to TO, TO left out, where a negative position counts back from the end as in `xs[i]`, and a position past an end is taken as that end | |
+| `(slice XS FROM TO)` | the items of XS from the index FROM up to TO, TO left out, where a negative index counts back from the end as in `xs[i]`, and an index past an end is taken as that end | |
 | `(distinct XS)` | the items of XS, each item that equals an item before it left out, in order | |
 | `(distinct XS (key F))` | the items of XS, each item x for which `(F x)` equals `(F y)` for an item y before it left out, in order | |
 | `(repeated X N)` | the list of N items, each X | |
@@ -401,17 +401,17 @@ This rule exists to define the built-in functions that read the items of a list 
 
 (has? XS:list[T] X:T):bool
 
-(position XS:list[T] X:T):int|none
+(index XS:list[T] X:T):int|none
 ```
 
 | Call | Its value | Range |
 |---|---|---|
 | `(sum XS)` | the sum of the items, and 0 when XS is empty | its type |
 | `(has? XS X)` | `true` exactly when an item of XS equals X ({numref}`equality-by-content`) | |
-| `(position XS X)` | the position of the first item of XS that equals X, and `none` when there is none | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
+| `(index XS X)` | the index of the first item of XS that equals X, and `none` when there is none | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
 ````
 
-So `(has? {1 2 3} 2)` is `true`, and `(position {5 6 7} 7)` is 2.
+So `(has? {1 2 3} 2)` is `true`, and `(index {5 6 7} 7)` is 2.
 
 This rule exists to define `min` and `max`, which find the smallest and the largest of several numbers, or the item of a list with the smallest or the largest key.
 

@@ -169,7 +169,7 @@ no message in this spec yet.
 | {numref}`writable-targets` | prove | the target is a bound container | "N is bound: only a free variable or attribute can be written" |
 | {numref}`writable-targets` | prove | the target is a const container | |
 | {numref}`writable-targets` | prove | the target stands for several containers, and one of them is not free | "N is bound: only a free variable or attribute can be written" |
-| {numref}`writable-targets` | prove | the target is an item of a list, or a member of a group, chosen by a position that is not known when compiling | "the position of a member to write must be known when compiling" |
+| {numref}`writable-targets` | prove | the target is an item of a list, or a member of a group, chosen by an index that is not known when compiling | "the index of a member to write must be known when compiling" |
 | {numref}`writable-targets` | prove | the target is an attribute of a collection with no members | "N.A cannot be written: the group is empty" |
 | {numref}`writer-guards` | prove | a {term}`guard` is not a comparison with `<`, `<=`, `>` or `>=` of a container that the writer writes to | |
 | {numref}`writer-guards` | prove | the limit of a guard depends on the container that the guard compares | |

@@ -197,9 +197,9 @@ and for no other arguments.
 | `rand`, `rand-int` | a `lo` above `hi`, whatever the seed |
 | `choice` | an empty {term}`list` |
 | `first` | a list in which no item x makes `(F x)` true |
-| `position` | a list in which no item equals X |
+| `index` | a list in which no item equals X |
 | `range` | a gap of 0, a negative count `num`, and more than 1,000,000 items |
-| `xs[i]` | a position outside -n to n - 1, on a list of n items |
+| `xs[i]` | an index outside -n to n - 1, on a list of n items |
 | `g[k]` | a member that the group does not have |
 | a bound variable or attribute with a {term}`condition` | a value that breaks the condition ({doc}`types`) |
 ```
@@ -472,8 +472,8 @@ the value of XS, and n the length of xs:
 
 - `(rand)` is u(s, p, 0), and `(rand LO HI)` is lo + u(s, p, 0) × (hi - lo).
 - `(rand-int LO HI)` is lo + ⌊u(s, p, 0) × (hi - lo + 1)⌋.
-- `(choice XS)` is the item of xs at position ⌊u(s, p, 0) × n⌋.
-- `(shuffled XS)` is the list that results from xs when the items at positions i and
+- `(choice XS)` is the item of xs at index ⌊u(s, p, 0) × n⌋.
+- `(shuffled XS)` is the list that results from xs when the items at indices i and
   ⌊u(s, p, i) × (i + 1)⌋ are swapped, for each i from n - 1 down to 1, in that order.
 - `(next-seed S)` is h(s, 0x9e3779b9).
 ```
@@ -546,7 +546,7 @@ true for two values `a` and `b` in these cases:
 | `bool` | both are `true`, or both are `false` |
 | `string` | the two have the same characters in the same order |
 | `point` | their `x` coordinates are equal, and their `y` coordinates are equal |
-| `list[T]` | they have the same length, and the items at each position are equal |
+| `list[T]` | they have the same length, and the items at each index are equal |
 | `color` | their channels `r`, `g`, `b` and `a` are equal where the page is light, and also where it is dark ({numref}`color-functions`) |
 | `font` | their family, style, weight and size are equal |
 | every other object | the two are the same object ({numref}`identity`) |
@@ -575,7 +575,7 @@ Only the runtime matches values, and no form evaluates to whether two values mat
 - Two reals match when they differ by at most 10⁻¹², or by at most a millionth of the larger of
   their absolute values.
 - Two points match when their `x` coordinates match and their `y` coordinates match.
-- Two lists of the same length match when the items at each position match.
+- Two lists of the same length match when the items at each index match.
 ```
 
 The runtime matches values to read the step of a play or a stepper from the containers
