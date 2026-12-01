@@ -6,7 +6,8 @@ types are defined in {doc}`types`, and the files of the {term}`standard library`
 ## How to read this page
 
 Each built-in function is defined by its signature ({ref}`signatures`) and by the rule of this page
-that lists it. The rule's table holds the value of a call, its result type and its range
+that lists it. The signature ends with the result type of the function, except where the rule states
+the result type in words. The rule's table holds the value of a call and its range
 ({numref}`ranges`):
 
 - `T`, `U` and `A`, written as a type or within a type, each stand for any one type, which is the
@@ -63,15 +64,15 @@ This rule exists to define the built-in functions that make colors, which cannot
 
 ````{rule} color-functions
 ```mtp-sig
-(rgb R:unit G:unit B:unit A:unit?1)
+(rgb R:unit G:unit B:unit A:unit?1):color
 
-(mix C:color D:color T:unit)
+(mix C:color D:color T:unit):color
 
-(tint C:color T:unit)
+(tint C:color T:unit):color
 
-(shade C:color T:unit)
+(shade C:color T:unit):color
 
-(light-dark L:color D:color)
+(light-dark L:color D:color):color
 ```
 
 
@@ -96,42 +97,42 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 ```mtp-sig
 (abs X:int|ratio|real|complex)
 
-(sqrt X:real)
+(sqrt X:real):real
 
-(exp X:real)
+(exp X:real):real
 
-(log X:real BASE:real?euler)
+(log X:real BASE:real?euler):real
 
-(sign X:real)
+(sign X:real):int
 
-(round X:real)
+(round X:real):int
 
-(floor X:real)
+(floor X:real):int
 
-(ceil X:real)
+(ceil X:real):int
 
-(places X:real K:int)
+(places X:real K:int):real
 
-(unwrap X:modular)
+(unwrap X:modular):T
 
-(lerp A:real B:real T:real)
+(lerp A:real B:real T:real):real
 
-(lerp A:point B:point T:real)
+(lerp A:point B:point T:real):point
 
-(lerp A:color B:color T:real)
+(lerp A:color B:color T:real):color
 ```
 
-| Call | Its value | Result type | Range |
-|---|---|---|---|
-| `(abs X)` | the absolute value of X | {numref}`number-result-types` | {numref}`range-rules` |
-| `(sqrt X)` | the square root of X | `real` | from the square root of the lower end of X to the square root of its upper end, each end below 0 taken as 0 |
-| `(exp X)` | e to the power X | `real` | from e to the power of the lower end of X to e to the power of its upper end |
-| `(log X BASE)` | the logarithm of X to the base BASE | `real` | from the smallest to the largest of ln x / ln b, for x each end of X and b each end of BASE, or b = e when BASE is left out, when the ranges of X and BASE hold no value for which `log` evaluates to `none`, and otherwise the whole number limit |
-| `(sign X)` | -1 when X is below 0, 0 when X is 0, and 1 when X is above 0 | `int` | from the sign of the lower end of X to the sign of its upper end |
-| `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | `int` | the ends of X, each rounded in the same way |
-| `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | `real` | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
-| `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | T | from lo to hi |
-| `(lerp A B T)` | A + (B - A) × T for two numbers or two points, and `(mix A B T)` ({numref}`color-functions`) for two colors, with T clamped to the range 0 to 1 and a color that is `none` taken as the transparent color | the type of A | its type |
+| Call | Its value | Range |
+|---|---|---|
+| `(abs X)` | the absolute value of X. Its type is stated in {numref}`number-result-types` | {numref}`range-rules` |
+| `(sqrt X)` | the square root of X | from the square root of the lower end of X to the square root of its upper end, each end below 0 taken as 0 |
+| `(exp X)` | e to the power X | from e to the power of the lower end of X to e to the power of its upper end |
+| `(log X BASE)` | the logarithm of X to the base BASE | from the smallest to the largest of ln x / ln b, for x each end of X and b each end of BASE, or b = e when BASE is left out, when the ranges of X and BASE hold no value for which `log` evaluates to `none`, and otherwise the whole number limit |
+| `(sign X)` | -1 when X is below 0, 0 when X is 0, and 1 when X is above 0 | from the sign of the lower end of X to the sign of its upper end |
+| `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | the ends of X, each rounded in the same way |
+| `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
+| `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | from lo to hi |
+| `(lerp A B T)` | A + (B - A) × T for two numbers or two points, and `(mix A B T)` ({numref}`color-functions`) for two colors, with T clamped to the range 0 to 1 and a color that is `none` taken as the transparent color | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1 to 1, and the range of
@@ -144,62 +145,62 @@ This rule exists to list the trigonometric functions, in radians and in degrees.
 
 ````{rule} angle-functions
 ```mtp-sig
-(sin X:real)
+(sin X:real):real
 
-(cos X:real)
+(cos X:real):real
 
-(tan X:real)
+(tan X:real):real
 
-(sec X:real)
+(sec X:real):real
 
-(csc X:real)
+(csc X:real):real
 
-(cot X:real)
+(cot X:real):real
 
-(sind X:real|angle)
+(sind X:real|angle):real
 
-(cosd X:real|angle)
+(cosd X:real|angle):real
 
-(tand X:real|angle)
+(tand X:real|angle):real
 
-(secd X:real|angle)
+(secd X:real|angle):real
 
-(cscd X:real|angle)
+(cscd X:real|angle):real
 
-(cotd X:real|angle)
+(cotd X:real|angle):real
 
-(asin X:real)
+(asin X:real):real
 
-(acos X:real)
+(acos X:real):real
 
-(atan X:real)
+(atan X:real):real
 
-(acot X:real)
+(acot X:real):real
 
-(asec X:real)
+(asec X:real):real
 
-(acsc X:real)
+(acsc X:real):real
 
-(asind X:real)
+(asind X:real):angle
 
-(acosd X:real)
+(acosd X:real):angle
 
-(atand X:real)
+(atand X:real):angle
 
-(acotd X:real)
+(acotd X:real):angle
 
-(asecd X:real)
+(asecd X:real):angle
 
-(acscd X:real)
+(acscd X:real):angle
 ```
 
-| Call | Its value | Result type | Range |
-|---|---|---|---|
-| `(sin X)`, `(cos X)`, `(tan X)`, `(sec X)`, `(csc X)`, `(cot X)` | the sine, the cosine, the tangent, the secant, the cosecant and the cotangent of X radians | `real` | -1 to 1 for `sin` and `cos`, and its type for the others |
-| `(sind X)`, `(cosd X)`, `(tand X)`, `(secd X)`, `(cscd X)`, `(cotd X)` | the same functions of X degrees | `real` | -1 to 1 for `sind` and `cosd`, and its type for the others |
-| `(asin X)`, `(atan X)`, `(acsc X)` | the inverse sine, the inverse tangent and the inverse cosecant of X, in radians | `real` | from -π/2 to π/2 |
-| `(acos X)`, `(acot X)`, `(asec X)` | the inverse cosine, the inverse cotangent and the inverse secant of X, in radians | `real` | from 0 to π |
-| `(asind X)`, `(acosd X)`, `(atand X)`, `(acotd X)`, `(asecd X)`, `(acscd X)` | the inverse sine, cosine, tangent, cotangent, secant and cosecant of X, in degrees | `angle` | its type |
+| Call | Its value | Range |
+|---|---|---|
+| `(sin X)`, `(cos X)`, `(tan X)`, `(sec X)`, `(csc X)`, `(cot X)` | the sine, the cosine, the tangent, the secant, the cosecant and the cotangent of X radians | -1 to 1 for `sin` and `cos`, and its type for the others |
+| `(sind X)`, `(cosd X)`, `(tand X)`, `(secd X)`, `(cscd X)`, `(cotd X)` | the same functions of X degrees | -1 to 1 for `sind` and `cosd`, and its type for the others |
+| `(asin X)`, `(atan X)`, `(acsc X)` | the inverse sine, the inverse tangent and the inverse cosecant of X, in radians | from -π/2 to π/2 |
+| `(acos X)`, `(acot X)`, `(asec X)` | the inverse cosine, the inverse cotangent and the inverse secant of X, in radians | from 0 to π |
+| `(asind X)`, `(acosd X)`, `(atand X)`, `(acotd X)`, `(asecd X)`, `(acscd X)` | the inverse sine, cosine, tangent, cotangent, secant and cosecant of X, in degrees | its type |
 ````
 
 So `(asind -0.5)` is the angle 330, since an `angle` lies from 0 up to 360 ({numref}`the-types`),
@@ -209,24 +210,24 @@ This rule exists to list the conversions between degrees, radians and turns.
 
 ````{rule} angle-conversions
 ```mtp-sig
-(rad X:real)
+(rad X:real):real
 
-(turn X:real)
+(turn X:real):real
 
-(deg X:real)
+(deg X:real):real
 
-(to-rad X:real|angle)
+(to-rad X:real|angle):real
 
-(to-turn X:real|angle)
+(to-turn X:real|angle):real
 ```
 
-| Call | Its value | Result type | Range |
-|---|---|---|---|
-| `(rad X)` | the number of degrees in X radians, X × 180 / π | `real` | its type |
-| `(turn X)` | the number of degrees in X turns, 360 × X | `real` | its type |
-| `(deg X)` | X, a number of degrees | `real` | its type |
-| `(to-rad X)` | the number of radians in X degrees, X × π / 180 | `real` | its type |
-| `(to-turn X)` | the number of turns in X degrees, X / 360 | `real` | its type |
+| Call | Its value | Range |
+|---|---|---|
+| `(rad X)` | the number of degrees in X radians, X × 180 / π | its type |
+| `(turn X)` | the number of degrees in X turns, 360 × X | its type |
+| `(deg X)` | X, a number of degrees | its type |
+| `(to-rad X)` | the number of radians in X degrees, X × π / 180 | its type |
+| `(to-turn X)` | the number of turns in X degrees, X / 360 | its type |
 ````
 
 ## Points
@@ -235,15 +236,15 @@ This rule exists to define `polar` and `dist`, the built-in functions on points.
 
 ````{rule} point-functions
 ```mtp-sig
-(polar R:real A:real|angle)
+(polar R:real A:real|angle):point
 
-(dist P:point Q:point)
+(dist P:point Q:point):real
 ```
 
-| Call | Its value | Result type | Range |
-|---|---|---|---|
-| `(polar R A)` | the point whose x is R × cos A° and whose y is R × sin A° | `point` | |
-| `(dist P Q)` | the distance between P and Q | `real` | from 0 to the upper end of the number limit |
+| Call | Its value | Range |
+|---|---|---|
+| `(polar R A)` | the point whose x is R × cos A° and whose y is R × sin A° | |
+| `(dist P Q)` | the distance between P and Q | from 0 to the upper end of the number limit |
 ````
 
 So `(polar 2 90)` is the point `[0 2]`. There is no `to-polar`: the attributes `mod` and `arg` of a
@@ -258,21 +259,21 @@ This rule exists to define the built-in functions that evaluate to a point on th
 ```mtp-sig
 (box-point S:shape GAP:real?0)
 
-(top (like box-point))
+(top (like box-point)):point
 
-(bottom (like box-point))
+(bottom (like box-point)):point
 
-(left (like box-point))
+(left (like box-point)):point
 
-(right (like box-point))
+(right (like box-point)):point
 
-(top-left (like box-point))
+(top-left (like box-point)):point
 
-(top-right (like box-point))
+(top-right (like box-point)):point
 
-(bottom-left (like box-point))
+(bottom-left (like box-point)):point
 
-(bottom-right (like box-point))
+(bottom-right (like box-point)):point
 ```
 
 `(like box-point)` stands for the arguments S and GAP that these functions share. The top of the box
@@ -316,37 +317,37 @@ This rule exists to define the built-in functions that call a function on each i
 
 ````{rule} list-functions
 ```mtp-sig
-(map XS:list[T] F:func[T U])
+(map XS:list[T] F:func[T U]):list[U]
 
-(where XS:list[T] F:func[T bool])
+(where XS:list[T] F:func[T bool]):list[T]
 
-(first XS:list[T] F:func[T bool])
+(first XS:list[T] F:func[T bool]):T|none
 
-(sorted XS:list[T] F:func[T real])
+(sorted XS:list[T] F:func[T real]):list[T]
 
-(reduce XS:list[T] START:A F:func[A T A])
+(reduce XS:list[T] START:A F:func[A T A]):A
 
-(count XS:list[T] F:func[T bool])
+(count XS:list[T] F:func[T bool]):int
 
-(any XS:list[bool])
+(any XS:list[bool]):bool
 
-(any XS:list[T] F:func[T bool])
+(any XS:list[T] F:func[T bool]):bool
 
-(all XS:list[bool])
+(all XS:list[bool]):bool
 
-(all XS:list[T] F:func[T bool])
+(all XS:list[T] F:func[T bool]):bool
 ```
 
-| Call | Its value | Result type | Range |
-|---|---|---|---|
-| `(map XS F)` | the list of `(F x)` for each item x of XS, in order | `list[U]`, with `none` added to U when T includes `none` and the parameter of F does not | the range of the body of F |
-| `(where XS F)` | the items x of XS for which `(F x)` is true, in order | `list[T]` | |
-| `(first XS F)` | the first item x of XS for which `(F x)` is true, and `none` when there is none | `T\|none` | the range of the items of XS |
-| `(sorted XS F)` | the items x of XS in the order of `(F x)`, smallest first, and items with equal values of `(F x)` in their order in XS | `list[T]` | |
-| `(reduce XS START F)` | `(F … (F (F START x₀) x₁) … xₙ₋₁)`, for the items x₀ to xₙ₋₁ of XS, and START when XS is empty | A | its type |
-| `(count XS F)` | the number of items x of XS for which `(F x)` is true | `int` | from 0 to the known length of XS when XS has one, and otherwise from 0 to the upper end of the number limit |
-| `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | `bool` | |
-| `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
+| Call | Its value | Range |
+|---|---|---|
+| `(map XS F)` | the list of `(F x)` for each item x of XS, in order. Its items have the type U with `none` added when T includes `none` and the parameter of F does not | the range of the body of F |
+| `(where XS F)` | the items x of XS for which `(F x)` is true, in order | |
+| `(first XS F)` | the first item x of XS for which `(F x)` is true, and `none` when there is none | the range of the items of XS |
+| `(sorted XS F)` | the items x of XS in the order of `(F x)`, smallest first, and items with equal values of `(F x)` in their order in XS | |
+| `(reduce XS START F)` | `(F … (F (F START x₀) x₁) … xₙ₋₁)`, for the items x₀ to xₙ₋₁ of XS, and START when XS is empty | its type |
+| `(count XS F)` | the number of items x of XS for which `(F x)` is true | from 0 to the known length of XS when XS has one, and otherwise from 0 to the upper end of the number limit |
+| `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | |
+| `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | |
 ````
 
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list whose items have the range 2 to 6, and
@@ -356,33 +357,33 @@ This rule exists to define the built-in functions that make a list from other li
 
 ````{rule} list-building
 ```mtp-sig
-(reversed XS:list[T])
+(reversed XS:list[T]):list[T]
 
-(somes XS:list[T|none])
+(somes XS:list[T|none]):list[T]
 
-(joined XS:list[T]+)
+(joined XS:list[T]+):list[T]
 
-(flattened XS:list[list[T]])
+(flattened XS:list[list[T]]):list[T]
 
-(slice XS:list[T] FROM:int TO:int)
+(slice XS:list[T] FROM:int TO:int):list[T]
 
-(distinct XS:list[T])
+(distinct XS:list[T]):list[T]
 
-(distinct XS:list[T] (key:func[T U]))
+(distinct XS:list[T] (key:func[T U])):list[T]
 
-(repeated X:T N:(int (>= 0)))
+(repeated X:T N:(int (>= 0))):list[T]
 ```
 
-| Call | Its value | Result type | Range |
-|---|---|---|---|
-| `(reversed XS)` | the items of XS in the opposite order | `list[T]` | |
-| `(somes XS)` | the items of XS that are not `none`, in order | `list[T]` | |
-| `(joined XS…)` | the items of each list, the lists in order | `list[T]` | |
-| `(flattened XS)` | the items of each list that is an item of XS, in order | `list[T]` | |
-| `(slice XS FROM TO)` | the items of XS from the position FROM up to TO, TO left out, where a negative position counts back from the end as in `xs[i]`, and a position past an end is taken as that end | `list[T]` | |
-| `(distinct XS)` | the items of XS, each item that equals an item before it left out, in order | `list[T]` | |
-| `(distinct XS (key F))` | the items of XS, each item x for which `(F x)` equals `(F y)` for an item y before it left out, in order | `list[T]` | |
-| `(repeated X N)` | the list of N items, each X | `list[T]` | |
+| Call | Its value | Range |
+|---|---|---|
+| `(reversed XS)` | the items of XS in the opposite order | |
+| `(somes XS)` | the items of XS that are not `none`, in order | |
+| `(joined XS…)` | the items of each list, the lists in order | |
+| `(flattened XS)` | the items of each list that is an item of XS, in order | |
+| `(slice XS FROM TO)` | the items of XS from the position FROM up to TO, TO left out, where a negative position counts back from the end as in `xs[i]`, and a position past an end is taken as that end | |
+| `(distinct XS)` | the items of XS, each item that equals an item before it left out, in order | |
+| `(distinct XS (key F))` | the items of XS, each item x for which `(F x)` equals `(F y)` for an item y before it left out, in order | |
+| `(repeated X N)` | the list of N items, each X | |
 ````
 
 So `(joined {1 2} {3})` is `{1 2 3}`, `(slice {5 6 7 8} 1 3)` is `{6 7}`, `(slice xs -2 xs.length)` is the
@@ -395,16 +396,16 @@ This rule exists to define the built-in functions that read the items of a list 
 ```mtp-sig
 (sum XS:list[int]|list[ratio]|list[real]|list[complex])
 
-(has? XS:list[T] X:T)
+(has? XS:list[T] X:T):bool
 
-(position XS:list[T] X:T)
+(position XS:list[T] X:T):int|none
 ```
 
-| Call | Its value | Result type | Range |
-|---|---|---|---|
-| `(sum XS)` | the sum of the items, and 0 when XS is empty | the item type of XS | its type |
-| `(has? XS X)` | `true` exactly when an item of XS equals X ({numref}`equality-by-content`) | `bool` | |
-| `(position XS X)` | the position of the first item of XS that equals X, and `none` when there is none | `int\|none` | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
+| Call | Its value | Range |
+|---|---|---|
+| `(sum XS)` | the sum of the items, and 0 when XS is empty. Its type is the item type of XS | its type |
+| `(has? XS X)` | `true` exactly when an item of XS equals X ({numref}`equality-by-content`) | |
+| `(position XS X)` | the position of the first item of XS that equals X, and `none` when there is none | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
 ````
 
 So `(has? {1 2 3} 2)` is `true`, and `(position {5 6 7} 7)` is 2.
@@ -413,19 +414,19 @@ This rule exists to define `min` and `max`, which find the smallest and the larg
 
 ````{rule} min-and-max
 ```mtp-sig
-(min ITEMS:real|list[real]+)
+(min ITEMS:real|list[real]+):real
 
-(max ITEMS:real|list[real]+)
+(max ITEMS:real|list[real]+):real
 
-(min XS:list[T] (key:func[T real]))
+(min XS:list[T] (key:func[T real])):T|none
 
-(max XS:list[T] (key:func[T real]))
+(max XS:list[T] (key:func[T real])):T|none
 ```
 
-| Call | Its value | Result type | Range |
-|---|---|---|---|
-| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items | `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
-| `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | `T\|none` | the range of the items of XS |
+| Call | Its value | Range |
+|---|---|---|
+| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
+| `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | the range of the items of XS |
 ````
 
 So `(max g.r)` is the largest radius of the members of a group `g`, and `(min ps (key (fn p (dist p q))))`
@@ -460,16 +461,16 @@ This rule exists to define the two built-in functions into which every interpola
 
 ````{rule} string-functions
 ```mtp-sig
-(concat PARTS:string+)
+(concat PARTS:string+):string
 
-(fmt X:int|ratio|real|complex|bool|string|point|list FORMAT:string?)
+(fmt X:int|ratio|real|complex|bool|string|point|list FORMAT:string?):string
 ```
 
-| Call | Its value | Result type |
-|---|---|---|
-| `(concat PARTS…)` | the strings of PARTS, joined in order | `string` |
-| `(fmt X)` | the text of X: an int in decimal digits, a ratio with numerator N and denominator D in lowest terms as `N/D`, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex with real part A and imaginary part B as `A+Bi`, a bool as `true` or `false`, a string as itself, a point with coordinates x and y as `[x y]`, and a list as `{…}` with its items written in the same way | `string` |
-| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT as Python 3.12 formats it, except that a number is rounded by {numref}`rounding`. X is a number or a string, and a call with any other X is a compile error | `string` |
+| Call | Its value |
+|---|---|
+| `(concat PARTS…)` | the strings of PARTS, joined in order |
+| `(fmt X)` | the text of X: an int in decimal digits, a ratio with numerator N and denominator D in lowest terms as `N/D`, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex with real part A and imaginary part B as `A+Bi`, a bool as `true` or `false`, a string as itself, a point with coordinates x and y as `[x y]`, and a list as `{…}` with its items written in the same way |
+| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT as Python 3.12 formats it, except that a number is rounded by {numref}`rounding`. X is a number or a string, and a call with any other X is a compile error |
 ````
 
 So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`parser-sugar`), is
@@ -488,7 +489,7 @@ This rule exists to define `steps`, which makes an ease from numbers, and so can
 ````{rule} steps-ease
 ```mtp-sig
 (steps N:(int (>= 1))
-  (at:unit 1))
+  (at:unit 1)):ease
 ```
 
 `(steps N (at P))` evaluates to the `ease` ({numref}`the-types`) that starts at 0 and jumps up by
