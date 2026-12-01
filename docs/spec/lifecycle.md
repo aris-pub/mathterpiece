@@ -275,7 +275,7 @@ This rule exists so that a stand-in ends on the values of its shape, even when a
 
 ```{rule} stand-in-values
 Each attribute of a stand-in holds the value of the same attribute of its shape, plus an offset when
-the movement writes to that attribute. A move turns its `from` and its `to` into offsets from the
+the movement writes to that attribute. A movement made by `(movement …)` or `(move …)` turns its `from` and its `to` into offsets from the
 value of the shape when the move starts, and writes only the offset. An attribute that holds a color,
 and `drawn`, have no offset. A color of the stand-in is the color that the move writes, with the
 color of the shape in place of a `from` or a `to` that the move does not have, and `drawn` holds the
@@ -283,7 +283,7 @@ value that the move writes. The stand-in of a shape that stops existing holds th
 shape.
 ```
 
-So a move with no `to` ends on the value of the shape. For example, the stand-in of a text `name`
+So a movement with no `to` ends on the value of the shape. For example, the stand-in of a text `name`
 whose `y` is -4 moves from -6 to -4 during an `on-show` that writes to `name.y` from -6, and ends on
 -3 when a writer writes -3 to `name.y` while the `on-show` is executed.
 

@@ -117,7 +117,7 @@ This rule exists to fix the arguments of `with-lag`, the form that creates a mov
 `(with-lag …)` results in a new movement group whose members are `MEMBERS`, in order. A `foreach`
 in `MEMBERS` adds each of its copies as a member, in the order of the copies
 ({numref}`foreach-copies`). Its `lag` is its lag as a member of another movement group, like the
-`lag` of a `(move …)`.
+`lag` of a movement made by `(movement …)` or `(move …)`.
 ````
 
 `(in-order …)` and `(at-once …)` are syntactic sugar for a `(with-lag …)` whose `(defaults …)` holds
@@ -232,7 +232,7 @@ This rule exists so that an expression may read how long a movement lasts, inclu
 
 ```{rule} movement-duration
 Every movement has the const attribute `duration`: the number of seconds that it lasts, a real, or
-`none` when it never ends. The `duration` of a `(move …)` is set by {numref}`movement-signatures` and
+`none` when it never ends. The `duration` of a movement made by `(movement …)` or `(move …)` is set by {numref}`movement-signatures` and
 {numref}`movement-defaults`. The `duration` of a movement group is the sum of the durations of its
 rounds ({numref}`group-rounds`), and `none` when it loops without end or when one of its rounds never
 ends.
