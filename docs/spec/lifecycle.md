@@ -1,4 +1,4 @@
-# Lifecycle
+# Lifecycle of a view
 
 This page defines the quiet and live modes of a view, the states of a canvas before the reader acts
 on it, the moment when a view becomes ready, and what a canvas draws while it starts or stops drawing
@@ -8,6 +8,12 @@ the rule states otherwise. The runtime triggers the listeners of this page when 
 becomes live or quiet, when a copy of a canvas comes into view, when a canvas becomes ready, and when
 a shape comes into a canvas or leaves it, and never at an event in the table of
 {numref}`listener-triggers`.
+
+```{diagram} view-lifecycle
+:file: diagrams/view-lifecycle.svg
+
+The lifecycle of a view, from the moment when the page opens.
+```
 
 ## The listeners on views
 
