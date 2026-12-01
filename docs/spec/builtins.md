@@ -44,7 +44,8 @@ arguments of `*` and `/` may be a point and a real ({numref}`point-arithmetic`).
 or `*` whose arguments are lists of numbers that all have the same known length evaluates to the
 list of the results for the items at each index. A call of `*` whose arguments are reals and one
 list of numbers with a known length evaluates to the list of the items of the list, each multiplied
-by every real. A call of `<`, `<=`, `>`, `>=` or `not` evaluates to a `bool`.
+by every real. Any other call of `+`, `-` or `*` that has a list among its arguments is a compile
+error. A call of `<`, `<=`, `>`, `>=` or `not` evaluates to a `bool`.
 ```
 
 So `(+ {1 2} {10 20})` is `{11 22}`, `(* 2 {1 2})` is `{2 4}`, and `(mod -1 360)` is 359.
