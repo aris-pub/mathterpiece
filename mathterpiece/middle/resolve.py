@@ -151,6 +151,11 @@ def _head(node: Node) -> str | None:
     return None
 
 
+def _before(a: Pos, b: Pos) -> bool:
+    """Whether a comes before b in one file."""
+    return a.file == b.file and (a.line, a.col) < (b.line, b.col)
+
+
 def _head_label(node: Node) -> str | None:
     """The label of a named argument, written as a name at the head of a form."""
     if isinstance(node, Form) and node.items and isinstance(node.items[0], Name):
@@ -266,6 +271,11 @@ class _Resolver:
         self.declared: dict[int, Form] = {}
         # The motif or variant of each shape declared with one, by the key of the shape's name.
         self.instance_of: dict[int, int] = {}
+        # The seeds (free variables of type rand-seed), the types declared as rand-seed, and
+        # whether the file rand is imported, directly or not (Rule default-seed).
+        self.seeds: set[int] = set()
+        self.seed_types: set[int] = set()
+        self.rand_imported = False
         self.builtins: dict[str, int] = {}
         self.open: set[int] = set()
         # Whether a declaration so far takes its name from a string, by (name S) or as a term of a
@@ -278,10 +288,61 @@ class _Resolver:
         self.path, self.built_names = path, False
         scope = _Scope(None, self)
         out = tuple(self.item(f, scope) for f in forms)
+        out = self.with_default_seeds(out, scope)
         self.last_built = self.built_names
         self.path, self.built_names = outer
         self.last_scope = scope
         return out
+
+    def with_default_seeds(self, forms: tuple, scope: _Scope) -> tuple:
+        """Each call of a random function with no (seed …), and each (dice-roll) with no argument,
+        given the default seed of the file (Rule default-seed)."""
+        rand = self.files.get(Path("rand"), {})
+        takers = {rand[n] for n in ("rand", "rand-int", "choice", "shuffled") if n in rand}
+        roll = rand.get("dice-roll")
+        if not takers:
+            return forms
+        seeds = {k for k in scope.names.values() if k in self.seeds}
+        for k in scope.names.values():
+            if k in self.exports and rand.get("seed") in self.exports[k].values():
+                seeds.add(rand["seed"])
+        default = None
+        if len(seeds) == 1:
+            default = next(iter(seeds))
+        elif not seeds and self.rand_imported:
+            default = rand["seed"]
+
+        def fix(node):
+            if isinstance(node, Form) and node.items:
+                items = tuple(fix(x) for x in node.items)
+                first = items[0]
+                needs = (
+                    isinstance(first, Ref)
+                    and first.decl in takers
+                    and not any(_head_label(x) == "seed" for x in items[1:])
+                ) or (isinstance(first, Ref) and first.decl == roll and len(items) == 1)
+                if needs:
+                    if default is None:
+                        raise CompileError(
+                            "this random call has no (seed …), and the file has no default seed",
+                            node.pos,
+                        )
+                    seed_decl = self.decls[default]
+                    if seed_decl.pos is not NOPOS and _before(node.pos, seed_decl.pos):
+                        raise CompileError(
+                            f"the default seed {seed_decl.text!r} is declared after this call",
+                            node.pos,
+                        )
+                    seed = Ref(seed_decl.text, default, node.pos)
+                    if first.decl == roll:
+                        return Form((*items, seed), node.pos)
+                    return Form(
+                        (*items, Form((Name(("seed",), node.pos), seed), node.pos)), node.pos
+                    )
+                return Form(items, node.pos)
+            return node
+
+        return tuple(fix(f) for f in forms)
 
     def exported(self, path: Path, pos: Pos) -> dict[str, int]:
         """The names of the file at path, read and resolved once (Rule import-same-file)."""
@@ -510,9 +571,11 @@ class _Resolver:
         return Form((node.items[0], node.items[1], *out), node.pos)
 
     def rand_file(self) -> dict[str, int]:
+        self.rand_imported = True
         if "rand" not in self.file_names:
             self.file_names["rand"] = Path("rand")
             self.files[Path("rand")] = {t: self.new(t, k, NOPOS) for t, k in RAND_FILE.items()}
+            self.seeds.add(self.files[Path("rand")]["seed"])
         return self.files[Path("rand")]
 
     def params(self, node: Node, outer: _Scope, inner: _Scope) -> Node:
@@ -585,11 +648,16 @@ class _Resolver:
         if len(node.items) < 3:
             raise CompileError("a type takes a name and a type", node.pos)
         name = self.define(node.items[1], scope, "type")
+        base = self.type_(node.items[2], scope)
+        if isinstance(name, Def) and (
+            _text(base) == "rand-seed" or isinstance(base, Ref) and base.decl in self.seed_types
+        ):
+            self.seed_types.add(name.decl)
         return Form(
             (
                 node.items[0],
                 name,
-                self.type_(node.items[2], scope),
+                base,
                 *(self.condition(c, scope) for c in node.items[3:]),
             ),
             node.pos,
@@ -679,6 +747,14 @@ class _Resolver:
         name = self.define(node.items[1], scope, "variable")
         if isinstance(name, Def):
             self.open.add(name.decl)
+            seed_type = (
+                _text(type_) == "rand-seed"
+                or isinstance(type_, Ref)
+                and type_.decl in self.seed_types
+            )
+            const = any(_head(c) == "const" for c in node.items[3:])
+            if seed_type and not const:
+                self.seeds.add(name.decl)
         rest = [self.condition(x, scope) for x in node.items[2:]]
         if isinstance(name, Def):
             self.open.discard(name.decl)

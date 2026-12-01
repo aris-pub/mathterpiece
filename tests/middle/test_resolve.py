@@ -320,3 +320,45 @@ class TestLike:
 
     def test_an_instance_is_not_a_motif(self):
         error("(motif dot () (circle c (r 1))) (scene s (dot d1) (d1 d2))")
+
+
+class TestDefaultSeed:
+    def seed_of(self, src: str) -> str:
+        r = resolved(src)
+        calls = [x for f in r.forms for x in _forms(f) if _label(x) == "seed"]
+        return calls[-1].items[1].text
+
+    def test_the_only_seed_of_the_file(self):
+        assert (
+            self.seed_of("(import rand rand-int) (rand-seed dots 7) (int v (rand-int 1 6))")
+            == "dots"
+        )
+
+    def test_the_seed_of_rand_when_the_file_has_none(self):
+        assert self.seed_of("(import rand rand-int) (int v (rand-int 1 6))") == "seed"
+
+    def test_two_seeds_leave_no_default(self):
+        error("(import rand) (rand-seed dots 7) (int v (rand.rand-int 1 6))")
+
+    def test_a_seed_declared_after_the_call(self):
+        error("(import rand rand-int) (int v (rand-int 1 6)) (rand-seed dots 7)")
+
+    def test_a_call_with_its_own_seed_is_left_as_it_is(self):
+        assert (
+            self.seed_of(
+                "(import rand rand-int) (rand-seed a 1) (rand-seed b 2) (int v (rand-int 1 6 (seed b)))"
+            )
+            == "b"
+        )
+
+
+def _forms(node):
+    if hasattr(node, "items"):
+        yield node
+        for x in node.items:
+            yield from _forms(x)
+
+
+def _label(node):
+    first = node.items[0] if node.items else None
+    return first.parts[0] if hasattr(first, "parts") else None
