@@ -491,7 +491,7 @@ The runtime writes a bool as `True` or `False`, a point and a list as a Python t
 
 ## Eases
 
-This rule exists to define `steps`, which makes an ease from numbers, and so cannot be written in mtp, because no function written in mtp may evaluate to a function ({numref}`function-types`).
+This rule exists to define `steps`, which evaluates to an ease. `steps` cannot be written in mtp, since no function written in mtp may evaluate to a function ({numref}`function-types`).
 
 ````{rule} steps-ease
 ```mtp-sig
@@ -499,8 +499,9 @@ This rule exists to define `steps`, which makes an ease from numbers, and so can
   (at:unit 1)):ease
 ```
 
-`(steps N (at P))` evaluates to the `ease` ({numref}`the-types`) that starts at 0 and jumps up by
-1/N at each of the N times P / N, (1 + P) / N and so on up to (N - 1 + P) / N. A call of `steps`
+`(steps N (at P))` evaluates to the `ease` ({numref}`the-types`) whose value at a time t is the
+number of the N times P / N, (1 + P) / N, and so on up to (N - 1 + P) / N, that are at t or before
+it, divided by N. A call of `steps`
 whose P is not known when compiling is a compile error.
 ````
 
