@@ -1,0 +1,42 @@
+"""Conformance tests of the rule font-parts (docs/spec/scene.md)."""
+
+from ._shared import accepted, compile_error, examples, free, given, mtpc, rule, same_meaning, st
+
+DEFAULT_FONT = {"family": None, "style": "normal", "weight": 400, "size": 16}
+
+
+@rule("font-parts")
+class TestFontParts:
+    def test_the_defaults(self):
+        same_meaning("(font f)", "(font f (family none) (style 'normal') (weight 400) (size 16))")
+        assert free(mtpc("(font f)"), "f") == DEFAULT_FONT
+
+    def test_the_parts_given(self):
+        d = mtpc("(font f (family 'Georgia') (style 'italic') (weight 700) (size 20))")
+        assert free(d, "f") == {"family": "Georgia", "style": "italic", "weight": 700, "size": 20}
+
+    def test_the_styles(self):
+        for style in ("normal", "italic", "oblique"):
+            accepted(f"(font f (style '{style}'))")
+        compile_error("(font f (style 'bold'))")
+
+    @examples(50)
+    @given(st.floats(min_value=1, max_value=1000))
+    def test_a_weight_from_1_to_1000(self, w):
+        accepted(f"(font f (weight {w!r}))")
+
+    @examples(50)
+    @given(
+        st.one_of(
+            st.floats(min_value=-1e6, max_value=0.999999),
+            st.floats(min_value=1000.000001, max_value=1e6),
+        )
+    )
+    def test_a_weight_outside_1_to_1000(self, w):
+        compile_error(f"(font f (weight {w!r}))")
+
+    def test_a_doc(self):
+        accepted("(font f (size 12) (doc 'the font of the labels'))")
+
+    def test_the_parts_are_read_as_attributes(self):
+        accepted("(font f (size 20)) (real v f.size) (string|none w f.family)")
