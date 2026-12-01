@@ -127,7 +127,7 @@ This rule exists to list the built-in functions on numbers.
 
 | Call | Its value | Range |
 |---|---|---|
-| `(abs X)` | the absolute value of X, for a complex its modulus | {numref}`range-rules` |
+| `(abs X)` | the absolute value of X, for a complex its modulus. In the first signature, N is `int`, `ratio` or `real` | {numref}`range-rules` |
 | `(sqrt X)` | the square root of X | from the square root of the lower end of X to the square root of its upper end, each end below 0 taken as 0 |
 | `(exp X)` | e to the power X | from e to the power of the lower end of X to e to the power of its upper end |
 | `(log X BASE)` | the logarithm of X to the base BASE | from the smallest to the largest of ln x / ln b, for x each end of X and b each end of BASE, or b = e when BASE is left out, when the ranges of X and BASE hold no value for which `log` evaluates to `none`, and otherwise the whole number limit |
