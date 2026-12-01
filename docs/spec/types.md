@@ -27,7 +27,7 @@ the set of the reals that are not below 0. The types are combined as sets:
 | `(interface N (T A)…)` | the set of the values that have each attribute A, of type T ({numref}`interfaces`) |
 | `list[T]` | the set of the lists whose items all belong to T |
 | `func[P1 … Pn R]` | the set of the functions of n parameters, of types P1 to Pn, whose result belongs to R |
-| `(mod int lo hi)`, `(mod real lo hi)` | the set of the numbers from lo up to hi, hi left out, with arithmetic that wraps ({numref}`modular-types`) |
+| `(modular int lo hi)`, `(modular real lo hi)` | the set of the numbers from lo up to hi, hi left out, with arithmetic that wraps ({numref}`modular-types`) |
 
 A type that is a subset of another is a {term}`subtype` of it ({numref}`subtypes`).
 
@@ -55,7 +55,7 @@ from these, as {numref}`what-a-type-is` lists:
 |---|---|---|
 | `int`, `ratio`, `real`, `complex` | the numbers of each kind | {numref}`number-types` |
 | `unit` | the reals from 0 to 1 | the same type as `(real (>= 0) (<= 1))` |
-| `angle` | the angles in degrees, from 0 up to 360 | the same type as `(mod real 0 360)` ({numref}`modular-types`). The trigonometric functions in degrees take an angle, and their inverses evaluate to one |
+| `angle` | the angles in degrees, from 0 up to 360 | the same type as `(modular real 0 360)` ({numref}`modular-types`). The trigonometric functions in degrees take an angle, and their inverses evaluate to one |
 | `bool` | `true` and `false` | |
 | `string` | the {term}`strings <string>` | the strings of formulas among them |
 | `color` | the colors | {numref}`color-literals` |
@@ -128,7 +128,7 @@ Types are not values: no container holds one. These expressions evaluate to type
 - the name of a built-in type ({numref}`the-types`), or of a type that `type`, `interface`, `motif`,
   `variant` or `animation` declares
 - `(type-apply …)`, `(type-union …)` and `(type-intersect …)` ({numref}`type-forms`)
-- `(mod T lo hi)` ({numref}`modular-types`) and `(T C…)` ({numref}`constraints`)
+- `(modular T lo hi)` ({numref}`modular-types`) and `(T C…)` ({numref}`constraints`)
 ```
 
 This rule exists so that the compiler rejects a type that is written where a value is expected, and
@@ -142,7 +142,7 @@ written there. A type written anywhere else, or a value written where a type is 
 - the head of a declaration, and the `TYPE` of `(var NAME TYPE DEFAULT)`
 - the type of a parameter, `(T N DEFAULT?)`, and of an interface item, `(T A C…)`
 - the `T` of `(type N T C…)`, the `R` of `(func[R] …)`, and the `T` of `(is X T)` and `(as T X)`
-- every item of the three type forms, the `T` of `(mod T lo hi)`, and the `T` of `(T C…)`
+- every item of the three type forms, the `T` of `(modular T lo hi)`, and the `T` of `(T C…)`
 ```
 
 For example, `real` in `(real a 1)` is the head of a declaration.
@@ -174,7 +174,7 @@ So `real` is a subtype of `real|none`, a list of ints of a list of reals, and `f
 `func[unit real]`, since a function on every real is also a function on the reals from 0 to 1. For
 refined types, the conditions are compared as sets: `(real (>= 0))` is a subtype of `(real (>= -1))`, and
 `(int (> 0))` is a subtype of `(int (>= 1))`, since both are the ints from 1 up. A modular type such as
-`(mod real 0 360)` is not a subset of `real`, so it is a subtype only of itself. A value whose type is not a
+`(modular real 0 360)` is not a subset of `real`, so it is a subtype only of itself. A value whose type is not a
 subtype of the expected type may still be accepted when the prover proves that it meets the conditions ({numref}`constraint-proof`).
 
 ## Conditions
@@ -209,15 +209,15 @@ and `(length n)` only on lists. Bead mtp-rk1i.
 This rule exists so that a number that wraps around, such as an angle, never has to be refused.
 
 ```{rule} modular-types
-`(mod T lo hi)`, with `T` either `int` or `real` and lo below hi, is the set of the numbers from lo up to
+`(modular T lo hi)`, with `T` either `int` or `real` and lo below hi, is the set of the numbers from lo up to
 hi, hi left out, with no order. A number v that a container, a parameter or a function result of the
 type receives is never refused but replaced by lo + ((v - lo) `mod` (hi - lo)). Adding or subtracting a
 number evaluates to a value of the type, and comparing with `<`, `>`, `<=` or `>=` is not allowed. `(unwrap X)`
 is the number of X as an ordinary T.
 ```
 
-So `((mod real 0 360) theta 400)` holds 40, `(+ theta 330)` is 10, and `(< theta 90)` is a compile
-error. With `(type hour (mod int 0 12))` and `(func[hour] later ((hour h) (int n)) (+ h n))`,
+So `((modular real 0 360) theta 400)` holds 40, `(+ theta 330)` is 10, and `(< theta 90)` is a compile
+error. With `(type hour (modular int 0 12))` and `(func[hour] later ((hour h) (int n)) (+ h n))`,
 `(later 9 5)` is 2, and `(real a (unwrap theta))` holds `theta` as an ordinary real.
 
 :::{admonition} Code differs

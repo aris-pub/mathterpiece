@@ -163,8 +163,9 @@ This rule exists to specify which words the parser reads as bools, as `none`, as
 
 ```{rule} literal-words
 `true` and `false` are the bool literals, and `none` is the literal `none`. `+ - * / ^ < <= > >= =
-!=` are the operators, and `.` is the dot, a word of its own. Each operator and the dot is a name of
-one name part that is never followed directly by `[`.
+!=`, `not` and `mod` are the operators, and `.` is the dot, a word of its own. Each operator and the
+dot is a name of one name part, and every one of them but `not` and `mod` is never followed directly
+by `[`.
 ```
 
 So `+[0]` is an error. `true[0]`, `none[0]` and `3[0]` are errors too, since by

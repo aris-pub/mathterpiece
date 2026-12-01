@@ -107,7 +107,7 @@ mtp-ydd4.7.59.
 | a name declared by `interface`, `motif` or `variant` | core | that type | {doc}`types` |
 | `rand-seed` | core | a type | {doc}`types`, {doc}`evaluation` |
 | `list` with no item type | core | a type | {doc}`types` |
-| `(mod T LO HI)` | core | a special form | {numref}`modular-types` |
+| `(modular T LO HI)` | core | a special form | {numref}`modular-types` |
 
 ## The scene, shapes and collections
 
@@ -226,7 +226,7 @@ These names are built-in functions and constants, except the random functions, w
 | `not`, `abs`, `none?`, `some?`, `somes` | logic, absolute value and `none` |
 | `sqrt`, `sign`, `exp` | numbers |
 | `round`, `floor`, `ceil`, `places` | rounding. `(round X)`, `(floor X)` and `(ceil X)` evaluate to the int nearest X, at most X, and at least X. `(places X K)` evaluates to X rounded to K decimal places, as a real ({numref}`rounding`) |
-| `unwrap` | `(unwrap X)`, with X of a modular type `(mod T lo hi)`, evaluates to the number of X as an ordinary T ({numref}`modular-types`) |
+| `unwrap` | `(unwrap X)`, with X of a modular type `(modular T lo hi)`, evaluates to the number of X as an ordinary T ({numref}`modular-types`) |
 | `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `sind`, `cosd`, `tand`, `secd`, `cscd`, `cotd`, `asin`, `acos`, `atan`, `acot`, `asec`, `acsc`, `asind`, `acosd`, `atand`, `acotd`, `asecd`, `acscd`, `rad`, `turn`, `deg`, `to-rad`, `to-turn` | angles. The functions in degrees (`sind` and the others ending in `d`) take a `real` or an `angle`, and the inverse functions in degrees (`asind` and the others) evaluate to an `angle` |
 | `polar`, `dist` | points |
 | `rgb`, `mix`, `tint`, `shade`, `light-dark` | colors. `(rgb R G B)` and `(rgb R G B A)` evaluate to the color with the red, green, blue and alpha channels R, G, B and A, each a real from 0 to 1, and A is 1 when it is left out |
