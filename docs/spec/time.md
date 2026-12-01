@@ -86,6 +86,13 @@ A movement whose X0 or X1 is `none` ({numref}`movement-value`), and whose target
 does not use its path, and writes X1 from its start.
 ```
 
+This rule exists because a path moves each item of a list to the item at the same index, which needs two lists of one length.
+
+```{rule} list-ends
+A movement whose X0 and X1 are lists of different lengths ({numref}`movement-value`) does not use its
+path, and writes X1 from its start.
+```
+
 So `(move m (to none) (duration 1))`, with `(real|none m 2)`, results in a movement that writes
 `none` to `m` from its start. A `to` of `none` is a compile error for a target whose type does not
 include `none` ({numref}`written-values`).
@@ -94,7 +101,7 @@ This rule exists because a value that has no values in between, such as a bool o
 
 ```{rule} discrete-targets
 A movement whose duration is not 0 is a compile error when the type of its target, with `none` left
-out, holds a value that is not a number, a point or a color.
+out, holds a value that is not a number, a point, a color or a list of these.
 ```
 
 So `(jump shown true)` writes `true` to `shown` at once, and `(move shown (to true) (duration 1))` is a
