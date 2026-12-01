@@ -88,11 +88,17 @@ today. The options:
 :::
 
 This rule exists so that the illustrator can choose which of two writers that meet on a container
-goes on writing to it, and so that a writer with no `(priority …)` has a priority all the same.
+goes on writing to it.
 
 ```{rule} priorities
 Every writer but `on-show` and `on-hide` has a priority, an {term}`int` from 1 to 1000, which
-`(priority n)` sets. A writer with no `(priority …)` has the priority of its kind:
+`(priority n)` sets.
+```
+
+This rule exists so that a writer with no `(priority …)` has a priority all the same.
+
+```{rule} default-priorities
+A writer with no `(priority …)` has the priority of its kind:
 
 | Kind | The writers | Priority |
 |---|---|---|
