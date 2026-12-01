@@ -344,9 +344,9 @@ This rule exists to define the built-in functions that call a function on each i
 
 (all XS:list[T] F:func[T bool])
 
-(least XS:list[T] F:func[T real])
+(min XS:list[T] (key:func[T real]))
 
-(greatest XS:list[T] F:func[T real])
+(max XS:list[T] (key:func[T real]))
 ```
 
 | Call | Its value | Result type | Range |
@@ -359,7 +359,7 @@ This rule exists to define the built-in functions that call a function on each i
 | `(count XS F)` | the number of items x of XS for which `(F x)` is true | `int` | from 0 to the known length of XS when XS has one, and otherwise from 0 to the upper end of the number limit |
 | `(any XS F)` | `true` exactly when `(F x)` is true for at least one item x of XS, and with F left out, exactly when at least one item is `true` | `bool` | |
 | `(all XS F)` | `true` exactly when `(F x)` is true for every item x of XS, and with F left out, exactly when every item is `true` | `bool` | |
-| `(least XS F)`, `(greatest XS F)` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | `T\|none` | the range of the items of XS |
+| `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | `T\|none` | the range of the items of XS |
 ````
 
 So `(map {1 2 3} (fn k (* 2 k)))` is `{2 4 6}`, a list whose items have the range 2 to 6, and
