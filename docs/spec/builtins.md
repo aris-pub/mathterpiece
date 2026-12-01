@@ -223,9 +223,9 @@ This rule exists to list the conversions between degrees, radians and turns.
 
 (deg X:real)
 
-(to-rad X:real)
+(to-rad X:real|angle)
 
-(to-turn X:real)
+(to-turn X:real|angle)
 ```
 
 | Call | Its value | Result type | Range |
