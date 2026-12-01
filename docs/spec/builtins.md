@@ -148,7 +148,7 @@ is 1 to 3, with `(real j 4 (>= 1) (<= 9))`.
 
 ## Angles
 
-This rule exists to list the trigonometric functions, in radians and in degrees, and the conversions between the two.
+This rule exists to list the trigonometric functions, in radians and in degrees.
 
 ````{rule} angle-functions
 ```mtp-sig
@@ -199,7 +199,24 @@ This rule exists to list the trigonometric functions, in radians and in degrees,
 (asecd X:real)
 
 (acscd X:real)
+```
 
+| Call | Its value | Result type | Range |
+|---|---|---|---|
+| `(sin X)`, `(cos X)`, `(tan X)`, `(sec X)`, `(csc X)`, `(cot X)` | the sine, the cosine, the tangent, the secant, the cosecant and the cotangent of X radians | `real` | -1 to 1 for `sin` and `cos`, and its type for the others |
+| `(sind X)`, `(cosd X)`, `(tand X)`, `(secd X)`, `(cscd X)`, `(cotd X)` | the same functions of X degrees | `real` | -1 to 1 for `sind` and `cosd`, and its type for the others |
+| `(asin X)`, `(atan X)`, `(acsc X)` | the inverse sine, the inverse tangent and the inverse cosecant of X, in radians | `real` | from -π/2 to π/2 |
+| `(acos X)`, `(acot X)`, `(asec X)` | the inverse cosine, the inverse cotangent and the inverse secant of X, in radians | `real` | from 0 to π |
+| `(asind X)`, `(acosd X)`, `(atand X)`, `(acotd X)`, `(asecd X)`, `(acscd X)` | the inverse sine, cosine, tangent, cotangent, secant and cosecant of X, in degrees | `angle` | its type |
+````
+
+So `(asind -0.5)` is the angle 330, since an `angle` lies from 0 up to 360 ({numref}`the-types`),
+and `(sind 30)` is exactly 0.5 ({numref}`correctly-rounded-reals`).
+
+This rule exists to list the conversions between degrees, radians and turns.
+
+````{rule} angle-conversions
+```mtp-sig
 (rad X:real)
 
 (turn X:real)
@@ -213,20 +230,12 @@ This rule exists to list the trigonometric functions, in radians and in degrees,
 
 | Call | Its value | Result type | Range |
 |---|---|---|---|
-| `(sin X)`, `(cos X)`, `(tan X)`, `(sec X)`, `(csc X)`, `(cot X)` | the sine, the cosine, the tangent, the secant, the cosecant and the cotangent of X radians | `real` | -1 to 1 for `sin` and `cos`, and its type for the others |
-| `(sind X)`, `(cosd X)`, `(tand X)`, `(secd X)`, `(cscd X)`, `(cotd X)` | the same functions of X degrees | `real` | -1 to 1 for `sind` and `cosd`, and its type for the others |
-| `(asin X)`, `(atan X)`, `(acsc X)` | the inverse sine, the inverse tangent and the inverse cosecant of X, in radians | `real` | from -π/2 to π/2 |
-| `(acos X)`, `(acot X)`, `(asec X)` | the inverse cosine, the inverse cotangent and the inverse secant of X, in radians | `real` | from 0 to π |
-| `(asind X)`, `(acosd X)`, `(atand X)`, `(acotd X)`, `(asecd X)`, `(acscd X)` | the inverse sine, cosine, tangent, cotangent, secant and cosecant of X, in degrees | `angle` | its type |
 | `(rad X)` | the number of degrees in X radians, X × 180 / π | `real` | its type |
 | `(turn X)` | the number of degrees in X turns, 360 × X | `real` | its type |
 | `(deg X)` | X, a number of degrees | `real` | its type |
 | `(to-rad X)` | the number of radians in X degrees, X × π / 180 | `real` | its type |
 | `(to-turn X)` | the number of turns in X degrees, X / 360 | `real` | its type |
 ````
-
-So `(asind -0.5)` is the angle 330, since an `angle` lies from 0 up to 360 ({numref}`the-types`),
-and `(sind 30)` is exactly 0.5 ({numref}`correctly-rounded-reals`).
 
 ## Points
 
