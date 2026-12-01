@@ -468,14 +468,16 @@ This rule exists to define the two built-in functions into which every interpola
 ```mtp-sig
 (concat PARTS:string+):string
 
-(fmt X:int|ratio|real|complex|bool|string|point|list FORMAT:string?):string
+(fmt X:complex|bool|string|point|list[T]):string
+
+(fmt X:complex|string FORMAT:string):string
 ```
 
 | Call | Its value |
 |---|---|
 | `(concat PARTS…)` | the strings of PARTS, joined in order |
-| `(fmt X)` | the text of X: an int in decimal digits, a ratio with numerator N and denominator D in lowest terms as `N/D`, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex with real part A and imaginary part B as `A+Bi`, a bool as `true` or `false`, a string as itself, a point with coordinates x and y as `[x y]`, and a list as `{…}` with its items written in the same way |
-| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT as Python 3.12 formats it, except that a number is rounded by {numref}`rounding`. X is a number or a string, and a call with any other X is a compile error |
+| `(fmt X)` | the text of X: an int in decimal digits, a ratio with numerator N and denominator D in lowest terms as `N/D`, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex with real part A and imaginary part B as `A+Bi`, or as `A-Ci` when B is -C below 0, a bool as `true` or `false`, a string as itself, a point with coordinates x and y as `[x y]`, and a list as `{…}` with its items written in the same way. The parts of a complex and the coordinates of a point are each written as a real. T is one of the types of X |
+| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT as Python 3.12 formats it, except that a number is rounded by {numref}`rounding` |
 ````
 
 So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`parser-sugar`), is
