@@ -21,8 +21,9 @@ BLOCK = re.compile(r"```mtp-sig\n(.*?)```", re.S)
 POSITIONAL = re.compile(r"^([A-Z][A-Z0-9-]*)(?::(.*?))?([*+?])?$")
 
 
-def forms(text: str) -> list[str]:
-    """The top-level forms of a signature block, as text, with comments left out."""
+def forms(text: str) -> list[tuple[str, str | None]]:
+    """The top-level forms of a signature block, as text, each with the result type written after
+    it as :R, with comments left out."""
     text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(";"))
     out, depth, start = [], 0, 0
     for i, ch in enumerate(text):
@@ -33,7 +34,15 @@ def forms(text: str) -> list[str]:
         elif ch == ")":
             depth -= 1
             if depth == 0:
-                out.append(text[start : i + 1])
+                result = None
+                if text[i + 1 : i + 2] == ":":
+                    j, d = i + 2, 0
+                    while j < len(text) and (d > 0 or not text[j].isspace()):
+                        d += text[j] in "(["
+                        d -= text[j] in ")]"
+                        j += 1
+                    result = text[i + 2 : j]
+                out.append((text[start : i + 1], result))
     return out
 
 
@@ -100,8 +109,9 @@ def main() -> None:
     table: dict[str, dict] = {}
     for page in sorted(SPEC.glob("*.md")):
         for block in BLOCK.findall(page.read_text(encoding="utf-8")):
-            for form in forms(block):
+            for form, result in forms(block):
                 head, sig = signature(form)
+                sig["result"] = result
                 sig["page"] = page.stem
                 table.setdefault(head, [])
                 table[head].append(sig)

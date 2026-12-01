@@ -85,6 +85,9 @@ class Decl:
 class Resolved:
     forms: tuple
     decls: dict[int, Decl]
+    # The resolved forms of each imported file, in the order in which they were read, so that each
+    # file comes after the files that it imports.
+    imported: tuple = ()
 
 
 # The keywords of Rule keywords (docs/spec/lexical.md).
@@ -140,7 +143,7 @@ def resolve(forms: tuple[Node, ...], path: Path | None = None, library: Path = L
     file, next to which its imports are looked for first (Rule compiler-reads-files)."""
     r = _Resolver(library)
     out = r.file(forms, path)
-    return Resolved(out, r.decls)
+    return Resolved(out, r.decls, tuple(r.imported))
 
 
 def _head(node: Node) -> str | None:
@@ -267,6 +270,7 @@ class _Resolver:
         # expand step.
         self.built_files: set[Path] = set()
         self.built_exports: set[int] = set()
+        self.imported: list[tuple] = []
         self.decls: dict[int, Decl] = {}
         # Each declaration resolved so far, by the key of its name, for (like …) to copy.
         self.declared: dict[int, Form] = {}
@@ -370,7 +374,7 @@ class _Resolver:
                 raise CompileError(
                     f"{path.name} holds a form that a file to import may not hold", f.pos
                 )
-        self.file(forms, real)
+        self.imported.append(self.file(forms, real))
         scope = self.last_scope
         if self.last_built:
             self.built_files.add(real)
@@ -1009,7 +1013,10 @@ class _Resolver:
         raise CompileError("expected a type", getattr(node, "pos", NOPOS))
 
     def condition(self, node: Node, scope: _Scope) -> Node:
-        if _head(node) in CONDITION_HEADS or _head(node) == "doc":
+        head = _head(node)
+        # (< c) is a condition, and (< a b) a comparison: the comparisons take two numbers.
+        comparison = head in (">=", ">", "<=", "<") and len(node.items) != 2
+        if (head in CONDITION_HEADS and not comparison) or head == "doc":
             return Form((node.items[0], *(self.expr(v, scope) for v in node.items[1:])), node.pos)
         return self.expr(node, scope)
 
