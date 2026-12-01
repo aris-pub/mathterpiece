@@ -279,7 +279,8 @@ This rule exists to define what `(A …)` creates, so that every compiler writes
 ```{rule} animation-movements
 The form `(A X1 … Xk)`, with an animation `A` and k arguments, results in a new `A`, which is a
 movement. It is a core form, and it may be written wherever a movement may be written. k must be at
-least the position of the last parameter with no default, except for `dice-roll` ({doc}`stdlib`).
+least the position of the last parameter with no default, except for `dice-roll` ({doc}`stdlib`), and at
+most the number of parameters.
 
 The compiler replaces `(A X1 … Xk)` with the body of `A` in the expand step, with each parameter
 replaced by its argument, or by its default when `(A …)` has no argument for it. The

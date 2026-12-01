@@ -22,9 +22,9 @@ class TestConcat:
         assert value("(string v (concat 'a'))", "v") == "a"
         assert value("(string v (concat '' 'x' ''))", "v") == "x"
 
-    @xfail("mtp-08wd.28", "(concat) with no parts is the empty string")
-    def test_concat_takes_one_string_or_more(self):
-        compile_error("(string v (concat))")
+    def test_concat_of_no_strings_is_the_empty_string(self):
+        assert value("(string v (concat))", "v") == ""
+        assert value("(string v f'')", "v") == ""
 
     def test_the_parts_are_strings(self):
         compile_error("(string v (concat 'a' 1))")
