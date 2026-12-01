@@ -417,7 +417,7 @@ PRIMITIVES = box(
         group(*(box(t) for t in ["bool", "string", "color", "point", "none"]), direction="row",
               uniform=True),
         group(box("list[T1]"), box("list[T2]"), dots(), direction="row"),
-        group(box("angle", sub=("(mod real 0 360)",)), box("(mod int 0 12)"), dots(),
+        group(box("angle", sub=("(modular real 0 360)",)), box("(modular int 0 12)"), dots(),
               direction="row", stretch=True),
         gap=14),
     title_cls=NAME, direction="row", gap=16)
@@ -463,7 +463,7 @@ DESCRIPTION = (
     "inside ratio, inside real, inside complex. rand-seed is the same set as int. unit, the reals "
     "from 0 to 1, is inside real and overlaps int and ratio. bool, string, color, point and none "
     "are separate, and so is each list type, such as list[T1] and list[T2], and each modular "
-    "type, such as angle, which is (mod real 0 360), and (mod int 0 12). Among the objects, shape "
+    "type, such as angle, which is (modular real 0 360), and (modular int 0 12). Among the objects, shape "
     "holds a box for each shape type (circle, rect, ellipse, line, triangle, polyline, polygon, "
     "bezier, arc, ring, text and group) and every motif type, and each motif holds its variants: "
     "motif M1 holds variants M11 and M12, and motif M2 holds variants M21 and M22. movement "

@@ -201,7 +201,7 @@ expression
   {term}`clause`, or a `let` or a `foreach` written in a body ({numref}`parser-expressions`).
 
 operator
-  One of the words `+ - * / ^ < <= > >= = !=`, read as a name with one name part. Each operator is
+  One of the words `+ - * / ^ < <= > >= = != not mod`, read as a name with one name part. Each operator is
   the name of a built-in function, and a call of an operator is a call of that function
   ({numref}`literal-words`, {numref}`operators`).
 

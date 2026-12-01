@@ -64,7 +64,7 @@ This rule exists to fix the arguments of each jumper, so that the compiler can c
   (ticks:real none)
   (like control))
 
-(dial NAME TARGET:mod
+(dial NAME TARGET:modular
   (step:real none)
   (ticks:real none)
   (like control))
@@ -90,7 +90,7 @@ This rule exists to fix the arguments of each jumper, so that the compiler can c
   OPTIONS:opt+)
 ```
 
-`TARGET:mod` is a target whose type is a modular type, written with the head `mod`. In a select,
+`TARGET:modular` is a target whose type is a modular type, written with the head `modular`. In a select,
 `TARGET` is a container of any type, and in a multi-select a container whose type is a list.
 ````
 

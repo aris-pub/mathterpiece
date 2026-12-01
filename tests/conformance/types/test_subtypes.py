@@ -34,5 +34,5 @@ class TestSubtypes:
 
     @TYPES_REDESIGN
     def test_a_modular_type_is_not_a_subtype_of_real(self):
-        accepted("((mod real 0 360) theta 10)")
-        compile_error("((mod real 0 360) theta 10) (real v theta)")
+        accepted("((modular real 0 360) theta 10)")
+        compile_error("((modular real 0 360) theta 10) (real v theta)")

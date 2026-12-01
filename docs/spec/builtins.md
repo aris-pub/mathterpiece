@@ -20,9 +20,9 @@ The arguments for which a call evaluates to `none` are listed in
 {numref}`none-only-where-allowed`, {numref}`may-evaluate-to-none` and {numref}`none-without-ranges`
 state.
 
-## Operators, `mod` and `not`
+## Operators
 
-This rule exists to define the values of the built-in functions whose names are {term}`operators <operator>`, and of `mod` and `not`.
+This rule exists to define the values of the built-in functions whose names are {term}`operators <operator>`.
 
 ```{rule} operators
 | Function | Arguments | Its value |
@@ -112,7 +112,7 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 
 (places X:real K:int)
 
-(unwrap X:mod)
+(unwrap X:modular)
 
 (min
   ITEMS:real|list[real]+)
@@ -136,7 +136,7 @@ This rule exists to list the built-in functions on numbers, which cannot be writ
 | `(sign X)` | -1 when X is below 0, 0 when X is 0, and 1 when X is above 0 | `int` | from the sign of the lower end of X to the sign of its upper end |
 | `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | `int` | the ends of X, each rounded in the same way |
 | `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | `real` | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
-| `(unwrap X)`, for X of a type `(mod T lo hi)` | {numref}`modular-types` | T | from lo to hi |
+| `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | T | from lo to hi |
 | `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items | `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
 | `(lerp A B T)` | A + (B - A) × T for two numbers or two points, and `(mix A B T)` ({numref}`color-functions`) for two colors, with T clamped to the range 0 to 1 and a color that is `none` taken as the transparent color | the type of A | its type |
 ````
