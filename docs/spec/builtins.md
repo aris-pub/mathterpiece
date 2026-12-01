@@ -435,13 +435,13 @@ This rule exists to define `min` and `max`, which find the smallest and the larg
 So `(max g.r)` is the largest radius of the members of a group `g`, and `(min ps (key (fn p (dist p q))))`
 is the point of `ps` nearest to `q`. N is `int`, `ratio` or `real`, since complex numbers have no order.
 
-This rule exists so that the prover can work out the range of each read of a parameter of the function that a built-in function on lists calls.
+This rule exists so that the prover can work out the range of each parameter of F in a call of a built-in function that takes a list XS and a function F.
 
 ```{rule} list-function-parameter-ranges
-The parameter of F that is passed an item of XS has the range of the items of XS: from the smallest
-to the largest item when XS is known in the prove step, and otherwise the range of an item of a list
-({numref}`range-rules`). The first parameter of the F of a `reduce`, which is passed START and then
-each result of F, has the range of the type A.
+The parameter of F that is passed each item of XS has the range of the items of XS: from the
+smallest to the largest item when XS is known in the prove step, and otherwise the range of the item
+type of XS ({numref}`range-rules`). The first parameter of the F of a `reduce` has the range of the
+type A, since it is passed START and then each result of F.
 ```
 
 This rule exists to state which calls of built-in functions evaluate to lists of a known length.
