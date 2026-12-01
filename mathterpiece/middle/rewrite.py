@@ -26,7 +26,7 @@ from mathterpiece.nodes import (
 # The built-in types of Rule the-types (docs/spec/types.md), and the two type heads of
 # Rule type-forms.
 BUILTIN_TYPES = frozenset(
-    """int ratio real complex unit angle bool string color point none func list ease curve colormap
+    """int ratio real complex unit nonneg angle bool string color point none func list ease curve colormap
     rand-seed shape circle rect ellipse line triangle polyline polygon bezier arc ring text group
     scene formula term record font movement movement-group page-object component view control
     listener writer jumper mover canvas readout display slider button play stepper toggle instant
