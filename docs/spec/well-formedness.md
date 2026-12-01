@@ -281,7 +281,7 @@ compiler does the following:
 | The value | Then |
 |---|---|
 | a value known in the prove step | a compile error |
-| the value of a bound container | the type of the container includes `none`, and the .mtpc holds a `check` for it ({numref}`prover-finds-ranges`) |
+| the value of a bound container | when the type of the container includes `none`, the container is `none` where its value breaks C, and the .mtpc holds a `check` for it ({numref}`prover-finds-ranges`). Otherwise a compile error |
 | an argument of a call, or of `(M …)` or `(A …)` for a motif `M` or an animation `A` | a compile error |
 | the body of a function declared with a result type R | when R includes `none`, a call evaluates to `none` where the value of the body breaks C, and the .mtpc holds a `check` for it. Otherwise a compile error |
 | an item of a list `{X…}`, where the expected type is a list type and C is a condition of its item type | a compile error |
