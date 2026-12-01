@@ -207,7 +207,8 @@ This rule exists so that names stay plain text, and so that these characters are
 
 ```{rule} reserved-characters
 Outside a string literal, `"` is an error, and so is a `$` or a `#` not followed by `'`. Outside a
-{term}`format spec` ({numref}`interpolated-strings`), `:` is an error. `{` and `}` start and end a list
+{term}`format spec` ({numref}`interpolated-strings`) and the brackets after a name
+({numref}`name-brackets`), `:` is an error. `{` and `}` start and end a list
 ({numref}`lists`). String literals take single quotes only.
 ```
 
