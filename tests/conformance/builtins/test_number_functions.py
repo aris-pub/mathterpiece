@@ -1,0 +1,263 @@
+"""Conformance tests of the rule number-functions (docs/spec/builtins.md)."""
+
+import math
+from decimal import ROUND_HALF_UP, Decimal
+
+from hypothesis import example, given
+from hypothesis import strategies as st
+
+from ..support import examples
+from ._shared import (
+    DEGREES,
+    LERP_COLORS,
+    PLACES,
+    Fraction,
+    K,
+    accepted,
+    compile_error,
+    has_type,
+    kind,
+    pytest,
+    range_is,
+    rule,
+    value,
+    xfail,
+)
+
+REALS = st.floats(-1e6, 1e6)
+
+LERP_CLAMP = xfail("mtp-08wd.28", "lerp does not clamp T to the range 0 to 1")
+
+
+def half_up(x: float, places: int = 0) -> Decimal:
+    """x rounded by the rule rounding: from its shortest decimal, halves away from 0."""
+    return Decimal(repr(x)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+
+
+def real(name: str, lo, hi) -> str:
+    return f"(real {name} {lo} (>= {lo}) (<= {hi}))"
+
+
+@rule("number-functions")
+class TestAbs:
+    @pytest.mark.parametrize(
+        "expr, expected, t",
+        [
+            ("(abs -3)", 3, "int"),
+            ("(abs -1/3)", Fraction(1, 3), "ratio"),
+            ("(abs -2.5)", 2.5, "real"),
+            ("(abs 3+4i)", 5.0, "real"),
+        ],
+    )
+    def test_its_value_and_its_type(self, expr, expected, t):
+        assert value(f"(real v {expr})", "v") == expected
+        assert kind(expr) == t
+
+    def test_abs_of_an_int_is_an_int(self):
+        has_type("(int n 2)", "(abs n)", "int")
+        compile_error(f"{K} (int v (abs k))")
+
+    @pytest.mark.parametrize(
+        "decls, lo, hi",
+        [
+            (real("k", -2, 1), 0, 2),
+            (real("k", 1, 3), 1, 3),
+            (real("k", -3, -1), 1, 3),
+            ("(real k 1)", 0, None),
+        ],
+    )
+    def test_its_range(self, decls, lo, hi):
+        range_is(decls, "(abs k)", lo, hi)
+
+
+@rule("number-functions")
+class TestSqrtExpLog:
+    def test_values(self):
+        assert value("(real v (sqrt 4))", "v") == 2.0
+        assert value("(real v (exp 0))", "v") == 1.0
+        assert value("(real v (log euler))", "v") == 1.0
+        assert value("(real v (log 8 2))", "v") == 3.0
+        assert value("(real v (log 100 10))", "v") == 2.0
+
+    @pytest.mark.parametrize("expr", ["(sqrt 4)", "(exp 0)", "(log 8 2)", "(log 1)"])
+    def test_each_evaluates_to_a_real(self, expr):
+        assert kind(expr) == "real"
+
+    @examples(200)
+    @given(st.floats(0, 1e50))
+    def test_sqrt_of_every_real_at_least_0(self, x):
+        assert value(f"(real v (sqrt {x!r}))", "v") == math.sqrt(x)
+
+    @pytest.mark.parametrize(
+        "decls, lo, hi",
+        [
+            (real("j", 1, 9), 1.0, 3.0),
+            (real("j", -3, 4), 0.0, 2.0),
+            (real("j", -3, -1), 0.0, 0.0),
+        ],
+    )
+    def test_the_range_of_sqrt(self, decls, lo, hi):
+        range_is(decls, "(sqrt j)", lo, hi)
+
+    def test_the_range_of_exp(self):
+        range_is(real("j", 0, 1), "(exp j)", 1.0, math.e)
+        range_is(real("j", -1, 0), "(exp j)", 1 / math.e, 1.0)
+
+    @pytest.mark.parametrize(
+        "decls, expr, lo, hi",
+        [
+            (real("j", 1, 4), "(log j)", 0.0, math.log(4)),
+            (real("j", 1, 4), "(log j 2)", 0.0, 2.0),
+            (real("j", 2, 4), "(log 16 j)", 2.0, 4.0),
+            (real("j", 1, 4) + " " + real("b", 0.25, 0.5), "(log j b)", -2.0, 0.0),
+            (real("j", 0, 4), "(log j)", None, None),
+            (real("j", 1, 4) + " " + real("b", 0.5, 2), "(log j b)", None, None),
+        ],
+    )
+    def test_the_range_of_log(self, decls, expr, lo, hi):
+        range_is(decls, expr, lo, hi)
+
+
+@rule("number-functions")
+class TestSignAndRounding:
+    @pytest.mark.parametrize(
+        "expr, expected",
+        [
+            ("(sign -3.5)", -1),
+            ("(sign 0)", 0),
+            ("(sign 0.25)", 1),
+            ("(round 2.5)", 3),
+            ("(round -2.5)", -3),
+            ("(round 2.4)", 2),
+            ("(floor -2.5)", -3),
+            ("(floor 2)", 2),
+            ("(ceil -2.5)", -2),
+            ("(ceil 2.1)", 3),
+        ],
+    )
+    def test_values(self, expr, expected):
+        assert value(f"(int v {expr})", "v") == expected
+
+    @pytest.mark.parametrize("f", ["sign", "round", "floor", "ceil"])
+    def test_each_evaluates_to_an_int(self, f):
+        has_type(K, f"({f} k)", "int")
+        assert kind(f"({f} 2.5)") == "int"
+
+    @examples(300)
+    @example(0.5)
+    @example(-0.5)
+    @given(REALS)
+    def test_round_floor_and_ceil_of_every_real(self, x):
+        assert value(f"(int v (round {x!r}))", "v") == int(half_up(x))
+        assert value(f"(int v (floor {x!r}))", "v") == math.floor(x)
+        assert value(f"(int v (ceil {x!r}))", "v") == math.ceil(x)
+
+    @pytest.mark.parametrize(
+        "decls, expr, lo, hi",
+        [
+            (real("k", 0, 3), "(sign (- k 1))", -1, 1),
+            (real("k", 1, 3), "(sign k)", 1, 1),
+            (real("k", 0, 3), "(floor (* 1.5 k))", 0, 4),
+            (real("k", 0.5, 2.5), "(round k)", 1, 3),
+            (real("k", -1.5, 2.5), "(ceil k)", -1, 3),
+            (real("k", -1.5, 2.5), "(floor k)", -2, 2),
+        ],
+    )
+    def test_the_range_is_the_ends_each_rounded(self, decls, expr, lo, hi):
+        range_is(decls, expr, lo, hi, "int")
+
+    @PLACES
+    def test_round_takes_one_argument(self):
+        compile_error("(real v (round 2.567 2))")
+
+
+@rule("number-functions")
+@PLACES
+class TestPlaces:
+    @pytest.mark.parametrize(
+        "expr, expected",
+        [
+            ("(places 2.675 2)", 2.68),
+            ("(places 1234 -2)", 1200.0),
+            ("(places 1250 -2)", 1300.0),
+            ("(places -2.5 0)", -3.0),
+            ("(places 0.125 2)", 0.13),
+        ],
+    )
+    def test_values(self, expr, expected):
+        assert value(f"(real v {expr})", "v") == expected
+
+    def test_it_evaluates_to_a_real(self):
+        assert kind("(places 2 1)") == "real"
+        compile_error(f"{K} (int v (places k 0))")
+
+    @examples(200)
+    @given(REALS, st.integers(-5, 8))
+    def test_places_of_every_real(self, x, k):
+        assert value(f"(real v (places {x!r} {k}))", "v") == float(half_up(x, k))
+
+    def test_its_range(self):
+        decls = real("k", 0.123, 0.987)
+        range_is(decls, "(places k 1)", 0.1, 1.0)
+        range_is(f"{decls} (int j 0 (>= 0) (<= 1))", "(places k j)", 0.0, 1.0)
+        range_is(f"{decls} (int j 0 (>= 0) (<= 20))", "(places k j)", 0.0, 1.0)
+        range_is(f"{decls} (int j 0 (>= 0) (<= 21))", "(places k j)", None, None)
+
+
+@rule("number-functions")
+@DEGREES
+class TestUnwrap:
+    def test_its_value(self):
+        assert value("((modular real 0 360) h 400 (const)) (real v (unwrap h))", "v") == 40
+
+    def test_its_type_is_the_type_of_the_modular_type(self):
+        has_type("((modular int 0 12) h 5)", "(unwrap h)", "int")
+
+    def test_its_range(self):
+        range_is("((modular real 0 360) h 10)", "(unwrap h)", 0, 360)
+
+    def test_it_takes_only_a_modular_value(self):
+        accepted("((modular real 0 360) h 10) (real v (unwrap h))")
+        compile_error("(real v (unwrap 3))")
+
+
+@rule("number-functions")
+class TestLerp:
+    @pytest.mark.parametrize(
+        "expr, expected",
+        [
+            ("(lerp 1 3 0.5)", 2.0),
+            ("(lerp 0 10 0)", 0.0),
+            ("(lerp 0 10 1)", 10.0),
+            pytest.param("(lerp 0 10 2)", 10.0, marks=LERP_CLAMP),
+            pytest.param("(lerp 0 10 -1)", 0.0, marks=LERP_CLAMP),
+        ],
+    )
+    def test_numbers(self, expr, expected):
+        assert value(f"(real v {expr})", "v") == expected
+
+    def test_points(self):
+        assert value("(point v (lerp [0 0] [10 20] 0.5))", "v") == (5, 10)
+
+    @LERP_CLAMP
+    def test_points_with_t_clamped(self):
+        assert value("(point v (lerp [0 0] [10 20] 3))", "v") == (10, 20)
+
+    @LERP_COLORS
+    def test_colors(self):
+        assert value("(color v (lerp #'000000' #'ffffff' 0.5))", "v") == "#808080ff"
+        assert value("(color v (lerp #'000000' #'ffffff' 2))", "v") == "#ffffffff"
+
+    @LERP_COLORS
+    def test_a_color_that_is_none_is_the_transparent_color(self):
+        src = "(color|none c none) (color v (lerp c #'ffffff' 0.5))"
+        assert value(src, "v") == "#ffffff80"
+
+    def test_its_type(self):
+        assert kind("(lerp 1 3 0.5)") == "real"
+        has_type(K, "(lerp [0 0] [1 1] k)", "point")
+        compile_error(f"{K} (int v (lerp 1 3 k))")
+        compile_error(f"{K} (real v (lerp 0 [1 1] k))")
+
+    def test_its_range_is_the_range_of_its_type(self):
+        range_is(real("k", 0, 1), "(lerp 0 2 k)", None, None)
