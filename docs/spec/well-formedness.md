@@ -246,7 +246,8 @@ The type of an expression that is not folded, that has an argument that is not a
 
 | Expression | Its type does not include `none` when |
 |---|---|
-| `(choice xs)`, and `(min xs)` and `(max xs)` with a list `xs` | the length of `xs` is known ({numref}`known-lengths`) and is above 0 |
+| `(choice xs)`, and `(min xs (key f))` and `(max xs (key f))` | the length of `xs` is known ({numref}`known-lengths`) and is above 0 |
+| `(min …)` and `(max …)` without `key` | one of the items is a number, or a list whose length is known and is above 0 |
 | `xs[i]`, an item of a list | the length n of `xs` is known ({numref}`known-lengths`), and the range of `i` lies within -n to n - 1 |
 | `g[k]`, a member of a group by an int | the range of `k` lies within -n to n - 1, n being the number of members |
 | `g[k]`, a member of a group by a {term}`string` | the type of `k` is a {term}`choice type` whose choices are all names of members of `g` |
