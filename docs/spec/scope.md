@@ -83,6 +83,7 @@ a `foreach` written in a body belong to the scope of that body: only the names t
 | a `let` | for each name, the expressions bound to the names after it, and the items of the `let` | the names that it binds |
 | a `foreach` | the items of the `foreach` | the name that it binds |
 | a listener with `(as N)` | its movement | `N` |
+| a binding of a `collect` ({numref}`sugar-rewrites`) | the lists of the bindings after it, the test of its `(where …)` and its body | the names that it binds |
 ```
 
 A source holds at most one scene ({numref}`the-scene`), so the shapes of the scene can be names
