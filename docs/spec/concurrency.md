@@ -99,7 +99,7 @@ This rule exists so that a writer with no `(priority …)` has a priority all th
 
 ```{rule} default-priorities
 A writer with no `(priority …)` has the default priority that its signature lists
-({numref}`listener-arguments`, {numref}`view-listener-signatures`, {numref}`control-arguments`).
+({numref}`listener-arguments`, {numref}`view-listener-arguments`, {numref}`control-arguments`).
 ```
 
 ## Deciding each write
