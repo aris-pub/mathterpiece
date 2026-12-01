@@ -8,13 +8,48 @@ inventory of heads (docs/spec/heads.md)."""
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from mathterpiece.errors import CompileError
 from mathterpiece.middle.rewrite import BUILTIN_TYPES
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.nodes import NOPOS, Bar, Form, Name, Node, NoneLit, Pos, StrLit
+from mathterpiece.parse import ParseError, parse
+
+# The standard library of the spec (docs/spec/stdlib.md).
+LIBRARY = Path(__file__).resolve().parents[2] / "stdlib-next"
+# The names of the file rand, which has no .mtp file (Rule rand-module), and their kinds.
+RAND_FILE = {
+    "rand": "func",
+    "rand-int": "func",
+    "choice": "func",
+    "shuffled": "func",
+    "next-seed": "func",
+    "seed": "variable",
+    "dice-roll": "animation",
+}
+# The top-level forms that a file to import may hold (Rule import-file-holds): imports, let,
+# foreach, and declarations of types, functions, records, seeds and variables that are not free.
+IMPORTABLE_HEADS = frozenset(
+    {
+        "import",
+        "let",
+        "foreach",
+        "doc",
+        "type",
+        "interface",
+        "motif",
+        "variant",
+        "animation",
+        "func",
+        "colormap",
+        "record",
+        "font",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,11 +135,11 @@ EXTRA_LIKES = {"positioned": {"x": {"value": "real"}, "y": {"value": "real"}}}
 EXTRA_NAMED = {"formula": {"defaults": {"args": []}}}
 
 
-def resolve(forms: tuple[Node, ...]) -> Resolved:
-    """Each name of the core forms of a source resolved, by Rule name-lookup."""
-    r = _Resolver()
-    file = _Scope(None, r)
-    out = tuple(r.item(f, file) for f in forms)
+def resolve(forms: tuple[Node, ...], path: Path | None = None, library: Path = LIBRARY) -> Resolved:
+    """Each name of the core forms of a source resolved, by Rule name-lookup. path is the source's
+    file, next to which its imports are looked for first (Rule compiler-reads-files)."""
+    r = _Resolver(library)
+    out = r.file(forms, path)
     return Resolved(out, r.decls)
 
 
@@ -173,6 +208,13 @@ class _Scope:
         self.names[text] = key
         return Def(text, key, pos)
 
+    def alias(self, text: str, key: int, pos: Pos) -> Def:
+        """A name that an import makes usable, for the declaration of another file."""
+        if text in self.names:
+            raise CompileError(f"{text!r} is declared twice in one scope", pos)
+        self.names[text] = key
+        return Def(text, key, pos)
+
     def lookup(self, text: str, pos: Pos) -> Ref | Name:
         scope: _Scope | None = self
         while scope is not None:
@@ -198,13 +240,102 @@ class _Scope:
 
 
 class _Resolver:
-    def __init__(self):
+    def __init__(self, library: Path = LIBRARY):
+        self.library = library
+        # Each file read so far, by its path on disk: the names that it makes usable.
+        self.files: dict[Path, dict[str, int]] = {}
+        self.file_names: dict[str, Path] = {}
+        self.reading: list[Path] = []
+        self.path: Path | None = None
+        # The names of a file imported whole, by the key of the name of the file.
+        self.exports: dict[int, dict[str, int]] = {}
+        # The files that declare names built from strings, whose names are known only after the
+        # expand step.
+        self.built_files: set[Path] = set()
         self.decls: dict[int, Decl] = {}
         self.builtins: dict[str, int] = {}
         self.open: set[int] = set()
         # Whether a declaration so far takes its name from a string, by (name S) or as a term of a
         # formula whose string is not known before the fold step.
         self.built_names = False
+
+    def file(self, forms: tuple[Node, ...], path: Path | None) -> tuple:
+        """The forms of one file resolved in a file scope of its own (Rule import-files)."""
+        outer = (self.path, self.built_names)
+        self.path, self.built_names = path, False
+        scope = _Scope(None, self)
+        out = tuple(self.item(f, scope) for f in forms)
+        self.last_built = self.built_names
+        self.path, self.built_names = outer
+        self.last_scope = scope
+        return out
+
+    def exported(self, path: Path, pos: Pos) -> dict[str, int]:
+        """The names of the file at path, read and resolved once (Rule import-same-file)."""
+        real = path.resolve()
+        if real in self.files:
+            return self.files[real]
+        if real in self.reading:
+            raise CompileError(f"{path.name} imports itself, through the files it imports", pos)
+        seen = self.file_names.get(path.name)
+        if seen is not None and seen != real:
+            raise CompileError(f"two different files named {path.name} are imported", pos)
+        self.file_names[path.name] = real
+        self.reading.append(real)
+        stem = path.stem
+        try:
+            forms = parse(real.read_text(encoding="utf-8"), stem)
+        except ParseError as e:
+            raise CompileError(f"{path.name}: {e.msg}", e.pos) from e
+        from mathterpiece.middle.rewrite import rewrite
+
+        forms = rewrite(forms)
+        for f in forms:
+            if not self.importable(f):
+                raise CompileError(
+                    f"{path.name} holds a form that a file to import may not hold", f.pos
+                )
+        self.file(forms, real)
+        scope = self.last_scope
+        if self.last_built:
+            self.built_files.add(real)
+        self.reading.pop()
+        names = {t: k for t, k in scope.names.items() if self.decls[k].kind != "file"}
+        self.files[real] = names
+        return names
+
+    def importable(self, form: Node) -> bool:
+        head = _head(form)
+        if (
+            head in IMPORTABLE_HEADS
+            or isinstance(form, Form)
+            and _head(form.items[0]) == "type-apply"
+        ):
+            return True
+        if head in KEYWORDS or head in VIEW_HEADS or head in SIGNATURES:
+            return False
+        if not isinstance(form, Form) or not form.items or not self.is_type(form.items[0], None):
+            return False
+        # A variable: it may not be free, so its value is not a literal or a free@ form.
+        value = form.items[2] if len(form.items) > 2 else None
+        if _head(value) == "free":
+            return False
+        literal = value is not None and not isinstance(value, (Form, Name))
+        const = any(_head(c) == "const" for c in form.items[3:])
+        return not literal or const or _text(form.items[0]) == "rand-seed"
+
+    def find(self, name: str, pos: Pos) -> Path | None:
+        """The file name.mtp, next to the importing file and then in the standard library, found
+        only when its name matches character for character (Rule import-file-name)."""
+        folders = ([self.path.parent] if self.path is not None else []) + [self.library]
+        for folder in folders:
+            try:
+                entries = os.listdir(folder)
+            except OSError:
+                continue
+            if f"{name}.mtp" in entries:
+                return folder / f"{name}.mtp"
+        return None
 
     def new(self, text: str, kind: str, pos: Pos) -> int:
         key = len(self.decls) + 1
@@ -275,7 +406,7 @@ class _Resolver:
         kind = self.kind_of(first, scope)
         if kind in ("motif", "variant"):
             return self.instance(node, scope, kind)
-        if _head(first) == "." and self.kind_of(first.items[1], scope) == "import":
+        if _head(first) == "." and self.kind_of(first.items[1], scope) == "file":
             # A motif or a variant of an imported file, written through the file's name.
             return self.instance(node, scope, "import")
         return self.expr(node, scope)
@@ -327,20 +458,47 @@ class _Resolver:
         return Form((node.items[0], name, over, *body), node.pos)
 
     def import_(self, node: Form, scope: _Scope) -> Form:
-        if len(node.items) < 2 or not _text(node.items[1]):
-            raise CompileError("an import names a file", node.pos)
+        if (
+            len(node.items) < 2
+            or not _text(node.items[1])
+            or not all(_text(n) for n in node.items[2:])
+        ):
+            raise CompileError("import is (import file name…)", node.pos)
+        file = _text(node.items[1])
+        path = self.find(file, node.pos)
+        built = False
+        if path is not None:
+            exported = self.exported(path, node.pos)
+            built = path.resolve() in self.built_files
+        elif file == "rand":
+            exported = self.rand_file()
+        else:
+            where = self.path.name if self.path is not None else "the source"
+            raise CompileError(
+                f"no {file}.mtp next to {where} or in the standard library", node.items[1].pos
+            )
         names = node.items[2:]
         if not names:
-            return Form(
-                (node.items[0], scope.add(_text(node.items[1]), "import", node.items[1].pos)),
-                node.pos,
-            )
+            name = scope.add(file, "file", node.items[1].pos)
+            self.exports[name.decl] = exported
+            return Form((node.items[0], name), node.pos)
         out = []
         for n in names:
-            if not _text(n):
-                raise CompileError("an import lists names", getattr(n, "pos", node.pos))
-            out.append(scope.add(_text(n), "import", n.pos))
+            text = _text(n)
+            if text in exported:
+                out.append(scope.alias(text, exported[text], n.pos))
+            elif built:
+                # The file may declare this name with (name S): the prove step checks it.
+                out.append(scope.add(text, "import", n.pos))
+            else:
+                raise CompileError(f"{file}.mtp has no name {text!r}", n.pos)
         return Form((node.items[0], node.items[1], *out), node.pos)
+
+    def rand_file(self) -> dict[str, int]:
+        if "rand" not in self.file_names:
+            self.file_names["rand"] = Path("rand")
+            self.files[Path("rand")] = {t: self.new(t, k, NOPOS) for t, k in RAND_FILE.items()}
+        return self.files[Path("rand")]
 
     def params(self, node: Node, outer: _Scope, inner: _Scope) -> Node:
         """A list of parameters (T N DEFAULT?). The types and defaults are read in the scope
@@ -680,7 +838,14 @@ class _Resolver:
         if head == ".":
             key = items[2]
             key = key if isinstance(key, StrLit) else self.expr(key, scope)
-            return Form((items[0], self.expr(items[1], scope), key), node.pos)
+            whole = self.expr(items[1], scope)
+            if isinstance(whole, Ref) and whole.decl in self.exports and isinstance(key, StrLit):
+                # F.N for a file F imported whole is the name N of that file (Rule import-puts-in).
+                exported = self.exports[whole.decl]
+                if key.value not in exported:
+                    raise CompileError(f"{whole.text}.mtp has no name {key.value!r}", key.pos)
+                return Ref(key.value, exported[key.value], node.pos)
+            return Form((items[0], whole, key), node.pos)
         if head == "let":
             return self.let(node, scope, self.expr)
         if head == "foreach":
@@ -726,9 +891,9 @@ class _Resolver:
             return self.item(node, scope)
         fn = self.expr(items[0], scope)
         kind = self.decls[fn.decl].kind if isinstance(fn, Ref) else None
-        labels = (
-            _merged(head)["named"] if head in SIGNATURES and kind in ("builtin", "import") else {}
-        )
+        rand = self.files.get(Path("rand"), {})
+        provided = kind == "builtin" or isinstance(fn, Ref) and fn.decl in rand.values()
+        labels = _merged(head)["named"] if head in SIGNATURES and provided else {}
         args = []
         for x in items[1:]:
             if (

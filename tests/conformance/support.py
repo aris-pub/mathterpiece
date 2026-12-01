@@ -34,7 +34,7 @@ def compile_source(src: str, path: Path | None = None):
     # not by the signatures of docs/spec/controls.md, so the new steps cannot read them yet
     # (bead mtp-08wd.43).
     if MIDDLE and "(animation (" not in src:
-        resolve(rewrite(parse(src)))
+        resolve(rewrite(parse(src)), path=path)
     return _old_compile_source(src, path=path)
 
 
