@@ -787,6 +787,10 @@ class _Prover:
         """A value of type actual where expected is expected (Rule form-types), with the conditions
         left out: those are proved by the ranges."""
         a, e = _strip(actual), _strip(expected)
+        if isinstance(without_none(e), Modular) and _number(without_none(a)) in (0, 1, 2):
+            # A container of a modular type never refuses a number: it brings it into its
+            # interval (Rule modular-types).
+            return
         if has_none(a) and not has_none(e) and a != NONE:
             # A value that may be none goes only where none is allowed (Rule
             # none-only-where-allowed): the callers that allow it pass an expected type with none.
