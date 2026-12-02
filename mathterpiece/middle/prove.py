@@ -218,6 +218,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.in_fn = False
+        self.fn_hint = None
 
     def fail(self, msg: str, node: Node) -> None:
         raise CompileError(msg, getattr(node, "pos", Pos(0, 0)))
@@ -519,13 +520,18 @@ class _Prover:
         out = []
         for p in getattr(params, "items", ()):
             if isinstance(p, Def):
-                self.types[p.decl] = UNKNOWN
-                out.append(UNKNOWN)
+                t = self.fn_hint if self.in_fn and self.fn_hint is not None and not out else UNKNOWN
+                self.types[p.decl] = t
+                out.append(t)
             elif isinstance(p, Form) and len(p.items) >= 2 and isinstance(p.items[1], Def):
                 t = self.type_(p.items[0])
                 conditions = [c for c in p.items[2:] if _label(c) in (">=", ">", "<=", "<")]
                 t = self.refined(t, conditions) if conditions else t
-                if self.in_fn and not isinstance(t, Refined) and _number(t) in (0, 1, 2):
+                if self.in_fn and self.fn_hint is not None and not out and _number(t) in (0, 1, 2):
+                    hint, own = _rng(self.fn_hint), _rng(t)
+                    if hint is not None and own is not None:
+                        t = _ranged(_strip(t), rg.meet(hint, own))
+                elif self.in_fn and not isinstance(t, Refined) and _number(t) in (0, 1, 2):
                     # The parameter of an fn passed to a built-in function has the range that
                     # Built-in functions lists for it, which is not worked out yet.
                     t = NoRange(t)
@@ -938,7 +944,24 @@ class _Prover:
         return union(ranged, NONE) if has_none(again) or has_none(t.result) else ranged
 
     def builtin_call(self, text: str, node: Form) -> Type:
-        args = [self.expr(x) for x in node.items[1:] if not self.named_arg(x)]
+        positional = [x for x in node.items[1:] if not self.named_arg(x)]
+        arity = ARITY.get(text)
+        if arity is not None and not arity[0] <= len(positional) <= arity[1]:
+            self.fail(f"({text} …) takes {_arity_words(arity)}", node)
+        args = []
+        items_type = None
+        for x in positional:
+            if _label(x) == "fn" and text in FN_OVER_ITEMS and items_type is not None:
+                # The parameter of F that is passed each item of XS has the range of the items
+                # (Rule list-function-parameter-ranges).
+                self.fn_hint = items_type
+                args.append(self.expr(x))
+                self.fn_hint = None
+            else:
+                t = self.expr(x)
+                args.append(t)
+                if items_type is None and isinstance(without_none(t), ListT):
+                    items_type = without_none(t).item
         for x in node.items[1:]:
             if self.named_arg(x):
                 for v in x.items[1:]:
@@ -975,6 +998,8 @@ class _Prover:
         ranges of its arguments hold a value for which it evaluates to none (Rule
         may-evaluate-to-none)."""
         result = self.with_none(text, result, args, node)
+        if text in WHOLE_RANGE:
+            return _with_type_range(result)
         r = _builtin_range(text, args)
         if r is None:
             return result
@@ -1065,10 +1090,18 @@ class _Prover:
         stripped = [_strip(without_none(a)) for a in args]
         if any(t == UNKNOWN for t in stripped):
             return self.propagate(UNKNOWN, args)
-        if all(isinstance(t, ListT) for t in stripped) or any(
-            isinstance(t, ListT) for t in stripped
-        ):
-            return self.propagate(UNKNOWN, args)
+        if any(isinstance(t, ListT) for t in stripped):
+            # Lists of numbers of one known length, item by item, or one list times reals (Rule
+            # operators).
+            lists = [without_none(a) for a in args if isinstance(without_none(a), ListT)]
+            lengths = {t.length for t in lists}
+            reals = [a for a in args if not isinstance(without_none(a), ListT)]
+            if text not in ("+", "-", "*") or None in lengths or len(lengths) > 1:
+                self.fail(f"({text} …) of lists takes lists of one known length", node)
+            if reals and (text != "*" or len(lists) > 1):
+                self.fail("a call of +, - or * on lists takes lists, or reals and one list", node)
+            item = union(*(_strip(t.item) for t in lists), *(_strip(r) for r in reals))
+            return self.propagate(ListT(item, lengths.pop()), args)
         if any(t == POINT for t in stripped):
             return self.propagate(POINT, args)
         if any(isinstance(t, Modular) for t in stripped):
@@ -1345,12 +1378,55 @@ def _no_range(t: Type) -> Type:
     return NoRange(t) if _number(t) is not None else t
 
 
+ARITY = {
+    "+": (1, 99),
+    "*": (1, 99),
+    "-": (1, 99),
+    "/": (2, 2),
+    "^": (2, 2),
+    "mod": (2, 2),
+    "<": (2, 2),
+    "<=": (2, 2),
+    ">": (2, 2),
+    ">=": (2, 2),
+    "=": (2, 2),
+    "!=": (2, 2),
+    "not": (1, 1),
+}
+FN_OVER_ITEMS = frozenset("map where first sorted reduce count any all distinct min max".split())
+WHOLE_RANGE = frozenset(
+    """tan sec csc cot tand secd cscd cotd asind acosd atand acotd asecd acscd rad turn deg to-rad
+    to-turn lerp reduce sum""".split()
+)
+
+
+def _with_type_range(t: Type) -> Type:
+    """A result whose range is the range of its type, not left unknown."""
+    if isinstance(t, NoRange):
+        return t.base
+    if isinstance(t, Union):
+        return union(*(_with_type_range(m) for m in t.members))
+    return t
+
+
+def _arity_words(arity) -> str:
+    lo, hi = arity
+    if lo == hi:
+        return f"{lo} argument" + ("s" if lo > 1 else "")
+    return f"{lo} argument or more"
+
+
 def _builtin_range(text: str, args: list[Type]):
     """The range of a call of a built-in function from the ranges of its arguments, by the Range
     columns of Built-in functions, for the functions whose range is worked out so far."""
     import math as _m
 
     rs = [_rng(without_none(a)) for a in args]
+    if text in WHOLE_RANGE:
+        # "Its type": the range of the result type, which with_builtin_range keeps.
+        return None
+    if text == "dist":
+        return (0.0, num.REAL_LIMIT)
     if text in ("sin", "cos", "sind", "cosd"):
         return (-1.0, 1.0)
     if text in ("asin", "atan", "acsc"):

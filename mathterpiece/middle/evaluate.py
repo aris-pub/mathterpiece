@@ -282,8 +282,10 @@ class Evaluator:
                 channels.append(255)
             return "#" + "".join(f"{c:02x}" for c in channels)
         if name == "polar":
+            # The angle is in degrees: x is R × cos A° and y is R × sin A° (Rule
+            # point-functions).
             r, a = _real(args[0]), _real(args[1])
-            return (num.clamp(r * math.cos(a)), num.clamp(r * math.sin(a)))
+            return (num.clamp(r * old_builtins.cosd(a)), num.clamp(r * old_builtins.sind(a)))
         if name == "dist":
             (ax, ay), (bx, by) = args
             return num.clamp(math.hypot(bx - ax, by - ay))
