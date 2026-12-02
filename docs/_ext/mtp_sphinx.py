@@ -488,7 +488,15 @@ class MtpExample(SphinxDirective):
     def run(self):
         src = "\n".join(self.content)
         try:
-            mtpc = compiled(src)
+            if self.env.docname.startswith("spec/"):
+                # The spec's own examples are in the syntax of the spec, which the new compiler
+                # reads (mathterpiece/middle).
+                from mathterpiece.middle.compile import compile_source
+                from mathterpiece.mtpc import write
+
+                mtpc = write(compile_source(src))
+            else:
+                mtpc = compiled(src)
         except Exception as e:  # a parse or compile error, with its line and column
             raise self.error(f"the example does not compile: {e}") from None
         model = json.loads(mtpc)

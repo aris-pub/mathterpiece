@@ -193,8 +193,11 @@ For example:
 (multi-select shown curves (label 'curves') (kind 'checkbox')
   (opt 'circle') (opt 'ellipse') (opt 'parabola') (opt 'hyperbola'))
 
+(real k 0.5)
 (slider size k (from 0) (to 1) (label 'k'))
+(angle theta 0)
 (dial turn theta (step 15))
+(int n 3 (>= 3) (<= 12))
 (number-field sides n (label 'sides'))
 ```
 
@@ -221,6 +224,7 @@ and lets the reader scrub it, and a stepper goes through its steps one at a time
 ````
 
 ```mtp
+(real k 0)
 (button b (move k (to 1) (duration 2)) (label 'go'))
 ```
 
