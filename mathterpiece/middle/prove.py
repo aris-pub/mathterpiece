@@ -438,8 +438,23 @@ class _Prover:
             return
         if label == "colormap" and len(node.items) >= 2 and isinstance(node.items[1], Def):
             self.types[node.items[1].decl] = FuncT((REAL,), COLOR)
-            for x in node.items[2:]:
-                self.expr(x) if not _label(x) else None
+            colors = next(
+                (x for x in node.items[2:] if _label(x) not in ("positions", "doc")), None
+            )
+            if colors is None:
+                self.fail("a colormap takes a list of colors", node)
+            self.check(self.expr(colors), ListT(COLOR), colors, "the colors of a colormap")
+            given = next((x for x in node.items[2:] if _label(x) == "positions"), None)
+            if given is not None and len(given.items) == 2:
+                self.check(self.expr(given.items[1]), ListT(REAL), given.items[1], "the positions")
+                ps, cs = self.known(given.items[1]), self.known(colors)
+                if not isinstance(ps, list):
+                    self.fail("the positions of a colormap are known when compiling", given)
+                if isinstance(cs, list) and len(ps) != len(cs):
+                    # Rule colormaps.
+                    self.fail("a colormap has one position for each color", given)
+                if any(Fraction(a) > Fraction(b) for a, b in zip(ps, ps[1:], strict=False)):
+                    self.fail("no position of a colormap is below the one before it", given)
             return
         if label == "type" and len(node.items) >= 3 and isinstance(node.items[1], Def):
             self.named_types[node.items[1].decl] = self.refined(

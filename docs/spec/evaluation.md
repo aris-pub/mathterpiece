@@ -369,6 +369,32 @@ runtime rounds halves up (`Math.round`, web/src/builtins.ts, line 389). So
 mtp-nk2w.
 :::
 
+### Colormaps
+
+This rule exists to define the function from a real to a color that a colormap declares.
+
+````{rule} colormaps
+```mtp-sig
+(colormap NAME COLORS:list[color]
+  (positions:list[real]|none none)
+  (doc:string ''))
+```
+
+`(colormap NAME COLORS)` declares the function `NAME`, of type `colormap`, that takes a real X and
+evaluates to a color. Each color of `COLORS` has a position, the item of `positions` at the same
+index, and with no `positions` the colors are evenly apart from 0 to 1. `(NAME X)` is the first
+color for an X at or below the first position, the last color for an X at or above the last
+position, and `(mix C D T)` for an X between the positions P and Q of two neighboring colors C and
+D, with T the fraction (X - P) / (Q - P). Two neighboring colors at the same position make an edge:
+at that position and above it, the color is the later one. A `positions` whose length is not the
+length of `COLORS`, or that has an item below the item before it, is a compile error.
+````
+
+So with `(colormap heat {#'blue' #'white' #'red'})`, `(heat 0.25)` is the color halfway between
+blue and white, and with `(positions {-1 0 1})`, `(heat 0)` is white. With
+`(colormap land {#'navy' #'skyblue' #'tan'} (positions {-1 0 0}))`, the color goes from navy to sky
+blue below 0 and is tan from 0 up.
+
 ## Randomness
 
 This rule exists so that the runtime can compute every random value again from the value of a seed.

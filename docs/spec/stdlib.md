@@ -26,28 +26,28 @@ This rule exists to list the colors of the default look of mtp, each with a valu
 The file `style` holds exactly these declarations:
 
 ```mtp
-(color red (light-dark #'ac2e2b' #'f26b6c'))
-(color orange (light-dark #'c0522b' #'f79a41'))
-(color yellow (light-dark #'d57a01' #'ffd31b'))
-(color green (light-dark #'71a05b' #'98df96'))
-(color teal (light-dark #'158c7f' #'39cbb5'))
-(color blue (light-dark #'0561b3' #'6aa2ce'))
-(color purple (light-dark #'8b3be2' #'a37cff'))
-(color pink (light-dark #'e54393' #'c16291'))
+(color red (light-dark #'ac2e2b' #'f26b6c') (const))
+(color orange (light-dark #'c0522b' #'f79a41') (const))
+(color yellow (light-dark #'d57a01' #'ffd31b') (const))
+(color green (light-dark #'71a05b' #'98df96') (const))
+(color teal (light-dark #'158c7f' #'39cbb5') (const))
+(color blue (light-dark #'0561b3' #'6aa2ce') (const))
+(color purple (light-dark #'8b3be2' #'a37cff') (const))
+(color pink (light-dark #'e54393' #'c16291') (const))
 
-(color gray-0 (light-dark #'ffffff' #'13181b'))
-(color gray-50 (light-dark #'fcfefe' #'1c242a'))
-(color gray-100 (light-dark #'edf0f2' #'2a3740'))
-(color gray-200 (light-dark #'dae1e5' #'38454f'))
-(color gray-300 (light-dark #'c2ccd3' #'475662'))
-(color gray-400 (light-dark #'b3bfc7' #'566877'))
-(color gray-500 (light-dark #'a9b7c1' #'67798a'))
-(color gray-600 (light-dark #'8b9fad' #'7a8a99'))
-(color gray-700 (light-dark #'5f7186' #'8c9ba8'))
-(color gray-800 (light-dark #'51636f' #'a0acb7'))
-(color gray-900 (light-dark #'3c4952' #'b5bfc8'))
-(color gray-950 (light-dark #'13181b' #'ced6dc'))
-(color gray-1000 (light-dark #'000000' #'e8edf0'))
+(color gray-0 (light-dark #'ffffff' #'13181b') (const))
+(color gray-50 (light-dark #'fcfefe' #'1c242a') (const))
+(color gray-100 (light-dark #'edf0f2' #'2a3740') (const))
+(color gray-200 (light-dark #'dae1e5' #'38454f') (const))
+(color gray-300 (light-dark #'c2ccd3' #'475662') (const))
+(color gray-400 (light-dark #'b3bfc7' #'566877') (const))
+(color gray-500 (light-dark #'a9b7c1' #'67798a') (const))
+(color gray-600 (light-dark #'8b9fad' #'7a8a99') (const))
+(color gray-700 (light-dark #'5f7186' #'8c9ba8') (const))
+(color gray-800 (light-dark #'51636f' #'a0acb7') (const))
+(color gray-900 (light-dark #'3c4952' #'b5bfc8') (const))
+(color gray-950 (light-dark #'13181b' #'ced6dc') (const))
+(color gray-1000 (light-dark #'000000' #'e8edf0') (const))
 
 (color paper gray-0 doc@'The page.')
 (color ink gray-900 doc@'Text and lines.')
@@ -233,7 +233,7 @@ The file `marks` holds exactly `(import style ink)`, the function `tick-gap`, an
   doc@'A round spacing for the ticks of an axis span long: 1, 2 or 5 times a power of ten,
 giving about five ticks.'
   (let ((raw (/ span 5))
-        (p (^ 10 (floor (log raw 10)))))
+        (p (^ 10 (floor (or? (log raw 10) 0)))))
     (first {p (* 2 p) (* 5 p) (* 10 p)} (fn ((real s)) (>= s raw)))))
 ```
 
@@ -327,11 +327,11 @@ The file `math` holds exactly these declarations:
 gives d. none when a is b.'
   (+ c (* (- d c) (/ (- x a) (- b a)))))
 
-(func[(int (>= 1))] factorial ((int n (>= 0)))
+(func[(int (>= 1))] factorial (((int (>= 0)) n))
   doc@'n! = 1 · 2 · … · n, and 0! = 1.'
   (max 1 (reduce (range 1 (+ n 1)) 1 (fn ((int p) (int k)) (* p k)))))
 
-(func[int] binomial ((int n (>= 0)) (int k (>= 0)))
+(func[int] binomial (((int (>= 0)) n) ((int (>= 0)) k))
   doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!), and 0 when k is above n.'
   (if (> k n) 0 (floor (/ (factorial n) (* (factorial k) (factorial (max 0 (- n k))))))))
 
@@ -476,19 +476,19 @@ This rule exists to list the animations that are used most in figures, each of w
 The file `animations` holds exactly these declarations:
 
 ```mtp
-(animation fade-in ((shape s) (real duration 0.4))
+(animation fade-in ((shape s) ((real (>= 0)) duration 0.4))
   doc@'s comes into view: its opacity goes from 0 to 1.'
   (move s.opacity (from 0) (to 1) (duration duration)))
 
-(animation fade-out ((shape s) (real duration 0.4))
+(animation fade-out ((shape s) ((real (>= 0)) duration 0.4))
   doc@'s goes out of view: its opacity goes to 0.'
   (move s.opacity (to 0) (duration duration)))
 
-(animation draw-on ((shape s) (real duration 0.8))
+(animation draw-on ((shape s) ((real (>= 0)) duration 0.8))
   doc@'s is drawn along its outline from its start, as if by a pen.'
   (move s.drawn (from 0) (to 1) (duration duration)))
 
-(animation pulse ((shape s) (real size 1.2) (real duration 0.5))
+(animation pulse ((shape s) (real size 1.2) ((real (>= 0)) duration 0.5))
   doc@'s grows to size and back, once, to draw the eye to it.'
   (in-order
     (at-once (move s.scale-x (to size) (duration (/ duration 2)))
