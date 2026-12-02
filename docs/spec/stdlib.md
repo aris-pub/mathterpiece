@@ -337,7 +337,7 @@ gives d. none when a is b.'
 
 (func[int] gcd ((int a) (int b))
   doc@'The greatest common divisor of a and b, by Euclid\'s algorithm. (gcd 0 0) is 0.'
-  (if (= b 0) (abs a) (gcd b (mod a b))))
+  (if (= b 0) (abs a) (gcd (abs b) (mod a (max 1 (abs b))))))
 ```
 ````
 
