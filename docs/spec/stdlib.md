@@ -327,7 +327,7 @@ The file `math` holds exactly these declarations:
 gives d. none when a is b.'
   (+ c (* (- d c) (/ (- x a) (- b a)))))
 
-(func[int] factorial ((int n (>= 0)))
+(func[(int (>= 1))] factorial ((int n (>= 0)))
   doc@'n! = 1 · 2 · … · n, and 0! = 1.'
   (reduce (range 1 (+ n 1)) 1 (fn ((int p) (int k)) (* p k))))
 
