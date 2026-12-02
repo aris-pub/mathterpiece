@@ -587,6 +587,19 @@ class _Lowerer:
         self.model.funcs[_text(name)] = fid
         body = [x for x in node.items[3:] if _label(x) != "doc"][0]
         f.body = self.expr(body, env)
+        declared = self.prover.bodies.get(name.decl, (None, None, None))[2]
+        if declared is not None and new.has_none(declared):
+            # A body that may break the conditions of a result type that includes none is none
+            # there (Rule unproved-conditions).
+            f.body = self.checked(f.body, body, declared)
+            target = new.without_none(declared)
+            if isinstance(target, new.Refined):
+                self.evaluator.results[name.decl] = (
+                    target.lo,
+                    target.hi,
+                    target.lo_open,
+                    target.hi_open,
+                )
         f.deps = f.body.deps
         return fid
 
@@ -777,6 +790,13 @@ class _Lowerer:
                 given[label] = defaults[label]
             if label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
+                if _nullable(node) and attrs[label].expr is not None and "value" in spec:
+                    # An attribute of a shape declared H|none that may break its conditions makes
+                    # the shape none there (Rule unproved-conditions).
+                    sig_t = signature_type(spec["value"])
+                    attrs[label].expr = self.checked(
+                        attrs[label].expr, given[label].items[1], new.union(sig_t, new.NONE)
+                    )
             else:
                 attrs[label] = Attribute(t, self.default(spec, kind, label))
             if label == "face":

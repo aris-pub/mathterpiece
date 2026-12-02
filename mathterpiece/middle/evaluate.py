@@ -51,6 +51,9 @@ class Closure:
     env: dict
     # The default of each parameter that has one, by its key.
     defaults: dict = field(default_factory=dict)
+    # For a result type that includes none, its comparisons (lo, hi, lo_open, hi_open): a result
+    # that breaks them is none (Rule unproved-conditions).
+    result: tuple | None = None
 
 
 def _label(node: Node) -> str | None:
@@ -82,6 +85,7 @@ class Evaluator:
         # in that copy.
         self.captured: dict[int, dict] = {}
         self.defaults: dict[int, dict] = {}
+        self.results: dict[int, tuple] = {}
 
     def evaluate(self, node: Node, env: dict):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -109,6 +113,7 @@ class Evaluator:
                     body,
                     {**self.captured.get(node.decl, {}), **env},
                     self.defaults.get(node.decl, {}),
+                    self.results.get(node.decl),
                 )
             raise NotKnown
         if not isinstance(node, Form) or not node.items:
@@ -229,9 +234,20 @@ class Evaluator:
                 env[k] = d[1] if isinstance(d, tuple) else self.evaluate(d, env)
             self.depth += 1
             try:
-                return self.evaluate(fn.body, env)
+                v = self.evaluate(fn.body, env)
             finally:
                 self.depth -= 1
+            if fn.result is not None and _is_number(v) and not isinstance(v, complex):
+                lo, hi, lo_open, hi_open = fn.result
+                x = Fraction(v)
+                if (
+                    lo is not None
+                    and (x < lo or lo_open and x == lo)
+                    or hi is not None
+                    and (x > hi or hi_open and x == hi)
+                ):
+                    return None
+            return v
         if isinstance(fn, tuple) and fn and fn[0] == "builtin":
             return self.builtin(fn[1], args, named)
         raise NotKnown
