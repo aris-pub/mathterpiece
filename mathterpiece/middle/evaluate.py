@@ -9,8 +9,9 @@ whose value is known only while drawing."""
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
@@ -32,7 +33,10 @@ from mathterpiece.nodes import (
 )
 
 # The call depth limit (Rule call-depth-limit).
-CALL_DEPTH_LIMIT = 1000
+# max-call-depth (Rule call-depth-limit).
+CALL_DEPTH_LIMIT = 256
+# Each call of the evaluator takes a few frames of Python's stack.
+sys.setrecursionlimit(max(sys.getrecursionlimit(), 40_000))
 CONSTANTS = {"pi": math.pi, "tau": math.tau, "euler": math.e}
 
 
@@ -103,6 +107,8 @@ class Evaluator:
         # For an expression node or the key of a parameter, the ends lo and hi of its modular
         # type, or None.
         self.modular = None
+        # For the key of a parameter, whether its type leaves none out.
+        self.refuses_none = None
 
     def evaluate(self, node: Node, env: dict):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -249,7 +255,7 @@ class Evaluator:
         lag_node = None
         if isinstance(x, Form) and _label(x) in ("move", "with-lag"):
             lag_node = next((y for y in x.items[1:] if _label(y) == "lag"), None)
-            d = self.movement_duration(x, env, defaults)
+            d = self.movement_duration(x, env, defaults if _label(x) == "move" else {})
         else:
             v = self.evaluate(x, env)
             if not (isinstance(v, tuple) and v[:1] == ("movement",)):
@@ -302,6 +308,10 @@ class Evaluator:
                 raise TooDeep
             env = dict(fn.env)
             for k, a in zip(fn.params, args, strict=False):
+                if a is None and self.refuses_none is not None and self.refuses_none(k):
+                    # A call evaluates to none when an argument that its parameter does not
+                    # allow is none (Rule none-propagates).
+                    return None
                 # A parameter of a modular type brings the number that it receives into its
                 # interval (Rule modular-types).
                 ends = self.modular(k) if self.modular is not None else None
@@ -339,7 +349,12 @@ class Evaluator:
         raise NotKnown
 
     def builtin(self, name: str, args: list, named: dict):
-        if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
+        lerp_color = name == "lerp" and any(isinstance(a, str) for a in args[:2])
+        if (
+            any(a is None for a in args)
+            and name not in ("none?", "some?", "somes", "=", "!=")
+            and not lerp_color
+        ):
             # A call evaluates to none when an argument is none (Rule none-propagates).
             return None
         if name == "steps" and args:
@@ -382,12 +397,23 @@ class Evaluator:
             x = _real(args[0])
             if x <= 0:
                 return None
-            if len(args) > 1:
-                b = _real(args[1])
-                if b <= 0 or b == 1:
-                    return None
-                return num.clamp(math.log(x) / math.log(b))
-            return num.clamp(math.log(x))
+            # Worked out to 60 digits and rounded once (Rule correctly-rounded-reals).
+            with localcontext() as ctx:
+                ctx.prec = 60
+                ln = Decimal(x).ln()
+                if len(args) > 1:
+                    b = _real(args[1])
+                    if b <= 0 or b == 1:
+                        return None
+                    return num.clamp(float(ln / Decimal(b).ln()))
+                return num.clamp(float(ln))
+        if name == "exp" and len(args) == 1 and _is_number(args[0]):
+            x = _real(args[0])
+            if x > 709.8:
+                return num.REAL_LIMIT
+            with localcontext() as ctx:
+                ctx.prec = 60
+                return num.clamp(float(Decimal(x).exp()))
         if name in ("round", "floor", "ceil"):
             # A real is rounded on its shortest decimal form (Rule rounding).
             x = (
@@ -401,8 +427,14 @@ class Evaluator:
                 return math.ceil(x)
             return math.floor(x + Fraction(1, 2)) if x >= 0 else -math.floor(-x + Fraction(1, 2))
         if name == "places":
-            x, k = Fraction(args[0]), args[1]
-            scale = Fraction(10) ** k
+            # On the decimal with the fewest digits that converts back to the real, halves away
+            # from 0 (Rule rounding).
+            x = (
+                Fraction(Decimal(repr(args[0])))
+                if isinstance(args[0], float)
+                else Fraction(args[0])
+            )
+            scale = Fraction(10) ** args[1]
             y = x * scale
             r = math.floor(y + Fraction(1, 2)) if y >= 0 else -math.floor(-y + Fraction(1, 2))
             return num.clamp(float(Fraction(r) / scale))
@@ -476,7 +508,10 @@ class Evaluator:
 
     def lerp(self, a, b, t):
         t = min(max(_real(t), 0.0), 1.0)
-        if isinstance(a, str):
+        if isinstance(a, str) or isinstance(b, str):
+            # A color that is none is the transparent color (Rule number-functions).
+            a = "#00000000" if a is None else a
+            b = "#00000000" if b is None else b
             return colors.mix(a, b, t)
         if isinstance(a, list):
             if len(a) != len(b):

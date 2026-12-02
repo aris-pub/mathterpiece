@@ -397,8 +397,36 @@ class _Writers:
             for m in _walk(node):
                 if _label(m) == "move" and len(m.items) > 1 and not isinstance(m.items[1], NoneLit):
                     self.reads_no_target(m)
+                head = m.items[0] if isinstance(m, Form) and m.items else None
+                if isinstance(head, Ref) and head.decl in self.animations:
+                    self.use_reads_no_target(m, {})
         if kind in ("on-show", "on-hide"):
             self.shows(node, kind)
+
+    def use_reads_no_target(self, use: Form, args: dict) -> None:
+        """Rule on-view-reads-no-target through a use of an animation: its body with each
+        parameter replaced by its argument (Rule animation-movements)."""
+        template = self.animations[use.items[0].decl]
+        params = template.items[2].items if len(template.items) > 2 else ()
+        given = dict(args)
+        for prm, arg in zip(params, use.items[1:], strict=False):
+            key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
+            given[key] = args.get(arg.decl, arg) if isinstance(arg, Ref) else arg
+        for m in _walk(Form(tuple(template.items[3:]), template.pos)):
+            if _label(m) == "move" and len(m.items) > 1 and not isinstance(m.items[1], NoneLit):
+                written = self.writes_of(Form((m,), m.pos), given)
+                for x in m.items[2:]:
+                    if _label(x) != "to" or len(x.items) != 2:
+                        continue
+                    reads = set(self.depends(x.items[1]))
+                    for r in _walk(x.items[1]):
+                        if isinstance(r, Ref) and r.decl in given:
+                            reads |= set(self.depends(given[r.decl]))
+                    if written & reads:
+                        self.fail("the to of a movement in an on-view reads its target", use)
+            head = m.items[0] if isinstance(m, Form) and m.items else None
+            if isinstance(head, Ref) and head.decl in self.animations:
+                self.use_reads_no_target(m, given)
 
     def reads_no_target(self, move: Form) -> None:
         """Rule on-view-reads-no-target: the to of a move in an on-view does not read its target,
@@ -422,7 +450,11 @@ class _Writers:
         def covered(key: int, through: bool) -> bool:
             here = all(("a", key, a) in written for a in ("drawn", "opacity"))
             ok = through or here
-            return ok and all(covered(c, ok) for c in self.children.get(key, ()))
+            children = self.children.get(key, ())
+            if not ok and children:
+                # A collection that the movement does not write is drawn as its members are.
+                return all(covered(c, False) for c in children)
+            return ok and all(covered(c, ok) for c in children)
 
         if not covered(source.decl, False):
             self.fail(
@@ -430,6 +462,21 @@ class _Writers:
                 " of every shape that it holds",
                 node,
             )
+        inside = {source.decl}
+        todo = [source.decl]
+        while todo:
+            for c in self.children.get(todo.pop(), ()):
+                if c not in inside:
+                    inside.add(c)
+                    todo.append(c)
+        for w in written:
+            if w[0] != "a" or w[1] not in inside:
+                # Rule show-and-hide-targets.
+                self.fail(
+                    f"the movement of an {kind} writes only to attributes of its source and of"
+                    " the shapes that it holds",
+                    node,
+                )
 
     def movement(self, node: Form, stand_in: bool) -> list:
         label = _label(node)

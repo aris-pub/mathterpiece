@@ -353,6 +353,7 @@ class _Prover:
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
         self.animation_params: set = set()
+        self.seed_params: set = set()
         self.node_types: dict[int, tuple] = {}
         self.modular_nodes: dict[int, tuple] = {}
         self.member_templates: dict[int, dict] = {}
@@ -549,9 +550,14 @@ class _Prover:
             saved_params = self.animation_params
             if label == "animation":
                 self.animation_params = {_param_key(p) for p in node.items[2].items}
+                self.seed_params |= {_param_key(p) for p in node.items[2].items if _is_seed_type(p)}
                 if not body:
                     # (animation NAME PARAMS BODY:movement) (Rule animation-signature).
                     self.fail("an animation takes a body, which is a movement", node)
+                for x in _walk_nodes(Form(tuple(body), node.pos)):
+                    if isinstance(x, Ref) and x.decl == node.items[1].decl:
+                        # Rule animation-movements: the use would never end being written out.
+                        self.fail("the body of an animation holds no use of the animation", x)
             try:
                 for x in node.items[3:]:
                     if _label(x) in ("as", "doc"):
@@ -720,6 +726,8 @@ class _Prover:
                 expected = attrs[label]
             elif label in ("x", "y") or label in FRAME_LABELS:
                 expected = REAL
+            elif label in ("pos", "shift"):
+                expected = POINT
             elif base is not None and label in SHAPE_ATTRIBUTES.get(base, {}):
                 if label in body_sets:
                     # Rule motif-and-variant-types: the variant's shape sets it.
@@ -786,6 +794,8 @@ class _Prover:
         own["shift"] = POINT
         if kind != "scene" and label in own:
             return own[label]
+        if kind == "scene" and label in ("doc", "name"):
+            return STRING
         if kind == "scene":
             self.fail(f"the scene has no attribute {label!r}", key)
         templates = self.member_templates.get(decl, {})
@@ -1208,8 +1218,19 @@ class _Prover:
     def object_items(self, node: Form, kind: str, nullable: bool, sig_start: int) -> None:
         if kind == "on-drag":
             self.drag_target(node)
+        if kind in MOVING_LISTENERS:
+            self.listener_movement(node, kind)
+        if kind == "canvas":
+            self.canvas_listeners(node)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
+        if kind == "text" and not [
+            x
+            for x in node.items[2:]
+            if not (isinstance(x, Form) and (_label(x) in named or _label(x) in ("doc", "like")))
+        ]:
+            # (text NAME VALUE:string …): the value is required (Rule shape-signatures).
+            self.fail("a text takes its value, a string", node)
         start = sig_start
         k = 0
         seen: set = set()
@@ -1251,6 +1272,9 @@ class _Prover:
                     )
             elif label == "clip" and len(x.items) == 2:
                 shape = x.items[1]
+                if isinstance(shape, NoneLit):
+                    # (clip none) is the default: no clip (Rule collection-signatures).
+                    continue
                 if _label(shape) not in CLIP_KINDS:
                     self.fail(
                         "the shape of a clip is a circle, a rect, an ellipse, a triangle, a polygon"
@@ -1587,15 +1611,47 @@ class _Prover:
         v = self.known_here(node)
         if v is not NOT_KNOWN or not isinstance(node, Form):
             return v
+        head = node.items[0] if node.items else None
+        template = self.templates.get(head.decl) if isinstance(head, Ref) else None
+        if template is not None and _label(template) == "animation":
+            # A use of an animation is its body with each parameter replaced by its argument
+            # (Rule animation-movements).
+            params = template.items[2].items
+            given = [x for x in node.items[1:] if not self.named_arg(x)]
+            saved = dict(self.values)
+            try:
+                for k, prm in enumerate(params):
+                    arg = (
+                        given[k]
+                        if k < len(given)
+                        else (
+                            prm.items[2] if isinstance(prm, Form) and len(prm.items) > 2 else None
+                        )
+                    )
+                    value = self.known(arg) if arg is not None else NOT_KNOWN
+                    if value is not NOT_KNOWN:
+                        self.values[_param_key(prm)] = value
+                body = [x for x in template.items[3:] if _label(x) not in ("as", "doc")]
+                return self.known(body[0]) if body else NOT_KNOWN
+            finally:
+                self.values = saved
         from mathterpiece.middle.evaluate import Evaluator, NotKnown, TooDeep
 
         if self.evaluator is None:
             self.evaluator = Evaluator(self.decls, {})
             self.evaluator.modular = self.modular_ends
+            self.evaluator.refuses_none = self.refuses_none
         try:
             return self.evaluator.evaluate(node, self.values)
-        except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
+        except TooDeep:
+            # Rule call-depth-limit.
+            self.fail("a call known when compiling goes deeper than 256 calls", node)
+        except (NotKnown, RecursionError, TypeError, ValueError, ZeroDivisionError):
             return NOT_KNOWN
+
+    def refuses_none(self, key: int) -> bool:
+        t = self.types.get(key, UNKNOWN)
+        return t != UNKNOWN and not has_none(t)
 
     def modular_ends(self, x) -> tuple | None:
         """The ends of the modular type of a sum, or of a parameter by its key, or None."""
@@ -1930,6 +1986,10 @@ class _Prover:
                     if not given and decl.text == "rand":
                         return _ranged(REAL, (0.0, 1.0))
                     if len(ends) == 2 and all(_is_plain_number(v) for v in ends):
+                        if ends[0] > ends[1]:
+                            # Bounds in the wrong order make the call none (Rule
+                            # none-for-known-arguments).
+                            return NONE
                         return _ranged(base, (ends[0], ends[1]))
                     return _ranged(base, rg.whole(0 if base == INT else 2))
                 return result
@@ -2064,6 +2124,9 @@ class _Prover:
                 t = attrs[label]
             elif label in ("x", "y") or label in FRAME_LABELS:
                 t = REAL
+            elif label in ("pos", "shift"):
+                # Every shape has a position, and every frame a shift (Rule motif-shapes).
+                t = POINT
             elif None in attrs:
                 t = UNKNOWN
             elif label in SPREAD_ATTRIBUTES:
@@ -2106,6 +2169,16 @@ class _Prover:
                     self.check(
                         t, union(_ranged(INT, (1, num.LIMIT)), NONE), x.items[1], "the rounds"
                     )
+                n = self.known(x.items[1])
+                if isinstance(x.items[1], NoneLit) or _is_plain_number(n) and n > 1:
+                    one = self.known(Form(tuple(y for y in node.items if y is not x), node.pos))
+                    if isinstance(one, tuple) and one[:1] == ("movement",) and one[1] == 0:
+                        # Rule group-rounds: rounds of 0 seconds would never let time pass.
+                        self.fail(
+                            "a movement group that plays its rounds again lasts more than 0"
+                            " seconds a round",
+                            x,
+                        )
             elif label == "defaults":
                 if len(x.items) < 2:
                     self.fail("the defaults of a movement group hold at least one item", x)
@@ -2134,6 +2207,68 @@ class _Prover:
             self.fail(f"{what} is a movement, not {_strip(t)}", x)
         return t
 
+    def canvas_listeners(self, node: Form) -> None:
+        """The listeners of a canvas: one on-view (Rule one-on-view), one on-show and one
+        on-hide for each source (Rule one-show-and-hide-per-shape), an on-view and an on-ready
+        each with a movement (Rule view-listener-signatures), and an on-view that ends (Rule
+        on-view-movement)."""
+        seen: set = set()
+        for x in _all_forms(node.items[2:]):
+            kind = _label(x)
+            if kind == "on-view":
+                if "on-view" in seen:
+                    self.fail("a canvas has one on-view", x)
+                seen.add("on-view")
+            if kind in ("on-show", "on-hide") and len(x.items) > 1:
+                source = x.items[1]
+                key = (kind, source.decl if isinstance(source, Ref) else id(source))
+                if key in seen:
+                    self.fail(f"a canvas has one {kind} for each shape", x)
+                seen.add(key)
+            if kind in ("on-view", "on-ready"):
+                movements = [y for y in x.items[1:] if self.is_movement_node(y)]
+                if not movements:
+                    self.fail(f"an {kind} takes a movement", x)
+                if kind == "on-view":
+                    v = self.known(movements[0])
+                    if isinstance(v, tuple) and v[:1] == ("movement",) and v[1] is None:
+                        self.fail(
+                            "the movement of an on-view ends, since the canvas is ready when it"
+                            " does: play a loop from an on-ready",
+                            movements[0],
+                        )
+
+    def listener_movement(self, node: Form, kind: str) -> None:
+        """Rule listener-signatures: a listener takes a movement, an instant for an on-drag and
+        an on-pointermove, and the name of its (as N) stands for a point (Rule pointer-binding)."""
+        for x in node.items[1:]:
+            if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def):
+                self.types[x.items[1].decl] = POINT
+        movements = [x for x in node.items[1:] if self.is_movement_node(x)]
+        if not movements:
+            self.fail(f"an {kind} takes a movement", node)
+        if kind in ("on-drag", "on-pointermove"):
+            v = self.known(movements[0])
+            if isinstance(v, tuple) and v[:1] == ("movement",) and v[1] != 0:
+                self.fail(f"the movement of an {kind} is an instant, of duration 0", movements[0])
+
+    def is_movement_node(self, x: Node) -> bool:
+        if _label(x) in MOVEMENT_HEADS:
+            return True
+        head = x.items[0] if isinstance(x, Form) and x.items else x
+        if isinstance(head, Ref):
+            d = self.decls.get(head.decl)
+            if d is not None and d.kind in ("animation", "movement"):
+                return True
+            return (
+                d is not None
+                and d.kind == "builtin"
+                and head.text == "dice-roll"
+                or head.decl in self.templates
+                and _label(self.templates[head.decl]) == "animation"
+            )
+        return False
+
     def drag_target(self, node: Form) -> None:
         """Rule drag-group-shift: a collection is dragged by its shift, never by its pos, x or y."""
         for m in _all_forms(node.items[1:]):
@@ -2159,6 +2294,13 @@ class _Prover:
         (Rule expected-types)."""
         if len(node.items) < 2:
             return
+        if (
+            isinstance(node.items[1], Ref)
+            and node.items[1].decl in self.animation_params
+            and node.items[1].decl not in self.seed_params
+        ):
+            # Rule animation-parameters: a parameter is a value, which no movement writes.
+            self.fail("a movement writes to no parameter of its animation", node.items[1])
         target = self.expr(node.items[1])
         if _label(node.items[1]) == ".":
             whole = _strip(without_none(self.expr(node.items[1].items[1])))
@@ -2389,6 +2531,13 @@ class _Prover:
             if isinstance(first, ListT) and has_none(first.item):
                 # Rule none-never-a-condition.
                 self.fail(f"the items of the list passed to {text} may be none", node)
+        if (
+            text == "lerp"
+            and len(args) == 3
+            and COLOR in (_strip(without_none(a)) for a in args[:2])
+        ):
+            # A color that is none is the transparent color (Rule number-functions).
+            return union(COLOR, NONE) if has_none(args[2]) else COLOR
         if text == "unwrap" and len(args) == 1:
             # The number of a modular value as an ordinary number (Rule modular-types).
             t = without_none(args[0])
@@ -2778,6 +2927,9 @@ class _Prover:
             chosen[letter] = u
         for a, p in pairs:
             expected = _subst(p, chosen)
+            if a == NONE:
+                # An argument that is none makes the call none (Rule none-propagates).
+                continue
             if not subtype(_strip(without_none(a)), _strip(expected)) and not isinstance(
                 expected, FuncT
             ):
@@ -2965,8 +3117,12 @@ TEMPLATE_KINDS = frozenset(
     {"animation", "motif", "variant", "func", "type", "interface", "colormap", "scene"}
 )
 MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "wait"})
+# The listeners that take a movement (Rule listener-signatures).
+MOVING_LISTENERS = frozenset(
+    "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
+)
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
-FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y", "pos"})
+FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y"})
 SPREAD_ATTRIBUTES = frozenset(
     """fill stroke stroke-width opacity fill-opacity stroke-opacity dash line-cap line-join
     drawn pointer-events""".split()
@@ -3069,6 +3225,21 @@ def _builtin_range(text: str, args: list[Type]):
         return None
     if text == "abs":
         return rg.absolute(rs[0])
+    if text == "places" and len(rs) == 2:
+        # Each end of X rounded to each int of the range of K, and the whole number limit when
+        # that range holds more than 21 ints (Rule number-functions).
+        (lo, hi), (klo, khi) = rs
+        if khi - klo + 1 > 21:
+            return rg.whole(2)
+        from mathterpiece.middle.evaluate import Evaluator
+
+        ev = Evaluator({}, {})
+        ends = [
+            ev.builtin("places", [float(e), int(k)], {})
+            for e in (lo, hi)
+            for k in range(int(klo), int(khi) + 1)
+        ]
+        return (min(ends), max(ends))
     if text == "sqrt":
         lo = max(Fraction(rs[0][0]), 0)
         hi = max(Fraction(rs[0][1]), 0)

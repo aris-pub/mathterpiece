@@ -314,6 +314,7 @@ class _Resolver:
         # whether the file rand is imported, directly or not (Rule default-seed).
         self.seeds: set[int] = set()
         self.seed_typed: set[int] = set()
+        self.seed_params: set[int] = set()
         self.seed_types: set[int] = set()
         self.rand_imported = False
         self.builtins: dict[str, int] = {}
@@ -375,7 +376,10 @@ class _Resolver:
                     given = named[0].items[1] if named and len(named[0].items) == 2 else None
                     if first.decl == rand.get("next-seed") and len(items) == 2:
                         given = items[1]
-                if given is not None and not (isinstance(given, Ref) and given.decl in self.seeds):
+                if given is not None and not (
+                    isinstance(given, Ref)
+                    and (given.decl in self.seeds or given.decl in self.seed_params)
+                ):
                     raise CompileError(
                         "a seed is a free variable of type rand-seed (Rule seed-variable)",
                         given.pos,
@@ -688,12 +692,12 @@ class _Resolver:
                 raise CompileError("each parameter is (TYPE NAME DEFAULT?)", p.pos)
             type_ = self.type_(p.items[0], outer)
             default = [self.condition(x, outer) for x in p.items[2:]]
-            out.append(
-                Form(
-                    (type_, inner.add(_text(p.items[1]), "binding", p.items[1].pos), *default),
-                    p.pos,
-                )
-            )
+            name = inner.add(_text(p.items[1]), "binding", p.items[1].pos)
+            if _text(p.items[0]) == "rand-seed":
+                # A parameter of type rand-seed stands for the seed that is its argument (Rule
+                # seed-parameters).
+                self.seed_params.add(name.decl)
+            out.append(Form((type_, name, *default), p.pos))
         return Form(tuple(out), node.pos)
 
     def function(self, node: Form, scope: _Scope) -> Form:
@@ -978,6 +982,9 @@ class _Resolver:
                 self.built_names = True
         as_scope = scope
         for x in node.items[1:]:
+            if _head(x) == "as" and "as" in named and not (len(x.items) == 2 and _text(x.items[1])):
+                # Rule pointer-binding: (as N) takes one name.
+                raise CompileError("(as N) takes a name, which stands for the pointer", x.pos)
             if _head(x) == "as" and "as" in named and len(x.items) == 2 and _text(x.items[1]):
                 as_scope = _Scope(scope, self, body=False)
                 as_scope.add(_text(x.items[1]), "binding", x.items[1].pos)
