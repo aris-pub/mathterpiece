@@ -978,6 +978,9 @@ class _Resolver:
                 self.built_names = True
         as_scope = scope
         for x in node.items[1:]:
+            if _head(x) == "as" and "as" in named and not (len(x.items) == 2 and _text(x.items[1])):
+                # Rule pointer-binding: (as N) takes one name.
+                raise CompileError("(as N) takes a name, which stands for the pointer", x.pos)
             if _head(x) == "as" and "as" in named and len(x.items) == 2 and _text(x.items[1]):
                 as_scope = _Scope(scope, self, body=False)
                 as_scope.add(_text(x.items[1]), "binding", x.items[1].pos)

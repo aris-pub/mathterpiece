@@ -720,6 +720,8 @@ class _Prover:
                 expected = attrs[label]
             elif label in ("x", "y") or label in FRAME_LABELS:
                 expected = REAL
+            elif label in ("pos", "shift"):
+                expected = POINT
             elif base is not None and label in SHAPE_ATTRIBUTES.get(base, {}):
                 if label in body_sets:
                     # Rule motif-and-variant-types: the variant's shape sets it.
@@ -1208,6 +1210,8 @@ class _Prover:
     def object_items(self, node: Form, kind: str, nullable: bool, sig_start: int) -> None:
         if kind == "on-drag":
             self.drag_target(node)
+        if kind in MOVING_LISTENERS:
+            self.listener_movement(node, kind)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
         start = sig_start
@@ -2064,6 +2068,9 @@ class _Prover:
                 t = attrs[label]
             elif label in ("x", "y") or label in FRAME_LABELS:
                 t = REAL
+            elif label in ("pos", "shift"):
+                # Every shape has a position, and every frame a shift (Rule motif-shapes).
+                t = POINT
             elif None in attrs:
                 t = UNKNOWN
             elif label in SPREAD_ATTRIBUTES:
@@ -2133,6 +2140,37 @@ class _Prover:
         if t != UNKNOWN and kind not in ("movement", "movement-group"):
             self.fail(f"{what} is a movement, not {_strip(t)}", x)
         return t
+
+    def listener_movement(self, node: Form, kind: str) -> None:
+        """Rule listener-signatures: a listener takes a movement, an instant for an on-drag and
+        an on-pointermove, and the name of its (as N) stands for a point (Rule pointer-binding)."""
+        for x in node.items[1:]:
+            if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def):
+                self.types[x.items[1].decl] = POINT
+        movements = [x for x in node.items[1:] if self.is_movement_node(x)]
+        if not movements:
+            self.fail(f"an {kind} takes a movement", node)
+        if kind in ("on-drag", "on-pointermove"):
+            v = self.known(movements[0])
+            if isinstance(v, tuple) and v[:1] == ("movement",) and v[1] != 0:
+                self.fail(f"the movement of an {kind} is an instant, of duration 0", movements[0])
+
+    def is_movement_node(self, x: Node) -> bool:
+        if _label(x) in MOVEMENT_HEADS:
+            return True
+        head = x.items[0] if isinstance(x, Form) and x.items else x
+        if isinstance(head, Ref):
+            d = self.decls.get(head.decl)
+            if d is not None and d.kind in ("animation", "movement"):
+                return True
+            return (
+                d is not None
+                and d.kind == "builtin"
+                and head.text == "dice-roll"
+                or head.decl in self.templates
+                and _label(self.templates[head.decl]) == "animation"
+            )
+        return False
 
     def drag_target(self, node: Form) -> None:
         """Rule drag-group-shift: a collection is dragged by its shift, never by its pos, x or y."""
@@ -2965,8 +3003,12 @@ TEMPLATE_KINDS = frozenset(
     {"animation", "motif", "variant", "func", "type", "interface", "colormap", "scene"}
 )
 MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "wait"})
+# The listeners that take a movement (Rule listener-signatures).
+MOVING_LISTENERS = frozenset(
+    "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
+)
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
-FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y", "pos"})
+FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y"})
 SPREAD_ATTRIBUTES = frozenset(
     """fill stroke stroke-width opacity fill-opacity stroke-opacity dash line-cap line-join
     drawn pointer-events""".split()
