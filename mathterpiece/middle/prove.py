@@ -544,6 +544,9 @@ class _Prover:
             key = node.items[1].decl
             self.types[key] = Obj("record", key)
             fields = {}
+            # The fields are known one by one, so a field reads only those before it (Rule
+            # declare-before-use).
+            self.fields[key] = fields
             for x in node.items[2:]:
                 if isinstance(x, Form) and self.declaration_kind(x) not in (None, "variable"):
                     # Rule contexts: a record holds variables.
@@ -1777,6 +1780,14 @@ class _Prover:
             if template is not None and _label(template) == "animation":
                 # (A …): each argument is of the type of its parameter, conditions included.
                 given = [x for x in items[1:] if not self.named_arg(x)]
+                needed = sum(
+                    1
+                    for prm in template.items[2].items
+                    if not (isinstance(prm, Form) and len(prm.items) > 2)
+                )
+                if len(given) < needed or len(given) > len(template.items[2].items):
+                    # Rule sugar-rewrites: (A …) gives each parameter with no default.
+                    self.fail(f"the animation takes {needed} arguments or more", node)
                 for x, prm in zip(given, template.items[2].items, strict=False):
                     expected = self.types.get(_param_key(prm), UNKNOWN)
                     if expected != UNKNOWN and not _is_seed_type(prm):
