@@ -331,6 +331,8 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.member_templates: dict[int, dict] = {}
+        self.built_members: set[int] = set()
         self.hints_seen: dict = {}
         self.interfaces: dict = {"positioned": {"x": REAL, "y": REAL}}
         self.in_body = 0
@@ -530,11 +532,13 @@ class _Prover:
             for x in node.items[2:]:
                 if (
                     isinstance(x, Form)
-                    and len(x.items) == 2
+                    and len(x.items) >= 2
                     and isinstance(x.items[1], (Def, Name))
                 ):
                     text = x.items[1].text if isinstance(x.items[1], Def) else x.items[1].parts[0]
-                    attrs[text] = self.type_(x.items[0])
+                    conditions = [c for c in x.items[2:] if _is_condition(c)]
+                    t = self.type_(x.items[0])
+                    attrs[text] = self.refined(t, conditions) if conditions else t
             self.interfaces[key] = attrs
             self.named_types[key] = Obj("interface", key)
             return
@@ -683,8 +687,13 @@ class _Prover:
         kinds = {k for k in self.members_of[decl].values() if k != "variable"}
         n = len(names)
         kt = without_none(self.expr(key))
+        if decl in self.built_members:
+            # A foreach makes members whose number and names are known only once it is expanded.
+            return union(Obj("shape"), NONE)
         # A member of a group whose members are all of one kind is of that kind.
-        member = Obj(next(iter(kinds))) if len(kinds) == 1 else Obj("shape")
+        one = next(iter(kinds)) if len(kinds) == 1 else None
+        # A member declared with a motif or a variant is read as any shape.
+        member = Obj(one) if one is not None and one not in ("motif", "variant") else Obj("shape")
         v = self.known(key)
         if _number(_strip(kt)) == 0:
             if isinstance(v, int) and not isinstance(v, bool) and not -n <= v < n:
@@ -724,12 +733,19 @@ class _Prover:
             return own[label]
         if kind == "scene":
             self.fail(f"the scene has no attribute {label!r}", key)
-        kinds = [k for k in members.values() if k != "variable"]
-        having = [k for k in kinds if label in SHAPE_ATTRIBUTES.get(k, {})]
-        if not having:
+        templates = self.member_templates.get(decl, {})
+        kinds = [(n, k) for n, k in members.items() if k != "variable"]
+        types = []
+        for n, k in kinds:
+            if n in templates and label in self.template_attrs.get(templates[n], {}):
+                # A member declared with a motif has the attributes of its motif.
+                types.append(self.template_attrs[templates[n]][label])
+            elif label in SHAPE_ATTRIBUTES.get(k, {}):
+                types.append(SHAPE_ATTRIBUTES[k][label])
+        if not types:
             self.fail(f"no member of the collection has the attribute {label!r}", key)
-        item = SHAPE_ATTRIBUTES[having[0]][label]
-        return ListT(union(item, NONE) if len(having) < len(kinds) else item, len(kinds))
+        item = types[0]
+        return ListT(union(item, NONE) if len(types) < len(kinds) else item, len(kinds))
 
     def variant_base(self, t: Type) -> Type:
         """For a variant V, the type of the kind of its shape, of which V is a subtype (Rule
@@ -1071,8 +1087,19 @@ class _Prover:
         absent = nullable or self.absent > 0
         if kind in ("group", "row", "column", "scene") and isinstance(node.items[1], Def):
             members = {}
-            for x in _all_forms(node.items[2:]):
-                if len(x.items) > 1 and isinstance(x.items[1], Def):
+            tpl: dict = {}
+            self.member_templates[node.items[1].decl] = tpl
+            for k, x in enumerate(_all_forms(node.items[2:])):
+                if len(x.items) > 1 and isinstance(x.items[1], NoneLit):
+                    # A member with no name counts among the members, under a key of its own.
+                    label = _label(x)
+                    shape = label if label in SHAPE_ATTRIBUTES else None
+                    if isinstance(x.items[0], Ref) and x.items[0].decl in self.templates:
+                        shape = _label(self.templates[x.items[0].decl])
+                        tpl[f" {k}"] = x.items[0].decl
+                    if shape is not None:
+                        members[f" {k}"] = shape
+                elif len(x.items) > 1 and isinstance(x.items[1], Def):
                     label = _label(x)
                     shape = label if label in SHAPE_ATTRIBUTES else _nullable_shape(x.items[0])
                     if (
@@ -1081,11 +1108,14 @@ class _Prover:
                         and x.items[0].decl in self.templates
                     ):
                         shape = _label(self.templates[x.items[0].decl])
+                        tpl[x.items[1].text] = x.items[0].decl
                     if shape is not None:
                         members[x.items[1].text] = shape
                     elif kind == "scene":
                         members[x.items[1].text] = "variable"
             self.members_of[node.items[1].decl] = members
+            if any(_label(x) == "foreach" for x in _all_forms(node.items[2:])):
+                self.built_members.add(node.items[1].decl)
         if kind in ("canvas", "readout", "display"):
             for x in node.items[2:]:
                 if _label(x) in MOVEMENT_HEADS:
@@ -1232,6 +1262,14 @@ class _Prover:
                 if slot is not None and slot["name"] == "SOURCE":
                     # A listener on a shape that may not exist hears nothing while it does not.
                     t = without_none(t)
+                if (
+                    slot is not None
+                    and slot["name"] == "TARGET"
+                    and self.is_spread(x)
+                    and isinstance(_strip(without_none(t)), ListT)
+                ):
+                    # A control that writes to a spread writes to each member (Rule spreads).
+                    t = _strip(without_none(t)).item
                 if slot is not None and slot["name"] != "NAME":
                     expected = signature_type(slot["type"])
                     if not _has_letter(expected) and not (
@@ -1785,7 +1823,19 @@ class _Prover:
                 # Rule random-not-in-function.
                 self.fail("a random call is not written in the body of a function", node)
             if decl is not None and decl.pos.line == 0 and fn.text in SIGNATURES:
-                return self.signed_call(fn.text, node)
+                result = self.signed_call(fn.text, node)
+                if decl.text in ("rand", "rand-int"):
+                    # From LO to HI when both are known in the prove step, from 0 to 1 for a rand
+                    # with neither, and otherwise the whole number limit (Rule random-signatures).
+                    given = [x for x in items[1:] if not self.named_arg(x)]
+                    ends = [self.known(x) for x in given]
+                    base = INT if decl.text == "rand-int" else REAL
+                    if not given and decl.text == "rand":
+                        return _ranged(REAL, (0.0, 1.0))
+                    if len(ends) == 2 and all(_is_plain_number(v) for v in ends):
+                        return _ranged(base, (ends[0], ends[1]))
+                    return _ranged(base, rg.whole(0 if base == INT else 2))
+                return result
             template = self.templates.get(fn.decl)
             if template is not None and _label(template) == "animation":
                 # (A …): each argument is of the type of its parameter, conditions included.

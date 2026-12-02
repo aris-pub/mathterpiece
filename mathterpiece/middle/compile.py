@@ -13,7 +13,12 @@ from mathterpiece.parse import parse
 
 
 def compile_source(src: str, path: Path | None = None) -> Model:
-    resolved = resolve(rewrite(parse(src)), path=path)
+    return compile_forms(parse(src), path)
+
+
+def compile_forms(forms: tuple, path: Path | None = None) -> Model:
+    """The model of parsed forms, by the steps after parsing."""
+    resolved = resolve(rewrite(forms), path=path)
     p = prover(resolved)
     written = check_writers(resolved)
     return lower(resolved, p, written)

@@ -7,7 +7,7 @@
 ; An on-view, then an on-ready loop, and a listener inside its body.
 (canvas v s
   (on-view (move k (to 4) (duration 1)))
-  (on-ready (animation (loop) (move spin (from 0) (to 1) (duration 1))))
+  (on-ready (in-order (rounds none) (move spin (from 0) (to 1) (duration 1))))
   (on-click c (move j (to 5) (duration 0))))
 ; No on-view: ready from the start, and its on-ready plays when the page loads.
 (canvas plain s

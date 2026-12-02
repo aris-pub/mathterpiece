@@ -7,7 +7,7 @@
 ; write e.r 1
 ; expect w 2
 (func app ((func[circle real] f) (circle s)) (f s))
-(func total ((func[circle real] f) (sequence[circle] s)) (sum (map s (fn q (f q)))))
+(func total ((func[circle real] f) (list[circle] s)) (sum (map s (fn q (f q)))))
 (scene sc (circle c (r 2)) (group g (circle d (r 1)) (circle e (r 3))))
 (real v (app (fn p p.r) c))
-(real w (total (fn p p.r) g))
+(real w (total (fn p p.r) g.members))

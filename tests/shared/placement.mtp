@@ -10,14 +10,14 @@
 ; expect top-c [1,4]
 ; write g.translate [20,0]
 ; expect below-g [20,-2.5]
-(motif tag ((real w 2 (>= 0)))
+(motif tag (((real (>= 0)) w 2))
   (rect box (width w) (height 1))
   (circle anchor (pos [w 0]) (r 0) (fill none) (stroke none)))
 (scene s
   (circle c (pos [1 2]) (r 1))
-  (group g (translate [10 0]) (rect b (width 2) (height 4)))
-  (rect turned (width 2) (height 2) (transform (rotate 45)))
-  (tag t (translate [10 0]))
+  (group g (shift [10 0]) (rect b (width 2) (height 4)))
+  (rect turned (width 2) (height 2) (rotate 45))
+  (tag t (shift [10 0]))
   (point top-c (top c))
   (point corner-c (top-right c 0.5))
   (point left-c (left c 0.25))

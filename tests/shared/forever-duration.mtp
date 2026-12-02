@@ -7,7 +7,7 @@
 ; write x 1e300
 ; expect x 1e150
 (real x 3)
-(animation forever (loop) (move x (to 4) (duration 1)))
+(animation forever () (in-order (rounds none) (move x (to 4) (duration 1))))
 (real|none d forever.duration)
 (bool known (some? forever.duration))
 (real shown (or? forever.duration 10))

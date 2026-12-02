@@ -16,4 +16,4 @@
 (real hidden (let ((a (* m 2))) (let ((b a) (a (+ m 1))) (+ (* 100 b) a))))
 
 (scene s (circle c (pos far) (r 1)))
-(canvas view (x 0) (y 0) (width 10) (height 10) s)
+(canvas figure (x 0) (y 0) (width 10) (height 10) s)

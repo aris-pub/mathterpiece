@@ -9,19 +9,19 @@
   (circle dot (pos [-5 0]) (r 1))
   (circle knob (pos [5 0]) (r 1)))
 (canvas left (pan false) (zoom false) s
-  (on-live (animation (move k (to 10) (duration 1))))
-  (on-quiet (animation (move k (to 0) (duration 1))))
+  (on-live (move k (to 10) (duration 1)))
+  (on-quiet (move k (to 0) (duration 1)))
   (on-drag knob knob.pos)
-  (on-click dot (animation (move clicks (to (+ clicks 1)) (duration 0)))))
+  (on-click dot (move clicks (to (+ clicks 1)) (duration 0))))
 (canvas right (pan false) (zoom false) s)
 (readout says f'k is {k}'
-  (on-live (animation (move said (to 1) (duration 0)))))
-(slider sl (animation (move k (from 0) (to 10) (duration 0))) (in left))
-(play p (in left) (animation (move k (to 5) (duration 1))))
-(button b (in left right) (animation (move clicks (to 0) (duration 0))))
+  (on-live (move said (to 1) (duration 0))))
+(slider sl k (from 0) (to 10) (in left))
+(play p (in left) (move k (to 5) (duration 1)))
+(button b (in left right) (move clicks (to 0) (duration 0)))
 (bool told false)
 (toggle t told (in says))
-(button loose (animation (move clicks (to 0) (duration 0))))
+(button loose (move clicks (to 0) (duration 0)))
 ; Going live, wide narrows its view box to half: the view moves by a move.
 (canvas wide (x -10) (y -10) (width 20) (height 20) (pan false) (zoom false) s
-  (on-live (animation (move wide.width (to 10) (duration 1)))))
+  (on-live (move wide.width (to 10) (duration 1))))

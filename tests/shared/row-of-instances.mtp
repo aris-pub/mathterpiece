@@ -5,7 +5,7 @@
 ; write k 2
 ; expect pb [3,0]
 ; expect pc [6,0]
-(motif m ((real size 1 (>= 0))) (group g (circle c (r size))))
+(motif m (((real (>= 0)) size 1)) (group g (circle c (r size))))
 (scene s
   (real k 1 (>= 0) (<= 3))
   (row r (gap 1) (m a (size k)) (m b) (m c))

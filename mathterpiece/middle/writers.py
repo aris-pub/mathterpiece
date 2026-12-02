@@ -134,6 +134,7 @@ def _known(node: Node):
 class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
+        self.animations: dict[int, Form] = {}
         # The shapes that each collection holds directly.
         self.children: dict[int, list] = {}
         self.decls = decls
@@ -189,6 +190,8 @@ class _Writers:
     def collect(self, node: Node) -> None:
         if not isinstance(node, Form) or not node.items:
             return
+        if _label(node) == "animation" and len(node.items) > 2 and isinstance(node.items[1], Def):
+            self.animations[node.items[1].decl] = node
         kind = _head_kind(node)
         head = node.items[0]
         if _label(head) == "type-union":
@@ -283,8 +286,43 @@ class _Writers:
                 if isinstance(part, StrLit):
                     if part.value not in members and part.value not in GROUP_ATTRIBUTES:
                         self.fail("a member of a group may not read the whole group", n)
-                elif _known(part) is None:
+                elif _known(part) is None and not self.known_after_expand(part):
                     self.fail("a member of a group may not read a member chosen while drawing", n)
+
+    def writes_of(self, node: Node, args: dict) -> set:
+        """The containers that the moves of a movement write to, through the bodies of the
+        animations that it uses, each parameter taken as its argument."""
+        out = set()
+        for m in _walk(node):
+            if _label(m) == "move" and len(m.items) > 1:
+                target = m.items[1]
+                if _label(target) == "." and isinstance(target.items[1], Ref):
+                    whole = args.get(target.items[1].decl, target.items[1])
+                    target = Form((target.items[0], whole, target.items[2]), target.pos)
+                elif isinstance(target, Ref):
+                    target = args.get(target.decl, target)
+                out |= set(self.target_ids(target))
+            head = m.items[0] if isinstance(m, Form) and m.items else None
+            if isinstance(head, Ref) and head.decl in self.animations:
+                template = self.animations[head.decl]
+                params = template.items[2].items if len(template.items) > 2 else ()
+                given = dict(args)
+                for prm, arg in zip(params, m.items[1:], strict=False):
+                    key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
+                    given[key] = args.get(arg.decl, arg) if isinstance(arg, Ref) else arg
+                for x in template.items[3:]:
+                    out |= self.writes_of(x, given)
+        return out
+
+    def known_after_expand(self, node: Node) -> bool:
+        """Whether an expression reads only literals and the names of a let or a foreach, so that
+        it is known in each copy once the expand step has made them."""
+        for n in _walk(node):
+            if isinstance(n, Ref):
+                d = self.decls.get(n.decl)
+                if d is not None and d.kind not in ("binding", "builtin"):
+                    return False
+        return True
 
     def shape_cycles(self, key: int) -> None:
         """Rule no-dependency-cycles for the attributes of one shape."""
@@ -379,10 +417,7 @@ class _Writers:
             self.fail(f"an {kind} takes a movement", node)
         if not isinstance(source, Ref):
             return
-        written = set()
-        for m in _walk(node):
-            if _label(m) == "move" and len(m.items) > 1:
-                written |= set(self.target_ids(m.items[1]))
+        written = self.writes_of(node, {})
 
         def covered(key: int, through: bool) -> bool:
             here = all(("a", key, a) in written for a in ("drawn", "opacity"))
