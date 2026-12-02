@@ -56,13 +56,13 @@
             (- j 1) j))))
 
 ; The heights 1 to n, shuffled from the seed: a new seed deals new bars.
-(list[real] deal (rand.shuffle (map (range n) (fn k (+ k 1.0)))))
+(list[real] deal (rand.shuffle (map (range 0 n) (fn k (+ k 1.0)))))
 ; How many comparisons each sort has made so far. Neither needs more than n (n - 1) / 2 + n.
 (int most (+ (floor (/ (* n (- n 1)) 2)) n) (const))
 (int taken 0 (>= 0))
 ; Each sort's state: its first state, on the bars dealt, stepped taken times.
-(list[real] bubble (reduce (range taken) (fresh 0 n deal) (fn ((list[real] s) (int k)) (bubble-step s))))
-(list[real] insertion (reduce (range taken) (fresh 1 1 deal) (fn ((list[real] s) (int k)) (insertion-step s))))
+(list[real] bubble (reduce (range 0 taken) (fresh 0 n deal) (fn ((list[real] s) (int k)) (bubble-step s))))
+(list[real] insertion (reduce (range 0 taken) (fresh 1 1 deal) (fn ((list[real] s) (int k)) (insertion-step s))))
 
 (scene race (background paper)
   (group bubble-bars
@@ -110,5 +110,5 @@
   doc@'Steps both sorts, one comparison each, until both are done.')
 
 (button shuffle (label 'shuffle')
-    (animation (in-order (rand.dice-roll) (move taken (to 0) (duration 0))))
+    (in-order (rand.dice-roll) (move taken (to 0) (duration 0)))
   doc@'Puts new shuffled bars in front of both sorts and starts them again.')

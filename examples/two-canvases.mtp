@@ -27,9 +27,9 @@
   ; Each corner is measured in screen pixels, so it keeps its size on both canvases, and when
   ; either zooms.
   (group corners (defaults (fill ink) (stroke none) (fixed-size true))
-    (group ca (translate [-2.5 -1.5]) (circle_ (r 9)))
-    (group cb (translate [2.5 -1.5]) (circle_ (r 9)))
-    (group cc (translate [-0.8 2]) (circle_ (r 9))))
+    (group ca (shift [-2.5 -1.5]) (circle_ (r 9)))
+    (group cb (shift [2.5 -1.5]) (circle_ (r 9)))
+    (group cc (shift [-0.8 2]) (circle_ (r 9))))
 
   (triangle shape (a ca.pos) (b cb.pos) (c cc.pos) (fill green) (fill-opacity 0.12) (stroke ink)
       (stroke-width 3) (line-join 'round'))

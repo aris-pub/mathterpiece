@@ -20,7 +20,7 @@
 (font strong (size 13) (weight 600))
 (font var (size 13) (style 'italic'))
 
-(list[(int (>= 1) (<= 10))] levels (range 1 10 (num 10)) (const))
+(list[(int (>= 1) (<= 10))] levels (range 1 11) (const))
 
 ; The samples of the curve: the original steps the density's exponent by 0.05 over a span of L,
 ; which is 20 L + 1 points; 201 samples spread over the span give the same curve at L = 10.
@@ -44,7 +44,7 @@
 (func spread-of ((real mx) (real mn))
   (if (> mn 1e-300) (or? (sqrt (/ mx mn)) 1e150) 1e150))
 (func spread ((real LL) (real t (>= 0))) (spread-of (max (single LL t 0)) (min (single LL t 1))))
-(func spread-all (real LL) (spread-of (max (every-level LL 0)) (min (every-level LL 1))))
+(func spread-all ((real LL)) (spread-of (max (every-level LL 0)) (min (every-level LL 1))))
 
 ; The relative stretch at each level, sqrt(x / max), mixed between one density (mx = 0) and all
 ; densities (mx = 1).
@@ -68,23 +68,23 @@
     (let ((half (floor (/ n 2))))
       (lower (best-in LL a step half)
              (best-in LL (max 0 (+ a (* step half))) step (- n half))))))
-(func best (real LL)
+(func best ((real LL))
   (let ((coarse (best-in LL 0.3 0.05 (+ 15 (* 20 (round LL))))))
     (best-in LL (max 0 (- (or? coarse[1] 1) 0.05)) 0.005 21)))
 ; Only the tour shows the best density, and only at 4, 6, 8 and 10 levels.
 (list bests {(best 4) (best 6) (best 8) (best 10)} (const))
-(func best-of (real LL)
+(func best-of ((real LL))
   (cond ((= LL 4) bests[0]) ((= LL 6) bests[1]) ((= LL 8) bests[2]) (else bests[3])))
 
 ; Numbers as the original shows them: from 1000 up as a power of ten.
-(func sup-digit (int d)
+(func sup-digit ((int d))
   (cond ((= d 0) '⁰') ((= d 1) '¹') ((= d 2) '²') ((= d 3) '³') ((= d 4) '⁴')
         ((= d 5) '⁵') ((= d 6) '⁶') ((= d 7) '⁷') ((= d 8) '⁸') (else '⁹')))
-(func sup (int k)
+(func sup ((int k))
   (cond ((>= k 100) f'{(sup-digit (floor (/ k 100)))}{(sup-digit (mod (floor (/ k 10)) 10))}{(sup-digit (mod k 10))}')
         ((>= k 10) f'{(sup-digit (floor (/ k 10)))}{(sup-digit (mod k 10))}')
         (else (sup-digit k))))
-(func number-text (real x)
+(func number-text ((real x))
   (cond ((>= x 1000) f'≈ 10{(sup (round (log (max 1 (min x 1e150)) 10)))}')
         ((>= x 10) f'{x:.1f}')
         (else f'{x:.2f}')))
@@ -92,7 +92,7 @@
 ; The vertical position, in the bottom chart, of a distortion v.
 (list[real] ticks {1 2 5 10 100 1000} (const))
 (list[string] tick-names {'1' '2' '5' '10' '100' '1000'} (const))
-(func cy (real v) (+ -114 (* (max 0 (min 1 (/ (log (max v 1) 10) 3))) 106)))
+(func cy ((real v)) (+ -114 (* (max 0 (min 1 (/ (log (max v 1) 10) 3))) 106)))
 
 ; Its tip is where a guide line ends.
 (motif handle ((color edge (light-dark #'#5f7186' #'#a9b7c1')) (real weight 1.5 (>= 0)))
@@ -146,7 +146,7 @@
     ; Level i + 1.
     ; The bars stand on the axis, 41.2 apart. A bar too short to see is transparent: in a row,
     ; one that did not exist would let the bars after it slide out of their levels.
-    (row bars (defaults (fill (if all green one))) (translate [74.6 -134]) (gap 14.832)
+    (row bars (defaults (fill (if all green one))) (shift [74.6 -134]) (gap 14.832)
         (align 'bottom')
       (foreach i 10
         (let ((height (max 0.5 (* 126 shown[i]))))
@@ -164,7 +164,7 @@
     (line_ (from [54 -168]) (to [466 -168]) (stroke rule) (stroke-width 3) (line-cap 'round'))
     (text_ 'level' (pos [260 -194]) (fill ink))
     (text_ 'relative stretch' (fill ink)
-        (transform (transform (rotate 90) (translate 13 -71)))))
+        (rotate 90) (shift [13 -71])))
 
   ; The end of the hierarchy, and its handle, with a dashed guide down to it.
   (handle n-handle (x (+ 54 (* lv 41.2))) (y -168)
@@ -207,7 +207,7 @@
     (text|none equals-p f' = 1/{(round (^ 2 te))}' (pos [251 -192]) (face plain) (fill ink))
     (exists-when equals-p (not all))
     (text_ 'distortion' (halign 'middle') (face plain) (fill ink)
-        (transform (transform (rotate 90) (translate 13 -69))))
+        (rotate 90) (shift [13 -69]))
     ; The curve fades with all densities, and is cut off at the chart's right edge, as in the
     ; original.
     (group density-curve (defaults (stroke one) (stroke-width 2.2) (opacity (- 1 (* 0.78 mix))))
@@ -243,11 +243,11 @@
     (exists-when value-now (not (and floor (< (abs (- te best-now[1])) 0.2)))))
   (exists-when marker (not all)))
 
-(func quad (real x) (if (< x 0.5) (* 2 x x) (- 1 (/ (* (- 2 (* 2 x)) (- 2 (* 2 x))) 2))))
+(func quad ((real x)) (if (< x 0.5) (* 2 x x) (- 1 (/ (* (- 2 (* 2 x)) (- 2 (* 2 x))) 2))))
 ; The first step sweeps t with 5.5 - 4.5 cos(2 pi k / 0.82): there and back, as two halves.
-(func sweep (real x) (/ (- 1 (cos (* pi x))) 2))
+(func sweep ((real x)) (/ (- 1 (cos (* pi x))) 2))
 
-(animation one-density
+(animation one-density ()
   (at-once
     (at-once (defaults (duration 0))
       (move chapter (to 0)) (move exploring (to false)) (move mix (to 0)) (move floor (to false))
@@ -262,21 +262,21 @@
 ; Steps 2 and 3 change the number of levels four times; each change blends the bars from the
 ; old number to the new one, with the density gliding to the new level's best (step 2) or set
 ; to it at once (step 3).
-(choreo levels-glide ((int to-L 10 (>= 2) (<= 10)) (int from-L 10 (>= 2) (<= 10))
+(animation levels-glide ((int to-L 10 (>= 2) (<= 10)) (int from-L 10 (>= 2) (<= 10))
                       (real t-from 1) (real t-to 1))
   doc@'Step 2 changes the levels: the bars blend to the new number while the density glides.'
   (at-once (defaults (duration 0)) (move L (to to-L)) (move Lp (to from-L)) (move g (to 0)))
   (at-once (defaults (duration 0.9625) (ease quad))
     (move g (to 1)) (move t (from t-from) (to t-to)))
   (wait 1.7875))
-(choreo levels-jump ((int to-L 10 (>= 2) (<= 10)) (int from-L 10 (>= 2) (<= 10)) (real t-to 1))
+(animation levels-jump ((int to-L 10 (>= 2) (<= 10)) (int from-L 10 (>= 2) (<= 10)) (real t-to 1))
   doc@'Step 3 changes the levels: the density is set at once, and the bars blend.'
   (at-once (defaults (duration 0)) (move L (to to-L)) (move Lp (to from-L)) (move g (to 0))
     (move t (to t-to)))
   (move g (to 1) (duration 0.735) (ease quad))
   (wait 1.365))
 
-(animation floor-rises
+(animation floor-rises ()
   (at-once (defaults (duration 0))
     (move chapter (to 1)) (move exploring (to false)) (move mix (to 0)) (move floor (to true)))
   (levels-glide 4 10 4.5 bests[0][1])
@@ -284,7 +284,7 @@
   (levels-glide 8 6 bests[1][1] bests[2][1])
   (levels-glide 10 8 bests[2][1] bests[3][1]))
 
-(animation all-densities
+(animation all-densities ()
   (at-once (defaults (duration 0))
     (move chapter (to 2)) (move exploring (to false)) (move floor (to false)) (move mix (to 0))
     (move L (to 10)) (move Lp (to 10)) (move g (to 1)) (move t (to bests[3][1])))
@@ -299,13 +299,13 @@
 
 ; Leaving the tour keeps the state, snapped to one density or all, and finishes any change of
 ; the number of levels.
-(animation to-explore
+(animation to-explore ()
   (at-once (defaults (duration 0))
     (move exploring (to true)) (move floor (to false)) (move mix (to (round mix)))
     (move g (to 1) (duration 0.42) (ease quad))))
 ; The same at the end of the tour, where all-densities has just moved mix to 1: a play's move
 ; may not read what it moves (the author, 2026-11-13), so it gives mix as 1 rather than rounding.
-(animation to-explore-from-all
+(animation to-explore-from-all ()
   (at-once (defaults (duration 0))
     (move exploring (to true)) (move floor (to false)) (move mix (to 1))
     (move g (to 1) (duration 0.42) (ease quad))))
@@ -313,22 +313,21 @@
 ; The original holds 8 seconds after steps 1 and 2 with a countdown on the play button, and
 ; enters Explore after step 3.
 (play tour (buttons true) (labels 'One density' 'The floor rises with n' 'All densities')
-    (animation
-      (in-order one-density (wait 8))
+    (in-order (in-order one-density (wait 8))
       (in-order floor-rises (wait 8))
       (in-order all-densities to-explore-from-all))
   doc@'Plays the tour: one density, the floor rising with n, then all densities.')
 
-(button explore (animation to-explore) (label 'Explore')
+(button explore (to-explore) (label 'Explore')
   doc@'Skips to Explore, the end of the tour.')
 (button single-density
-    (animation (at-once (defaults (duration 0)) (move mix (to 0)) (move exploring (to true))
-                 (move floor (to false)) (move g (to 1))))
+    (at-once (defaults (duration 0)) (move mix (to 0)) (move exploring (to true))
+                 (move floor (to false)) (move g (to 1)))
     (label 'one')
   doc@'Shows one density.')
 (button all-of-them
-    (animation (at-once (defaults (duration 0)) (move mix (to 1)) (move exploring (to true))
-                 (move floor (to false)) (move g (to 1))))
+    (at-once (defaults (duration 0)) (move mix (to 1)) (move exploring (to true))
+                 (move floor (to false)) (move g (to 1)))
     (label 'all')
   doc@'Shows all densities together.')
 

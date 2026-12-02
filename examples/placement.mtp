@@ -21,7 +21,7 @@
   (real turn 0)
 
   (group both
-    (rect card (width w) (height h) (transform (rotate turn)) (fill none) (stroke ink)
+    (rect card (width w) (height h) (rotate turn) (fill none) (stroke ink)
         (stroke-width 1.5))
     (circle ball (pos [4.5 -1.5]) (r 0.35) (fill green) (stroke none)))
 

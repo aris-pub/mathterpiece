@@ -13,7 +13,7 @@
         ((= (mod n d) 0) true)
         ((= (mod n (+ d 2)) 0) true)
         (else (has-divisor n (+ d 6)))))
-(func prime? (int n)
+(func prime? ((int n))
   (cond ((< n 2) false)
         ((< n 4) true)
         ((= (mod n 2) 0) false)
@@ -23,7 +23,7 @@
 ; Where n sits on the spiral. Ring k holds the numbers after (2k - 1)² up to (2k + 1)², which
 ; sits at its bottom-right corner; t is the length of a side, and the four branches are the
 ; ring's bottom, left, top and right sides, counted back from that corner.
-(func[point] spiral (int n 1 (>= 1))
+(func[point] spiral (((int (>= 1)) n 1))
   (let ((k (ceil (/ (- (sqrt n) 1) 2))) (t (* 2 k)) (m (* (+ t 1) (+ t 1))))
     (cond ((>= n (- m t)) [(- k (- m n)) (- k)])
           ((>= n (- m (* 2 t))) [(- k) (+ (- k) (- (- m t) n))])
@@ -43,7 +43,7 @@
           (else (- m (* 3 t) (- k y))))))
 
 ; Whether a prime at n has a prime diagonally next to it, so it lies on one of the lines.
-(func on-a-line (int n 1 (>= 1))
+(func on-a-line (((int (>= 1)) n 1))
   (let ((p (spiral n)) (x (round p.x)) (y (round p.y)))
     (or (prime? (at (+ x 1) (+ y 1))) (prime? (at (- x 1) (- y 1)))
         (prime? (at (+ x 1) (- y 1))) (prime? (at (- x 1) (+ y 1))))))

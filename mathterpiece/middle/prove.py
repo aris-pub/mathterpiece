@@ -863,7 +863,8 @@ class _Prover:
                 "label",
             )
         if label in ("let", "foreach", "exists-when", "term"):
-            return True
+            # In a readout, a control or a listener, a let is an expression, its value.
+            return kind not in ("readout", "display") and kind not in WRITER_HEADS
         if (
             label != "as"
             and isinstance(x, Form)
@@ -1049,10 +1050,13 @@ class _Prover:
                 # A named argument that takes several values, as (dash LENGTHS OFFSET).
                 arg_specs = named[label]["args"]
                 values = x.items[1:]
-                needed = sum(1 for a in arg_specs if a["mult"] == "")
-                if not needed <= len(values) <= len(arg_specs):
-                    self.fail(f"({label} …) takes {needed} to {len(arg_specs)} values", x)
-                for v, a in zip(values, arg_specs, strict=False):
+                needed = sum(1 for a in arg_specs if a["mult"] in ("", "+"))
+                most = None if any(a["mult"] in ("+", "*") for a in arg_specs) else len(arg_specs)
+                if len(values) < needed or most is not None and len(values) > most:
+                    self.fail(f"({label} …) takes at least {needed} values", x)
+                for k, v in enumerate(values):
+                    # The values past the last spec are more of the last one, as LABELS:string+.
+                    a = arg_specs[min(k, len(arg_specs) - 1)]
                     expected = signature_type(a["type"])
                     expected = union(_strip(expected), NONE) if nullable else expected
                     self.check(self.expr(v), expected, v, f"the argument {label}")

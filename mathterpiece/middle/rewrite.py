@@ -119,6 +119,11 @@ class _Rewriter:
         for item in items:
             if _head(item) == "pos" and len(item.items) == 2 and "pos" not in self.types:
                 out.extend(self.node(x, parent) for x in self.pos(item))
+            elif _head(item) == "shift" and len(item.items) == 2 and parent not in MOVEMENT_GROUPS:
+                # (shift P) is (shift-x …) (shift-y …), as (pos P) is (x …) (y …) (Rule frames).
+                x, y = self.pos(item)
+                out.append(self.node(_form(item.pos, "shift-x", x.items[1]), parent))
+                out.append(self.node(_form(item.pos, "shift-y", y.items[1]), parent))
             elif _head(item) == "wait" and parent in MOVEMENT_GROUPS:
                 out.append(self.node(self.wait(item), parent))
             else:

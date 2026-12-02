@@ -70,5 +70,5 @@
   doc@'The turning tetrahedron.'
   edges corners
   (on-ready
-      (animation (loop) (move yaw (to (+ yaw 360)) (duration 14) (ease linear)))
+      (in-order (rounds none) (move yaw (to (+ yaw 360)) (duration 14) (ease linear)))
     doc@'Turns the tetrahedron once every 14 seconds.'))

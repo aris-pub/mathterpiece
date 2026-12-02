@@ -27,11 +27,11 @@
   ; Two columns of swatches under the picture, one under its left half and one under its right.
   ; Each swatch takes its color from the shape it shows.
   (real side 0.4 (const))
-  (column left-swatches (translate (+ (bottom-left land) [0.5 -1.2])) (gap 0.2)
+  (column left-swatches (shift (+ (bottom-left land) [0.5 -1.2])) (gap 0.2)
       (defaults (stroke none))
     (foreach c {sky.fill sun.fill far-left.fill near.fill}
       (rect_ (width side) (height side) (fill c))))
-  (column right-swatches (translate (+ (bottom land) [0.6 -1.2])) (gap 0.2) (defaults (stroke none))
+  (column right-swatches (shift (+ (bottom land) [0.6 -1.2])) (gap 0.2) (defaults (stroke none))
     (foreach c {field.fill tree-0.fill house.fill roof.fill}
       (rect_ (width side) (height side) (fill c)))))
 

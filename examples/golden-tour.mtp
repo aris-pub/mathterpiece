@@ -16,10 +16,10 @@
                           'the golden angle'))
 
 ; Seeds darken towards the middle: t is how far out a seed is, from 0 to 1.
-(func seed-color (real t)
-  (cond ((< t 0.3) (as color #'#9a4f16'))
-        ((< t 0.6) (as color #'#cf7424'))
-        ((< t 0.85) (as color #'#e89b2a'))
+(func seed-color ((real t))
+  (cond ((< t 0.3) #'#9a4f16')
+        ((< t 0.6) #'#cf7424')
+        ((< t 0.85) #'#e89b2a')
         (else gold)))
 
 (motif flower ((int n 300 (const)) (real angle 90) (real spread 0.5) (real size 0.17 (>= 0)))
@@ -47,17 +47,17 @@
 ; Each move turns the angle about 3 degrees a second on average (about 9 at its fastest, in the
 ; middle of the ease): a small change of angle turns the outer seeds a long way, so faster than
 ; that the flower blurs.
-(choreo turn-to ((real angle 0) (stop label 'a quarter turn') (real seconds 8)
+(animation turn-to ((real angle 0) (stop label 'a quarter turn') (real seconds 8)
                  (color|none glow none) (func[(real (>= 0) (<= 1)) real] easing cubic-in-out))
   doc@'One stop of the tour: turn to angle, show its label, and light the halo or not.'
   (at-once (defaults (duration seconds) (ease easing))
     (move sunflower.angle (to angle))
     (move stop-name (to label))
     (move halo.fill (to glow))))
-(animation quarter (turn-to 90 'a quarter turn' 16))
-(animation third (turn-to 120 'a third of a turn' 10))
-(animation two-fifths (turn-to 144 'two fifths of a turn' 8))
-(animation golden (turn-to golden-angle 'the golden angle' 6 gold cubic-out))
+(animation quarter () (turn-to 90 'a quarter turn' 16))
+(animation third () (turn-to 120 'a third of a turn' 10))
+(animation two-fifths () (turn-to 144 'two fifths of a turn' 8))
+(animation golden () (turn-to golden-angle 'the golden angle' 6 gold cubic-out))
 
 ; Each stop but the last rests a moment before the next.
 (play tour (buttons true) (rest 2.5)
@@ -66,6 +66,6 @@
   doc@'Plays the tour: a quarter turn, a third, two fifths, then the golden angle.')
 
 (canvas figure doc@'The sunflower and the name of its angle.' garden
-  (on-click sunflower (animation golden)
+  (on-click sunflower (golden)
     doc@'Takes the flower to the golden angle, as the last stop of the tour does.'))
 (slider angle sunflower.angle (from 80) (to 180) (label 'angle'))

@@ -64,7 +64,7 @@
              f'(koch k {level} h) calls (koch (floor (/ k 4)) {(- level 1)} 1)')
         (pos (+ code-at [0 -1.25])))))
 
-(animation grow
+(animation grow ()
   (move depth (from 0) (to 4) (duration 6) (ease cubic-in-out)))
 
 ; The flake's canvas is centered on the flake, and its transform applies about that center, so
@@ -74,10 +74,9 @@
     (transform (transform (translate (- tip.x) (- tip.y)) (scale (^ 3 zoom-power)) (translate tip.x tip.y)))
   doc@'The snowflake, magnified about its top tip.'
   flake
-  (on-click flake (animation grow) doc@'Grows the snowflake again from the triangle.')
+  (on-click flake (grow) doc@'Grows the snowflake again from the triangle.')
   (on-ready
-      (animation (loop)
-        grow
+      (in-order (rounds none) grow
         (wait 1.5)
         (move depth (to 0) (duration 3) (ease cubic-in-out))
         (wait 0.8))

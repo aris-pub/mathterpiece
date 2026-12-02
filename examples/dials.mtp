@@ -63,7 +63,7 @@
 
   ; Two rows of dials in a column. The first dial stays where it is, so the panel is moved for
   ; the middle dial to sit in the middle of the canvas.
-  (column panel (gap under) (translate [-4.7 2])
+  (column panel (gap under) (shift [-4.7 2])
     (row gauges (gap between) (align 'top')
       (gauge speed (value 72) (lo 0) (hi 120) (accent green))
       (gauge heat (value 18) (lo -20) (hi 40) (accent green))
@@ -106,12 +106,12 @@
 (slider bold-slider bold.value (from 0) (to 100) (label 'bold dial'))
 (slider half-slider half.value (from 0) (to 100) (label 'half dial'))
 
-(button green-faces (animation (move panel.fill (to green) (duration 0.5) (ease cubic-in-out)))
+(button green-faces (move panel.fill (to green) (duration 0.5) (ease cubic-in-out))
     (label 'green faces'))
 (button yellow-faces
-    (animation (move panel.fill (to yellow) (duration 0.5) (ease cubic-in-out)))
+    (move panel.fill (to yellow) (duration 0.5) (ease cubic-in-out))
     (label 'yellow faces'))
-(button blue-faces (animation (move panel.fill (to blue) (duration 0.5) (ease cubic-in-out)))
+(button blue-faces (move panel.fill (to blue) (duration 0.5) (ease cubic-in-out))
     (label 'blue faces'))
-(button clear-faces (animation (move panel.fill (to none) (duration 0.5) (ease cubic-in-out)))
+(button clear-faces (move panel.fill (to none) (duration 0.5) (ease cubic-in-out))
     (label 'no faces'))

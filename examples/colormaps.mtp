@@ -54,7 +54,7 @@
   (real cell 0.25 (const))
 
   ; The heatmap: 20 by 20 cells, each the color of its value under the map chosen.
-  (group heat (translate [-4.6 1])
+  (group heat (shift [-4.6 1])
     (rect frame (width 5) (height 5) (fill none) (stroke soft) (stroke-width 1))
     (foreach ((i 20) (j 20))
       (let ((v (bumps (/ (+ i 0.5) 20) (/ (+ j 0.5) 20))))
@@ -69,7 +69,7 @@
                    (else (viridis v))))))))
 
   ; The coast: 24 by 20 cells, each the color of its height above the sea.
-  (group coast (translate [2.4 1])
+  (group coast (shift [2.4 1])
     (rect shore (width 6) (height 5) (fill none) (stroke soft) (stroke-width 1))
     (foreach ((i 24) (j 20))
       (let ((h (height (/ (+ i 0.5) 24) (/ (+ j 0.5) 20))))
@@ -81,10 +81,10 @@
   ; the first eight again, each read by its name. Their black would vanish on a dark page, so
   ; there each dot has an edge; on a light page the edge is clear.
   (color dot-edge (light-dark #'#00000000' soft))
-  (group chart (translate [-4.6 -2.7]) (defaults (stroke dot-edge))
+  (group chart (shift [-4.6 -2.7]) (defaults (stroke dot-edge))
     (foreach k 12
       (circle_ (pos [(* 0.48 (- k 5.5)) 0]) (r 0.19) (fill (okabe-ito k)))))
-  (group named (translate [-4.6 -4.05]) (defaults (stroke dot-edge))
+  (group named (shift [-4.6 -4.05]) (defaults (stroke dot-edge))
     (foreach k 8
       (let ((names {okabe-ito-named.orange okabe-ito-named.sky-blue okabe-ito-named.bluish-green
                     okabe-ito-named.yellow okabe-ito-named.blue okabe-ito-named.vermillion
@@ -93,7 +93,7 @@
 
   ; The wheel: 36 parts of a ring, each the color of its middle angle, and a handle outside it.
   (real reach 1.75 (const))
-  (group dial (translate [2.4 -3.6])
+  (group dial (shift [2.4 -3.6])
     (circle edge (r reach) (fill none) (stroke none))
     (foreach k 36
       ; Half a degree past its share, so that no seam shows between two parts.
@@ -120,7 +120,7 @@
   (on-drag handle (move angle (to (toward pointer angle))) doc@'Turns the wheel.'))
 
 (foreach m {'viridis' 'magma' 'cividis' 'blue-white-red'}
-  (button @'pick-{m}' (animation (move scheme (to m) (duration 0))) (label m)
+  (button @'pick-{m}' (move scheme (to m) (duration 0)) (label m)
     doc@'Draws the heatmap with this map.'))
 (toggle in-bands banded (label 'in bands')
   doc@'Draws the heatmap in four solid colors, with no mixing.')

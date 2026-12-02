@@ -18,7 +18,7 @@
 
   ; The angle: a ray along the x axis and one through the point the reader drags.
   (real reach 3 (const))
-  (group angle (translate [-3.9 0])
+  (group angle (shift [-3.9 0])
     ; The circle the point moves on, faint, so the reader sees where it can go.
     (circle track (r reach) (fill none) (stroke soft) (stroke-opacity 0.5) (dash {2 5}))
     (ring shade (r 1.7) (width 1.7) (to theta) (fill red) (fill-opacity 0.15)
@@ -40,7 +40,7 @@
   ; each of them lighter.
   (list[color] bright {red green yellow blue})
   (real share (/ 360 parts))
-  (group cut (translate [4.1 0])
+  (group cut (shift [4.1 0])
     ; The ring's outer edge, which the code below is placed against, drawn as nothing: the
     ; parts draw nothing before they sweep in, so their own box would move.
     (circle edge (r reach) (fill none) (stroke none))
@@ -63,7 +63,7 @@
   doc@'The angle with its arc and pie slice, and the ring cut into parts.'
   angle cut forms
   (on-drag tip (move theta (to (toward pointer theta))) doc@'Opens the angle.')
-  (on-view (animation (move grow (to 1) (duration 1.4) (ease cubic-out)))
+  (on-view (move grow (to 1) (duration 1.4) (ease cubic-out))
     doc@'Sweeps the ring into place.'))
 
 (slider count parts (from 1) (to 8) (label 'parts')

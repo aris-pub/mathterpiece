@@ -70,8 +70,7 @@
   doc@'The whole track, with both cars.'
   circuit
   (on-ready
-      (animation (loop)
-        (at-once (defaults (duration 0.1))
+      (in-order (rounds none) (at-once (defaults (duration 0.1))
           (move run-1 (to (+ run-1 (if racing (* 8 gas-1) 0))))
           (move run-2 (to (+ run-2 (if racing (* 8 gas-2) 0))))))
     doc@'Drives both cars while racing, each as fast as its player sets.'))

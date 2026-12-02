@@ -30,7 +30,7 @@
   (real theta 40 (wrap 0 360))
 
   ; The point is measured in screen pixels, so it keeps its size when the canvas zooms.
-  (group handle (translate (polar 1 theta)) (fixed-size true) (circle_ (r 9) (fill ink)))
+  (group handle (shift (polar 1 theta)) (fixed-size true) (circle_ (r 9) (fill ink)))
 
   ; Which side of each axis the point is on: names along an axis go on the other side, away
   ; from the lines that reach the point.
