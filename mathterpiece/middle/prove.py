@@ -323,6 +323,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.hints_seen: dict = {}
         self.interfaces: dict = {"positioned": {"x": REAL, "y": REAL}}
         self.in_body = 0
         self.evaluator = None
@@ -1657,10 +1658,16 @@ class _Prover:
                     self.fail(f"a coordinate of a point is a real, not {_strip(t)}", x)
             return union(POINT, NONE) if any(has_none(t) for t in ts) else POINT
         if label == "fn":
+            if self.fn_hint is not None:
+                self.hints_seen[id(node)] = self.fn_hint
+            saved_hint = self.fn_hint
+            # The lowering asks for the type of an fn again: it keeps the hint of its call.
+            self.fn_hint = self.hints_seen.get(id(node), self.fn_hint)
             self.in_fn = True
             params = items[1]
             ps = self.params(params) if isinstance(params, Form) else self.params(Form((params,)))
             self.in_fn = False
+            self.fn_hint = saved_hint
             self.in_body += 1
             try:
                 body = self.expr(items[2]) if len(items) > 2 else UNKNOWN
@@ -2005,12 +2012,55 @@ class _Prover:
             return self.propagate(BOOL, args)
         if text in ("none?", "some?"):
             return BOOL
+        if text == "steps":
+            for x in node.items[1:]:
+                parts = x.items[1:] if self.named_arg(x) else [x]
+                for v in parts:
+                    if self.read_while_drawing(v):
+                        # Rule steps-ease: n and p are known when compiling.
+                        self.fail("the arguments of steps are known when compiling", v)
         if text in SIGNATURES:
             result = self.signed_call(text, node, args, named_types)
+            if text == "range":
+                result = self.range_type(node, args, result)
             result = self.with_item_ranges(text, result, args)
             result = self.with_known_length(text, result, args, node)
             return self.with_builtin_range(text, result, args, node)
         return UNKNOWN
+
+    def range_type(self, node: Form, args: list[Type], result: Type) -> Type:
+        """Rule range-function: a call of range is a list of ints when its items are all whole,
+        known in the prove step, or when LO, HI and the gap are ints and it has no num, and a list
+        of reals otherwise."""
+        named = {_label(x): x for x in node.items[1:] if self.named_arg(x)}
+        for a, x in zip(args, node.items[1:], strict=False):
+            if _number(_strip(without_none(a))) not in (0, 1, 2) and a != UNKNOWN:
+                self.fail(f"range takes ints and reals, not {_strip(a)}", x)
+        values = [self.known(x) for x in node.items[1:] if not self.named_arg(x)]
+        known = all(v is not NOT_KNOWN for v in values) and all(
+            self.known(x.items[1]) is not NOT_KNOWN for x in named.values() if len(x.items) == 2
+        )
+        if known:
+            try:
+                from mathterpiece.middle.evaluate import Evaluator
+
+                items = Evaluator(self.decls, {}).evaluate(node, self.values)
+            except Exception:
+                items = None
+            if isinstance(items, list):
+                whole = all(Fraction(v) == int(Fraction(v)) for v in items)
+                ints = all(_number(_strip(without_none(a))) == 0 for a in args[:2])
+                gap = named.get("gap")
+                gap_int = gap is None or isinstance(self.known(gap.items[1]), int)
+                item = INT if whole and ints and (gap_int or "num" in named) else REAL
+                return ListT(item, len(items))
+        ints = all(_number(_strip(without_none(a))) == 0 for a in args[:2])
+        gap = named.get("gap")
+        gap_int = gap is None or _number(_strip(without_none(self.expr(gap.items[1])))) == 0
+        item = INT if ints and gap_int and "num" not in named else REAL
+        core = without_none(result)
+        length = core.length if isinstance(core, ListT) else None
+        return ListT(item, length)
 
     def with_item_ranges(self, text: str, result: Type, args: list[Type]) -> Type:
         """The ranges of the items of the result of a list function (Rule list-functions): the
@@ -2519,6 +2569,7 @@ ARITY = {
     "not": (1, 1),
     "min": (1, 99),
     "max": (1, 99),
+    "joined": (1, 99),
 }
 ITEM_KEEPERS = frozenset("where sorted reversed distinct shuffled slice".split())
 ITEM_PICKERS = frozenset("first choice".split())
