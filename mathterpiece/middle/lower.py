@@ -147,6 +147,8 @@ class _Lowerer:
         # The names of the file rand by their keys, and the site of the next random call.
         self.rand_names = {k: t for t, k in resolved.rand.items()}
         self.lazy: dict[int, tuple] = {}
+        # The names that (name S) builds in the copies of a foreach, as read.
+        self.built_uses: set[int] = set()
         self.palette_members: dict[tuple, int] = {}
         # The file that declares each name of an imported file, for the names through the file.
         self.file_of: dict[int, str] = {}
@@ -461,11 +463,26 @@ class _Lowerer:
             if _label(node) == "name" and len(node.items) == 2:
                 try:
                     text = self.known(node.items[1])
-                    return Name((text,), node.pos)
+                    built = Name((text,), node.pos)
+                    self.built_uses.add(id(built))
+                    return built
                 except NotKnown:
                     return node
             items = [self.instantiate(x) for x in node.items]
-            if len(items) > 1 and isinstance(items[1], Name) and _label(node.items[1]) == "name":
+            if (
+                _label(node) == "."
+                and len(items) == 3
+                and isinstance(items[2], Name)
+                and len(items[2].parts) == 1
+            ):
+                # The part of a name built from a string, which the resolve step left as a name.
+                items[2] = StrLit(items[2].parts[0], items[2].pos)
+            if (
+                len(items) > 1
+                and isinstance(items[1], Name)
+                and _label(node.items[1]) == "name"
+                and _label(node) != "."
+            ):
                 # (name S) where a declaration's name goes declares the name that S spells, as a
                 # declaration of its own in each copy.
                 items[1] = self.built_name(items[1].parts[0], node)
@@ -1631,6 +1648,17 @@ class _Lowerer:
             return None
 
     def _expr(self, node: Node, env: dict) -> Expr:
+        if (
+            isinstance(node, Name)
+            and id(node) in self.built_uses
+            and self.prefix + node.parts[0] not in self.model.names
+        ):
+            from mathterpiece.errors import CompileError
+
+            # Rule names-from-values: (name S) names a declaration that comes before it.
+            raise CompileError(
+                f"no declaration of {node.parts[0]!r} comes before this use", node.pos
+            )
         if self.base_env:
             env = {**self.base_env, **env}
         t = self.type_of(node)
@@ -1653,6 +1681,13 @@ class _Lowerer:
             if obj.kind == "variable":
                 return Expr("read", obj.value.type, (i, None, None), frozenset({(i, None)}))
             return Expr("obj", obj.type, (i,))
+        if isinstance(node, Name) and id(node) in self.built_uses:
+            from mathterpiece.errors import CompileError
+
+            # Rule names-from-values: (name S) names a declaration that comes before it.
+            raise CompileError(
+                f"no declaration of {node.parts[0]!r} comes before this use", node.pos
+            )
         if not isinstance(node, Form) or not node.items:
             return _lit(t, None)
         label = _label(node)
