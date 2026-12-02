@@ -126,8 +126,8 @@
   (bool n-on (or exploring (>= chapter 1)))
   (bool t-on (or exploring (<= chapter 1)))
 
-  (list now (stretch L te mix 0))
-  (list before (stretch Lp te mix 0))
+  (list[real] now (stretch L te mix 0))
+  (list[real] before (stretch Lp te mix 0))
   ; Each bar's height, blended from the stretch with Lp levels to the one with L levels.
   (list shown (+ (* before (- 1 g)) (* now g)))
   (real worst (+ (* (min (stretch Lp te mix 2)) (- 1 g)) (* (min (stretch L te mix 2)) g)))
@@ -180,7 +180,7 @@
   (real d-now (spread L te))
   (pair best-now (best-of L))
   ; The distortion of one density, over the densities 2^-0.5 to 2^-(L + 0.5).
-  (list ds (map samples (fn k (spread L (+ 0.5 (* L (/ k 200)))))))
+  (list[real] ds (map samples (fn k (spread L (+ 0.5 (* L (/ k 200)))))))
 
   (group curve-chart
     (group curve-grid (defaults (stroke grid) (stroke-width 1))

@@ -489,6 +489,12 @@ class _Lowerer:
     def variable(self, node: Form, parent: int | None) -> None:
         name: Def = node.items[1]
         declared = self.declared_type(node)
+        if isinstance(declared, new.ListT) and declared.item == new.UNKNOWN:
+            # list with no item type takes the type of its value (Rule type-forms).
+            values = [x for x in node.items[2:] if not _condition(x)]
+            have = new.without_none(self.prover.expr(values[0])) if values else None
+            if isinstance(have, new.ListT):
+                declared = new.ListT(_strip_ranges(have.item))
         named = self.named_type(node.items[0], declared)
         values = [x for x in node.items[2:] if not _condition(x)]
         conditions = [x for x in node.items[2:] if _condition(x)]

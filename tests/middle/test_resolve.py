@@ -294,7 +294,7 @@ class TestLike:
     def test_a_record_gives_the_attributes_that_the_shape_takes(self):
         r = resolved(
             "(record style (color fill #'ff0000') (real stroke-width 1) (real size 3))"
-            " (scene s (circle c (r 1) (like style)))"
+            " (scene s (circle c (like style) (r 1)))"
         )
         c = r.forms[1].items[2]
         assert sorted(_labels(c)) == ["fill", "r", "stroke-width"]

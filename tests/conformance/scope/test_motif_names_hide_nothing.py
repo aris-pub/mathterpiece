@@ -1,6 +1,6 @@
 """Conformance tests of the rule motif-names-hide-nothing (docs/spec/scope.md)."""
 
-from ._shared import CompileError, accepted, compile_error, in_folder, pytest, rule, value
+from ._shared import CompileError, accepted, compile_error, free, in_folder, mtpc, pytest, rule
 
 
 @rule("motif-names-hide-nothing")
@@ -37,4 +37,4 @@ class TestMotifNamesHideNothing:
 
     def test_a_let_name_in_the_body_hides_a_top_level_name(self):
         src = "(real k 3 (const)) (motif m () (let ((k 1)) (circle c (r k)))) (scene s (m d))"
-        assert value(src + " (real v d.c.r)", "v") == 1
+        assert free(mtpc(src), "d.c", "r") == 1

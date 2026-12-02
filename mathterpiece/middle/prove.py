@@ -323,6 +323,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.interfaces: dict = {"positioned": {"x": REAL, "y": REAL}}
         self.in_body = 0
         self.evaluator = None
         self.in_page = 0
@@ -351,6 +352,8 @@ class _Prover:
                 return BUILTIN_TYPE_NAMES[text]
             if text in OBJECT_TYPE_NAMES:
                 return Obj(text)
+            if text in self.interfaces:
+                return Obj("interface", text)
             return UNKNOWN
         if isinstance(node, Ref):
             return self.named_types.get(node.decl, UNKNOWN)
@@ -390,6 +393,15 @@ class _Prover:
             value = (
                 self.known_number(c.items[1]) if isinstance(c, Form) and len(c.items) == 2 else None
             )
+            if head in (">=", ">", "<=", "<") and value is None and isinstance(c, Form):
+                # Rule constraints: the number of a comparison is known when compiling.
+                self.fail(f"the number of ({head} …) is known when compiling", c)
+            if head == "length" and isinstance(c, Form) and len(c.items) == 2:
+                n = self.known(c.items[1])
+                if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+                    self.fail(
+                        "the length of (length …) is an int of at least 0, known when compiling", c
+                    )
             if head in (">=", ">") and value is not None:
                 lo, lo_open = value, head == ">"
             elif head in ("<=", "<") and value is not None:
@@ -464,6 +476,14 @@ class _Prover:
             return
         if label in ("motif", "variant", "animation") and isinstance(node.items[1], Def):
             self.templates[node.items[1].decl] = node
+            body = [x for x in node.items[3:] if _label(x) not in ("as", "doc")]
+            if label == "variant" and len(body) != 1:
+                # Rule contexts: the body of a variant is one shape.
+                self.fail("the body of a variant is one shape", node)
+            if label == "motif":
+                for x in body:
+                    if isinstance(x, Form) and self.declaration_kind(x) in TEMPLATE_KINDS:
+                        self.fail(f"the body of a motif holds no {self.declaration_kind(x)}", x)
             self.named_types[node.items[1].decl] = Obj(label, node.items[1].decl)
             self.types[node.items[1].decl] = UNKNOWN
             # The body is checked once, with each parameter of its type (Rule
@@ -494,6 +514,21 @@ class _Prover:
         if label in ("let", "foreach"):
             self.binder(node, self.item)
             return
+        if label == "interface" and len(node.items) > 1 and isinstance(node.items[1], Def):
+            # An interface: the attributes that it lists, each with its type (Rule interfaces).
+            key = node.items[1].decl
+            attrs = {}
+            for x in node.items[2:]:
+                if (
+                    isinstance(x, Form)
+                    and len(x.items) == 2
+                    and isinstance(x.items[1], (Def, Name))
+                ):
+                    text = x.items[1].text if isinstance(x.items[1], Def) else x.items[1].parts[0]
+                    attrs[text] = self.type_(x.items[0])
+            self.interfaces[key] = attrs
+            self.named_types[key] = Obj("interface", key)
+            return
         if label in ("import", "doc", "interface"):
             return
         if label == "record" and len(node.items) > 1 and isinstance(node.items[1], Def):
@@ -501,6 +536,9 @@ class _Prover:
             self.types[key] = Obj("record", key)
             fields = {}
             for x in node.items[2:]:
+                if isinstance(x, Form) and self.declaration_kind(x) not in (None, "variable"):
+                    # Rule contexts: a record holds variables.
+                    self.fail("the body of a record holds only variables", x)
                 self.item(x)
                 if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
                     fields[x.items[1].text] = self.types.get(x.items[1].decl, UNKNOWN)
@@ -537,6 +575,17 @@ class _Prover:
     def order(self, node: Form, kind: str) -> None:
         """Rule named-arguments-first: the named arguments come after the positional arguments
         and before the body, with (like …) first."""
+        if kind in ("readout", "display"):
+            # The font of a readout and the kind of a display come before its listeners.
+            own = "font" if kind == "readout" else "kind"
+            listener_seen = False
+            for x in node.items[2:]:
+                label = _label(x)
+                if label in LISTENER_HEADS:
+                    listener_seen = True
+                elif label == own and listener_seen:
+                    self.fail(f"the named argument ({own} …) comes before the body", x)
+            return
         sig = _merged(kind) if kind in SIGNATURES else None
         if sig is None:
             return
@@ -577,9 +626,12 @@ class _Prover:
                     self.fail(f"the parameter {text} has no default, so it needs an argument", node)
         base = None
         base_motif = None
+        body_sets: set = set()
         if kind == "variant":
             body = next((x for x in template.items[3:] if _label(x) not in ("as", "doc")), None)
             base = _label(body)
+            if isinstance(body, Form):
+                body_sets = {_label(y) for y in body.items[1:] if _label(y)}
             if isinstance(body, Form) and isinstance(body.items[0], Ref):
                 base_motif = body.items[0].decl
         for x in node.items[2:]:
@@ -598,6 +650,9 @@ class _Prover:
             elif label in ("x", "y") or label in FRAME_LABELS:
                 expected = REAL
             elif base is not None and label in SHAPE_ATTRIBUTES.get(base, {}):
+                if label in body_sets:
+                    # Rule motif-and-variant-types: the variant's shape sets it.
+                    self.fail(f"the variant sets {label}, so a shape declared with it may not", x)
                 expected = signature_type(_merged(base)["named"][label].get("value"))
             elif base_motif is not None and label in self.template_attrs.get(base_motif, {}):
                 # A variant of a motif takes the parameters of the motif too.
@@ -1146,13 +1201,18 @@ class _Prover:
         declared = self.refined(declared, conditions) if conditions else declared
         if not values and not _has_default(declared):
             self.fail(f"the type {declared} has no default value, so the variable needs one", node)
+        bare_list = isinstance(declared, ListT) and declared.item == UNKNOWN
+        if bare_list and not values:
+            # Rule type-forms: list with no item type takes the type of its value.
+            self.fail("list with no item type takes the type of its value, and has none", node)
         if values:
             value = self.expr(values[0])
-            if (
-                isinstance(declared, ListT)
-                and isinstance(declared.item, type(UNKNOWN))
-                and declared.item == UNKNOWN
-            ):
+            if bare_list:
+                if (
+                    not isinstance(without_none(value), ListT)
+                    or without_none(value).item == UNKNOWN
+                ):
+                    self.fail("list with no item type takes the type of its value", values[0])
                 declared = value
             literal = isinstance(values[0], (IntLit, RatioLit, RealLit))
             # A variable whose expression reads no other variable is free (Rule variables).
@@ -1220,6 +1280,9 @@ class _Prover:
         if isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), declared or UNKNOWN)
         body = [x for x in node.items[3:] if _label(x) != "doc"]
+        if len(body) > 1:
+            # Rule contexts: the body of a func is one expression.
+            self.fail("the body of a func is one expression", body[1])
         if isinstance(name, Def) and body:
             keys = [p.items[1].decl if isinstance(p, Form) else p.decl for p in params.items]
             self.bodies[name.decl] = (keys, body[0], declared)
@@ -1257,6 +1320,8 @@ class _Prover:
                 out.append(t)
             elif isinstance(p, Form) and len(p.items) >= 2 and isinstance(p.items[1], Def):
                 t = self.type_(p.items[0])
+                if isinstance(t, ListT) and t.item == UNKNOWN:
+                    self.fail("a parameter of type list names the type of its items", p)
                 conditions = [c for c in p.items[2:] if _label(c) in (">=", ">", "<=", "<")]
                 t = self.refined(t, conditions) if conditions else t
                 if hint is not None and _number(t) in (0, 1, 2):
@@ -1433,6 +1498,9 @@ class _Prover:
         """A value of type actual where expected is expected (Rule form-types), with the conditions
         left out: those are proved by the ranges."""
         a, e = _strip(actual), _strip(expected)
+        if isinstance(without_none(e), Obj) and without_none(e).kind == "interface":
+            # Any value with the attributes that the interface lists, which the runtime reads.
+            return
         if isinstance(without_none(e), Modular) and _number(without_none(a)) in (0, 1, 2):
             # A container of a modular type never refuses a number: it brings it into its
             # interval (Rule modular-types).
@@ -1486,6 +1554,9 @@ class _Prover:
     # Expressions.
 
     def expr(self, node: Node) -> Type:
+        if isinstance(node, Name) and len(node.parts) == 1 and node.parts[0] in BUILTIN_TYPE_NAMES:
+            # Rule where-types-are-written.
+            self.fail(f"the type {node.parts[0]} is written where a value is expected", node)
         if isinstance(node, IntLit):
             if abs(node.value) > num.LIMIT:
                 # Rule number-limit: a literal beyond the limit is an error.
@@ -1616,6 +1687,8 @@ class _Prover:
                     self.expr(x)
             if label == ".":
                 return self.dot(node)
+            if label == "type-of":
+                return STRING
             if label == "move":
                 self.move(node)
                 return Obj("movement")
@@ -1717,6 +1790,12 @@ class _Prover:
             and label not in ("name", "doc")
         ):
             t = Obj("term")
+        elif isinstance(whole, Obj) and whole.kind == "interface" and label is not None:
+            attrs = self.interfaces.get(whole.key, {})
+            if label not in attrs:
+                # A value is read only through the attributes of its interface (Rule interfaces).
+                self.fail(f"the interface has no attribute {label!r}", key)
+            t = attrs[label]
         elif isinstance(whole, Obj) and whole.kind in ("motif", "variant") and label == "members":
             self.fail("a shape declared with a motif has no members (Rule members)", key)
         elif isinstance(whole, Obj) and whole.kind == "motif" and label is not None:
@@ -2393,6 +2472,9 @@ PAGE_KINDS = frozenset(
     """canvas readout display slider range-slider dial number-field text-field toggle select
     multi-select button play stepper on-drag on-pointermove on-click on-release on-dragstart
     on-dragend on-enter on-leave on-view on-ready on-live on-quiet on-show on-hide""".split()
+)
+TEMPLATE_KINDS = frozenset(
+    {"animation", "motif", "variant", "func", "type", "interface", "colormap", "scene"}
 )
 MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "wait"})
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
