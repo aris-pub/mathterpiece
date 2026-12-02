@@ -227,6 +227,22 @@ def _walk_nodes(node: Node):
             yield from _walk_nodes(x)
 
 
+def _has_default(t: Type) -> bool:
+    """Whether a type has a default value (Rule type-values): an object type has none, and nor
+    does a ratio or a real whose least value is an open end."""
+    if has_none(t):
+        return True
+    core = without_none(t)
+    if isinstance(core, Obj):
+        return False
+    if isinstance(core, Refined) and core.one_of is None:
+        k = _number(_strip(core))
+        lo_bad = core.lo is not None and core.lo_open and k in (1, 2) and core.lo >= 0
+        hi_bad = core.hi is not None and core.hi_open and k in (1, 2) and core.hi <= 0
+        return not (lo_bad or hi_bad)
+    return True
+
+
 def _param_key(p: Node) -> int:
     return p.decl if isinstance(p, Def) else p.items[1].decl
 
@@ -526,6 +542,14 @@ class _Prover:
         t = Obj(kind, key)
         self.types[node.items[1].decl] = union(t, NONE) if nullable else t
         attrs = self.template_attrs[key]
+        given_labels = {_label(x) for x in node.items[2:]}
+        for prm in template.items[2].items:
+            if isinstance(prm, Form) and len(prm.items) == 2:
+                text = self.decls[_param_key(prm)].text
+                if text not in given_labels and not _has_default(
+                    self.types.get(_param_key(prm), UNKNOWN)
+                ):
+                    self.fail(f"the parameter {text} has no default, so it needs an argument", node)
         base = None
         if kind == "variant":
             body = next((x for x in template.items[3:] if _label(x) not in ("as", "doc")), None)
@@ -577,6 +601,44 @@ class _Prover:
 
     def param_labels(self, template: Form) -> set:
         return {self.decls[_param_key(prm)].text for prm in template.items[2].items}
+
+    def fixed_size(self, node: Form) -> bool:
+        """Whether a collection is fixed-size, by its (fixed-size B) or a (defaults (fixed-size
+        B)) on it. B is known when compiling."""
+        for x in node.items[2:]:
+            parts = [x] if _label(x) == "fixed-size" else []
+            if _label(x) == "defaults":
+                parts = [d for d in x.items[1:] if _label(d) == "fixed-size"]
+            for f in parts:
+                v = self.known(f.items[1]) if len(f.items) == 2 else NOT_KNOWN
+                if not isinstance(v, bool):
+                    self.fail("fixed-size takes a bool known when compiling", f)
+                # A (defaults (fixed-size B)) makes the groups in the collection fixed-size, and
+                # not the collection itself.
+                if v and f is x:
+                    return True
+        return False
+
+    def holds_fixed_size(self, node: Form) -> bool:
+        label = _label(node)
+        head = node.items[0] if node.items else None
+        if label in ("group", "row", "column"):
+            if self.fixed_size(node):
+                return True
+            return any(isinstance(x, Form) and self.holds_fixed_size(x) for x in node.items[2:])
+        if label == "defaults":
+            return any(
+                _label(d) == "fixed-size" and len(d.items) == 2 and self.known(d.items[1]) is True
+                for d in node.items[1:]
+            )
+        if isinstance(head, Ref) and head.decl in self.templates:
+            return any(
+                isinstance(x, Form) and self.holds_fixed_size(x)
+                for x in self.templates[head.decl].items[3:]
+            )
+        if label in ("let", "foreach"):
+            return any(isinstance(x, Form) and self.holds_fixed_size(x) for x in node.items[2:])
+        return False
 
     def holds_text(self, node: Node) -> bool:
         """Whether a text is among the shapes of a body, at any depth, through the bodies of
@@ -803,6 +865,14 @@ class _Prover:
         self.docstring(node)
         self.contexts(node, kind)
         self.order(node, kind)
+        if kind in ("group", "row", "column") and self.fixed_size(node):
+            for x in node.items[2:]:
+                if isinstance(x, Form) and self.holds_fixed_size(x):
+                    self.fail(
+                        "a fixed-size group holds no fixed-size group, at any depth (Rule"
+                        " fixed-size-groups)",
+                        x,
+                    )
         if kind in ("row", "column") and self.holds_text(node):
             self.fail(f"a {kind} holds no text, at any depth (Rule rows-and-columns)", node)
         if kind == "formula":
@@ -940,6 +1010,8 @@ class _Prover:
         values = [x for x in node.items[2:] if not _is_condition(x)]
         conditions = [x for x in node.items[2:] if x not in values]
         declared = self.refined(declared, conditions) if conditions else declared
+        if not values and not _has_default(declared):
+            self.fail(f"the type {declared} has no default value, so the variable needs one", node)
         if values:
             value = self.expr(values[0])
             if (
@@ -1048,6 +1120,14 @@ class _Prover:
                 for d in p.items[2:]:
                     if d not in conditions:
                         self.check(self.expr(d), t, d, "the default of a parameter")
+                        if any(
+                            isinstance(x, Ref)
+                            and self.decls.get(x.decl) is not None
+                            and self.decls[x.decl].kind == "variable"
+                            and x.decl not in self.values
+                            for x in _walk_nodes(d)
+                        ):
+                            self.fail("the default of a parameter is known when compiling", d)
         return out
 
     def binder(self, node: Form, then) -> Type:
@@ -1439,7 +1519,9 @@ class _Prover:
                 self.check(self.expr(x.items[1]), _strip(target), x.items[1], "the value of a to")
 
     def call(self, t: FuncT, args: list[Type], node: Form, key: int | None = None) -> Type:
-        if len(args) > len(t.params):
+        value = key is None or self.decls.get(key) is not None and self.decls[key].kind == "binding"
+        if len(args) > len(t.params) or value and len(args) != len(t.params):
+            # A function value has no defaults, so a call of one passes every argument.
             self.fail(f"the function takes {len(t.params)} arguments, not {len(args)}", node)
         propagates = False
         for a, p, x in zip(args, t.params, node.items[1:], strict=False):

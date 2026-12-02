@@ -214,7 +214,9 @@ class Evaluator:
             for k in fn.params[len(args) :]:
                 if k not in fn.defaults:
                     raise NotKnown
-                env[k] = self.evaluate(fn.defaults[k], env)
+                d = fn.defaults[k]
+                # A parameter with no default holds the default value of its type.
+                env[k] = d[1] if isinstance(d, tuple) else self.evaluate(d, env)
             self.depth += 1
             try:
                 return self.evaluate(fn.body, env)
