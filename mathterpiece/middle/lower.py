@@ -31,8 +31,8 @@ COMPONENTS = frozenset(
     multi-select button play stepper""".split()
 )
 SHAPE_KINDS = frozenset(
-    """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
-    column""".split()
+    """circle rect ellipse line triangle polyline polygon bezier curve arc ring text group
+    row column""".split()
 )
 # The names under which the runtime evaluates the built-in functions that the spec renamed.
 RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "shade": "darken"}
@@ -184,6 +184,7 @@ class _Lowerer:
                     ):
                         self.exists_conditions[x.items[1].decl] = x.items[2]
         self.animations: dict[int, Form] = {}
+        self.frame: int | str | None = None
         self.steps_fids: dict[tuple, int] = {}
         for forms in (*resolved.imported, resolved.forms):
             for f in _nested(forms):
@@ -272,6 +273,10 @@ class _Lowerer:
                     return out
                 return set()
             out = set(e.deps)
+            if e.op == "read" and isinstance(e.args[0], int):
+                kind = self.model.objects[e.args[0]].kind
+                if kind in SHAPE_KINDS or kind == "instance":
+                    out |= self.moves(e.args[0], e.args[2])
             if e.op == "part" and len(e.args) == 2 and isinstance(e.args[1], str):
                 whole = e.args[0]
                 if not (isinstance(whole, Expr) and whole.op == "obj"):
@@ -309,6 +314,46 @@ class _Lowerer:
                     if isinstance(e, Expr):
                         setattr(attr, slot, dataclasses.replace(e, deps=frozenset(of(e))))
 
+    def moves(self, i: int, frame) -> set:
+        """What a read of an attribute of shape i converts through, from its own frame to the
+        frame of the reading expression: the translate and transform of the shape and of its
+        containers, the places that a row or a column gives its members, and the x and y of an
+        instance (Rule mtpc-frames)."""
+        shared = set()
+        j = frame if isinstance(frame, int) else None
+        while j is not None:
+            shared.add(j)
+            j = self.model.objects[j].parent
+        out: set = set()
+        j = i
+        while j is not None and j not in shared and self.model.objects[j].kind != "scene":
+            obj = self.model.objects[j]
+            out |= {(j, "translate"), (j, "transform")}
+            parent = obj.parent
+            if parent is not None and "layout" in self.model.objects[parent].data:
+                out |= self.layout_deps(parent)
+            if obj.kind == "instance":
+                out |= {(j, "x"), (j, "y")}
+            j = parent
+        return out
+
+    def layout_deps(self, row: int) -> set:
+        """What the places that a row or a column gives its members read: every attribute of its
+        members and of what is inside them, at any depth, and the gap and the align of each row
+        or column at any depth."""
+        obj = self.model.objects[row]
+        deps: set = set()
+        inside = [*obj.members, *([obj.data["clip"]] if "clip" in obj.data else [])]
+        for m in inside:
+            member = self.model.objects[m]
+            deps |= {(m, a) for a in member.attrs}
+            if member.kind in ("group", "instance"):
+                deps |= self.layout_deps(m)
+        layout = obj.data.get("layout")
+        if layout is not None:
+            deps |= set(layout["gap"].deps) | set(layout["align"].deps)
+        return deps
+
     def add(self, obj: Obj, key: int | None) -> int:
         i = len(self.model.objects)
         self.model.objects.append(obj)
@@ -337,6 +382,18 @@ class _Lowerer:
     # Items of bodies.
 
     def item(self, node: Node, parent: int | None, defaults: dict | None = None) -> None:
+        # An expression reads positions in the frame of the innermost collection, or shape
+        # declared with a motif, that holds it (Rule mtpc-frames).
+        saved = self.frame
+        if parent is not None:
+            kind = self.model.objects[parent].kind
+            self.frame = parent if kind in ("group", "row", "column", "instance") else None
+        try:
+            self._item(node, parent, defaults)
+        finally:
+            self.frame = saved
+
+    def _item(self, node: Node, parent: int | None, defaults: dict | None = None) -> None:
         defaults = defaults or {}
         if not isinstance(node, Form) or not node.items:
             return
@@ -649,6 +706,16 @@ class _Lowerer:
         name: Def = node.items[1]
         if name.decl in self.fids:
             return self.fids[name.decl]
+        # A function body reads positions in the frame of the expression that calls it (Rule
+        # mtpc-frames).
+        saved, self.frame = self.frame, "caller"
+        try:
+            return self._function(node)
+        finally:
+            self.frame = saved
+
+    def _function(self, node: Form) -> int:
+        name: Def = node.items[1]
         t = self.prover.types.get(name.decl, new.UNKNOWN)
         params = []
         env = {}
@@ -694,7 +761,7 @@ class _Lowerer:
         named = _merged("font")["named"]
         given = {_label(x): x for x in node.items[2:] if _label(x)}
         value = {}
-        for part in ("family", "style", "weight", "size"):
+        for part in FONT_PARTS:
             if part in given:
                 value[part] = self.safe_known(given[part].items[1])
             else:
@@ -989,6 +1056,10 @@ class _Lowerer:
         text = spec.get("default")
         if text is None:
             return 0 if label in ("x", "y") else None
+        if text == "(font_)":
+            # A font with no name, of the defaults of a font (Rule font-parts).
+            named = _merged("font")["named"]
+            return {part: self.default(named[part], "font", part) for part in FONT_PARTS}
         try:
             (form,) = parse(f"(f {text})")
         except Exception:
@@ -1963,6 +2034,11 @@ class _Lowerer:
         """An expression of the model, folded to its value when it is known when compiling, with
         the range that the prover gives it."""
         node = self.relink(node)
+        if self.frame is not None:
+            return _framed(self._expr_checked(node, env), self.frame)
+        return self._expr_checked(node, env)
+
+    def _expr_checked(self, node: Node, env: dict) -> Expr:
         if (
             isinstance(node, Name)
             and len(node.parts) == 1
@@ -2256,6 +2332,19 @@ class _Lowerer:
         if name == "fmt":
             spec = parts[1].value if len(parts) > 1 and parts[1].known else None
             return Expr("format", old.STRING, ((parts[0], spec or ""),), parts[0].deps)
+        if name == "range":
+            # The runtime takes range as LO, HI, how the list is spaced, and by how much: (gap G)
+            # by default with G 1, or (num K).
+            given = {_label(x): x for x in named}
+            by = "num" if "num" in given else "gap"
+            step = self.expr(given[by].items[1], env) if by in given else _lit(old.INT, 1)
+            parts = [*parts[:2], _lit(old.STRING, by), step]
+            return Expr("range", t, tuple(parts), _deps(*parts))
+        if name in ("min", "max") and any(_label(x) == "key" for x in named):
+            # The item with the smallest or the largest key, a function of the runtime's own.
+            key = next(x for x in named if _label(x) == "key")
+            parts = [*parts, self.expr(key.items[1], env)]
+            return Expr(f"{name}-by", t, tuple(parts), _deps(*parts))
         for x in named:
             parts.append(self.expr(x.items[1], env))
         op = RUNTIME_NAMES.get(name, name)
@@ -2303,6 +2392,8 @@ WRITER_KINDS = frozenset(
     on-show on-hide on-view on-ready on-live on-quiet""".split()
 )
 LISTENERS_ON_VIEWS = frozenset({"on-view", "on-ready", "on-live", "on-quiet"})
+FONT_PARTS = ("family", "style", "weight", "size")
+
 CONTROLS_WITH_TARGET = frozenset(
     "slider range-slider dial number-field text-field toggle select multi-select".split()
 )
@@ -2525,6 +2616,18 @@ def _locals(e: Expr) -> set:
     if e.op == "func":
         out |= set(e.args[1])
     return out
+
+
+def _framed(e, frame):
+    """e with each read and each box point that has no frame read in the given frame."""
+    if not isinstance(e, Expr) or e.known:
+        return e
+    args = tuple(_framed(a, frame) if isinstance(a, Expr) else a for a in e.args)
+    if e.op == "read" and len(args) == 3 and args[2] is None:
+        args = (args[0], args[1], frame)
+    elif e.op == "anchor" and len(args) == 4 and args[3] is None:
+        args = (*args[:3], frame)
+    return dataclasses.replace(e, args=args) if args != e.args else e
 
 
 def _modular_ends(t: new.Type) -> tuple | None:
