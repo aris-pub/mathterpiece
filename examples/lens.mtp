@@ -67,7 +67,7 @@
     (text_ 'underneath, each color is mixed toward soft: (mix … soft 0.75)'
         (pos [(. (bottom dull.land) 0) (. (bottom dull.left-swatches 0.55) 1)]) (halign 'middle'))))
 
-(canvas figure (x -8) (y -5.9) (width 16) (height 10.9) (pan false) (zoom false)
+(canvas figure (x -8) (y -5.9) (width 16) (height 10.9)
   doc@'The landscape in greys, and in color under the lens.'
   dull lens glass forms
   (on-drag glass glass.pos doc@'Moves the lens.'))

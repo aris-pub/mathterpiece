@@ -122,7 +122,7 @@
     (text_ '(colormap round-wheel {red yellow green blue red}' (pos (bottom edge 0.25)))
     (text_ '(positions {0 90 180 270 360}))' (pos (+ (bottom edge 0.25) [0 -0.42])))))
 
-(canvas figure (x -8.4) (y -6.4) (width 16.8) (height 10.6) (pan false) (zoom false)
+(canvas figure (x -8.4) (y -6.4) (width 16.8) (height 10.6)
   doc@'The heatmap, the coast, the colors by number and by name, and the wheel.'
   heat coast chart named dial forms
   (on-drag handle (as pointer) (move hue (to (toward pointer hue))) doc@'Turns the wheel.'))

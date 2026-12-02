@@ -9,5 +9,5 @@
   (circle c (r (gap-of (if dark night day))) (fill (ink-of (if dark night day))))
   (card fixed (colors day))
   (card follows (colors (if dark night day))))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)
 (toggle t dark)

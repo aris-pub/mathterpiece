@@ -49,7 +49,7 @@
     (text_ f'(exists-when body (not popped)), popped: {popped-count} of 8'
         (pos (bottom water (+ largest 0.65))))))
 
-(canvas figure (x -8) (y -5) (width 16) (height 10) (pan false) (zoom false)
+(canvas figure (x -8) (y -5) (width 16) (height 10)
   doc@'The pond and its bubbles.'
   pond
   (on-view (move rise (to 0) (duration 0.8) (ease cubic-out))

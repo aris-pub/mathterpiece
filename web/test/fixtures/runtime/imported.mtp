@@ -1,3 +1,3 @@
 (import house ink label)
 (scene s (circle c (fill ink)) (text t 'hi' (face label)))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)

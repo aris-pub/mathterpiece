@@ -5,4 +5,4 @@
   (angle-mark mark-angle-mark)
   (measure mark-measure)
   (angle-mark sharp (pos [3 3]) (to 60)))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
 import { nextSeed } from "../src/random.ts";
-import { load } from "./helpers.ts";
+import { load, played } from "./helpers.ts";
 
 const sorted = (xs: unknown) => [...(xs as number[])].sort((x, y) => x - y);
 
@@ -36,7 +36,7 @@ describe("random values", () => {
     const rt = load("random");
     const b = rt.value(rt.id("b"));
     const start = rt.value(rt.id("start"));
-    new Player(rt, rt.id("roll")).seek(0);
+    new Player(rt, played(rt, "roll")).seek(0);
     expect(rt.value(rt.id("dots"))).toBe(nextSeed(7));
     expect(rt.value(rt.id("b"))).toBe(b);
     // A free@ start was read once, when the model was built.

@@ -5,4 +5,4 @@
   (text double 'a  b')
   (text tab 'a	b')
   (text newline 'a\nb'))
-(canvas v (x -10) (y -10) (width 20) (height 20) s)
+(canvas v (pan true) (zoom 1 10) (x -10) (y -10) (width 20) (height 20) s)

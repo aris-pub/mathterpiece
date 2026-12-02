@@ -87,6 +87,12 @@ def old_type(t: new.Type) -> old.Type:
     if isinstance(t, new.Modular):
         return old.Refine(old_type(t.base), (("wrap", _plain(t.lo), _plain(t.hi)),))
     if isinstance(t, new.Obj):
+        if t.kind == "record":
+            # A record is held as a namespace object.
+            return old.Prim("namespace")
+        if t.kind == "interface":
+            name = t.key if isinstance(t.key, str) else TYPE_NAMES.get(t.key, "shape")
+            return old.Interface(name)
         if t.kind in ("motif", "variant") and t.key in TYPE_NAMES:
             # A shape declared with a motif or a variant has the type that the motif names.
             return old.ShapeT(TYPE_NAMES[t.key])
@@ -191,6 +197,7 @@ class _Lowerer:
                     self.motifs[f.items[1].decl] = f
         TYPE_NAMES.clear()
         TYPE_NAMES.update({key: f.items[1].text for key, f in self.motifs.items()})
+        TYPE_NAMES.update({k: d.text for k, d in resolved.decls.items() if d.kind == "interface"})
 
     def is_function(self, f: Node) -> bool:
         return (
@@ -698,19 +705,27 @@ class _Lowerer:
         p.a."""
         name = node.items[1]
         saved = self.prefix
+        # The record is a namespace object, so that a value that holds it reads its fields, and
+        # their tokens, while drawing (Rule mtpc-objects).
+        ns = Obj("namespace", name.text, old.Prim("namespace"))
+        ns_id = self.add(ns, name.decl)
         self.prefix = f"{saved}{name.text}."
         known: dict = {}
         try:
             for x in node.items[2:]:
                 if not (isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def)):
                     continue
-                self.variable(x, parent)
+                self.variable(x, ns_id)
                 i = self.ids.get(x.items[1].decl)
                 if i is not None:
+                    ns.members.append(i)
                     self.model.objects[i].name = f"{name.text}.{x.items[1].text}"
                     self.palette_members[(name.decl, x.items[1].text)] = i
                     attr = self.model.objects[i].attrs["value"]
-                    if not attr.bound:
+                    const = any(_label(c) == "const" for c in x.items[2:])
+                    if not attr.bound and const:
+                        # Only a const field is known when compiling: a writer may change the
+                        # others.
                         known[x.items[1].text] = attr.value
         finally:
             self.prefix = saved
@@ -727,12 +742,18 @@ class _Lowerer:
         name = node.items[1]
         if not isinstance(name, Def) or name.decl in self.fids:
             return
-        try:
-            colors = self.known(
-                next(x for x in node.items[2:] if _label(x) not in ("positions", "doc"))
-            )
-        except (NotKnown, StopIteration):
+        listed = next((x for x in node.items[2:] if _label(x) not in ("positions", "doc")), None)
+        if listed is None:
             return
+        if _label(listed) == "list-of":
+            # Each color as written, so that a color variable stays a token that the colormap
+            # reads while drawing.
+            colors = list(listed.items[1:])
+        else:
+            try:
+                colors = [ColorLit(c, node.pos) for c in self.known(listed)]
+            except NotKnown:
+                return
         given = next((x for x in node.items[2:] if _label(x) == "positions"), None)
         n = len(colors)
         try:
@@ -755,7 +776,7 @@ class _Lowerer:
             return RealLit(float(v), node.pos)
 
         def color(v):
-            return ColorLit(v, node.pos)
+            return v
 
         body: Node = color(colors[-1])
         for k in range(n - 1, 0, -1):
@@ -984,7 +1005,11 @@ class _Lowerer:
         if starting:
             node = node.items[1]
         try:
-            return Attribute(t, self.known(node))
+            v = self.known(node)
+            if isinstance(v, dict):
+                # A record stays the namespace object whose fields it reads.
+                raise NotKnown
+            return Attribute(t, v)
         except NotKnown:
             e = self.expr(node, {})
             if e.known and not starting:
@@ -1050,11 +1075,13 @@ class _Lowerer:
     def view(self, node: Form, kind: str) -> None:
         name = node.items[1]
         if kind == "canvas":
+            # A canvas neither pans nor zooms unless it says so, and (zoom LO HI) is the only
+            # form of zoom (the author, 2026-11-18, mtp-ff0r).
             attrs = {
-                "pan": Attribute(old.BOOL, True),
+                "pan": Attribute(old.BOOL, False),
                 "transform": Attribute(old.TRANSFORM, IDENTITY),
-                "zoom": Attribute(old.BOOL, True),
-                "zoom-max": Attribute(old.Refine(old.REAL, (("const",),)), 10),
+                "zoom": Attribute(old.BOOL, False),
+                "zoom-max": Attribute(old.Refine(old.REAL, (("const",),)), 1),
                 "zoom-min": Attribute(old.Refine(old.REAL, (("const",),)), 1),
             }
         else:
@@ -1064,6 +1091,7 @@ class _Lowerer:
         shows = []
         box = {}
         frame: dict = {}
+        toggle: dict = {}
         listeners = []
         for x in node.items[2:]:
             label = _label(x)
@@ -1076,9 +1104,26 @@ class _Lowerer:
                 box[label] = self.attribute(x.items[1], old.REAL)
             elif label in FRAME and kind == "canvas":
                 frame[label] = x.items[1]
-            elif label in ("pan", "zoom") and kind == "canvas":
-                attrs[label] = self.attribute(x.items[1], old.BOOL)
-            elif label in ("doc", "label", "kind", "font", "toggle-duration", "toggle-ease"):
+            elif label == "pan" and kind == "canvas":
+                attrs["pan"] = self.attribute(x.items[1], old.BOOL)
+            elif label == "zoom" and kind == "canvas":
+                try:
+                    lo, hi = (float(self.known(v)) for v in x.items[1:])
+                except (NotKnown, TypeError, ValueError):
+                    lo = hi = None
+                if lo is None or len(x.items) != 3 or not 0 < lo <= hi:
+                    raise CompileError(
+                        "a canvas zooms with (zoom LO HI), two numbers known when compiling with"
+                        " 0 < LO <= HI",
+                        x.pos,
+                    )
+                const = old.Refine(old.REAL, (("const",),))
+                attrs["zoom-min"] = Attribute(const, lo)
+                attrs["zoom-max"] = Attribute(const, hi)
+                attrs["zoom"] = Attribute(old.BOOL, lo != hi)
+            elif label in ("toggle-duration", "toggle-ease") and kind == "canvas":
+                toggle[label] = x
+            elif label in ("doc", "label", "kind", "font"):
                 continue
             elif kind == "readout" and "value" not in attrs:
                 attrs["value"] = self.attribute(x, old.STRING)
@@ -1091,6 +1136,17 @@ class _Lowerer:
                 shows.append(self.attribute(x, old.Maybe(old.ShapeT("shape"))))
         if kind == "canvas":
             obj.data = {"shows": shows, "transition": None}
+            if toggle:
+                # How the canvas shows and hides its when items: a move with no target.
+                duration = self.number_of(toggle.get("toggle-duration"), None, 0)
+                ease = self.ease_of(toggle.get("toggle-ease"), {})
+                attrs_t = {
+                    "duration": Attribute(old.REAL, duration),
+                    "ease": Attribute(old.Prim("ease"), ease),
+                }
+                obj.data["transition"] = self.add(
+                    Obj("transition", None, old.Prim("transition"), attrs=attrs_t), None
+                )
             if frame:
                 attrs["transform"] = self.canvas_transform(frame)
             if len(box) == 4:
@@ -1239,7 +1295,13 @@ class _Lowerer:
                     attrs[label] = Attribute(old.Maybe(old.REAL), None)
             data["animation"] = None
             if kind == "toggle":
-                attrs["value"] = Attribute(old.BOOL, False)
+                # The value of a toggle reads its target, so that the box shows the bool.
+                tid, tattr = data["target"]
+                if tid is not None and self.model.objects[tid].kind != "group":
+                    read = Expr("read", old.BOOL, (tid, tattr, None), frozenset({(tid, tattr)}))
+                    attrs["value"] = Attribute(old.BOOL, None, read)
+                else:
+                    attrs["value"] = Attribute(old.BOOL, False)
         else:
             data["animation"] = self.animation(movement, env) if movement is not None else None
             named = data.pop("named", {})
@@ -1940,7 +2002,8 @@ class _Lowerer:
         t = self.type_of(node)
         try:
             v = self.known(node, env)
-            if not _has_closure(v):
+            # A record is not folded: it stays the namespace object whose fields it reads.
+            if not _has_closure(v) and not isinstance(v, dict):
                 return _lit(t, v)
         except NotKnown:
             pass
@@ -2096,7 +2159,8 @@ class _Lowerer:
                     # such attribute (Rule spreads).
                     parts = []
                     for m in obj.members:
-                        if label in self.model.objects[m].attrs:
+                        attrs = self.model.objects[m].attrs
+                        if label in attrs:
                             parts.append(
                                 Expr(
                                     "read",
@@ -2105,6 +2169,13 @@ class _Lowerer:
                                     frozenset({(m, label)}),
                                 )
                             )
+                        elif label == "pos" and "x" in attrs and "y" in attrs:
+                            # A shape holds its position as x and y.
+                            xy = [
+                                Expr("read", old.REAL, (m, c, None), frozenset({(m, c)}))
+                                for c in ("x", "y")
+                            ]
+                            parts.append(Expr("list", old.POINT, tuple(xy), _deps(*xy)))
                         else:
                             parts.append(_lit(old.NONE if hasattr(old, "NONE") else t, None))
                     return Expr("list", t, tuple(parts), _deps(*parts))

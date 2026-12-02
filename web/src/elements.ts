@@ -2157,7 +2157,9 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     return k === 0 ? Math.min(v, valueOfTarget(1)) : Math.max(v, valueOfTarget(0));
   };
   const write = (k: number, v: number) => {
-    jumpTo(rt, scheduler, part, obj, targets[k]!, kept(k, v));
+    // A held thumb becomes a writer at its first change of value (the author, 2026-11-12), so a
+    // press where the thumb stands writes nothing.
+    if (kept(k, v) !== valueOfTarget(k)) jumpTo(rt, scheduler, part, obj, targets[k]!, kept(k, v));
     refresh();
   };
   const along = (e: PointerEvent): number => {

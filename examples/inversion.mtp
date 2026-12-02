@@ -29,7 +29,7 @@
     (text_ f'|p| = {(dist p [0 0]):.2f}    |q| = {(dist q [0 0]):.2f}    |p| · |q| = 1'
         (pos [0 -1.75]) (face number) (fill soft) (halign 'middle'))))
 
-(canvas figure (x -3) (y -2) (width 6) (height 4) (pan false) (zoom false)
+(canvas figure (x -3) (y -2) (width 6) (height 4)
   doc@'The circle, p, and its inverse q.'
   plane
   (on-pointermove p doc@'p follows the pointer.')

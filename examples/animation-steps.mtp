@@ -49,7 +49,7 @@
   (text_ f'hops: {steps.length} steps, {total:.1f} s in all' (pos [-4 3]) (face code)
       (fill soft) (halign 'start') (valign 'top')))
 
-(canvas figure (x -4.6) (y -2.6) (width 9.2) (height 6) (pan false) (zoom false)
+(canvas figure (x -4.6) (y -2.6) (width 9.2) (height 6)
   doc@'The dot, the timeline of the steps, and the playhead.'
   board)
 

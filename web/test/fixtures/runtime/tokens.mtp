@@ -13,4 +13,4 @@
   (circle plain (fill (if on #'red' #'blue')))
   (tag tagged (mark ink))
   (circle direct (fill ink)))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)

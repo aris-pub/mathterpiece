@@ -16,7 +16,7 @@
   (circle knob (pos [k 4]) (r 0.5))
   (circle dot (pos [-6 0]) (r 0.5))
   (circle both (pos [0 8]) (r 0.5)))
-(canvas v (x -10) (y -10) (width 20) (height 20) (pan false) (zoom false) s
+(canvas v (x -10) (y -10) (width 20) (height 20) s
   (on-pointermove band (as at) (move p (to at) (duration 0)))
   (on-enter band (in-order (move over (to true) (duration 0)) (move enters (to (+ enters 1)) (duration 0))))
   (on-leave band (in-order (move over (to false) (duration 0)) (move leaves (to (+ leaves 1)) (duration 0))))

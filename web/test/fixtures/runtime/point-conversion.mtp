@@ -3,4 +3,4 @@
 (scene s
   (let ((p [x 3])) (circle from-let (pos p)))
   (circle from-func (pos (f x))))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)

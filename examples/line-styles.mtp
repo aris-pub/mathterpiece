@@ -59,7 +59,7 @@
     (text_ f'(dash [{dash-length:.0f} {gap-length:.0f}])' (pos (+ (cell 0 1) under)))
     (text_ '(move dashed.dash-offset …)' (pos (+ (cell 1 1) under)))))
 
-(canvas figure (x -8) (y -4.8) (width 16) (height 9) (pan false) (zoom false)
+(canvas figure (x -8) (y -4.8) (width 16) (height 9)
   doc@'The ends, the corners, the dashes and the marching ring.'
   ends-panel corners-panel pattern march-panel captions
   (on-ready

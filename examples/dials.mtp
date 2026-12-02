@@ -88,7 +88,7 @@
   (text fill-form '(move panel.fill (to …))' (pos (top panel 1)) (halign 'middle')
       (valign 'middle') (face code) (fill soft)))
 
-(canvas figure (x -7.6) (y -5.4) (width 15.2) (height 10.4) (pan false) (zoom false)
+(canvas figure (x -7.6) (y -5.4) (width 15.2) (height 10.4)
   doc@'The six dials.'
   board
   ; The knob is a ring, and its middle is not part of it, so a press there reaches the needle

@@ -1,5 +1,5 @@
 (real k 0)
 (scene s (circle dot (r 1)))
-(canvas v s
+(canvas v (pan true) (zoom 1 10) s
   (on-view (move k (to 10) (duration 1))))
-(canvas w s)
+(canvas w (pan true) (zoom 1 10) s)

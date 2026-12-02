@@ -9,3 +9,4 @@
 (real b (rand (seed bars)))
 (list[int] start free@(shuffled {1 2 3 4 5} (seed dots)))
 (animation roll () (dice-roll dots))
+(button run-roll (roll))

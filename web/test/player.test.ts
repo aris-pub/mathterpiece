@@ -2,13 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
 import type { Runtime } from "../src/runtime.ts";
-import { load } from "./helpers.ts";
+import { load, played } from "./helpers.ts";
 
 function setup(animation: string): [Runtime, Player, (name: string, attr?: string) => unknown] {
   const rt = load("anim");
   const value = (name: string, attr?: string) => rt.value(rt.id(name), attr ?? null);
   // An animation declaration is a template, so each is reached through a button that plays it.
-  return [rt, new Player(rt, rt.objects[rt.id(`run-${animation}`)]!.animation!), value];
+  return [rt, new Player(rt, played(rt, animation)), value];
 }
 
 describe("a player", () => {
@@ -137,7 +137,7 @@ describe("a player", () => {
 
   it("rests between a play's steps, in every round of a loop", () => {
     const rt = load("anim");
-    const p = new Player(rt, rt.id("rounds"), [], 0.5);
+    const p = new Player(rt, played(rt, "rounds"), [], 0.5);
     expect(p.spans).toEqual([
       { start: 0, end: 1 },
       { start: 1.5, end: 2.5 },

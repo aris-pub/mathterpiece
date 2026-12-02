@@ -277,12 +277,25 @@ describe("a group's attribute", () => {
 describe("a slider", () => {
   // The author, 2026-11-11: a slider is a running writer while the reader holds its knob, as a
   // drag is.
-  const input = () => document.querySelector("mtp-slider input") as HTMLInputElement;
-  const slide = (to: number) => {
-    input().value = String(to);
-    input().dispatchEvent(new Event("input"));
+  // The slider names its target, k from 0 to 10, on a track whose thumb centers run from 8px to
+  // 108px, so the value u of the way along is at 8 + 100 u.
+  const track = () => {
+    const t = document.querySelector("mtp-slider .mtp-track")!;
+    t.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 116, height: 24, right: 116, bottom: 24, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    return t;
   };
-  const knob = (type: string) => input().dispatchEvent(new PointerEvent(type, { bubbles: true }));
+  const at = (x: number, type: string, el: Element) =>
+    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 0, pointerId: 1, button: 0 }));
+  /** A move of the held thumb to to thousandths of the way along. */
+  const slide = (to: number) => at(8 + to / 10, "pointermove", window as unknown as Element);
+  /** A press on the thumb where it stands, at k, or its release. */
+  const knob = (type: string) => {
+    if (type === "pointerdown") {
+      const k = Number(document.querySelector("mtp-slider [aria-valuenow]")?.getAttribute("aria-valuenow") ?? 0);
+      at(8 + 10 * k, type, track());
+    } else at(0, type, window as unknown as Element);
+  };
 
   // The author, 2026-11-13: a press on the track or the knob through the release is one gesture,
   // triggered by the press, so a gesture of the same priority triggered after the press but
@@ -399,9 +412,10 @@ describe("a slider", () => {
       }
       return write(...args);
     };
-    slide(500);
+    const thumb = document.querySelector("mtp-slider [aria-valuenow]")!;
+    thumb.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
     pass(1.5);
-    expect(v("k")).toBe(5);
+    expect(v("k")).toBe(10);
     rt.write = write;
     press("back");
     pass(1.5);

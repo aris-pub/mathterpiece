@@ -40,7 +40,7 @@
       (text_ f'  (fn t [(sind (+ (* {a} t) {(unwrap phase):.0f})) (sind (* {b} t))]))))'
           (pos (+ under [0 -0.14]))))))
 
-(canvas lissajous-view (x -1.78) (y -1.67) (width 3.56) (height 3.17) (pan false) (zoom false)
+(canvas lissajous-view (x -1.78) (y -1.67) (width 3.56) (height 3.17)
   doc@'The curve, its axes and the ratio a:b.'
   axes figure ratio-label forms)
 

@@ -31,7 +31,7 @@
 (toggle slide on)
 (toggle all lamps.lit)
 (readout r f'k = {k:.1f}')
-(canvas v (x -10) (y -10) (width 20) (height 20) s
+(canvas v (pan true) (zoom 1 10) (x -10) (y -10) (width 20) (height 20) s
   (on-drag dot dot.pos)
   (on-drag orbit (as pointer) (move k (to (let ((q (or? (unwrap pointer.arg) 0))) q))))
   (on-drag pair pair.pos)
@@ -42,3 +42,4 @@
   (on-drag handle (as pointer) (move start (to pointer)))
   (on-drag grip (as pointer) (move corner (to pointer)))
   (on-click orbit (move on (to true) (duration 0))))
+(slider stepped k (from 0) (to 10) (step 2))

@@ -8,12 +8,12 @@
 (scene s
   (circle dot (pos [-5 0]) (r 1))
   (circle knob (pos [5 0]) (r 1)))
-(canvas left (pan false) (zoom false) s
+(canvas left s
   (on-live (move k (to 10) (duration 1)))
   (on-quiet (move k (to 0) (duration 1)))
   (on-drag knob knob.pos)
   (on-click dot (move clicks (to (+ clicks 1)) (duration 0))))
-(canvas right (pan false) (zoom false) s)
+(canvas right s)
 (readout says f'k is {k}'
   (on-live (move said (to 1) (duration 0))))
 (slider sl k (from 0) (to 10) (in left))
@@ -23,5 +23,5 @@
 (toggle t told (in says))
 (button loose (move clicks (to 0) (duration 0)))
 ; Going live, wide narrows its view box to half: the view moves by a move.
-(canvas wide (x -10) (y -10) (width 20) (height 20) (pan false) (zoom false) s
+(canvas wide (x -10) (y -10) (width 20) (height 20) s
   (on-live (move wide.width (to 10) (duration 1))))

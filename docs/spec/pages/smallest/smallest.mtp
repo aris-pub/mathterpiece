@@ -1,2 +1,2 @@
 (scene s (circle c))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)

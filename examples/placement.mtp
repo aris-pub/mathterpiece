@@ -52,7 +52,7 @@
   (text pennant-name 'flag' (pos pennant.tip.pos) (halign 'middle') (valign 'bottom')
       (face name-font) (fill ink)))
 
-(canvas figure (x -7) (y -4.5) (width 14) (height 9) (pan false) (zoom false)
+(canvas figure (x -7) (y -4.5) (width 14) (height 9)
   doc@'The card and its eight points, the ball, and the flag.'
   both marks names ball-name tether caption pennant pennant-name
   (on-drag ball ball.pos doc@'Moves the ball.')

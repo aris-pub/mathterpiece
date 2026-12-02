@@ -67,7 +67,7 @@
       (rotate (heading run-2)) (shift (track run-2))
     (car_ (paint green) (pos [0 -11]))))
 
-(canvas map (x -12.5) (y -8.5) (width 25) (height 17) (pan false) (zoom false)
+(canvas map (x -12.5) (y -8.5) (width 25) (height 17)
   doc@'The whole track, with both cars.'
   circuit
   (on-ready
@@ -76,11 +76,11 @@
           (move run-2 (to (+ run-2 (if racing (* 8 gas-2) 0))))))
     doc@'Drives both cars while racing, each as fast as its player sets.'))
 (canvas view-1 (x (- (. (track run-1) 'x') 4)) (y (- (. (track run-1) 'y') 3)) (width 8) (height 6)
-    (rotate (- 90 (heading run-1))) (pan false) (zoom false)
+    (rotate (- 90 (heading run-1)))
   doc@'Player 1\'s car, from close by, facing up.'
   circuit)
 (canvas view-2 (x (- (. (track run-2) 'x') 4)) (y (- (. (track run-2) 'y') 3)) (width 8) (height 6)
-    (rotate (- 90 (heading run-2))) (pan false) (zoom false)
+    (rotate (- 90 (heading run-2)))
   doc@'Player 2\'s car, from close by, facing up.'
   circuit)
 

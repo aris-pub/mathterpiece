@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { wrapInto } from "../src/builtins.ts";
 import { Player } from "../src/player.ts";
-import { load } from "./helpers.ts";
+import { load, played } from "./helpers.ts";
 
 function setup() {
   const rt = load("wrap");
@@ -36,7 +36,7 @@ describe("a value that wraps", () => {
 
   it("turns all the way round when moved by a full turn", () => {
     const { rt, v } = setup();
-    const p = new Player(rt, rt.id("turn"));
+    const p = new Player(rt, played(rt, "turn"));
     p.seek(0.5);
     expect(v("theta")).toBeCloseTo(220);
     p.seek(0.9);
@@ -47,7 +47,7 @@ describe("a value that wraps", () => {
 
   it("goes through the numbers as written, from 350 back to 10", () => {
     const { rt, v } = setup();
-    const p = new Player(rt, rt.id("back"));
+    const p = new Player(rt, played(rt, "back"));
     p.seek(0.5);
     expect(v("theta")).toBeCloseTo(180);
   });

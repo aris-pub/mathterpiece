@@ -81,10 +81,10 @@
                       ((< k (part insertion 0)) yellow)
                       (else soft)))))))
 
-(canvas bubble-view (x -1) (y -0.5) (width 17) (height 17.5) (pan false) (zoom false)
+(canvas bubble-view (x -1) (y -0.5) (width 17) (height 17.5)
   doc@'Bubble sort\'s bars: red where it compares, green where they are in place.'
   bubble-bars)
-(canvas insertion-view (x -1) (y -0.5) (width 17) (height 17.5) (pan false) (zoom false)
+(canvas insertion-view (x -1) (y -0.5) (width 17) (height 17.5)
   doc@'Insertion sort\'s bars: red where it compares, yellow where they are in order so far.'
   insertion-bars)
 

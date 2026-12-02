@@ -24,7 +24,7 @@
   (text_ f'{n} dots, each turned {spin:.0f}° and scaled by {factor:.2f}' (pos [-4.6 4.5])
       (face number) (fill ink) (halign 'start') (valign 'top')))
 
-(canvas figure (x -5) (y -5) (width 10) (height 10) (pan false) (zoom false)
+(canvas figure (x -5) (y -5) (width 10) (height 10)
   doc@'The spiral of dots and the path through them.'
   board
   (on-drag dot-0 dot-0.pos doc@'Moves the first dot, which moves them all.'))

@@ -3,3 +3,5 @@
 ((modular real 0 360) double (* 2 (unwrap theta)))
 (animation turn () (move theta (to (+ theta 360)) (duration 1)))
 (animation back () (move theta (from 350) (to 10) (duration 1)))
+(button run-turn (turn))
+(button run-back (back))

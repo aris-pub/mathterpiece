@@ -24,4 +24,4 @@
   (circle e (pos a.pos) (r 1))
   (one o (shift [5 0])))
 
-(canvas figure (x 0) (y 0) (width 10) (height 10) sc)
+(canvas figure (pan true) (zoom 1 10) (x 0) (y 0) (width 10) (height 10) sc)

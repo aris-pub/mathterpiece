@@ -9,7 +9,7 @@
   (group g
     (circle c (pos [0 0]) (r 1))
     (circle d (pos [5 0]) (r 1))))
-(canvas v s
+(canvas v (pan true) (zoom 1 10) s
   (on-click c (move inner (to (+ inner 1)) (duration 0)))
   (on-click g (move outer (to (+ outer 1)) (duration 0)))
   (on-click d (stop-propagation true) (move top (to (+ top 1)) (duration 0)))

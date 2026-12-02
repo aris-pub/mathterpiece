@@ -9,4 +9,4 @@
   (bool shown true)
   (circle|none maybe (r 1))
   (exists-when maybe shown))
-(canvas v (x -3) (y -3) (width 6) (height 6) s)
+(canvas v (pan true) (zoom 1 10) (x -3) (y -3) (width 6) (height 6) s)
