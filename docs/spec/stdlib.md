@@ -9,7 +9,7 @@ This rule exists to name the files that come with mtp, so that every compiler as
 
 ```{rule} library-files
 The {term}`standard library` has the files `style`, `colors`, `eases`, `marks`, `math`,
-`geometry`, `text`, `animations` and `rand`, and no others. Each of these files but `rand` is a
+`geometry`, `strings`, `animations` and `rand`, and no others. Each of these files but `rand` is a
 {term}`file to import` written in mtp. A source has none of the names of these files without an
 import ({numref}`import-puts-in`).
 ```
@@ -438,13 +438,13 @@ The source above reads `p.mod`, which is the distance of a point `p` from `[0 0]
 `none` when that number is 0 ({numref}`expressions-that-evaluate-to-none`). For example,
 `line-meet` evaluates to `none` for two parallel segments, because their cross product is 0.
 
-(stdlib-text)=
-### The file text
+(stdlib-strings)=
+### The file strings
 
 This rule exists to list the functions that evaluate to an int written in subscript or superscript digits, for plain text, which is not typeset.
 
-````{rule} text-file
-The file `text` holds exactly these declarations:
+````{rule} strings-file
+The file `strings` holds exactly these declarations:
 
 ```mtp
 (list[string] subscript-digits {'₀' '₁' '₂' '₃' '₄' '₅' '₆' '₇' '₈' '₉'} (const))
