@@ -3,4 +3,4 @@
 (scene s
   (circle c (r 1))
   (text t 'a fairly long label' (pos [2 0]) (halign 'start') (valign 'middle')))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)

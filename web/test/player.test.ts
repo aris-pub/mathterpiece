@@ -1,38 +1,14 @@
-// Animations run over time or scrubbed by a slider (docs/reference.md, "Transitions and
-// animations" and "Controls").
+// Animations run over time or scrubbed (docs/spec/time.md).
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
 import type { Runtime } from "../src/runtime.ts";
-import { load } from "./helpers.ts";
-
-describe("a slider's stops", () => {
-  function slider() {
-    const rt = load("stops");
-    const a = rt.objects[rt.id("a")]!;
-    return { rt, p: new Player(rt, a.animation!, a.conditions ?? []) };
-  }
-
-  it("are the values at each stop", () => {
-    const { p } = slider();
-    expect(p.valuesAt(4)).toEqual([0, 0.25, 0.5, 0.75, 1].map((u) => p.valueAt(u)));
-    expect(p.valuesAt(4)).toEqual([0, 5, 10, 15, 20]);
-  });
-
-  it("follow a write to what a move's ends read", () => {
-    const { rt, p } = slider();
-    expect(p.valuesAt(2)).toEqual([0, 10, 20]);
-    rt.write(rt.id("lo"), null, 4);
-    expect(p.valuesAt(2)).toEqual([4, 12, 20]);
-    rt.write(rt.id("hi"), null, 2);
-    expect(p.valuesAt(2)).toEqual([4, 4, 4]);
-    expect(p.valuesAt(4)).toEqual([4, 4, 4, 4, 4]);
-  });
-});
+import { load, played } from "./helpers.ts";
 
 function setup(animation: string): [Runtime, Player, (name: string, attr?: string) => unknown] {
   const rt = load("anim");
   const value = (name: string, attr?: string) => rt.value(rt.id(name), attr ?? null);
-  return [rt, new Player(rt, rt.id(animation)), value];
+  // An animation declaration is a template, so each is reached through a button that plays it.
+  return [rt, new Player(rt, played(rt, animation)), value];
 }
 
 describe("a player", () => {
@@ -59,21 +35,7 @@ describe("a player", () => {
     expect([v("k"), v("j")]).toEqual([5, 5]);
   });
 
-  it("changes a bool at the start of its move", () => {
-    const [, p, v] = setup("flip");
-    p.seek(0);
-    expect(v("on")).toBe(true);
-  });
-
-  it("changes a bool where its step-ease says", () => {
-    const [, p, v] = setup("late");
-    p.seek(0.5);
-    expect(v("on")).toBe(false);
-    p.seek(1);
-    expect(v("on")).toBe(true);
-  });
-
-  it("jumps at the start of each interval of (step n)", () => {
+  it("jumps at the start of each interval of (steps n (at 0))", () => {
     const [, p, v] = setup("jumps");
     p.seek(0);
     expect(v("k")).toBe(1);
@@ -175,7 +137,7 @@ describe("a player", () => {
 
   it("rests between a play's steps, in every round of a loop", () => {
     const rt = load("anim");
-    const p = new Player(rt, rt.id("rounds"), [], 0.5);
+    const p = new Player(rt, played(rt, "rounds"), [], 0.5);
     expect(p.spans).toEqual([
       { start: 0, end: 1 },
       { start: 1.5, end: 2.5 },

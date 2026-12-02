@@ -60,7 +60,7 @@
     (text_ f'(from 90) (to {(+ 90 (- share gap)):.0f}))' (pos (+ (bottom edge 0.5) [0 -0.45])))
     (text_ f'{parts:.2f} of 8 parts' (pos (+ (bottom edge 0.5) [0 -0.9])))))
 
-(canvas figure (x -8.4) (y -5) (width 16.8) (height 8.6) (pan false) (zoom false)
+(canvas figure (x -8.4) (y -5) (width 16.8) (height 8.6)
   doc@'The angle with its arc and pie slice, and the ring cut into parts.'
   opening cut forms
   (on-drag tip (as pointer) (move theta (to (toward pointer theta))) doc@'Opens the angle.')

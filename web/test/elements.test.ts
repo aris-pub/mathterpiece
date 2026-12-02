@@ -54,26 +54,32 @@ describe("the model", () => {
   });
 });
 
+/** The track of the slider on the page, whose thumb centers run from 8px to 108px. */
+function sliderTrack(): Element {
+  const t = document.querySelector("mtp-slider .mtp-track")!;
+  t.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: 116, height: 24, right: 116, bottom: 24, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+  return t;
+}
+
 describe("controls", () => {
-  it("a slider sets how far along its animation is", () => {
+  it("a slider writes the value where its track is pressed", () => {
     const [, , v] = page(`<mtp-slider model="m" name="sl"></mtp-slider>`);
-    const input = document.querySelector("mtp-slider input") as HTMLInputElement;
-    expect(document.querySelector("mtp-slider label")!.textContent).toBe("k");
-    input.value = "500";
-    input.dispatchEvent(new Event("input"));
+    const track = sliderTrack();
+    expect(document.querySelector("mtp-slider .mtp-label")!.textContent).toBe("k");
+    track.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 58, button: 0 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 58 }));
     expect(v("k")).toBe(5);
-    expect(v("sl", "position")).toBe(0.5);
   });
 
-  it("a slider shows round ticks across its range, and fills its track up to the knob", () => {
-    page(`<mtp-slider model="m" name="sl"></mtp-slider>`);
+  it("a slider shows a tick at each step, and fills its track up to the thumb", () => {
+    const [, rt] = page(`<mtp-slider model="m" name="stepped"></mtp-slider>`);
     const ticks = [...document.querySelectorAll("mtp-slider .mtp-ticks [data-value]")] as HTMLElement[];
     expect(ticks.map((t) => t.dataset.value)).toEqual(["0", "2", "4", "6", "8", "10"]);
     expect(ticks.map((t) => t.style.getPropertyValue("--u"))).toEqual(["0", "0.2", "0.4", "0.6", "0.8", "1"]);
-    const input = document.querySelector("mtp-slider input") as HTMLInputElement;
-    input.value = "300";
-    input.dispatchEvent(new Event("input"));
-    expect(input.style.getPropertyValue("--u")).toBe("0.3");
+    rt.write(rt.id("k"), null, 4);
+    pass(0.1);
+    expect((document.querySelector("mtp-slider .mtp-track") as HTMLElement).style.getPropertyValue("--b")).toBe("0.4");
   });
 
   it("adds the controls' stylesheet to the page once", () => {
@@ -119,15 +125,15 @@ describe("controls", () => {
     rt.write(rt.id("k"), null, 7);
     pass(0.1);
     expect(maths().map((m) => m!.getAttribute("aria-label"))).toEqual(["k = 7", "set 7", "on with k = 7"]);
-    expect(document.querySelector("mtp-slider input")).not.toBeNull();
+    expect(document.querySelector("mtp-slider .mtp-track")).not.toBeNull();
     expect(document.querySelector("mtp-toggle input")).not.toBeNull();
   });
 
   it("a slider follows its target when another writer changes it", () => {
     const [, rt] = page(`<mtp-slider model="m" name="sl"></mtp-slider>`);
-    const input = document.querySelector("mtp-slider input") as HTMLInputElement;
     rt.write(rt.id("k"), null, 7);
-    expect(Number(input.value) / Number(input.max)).toBeCloseTo(0.7, 2);
+    pass(0.1);
+    expect(document.querySelector("mtp-slider [aria-valuenow]")!.getAttribute("aria-valuenow")).toBe("7");
   });
 
   it("a toggle writes its target, and its value reads it", () => {
@@ -169,41 +175,6 @@ describe("controls", () => {
     expect(flips(500)).toBe(true);
     expect(flips(900)).toBe(false);
     expect(input.checked).toBe(false);
-  });
-
-  it("a toggle with an animation writes its bool, then plays it", () => {
-    const [, , v] = page(`<mtp-toggle model="m" name="slide"></mtp-toggle>`);
-    const input = document.querySelector("mtp-toggle input") as HTMLInputElement;
-    input.click();
-    expect(v("on")).toBe(true);
-    // The first frame starts the clock.
-    pass(0.1);
-    pass(0.5);
-    expect(v("k")).toBeCloseTo(2.5);
-    pass(0.6);
-    expect(v("k")).toBe(5);
-    input.click();
-    expect(v("on")).toBe(false);
-    pass(1.2);
-    expect(v("k")).toBeCloseTo(0);
-  });
-
-  // The author, 2026-11-13: a toggle is a button whose effect is (move target (to (not target))
-  // (duration 0)) then its own animation, so it owns its bool until that animation ends.
-  it("a toggle's flip and its animation are one effect: a newer writer of its bool cancels both", () => {
-    const [model, rt, v] = page(`<mtp-toggle model="m" name="slide"></mtp-toggle>`);
-    const input = document.querySelector("mtp-toggle input") as HTMLInputElement;
-    input.click();
-    pass(0.1);
-    pass(0.5);
-    const on = rt.id("on");
-    expect(model.scheduler!.ownerOf(`${on}:`)).toBe(document.querySelector("mtp-toggle"));
-    const player = { targets: [`${on}:`], done: false, time: 0, release() {}, place() {}, seek: () => rt.write(on, null, false) };
-    model.scheduler!.start(player as never, {}, { reader: true });
-    const k = v("k");
-    pass(0.5);
-    expect(v("k")).toBe(k);
-    expect(v("on")).toBe(false);
   });
 
   it("a toggle on a group's attribute shows a mixed state, and a click sets every member", () => {
@@ -701,7 +672,8 @@ describe("a compiled model given in the page", () => {
     `<script type="application/json" id="${id}">${text}</script>`;
 
   it("is read from the JSON script the model names, even one after it", async () => {
-    document.body.innerHTML = inPage(JSON.stringify(doc("page")));
+    // As the page that mtp build writes, with each < escaped, so that no parser reads a tag.
+    document.body.innerHTML = inPage(JSON.stringify(doc("page")).replaceAll("<", "\\u003c"));
     await Promise.resolve();
     expect(document.querySelector("mtp-readout")!.textContent).toBe("k = 0.0");
   });

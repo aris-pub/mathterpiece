@@ -1,8 +1,8 @@
 ; Two canvases and two plays, for choosing which to record.
 (real k 0 (>= 0) (<= 10))
 (scene s (circle c (r k)))
-(canvas first s)
-(canvas second s)
+(canvas first (pan true) (zoom 1 10) s)
+(canvas second (pan true) (zoom 1 10) s)
 (play one (buttons true) (labels 'Grow' 'More') (in-order (move k (to 2) (duration 1)) (move k (to 4) (duration 1))))
 (play two (move k (to 1) (duration 1)))
 (slider sl k (from 0) (to 10))

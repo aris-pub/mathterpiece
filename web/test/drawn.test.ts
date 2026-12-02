@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
 import { draw } from "../src/svg.ts";
-import { load } from "./helpers.ts";
+import { load, played } from "./helpers.ts";
 
 function drawn(share = 0.5) {
   const rt = load("drawn");
@@ -140,7 +140,7 @@ describe("drawn", () => {
 
   it("is moved by an animation", () => {
     const rt = load("drawn");
-    new Player(rt, rt.id("on")).seek(0.5);
+    new Player(rt, played(rt, "on")).seek(0.5);
     const svg = draw(rt, rt.id("v"));
     expect(svg.querySelector(`[data-mtp-id="${rt.id("moved")}"][data-mtp-outline]`)!.getAttribute("d")).toBe("M0,0L2,0");
   });

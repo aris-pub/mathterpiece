@@ -49,8 +49,8 @@
         (r 0.22) (fill ink))
     (circle crossing (pos [0 c]) (r 0.22) (fill blue))))
 
-(canvas figure (x left) (y bottom) (width (- right left)) (height (- top bottom)) (pan false)
-    (zoom false) (toggle-duration 0.25)
+(canvas figure (x left) (y bottom) (width (- right left)) (height (- top bottom))
+    (toggle-duration 0.25)
   doc@'The graph of f, and what the term under the pointer adds.'
   grid
   (when (= focus 'a') a-part)

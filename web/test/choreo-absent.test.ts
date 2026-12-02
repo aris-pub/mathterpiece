@@ -3,13 +3,13 @@
 // move jumps to its end at once (docs/reference.md, "Transitions and animations").
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
-import { load } from "./helpers.ts";
+import { load, played } from "./helpers.ts";
 
 function run(show: boolean) {
   const rt = load("choreo-absent");
   rt.write(rt.id("show"), null, show);
-  const inline = new Player(rt, rt.id("inline"));
-  const used = new Player(rt, rt.id("used"));
+  const inline = new Player(rt, played(rt, "inline"));
+  const used = new Player(rt, played(rt, "used"));
   const opacity = (name: string) => rt.value(rt.id(name), "opacity");
   const seen: unknown[][] = [];
   for (const t of [0, 0.5, 1]) {

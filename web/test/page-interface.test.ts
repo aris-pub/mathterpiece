@@ -45,7 +45,7 @@ describe("a control's page state", () => {
     page(all, doc("active"));
     expect(input(el("mtp-button"), "button")?.tagName).toBe("BUTTON");
     expect((input(el("mtp-toggle"), "box") as HTMLInputElement).type).toBe("checkbox");
-    expect((input(el("mtp-slider"), "track") as HTMLInputElement).type).toBe("range");
+    expect(input(el("mtp-slider"), "track")?.classList.contains("mtp-track")).toBe(true);
   });
 
   it("marks a control inactive while its (active bool) does not hold, and fires mtp-state", () => {

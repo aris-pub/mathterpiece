@@ -257,7 +257,7 @@
       (move t (to 1) (duration 5.33) (ease sweep))
       (at-once
         (move t (to bests[3][1]) (duration 2.34) (ease quad))
-        (move floor (to true) (duration 2.34) (ease (step-ease 0.72)))))))
+        (move floor (to true) (duration 2.34) (ease (steps 1 (at 0.72))))))))
 
 ; Steps 2 and 3 change the number of levels four times; each change blends the bars from the
 ; old number to the new one, with the density gliding to the new level's best (step 2) or set
@@ -343,12 +343,12 @@
            'All densities at once. Using every density 2⁻¹, …, 2⁻ᴸ together, each level is served by its own density and the bars even out. The distortion drops to between 1.1 and 1.3 and stays below 1.3 for every n shown.'))
   doc@'A paragraph on the step of the tour shown.')
 
-(canvas stretch-chart (x 0) (y -200) (width 480) (height 200) (pan false) (zoom false)
+(canvas stretch-chart (x 0) (y -200) (width 480) (height 200)
   doc@'The top chart: the relative stretch at each level, and the handle for the levels.'
   bars-chart n-guide n-handle n-grab
   ; The grab sits at x = 54 + 41.2 L, and the handle at x = 54 + 412 (t - 1/2) / lv.
   (on-drag n-grab (as pointer) (move L (to (round (/ (- pointer.x 54) 41.2)))) doc@'Changes the number of levels.'))
-(canvas distortion-chart (x 0) (y -206) (width 480) (height 206) (pan false) (zoom false)
+(canvas distortion-chart (x 0) (y -206) (width 480) (height 206)
   doc@'The bottom chart: the distortion against the density, and the handle for the density.'
   curve-chart marker t-handle
   (on-drag t-handle (as pointer) (move t (to (+ 0.5 (/ (* (- pointer.x 54) lv) 412))))

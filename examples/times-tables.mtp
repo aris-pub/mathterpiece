@@ -42,7 +42,7 @@
       (text_ f'(line_ (from (spot k)) (to (spot (* {m:.2f} k)))))'
           (pos (+ first [0.5 (- spacing)]))))))
 
-(canvas figure (x -9) (y -9.6) (width 18) (height 19) (pan false) (zoom false)
+(canvas figure (x -9) (y -9.6) (width 18) (height 19)
   doc@'The circle and its chords.'
   table captions forms)
 

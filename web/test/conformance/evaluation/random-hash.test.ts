@@ -31,7 +31,7 @@ describe("rule random-hash: the hash of a seed, a site and a number", () => {
     );
   });
 
-  it.fails("a seed below 0 (mtp-ydd4.7.30: the type rand-seed is an int of at least 0, so a write of -1 gives 0)", () => {
+  it("a seed below 0", () => {
     const { rt, v, site } = randomLive(RANDOM_FREE);
     fc.assert(
       fc.property(fc.integer({ min: -(2 ** 52), max: -1 }), (s) => {

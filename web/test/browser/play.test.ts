@@ -167,15 +167,12 @@ describe("the controls' colors at rest and in use", () => {
     expect(color("mtp-button button", "color")).toBe(BLUE);
     expect(color("mtp-play .mtp-play-button", "background-color")).toBe(BLUE);
     expect(fill()).toContain(BLUE);
-    expect(color("mtp-slider input", "--mtp-c").trim()).toBe(BLUE);
     document.documentElement.removeAttribute("style");
   });
 
   it("draws the controls in the rest color, and in the active color while in use", async () => {
     await controls(`--primary-700: ${BLUE}; --mtp-control-rest: ${GRAY}; --mtp-control-active: ${INK}`);
     expect(color("mtp-button button", "color")).toBe(GRAY);
-    expect(color("mtp-slider input", "--mtp-c").trim()).toBe(GRAY);
-    expect(color("mtp-toggle input", "accent-color")).toBe(GRAY);
     expect(fill()).toContain(GRAY);
     // The play button is the active color at rest too: it is what the reader presses first.
     expect(color("mtp-play .mtp-play-button", "background-color")).toBe(INK);
@@ -183,8 +180,6 @@ describe("the controls' colors at rest and in use", () => {
     (document.getElementById("before") as HTMLButtonElement).focus();
     await userEvent.tab();
     expect(color("mtp-button button", "color")).toBe(INK);
-    await userEvent.tab();
-    expect(color("mtp-slider input", "--mtp-c").trim()).toBe(INK);
     // A play playing.
     (document.querySelector("mtp-play .mtp-play-button") as HTMLButtonElement).click();
     await frames();

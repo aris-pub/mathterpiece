@@ -3,7 +3,7 @@
 (font note (family 'Georgia, serif') (style 'italic') (size 14))
 (real k 1 (>= 0) (<= 2))
 (scene s (circle c (r k) (fill ink)) (text label 'hi' (face note)))
-(canvas v s
+(canvas v (pan true) (zoom 1 10) s
   (on-drag c c.pos doc@'Moves the circle.')
   (on-click c (move k (to 2) (duration 1)))
   (on-view (move k (to 0) (duration 1))))

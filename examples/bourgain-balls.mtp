@@ -69,7 +69,7 @@
 
   ; A point in x's ball takes x's color, else one in y's ball takes y's.
   (group space
-    (foreach spot spots
+    (foreach spot spots.members
       (let ((in-x (in-ball x.pos r spot.pos)) (in-y (in-ball y.pos r spot.pos)))
         (circle_ (pos spot.pos) (r 4.5)
             (fill (cond (in-x green) (in-y red) (else ink)))
@@ -136,7 +136,7 @@
         (exists-when @'tick-{j}' (<= j k))
         (exists-when @'tick-name-{j}' (<= j k))))))
 
-(canvas the-space (x 0) (y -318) (width 600) (height 318)
+(canvas the-space (pan true) (zoom 1 10) (x 0) (y -318) (width 600) (height 318)
   doc@'The points, the pair x and y, and the balls around them.'
   rings pair space x y
   ; The older of x and y slides to the point, and r grows to the new δ/2. The point it slides from
@@ -146,7 +146,7 @@
         (in-order (defaults (duration 0.4))
           (at-once
             ; Which point x and y sit on: an int jumps at the start, never passing the points between.
-            (at-once (defaults (ease (step 1)))
+            (at-once (defaults (ease (steps 1 (at 0))))
               (move x-from (to (if replace-x x-to x-from)))
               (move y-from (to (if replace-x y-from y-to)))
               (move x-to (to (if replace-x i x-to)))
@@ -159,7 +159,7 @@
   (on-live doc@'Brings out the controls.')
   (on-quiet (move share (to 1) (duration 0.4))
     doc@'Grows the balls back to δ/2, the figure at rest.'))
-(canvas the-bar (x 0) (y -356) (width 600) (height 56)
+(canvas the-bar (pan true) (zoom 1 10) (x 0) (y -356) (width 600) (height 56)
   doc@'The bar that cuts [0, δ/2] at the ρⱼ and fills up to r.'
   bar)
 

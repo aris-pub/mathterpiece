@@ -23,27 +23,27 @@
 (play tour (move k (to 10) (duration 2)))
 (slider sl k (from 0) (to 10))
 ; Its on-view is not the reader's doing.
-(canvas v s
+(canvas v (pan true) (zoom 1 10) s
   (on-view (move k (to 4) (duration 1))))
-(canvas z s)
+(canvas z (pan true) (zoom 1 10) s)
 ; Another on-view on k, for one writer the reader did not set off meeting another.
-(canvas late s
+(canvas late (pan true) (zoom 1 10) s
   (on-view (move k (to 3) (duration 1))))
-(canvas w s
+(canvas w (pan true) (zoom 1 10) s
   (on-drag d d.pos)
   (on-enter e (move d.x (to 3) (duration 1))))
-(canvas held s
+(canvas held (pan true) (zoom 1 10) s
   (on-drag d d.pos (priority 900))
   (on-enter e (move d.x (to 3) (duration 1))))
 ; An on-view on what w drags, in a canvas of its own: until a canvas is ready the listeners in it
 ; hear nothing (docs/canvas-lifecycle.md).
-(canvas viewed s
+(canvas viewed (pan true) (zoom 1 10) s
   (on-view (move d.x (to 8) (duration 1))))
 ; Writers of a high priority whose writes take no time.
 (point p [0 0])
 (slider locked k (from 0) (to 10) (priority 900))
 (button leap (move p (to [1 1]) (duration 1)))
-(canvas pm s
+(canvas pm (pan true) (zoom 1 10) s
   (on-pointermove p))
 (button pl-x (move pl.x (to 5) (duration 1)) (priority 900))
 (button pl-points (move pl.points (to {[0 0] [2 0]}) (duration 1)) (priority 900))

@@ -672,7 +672,11 @@ function absent(rt: Runtime, i: number): boolean {
   const o = rt.objects[i]!;
   let attrs = needed.get(o);
   if (!attrs) {
-    attrs = Object.entries(o.attrs ?? {}).flatMap(([attr, p]) => (!MAY_BE_NONE.has(attr) && p.type ? [attr] : []));
+    // An attribute whose type holds none, such as a parameter of a motif declared color|none,
+    // may be none while the shape is drawn.
+    attrs = Object.entries(o.attrs ?? {}).flatMap(([attr, p]) =>
+      !MAY_BE_NONE.has(attr) && p.type && !rt.mayBeNone(p.type) ? [attr] : [],
+    );
     needed.set(o, attrs);
   }
   return attrs.some((attr) => rt.value(i, attr) === null);

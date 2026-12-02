@@ -148,6 +148,14 @@ def _label(node: Node) -> str | None:
     return None
 
 
+def _modular_ends(t: Type) -> tuple | None:
+    """lo and hi of a modular type, refined or not, or None for any other type."""
+    t = without_none(t)
+    while isinstance(t, (Refined, NoRange)):
+        t = t.base
+    return (t.lo, t.hi) if isinstance(t, Modular) else None
+
+
 def _number(t: Type) -> int | None:
     t = _strip(t)
     if isinstance(t, Prim) and t.name in NUMBERS:
@@ -331,6 +339,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.modular_nodes: dict[int, tuple] = {}
         self.member_templates: dict[int, dict] = {}
         self.built_members: set[int] = set()
         self.hints_seen: dict = {}
@@ -380,7 +389,19 @@ class _Prover:
                 return FuncT(tuple(args[:-1]), args[-1])
             self.fail("a type in brackets is list[T] or func[P… R]", node)
         if head == "modular":
-            return UNKNOWN
+            # (modular T lo hi), with T int or real and lo below hi (Rule modular-types).
+            if len(node.items) != 4:
+                self.fail("a modular type is (modular T lo hi)", node)
+            base = self.type_(node.items[1])
+            if base not in (INT, REAL):
+                self.fail("a modular type is of int or of real", node.items[1])
+            ends = [self.known(x) for x in node.items[2:4]]
+            if not all(_is_plain_number(v) for v in ends):
+                self.fail("the ends of a modular type are numbers known when compiling", node)
+            lo, hi = (Fraction(v) if not isinstance(v, float) else Fraction(v) for v in ends)
+            if not lo < hi:
+                self.fail("the lo of a modular type is below its hi", node.items[2])
+            return Modular(base, lo, hi)
         if isinstance(node, Form) and node.items:
             return self.refined(self.type_(node.items[0]), node.items[1:])
         return UNKNOWN
@@ -1032,7 +1053,7 @@ class _Prover:
             return len(node.parts) == 1 and node.parts[0] in BUILTIN_TYPE_NAMES
         if isinstance(node, Ref):
             return node.decl in self.named_types and self.decls[node.decl].kind == "type"
-        return _label(node) in ("type-apply", "type-union", "type-intersect") or (
+        return _label(node) in ("type-apply", "type-union", "type-intersect", "modular") or (
             isinstance(node, Form) and bool(node.items) and self.is_type_node(node.items[0])
         )
 
@@ -1151,6 +1172,8 @@ class _Prover:
                 self.absent -= 1
 
     def object_items(self, node: Form, kind: str, nullable: bool, sig_start: int) -> None:
+        if kind == "on-drag":
+            self.drag_target(node)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
         start = sig_start
@@ -1311,6 +1334,12 @@ class _Prover:
             const = any(_label(c) == "const" for c in conditions)
             if const:
                 v = self.known(values[0])
+                ends = _modular_ends(declared)
+                if v is not NOT_KNOWN and ends is not None:
+                    # Rule modular-types: the container brings the number into its interval.
+                    from mathterpiece.middle.evaluate import wrap
+
+                    v = wrap(v, *ends)
                 if v is not NOT_KNOWN:
                     self.values[name.decl] = v
                     if isinstance(declared, ListT) and isinstance(v, list):
@@ -1459,8 +1488,13 @@ class _Prover:
                 )
             elif isinstance(_strip(over), ListT):
                 self.types[name.decl] = over.item if isinstance(over, ListT) else UNKNOWN
-            else:
+            elif over == UNKNOWN:
                 self.types[name.decl] = UNKNOWN
+            else:
+                # Rules foreach-count and foreach-copies: a foreach runs over an int or a list.
+                self.fail(
+                    f"a foreach runs over an int or a list, not a {_strip(over)}", node.items[2]
+                )
         result = UNKNOWN
         for x in node.items[2 if label == "let" else 3 :]:
             result = then(x)
@@ -1523,10 +1557,17 @@ class _Prover:
 
         if self.evaluator is None:
             self.evaluator = Evaluator(self.decls, {})
+            self.evaluator.modular = self.modular_ends
         try:
             return self.evaluator.evaluate(node, self.values)
         except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
             return NOT_KNOWN
+
+    def modular_ends(self, x) -> tuple | None:
+        """The ends of the modular type of a sum, or of a parameter by its key, or None."""
+        if isinstance(x, int):
+            return _modular_ends(self.types.get(x, UNKNOWN))
+        return self.modular_nodes.get(id(x))
 
     def known_here(self, node: Node):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -1985,6 +2026,26 @@ class _Prover:
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
         return union(t, NONE) if nullable and t != UNKNOWN else t
 
+    def drag_target(self, node: Form) -> None:
+        """Rule drag-group-shift: a collection is dragged by its shift, never by its pos, x or y."""
+        for m in _all_forms(node.items[1:]):
+            if _label(m) != "move" or len(m.items) < 2:
+                continue
+            target = m.items[1]
+            if _label(target) == "." and isinstance(target.items[2], StrLit):
+                label = target.items[2].value
+                whole = _strip(without_none(self.expr(target.items[1])))
+                if (
+                    label in ("pos", "x", "y")
+                    and isinstance(whole, Obj)
+                    and whole.kind in ("group", "row", "column")
+                ):
+                    self.fail(
+                        f"a group has no {label} of its own: drag its shift, as"
+                        " (on-drag g g.shift)",
+                        target,
+                    )
+
     def move(self, node: Form) -> None:
         """The value of the to of a move is of the type of its target, without its conditions
         (Rule expected-types)."""
@@ -2147,10 +2208,25 @@ class _Prover:
             if isinstance(first, ListT) and has_none(first.item):
                 # Rule none-never-a-condition.
                 self.fail(f"the items of the list passed to {text} may be none", node)
+        if text == "unwrap" and len(args) == 1:
+            # The number of a modular value as an ordinary number (Rule modular-types).
+            t = without_none(args[0])
+            ends = _modular_ends(t)
+            if ends is None and t != UNKNOWN:
+                self.fail(f"unwrap takes a modular number, not {_strip(t)}", node.items[1])
+            if ends is None:
+                return self.propagate(UNKNOWN, args)
+            while isinstance(t, (Refined, NoRange)):
+                t = t.base
+            base = _ranged(t.base, (ends[0], ends[1]))
+            return self.propagate(base, args)
         if text in ARITHMETIC:
             return self.arithmetic(text, args, node)
         if text in COMPARISONS:
             for a, x in zip(args, node.items[1:], strict=False):
+                if isinstance(_strip(without_none(a)), Modular):
+                    # A modular number has no order (Rule modular-types).
+                    self.fail(f"{text} compares no modular number: (unwrap X) is its number", x)
                 if (
                     _number(without_none(a)) is None
                     and a != UNKNOWN
@@ -2370,8 +2446,20 @@ class _Prover:
             return self.propagate(ListT(item, lengths.pop()), args)
         if any(t == POINT for t in stripped):
             return self.propagate(POINT, args)
-        if any(isinstance(t, Modular) for t in stripped):
-            return self.propagate(UNKNOWN, args)
+        modulars = {t for t in stripped if isinstance(t, Modular)}
+        if modulars:
+            # Adding or subtracting a number evaluates to a value of the modular type (Rule
+            # modular-types).
+            if text not in ("+", "-"):
+                self.fail(f"({text} …) takes no modular number: (unwrap X) is its number", node)
+            if len(modulars) > 1:
+                self.fail(f"({text} …) takes numbers of one modular type", node)
+            for t, x in zip(stripped, node.items[1:], strict=False):
+                if not isinstance(t, Modular) and _number(t) not in (0, 1, 2):
+                    self.fail(f"({text} …) of a modular number takes numbers, not {t}", x)
+            result = modulars.pop()
+            self.modular_nodes[id(node)] = (result.lo, result.hi)
+            return self.propagate(result, args)
         ranks = []
         for t, x in zip(stripped, node.items[1:], strict=False):
             r = _number(t)

@@ -63,7 +63,7 @@
     (foreach i 12
       (piece @'piece-{i}' (cells shapes[i]) (size shapes[i].length) (paint paints[i]) (pos trays[i])))))
 
-(canvas figure (x -1.5) (y -12) (width 21) (height 17.5) (pan false) (zoom false)
+(canvas figure (x -1.5) (y -12) (width 21) (height 17.5)
   doc@'The board, and the pieces waiting below it.'
   puzzle
   ; A press and a release on the same piece is a click, so letting go of a drag is one too. A piece

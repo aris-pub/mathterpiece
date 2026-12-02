@@ -34,13 +34,16 @@ describe("a drag", () => {
     expect(v("k") as number).toBeCloseTo(10, 0);
   });
 
-  it("moves every member of a group", () => {
+  // docs/spec/core.md, rule drag-group-shift: a group is dragged by its shift, so its members
+  // keep their places in its frame.
+  it("moves a group by its shift", () => {
     const [rt, drags, v] = setup();
     drags.grab(rt.id("p1"), [0, 0]);
     drags.move([1, 1]);
+    expect(v("pair", "translate")).toEqual([1, 1]);
     expect([v("p1", "pos"), v("p2", "pos")]).toEqual([
-      [1, 1],
-      [2, 1],
+      [0, 0],
+      [1, 0],
     ]);
   });
 

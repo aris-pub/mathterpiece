@@ -22,3 +22,9 @@ export function source(name: string): string {
 export function load(name: string): Runtime {
   return new Runtime(doc(name));
 }
+
+/** The id of the animation that the button run-NAME of a fixture plays: an animation declaration
+ * is a template, so a fixture reaches each through a button. */
+export function played(rt: Runtime, name: string): number {
+  return rt.objects[rt.id(`run-${name}`)]!.animation!;
+}

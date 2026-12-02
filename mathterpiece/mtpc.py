@@ -250,7 +250,9 @@ class Writer:
         kind = o.kind
         if kind == "variable":
             d["value"] = self.attribute(o.value)
-            d["token"] = _core(o.value.type) in (COLOR, FONT)
+            # A font is a token that the page may restyle, and a color is not: the page sets no
+            # color of a world model (docs/spec/page-interface.md, the author 2026-11-24).
+            d["token"] = _core(o.value.type) == FONT
             if "let" in o.data:
                 d["let"] = o.data["let"]
             if o.data.get("links"):
@@ -418,14 +420,18 @@ def _function_id(x) -> int | None:
     return f if isinstance(f, int) and not isinstance(f, bool) else None
 
 
+SHAPE_KINDS = frozenset("circle rect ellipse line triangle polyline polygon curve arc ring".split())
+
+
 def _shared(doc: dict) -> dict:
     """The document with each attribute's most common value among the shapes of one kind written
     once, in shared, and left out of the shapes that have it; the others keep their own.
     Instances are grouped by their motif (mtpc.md, "Top level"). The runtime puts each back in
     every shape of its kind that does not give it when it loads the file."""
     groups: dict[str, list[dict]] = {}
+    shapes = SHAPE_KINDS | {"instance", "group", "text"}
     for o in doc["objects"]:
-        if "attrs" in o:
+        if "attrs" in o and o["kind"] in shapes:
             key = o["kind"] if o["kind"] != "instance" else f"instance:{o['of']}"
             groups.setdefault(key, []).append(o)
     shared: dict[str, dict] = {}

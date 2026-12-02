@@ -57,11 +57,6 @@ describe("drawing", () => {
     expect([b.getAttribute("x"), b.getAttribute("y")]).toEqual(["-1", "-2"]);
   });
 
-  it("fills with a token through its CSS variable", () => {
-    const [rt, svg] = drawn();
-    expect((shape(svg, rt, "b") as SVGElement).style.getPropertyValue("fill")).toBe("var(--mtp-ink, #000080ff)");
-  });
-
   it("writes text upright, anchored by its alignment", () => {
     const [rt, svg] = drawn();
     const t = shape(svg, rt, "t");

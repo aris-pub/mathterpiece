@@ -7,4 +7,6 @@
   (exists-when b show))
 (animation inline () (move a.opacity (to 0) (duration 1)))
 (animation used () (fade-out b))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)
+(button run-inline (inline))
+(button run-used (used))

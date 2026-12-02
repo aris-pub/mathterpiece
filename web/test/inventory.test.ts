@@ -90,28 +90,6 @@ describe("its tokens", () => {
   const row = (root: HTMLElement, name: string) =>
     [...root.querySelectorAll(".mtp-inv-tokens tr")].find((r) => r.firstElementChild!.firstChild!.textContent === name)!;
 
-  it("restyles a color on the page from its control, and resets it", () => {
-    const root = show();
-    const input = row(root, "ink").querySelector('input[type="color"]') as HTMLInputElement;
-    expect(input.value).toBe("#204060");
-    input.value = "#ff0000";
-    input.dispatchEvent(new Event("input"));
-    expect(document.documentElement.style.getPropertyValue("--mtp-ink")).toBe("#ff0000");
-    (row(root, "ink").querySelector("button") as HTMLButtonElement).click();
-    expect(document.documentElement.style.getPropertyValue("--mtp-ink")).toBe("");
-  });
-
-  it("gives a color with a dark value a control for each mode", () => {
-    const root = show();
-    const [lit, dim] = [...row(root, "glow").querySelectorAll('input[type="color"]')] as HTMLInputElement[];
-    expect([lit!.value, dim!.value]).toEqual(["#204060", "#e0d0c0"]);
-    dim!.value = "#ff0000";
-    dim!.dispatchEvent(new Event("input"));
-    expect(document.documentElement.style.getPropertyValue("--mtp-glow")).toBe("light-dark(#204060, #ff0000)");
-    (row(root, "glow").querySelector("button") as HTMLButtonElement).click();
-    expect(dim!.value).toBe("#e0d0c0");
-  });
-
   it("restyles each part of a font", () => {
     const root = show();
     const [family, style, weight] = row(root, "note").querySelectorAll("input, select") as unknown as HTMLInputElement[];
@@ -135,12 +113,6 @@ describe("docstrings", () => {
     expect(docOf(root, "canvas v")).toBeNull();
   });
 
-  it("shows a token's doc with its name", () => {
-    const row = [...show().querySelectorAll(".mtp-inv-tokens tr")].find(
-      (r) => r.firstElementChild!.firstChild!.textContent === "ink",
-    )!;
-    expect(row.querySelector(".mtp-inv-doc")!.textContent).toBe("The color of the circle.");
-  });
 });
 
 describe("a formula in the inventory", () => {

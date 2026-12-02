@@ -70,7 +70,7 @@
 ; The flake's canvas scales about the origin and then shifts by (1 - s) times the tip, which
 ; together magnify by s about the tip.
 (point tip (corner 0) (const))
-(canvas figure (x -5.5) (y -5) (width 11) (height 10) (pan false)
+(canvas figure (zoom 1 10) (x -5.5) (y -5) (width 11) (height 10)
     (scale-x (^ 3 zoom-power)) (scale-y (^ 3 zoom-power))
     (shift (* (- 1 (^ 3 zoom-power)) tip))
   doc@'The snowflake, magnified about its top tip.'
@@ -82,7 +82,7 @@
         (move depth (to 0) (duration 3) (ease cubic-in-out))
         (wait 0.8))
     doc@'Grows, rests, shrinks back to the triangle and rests, again and again.'))
-(canvas text-below (x -5.5) (y (- code-at.y 1.75)) (width 11) (height 2) (pan false) (zoom false)
+(canvas text-below (x -5.5) (y (- code-at.y 1.75)) (width 11) (height 2)
   doc@'The code under the snowflake.'
   forms)
 

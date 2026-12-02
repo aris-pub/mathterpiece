@@ -76,7 +76,7 @@
 (toggle show-labels labels-shown (label 'the path and the first numbers'))
 
 ; The view box shows the whole disc; panning and zooming are on by default.
-(canvas figure (x -86) (y -98) (width 172) (height 184) (toggle-duration 0.4)
+(canvas figure (pan true) (zoom 1 10) (x -86) (y -98) (width 172) (height 184) (toggle-duration 0.4)
     (toggle-ease cubic-in-out)
   doc@'The spiral and its primes, with the path and the first numbers when switched on.'
   (when labels-shown path)

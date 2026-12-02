@@ -54,7 +54,7 @@
     (text_ f'(line sum (to s) (head-end \'{kind}\') (head-size {size:.1f}))' (pos [-4.6 3.4]))
     (text_ '(arc turn (from angle-of-a) (to angle-of-b) (head-end \'curved\'))' (pos [-4.6 2.95]))))
 
-(canvas figure (x -5) (y -4) (width 10) (height 7.8) (pan false) (zoom false)
+(canvas figure (x -5) (y -4) (width 10) (height 7.8)
   doc@'The vectors a and b, their sum, the arc from a to b, and the ruler.'
   handles plane ruler forms
   (on-drag a-tip a-tip.pos doc@'Moves the tip of a.')

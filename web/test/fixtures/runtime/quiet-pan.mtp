@@ -2,6 +2,6 @@
 ; plain, with no on-live, pans and zooms always.
 (real k 0)
 (scene s (circle c (r 1)))
-(canvas roam (x -10) (y -10) (width 20) (height 20) s
+(canvas roam (pan true) (zoom 1 10) (x -10) (y -10) (width 20) (height 20) s
   (on-live (move k (to 1) (duration 0))))
-(canvas plain (x -10) (y -10) (width 20) (height 20) s)
+(canvas plain (pan true) (zoom 1 10) (x -10) (y -10) (width 20) (height 20) s)

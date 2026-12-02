@@ -18,4 +18,5 @@
   (text tx 'hi' (stroke #'black') (drawn d))
   (line moved (to [4 0]) (stroke #'black') (drawn 0)))
 (animation on () (move moved.drawn (to 1) (duration 1)))
-(canvas v (x -5) (y -5) (width 10) (height 10) s)
+(canvas v (pan true) (zoom 1 10) (x -5) (y -5) (width 10) (height 10) s)
+(button run-on (on))

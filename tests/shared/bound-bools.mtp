@@ -18,4 +18,4 @@
 (bool v big)
 (readout r (if big 'big' 'small'))
 (readout r2 (if on 'shown' 'hidden'))
-(canvas figure (x -3) (y -3) (width 6) (height 6) (when big c))
+(canvas figure (pan true) (zoom 1 10) (x -3) (y -3) (width 6) (height 6) (when big c))

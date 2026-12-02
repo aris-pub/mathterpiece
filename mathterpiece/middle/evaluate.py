@@ -72,6 +72,20 @@ def _real(v) -> float:
     return num.to_real(v) if not isinstance(v, float) else v
 
 
+def wrap(v, lo, hi):
+    """v brought into the interval from lo up to hi, hi left out (Rule modular-types)."""
+    if v is None or isinstance(v, bool) or not isinstance(v, (int, float, Fraction)):
+        return v
+    out = (
+        lo + (Fraction(v) - lo) % (hi - lo)
+        if not isinstance(v, float)
+        else (float(lo) + (v - float(lo)) % float(hi - lo))
+    )
+    if isinstance(v, int) and isinstance(out, Fraction) and out.denominator == 1:
+        return int(out)
+    return out
+
+
 class Evaluator:
     def __init__(self, decls: dict, functions: dict[int, tuple], type_name=None):
         """decls: the declarations of the resolved source. functions: for each declared
@@ -86,6 +100,9 @@ class Evaluator:
         self.captured: dict[int, dict] = {}
         self.defaults: dict[int, dict] = {}
         self.results: dict[int, tuple] = {}
+        # For an expression node or the key of a parameter, the ends lo and hi of its modular
+        # type, or None.
+        self.modular = None
 
     def evaluate(self, node: Node, env: dict):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -184,7 +201,11 @@ class Evaluator:
                 named[_label(x)] = [self.evaluate(v, env) for v in x.items[1:]]
             else:
                 args.append(self.evaluate(x, env))
-        return self.apply(fn, args, named)
+        v = self.apply(fn, args, named)
+        if self.modular is None or label not in ("+", "-"):
+            return v
+        ends = self.modular(node)
+        return wrap(v, *ends) if ends is not None else v
 
     def part(self, whole, key, env):
         if whole is None:
@@ -225,7 +246,10 @@ class Evaluator:
                 raise TooDeep
             env = dict(fn.env)
             for k, a in zip(fn.params, args, strict=False):
-                env[k] = a
+                # A parameter of a modular type brings the number that it receives into its
+                # interval (Rule modular-types).
+                ends = self.modular(k) if self.modular is not None else None
+                env[k] = wrap(a, *ends) if ends is not None else a
             for k in fn.params[len(args) :]:
                 if k not in fn.defaults:
                     raise NotKnown

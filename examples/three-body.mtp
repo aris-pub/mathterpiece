@@ -62,10 +62,10 @@
     (circle b2 (pos free@eight-at[1]) (r 0.07) (fill green))
     (circle b3 (pos free@eight-at[2]) (r 0.07) (fill yellow))))
 
-(canvas figure (x -2) (y -1.25) (width 4) (height 2.5) (pan false) (zoom false)
+(canvas figure (x -2) (y -1.25) (width 4) (height 2.5)
   doc@'The three bodies and their trails.'
   sky
-  (foreach b bodies (on-drag b b.pos doc@'Moves the body.')))
+  (foreach b bodies.members (on-drag b b.pos doc@'Moves the body.')))
 
 (readout energy
     f'energy {(+ (kinetic v1) (kinetic v2) (kinetic v3) (potential b1.pos b2.pos)

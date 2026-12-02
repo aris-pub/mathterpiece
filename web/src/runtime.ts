@@ -91,7 +91,7 @@ const FAST: Record<string, (a: number, b: number) => number | boolean | null> = 
   "=": (a, b) => a === b,
   "!=": (a, b) => a !== b,
 };
-const COLLECTIONS = new Set(["map", "where", "sort", "reverse", "reduce", "sum", "count", "any", "all"]);
+const COLLECTIONS = new Set(["map", "where", "sort", "reverse", "reduce", "sum", "count", "any", "all", "min-by", "max-by", "distinct"]);
 
 /** What an expression needs to run: the names around it, and the frame of its caller. */
 interface Ctx {
@@ -277,6 +277,13 @@ export class Runtime {
   }
 
   /** A type with its name, broadening and narrowing taken off: what its values are. */
+  /** Whether a type holds none: a union with none, or a type that refines one. */
+  mayBeNone(t: Type): boolean {
+    t = this.resolve(t);
+    while (typeof t === "object" && "refine" in t) t = this.resolve(t.refine);
+    return typeof t === "object" && "union" in t && t.union.some((m) => this.resolve(m) === "none");
+  }
+
   core(t: Type): Type {
     t = this.resolve(t);
     while (typeof t === "object" && ("union" in t || "refine" in t)) {
@@ -1264,6 +1271,30 @@ export class Runtime {
           return vs.length === 1 ? items.every(Boolean) : items.every((x) => call(x));
         case "somes":
           return items.filter((x) => x !== null);
+        case "min-by":
+        case "max-by": {
+          // The first item with the smallest or the largest key, and none for no items
+          // (docs/spec/builtins.md, rule min-and-max).
+          let best: unknown = null;
+          let bestKey = 0;
+          for (const x of items) {
+            const k = call(x) as number;
+            if (best === null || (name === "min-by" ? k < bestKey : k > bestKey)) [best, bestKey] = [x, k];
+          }
+          return best;
+        }
+        case "distinct": {
+          // Each item whose key equals no key of an item before it, in order.
+          const keys: unknown[] = [];
+          const out: unknown[] = [];
+          for (const x of items) {
+            const k = vs.length === 1 ? x : call(x);
+            if (keys.some((y) => equal(y, k))) continue;
+            keys.push(k);
+            out.push(x);
+          }
+          return out;
+        }
         default:
           throw new Error(`unknown collection function ${name}`);
       }

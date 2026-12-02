@@ -11,9 +11,9 @@ const OFFSETS = fc.tuple(fc.double({ min: -0.7, max: 0.7, noNaN: true }), fc.dou
 
 describe("rule sugar-rewrites: a drag written with a name means its move", () => {
   const cases: [string, string, string][] = [
-    ["pos", "on-drag p p.pos", "on-drag p (move p.pos (to pointer))"],
-    ["x", "on-drag p p.x", "on-drag p (move p.x (to (. pointer 0)))"],
-    ["y", "on-drag p p.y", "on-drag p (move p.y (to (. pointer 1)))"],
+    ["pos", "on-drag p p.pos", "on-drag p (as pointer) (move p.pos (to pointer) (duration 0))"],
+    ["x", "on-drag p p.x", "on-drag p (as pointer) (move p.x (to pointer.x) (duration 0))"],
+    ["y", "on-drag p p.y", "on-drag p (as pointer) (move p.y (to pointer.y) (duration 0))"],
   ];
   for (const [what, short, long] of cases) {
     // Each drag grabs p near its center, wherever the drags before it left p.

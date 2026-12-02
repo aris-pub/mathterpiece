@@ -21,11 +21,6 @@
 
 ; One group per function: its line, its name, and its value, so a toggle shows or hides all three.
 ; The circle has radius 1, and the canvas's view box makes it large.
-; The angle of p in degrees, taken within half a turn of near: a drag carried past a full turn
-; goes on turning instead of jumping back.
-(func[real] toward ((point p) (real near))
-  (let ((a (or? (unwrap p.arg) near))) (+ a (* 360 (round (/ (- near a) 360))))))
-
 (scene plane (background paper)
   ; An angle: dragging past 360 goes on from 0.
   ((modular real 0 360) theta 40)
@@ -45,9 +40,9 @@
     (marks.axes_ (left -1.35) (right 1.35) (bottom -1.15) (top 1.15) (stroke ink)
                  (defaults (stroke-opacity 0.5)))
     (line radius (from [0 0]) (to handle.shift) (stroke-width 2))
-    (text_ 'θ' (pos (polar 0.18 (/ theta 2))) (face variable))
+    (text_ 'θ' (pos (polar 0.18 (/ (unwrap theta) 2))) (face variable))
     (text title 'the unit circle' (pos (+ (line-at 0) [0 0.15])) (face heading))
-    (text angle-label f'θ = {theta:5.1f}°' (pos (line-at 0)) (face number)))
+    (text angle-label f'θ = {(unwrap theta):5.1f}°' (pos (line-at 0)) (face number)))
 
   ; The names sit beside their lines, centered on the spot given.
   (group cosine (defaults (stroke red) (fill red))
@@ -132,7 +127,7 @@
 
 ; Drawn in this order: the point last, on top, so the pointer always reaches it. Switching a
 ; function on or off fades its line, name and value in or out.
-(canvas figure (x -2.1) (y -1.35) (width 3.6) (height 2.7) (toggle-duration 0.4)
+(canvas figure (pan true) (zoom 1 10) (x -2.1) (y -1.35) (width 3.6) (height 2.7) (toggle-duration 0.4)
     (toggle-ease cubic-in-out)
   doc@'The circle, the point, and the functions switched on.'
   frame
@@ -143,10 +138,10 @@
   (when tan-shown tangent)
   (when cot-shown cotangent)
   handle
-  (on-drag handle (as pointer) (move theta (to (toward pointer theta)))
+  (on-drag handle (as pointer) (move theta (to (or? pointer.arg theta)))
     doc@'Slides the point along the circle, which changes theta.'))
 
-(slider turn theta (from 0) (to 360) (label 'θ'))
+(dial turn theta (label 'θ'))
 
 (readout x-now f'{(cosd theta):+z.3f}' (font number) doc@'cos θ, for the text around the canvas.')
 (readout y-now f'{(sind theta):+z.3f}' (font number) doc@'sin θ, for the text around the canvas.')

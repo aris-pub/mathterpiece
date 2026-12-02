@@ -4,4 +4,4 @@
 (colormap ice {navy paper})
 (scene s
   (circle c (fill (ice t))))
-(canvas v s)
+(canvas v (pan true) (zoom 1 10) s)

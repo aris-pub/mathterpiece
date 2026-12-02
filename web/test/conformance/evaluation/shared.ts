@@ -19,13 +19,13 @@ export function hash(...xs: number[]): number {
 export const u = (s: number, p: number, k: number) => hash(s, p, k) / 2 ** 32;
 
 export const RANDOM = `
-(import rand rand rand-int pick shuffle)
+(import rand rand rand-int choice shuffled)
 (rand-seed s 7)
 (real a (rand))
 (real b (rand 2 5))
 (int c (rand-int 1 6))
-(real|none d (pick (as list[real] {10 20 30})))
-(list[int] e (shuffle {1 2 3 4}))
+(real|none d (choice (as list[real] {10 20 30})))
+(list[int] e (shuffled {1 2 3 4}))
 `;
 
 export function bothTimes(expr: (x: string) => string, x: string, type = "real"): [unknown, unknown] {
@@ -91,7 +91,7 @@ export function decimalPlaces(x: number): number {
 
 // Every random function reads free variables, so that a test can write its arguments.
 export const RANDOM_FREE = `
-(import rand rand rand-int pick shuffle)
+(import rand rand rand-int choice shuffled)
 (rand-seed s 7)
 (real lo 2) (real hi 5)
 (int ilo 1) (int ihi 6)
@@ -99,8 +99,8 @@ export const RANDOM_FREE = `
 (real a (rand))
 (real b (rand lo hi))
 (int c (rand-int ilo ihi))
-(real|none d (pick xs))
-(list[real] e (shuffle xs))
+(real|none d (choice xs))
+(list[real] e (shuffled xs))
 `;
 
 /** The live model of a source, a reader of its values, and the site of each random variable. */

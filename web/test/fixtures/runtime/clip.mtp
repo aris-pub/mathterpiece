@@ -4,5 +4,5 @@
     (circle a (r 3) (fill #'red'))
     (circle b (pos [10 0]) (r 1)))
   (circle under (pos (bottom g)) (r 0.5)))
-(canvas v (x -10) (y -10) (width 30) (height 20) s)
-(canvas w (x -10) (y -10) (width 30) (height 20) g)
+(canvas v (pan true) (zoom 1 10) (x -10) (y -10) (width 30) (height 20) s)
+(canvas w (pan true) (zoom 1 10) (x -10) (y -10) (width 30) (height 20) g)
