@@ -319,6 +319,8 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.members_of: dict[int, dict] = {}
+        self.scenes = 0
         self.absent = 0
         self.nullable_shapes: set[int] = set()
         self.decided: set[int] = set()
@@ -576,6 +578,26 @@ class _Prover:
             if values:
                 self.check(values[0], expected, x.items[1], f"the argument {label}")
 
+    def collection_part(self, decl: int, kind: str, label: str, key: Node) -> Type:
+        """A part of a collection: a member by its name, an attribute of the collection, or a
+        spread over its members (Rule spreads)."""
+        members = self.members_of[decl]
+        if label in members and members[label] != "variable":
+            return UNKNOWN
+        if label in ("members", "name", "background", "length"):
+            return UNKNOWN
+        own = SHAPE_ATTRIBUTES.get("group", {})
+        if kind != "scene" and label in own:
+            return own[label]
+        if kind == "scene":
+            self.fail(f"the scene has no attribute {label!r}", key)
+        kinds = [k for k in members.values() if k != "variable"]
+        having = [k for k in kinds if label in SHAPE_ATTRIBUTES.get(k, {})]
+        if not having:
+            self.fail(f"no member of the collection has the attribute {label!r}", key)
+        item = SHAPE_ATTRIBUTES[having[0]][label]
+        return ListT(union(item, NONE) if len(having) < len(kinds) else item, len(kinds))
+
     def variant_base(self, t: Type) -> Type:
         """For a variant V, the type of the kind of its shape, of which V is a subtype (Rule
         motif-and-variant-types)."""
@@ -592,6 +614,16 @@ class _Prover:
             return False
         whole = _strip(without_none(self.expr(node.items[1])))
         label = node.items[2].value
+        if (
+            isinstance(whole, Obj)
+            and whole.kind in ("group", "row", "column")
+            and isinstance(node.items[1], Ref)
+            and node.items[1].decl in self.members_of
+        ):
+            # A write to a spread writes to each member (Rule spreads).
+            return label not in self.members_of[
+                node.items[1].decl
+            ] and label not in SHAPE_ATTRIBUTES.get("group", {})
         return (
             isinstance(whole, Obj)
             and whole.kind == "motif"
@@ -896,6 +928,27 @@ class _Prover:
             ):
                 self.fail("the string of a (name …) is known when compiling", node.items[1])
         absent = nullable or self.absent > 0
+        if kind in ("group", "row", "column", "scene") and isinstance(node.items[1], Def):
+            members = {}
+            for x in _all_forms(node.items[2:]):
+                if len(x.items) > 1 and isinstance(x.items[1], Def):
+                    label = _label(x)
+                    shape = label if label in SHAPE_ATTRIBUTES else _nullable_shape(x.items[0])
+                    if (
+                        shape is None
+                        and isinstance(x.items[0], Ref)
+                        and x.items[0].decl in self.templates
+                    ):
+                        shape = _label(self.templates[x.items[0].decl])
+                    if shape is not None:
+                        members[x.items[1].text] = shape
+                    elif kind == "scene":
+                        members[x.items[1].text] = "variable"
+            self.members_of[node.items[1].decl] = members
+        if kind == "scene":
+            if self.scenes:
+                self.fail("a source has one scene (Rule the-scene)", node)
+            self.scenes += 1
         if len(node.items) > 1 and isinstance(node.items[1], Def):
             t = Obj(kind) if kind in OBJECT_TYPE_NAMES else UNKNOWN
             self.types[node.items[1].decl] = union(t, NONE) if absent else t
@@ -969,9 +1022,28 @@ class _Prover:
                         self.fail(f"{_label(d)} is a default attribute of no kind of shape", d)
                     for v in d.items[1:]:
                         self.expr(v)
+            elif label in named and isinstance(x.items[0], Name) and "args" in named[label]:
+                # A named argument that takes several values, as (dash LENGTHS OFFSET).
+                arg_specs = named[label]["args"]
+                values = x.items[1:]
+                needed = sum(1 for a in arg_specs if a["mult"] == "")
+                if not needed <= len(values) <= len(arg_specs):
+                    self.fail(f"({label} …) takes {needed} to {len(arg_specs)} values", x)
+                for v, a in zip(values, arg_specs, strict=False):
+                    expected = signature_type(a["type"])
+                    expected = union(_strip(expected), NONE) if nullable else expected
+                    self.check(self.expr(v), expected, v, f"the argument {label}")
             elif label in named and isinstance(x.items[0], Name):
                 spec = named[label]
                 values = [self.expr(v) for v in x.items[1:]]
+                if kind == "bezier" and label == "controls" and values:
+                    # A bezier has one control or two, a number known when compiling (Rule
+                    # shape-kinds).
+                    n = without_none(values[0])
+                    if not isinstance(n, ListT) or n.length not in (1, 2):
+                        self.fail(
+                            "a bezier has one control or two, a number known when compiling", x
+                        )
                 expected = signature_type(spec.get("value")) if "value" in spec else UNKNOWN
                 if values and not _has_letter(expected):
                     # An attribute of a shape declared H|none may break its conditions: the
@@ -1485,6 +1557,14 @@ class _Prover:
             if label is not None and label not in self.fields[whole.key]:
                 self.fail(f"the record has no attribute {label!r}", key)
             t = self.fields[whole.key].get(label, UNKNOWN)
+        elif (
+            isinstance(whole, Obj)
+            and whole.kind in ("group", "row", "column", "scene")
+            and isinstance(node.items[1], Ref)
+            and node.items[1].decl in self.members_of
+            and label is not None
+        ):
+            t = self.collection_part(node.items[1].decl, whole.kind, label, key)
         elif isinstance(whole, Obj) and whole.kind in ("motif", "variant") and label == "members":
             self.fail("a shape declared with a motif has no members (Rule members)", key)
         elif isinstance(whole, Obj) and whole.kind == "motif" and label is not None:
