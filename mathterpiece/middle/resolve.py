@@ -484,11 +484,26 @@ class _Resolver:
 
     def kind_of(self, node: Node, scope: _Scope) -> str | None:
         """The kind of the declaration that a name refers to, without failing when it has none."""
+        if _head(node) == "." and len(node.items) == 3 and isinstance(node.items[2], StrLit):
+            # A name through a file, as lib.small.
+            file = self.kind_key(node.items[1], scope)
+            if file in self.exports and node.items[2].value in self.exports[file]:
+                return self.decls[self.exports[file][node.items[2].value]].kind
+            return None
         text = _text(node)
         s: _Scope | None = scope
         while text is not None and s is not None:
             if text in s.names:
                 return self.decls[s.names[text]].kind
+            s = s.parent
+        return None
+
+    def kind_key(self, node: Node, scope: _Scope) -> int | None:
+        text = _text(node)
+        s: _Scope | None = scope
+        while text is not None and s is not None:
+            if text in s.names:
+                return s.names[text]
             s = s.parent
         return None
 
@@ -786,6 +801,8 @@ class _Resolver:
         h = _head(node)
         if h in ("type-apply", "type-union", "type-intersect", "modular"):
             return True
+        if h == ".":
+            return self.kind_of(node, scope) in ("type", "interface")
         return isinstance(node, Form) and bool(node.items) and self.is_type(node.items[0], scope)
 
     def shape_head(self, node: Node, scope: _Scope) -> str | None:
@@ -1051,6 +1068,9 @@ class _Resolver:
                 node.pos,
             )
         h = _head(node)
+        if h == ".":
+            # A type through a file, as lib.small.
+            return self.expr(node, scope)
         if h in ("type-apply", "type-union", "type-intersect"):
             return Form((node.items[0], *(self.type_(t, scope) for t in node.items[1:])), node.pos)
         if h == "modular":

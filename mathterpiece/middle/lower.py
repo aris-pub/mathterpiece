@@ -67,6 +67,9 @@ def old_type(t: new.Type) -> old.Type:
             return old.Maybe(refined)
         return old.Refine(inner, tuple(constraints)) if constraints else inner
     if isinstance(t, new.ListT):
+        if t.length is not None:
+            # A list of a known length holds the condition (length n) (Rule mtpc-types).
+            return old.Refine(old.ListT(old_type(t.item)), (("length", t.length),))
         return old.ListT(old_type(t.item))
     if isinstance(t, new.FuncT):
         params = tuple(old_type(p) for p in (t.params or ()))
@@ -143,6 +146,13 @@ class _Lowerer:
         self.motifs: dict[int, Form] = {}
         # The names of the file rand by their keys, and the site of the next random call.
         self.rand_names = {k: t for t, k in resolved.rand.items()}
+        self.lazy: dict[int, tuple] = {}
+        # The file that declares each name of an imported file, for the names through the file.
+        self.file_of: dict[int, str] = {}
+        for stem, forms in zip(resolved.stems, resolved.imported, strict=False):
+            for f in _nested(forms):
+                if isinstance(f, Form) and len(f.items) > 1 and isinstance(f.items[1], Def):
+                    self.file_of[f.items[1].decl] = stem
         self.sites = 0
         self.exists_conditions: dict[int, Node] = {}
         for forms in (*resolved.imported, resolved.forms):
@@ -191,8 +201,11 @@ class _Lowerer:
                     self.function(f)
                 elif _label(f) == "colormap":
                     self.colormap(f)
-                elif _label(f) in ("let", "foreach") or self.is_variable(f):
-                    # The variables of a file to import are named through the file, as lib.hs.
+                elif self.is_variable(f):
+                    # A variable of a file to import is in the model only when the source reads
+                    # it, named through the file, as lib.hs.
+                    self.lazy[f.items[1].decl] = (f, self.prefix)
+                elif _label(f) in ("let", "foreach"):
                     self.item(f, None)
         self.prefix = ""
         for f in self.resolved.forms:
@@ -210,6 +223,8 @@ class _Lowerer:
         return i
 
     def known(self, node: Node, env: dict | None = None):
+        for key in _refs(node) & self.lazy.keys():
+            self.lower_lazy(key)
         if env:
             for x in _refs(node):
                 if x in env:
@@ -344,9 +359,10 @@ class _Lowerer:
     def variable(self, node: Form, parent: int | None) -> None:
         name: Def = node.items[1]
         declared = self.declared_type(node)
+        named = self.named_type(node.items[0], declared)
         values = [x for x in node.items[2:] if not _condition(x)]
         conditions = [x for x in node.items[2:] if _condition(x)]
-        attr = Attribute(old_type(declared))
+        attr = Attribute(named or old_type(declared))
         const = any(_label(c) == "const" for c in conditions)
         if values:
             value = values[0]
@@ -1114,6 +1130,8 @@ class _Lowerer:
             elif label != "doc":
                 rest.append(x)
         members = {}
+        # The tex of each term is lowered after the variables of the body, which it may read.
+        texts = []
         saved = self.prefix
         self.prefix = f"{saved}{obj.name}." if obj.name else saved
         try:
@@ -1141,10 +1159,10 @@ class _Lowerer:
                 tex_arg = [
                     a
                     for a in (forms[decl].items[2:] if decl in forms else ())
-                    if isinstance(a, StrLit)
+                    if not _label(a) or _label(a) in ("fmt", "concat")
                 ]
                 if tex_arg:
-                    attrs["tex"] = Attribute(old.STRING, tex_arg[0].value)
+                    texts.append((attrs, tex_arg[0]))
                 term = Obj("term", text, old.Prim("term"), attrs=attrs)
                 term.parent = i
                 term.data = {"term": text}
@@ -1153,6 +1171,8 @@ class _Lowerer:
                 members[text] = j
             for x in rest:
                 self.item(x, i)
+            for attrs, node in texts:
+                attrs["tex"] = self.attribute(node, old.STRING)
         finally:
             self.prefix = saved
         for x in rest:
@@ -1182,7 +1202,10 @@ class _Lowerer:
         and the variables of the motif's body are its attributes, and the shapes of the body its
         members, named through it, as d1.c."""
         name = node.items[1]
-        motif_name = motif.items[1].text
+        head = node.items[0]
+        if _label(head) == "type-union":
+            head = next((t for t in head.items[1:] if isinstance(t, Ref)), head)
+        motif_name = self.qualified(head) if isinstance(head, Ref) else motif.items[1].text
         obj = Obj("instance", _text(name), old.ShapeT(motif_name), of=motif_name)
         obj.parent = parent
         i = self.add(obj, _key(name))
@@ -1243,6 +1266,11 @@ class _Lowerer:
         for x in motif.items[3:]:
             if _label(x) == "as" and len(x.items) == 2:
                 env[x.items[1].decl] = Expr("obj", obj.type, (i,))
+        if "defaults" in given:
+            # Its own (defaults …) come before those of the collections around it (Rule
+            # collection-defaults).
+            own = {_label(d): d for d in given["defaults"].items[1:] if _label(d)}
+            defaults = {**defaults, **own}
         saved = (self.prefix, self.base_env)
         self.prefix = f"{saved[0]}{obj.name}." if obj.name else saved[0]
         self.base_env = {**saved[1], **env}
@@ -1314,6 +1342,41 @@ class _Lowerer:
             if self.model.objects[m].name == label:
                 return m
         return None
+
+    def named_type(self, head: Node, t: new.Type) -> old.Type | None:
+        """A type declared with (type …) that the source uses, under the name used for it (Rule
+        what-a-world-model-holds)."""
+        if not isinstance(head, Ref):
+            return None
+        d = self.resolved.decls.get(head.decl)
+        if d is None or d.kind != "type":
+            return None
+        ot = old_type(t)
+        name = self.qualified(head)
+        if isinstance(ot, old.Refine):
+            ot = old.Refine(ot.base, ot.constraints, name)
+        self.model.types.setdefault(name, ot)
+        return ot
+
+    def lower_lazy(self, key: int) -> None:
+        """An imported variable, the first time that the source reads it."""
+        if key not in self.lazy or key in self.ids:
+            return
+        form, prefix = self.lazy.pop(key)
+        saved, self.prefix = self.prefix, prefix
+        try:
+            self.item(form, None)
+        finally:
+            self.prefix = saved
+        if key in self.ids:
+            # An imported variable has the name through its file (Rule import-puts-in).
+            obj = self.model.objects[self.ids[key]]
+            obj.name = prefix + obj.name
+
+    def qualified(self, ref: Ref) -> str:
+        """The name of a declaration through the file that declares it, as lib.small."""
+        stem = self.file_of.get(ref.decl)
+        return f"{stem}.{self.resolved.decls[ref.decl].text}" if stem else ref.text
 
     def is_variable(self, f: Node) -> bool:
         return (
@@ -1480,6 +1543,7 @@ class _Lowerer:
             return Expr("func", t, (self.fids[node.decl], ()))
         if self.rand_names.get(node.decl) == "seed":
             self.seed_object(node.decl)
+        self.lower_lazy(node.decl)
         i = self.ids.get(node.decl)
         if i is None:
             return _lit(t, None)
