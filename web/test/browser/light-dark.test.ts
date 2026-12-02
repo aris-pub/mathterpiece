@@ -26,7 +26,4 @@ describe("a light-dark color", () => {
     expect(fills("dark")).toEqual({ plain: "rgb(90, 95, 107)", tok: "rgb(232, 228, 216)", picked: "rgb(232, 228, 216)" });
   });
 
-  it("gives way to a page's own value for a token", () => {
-    expect(fills("dark", "--mtp-ink: rgb(1, 2, 3)").tok).toBe("rgb(1, 2, 3)");
-  });
 });

@@ -1671,6 +1671,8 @@ class _Lowerer:
         }
         if "to" in named:
             attrs["to"] = self.attribute_in(named["to"].items[1], env)
+        if "from" in named:
+            attrs["from"] = self.attribute_in(named["from"].items[1], env)
         tr = Obj("transition", None, old.Prim("transition"), attrs=attrs)
         tid = self.add(tr, None)
         return ("move", self.target(target, env), tid, duration, ease)
@@ -1770,6 +1772,16 @@ class _Lowerer:
                 members.append(x)
         if "lag" in inner_defaults:
             lag = self.number_of(inner_defaults["lag"], None, lag)
+        if lag >= 1 and rounds == 1 and len(members) == 2 and _is_from_pair(*members):
+            # (move V (from F) …), which the rewrite step wrote as a jump of V to F and then the
+            # move: the .mtpc has it as one move with a from, from which the runtime works out
+            # the state that a play starts in.
+            jump, move = members
+            start = next(x for x in jump.items[2:] if _label(x) == "to")
+            merged = Form(
+                (*move.items, Form((Name(("from",)), start.items[1]), start.pos)), move.pos
+            )
+            return self.move_step(merged, env, inner_defaults)
         steps = [self.step(m, env, inner_defaults) for m in members]
         if lag == 0:
             step = ("at-once", *steps)
@@ -2555,6 +2567,22 @@ def _is_dice_roll(x: Node, lowerer) -> bool:
         isinstance(x, Form)
         and isinstance(x.items[0], Ref)
         and lowerer.rand_names.get(x.items[0].decl) == "dice-roll"
+    )
+
+
+def _is_from_pair(first: Node, second: Node) -> bool:
+    """Whether two movements are the jump and the move that a move with a from is written as."""
+    if _label(first) != "move" or _label(second) != "move":
+        return False
+    if len(first.items) < 2 or len(second.items) < 2 or first.items[1] != second.items[1]:
+        return False
+    named = {_label(x): x for x in first.items[2:]}
+    duration = named.get("duration")
+    return (
+        set(named) == {"to", "duration"}
+        and isinstance(duration.items[1], IntLit)
+        and duration.items[1].value == 0
+        and not any(_label(x) == "from" for x in second.items[2:])
     )
 
 

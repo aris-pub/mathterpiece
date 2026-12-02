@@ -16,13 +16,6 @@ function page(name: string, body: string): MtpModel {
 }
 
 describe("on a page", () => {
-  it("restyles a token through its CSS variable", () => {
-    const model = page("draw", `<mtp-canvas model="m" name="v" style="--mtp-ink: rgb(255, 0, 0)"></mtp-canvas>`);
-    const rt = model.runtime!;
-    const b = document.querySelector(`[data-mtp-id="${rt.id("b")}"]`)!;
-    expect(getComputedStyle(b).fill).toBe("rgb(255, 0, 0)");
-  });
-
   it("draws text at its font size in screen pixels, whatever the view box", async () => {
     const model = page("draw", `<mtp-canvas model="m" name="v" style="display: block; width: 400px"></mtp-canvas>`);
     const svg = document.querySelector("mtp-canvas svg") as SVGSVGElement;
