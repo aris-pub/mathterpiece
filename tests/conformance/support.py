@@ -18,6 +18,7 @@ from mathterpiece.compiler import compile_source as _old_compile_source
 from mathterpiece.middle.prove import prove
 from mathterpiece.middle.resolve import resolve
 from mathterpiece.middle.rewrite import rewrite
+from mathterpiece.middle.writers import check as check_writers
 from mathterpiece.model import Model
 from mathterpiece.mtpc import write
 from mathterpiece.nodes import Form, Name
@@ -33,7 +34,9 @@ MIDDLE = os.environ.get("MTP_MIDDLE") == "1"
 def _middle(src: str, path: Path | None) -> None:
     # The examples are remade once the whole spec is done, so they are still in today's syntax.
     if MIDDLE and not (path is not None and "examples" in path.parts):
-        prove(resolve(rewrite(parse(src)), path=path))
+        resolved = resolve(rewrite(parse(src)), path=path)
+        prove(resolved)
+        check_writers(resolved)
 
 
 def compile_source(src: str, path: Path | None = None):

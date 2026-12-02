@@ -1,0 +1,416 @@
+"""The rules of the prove step on writers and on what reads what (docs/spec/well-formedness.md and
+docs/spec/concurrency.md): writable-targets, writer-guards, movements-at-once, and
+no-dependency-cycles for the attributes of a shape and for exists-when.
+
+Containers are named by tuples: ("v", key) for a variable, and ("a", key, label) for an attribute of
+the shape declared with that key."""
+
+from __future__ import annotations
+
+from fractions import Fraction
+
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved
+from mathterpiece.nodes import (
+    BoolLit,
+    ColorLit,
+    ComplexLit,
+    Form,
+    IntLit,
+    Name,
+    Node,
+    NoneLit,
+    RatioLit,
+    RealLit,
+    StrLit,
+)
+
+LITERALS = (IntLit, RatioLit, RealLit, ComplexLit, StrLit, BoolLit, ColorLit, NoneLit)
+SHAPES = frozenset(
+    """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
+    column""".split()
+)
+# The shapes whose x, y and pos are worked out from their points (Rule writable-targets).
+POINT_SHAPES = frozenset({"line", "triangle", "polyline", "polygon", "bezier"})
+WRITERS = frozenset(
+    """slider range-slider dial number-field text-field toggle select multi-select button play
+    stepper on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave
+    on-view on-ready on-live on-quiet on-show on-hide""".split()
+)
+STAND_INS = frozenset({"on-show", "on-hide"})
+# The controls that write their target directly, by jumps (Rule the-types).
+JUMPERS = frozenset(
+    "slider range-slider dial number-field text-field toggle select multi-select".split()
+)
+GUARD_OPS = frozenset({"<", "<=", ">", ">="})
+VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"})
+
+
+def check(resolved: Resolved) -> None:
+    w = _Writers(resolved.decls)
+    for forms in (*resolved.imported, resolved.forms):
+        for f in forms:
+            w.collect(f)
+    for forms in (*resolved.imported, resolved.forms):
+        for f in forms:
+            w.writers(f)
+
+
+def _label(node: Node) -> str | None:
+    if isinstance(node, Form) and node.items and isinstance(node.items[0], Name):
+        first = node.items[0]
+        if len(first.parts) == 1 and isinstance(first.parts[0], str):
+            return first.parts[0]
+    return None
+
+
+def _call(node: Node) -> str | None:
+    """The name of the function that a call calls."""
+    if isinstance(node, Form) and node.items and isinstance(node.items[0], Ref):
+        return node.items[0].text
+    return None
+
+
+def _head_kind(node: Form) -> str | None:
+    """The shape kind of a declaration's head, also when written H|none."""
+    label = _label(node)
+    if label in SHAPES:
+        return label
+    head = node.items[0] if isinstance(node, Form) and node.items else None
+    if _label(head) == "type-union":
+        for t in head.items[1:]:
+            if isinstance(t, Name) and t.parts[0] in SHAPES:
+                return t.parts[0]
+    return None
+
+
+def _walk(node: Node):
+    yield node
+    if isinstance(node, Form):
+        for x in node.items:
+            yield from _walk(x)
+
+
+def _known(node: Node):
+    if isinstance(node, (IntLit, RealLit)):
+        return Fraction(node.value)
+    if isinstance(node, RatioLit):
+        return node.value
+    return None
+
+
+class _Writers:
+    def __init__(self, decls: dict[int, Decl]):
+        self.decls = decls
+        # The status of each container: "free", "bound" or "const".
+        self.status: dict[tuple, str] = {}
+        # The containers that each bound container reads.
+        self.reads: dict[tuple, set] = {}
+        self.kinds: dict[int, str] = {}
+
+    def fail(self, msg: str, node: Node) -> None:
+        raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos)
+
+    # What each container is, and what it reads.
+
+    def containers_read(self, node: Node) -> set:
+        """The containers that an expression reads, directly."""
+        out = set()
+        for n in _walk(node):
+            if isinstance(n, Ref):
+                d = self.decls.get(n.decl)
+                if d is not None and d.kind in ("variable", "instance", *SHAPES):
+                    out.add(("v", n.decl))
+            if _label(n) == "." and len(n.items) == 3 and isinstance(n.items[1], Ref):
+                key, part = n.items[1].decl, n.items[2]
+                if isinstance(part, StrLit):
+                    for label in ("x", "y") if part.value == "pos" else (part.value,):
+                        out.add(("a", key, label))
+        return out
+
+    def status_of(self, value: Node, conditions) -> str:
+        if any(_label(c) == "const" for c in conditions):
+            return "const"
+        if _label(value) == "free" or isinstance(value, LITERALS):
+            return "free"
+        # A value that reads no container is known, and so free with that starting value.
+        return "bound" if self.containers_read(value) else "free"
+
+    def collect(self, node: Node) -> None:
+        if not isinstance(node, Form) or not node.items:
+            return
+        kind = _head_kind(node)
+        if kind is not None and len(node.items) > 1 and isinstance(node.items[1], Def):
+            key = node.items[1].decl
+            self.kinds[key] = kind
+            for x in node.items[2:]:
+                label = _label(x)
+                if (
+                    label
+                    and len(x.items) == 2
+                    and isinstance(x.items[0], Name)
+                    and label not in ("let", "foreach", "exists-when", "defaults", "like")
+                ):
+                    container = ("a", key, label)
+                    self.status[container] = self.status_of(x.items[1], ())
+                    self.reads[container] = self.containers_read(x.items[1])
+                else:
+                    self.collect(x)
+            self.shape_cycles(key)
+            return
+        if (
+            _label(node) == "exists-when"
+            and len(node.items) == 3
+            and isinstance(node.items[1], Ref)
+        ):
+            shape = node.items[1].decl
+            if any(c[1] == shape for c in self.containers_read(node.items[2]) if len(c) > 1):
+                self.fail(
+                    "an exists-when may not read the shape that it decides: whether the shape"
+                    " exists would read itself",
+                    node,
+                )
+            return
+        if len(node.items) > 2 and isinstance(node.items[1], Def):
+            d = self.decls.get(node.items[1].decl)
+            if d is not None and d.kind == "variable":
+                values = [
+                    x
+                    for x in node.items[2:]
+                    if _label(x) not in ("const", ">=", ">", "<=", "<", "length", "one-of", "doc")
+                    or len(x.items) == 3
+                ]
+                conditions = [x for x in node.items[2:] if x not in values]
+                container = ("v", node.items[1].decl)
+                if values:
+                    self.status[container] = self.status_of(values[0], conditions)
+                    self.reads[container] = self.containers_read(values[0])
+                else:
+                    self.status[container] = (
+                        "const"
+                        if conditions and any(_label(c) == "const" for c in conditions)
+                        else "free"
+                    )
+        for x in node.items[1:]:
+            self.collect(x)
+
+    def shape_cycles(self, key: int) -> None:
+        """Rule no-dependency-cycles for the attributes of one shape."""
+        attrs = {c for c in self.reads if c[0] == "a" and c[1] == key}
+        seen: dict[tuple, int] = {}
+
+        def visit(c, stack):
+            if c in stack:
+                self.fail(
+                    f"the attribute {c[2]} of a shape reads itself through its other attributes",
+                    Form(()),
+                )
+            if seen.get(c) == 1:
+                return
+            for d in self.reads.get(c, ()):
+                if d in attrs:
+                    visit(d, stack | {c})
+            seen[c] = 1
+
+        for c in attrs:
+            visit(c, frozenset())
+
+    # Writers.
+
+    def writers(self, node: Node, stand_in: bool = False) -> None:
+        if not isinstance(node, Form) or not node.items:
+            return
+        label = _label(node)
+        if label in WRITERS:
+            self.writer(node, label)
+            return
+        if label == "movement" and len(node.items) > 2:
+            self.target(node.items[2], node, False)
+        for x in node.items[1:]:
+            self.writers(x, stand_in)
+
+    def writer(self, node: Form, kind: str) -> None:
+        stand_in = kind in STAND_INS
+        targets: list = []
+        guards = []
+        for x in node.items[1:]:
+            label = _label(x)
+            if isinstance(x, (Def, NoneLit)):
+                continue
+            if _call(x) in GUARD_OPS and len(x.items) == 3:
+                guards.append(x)
+            elif isinstance(x, Form) and isinstance(x.items[0], Ref) and kind in WRITERS:
+                # A guard must be one of the four comparisons (Rule writer-guards).
+                if (
+                    self.decls.get(x.items[0].decl) is not None
+                    and self.decls[x.items[0].decl].kind == "builtin"
+                ):
+                    if _call(x) not in GUARD_OPS:
+                        self.fail("a guard is a comparison (OP A B), OP one of <, <=, > and >=", x)
+            elif label in ("move", "with-lag"):
+                targets += self.movement(x, stand_in)
+            elif kind in JUMPERS and (isinstance(x, Ref) or label == "."):
+                targets += self.target(x, node, stand_in)
+        for g in guards:
+            self.guard(g, targets)
+
+    def movement(self, node: Form, stand_in: bool) -> list:
+        label = _label(node)
+        if label == "move":
+            if len(node.items) > 1 and not isinstance(node.items[1], NoneLit):
+                return self.target(node.items[1], node, stand_in)
+            return []
+        out = []
+        members = []
+        for x in node.items[1:]:
+            if _label(x) in ("move", "with-lag"):
+                written = self.movement(x, stand_in)
+                members.append((x, written))
+                out += written
+        if label == "with-lag":
+            self.at_once(node, members)
+        return out
+
+    def target(self, node: Node, at: Node, stand_in: bool) -> list:
+        """The containers that a target stands for, each checked to be free (Rule
+        writable-targets)."""
+        if isinstance(node, Ref):
+            d = self.decls.get(node.decl)
+            container = ("v", node.decl)
+            if d is None or d.kind not in ("variable", "import"):
+                if d is not None and d.kind in ("instance", *SHAPES):
+                    return []
+                self.fail(f"{node.text!r} is not a container that a writer may write to", node)
+            status = self.status.get(container, "free")
+            if status != "free" and not stand_in:
+                self.fail(
+                    f"{node.text!r} is {status}, and only a free container may be written to", node
+                )
+            return [container]
+        if _label(node) == "." and len(node.items) == 3:
+            whole, part = node.items[1], node.items[2]
+            if not isinstance(part, StrLit):
+                if _known(part) is None and not (
+                    isinstance(part, Form)
+                    and _label(part) == "-"
+                    and _known(part.items[1]) is not None
+                ):
+                    self.fail(
+                        "an item of a list or a member of a group that is written to is chosen"
+                        " by an index known when compiling",
+                        part,
+                    )
+                return self.target(whole, at, stand_in) if isinstance(whole, Ref) else []
+            if isinstance(whole, Ref) and whole.decl in self.kinds:
+                kind = self.kinds[whole.decl]
+                labels = ("x", "y") if part.value == "pos" else (part.value,)
+                if kind in POINT_SHAPES and part.value in ("x", "y", "pos"):
+                    labels = ("points", "from", "to", "a", "b", "c", "controls")
+                out = []
+                for label in labels:
+                    container = ("a", whole.decl, label)
+                    status = self.status.get(container, "free")
+                    if status != "free" and not stand_in:
+                        self.fail(
+                            f"the {label} of {whole.text!r} is {status}, and only a free"
+                            " container may be written to",
+                            node,
+                        )
+                    out.append(container)
+                return out
+            return []
+        if isinstance(node, Form):
+            self.fail("the target of a writer is a name or a qualified name", node)
+        return []
+
+    def guard(self, g: Form, targets: list) -> None:
+        """Rule writer-guards: (OP A B), A a container that the writer writes to, and B a limit
+        that does not depend on A."""
+        a, b = g.items[1], g.items[2]
+        written = set(self.target_ids(a))
+        if not written or not written & set(targets):
+            self.fail("a guard compares a container that the writer writes to with a limit", g)
+        if written & self.depends(b):
+            self.fail("the limit of a guard may not depend on the container that it limits", b)
+
+    def target_ids(self, node: Node) -> list:
+        if isinstance(node, Ref):
+            return [("v", node.decl)]
+        if _label(node) == "." and len(node.items) == 3 and _label(node.items[1]) == ".":
+            # c.pos.x and c.pos[0] are the x of c, and c.pos.y and c.pos[1] its y.
+            inner, part = node.items[1], node.items[2]
+            if (
+                isinstance(inner.items[1], Ref)
+                and isinstance(inner.items[2], StrLit)
+                and inner.items[2].value == "pos"
+            ):
+                coord = (
+                    part.value
+                    if isinstance(part, StrLit)
+                    else {0: "x", 1: "y"}.get(getattr(part, "value", None))
+                )
+                if coord in ("x", "y"):
+                    return [("a", inner.items[1].decl, coord)]
+        if _label(node) == "." and len(node.items) == 3 and isinstance(node.items[1], Ref):
+            part = node.items[2]
+            if isinstance(part, StrLit):
+                return [
+                    ("a", node.items[1].decl, p)
+                    for p in (("x", "y") if part.value == "pos" else (part.value,))
+                ]
+        return []
+
+    def depends(self, node: Node) -> set:
+        """The containers that an expression reads, directly or through bound containers."""
+        out, todo = set(), list(self.containers_read(node))
+        while todo:
+            c = todo.pop()
+            if c in out:
+                continue
+            out.add(c)
+            if self.status.get(c) == "bound":
+                todo.extend(self.reads.get(c, ()))
+        return out
+
+    def at_once(self, group: Form, members: list) -> None:
+        """Rule movements-at-once: two members of one group that write the same container may not
+        write at times that overlap. The times are worked out when every lag and duration is a
+        known number."""
+        default_lag = Fraction(1, 2)
+        for x in group.items[1:]:
+            if _label(x) == "lag" and len(x.items) == 2 and _known(x.items[1]) is not None:
+                default_lag = _known(x.items[1])
+            if _label(x) == "defaults":
+                for d in x.items[1:]:
+                    if _label(d) == "lag" and len(d.items) == 2 and _known(d.items[1]) is not None:
+                        default_lag = _known(d.items[1])
+        times = []
+        start = Fraction(0)
+        prev_d = None
+        for k, (m, written) in enumerate(members):
+            if _label(m) != "move":
+                return
+            duration, lag = Fraction(0), default_lag
+            for x in m.items[2:]:
+                if _label(x) == "duration" and len(x.items) == 2:
+                    duration = _known(x.items[1])
+                if _label(x) == "lag" and len(x.items) == 2:
+                    lag = _known(x.items[1])
+            if duration is None or lag is None:
+                return
+            if k > 0:
+                start = start + lag * prev_d
+            times.append((start, start + duration, set(written), lag))
+            prev_d = duration
+        for i in range(len(times)):
+            for j in range(i + 1, len(times)):
+                si, ei, wi, _ = times[i]
+                sj, ej, wj, _ = times[j]
+                # Two members start together when they start at one instant and no member
+                # between them has a lag of 1 or more (Rule start-order).
+                together = si == sj and all(times[m][3] < 1 for m in range(i + 1, j + 1))
+                if (together or si < ej and sj < ei) and wi & wj:
+                    self.fail(
+                        "two movements of one group write the same container at the same time",
+                        members[j][0],
+                    )
