@@ -1047,8 +1047,8 @@ class _Lowerer:
                 attrs["background"] = self.attribute(x.items[1], old.Maybe(old.COLOR))
             elif label in FRAME and len(x.items) == 2:
                 frame[label] = x.items[1]
-            elif label == "doc":
-                continue
+            elif label == "doc" and self.safe_known(x.items[1]):
+                self.model.objects[i].data["doc"] = self.safe_known(x.items[1])
             else:
                 self.item(x, i)
         attrs.update(self.frame_attributes(i, _key(name), frame))
@@ -1149,7 +1149,7 @@ class _Lowerer:
             obj.data["layout"] = layout
         attrs.update(self.frame_attributes(i, _key(name), frame))
         obj.attrs = attrs
-        if "clip" in given:
+        if "clip" in given and not isinstance(given["clip"].items[1], NoneLit):
             self.clip(given["clip"], i)
         fixed = given.get("fixed-size")
         if fixed is None and kind in ("group", "row", "column"):
@@ -2445,8 +2445,8 @@ class _Lowerer:
             member = self.palette_members.get((whole_node.decl, key.value))
             if member is not None:
                 return Expr("read", t, (member, None, None), frozenset({(member, None)}))
-        if isinstance(whole_node, Ref) and whole_node.decl in self.ids and isinstance(key, StrLit):
-            i = self.ids[whole_node.decl]
+        i = self.object_id(whole_node, env) if isinstance(key, StrLit) else None
+        if i is not None:
             obj = self.model.objects[i]
             member = self.member_named(i, key.value)
             if member is not None:
@@ -2455,6 +2455,20 @@ class _Lowerer:
                 label = key.value
                 if label == "name":
                     return _lit(t, obj.name)
+                if label == "doc":
+                    # The docstring of a shape or of the scene, known when compiling.
+                    return _lit(t, obj.data.get("doc") or "")
+                if (
+                    label == "pos"
+                    and "x" in obj.attrs
+                    and "y" in obj.attrs
+                    and "pos" not in obj.attrs
+                ):
+                    parts = [
+                        Expr("read", old.REAL, (i, c, None), frozenset({(i, c)}))
+                        for c in ("x", "y")
+                    ]
+                    return Expr("list", old.POINT, tuple(parts), _deps(*parts))
                 if obj.kind == "instance" and label not in obj.attrs:
                     # An attribute that a collection may set, read on each shape of the body
                     # (Rule spreads).

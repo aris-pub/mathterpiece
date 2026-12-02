@@ -788,6 +788,8 @@ class _Prover:
         own["shift"] = POINT
         if kind != "scene" and label in own:
             return own[label]
+        if kind == "scene" and label in ("doc", "name"):
+            return STRING
         if kind == "scene":
             self.fail(f"the scene has no attribute {label!r}", key)
         templates = self.member_templates.get(decl, {})
@@ -1216,6 +1218,13 @@ class _Prover:
             self.canvas_listeners(node)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
+        if kind == "text" and not [
+            x
+            for x in node.items[2:]
+            if not (isinstance(x, Form) and (_label(x) in named or _label(x) in ("doc", "like")))
+        ]:
+            # (text NAME VALUE:string …): the value is required (Rule shape-signatures).
+            self.fail("a text takes its value, a string", node)
         start = sig_start
         k = 0
         seen: set = set()
@@ -1257,6 +1266,9 @@ class _Prover:
                     )
             elif label == "clip" and len(x.items) == 2:
                 shape = x.items[1]
+                if isinstance(shape, NoneLit):
+                    # (clip none) is the default: no clip (Rule collection-signatures).
+                    continue
                 if _label(shape) not in CLIP_KINDS:
                     self.fail(
                         "the shape of a clip is a circle, a rect, an ellipse, a triangle, a polygon"
