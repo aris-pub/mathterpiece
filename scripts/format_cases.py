@@ -1,5 +1,5 @@
 """Writes web/test/data/format-cases.json: each value and format spec in it, with the text the
-compiler gives (mathterpiece.compiler._show_value), which the web runtime must give too.
+compiler gives (mathterpiece.middle.evaluate.fmt), which the web runtime must give too.
 
 Run: uv run python scripts/format_cases.py
 """
@@ -7,8 +7,7 @@ Run: uv run python scripts/format_cases.py
 import json
 from pathlib import Path
 
-from mathterpiece.compiler import _show_value
-from mathterpiece.types import INT, REAL
+from mathterpiece.middle.evaluate import fmt
 
 PATH = Path(__file__).parent.parent / "web" / "test" / "data" / "format-cases.json"
 
@@ -20,7 +19,7 @@ def main() -> None:
         if spec == "repr":
             text = repr(float(x))
         else:
-            text = _show_value(INT if kind == "int" else REAL, x, spec)
+            text = fmt(int(x) if kind == "int" else float(x), spec)
         out.append([x, spec, kind, text])
     PATH.write_text(json.dumps(out) + "\n")
 

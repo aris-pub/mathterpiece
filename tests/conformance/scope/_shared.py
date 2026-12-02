@@ -2,7 +2,7 @@
 
 import pytest
 
-from mathterpiece.compiler import CompileError
+from mathterpiece.errors import CompileError
 
 from ..support import accepted, compile_error, free, in_folder, mtpc, obj, value
 

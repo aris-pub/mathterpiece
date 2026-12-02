@@ -19,8 +19,8 @@ FIGURE = """; A dot and a slider.
 (real k 1 (>= 0) (<= 2))
 (scene s (circle c (r k)))
 (canvas v s)
-(slider size (animation (move k (from 0) (to 2) (duration 0))) (label 'size'))
-(button back (animation (move k (to 1) (duration 0.5))))
+(slider size k (from 0) (to 2) (label 'size'))
+(button back (move k (to 1) (duration 0.5)))
 (readout says f'k = {k:.1f}')
 """
 
@@ -52,7 +52,8 @@ def test_the_page_holds_the_model_and_both_scripts_so_it_opens_as_a_file(figure)
     main(["build", str(figure)])
     out = figure.parent / "build_dot"
     page = (out / "index.html").read_text()
-    assert (out / "dot.mtpc").read_text().strip() in page.replace("<\\/", "</")
+    # The page writes each < of the data as \u003c, so that no HTML parser reads a tag in it.
+    assert (out / "dot.mtpc").read_text().strip().replace("<", "\\u003c") in page
     assert "customElements" in page
     assert "[data-mtp-inventory]" in page
     # The model reads the block in the page; nothing in the page's HTML names a file.
@@ -66,7 +67,7 @@ def test_build_of_a_figure_with_an_error_writes_nothing(tmp_path, capsys):
     with pytest.raises(SystemExit) as exc:
         main(["build", str(src)])
     assert exc.value.code == 1
-    assert "unknown name 'j'" in capsys.readouterr().err
+    assert "no declaration of 'j' comes before this use" in capsys.readouterr().err
     assert not (tmp_path / "build_bad").exists()
 
 
@@ -101,11 +102,11 @@ class TestServe:
             figure.write_text("(real k (* 2 j))\n")
             server.check()
             page = urllib.request.urlopen(url).read().decode()
-            assert "unknown name 'j'" in page
+            assert "no declaration of 'j' comes before this use" in page
             time.sleep(0.05)
             figure.write_text(FIGURE)
             server.check()
-            assert "unknown name" not in urllib.request.urlopen(url).read().decode()
+            assert "no declaration of" not in urllib.request.urlopen(url).read().decode()
         finally:
             server.stop()
 

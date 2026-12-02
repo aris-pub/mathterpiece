@@ -36,7 +36,7 @@
   ; #'#f6c453' is gold written out. gold is a token, which the page may restyle, so (fill gold)
   ; would be bound to it, and the tour could never move the fill.
   (circle halo (r 9.2) (fill #'#f6c453') (fill-opacity 0.12))
-  (flower sunflower (spin (free golden-angle)))
+  (flower sunflower (spin free@golden-angle))
   ; The stop's name in the halo's top-left corner, and the angle just under it.
   (group captions (defaults (fill chalk) (valign 'top'))
     (text title stop-name (pos (top-left halo 0.25)) (face heading))
