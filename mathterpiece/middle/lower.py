@@ -126,7 +126,16 @@ class _Lowerer:
                     params = [_param_key(p) for p in f.items[2].items]
                     body = [x for x in f.items[3:] if _label(x) != "doc"][0]
                     functions[f.items[1].decl] = (params, body)
-                    defaults[f.items[1].decl] = _param_defaults(f.items[2].items)
+                    defaults[f.items[1].decl] = {
+                        **{
+                            _param_key(p): (
+                                "value",
+                                _default_value(prover.types.get(_param_key(p), new.UNKNOWN)),
+                            )
+                            for p in f.items[2].items
+                        },
+                        **_param_defaults(f.items[2].items),
+                    }
         self.evaluator = Evaluator(resolved.decls, functions, type_name=self.type_name)
         self.evaluator.defaults = defaults
         # The movements and animations declared at the top level, by the keys of their names.
@@ -239,6 +248,9 @@ class _Lowerer:
             return
         if label == "colormap":
             self.colormap(node)
+            return
+        if label == "font" and len(node.items) > 1 and isinstance(node.items[1], Def):
+            self.font(node, parent)
             return
         if label in WRITER_KINDS and not (len(node.items) > 1 and isinstance(node.items[1], Def)):
             self.writer(node, label, None)
@@ -365,6 +377,9 @@ class _Lowerer:
         elif const and not attr.bound:
             attr.type = old.Refine(attr.type, (("const",),))
         obj = Obj("variable", _text(name), attr.type, attrs={"value": attr})
+        doc = _doc(node)
+        if doc is not None:
+            obj.data["doc"] = doc
         obj.parent = parent
         self.add(obj, name.decl)
 
@@ -422,6 +437,21 @@ class _Lowerer:
         f.body = self.expr(body, env)
         f.deps = f.body.deps
         return fid
+
+    def font(self, node: Form, parent: int | None) -> None:
+        """A font: a record of its family, style, weight and size (Rule font-parts)."""
+        named = _merged("font")["named"]
+        given = {_label(x): x for x in node.items[2:] if _label(x)}
+        value = {}
+        for part in ("family", "style", "weight", "size"):
+            if part in given:
+                value[part] = self.safe_known(given[part].items[1])
+            else:
+                value[part] = self.default(named[part], "font", part)
+        attr = Attribute(old.Prim("font"), value)
+        obj = Obj("variable", node.items[1].text, attr.type, attrs={"value": attr})
+        obj.parent = parent
+        self.add(obj, node.items[1].decl)
 
     def colormap(self, node: Form) -> None:
         """A colormap, as the function from a real to a color that it is (docs/spec/types.md):
@@ -612,6 +642,12 @@ class _Lowerer:
         obj.attrs = attrs
         if "clip" in given:
             self.clip(given["clip"], i)
+        if "fixed-size" in given and self.safe_known(given["fixed-size"].items[1]) is True:
+            # The runtime draws a fixed-size group in pixels (Rule fixed-size-groups).
+            obj.data["fixed-size"] = True
+        doc = _doc(node)
+        if doc is not None:
+            obj.data["doc"] = doc
         inner_defaults = {**defaults, **own_defaults}
         for x in rest:
             if isinstance(x, Form):
@@ -1262,6 +1298,7 @@ class _Lowerer:
         values = [x for x in node.items[2:] if not _condition(x)]
         t = old_type(_strip_ranges(declared))
         attr = self.attribute(values[0], t) if values else Attribute(t, _default_value(declared))
+        attr.doc = _doc(node)
         obj = self.model.objects[instance]
         obj.attrs[name.text] = attr
         read = Expr("read", t, (instance, name.text, None), frozenset({(instance, name.text)}))
@@ -1555,6 +1592,9 @@ class _Lowerer:
     def box_deps(self, i: int) -> set:
         obj = self.model.objects[i]
         deps = {(i, a) for a in obj.attrs}
+        if obj.data.get("fixed-size"):
+            # Its members are measured in pixels, so its box is its position, of no size.
+            return deps
         for m in obj.members:
             deps |= self.box_deps(m)
         return deps
@@ -1634,6 +1674,14 @@ def default_attributes(kind: str) -> frozenset:
 
 
 ANY_DEFAULT = frozenset().union(*(default_attributes(k) for k in SHAPE_KINDS))
+
+
+def _doc(node: Form) -> str | None:
+    """The docstring of a declaration, from its (doc S)."""
+    for x in node.items[2:]:
+        if _label(x) == "doc" and len(x.items) == 2 and isinstance(x.items[1], StrLit):
+            return x.items[1].value
+    return None
 
 
 def _has_closure(v) -> bool:
@@ -1826,7 +1874,14 @@ def _default_value(t: new.Type):
         new.STRING: "",
         new.COLOR: "#000000ff",
         new.POINT: (0.0, 0.0),
-    }.get(core, [] if isinstance(core, new.ListT) else None)
+    }.get(core, _default_list(base) if isinstance(base, new.ListT) else None)
+
+
+def _default_list(t: new.ListT) -> list:
+    """A list of a known length holds that many default items, and any other list is empty."""
+    if t.length is None:
+        return []
+    return [_default_value(t.item) for _ in range(t.length)]
 
 
 def _builtin_refs(node: Node) -> Node:
