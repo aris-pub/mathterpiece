@@ -1641,6 +1641,11 @@ class _Lowerer:
 
     def target(self, node: Node, env: dict | None = None) -> tuple:
         """A written container as [id, attr]: a variable is [id, null]."""
+        if isinstance(node, Ref) and env and isinstance(env.get(node.decl), Expr):
+            bound = env[node.decl]
+            if bound.op == "read":
+                # A parameter that stands for the container that is its argument.
+                return (bound.args[0], bound.args[1])
         if self.object_id(node, env) is not None:
             return (self.object_id(node, env), None)
         if (
@@ -1925,7 +1930,16 @@ class _Lowerer:
         inner = dict(env)
         for k, p in enumerate(params):
             key = _param_key(p)
-            if k < len(args):
+            seed = (
+                isinstance(p, Form)
+                and isinstance(p.items[0], Name)
+                and p.items[0].parts == ("rand-seed",)
+            )
+            if k < len(args) and seed:
+                # The seed itself, which a movement of the body writes to (Rule
+                # seed-parameters).
+                inner[key] = self.expr(args[k], env)
+            elif k < len(args):
                 try:
                     self.values[key] = self.known(args[k], env)
                 except NotKnown:

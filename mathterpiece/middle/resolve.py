@@ -314,6 +314,7 @@ class _Resolver:
         # whether the file rand is imported, directly or not (Rule default-seed).
         self.seeds: set[int] = set()
         self.seed_typed: set[int] = set()
+        self.seed_params: set[int] = set()
         self.seed_types: set[int] = set()
         self.rand_imported = False
         self.builtins: dict[str, int] = {}
@@ -375,7 +376,10 @@ class _Resolver:
                     given = named[0].items[1] if named and len(named[0].items) == 2 else None
                     if first.decl == rand.get("next-seed") and len(items) == 2:
                         given = items[1]
-                if given is not None and not (isinstance(given, Ref) and given.decl in self.seeds):
+                if given is not None and not (
+                    isinstance(given, Ref)
+                    and (given.decl in self.seeds or given.decl in self.seed_params)
+                ):
                     raise CompileError(
                         "a seed is a free variable of type rand-seed (Rule seed-variable)",
                         given.pos,
@@ -688,12 +692,12 @@ class _Resolver:
                 raise CompileError("each parameter is (TYPE NAME DEFAULT?)", p.pos)
             type_ = self.type_(p.items[0], outer)
             default = [self.condition(x, outer) for x in p.items[2:]]
-            out.append(
-                Form(
-                    (type_, inner.add(_text(p.items[1]), "binding", p.items[1].pos), *default),
-                    p.pos,
-                )
-            )
+            name = inner.add(_text(p.items[1]), "binding", p.items[1].pos)
+            if _text(p.items[0]) == "rand-seed":
+                # A parameter of type rand-seed stands for the seed that is its argument (Rule
+                # seed-parameters).
+                self.seed_params.add(name.decl)
+            out.append(Form((type_, name, *default), p.pos))
         return Form(tuple(out), node.pos)
 
     def function(self, node: Form, scope: _Scope) -> Form:

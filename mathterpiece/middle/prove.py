@@ -353,6 +353,7 @@ class _Prover:
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
         self.animation_params: set = set()
+        self.seed_params: set = set()
         self.node_types: dict[int, tuple] = {}
         self.modular_nodes: dict[int, tuple] = {}
         self.member_templates: dict[int, dict] = {}
@@ -549,6 +550,7 @@ class _Prover:
             saved_params = self.animation_params
             if label == "animation":
                 self.animation_params = {_param_key(p) for p in node.items[2].items}
+                self.seed_params |= {_param_key(p) for p in node.items[2].items if _is_seed_type(p)}
                 if not body:
                     # (animation NAME PARAMS BODY:movement) (Rule animation-signature).
                     self.fail("an animation takes a body, which is a movement", node)
@@ -2280,7 +2282,11 @@ class _Prover:
         (Rule expected-types)."""
         if len(node.items) < 2:
             return
-        if isinstance(node.items[1], Ref) and node.items[1].decl in self.animation_params:
+        if (
+            isinstance(node.items[1], Ref)
+            and node.items[1].decl in self.animation_params
+            and node.items[1].decl not in self.seed_params
+        ):
             # Rule animation-parameters: a parameter is a value, which no movement writes.
             self.fail("a movement writes to no parameter of its animation", node.items[1])
         target = self.expr(node.items[1])
