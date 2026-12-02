@@ -162,6 +162,15 @@ class _Writers:
         if not isinstance(node, Form) or not node.items:
             return
         kind = _head_kind(node)
+        head = node.items[0]
+        if _label(head) == "type-union":
+            head = next((t for t in head.items[1:] if isinstance(t, Ref)), head)
+        if kind is None and isinstance(head, Ref):
+            d = self.decls.get(head.decl)
+            if d is not None and d.kind in ("motif", "variant"):
+                # The parameters of a shape declared with a motif are free, bound or const as
+                # variables whose values are their arguments (Rule motif-shapes).
+                kind = "instance"
         if kind is not None and len(node.items) > 1 and isinstance(node.items[1], Def):
             key = node.items[1].decl
             self.kinds[key] = kind
