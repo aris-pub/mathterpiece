@@ -188,6 +188,16 @@ class Evaluator:
             label = key.value
             if isinstance(whole, tuple) and label in ("x", "y"):
                 return whole[0 if label == "x" else 1]
+            if isinstance(whole, (tuple, complex)) and label in ("mod", "arg"):
+                z = complex(*whole) if isinstance(whole, tuple) else whole
+                if label == "mod":
+                    return num.clamp(abs(z))
+                if z == 0:
+                    return None
+                # An angle in degrees, from 0 up to 360 (Rule the-types, angle).
+                return math.degrees(math.atan2(z.imag, z.real)) % 360
+            if isinstance(whole, complex) and label in ("re", "im"):
+                return whole.real if label == "re" else whole.imag
             if isinstance(whole, list) and label == "length":
                 return len(whole)
             if isinstance(whole, dict):
@@ -230,6 +240,9 @@ class Evaluator:
         if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
             # A call evaluates to none when an argument is none (Rule none-propagates).
             return None
+        if name == "unwrap" and len(args) == 1:
+            # The number of a modular value as an ordinary number (Rule modular-types).
+            return args[0]
         if name in ("+", "-", "*"):
             return self.arith(name, args)
         if name == "/":
