@@ -105,6 +105,17 @@ def _head_kind(node: Form) -> str | None:
     return None
 
 
+def _shapes_in(x: Node):
+    """The keys of the shapes that a body item declares directly, through let and foreach."""
+    if not isinstance(x, Form) or not x.items:
+        return
+    if _label(x) in ("let", "foreach"):
+        for y in x.items[2:]:
+            yield from _shapes_in(y)
+    elif _head_kind(x) is not None and len(x.items) > 1 and isinstance(x.items[1], Def):
+        yield x.items[1].decl
+
+
 def _walk(node: Node):
     yield node
     if isinstance(node, Form):
@@ -123,6 +134,8 @@ def _known(node: Node):
 class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
+        # The shapes that each collection holds directly.
+        self.children: dict[int, list] = {}
         self.decls = decls
         # The status of each container: "free", "bound" or "const".
         self.status: dict[tuple, str] = {}
@@ -174,6 +187,9 @@ class _Writers:
         if kind is not None and len(node.items) > 1 and isinstance(node.items[1], Def):
             key = node.items[1].decl
             self.kinds[key] = kind
+            for x in node.items[2:]:
+                for y in _shapes_in(x):
+                    self.children.setdefault(key, []).append(y)
             if kind in ("group", "row", "column"):
                 self.group_reads(node, key)
             for x in node.items[2:]:
@@ -280,6 +296,11 @@ class _Writers:
         if label in WRITERS:
             self.writer(node, label)
             return
+        if label in ("canvas", "readout", "display"):
+            body = {_label(x) for x in node.items[2:]}
+            if "on-quiet" in body and "on-live" not in body:
+                # Rule on-quiet-needs-on-live.
+                self.fail("an on-quiet is in a view whose body holds an on-live", node)
         if label == "movement" and len(node.items) > 2:
             self.target(node.items[2], node, False)
         for x in node.items[1:]:
@@ -309,6 +330,46 @@ class _Writers:
                 targets += self.target(x, node, stand_in)
         for g in guards:
             self.guard(g, targets)
+        if kind == "on-view":
+            for m in _walk(node):
+                if _label(m) == "move" and len(m.items) > 1 and not isinstance(m.items[1], NoneLit):
+                    self.reads_no_target(m)
+        if kind in ("on-show", "on-hide"):
+            self.shows(node, kind)
+
+    def reads_no_target(self, move: Form) -> None:
+        """Rule on-view-reads-no-target: the to of a move in an on-view does not read its target,
+        or a container that depends on it."""
+        written = set(self.target_ids(move.items[1]))
+        for x in move.items[2:]:
+            if _label(x) == "to" and len(x.items) == 2 and written & self.depends(x.items[1]):
+                self.fail("the to of a movement in an on-view reads its target", x)
+
+    def shows(self, node: Form, kind: str) -> None:
+        """Rule show-and-hide-movements: the movement writes to the drawn and the opacity of the
+        source and of every shape that it holds, directly or through a shape that holds it."""
+        source = node.items[1] if len(node.items) > 1 else None
+        moves = [x for x in node.items[2:] if isinstance(x, Form) and _label(x) not in ("doc",)]
+        if not moves:
+            self.fail(f"an {kind} takes a movement", node)
+        if not isinstance(source, Ref):
+            return
+        written = set()
+        for m in _walk(node):
+            if _label(m) == "move" and len(m.items) > 1:
+                written |= set(self.target_ids(m.items[1]))
+
+        def covered(key: int, through: bool) -> bool:
+            here = all(("a", key, a) in written for a in ("drawn", "opacity"))
+            ok = through or here
+            return ok and all(covered(c, ok) for c in self.children.get(key, ()))
+
+        if not covered(source.decl, False):
+            self.fail(
+                f"the movement of an {kind} writes to the drawn and the opacity of its source and"
+                " of every shape that it holds",
+                node,
+            )
 
     def movement(self, node: Form, stand_in: bool) -> list:
         label = _label(node)
