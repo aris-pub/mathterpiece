@@ -136,3 +136,65 @@ def power(a: Range, b: Range, b_known: int | None) -> tuple[Range, bool]:
         none = lo_a == 0 and Fraction(b[0]) < 0
         return (min(values, key=Fraction), max(values, key=Fraction)), none
     return whole(max(k, 2)), True
+
+
+FLIPPED = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "=": "=", "!=": "!="}
+NEGATED = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "=": "!=", "!=": "="}
+
+
+def narrow(op: str, r: Range, c, k: int) -> Range | None:
+    """The part of the range r of a name N of kind k (0 int, 1 ratio, 2 real) for which (OP N c)
+    holds, or None when no value of r makes it hold (Rule if-narrowing)."""
+    lo, hi = Fraction(r[0]), Fraction(r[1])
+    cf = Fraction(c)
+    if k == 0:
+        ints = {
+            "<": (lo, min(hi, math.ceil(cf) - 1)),
+            "<=": (lo, min(hi, math.floor(cf))),
+            ">": (max(lo, math.floor(cf) + 1), hi),
+            ">=": (max(lo, math.ceil(cf)), hi),
+        }
+        if op in ints:
+            a, b = ints[op]
+            a, b = math.ceil(a), math.floor(b)
+            return (a, b) if a <= b else None
+        if op == "=":
+            return (int(cf), int(cf)) if cf.denominator == 1 and lo <= cf <= hi else None
+        # !=: an end that equals c moves one int inside.
+        a, b = math.ceil(lo), math.floor(hi)
+        if a == cf:
+            a += 1
+        if b == cf:
+            b -= 1
+        return (a, b) if a <= b else None
+    if k == 1:
+        if op in ("<", "<="):
+            part = (r[0], min(hi, cf))
+        elif op in (">", ">="):
+            part = (max(lo, cf), r[1])
+        elif op == "=":
+            return (c, c) if lo <= cf <= hi else None
+        else:
+            return None if lo == hi == cf else r
+        return part if Fraction(part[0]) <= Fraction(part[1]) else None
+    x = float(c)
+    if op == "<=":
+        part = (r[0], min(float(r[1]), x))
+    elif op == ">=":
+        part = (max(float(r[0]), x), r[1])
+    elif op == "<":
+        part = (r[0], min(float(r[1]), math.nextafter(x, -math.inf)))
+    elif op == ">":
+        part = (max(float(r[0]), math.nextafter(x, math.inf)), r[1])
+    elif op == "=":
+        return (x, x) if lo <= Fraction(x) <= hi else None
+    else:
+        if lo == hi == Fraction(x):
+            return None
+        a, b = float(r[0]), float(r[1])
+        if a == x:
+            a = math.nextafter(a, math.inf)
+        if b == x:
+            b = math.nextafter(b, -math.inf)
+        part = (a, b)
+    return part if Fraction(part[0]) <= Fraction(part[1]) else None
