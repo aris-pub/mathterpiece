@@ -247,6 +247,14 @@ def _is_plain_number(v) -> bool:
     return isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
 
 
+def _is_seed_type(p: Node) -> bool:
+    """Whether a parameter is of type rand-seed, whose argument is a seed (Rule
+    seed-parameters)."""
+    return (
+        isinstance(p, Form) and isinstance(p.items[0], Name) and p.items[0].parts == ("rand-seed",)
+    )
+
+
 def _param_key(p: Node) -> int:
     return p.decl if isinstance(p, Def) else p.items[1].decl
 
@@ -323,6 +331,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.hints_seen: dict = {}
         self.interfaces: dict = {"positioned": {"x": REAL, "y": REAL}}
         self.in_body = 0
         self.evaluator = None
@@ -1619,17 +1628,9 @@ class _Prover:
                 top = max(_number(a), _number(b))
                 ranged = _ranged(Prim(NUMBERS[top]), rg.hull(ra, rb))
                 return union(ranged, NONE) if has_none(a) or has_none(b) else ranged
-            both = union(a, b)
-            if (
-                isinstance(both, Union)
-                and not any(both == t for t in (a, b))
-                and NONE not in both.members
-            ):
-                # Two branches of unrelated types: when the test is known in the prove step only
-                # one of them is taken (Rule known-condition-takes-one-branch), which the fold
-                # part decides.
-                return UNKNOWN
-            return both
+            # A test that is not known in the prove step proves both branches, so the if has
+            # the types of both (Rule known-condition-takes-one-branch).
+            return union(a, b)
         if label in ("let", "foreach"):
             return self.binder(node, self.expr)
         if label == "list-of":
@@ -1657,10 +1658,16 @@ class _Prover:
                     self.fail(f"a coordinate of a point is a real, not {_strip(t)}", x)
             return union(POINT, NONE) if any(has_none(t) for t in ts) else POINT
         if label == "fn":
+            if self.fn_hint is not None:
+                self.hints_seen[id(node)] = self.fn_hint
+            saved_hint = self.fn_hint
+            # The lowering asks for the type of an fn again: it keeps the hint of its call.
+            self.fn_hint = self.hints_seen.get(id(node), self.fn_hint)
             self.in_fn = True
             params = items[1]
             ps = self.params(params) if isinstance(params, Form) else self.params(Form((params,)))
             self.in_fn = False
+            self.fn_hint = saved_hint
             self.in_body += 1
             try:
                 body = self.expr(items[2]) if len(items) > 2 else UNKNOWN
@@ -1712,6 +1719,15 @@ class _Prover:
                 self.fail("a random call is not written in the body of a function", node)
             if decl is not None and decl.pos.line == 0 and fn.text in SIGNATURES:
                 return self.signed_call(fn.text, node)
+            template = self.templates.get(fn.decl)
+            if template is not None and _label(template) == "animation":
+                # (A …): each argument is of the type of its parameter, conditions included.
+                given = [x for x in items[1:] if not self.named_arg(x)]
+                for x, prm in zip(given, template.items[2].items, strict=False):
+                    expected = self.types.get(_param_key(prm), UNKNOWN)
+                    if expected != UNKNOWN and not _is_seed_type(prm):
+                        self.check(self.expr(x), expected, x, "an argument of an animation")
+                return Obj("movement")
             t = self.types.get(fn.decl, UNKNOWN)
             args = [
                 self.expr(x)
@@ -2005,12 +2021,55 @@ class _Prover:
             return self.propagate(BOOL, args)
         if text in ("none?", "some?"):
             return BOOL
+        if text == "steps":
+            for x in node.items[1:]:
+                parts = x.items[1:] if self.named_arg(x) else [x]
+                for v in parts:
+                    if self.read_while_drawing(v):
+                        # Rule steps-ease: n and p are known when compiling.
+                        self.fail("the arguments of steps are known when compiling", v)
         if text in SIGNATURES:
             result = self.signed_call(text, node, args, named_types)
+            if text == "range":
+                result = self.range_type(node, args, result)
             result = self.with_item_ranges(text, result, args)
             result = self.with_known_length(text, result, args, node)
             return self.with_builtin_range(text, result, args, node)
         return UNKNOWN
+
+    def range_type(self, node: Form, args: list[Type], result: Type) -> Type:
+        """Rule range-function: a call of range is a list of ints when its items are all whole,
+        known in the prove step, or when LO, HI and the gap are ints and it has no num, and a list
+        of reals otherwise."""
+        named = {_label(x): x for x in node.items[1:] if self.named_arg(x)}
+        for a, x in zip(args, node.items[1:], strict=False):
+            if _number(_strip(without_none(a))) not in (0, 1, 2) and a != UNKNOWN:
+                self.fail(f"range takes ints and reals, not {_strip(a)}", x)
+        values = [self.known(x) for x in node.items[1:] if not self.named_arg(x)]
+        known = all(v is not NOT_KNOWN for v in values) and all(
+            self.known(x.items[1]) is not NOT_KNOWN for x in named.values() if len(x.items) == 2
+        )
+        if known:
+            try:
+                from mathterpiece.middle.evaluate import Evaluator
+
+                items = Evaluator(self.decls, {}).evaluate(node, self.values)
+            except Exception:
+                items = None
+            if isinstance(items, list):
+                whole = all(Fraction(v) == int(Fraction(v)) for v in items)
+                ints = all(_number(_strip(without_none(a))) == 0 for a in args[:2])
+                gap = named.get("gap")
+                gap_int = gap is None or isinstance(self.known(gap.items[1]), int)
+                item = INT if whole and ints and (gap_int or "num" in named) else REAL
+                return ListT(item, len(items))
+        ints = all(_number(_strip(without_none(a))) == 0 for a in args[:2])
+        gap = named.get("gap")
+        gap_int = gap is None or _number(_strip(without_none(self.expr(gap.items[1])))) == 0
+        item = INT if ints and gap_int and "num" not in named else REAL
+        core = without_none(result)
+        length = core.length if isinstance(core, ListT) else None
+        return ListT(item, length)
 
     def with_item_ranges(self, text: str, result: Type, args: list[Type]) -> Type:
         """The ranges of the items of the result of a list function (Rule list-functions): the
@@ -2201,6 +2260,9 @@ class _Prover:
         else:
             return self.propagate(result, args)
         out = _ranged(result if isinstance(result, Prim) else REAL, r)
+        if may_be_none and self.known(node) is None:
+            # Every argument is known, and the call evaluates to none (Rule prover-proves, item 2).
+            self.fail(f"({text} …) evaluates to none for these arguments", node)
         return union(self.propagate(out, args), NONE) if may_be_none else self.propagate(out, args)
 
     def signed_call(
@@ -2519,6 +2581,7 @@ ARITY = {
     "not": (1, 1),
     "min": (1, 99),
     "max": (1, 99),
+    "joined": (1, 99),
 }
 ITEM_KEEPERS = frozenset("where sorted reversed distinct shuffled slice".split())
 ITEM_PICKERS = frozenset("first choice".split())

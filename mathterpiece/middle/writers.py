@@ -252,6 +252,11 @@ class _Writers:
                 members.add(x.items[1].text)
         for x in node.items[2:]:
             label = _label(x)
+            if label in ("clip", "defaults") and isinstance(x, Form):
+                for n in _walk(x):
+                    if isinstance(n, Ref) and n.decl == key:
+                        # Rule self-reference: the clip and the defaults never read the collection.
+                        self.fail(f"the {label} of a collection may not read the collection", n)
             if label in GROUP_OWN or not isinstance(x, Form):
                 continue
             for n in _walk(x):
