@@ -220,6 +220,13 @@ def _body_declarations(items):
             yield x
 
 
+def _walk_nodes(node: Node):
+    yield node
+    if isinstance(node, Form):
+        for x in node.items:
+            yield from _walk_nodes(x)
+
+
 def _param_key(p: Node) -> int:
     return p.decl if isinstance(p, Def) else p.items[1].decl
 
@@ -296,6 +303,9 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.absent = 0
+        self.nullable_shapes: set[int] = set()
+        self.decided: set[int] = set()
         self.template_attrs: dict[int, dict] = {}
         self.templates: dict[int, Form] = {}
         self.in_fn = False
@@ -592,6 +602,19 @@ class _Prover:
         if len(node.items) != 3:
             self.fail("exists-when names a shape and a condition", node)
         shape = self.expr(node.items[1])
+        target = node.items[1]
+        if not isinstance(target, Ref) or target.decl not in self.nullable_shapes:
+            if (
+                isinstance(target, Ref)
+                and self.decls.get(target.decl) is not None
+                and self.decls[target.decl].kind != "term"
+                and not isinstance(_strip(without_none(shape)), Obj)
+            ):
+                self.fail("exists-when names a shape", target)
+        if isinstance(target, Ref):
+            if target.decl in self.decided:
+                self.fail("a shape has one exists-when", node)
+            self.decided.add(target.decl)
         if isinstance(node.items[1], Ref) and node.items[1].decl in self.clips:
             self.fail("the shape of a clip always exists (Rule clips)", node.items[1])
         if shape != UNKNOWN and not has_none(shape):
@@ -763,7 +786,9 @@ class _Prover:
         )
 
     def is_declaration(self, node: Form) -> bool:
-        return len(node.items) > 1 and isinstance(node.items[1], Def)
+        return len(node.items) > 1 and (
+            isinstance(node.items[1], Def) or _label(node.items[1]) == "name"
+        )
 
     def decls_kind(self, node: Node) -> str | None:
         return (
@@ -784,12 +809,41 @@ class _Prover:
             tex = self.known(node.items[2]) if len(node.items) > 2 else NOT_KNOWN
             if not isinstance(tex, str):
                 self.fail("the string of a formula is a string known when compiling", node)
-        sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
-        named, slots = sig["named"], sig["positional"]
         start = 1
+        if kind in NAMED_KINDS and len(node.items) > 1 and not isinstance(node.items[1], Def):
+            if not (_label(node.items[1]) == "name"):
+                self.fail(f"a {kind} has a name", node)
+        if (
+            len(node.items) > 1
+            and _label(node.items[1]) == "name"
+            and len(node.items[1].items) == 2
+        ):
+            if any(
+                isinstance(x, Ref)
+                and self.decls.get(x.decl) is not None
+                and self.decls[x.decl].kind == "variable"
+                for x in _walk_nodes(node.items[1].items[1])
+            ):
+                self.fail("the string of a (name …) is known when compiling", node.items[1])
+        absent = nullable or self.absent > 0
         if len(node.items) > 1 and isinstance(node.items[1], Def):
             t = Obj(kind) if kind in OBJECT_TYPE_NAMES else UNKNOWN
-            self.types[node.items[1].decl] = union(t, NONE) if nullable else t
+            self.types[node.items[1].decl] = union(t, NONE) if absent else t
+            if nullable:
+                self.nullable_shapes.add(node.items[1].decl)
+        if nullable:
+            # The shapes inside a group declared H|none may be none too (Rule exists-when).
+            self.absent += 1
+        try:
+            self.object_items(node, kind, nullable, sig_start=start)
+        finally:
+            if nullable:
+                self.absent -= 1
+
+    def object_items(self, node: Form, kind: str, nullable: bool, sig_start: int) -> None:
+        sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
+        named, slots = sig["named"], sig["positional"]
+        start = sig_start
         k = 0
         for x in node.items[start:]:
             label = _label(x)
@@ -1897,6 +1951,10 @@ FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y", 
 SPREAD_ATTRIBUTES = frozenset(
     """fill stroke stroke-width opacity fill-opacity stroke-opacity dash line-cap line-join
     drawn pointer-events""".split()
+)
+NAMED_KINDS = frozenset(
+    """scene formula canvas readout display slider range-slider dial number-field text-field
+    toggle select multi-select button play stepper""".split()
 )
 CLIP_KINDS = frozenset({"circle", "rect", "ellipse", "triangle", "polygon", "ring"})
 TOP_LEVEL_HEADS = frozenset(
