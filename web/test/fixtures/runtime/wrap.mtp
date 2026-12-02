@@ -1,7 +1,7 @@
 ((modular real 0 360) theta 40)
 ((modular int 0 12) hour 3)
 ((modular real 0 360) double (* 2 (unwrap theta)))
-(animation turn () (move theta (to (+ theta 360)) (duration 1)))
+(animation turn () (move theta (to (+ (unwrap theta) 360)) (duration 1)))
 (animation back () (move theta (from 350) (to 10) (duration 1)))
 (button run-turn (turn))
 (button run-back (back))

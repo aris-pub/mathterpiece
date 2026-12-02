@@ -239,6 +239,7 @@ class _Lowerer:
         for f in self.resolved.forms:
             self.item(f, None)
         self.complete_deps()
+        self.mark_canvases()
         return self.model
 
     def complete_deps(self) -> None:
@@ -313,6 +314,88 @@ class _Lowerer:
                     e = getattr(attr, slot, None)
                     if isinstance(e, Expr):
                         setattr(attr, slot, dataclasses.replace(e, deps=frozenset(of(e))))
+
+    def mark_canvases(self) -> None:
+        """Each control's canvases: those that show a shape that depends on a value that the
+        control writes. Until such a canvas is ready, the control takes no input (Rule
+        mtpc-objects)."""
+        objects = self.model.objects
+
+        def closure(deps) -> set:
+            seen: set = set()
+            todo = list(deps)
+            while todo:
+                dep = todo.pop()
+                if dep in seen:
+                    continue
+                seen.add(dep)
+                obj = objects[dep[0]]
+                attr = obj.attrs.get(
+                    "value" if dep[1] is None and obj.kind == "variable" else dep[1]
+                )
+                if attr is not None and attr.bound:
+                    todo.extend(attr.deps)
+            return seen
+
+        def shown(canvas: int) -> tuple[set, set]:
+            ids: set = set()
+            deps: set = set()
+            todo: list = []
+            for item in objects[canvas].data.get("shows", []):
+                if isinstance(item, int):
+                    todo.append(item)
+                elif item.bound:
+                    deps |= closure(item.deps)
+                    todo.extend(_objects_of(item.expr))
+            while todo:
+                i = todo.pop()
+                if i in ids:
+                    continue
+                ids.add(i)
+                o = objects[i]
+                todo.extend(o.members)
+                if o.data.get("clip") is not None:
+                    todo.append(o.data["clip"])
+                for attr in o.attrs.values():
+                    if attr.bound:
+                        deps |= closure(attr.deps)
+            return ids, deps
+
+        def values_of(target: tuple) -> set:
+            i, attr = target
+            o = objects[i]
+            out = {(i, attr)}
+            if attr == "pos":
+                out |= {(i, "x"), (i, "y")}
+            if attr in ("x", "y"):
+                out.add((i, "pos"))
+            if o.kind in ("group", "instance") and attr is not None and attr not in o.attrs:
+                for m in o.members:
+                    out |= values_of((m, attr))
+            return out
+
+        canvases = {i: shown(i) for i, o in enumerate(objects) if o.kind == "canvas"}
+        for o in objects:
+            if o.kind not in CONTROLS_WITH_TARGET and o.kind not in ("button", "play", "stepper"):
+                continue
+            writes: set = set()
+            animation = o.data.get("animation")
+            targets = (
+                _move_targets(objects[animation].data["steps"]) if animation is not None else []
+            )
+            target = o.data.get("target")
+            if target is not None and target[0] is not None:
+                targets.append(tuple(target))
+            for t in targets:
+                if t[0] is not None:
+                    writes |= values_of(t)
+            found = [
+                c
+                for c, (ids, deps) in canvases.items()
+                if any(w in deps or w[0] in ids for w in writes)
+            ]
+            if found:
+                o.data["canvases"] = found
 
     def moves(self, i: int, frame) -> set:
         """What a read of an attribute of shape i converts through, from its own frame to the
@@ -761,13 +844,29 @@ class _Lowerer:
         named = _merged("font")["named"]
         given = {_label(x): x for x in node.items[2:] if _label(x)}
         value = {}
+        links = {}
         for part in FONT_PARTS:
             if part in given:
-                value[part] = self.safe_known(given[part].items[1])
+                x = given[part].items[1]
+                value[part] = self.safe_known(x)
+                if (
+                    _label(x) == "."
+                    and isinstance(x.items[1], Ref)
+                    and isinstance(x.items[2], StrLit)
+                    and x.items[2].value == part
+                ):
+                    # The same part of another font: the page that restyles that font restyles
+                    # this one too.
+                    self.lower_lazy(x.items[1].decl)
+                    other = self.ids.get(x.items[1].decl)
+                    if other is not None and self.model.objects[other].type == old.Prim("font"):
+                        links[part] = other
             else:
                 value[part] = self.default(named[part], "font", part)
         attr = Attribute(old.Prim("font"), value)
         obj = Obj("variable", node.items[1].text, attr.type, attrs={"value": attr})
+        if links:
+            obj.data["links"] = links
         obj.parent = parent
         self.add(obj, node.items[1].decl)
 
@@ -1204,7 +1303,8 @@ class _Lowerer:
                 attrs["value"] = self.attribute(x, old.STRING)
             elif kind == "display" and "formula" not in obj.data:
                 obj.data["formula"] = self.ids.get(x.decl) if isinstance(x, Ref) else None
-                obj.data["as"] = "inline"
+                given = next((y for y in node.items[2:] if _label(y) == "kind"), None)
+                obj.data["as"] = self.known(given.items[1]) if given is not None else "block"
             elif isinstance(x, Ref) and x.decl in self.ids:
                 shows.append(self.ids[x.decl])
             elif kind == "canvas":
@@ -2615,6 +2715,28 @@ def _locals(e: Expr) -> set:
                     out |= {x for y in b if isinstance(y, Expr) for x in _locals(y)}
     if e.op == "func":
         out |= set(e.args[1])
+    return out
+
+
+def _move_targets(step) -> list:
+    """The targets of the moves of a step of an animation."""
+    if not isinstance(step, (tuple, list)) or not step:
+        return []
+    if step[0] == "move":
+        return [tuple(step[1])]
+    out = []
+    for x in step[1:]:
+        out += _move_targets(x)
+    return out
+
+
+def _objects_of(e) -> list:
+    """The objects that an expression names by id."""
+    if not isinstance(e, Expr):
+        return []
+    out = [e.args[0]] if e.op == "obj" else []
+    for a in e.args:
+        out += _objects_of(a)
     return out
 
 

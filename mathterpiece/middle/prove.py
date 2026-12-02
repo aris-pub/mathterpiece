@@ -1172,6 +1172,8 @@ class _Prover:
                 self.absent -= 1
 
     def object_items(self, node: Form, kind: str, nullable: bool, sig_start: int) -> None:
+        if kind == "on-drag":
+            self.drag_target(node)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
         start = sig_start
@@ -2023,6 +2025,26 @@ class _Prover:
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
         return union(t, NONE) if nullable and t != UNKNOWN else t
+
+    def drag_target(self, node: Form) -> None:
+        """Rule drag-group-shift: a collection is dragged by its shift, never by its pos, x or y."""
+        for m in _all_forms(node.items[1:]):
+            if _label(m) != "move" or len(m.items) < 2:
+                continue
+            target = m.items[1]
+            if _label(target) == "." and isinstance(target.items[2], StrLit):
+                label = target.items[2].value
+                whole = _strip(without_none(self.expr(target.items[1])))
+                if (
+                    label in ("pos", "x", "y")
+                    and isinstance(whole, Obj)
+                    and whole.kind in ("group", "row", "column")
+                ):
+                    self.fail(
+                        f"a group has no {label} of its own: drag its shift, as"
+                        " (on-drag g g.shift)",
+                        target,
+                    )
 
     def move(self, node: Form) -> None:
         """The value of the to of a move is of the type of its target, without its conditions
