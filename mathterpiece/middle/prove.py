@@ -1212,6 +1212,8 @@ class _Prover:
             self.drag_target(node)
         if kind in MOVING_LISTENERS:
             self.listener_movement(node, kind)
+        if kind == "canvas":
+            self.canvas_listeners(node)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
         start = sig_start
@@ -1591,6 +1593,30 @@ class _Prover:
         v = self.known_here(node)
         if v is not NOT_KNOWN or not isinstance(node, Form):
             return v
+        head = node.items[0] if node.items else None
+        template = self.templates.get(head.decl) if isinstance(head, Ref) else None
+        if template is not None and _label(template) == "animation":
+            # A use of an animation is its body with each parameter replaced by its argument
+            # (Rule animation-movements).
+            params = template.items[2].items
+            given = [x for x in node.items[1:] if not self.named_arg(x)]
+            saved = dict(self.values)
+            try:
+                for k, prm in enumerate(params):
+                    arg = (
+                        given[k]
+                        if k < len(given)
+                        else (
+                            prm.items[2] if isinstance(prm, Form) and len(prm.items) > 2 else None
+                        )
+                    )
+                    value = self.known(arg) if arg is not None else NOT_KNOWN
+                    if value is not NOT_KNOWN:
+                        self.values[_param_key(prm)] = value
+                body = [x for x in template.items[3:] if _label(x) not in ("as", "doc")]
+                return self.known(body[0]) if body else NOT_KNOWN
+            finally:
+                self.values = saved
         from mathterpiece.middle.evaluate import Evaluator, NotKnown, TooDeep
 
         if self.evaluator is None:
@@ -2140,6 +2166,37 @@ class _Prover:
         if t != UNKNOWN and kind not in ("movement", "movement-group"):
             self.fail(f"{what} is a movement, not {_strip(t)}", x)
         return t
+
+    def canvas_listeners(self, node: Form) -> None:
+        """The listeners of a canvas: one on-view (Rule one-on-view), one on-show and one
+        on-hide for each source (Rule one-show-and-hide-per-shape), an on-view and an on-ready
+        each with a movement (Rule view-listener-signatures), and an on-view that ends (Rule
+        on-view-movement)."""
+        seen: set = set()
+        for x in _all_forms(node.items[2:]):
+            kind = _label(x)
+            if kind == "on-view":
+                if "on-view" in seen:
+                    self.fail("a canvas has one on-view", x)
+                seen.add("on-view")
+            if kind in ("on-show", "on-hide") and len(x.items) > 1:
+                source = x.items[1]
+                key = (kind, source.decl if isinstance(source, Ref) else id(source))
+                if key in seen:
+                    self.fail(f"a canvas has one {kind} for each shape", x)
+                seen.add(key)
+            if kind in ("on-view", "on-ready"):
+                movements = [y for y in x.items[1:] if self.is_movement_node(y)]
+                if not movements:
+                    self.fail(f"an {kind} takes a movement", x)
+                if kind == "on-view":
+                    v = self.known(movements[0])
+                    if isinstance(v, tuple) and v[:1] == ("movement",) and v[1] is None:
+                        self.fail(
+                            "the movement of an on-view ends, since the canvas is ready when it"
+                            " does: play a loop from an on-ready",
+                            movements[0],
+                        )
 
     def listener_movement(self, node: Form, kind: str) -> None:
         """Rule listener-signatures: a listener takes a movement, an instant for an on-drag and
