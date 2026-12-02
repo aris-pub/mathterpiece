@@ -1599,6 +1599,20 @@ class _Lowerer:
             "limit": self.attribute(g.items[2], old.REAL),
         }
 
+    def container_type(self, target: tuple) -> old.Type | None:
+        """The type of a written container, without none and without its conditions."""
+        i, attr = target
+        if i is None:
+            return None
+        obj = self.model.objects[i]
+        attribute = obj.attrs.get("value" if attr is None and obj.kind == "variable" else attr)
+        if attribute is None:
+            return None
+        t = attribute.type
+        while isinstance(t, (old.Maybe, old.Refine)):
+            t = t.inner if isinstance(t, old.Maybe) else t.base
+        return t
+
     def object_id(self, node: Node, env: dict | None = None) -> int | None:
         """The id of the object that an expression refers to, such as a name that a foreach of a
         canvas binds to a member, a parameter of an animation, or a member of a group."""
@@ -1724,13 +1738,17 @@ class _Lowerer:
             "duration": Attribute(old.REAL, duration),
             "ease": Attribute(old.Prim("ease"), ease),
         }
-        if "to" in named:
-            attrs["to"] = self.attribute_in(named["to"].items[1], env)
-        if "from" in named:
-            attrs["from"] = self.attribute_in(named["from"].items[1], env)
+        where = self.target(target, env)
+        for end in ("to", "from"):
+            if end in named:
+                attrs[end] = self.attribute_in(named[end].items[1], env)
+                t = self.container_type(where)
+                if t is not None and not attrs[end].bound and attrs[end].value is not None:
+                    # A known end is a value of the type of what the move writes.
+                    attrs[end] = Attribute(t, attrs[end].value)
         tr = Obj("transition", None, old.Prim("transition"), attrs=attrs)
         tid = self.add(tr, None)
-        return ("move", self.target(target, env), tid, duration, ease)
+        return ("move", where, tid, duration, ease)
 
     def number_of(self, node: Form | None, default: Form | None, fallback):
         for x in (node, default):

@@ -148,6 +148,19 @@ def _label(node: Node) -> str | None:
     return None
 
 
+def _gradual(t: Type) -> bool:
+    """Whether a value of a type can change gradually: a number, a point, a color or a list of
+    these (Rule discrete-targets)."""
+    t = _strip(t)
+    if t == UNKNOWN or isinstance(t, Modular):
+        return True
+    if isinstance(t, ListT):
+        return _gradual(without_none(t.item))
+    if isinstance(t, Union):
+        return all(_gradual(m) for m in t.members if m != NONE)
+    return _number(t) is not None or t in (POINT, COLOR)
+
+
 def _modular_ends(t: Type) -> tuple | None:
     """lo and hi of a modular type, refined or not, or None for any other type."""
     t = without_none(t)
@@ -2159,6 +2172,20 @@ class _Prover:
             # A write to a spread writes the value to each shape of the body (Rule spreads).
             target = _strip(target).item
         to_none = isinstance(node.items[1], NoneLit)
+        duration = next(
+            (x.items[1] for x in node.items[2:] if _label(x) == "duration" and len(x.items) == 2),
+            None,
+        )
+        if duration is not None and not to_none and not _gradual(without_none(target)):
+            d = self.known(duration)
+            if d is not NOT_KNOWN and _is_plain_number(d) and d != 0:
+                # Rule discrete-targets: a value with nothing between it and another changes
+                # at once.
+                self.fail(
+                    f"a movement of a {_strip(without_none(target))} changes it at once, so its"
+                    " duration is 0",
+                    duration,
+                )
         for x in node.items[2:]:
             label = _label(x)
             if label in ("to", "ease", "path") and to_none:
