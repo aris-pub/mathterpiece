@@ -1,6 +1,6 @@
 ; The standard library as designed on 2026-11-25, for the new compiler. Written to the spec, and
 ; checked by hand only: no compiler builds it yet. Bead mtp-ydd4.6 holds the decisions.
-; text: helpers for plain-text labels, which are not typeset.
+; strings: helpers for plain-text labels, which are not typeset.
 
 (list[string] subscript-digits {'₀' '₁' '₂' '₃' '₄' '₅' '₆' '₇' '₈' '₉'} (const))
 
