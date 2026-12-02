@@ -389,7 +389,7 @@ class _Prover:
                 if values and not _has_letter(expected):
                     # An attribute of a shape declared H|none may break its conditions: the
                     # shape is then none (Rule none-only-where-allowed).
-                    expected = _strip(expected) if nullable else expected
+                    expected = union(_strip(expected), NONE) if nullable else expected
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
             else:
                 t = self.expr(x)
@@ -440,6 +440,9 @@ class _Prover:
                 want = _rng(declared.item)
                 item = _ranged(_strip(without_none(declared.item)), rg.meet(_rng(value.item), want))
                 declared = ListT(item, value.length if declared.length is None else declared.length)
+            elif not free and isinstance(declared, ListT) and isinstance(value, ListT):
+                # A bound list has the known lengths of its expression (Rule known-lengths).
+                declared = _with_lengths(declared, value)
             if (not free or const) and _number(without_none(declared)) in (0, 1, 2):
                 # A bound or const container: the range of its expression and of its declared
                 # type (Rule range-rules).
@@ -530,6 +533,53 @@ class _Prover:
             result = then(x)
         return result
 
+    def branches(self, test: Node, then: Node, other: Node):
+        """The types of the two branches of an if, each checked with the range of the name of its
+        test narrowed to the values for which it runs, and None for a branch that never runs
+        (Rule if-narrowing and Rule narrowed-reads)."""
+        found = self.narrowing(test)
+        if found is None:
+            return self.expr(then), self.expr(other)
+        key, (part_a, part_b) = found
+        saved = self.types[key]
+        out = []
+        for part, branch in ((part_a, then), (part_b, other)):
+            if part is None:
+                out.append(None)
+                continue
+            self.types[key] = _ranged(_strip(without_none(saved)), part)
+            try:
+                out.append(self.expr(branch))
+            finally:
+                self.types[key] = saved
+        return out[0], out[1]
+
+    def narrowing(self, test: Node):
+        """For a test (OP N c) or (OP c N), the key of N and the parts of its range for which the
+        test holds and fails."""
+        if not (isinstance(test, Form) and len(test.items) == 3 and isinstance(test.items[0], Ref)):
+            return None
+        op = test.items[0].text
+        decl = self.decls.get(test.items[0].decl)
+        if op not in rg.FLIPPED or decl is None or decl.kind != "builtin":
+            return None
+        left, right = test.items[1], test.items[2]
+        if isinstance(left, Ref) and left.decl in self.types and self.known(right) is not NOT_KNOWN:
+            name, c = left, self.known(right)
+        elif (
+            isinstance(right, Ref)
+            and right.decl in self.types
+            and self.known(left) is not NOT_KNOWN
+        ):
+            name, c, op = right, self.known(left), rg.FLIPPED[op]
+        else:
+            return None
+        t = self.types[name.decl]
+        r, k = _rng(t), _number(without_none(t))
+        if r is None or k not in (0, 1, 2) or isinstance(c, (bool, str, complex)):
+            return None
+        return name.decl, (rg.narrow(op, r, c, k), rg.narrow(rg.NEGATED[op], r, c, k))
+
     def known(self, node: Node):
         """The value of an expression known in the prove step, or NOT_KNOWN: literals, const
         variables, and the operators applied to known values."""
@@ -583,9 +633,11 @@ class _Prover:
     def check(self, actual: Type, expected: Type, node: Node, what: str) -> None:
         """A value of type actual where expected is expected (Rule form-types), with the conditions
         left out: those are proved by the ranges."""
-        # Whether a value that may be none is allowed is proved with the ranges and lengths
-        # (Rule none-without-ranges), so here none is left out.
         a, e = _strip(actual), _strip(expected)
+        if has_none(a) and not has_none(e) and a != NONE:
+            # A value that may be none goes only where none is allowed (Rule
+            # none-only-where-allowed): the callers that allow it pass an expected type with none.
+            self.fail(f"{what} may be none, and none is not allowed here", node)
         if not subtype(without_none(a), e):
             self.fail(f"{what} is of type {a}, where {e} is expected", node)
         if not self.meets(actual, expected):
@@ -630,6 +682,9 @@ class _Prover:
         if isinstance(node, Ref):
             decl = self.decls.get(node.decl)
             if decl is not None and decl.kind == "builtin":
+                if node.text in KNOWN_CONSTANTS:
+                    v = KNOWN_CONSTANTS[node.text]
+                    return _ranged(REAL, (v, v))
                 return CONSTANTS.get(node.text, UNKNOWN)
             return self.types.get(node.decl, UNKNOWN)
         if not isinstance(node, Form) or not node.items:
@@ -649,7 +704,11 @@ class _Prover:
                 self.fail(
                     f"the test of an if is of type {_strip(test)}, where bool is expected", items[1]
                 )
-            a, b = self.expr(items[2]), self.expr(items[3])
+            a, b = self.branches(items[1], items[2], items[3])
+            if a is None:
+                return b
+            if b is None:
+                return a
             ra, rb = _rng(a), _rng(b)
             if ra is not None and rb is not None and None not in (_number(a), _number(b)):
                 # From the smaller of the lower ends to the larger of the upper ends, in the
@@ -675,6 +734,11 @@ class _Prover:
             if not ts:
                 return ListT(UNKNOWN, 0)
             item = union(*(_strip(t) for t in ts))
+            lengths = {t.length for t in ts if isinstance(t, ListT)}
+            if all(isinstance(t, ListT) for t in ts) and len(lengths) == 1:
+                # Every item is a list of known length m: the item type has (length m) (Rule
+                # known-lengths).
+                item = ListT(union(*(t.item for t in ts)), lengths.pop())
             rs = [_rng(t) for t in ts]
             if _number(without_none(item)) in (0, 1, 2) and all(r is not None for r in rs):
                 # The item type holds the range of all the items (Rule list-item-ranges).
@@ -768,6 +832,11 @@ class _Prover:
                 t = INT
             elif label is None and _number(self.expr(key)) == 0:
                 t = whole.item
+                # An index outside -n to n - 1 evaluates to none, unless the length n is known
+                # and the range of the index lies within it (Rule none-without-ranges).
+                n, r = whole.length, _rng(self.expr(key))
+                if n is None or r is None or not rg.inside(r, (-n, n - 1)):
+                    t = union(t, NONE)
         elif isinstance(whole, Obj) and whole.kind == "record" and whole.key in self.fields:
             if label is not None and label not in self.fields[whole.key]:
                 self.fail(f"the record has no attribute {label!r}", key)
@@ -820,7 +889,11 @@ class _Prover:
                 self.types[k] = _ranged(_strip(p), rg.meet(ra, rp))
         self.calling.add(key)
         try:
+            # The body was checked once already (Rule check-bodies-once): working it out again
+            # only narrows the range, and never rejects the source.
             again = self.expr(body)
+        except CompileError:
+            again = t.result
         finally:
             self.calling.discard(key)
             for k, v in saved.items():
@@ -863,12 +936,16 @@ class _Prover:
             return BOOL
         if text in SIGNATURES:
             result = self.signed_call(text, node, args)
-            return self.with_builtin_range(text, result, args)
+            result = self.with_known_length(text, result, args, node)
+            return self.with_builtin_range(text, result, args, node)
         return UNKNOWN
 
-    def with_builtin_range(self, text: str, result: Type, args: list[Type]) -> Type:
+    def with_builtin_range(self, text: str, result: Type, args: list[Type], node: Form) -> Type:
         """The result of a call of a built-in function, with the range that Built-in functions
-        lists for it, where the prover works that range out already."""
+        lists for it, where the prover works that range out already, and with none where the
+        ranges of its arguments hold a value for which it evaluates to none (Rule
+        may-evaluate-to-none)."""
+        result = self.with_none(text, result, args, node)
         r = _builtin_range(text, args)
         if r is None:
             return result
@@ -878,6 +955,53 @@ class _Prover:
             return result
         ranged = _ranged(base_type, r)
         return union(ranged, NONE) if has_none(result) else ranged
+
+    def with_known_length(self, text: str, result: Type, args: list[Type], node: Form) -> Type:
+        """The known length of a call of a built-in function (Rule builtin-known-lengths)."""
+        if not isinstance(result, ListT) or result.length is not None:
+            return result
+        lists = [without_none(a) for a in args]
+        n = None
+        if text in ("map", "sorted", "reversed") and lists and isinstance(lists[0], ListT):
+            n = lists[0].length
+        elif text == "joined" and all(isinstance(t, ListT) and t.length is not None for t in lists):
+            n = sum(t.length for t in lists)
+        elif text in ("range", "repeated", "slice"):
+            values = [self.known(x) for x in node.items[1:] if not self.named_arg(x)]
+            named = {_label(x): self.known(x.items[1]) for x in node.items[1:] if self.named_arg(x)}
+            if all(v is not NOT_KNOWN for v in values) and all(
+                v is not NOT_KNOWN for v in named.values()
+            ):
+                n = _known_count(text, values, named, lists)
+        return ListT(result.item, n) if n is not None else result
+
+    def with_none(self, text: str, result: Type, args: list[Type], node: Form) -> Type:
+        rs = [_rng(without_none(a)) for a in args]
+        if text in NONE_BY_RANGE and rs and all(r is not None for r in rs):
+            hit = NONE_BY_RANGE[text](rs)
+            values = [self.known(x) for x in node.items[1:] if not self.named_arg(x)]
+            folded = all(v is not NOT_KNOWN for v in values)
+            if hit and folded:
+                # Every argument is known, and the call evaluates to none (Rule prover-proves,
+                # item 2).
+                self.fail(f"({text} …) evaluates to none for these arguments", node)
+            if hit:
+                return union(result, NONE)
+            return result
+        if text in ("min", "max", "choice") and has_none(result):
+            # Rule none-without-ranges.
+            keyed = any(self.named_arg(x) and _label(x) == "key" for x in node.items[1:])
+            items = [without_none(a) for a in args]
+            if text == "choice" or keyed:
+                known = items and isinstance(items[0], ListT) and (items[0].length or 0) > 0
+            else:
+                known = any(
+                    _number(t) is not None or isinstance(t, ListT) and (t.length or 0) > 0
+                    for t in items
+                )
+            if known:
+                return without_none(result)
+        return result
 
     def named_arg(self, x: Node) -> bool:
         return (
@@ -1093,6 +1217,80 @@ class _Prover:
 
 
 NOT_KNOWN = object()
+
+
+def _with_lengths(declared: Type, value: Type) -> Type:
+    if isinstance(declared, ListT) and isinstance(value, ListT):
+        n = declared.length if declared.length is not None else value.length
+        return ListT(_with_lengths(declared.item, value.item), n)
+    return declared
+
+
+def _known_count(text: str, values: list, named: dict, lists: list) -> int | None:
+    """The number of items of a call of range, repeated or slice whose arguments are known."""
+    try:
+        if text == "repeated" and len(values) == 2 and isinstance(values[1], int):
+            return values[1]
+        if text == "range" and len(values) == 2:
+            lo, hi = Fraction(values[0]), Fraction(values[1])
+            if "num" in named:
+                return int(named["num"])
+            gap = Fraction(named.get("gap", 1))
+            if gap == 0:
+                return None
+            import math as _m
+
+            count = _m.ceil((hi - lo) / gap)
+            return max(count, 0)
+        if text == "slice" and len(values) == 3 and lists and isinstance(lists[0], ListT):
+            n = lists[0].length
+            if n is None:
+                return None
+            a, b = (max(0, min(n, v + n if v < 0 else v)) for v in values[1:])
+            return max(b - a, 0)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    return None
+
+
+def _holds_beyond(r, lo, hi) -> bool:
+    return Fraction(r[0]) < lo or Fraction(r[1]) > hi
+
+
+def _holds_inside_open(r, lo, hi) -> bool:
+    return Fraction(r[1]) > lo and Fraction(r[0]) < hi
+
+
+def _holds_step(r, start, step) -> bool:
+    """Whether the range holds start + step × k for some int k."""
+    import math as _m
+
+    k = _m.ceil((Fraction(r[0]) - start) / step)
+    return start + k * step <= Fraction(r[1])
+
+
+# For each built-in function on numbers that may evaluate to none, whether the ranges of its
+# arguments hold a value for which it does (Rule expressions-that-evaluate-to-none).
+NONE_BY_RANGE = {
+    "sqrt": lambda rs: Fraction(rs[0][0]) < 0,
+    "log": lambda rs: (
+        Fraction(rs[0][0]) <= 0 or len(rs) > 1 and (Fraction(rs[1][0]) <= 0 or rg.holds(rs[1], 1))
+    ),
+    "asin": lambda rs: _holds_beyond(rs[0], -1, 1),
+    "acos": lambda rs: _holds_beyond(rs[0], -1, 1),
+    "asind": lambda rs: _holds_beyond(rs[0], -1, 1),
+    "acosd": lambda rs: _holds_beyond(rs[0], -1, 1),
+    "asec": lambda rs: _holds_inside_open(rs[0], -1, 1),
+    "acsc": lambda rs: _holds_inside_open(rs[0], -1, 1),
+    "asecd": lambda rs: _holds_inside_open(rs[0], -1, 1),
+    "acscd": lambda rs: _holds_inside_open(rs[0], -1, 1),
+    "tand": lambda rs: _holds_step(rs[0], 90, 180),
+    "secd": lambda rs: _holds_step(rs[0], 90, 180),
+    "cscd": lambda rs: _holds_step(rs[0], 0, 180),
+    "cotd": lambda rs: _holds_step(rs[0], 0, 180),
+    "csc": lambda rs: rg.holds(rs[0], 0),
+    "cot": lambda rs: rg.holds(rs[0], 0),
+}
 # The built-in constants, each the binary64 number nearest to its value (Rule constants).
 KNOWN_CONSTANTS = {"pi": 3.141592653589793, "tau": 6.283185307179586, "euler": 2.718281828459045}
 

@@ -179,3 +179,37 @@ def test_conditions_that_the_ranges_prove(src):
 )
 def test_conditions_that_the_ranges_do_not_prove_are_compile_errors(src):
     error(src)
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(real k 1) (real v (/ 1 k))",
+        "(real k 1) (real v (sqrt k))",
+        "(real k 1 (>= -2) (<= 2)) (real v (asin k))",
+        "(list[real] xs {1 2}) (int i 0) (real v xs[i])",
+        "(real v (sqrt -1))",
+        "(real k 1) (real v (if (= k 0) 0 (/ 1 k)))",
+        "(real k 1) (bool v (if (/ 1 k) true false))",
+    ],
+)
+def test_a_value_that_may_be_none_goes_only_where_none_is_allowed(src):
+    error(src)
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(real k 1) (real|none v (/ 1 k))",
+        "(real k 1 (>= 1)) (real v (/ 1 k))",
+        "(real k 1) (real|none v (+ 1 (/ 1 k)))",
+        "(list[real] xs {1 2}) (int i 0 (>= 0) (<= 1)) (real v xs[i])",
+        "(real v (min 1 2))",
+        "(real v (csc (/ pi 2)))",
+        "(real k 1 (>= 0)) (real v (if (= k 0) 0 (/ 1 k)))",
+        "(int n 1) (real v (if (> n 0) (sqrt n) 0))",
+        "(real k 1) (scene s (circle|none c (r (/ 1 k))))",
+    ],
+)
+def test_none_where_it_is_allowed_or_proved_away(src):
+    prove(resolve(rewrite(parse(src))))
