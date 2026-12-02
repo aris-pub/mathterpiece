@@ -185,6 +185,7 @@ class _Lowerer:
                     ):
                         self.exists_conditions[x.items[1].decl] = x.items[2]
         self.animations: dict[int, Form] = {}
+        self.left_names = {id(n) for n in resolved.left}
         self.frame: int | str | None = None
         self.steps_fids: dict[tuple, int] = {}
         for forms in (*resolved.imported, resolved.forms):
@@ -2269,6 +2270,7 @@ class _Lowerer:
             and len(node.parts) == 1
             and isinstance(node.parts[0], str)
             and id(node) not in self.built_uses
+            and id(node) in self.left_names
         ):
             # The resolve step leaves a name that it does not know in a file that builds names
             # from strings, and no copy of a foreach built it (docs/spec/scope.md).
@@ -2714,7 +2716,16 @@ def _doc(node: Form) -> str | None:
 
 
 def _has_closure(v) -> bool:
-    if isinstance(v, Closure) or isinstance(v, tuple) and v[:1] in (("builtin",), ("steps",)):
+    if (
+        isinstance(v, Closure)
+        or isinstance(v, tuple)
+        and v[:1]
+        in (
+            ("builtin",),
+            ("steps",),
+            ("movement",),
+        )
+    ):
         return True
     if isinstance(v, (list, tuple)):
         return any(_has_closure(x) for x in v)

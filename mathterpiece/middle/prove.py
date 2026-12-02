@@ -475,6 +475,16 @@ class _Prover:
         head = node.items[0]
         label = _label(node)
         self.docstring(node)
+        if label == "movement" and len(node.items) > 2 and isinstance(node.items[1], Def):
+            # A declared movement is a move, whose duration is known when compiling (Rule
+            # movement-duration).
+            move = Form((Name(("move",), node.pos), *node.items[2:]), node.pos)
+            self.move(move)
+            v = self.known(move)
+            if v is not NOT_KNOWN:
+                self.values[node.items[1].decl] = v
+            self.types[node.items[1].decl] = Obj("movement")
+            return
         if (
             label in ("func",)
             or _label(head) == "type-apply"
@@ -1957,6 +1967,16 @@ class _Prover:
         key = node.items[2]
         label = key.value if isinstance(key, StrLit) else None
         nullable = has_none(self.expr(node.items[1]))
+        if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
+            if label != "duration":
+                self.fail(f"a movement has no attribute {label!r}", key)
+            # The const duration of a movement, none when it never ends (Rule
+            # movement-duration).
+            v = self.known(node.items[1])
+            if isinstance(v, tuple) and v[:1] == ("movement",):
+                d = v[1]
+                return NONE if d is None else _ranged(REAL, (d, d))
+            return union(NONNEG, NONE)
         if isinstance(whole, Obj) and whole.kind in PAGE_KINDS and not self.in_page:
             # Rule what-reads-what.
             self.fail(

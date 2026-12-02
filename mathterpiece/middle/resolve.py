@@ -109,6 +109,9 @@ class Resolved:
     stems: tuple = ()
     # The names of the file rand, when the source imports it, with their keys.
     rand: dict = field(default_factory=dict)
+    # The names that the resolve step left for the copies of a foreach to build, which are errors
+    # when no copy builds them.
+    left: tuple = ()
 
 
 # The keywords of Rule keywords (docs/spec/lexical.md).
@@ -164,7 +167,14 @@ def resolve(forms: tuple[Node, ...], path: Path | None = None, library: Path = L
     file, next to which its imports are looked for first (Rule compiler-reads-files)."""
     r = _Resolver(library)
     out = r.file(forms, path)
-    return Resolved(out, r.decls, tuple(r.imported), tuple(r.stems), r.files.get(Path("rand"), {}))
+    return Resolved(
+        out,
+        r.decls,
+        tuple(r.imported),
+        tuple(r.stems),
+        r.files.get(Path("rand"), {}),
+        tuple(r.left),
+    )
 
 
 def _head(node: Node) -> str | None:
@@ -273,7 +283,9 @@ class _Scope:
         if self.r.built_names:
             # A name built from a string, (name S), is known only once S is: the prove step
             # resolves the names that may be among them (docs/spec/scope.md).
-            return Name((text,), pos)
+            left = Name((text,), pos)
+            self.r.left.append(left)
+            return left
         raise CompileError(f"no declaration of {text!r} comes before this use", pos)
 
 
@@ -309,6 +321,7 @@ class _Resolver:
         # Whether a declaration so far takes its name from a string, by (name S) or as a term of a
         # formula whose string is not known before the fold step.
         self.built_names = False
+        self.left: list = []
 
     def file(self, forms: tuple[Node, ...], path: Path | None) -> tuple:
         """The forms of one file resolved in a file scope of its own (Rule import-files)."""
