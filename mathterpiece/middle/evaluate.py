@@ -210,7 +210,8 @@ class Evaluator:
             else:
                 args.append(self.evaluate(x, env))
         v = self.apply(fn, args, named)
-        if self.modular is None or label not in ("+", "-"):
+        head = getattr(items[0], "text", None)
+        if self.modular is None or head not in ("+", "-"):
             return v
         ends = self.modular(node)
         return wrap(v, *ends) if ends is not None else v

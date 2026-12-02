@@ -469,7 +469,12 @@ class _Lowerer:
                     raise NotKnown
         try:
             return self.evaluator.evaluate(node, self.values)
-        except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
+        except TooDeep:
+            # Rule call-depth-limit.
+            raise CompileError(
+                "a call known when compiling goes deeper than 256 calls", node.pos
+            ) from None
+        except (NotKnown, RecursionError, TypeError, ValueError, ZeroDivisionError):
             raise NotKnown from None
 
     def type_of(self, node: Node) -> old.Type:
