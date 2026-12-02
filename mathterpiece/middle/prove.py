@@ -243,6 +243,10 @@ def _has_default(t: Type) -> bool:
     return True
 
 
+def _is_plain_number(v) -> bool:
+    return isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
+
+
 def _param_key(p: Node) -> int:
     return p.decl if isinstance(p, Def) else p.items[1].decl
 
@@ -319,6 +323,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.evaluator = None
         self.in_page = 0
         self.members_of: dict[int, dict] = {}
         self.formula_vars: dict[int, set] = {}
@@ -1148,6 +1153,11 @@ class _Prover:
                 # type (Rule range-rules).
                 have, want = _rng(value), _rng(declared)
                 base_type = _strip(without_none(declared))
+                known = self.values.get(name.decl)
+                if const and _is_plain_number(known):
+                    # A const container whose value is known when compiling has that value as
+                    # its range.
+                    have = (known, known)
                 if have is None:
                     declared = (
                         NoRange(base_type)
@@ -1301,7 +1311,20 @@ class _Prover:
 
     def known(self, node: Node):
         """The value of an expression known in the prove step, or NOT_KNOWN: literals, const
-        variables, and the operators applied to known values."""
+        variables, and the built-in functions applied to known values."""
+        v = self.known_here(node)
+        if v is not NOT_KNOWN or not isinstance(node, Form):
+            return v
+        from mathterpiece.middle.evaluate import Evaluator, NotKnown, TooDeep
+
+        if self.evaluator is None:
+            self.evaluator = Evaluator(self.decls, {})
+        try:
+            return self.evaluator.evaluate(node, self.values)
+        except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
+            return NOT_KNOWN
+
+    def known_here(self, node: Node):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
             return num.clamp(node.value)
         if isinstance(node, RatioLit):
@@ -1574,7 +1597,9 @@ class _Prover:
             t = REAL
         elif isinstance(whole, ListT):
             if label == "length":
-                t = INT
+                # A known length is the range of the length (Rule known-lengths).
+                n = whole.length
+                t = _ranged(INT, (n, n)) if n is not None else _ranged(INT, (0, num.LIMIT))
             elif label is None and _number(self.expr(key)) == 0:
                 t = whole.item
                 # An index outside -n to n - 1 evaluates to none, unless the length n is known

@@ -46,7 +46,7 @@
       (group|none center (translate o) (fixed-size true)
         (circle_ (r 4) (fill red) (stroke none)))))
 
-  (group forms (defaults (fill soft) (font code) (halign 'middle') (valign 'top'))
+  (group forms (defaults (fill soft) (face code) (halign 'middle') (valign 'top'))
     (text above-form '(canvas above (zoom 1 4) … shape corners)' (pos [0 -2.3]))
     (text below-form '(canvas below (zoom 1 4) … grid around shape corners)' (pos [0 -3.35]))))
 

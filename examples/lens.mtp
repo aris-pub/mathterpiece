@@ -57,7 +57,7 @@
 
   ; Each form sits just right of the swatch it makes, and the last line is centered under the
   ; picture, below the swatches.
-  (group forms (defaults (fill soft) (font code) (valign 'middle'))
+  (group forms (defaults (fill soft) (face code) (valign 'middle'))
     (text_
         f'(group lens (clip (circle window (pos [{glass.x:.1f} {glass.y:.1f}]) (r {size:.1f}))) …)'
         (pos (bottom dull.land 0.45)) (halign 'middle'))
@@ -67,9 +67,9 @@
     (text_ 'underneath, each color is mixed toward soft: (mix … soft 0.75)'
         (pos [(. (bottom dull.land) 0) (. (bottom dull.left-swatches 0.55) 1)]) (halign 'middle'))))
 
-(canvas view (x -8) (y -5.9) (width 16) (height 10.9) (pan false) (zoom false)
+(canvas figure (x -8) (y -5.9) (width 16) (height 10.9) (pan false) (zoom false)
   doc@'The landscape in greys, and in color under the lens.'
   dull lens glass forms
   (on-drag glass glass.pos doc@'Moves the lens.'))
 
-(slider lens-size (animation (move size (from 0.8) (to 3) (duration 0))) (label 'lens size'))
+(slider lens-size size (from 0.8) (to 3) (label 'lens size'))

@@ -3,7 +3,7 @@
 ; Coordinates are the original SVG's, with y pointing down, until the very end: a screen point
 ; is [x (- y)].
 
-(import ease linear)
+(import eases linear)
 (import math clamp)
 
 (color ink (light-dark #'#6b7280' #'#9aa1ad'))
@@ -66,7 +66,7 @@
       (circle_ (pos on-screen[k]) (r (+ 1.25 (* 0.6 near[k])))
           (opacity (+ 0.55 (* 0.45 near[k])))))))
 
-(canvas view (x -12) (y -12) (width 24) (height 24) (pan false) (zoom false)
+(canvas figure (x -12) (y -12) (width 24) (height 24) (pan false) (zoom false)
   doc@'The turning tetrahedron.'
   edges corners
   (on-ready

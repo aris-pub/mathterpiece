@@ -5,7 +5,7 @@
 ; no dash, each dash is a dot. Round the circle, the dashes march: the animation moves the
 ; outline's dash-offset.
 
-(import ease linear)
+(import eases linear)
 
 (import house paper ink soft red green)
 (font small (size 13))
@@ -53,13 +53,13 @@
         (line-cap 'round')))
 
   ; Each caption sits the same way under its panel's center, so the two in a row line up.
-  (group captions (defaults (fill soft) (font mono) (halign 'middle') (valign 'top'))
+  (group captions (defaults (fill soft) (face mono) (halign 'middle') (valign 'top'))
     (text_ f'(line-cap \'{ends}\')' (pos (+ (cell 0 0) under)))
     (text_ f'(line-join \'{corners}\')' (pos (+ (cell 1 0) under)))
     (text_ f'(dash [{dash-length:.0f} {gap-length:.0f}])' (pos (+ (cell 0 1) under)))
     (text_ '(move dashed.dash-offset …)' (pos (+ (cell 1 1) under)))))
 
-(canvas view (x -8) (y -4.8) (width 16) (height 9) (pan false) (zoom false)
+(canvas figure (x -8) (y -4.8) (width 16) (height 9) (pan false) (zoom false)
   doc@'The ends, the corners, the dashes and the marching ring.'
   ends-panel corners-panel pattern march-panel captions
   (on-ready
@@ -78,6 +78,6 @@
   doc@'Gives the corners a round join.')
 (button bevel (animation (move corners (to 'bevel') (duration 0))) (label 'bevel')
   doc@'Gives the corners a bevel join.')
-(slider thickness (animation (move width (from 2) (to 32) (duration 0))) (label 'width'))
-(slider dash-slider (animation (move dash-length (from 0) (to 30) (duration 0))) (label 'dash'))
-(slider gap-slider (animation (move gap-length (from 2) (to 30) (duration 0))) (label 'gap'))
+(slider thickness width (from 2) (to 32) (label 'width'))
+(slider dash-slider dash-length (from 0) (to 30) (label 'dash'))
+(slider gap-slider gap-length (from 2) (to 30) (label 'gap'))

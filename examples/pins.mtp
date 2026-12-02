@@ -12,7 +12,7 @@
   (group mark (fixed-size true)
     (line_ (from (polar 6 toward)) (to (polar 22 toward)) (stroke ink) (stroke-width 1.5))
     (circle_ (r 6) (fill tint) (stroke paper) (stroke-width 2))
-    (text_ label (pos (polar 27 toward)) (font number) (fill ink)
+    (text_ label (pos (polar 27 toward)) (face number) (fill ink)
         (halign (cond ((> (cosd toward) 0.4) 'start') ((< (cosd toward) -0.4) 'end')
                       (else 'middle')))
         (valign (cond ((> (sind toward) 0.4) 'bottom') ((< (sind toward) -0.4) 'top')
@@ -44,7 +44,7 @@
   (pin small (pos (polar 0.1 c)) (toward c) (tint blue)
        (label f'r = 0.1, {(mod c 360):.0f}°')))
 
-(canvas view (x -2.4) (y -1.3) (width 4.8) (height 2.6) (zoom 1 40)
+(canvas figure (x -2.4) (y -1.3) (width 4.8) (height 2.6) (zoom 1 40)
   doc@'The three circles and their pins.'
   circles radii large middle small
   ; A pin's position is a point on its circle at its angle, so a drag moves the angle.

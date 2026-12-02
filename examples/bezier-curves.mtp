@@ -44,14 +44,14 @@
       (line_ (from d) (to e))
       (circle_ (pos (lerp d e t)) (r 0.1))))
 
-  (group forms (defaults (fill soft) (font code) (halign 'start') (valign 'top'))
+  (group forms (defaults (fill soft) (face code) (halign 'start') (valign 'top'))
     (text_ f'(curve quad (from p0) (to p1) (controls [k]))  t = {t:.2f}' (pos [-4.6 3.5]))
     (text_ '(curve cubic (from q0) (to q1) (controls [c1 c2]))' (pos [-4.6 3.05]))))
 
-(canvas view (x -5) (y -3) (width 10) (height 7) (pan false) (zoom false)
+(canvas figure (x -5) (y -3) (width 10) (height 7) (pan false) (zoom false)
   doc@'The two curves, their control polygons, and de Casteljau\'s construction at t.'
   polygons construction curves handles forms
   (foreach p handles
     (on-drag p p.pos doc@'Moves an end or a control.')))
 
-(slider at (animation (move t (from 0) (to 1) (duration 0))) (label 't') doc@'Sets t, where the construction is shown.')
+(slider at t (from 0) (to 1) (label 't') doc@'Sets t, where the construction is shown.')

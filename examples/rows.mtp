@@ -39,18 +39,18 @@
         (foreach i 4
           (rect_ (width (+ 0.6 (* 0.5 grow i))) (height 0.35))))))
 
-  (group captions (defaults (fill soft) (font small) (halign 'middle') (valign 'top'))
+  (group captions (defaults (fill soft) (face small) (halign 'middle') (valign 'top'))
     (let ((under 0.5))
       (text_ f'a row, lined up by its {line-up}' (pos (bottom shelf under)))
       (text_ 'a column, lined up on the left' (pos (bottom bars under)))
       (text_ 'a column of rows' (pos (bottom grid under))))))
 
-(canvas view (x -7) (y -5.2) (width 14) (height 9.8) (pan false) (zoom false)
+(canvas figure (x -7) (y -5.2) (width 14) (height 9.8) (pan false) (zoom false)
   doc@'The rows and columns, and their captions.'
   rows captions)
 
-(slider spacing (animation (move gap (from 0) (to 1) (duration 0))) (label 'gap'))
-(slider size (animation (move grow (from 0.4) (to 1.6) (duration 0))) (label 'size'))
+(slider spacing gap (from 0) (to 1) (label 'gap'))
+(slider size grow (from 0.4) (to 1.6) (label 'size'))
 
 (foreach alignment {'top' 'middle' 'bottom'}
   (button @'my-{alignment}' (animation (move line-up (to alignment) (duration 0.5)))

@@ -132,12 +132,12 @@
   (list shown (+ (* before (- 1 g)) (* now g)))
   (real worst (+ (* (min (stretch Lp te mix 2)) (- 1 g)) (* (min (stretch L te mix 2)) g)))
 
-  (group bars-chart (defaults (halign 'middle') (font plain))
+  (group bars-chart (defaults (halign 'middle') (face plain))
     (group gridlines (defaults (stroke grid) (stroke-width 1))
       (line_ (from [54 -134]) (to [466 -134]))
       (line_ (from [54 -71]) (to [466 -71]))
       (line_ (from [54 -8]) (to [466 -8])))
-    (group values (defaults (fill soft) (halign 'end') (font plain))
+    (group values (defaults (fill soft) (halign 'end') (face plain))
       (text_ '0' (pos [48 -138]))
       (text_ '0.5' (pos [48 -75]))
       (text_ '1' (pos [48 -12])))
@@ -154,7 +154,7 @@
               (opacity (if (< shown[i] 0.002) 0 1))))))
     (group level-names (defaults (fill soft))
       (foreach i 10
-        (text_ f'{(+ i 1)}' (pos [(+ 54 (* i 41.2) 20.6) -149]) (halign 'middle') (font plain)
+        (text_ f'{(+ i 1)}' (pos [(+ 54 (* i 41.2) 20.6) -149]) (halign 'middle') (face plain)
             (opacity
              (cond ((< shown[i] 0.002) 0)
                    ((< i (min L Lp)) 1)
@@ -189,24 +189,24 @@
     (group curve-values (defaults (fill soft))
       (foreach k 6
         (text_ tick-names[k] (pos [48 (- (cy ticks[k]) 4)])
-            (halign 'end') (font plain))))
+            (halign 'end') (face plain))))
     ; A label every density up to 2^-L, every other one past 6 levels.
     (group densities (defaults (fill soft))
       (foreach k 10
         (let ((x (+ 54 (* (/ (+ k 0.5) lv) 412))))
           (text|none @'density-{k}' f'1/{(^ 2 (+ k 1))}' (pos [x -147]) (halign 'middle')
-              (font tick))
+              (face tick))
           (exists-when @'density-{k}'
             (and (<= (+ k 1) L) (or (<= L 6) (= (mod k 2) 0)) (<= x 467))))))
     (line_ (from [54 -8]) (to [54 -130]) (stroke soft) (stroke-width 1))
     (line_ (from [54 -130]) (to [466 -130]) (stroke soft) (stroke-width 1))
     ; One text in the original, with p in italics; mtp gives a text one font, so three texts
     ; placed by hand, since a text's width cannot be measured.
-    (text_ 'density' (pos [(if all 266 238) -192]) (halign 'end') (font plain) (fill ink))
-    (text_ 'p' (pos [(if all 270 242) -192]) (font var) (fill ink))
-    (text|none equals-p f' = 1/{(round (^ 2 te))}' (pos [251 -192]) (font plain) (fill ink))
+    (text_ 'density' (pos [(if all 266 238) -192]) (halign 'end') (face plain) (fill ink))
+    (text_ 'p' (pos [(if all 270 242) -192]) (face var) (fill ink))
+    (text|none equals-p f' = 1/{(round (^ 2 te))}' (pos [251 -192]) (face plain) (fill ink))
     (exists-when equals-p (not all))
-    (text_ 'distortion' (halign 'middle') (font plain) (fill ink)
+    (text_ 'distortion' (halign 'middle') (face plain) (fill ink)
         (transform (transform (rotate 90) (translate 13 -69))))
     ; The curve fades with all densities, and is cut off at the chart's right edge, as in the
     ; original.
@@ -218,14 +218,14 @@
         (stroke-width (if all 3.5 2.4)))
     ; The line's name, set bold with all densities.
     (text|none all-plain f'all densities: {(number-text d-all)}, for every p'
-        (pos [466 (- (cy d-all) (if all 19 17))]) (halign 'end') (font plain) (fill green))
+        (pos [466 (- (cy d-all) (if all 19 17))]) (halign 'end') (face plain) (fill green))
     (text|none all-strong f'all densities: {(number-text d-all)}, for every p'
-        (pos [466 (- (cy d-all) (if all 19 17))]) (halign 'end') (font strong) (fill green))
+        (pos [466 (- (cy d-all) (if all 19 17))]) (halign 'end') (face strong) (fill green))
     (exists-when all-plain (not all))
     (exists-when all-strong all)
     (text|none best-label f'best: {(number-text best-now[0])}'
         (pos [(+ 54 (* (/ (- best-now[1] 0.5) lv) 412)) (+ (cy best-now[0]) 12)])
-        (halign 'middle') (font strong) (fill one))
+        (halign 'middle') (face strong) (fill one))
     (exists-when best-label floor)
     (line_ (from [54 -166]) (to [466 -166]) (stroke rule) (stroke-width 3) (line-cap 'round')))
 
@@ -239,7 +239,7 @@
         (stroke-width 1) (stroke-opacity 0.7))
     (circle_ (pos [mx (cy d-now)]) (r 7) (fill one))
     (text|none value-now (number-text d-now) (pos [(if (< mx 406) (+ mx 11) (- mx 11)) (+ (cy d-now) 9)])
-        (halign (if (< mx 406) 'start' 'end')) (font strong) (fill one))
+        (halign (if (< mx 406) 'start' 'end')) (face strong) (fill one))
     (exists-when value-now (not (and floor (< (abs (- te best-now[1])) 0.2)))))
   (exists-when marker (not all)))
 

@@ -3,7 +3,7 @@
 ; the most irrational turn there is, packs them evenly. Press play for the tour, pick a stop,
 ; or drag the angle yourself.
 
-(import ease cubic-out cubic-in-out)
+(import eases cubic-out cubic-in-out)
 
 (color night #'#0b1026')
 (color gold #'#f6c453')
@@ -39,8 +39,8 @@
   (flower sunflower (angle golden-angle))
   ; The stop's name in the halo's top-left corner, and the angle just under it.
   (group captions (defaults (fill chalk) (valign 'top'))
-    (text title stop-name (pos (top-left halo 0.25)) (font heading))
-    (text degrees f'{sunflower.angle:.1f}°' (pos (+ title.pos [0 -0.9])) (font small)
+    (text title stop-name (pos (top-left halo 0.25)) (face heading))
+    (text degrees f'{sunflower.angle:.1f}°' (pos (+ title.pos [0 -0.9])) (face small)
         (opacity 0.6))))
 
 ; Each stop of the tour: the angle, its name, and whether the halo glows.
@@ -65,7 +65,7 @@
     (animation quarter third two-fifths golden)
   doc@'Plays the tour: a quarter turn, a third, two fifths, then the golden angle.')
 
-(canvas view doc@'The sunflower and the name of its angle.' garden
+(canvas figure doc@'The sunflower and the name of its angle.' garden
   (on-click sunflower (animation golden)
     doc@'Takes the flower to the golden angle, as the last stop of the tour does.'))
-(slider angle (animation (move sunflower.angle (from 80) (to 180) (duration 0))) (label 'angle'))
+(slider angle sunflower.angle (from 80) (to 180) (label 'angle'))

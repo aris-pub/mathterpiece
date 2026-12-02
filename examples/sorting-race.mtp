@@ -110,5 +110,5 @@
   doc@'Steps both sorts, one comparison each, until both are done.')
 
 (button shuffle (label 'shuffle')
-    (animation (in-order (rand.roll-dice) (move taken (to 0) (duration 0))))
+    (animation (in-order (rand.dice-roll) (move taken (to 0) (duration 0))))
   doc@'Puts new shuffled bars in front of both sorts and starts them again.')

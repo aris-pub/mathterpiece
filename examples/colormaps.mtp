@@ -102,10 +102,10 @@
     (circle center (r 0.75) (fill (wheel angle)) (stroke soft) (stroke-width 1))
     (circle handle (pos (polar reach angle)) (r 0.15) (fill ink) (stroke paper)
         (stroke-width 2))
-    (text turned f'{angle:.0f}°' (pos [0 0]) (halign 'middle') (valign 'middle') (font code)
+    (text turned f'{angle:.0f}°' (pos [0 0]) (halign 'middle') (valign 'middle') (face code)
         (fill paper)))
 
-  (group forms (defaults (fill soft) (font code) (halign 'middle') (valign 'top'))
+  (group forms (defaults (fill soft) (face code) (halign 'middle') (valign 'top'))
     (text_ (if banded '(bands v), four solid steps' f'({scheme} v)')
         (pos (bottom frame 0.25)))
     (text_ f'(land (- height {sea:.2f}))' (pos (bottom shore 0.25)))
@@ -114,7 +114,7 @@
     (text_ '(colormap wheel [red yellow green blue]' (pos (bottom edge 0.25)))
     (text_ '(positions [0 270]) (wrap-at 360))' (pos (+ (bottom edge 0.25) [0 -0.42])))))
 
-(canvas view (x -8.4) (y -6.4) (width 16.8) (height 10.6) (pan false) (zoom false)
+(canvas figure (x -8.4) (y -6.4) (width 16.8) (height 10.6) (pan false) (zoom false)
   doc@'The heatmap, the coast, the colors by number and by name, and the wheel.'
   heat coast chart named dial forms
   (on-drag handle (move angle (to (toward pointer angle))) doc@'Turns the wheel.'))
@@ -124,4 +124,4 @@
     doc@'Draws the heatmap with this map.'))
 (toggle in-bands banded (label 'in bands')
   doc@'Draws the heatmap in four solid colors, with no mixing.')
-(slider sea-level (animation (move sea (from -0.6) (to 0.6) (duration 0))) (label 'sea level'))
+(slider sea-level sea (from -0.6) (to 0.6) (label 'sea level'))
