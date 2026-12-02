@@ -150,16 +150,75 @@ def _polar_power(x: complex, y: complex) -> complex:
     return complex(part(math.cos(angle)), part(math.sin(angle)))
 
 
-# math.sin(math.pi) is 1.2e-16, not 0, so right angles in degrees are looked up instead.
-_RIGHT_ANGLE_SIN = {0: 0.0, 90: 1.0, 180: 0.0, 270: -1.0}
+# The angles whose sine, tangent and cotangent are exact, looked up, since math.sin(math.pi) is
+# 1.2e-16 and not 0 (docs/spec/evaluation.md, rule correctly-rounded-reals).
+_EXACT_SIN = {0: 0.0, 30: 0.5, 90: 1.0, 150: 0.5, 180: 0.0, 210: -0.5, 270: -1.0, 330: -0.5}
+_EXACT_TAN = {0: 0.0, 45: 1.0, 135: -1.0, 180: 0.0, 225: 1.0, 315: -1.0}
+_EXACT_COT = {45: 1.0, 90: 0.0, 135: -1.0, 225: 1.0, 270: 0.0, 315: -1.0}
+
+
+def _turn(deg: float) -> float:
+    """deg brought into [0, 360); math.fmod is exact."""
+    r = math.fmod(deg, 360.0)
+    if r < 0:
+        r += 360.0
+    return 0.0 if r >= 360.0 else r
 
 
 def sind(deg: float) -> float:
-    return _RIGHT_ANGLE_SIN.get(deg % 360, math.sin(math.radians(deg)))
+    r = _turn(deg)
+    if r in _EXACT_SIN:
+        return _EXACT_SIN[r]
+    # Each step below is exact, so the sine is taken of an angle from 0 to 45 degrees, or the
+    # cosine of one from 0 to 45, where the conversion to radians loses the least.
+    sign = 1.0
+    if r >= 180:
+        r, sign = r - 180, -1.0
+    if r > 90:
+        r = 180 - r
+    v = math.cos(math.radians(90 - r)) if r > 45 else math.sin(math.radians(r))
+    return sign * v
 
 
 def cosd(deg: float) -> float:
-    return sind(deg + 90)
+    return sind(_turn(_turn(deg) + 90))
+
+
+def tand(deg: float) -> float:
+    r = _turn(deg)
+    return _EXACT_TAN[r] if r in _EXACT_TAN else _ratio(sind(r), cosd(r))
+
+
+def cotd(deg: float) -> float:
+    r = _turn(deg)
+    return _EXACT_COT[r] if r in _EXACT_COT else _ratio(cosd(r), sind(r))
+
+
+# The inverse functions in degrees evaluate to an angle, from 0 up to 360 (Rule angle-functions).
+_EXACT_ASIN = {0.0: 0.0, 0.5: 30.0, -0.5: 330.0, 1.0: 90.0, -1.0: 270.0}
+_EXACT_ACOS = {1.0: 0.0, 0.5: 60.0, 0.0: 90.0, -0.5: 120.0, -1.0: 180.0}
+_EXACT_ATAN = {0.0: 0.0, 1.0: 45.0, -1.0: 315.0}
+
+
+def asind(x: float) -> float:
+    _check(-1 <= x <= 1)
+    return _EXACT_ASIN[x] if x in _EXACT_ASIN else _turn(math.degrees(math.asin(x)))
+
+
+def acosd(x: float) -> float:
+    _check(-1 <= x <= 1)
+    return _EXACT_ACOS[x] if x in _EXACT_ACOS else _turn(math.degrees(math.acos(x)))
+
+
+def atand(x: float) -> float:
+    return _EXACT_ATAN[x] if x in _EXACT_ATAN else _turn(math.degrees(math.atan(x)))
+
+
+_EXACT_ACOT = {0.0: 90.0, 1.0: 45.0, -1.0: 135.0}
+
+
+def acotd(x: float) -> float:
+    return _EXACT_ACOT[x] if x in _EXACT_ACOT else 90.0 - math.degrees(math.atan(x))
 
 
 def _ratio(a: float, b: float) -> float:
@@ -308,10 +367,10 @@ BUILTINS: dict[str, Builtin] = {
     ),
     "sind": _unary(sind, (-1.0, 1.0)),
     "cosd": _unary(cosd, (-1.0, 1.0)),
-    "tand": _unary(lambda x: _ratio(sind(x), cosd(x)), WHOLE, lambda rs: _hits(rs[0], 180, 90)),
+    "tand": _unary(tand, WHOLE, lambda rs: _hits(rs[0], 180, 90)),
     "secd": _unary(lambda x: _ratio(1, cosd(x)), WHOLE, lambda rs: _hits(rs[0], 180, 90)),
     "cscd": _unary(lambda x: _ratio(1, sind(x)), WHOLE, lambda rs: _hits(rs[0], 180, 0)),
-    "cotd": _unary(lambda x: _ratio(cosd(x), sind(x)), WHOLE, lambda rs: _hits(rs[0], 180, 0)),
+    "cotd": _unary(cotd, WHOLE, lambda rs: _hits(rs[0], 180, 0)),
     "asin": _unary(_asin, (-HALF_PI, HALF_PI), lambda rs: _outside(rs[0], -1, 1)),
     "acos": _unary(_acos, (0.0, math.pi), lambda rs: _outside(rs[0], -1, 1)),
     "atan": _unary(math.atan, (-HALF_PI, HALF_PI)),
@@ -322,16 +381,12 @@ BUILTINS: dict[str, Builtin] = {
     "acsc": _unary(
         lambda x: math.asin(_arc(x)), (-HALF_PI, HALF_PI), lambda rs: _inside_open(rs[0], -1, 1)
     ),
-    "asind": _unary(lambda x: D(_asin(x)), (-90.0, 90.0), lambda rs: _outside(rs[0], -1, 1)),
-    "acosd": _unary(lambda x: D(_acos(x)), (0.0, 180.0), lambda rs: _outside(rs[0], -1, 1)),
-    "atand": _unary(lambda x: D(math.atan(x)), (-90.0, 90.0)),
-    "acotd": _unary(lambda x: 90 - D(math.atan(x)), (0.0, 180.0)),
-    "asecd": _unary(
-        lambda x: D(math.acos(_arc(x))), (0.0, 180.0), lambda rs: _inside_open(rs[0], -1, 1)
-    ),
-    "acscd": _unary(
-        lambda x: D(math.asin(_arc(x))), (-90.0, 90.0), lambda rs: _inside_open(rs[0], -1, 1)
-    ),
+    "asind": _unary(asind, (0.0, 360.0), lambda rs: _outside(rs[0], -1, 1)),
+    "acosd": _unary(acosd, (0.0, 180.0), lambda rs: _outside(rs[0], -1, 1)),
+    "atand": _unary(atand, (0.0, 360.0)),
+    "acotd": _unary(acotd, (0.0, 180.0)),
+    "asecd": _unary(lambda x: acosd(_arc(x)), (0.0, 180.0), lambda rs: _inside_open(rs[0], -1, 1)),
+    "acscd": _unary(lambda x: asind(_arc(x)), (0.0, 360.0), lambda rs: _inside_open(rs[0], -1, 1)),
     "rad": _unary(math.degrees),
     "turn": _unary(lambda x: 360 * x),
     "deg": _unary(lambda x: x),

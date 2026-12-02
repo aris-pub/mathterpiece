@@ -38,6 +38,7 @@ SHAPE_KINDS = frozenset(
 RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "shade": "darken"}
 # The spec's attributes of a frame, which the runtime reads as transform and translate.
 FRAME = ("rotate", "scale-x", "scale-y", "shift-x", "shift-y")
+FRAME_DEFAULTS = {"rotate": 0.0, "scale-x": 1.0, "scale-y": 1.0, "shift-x": 0.0, "shift-y": 0.0}
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 RAND_SEED = old.Refine(old.INT, (), "rand-seed")
 
@@ -184,6 +185,7 @@ class _Lowerer:
                     ):
                         self.exists_conditions[x.items[1].decl] = x.items[2]
         self.animations: dict[int, Form] = {}
+        self.left_names = {id(n) for n in resolved.left}
         self.frame: int | str | None = None
         self.steps_fids: dict[tuple, int] = {}
         for forms in (*resolved.imported, resolved.forms):
@@ -192,6 +194,9 @@ class _Lowerer:
                     self.movements[f.items[1].decl] = Form(
                         (Name(("move",), f.pos), *f.items[2:]), f.pos
                     )
+                    if f.items[1].decl in prover.values:
+                        # Its duration, known when compiling (Rule movement-duration).
+                        self.values[f.items[1].decl] = prover.values[f.items[1].decl]
                 if _label(f) == "animation" and len(f.items) > 3 and isinstance(f.items[1], Def):
                     self.animations[f.items[1].decl] = f
                 if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
@@ -277,7 +282,11 @@ class _Lowerer:
             if e.op == "anchor" and isinstance(e.args[1], Expr) and e.args[1].op == "obj":
                 # A box point reads the box through the frames on the way to the reader.
                 out |= self.moves(e.args[1].args[0], e.args[3])
-            if e.op == "read" and isinstance(e.args[0], int):
+            if (
+                e.op == "read"
+                and isinstance(e.args[0], int)
+                and e.args[1] not in (*FRAME, "translate", "transform")
+            ):
                 kind = self.model.objects[e.args[0]].kind
                 if kind in SHAPE_KINDS or kind == "instance":
                     out |= self.moves(e.args[0], e.args[2])
@@ -463,7 +472,7 @@ class _Lowerer:
             raise NotKnown from None
 
     def type_of(self, node: Node) -> old.Type:
-        return old_type(_strip_ranges(self.prover.expr(node)))
+        return old_type(_strip_ranges(self.prover.type_of_node(node)))
 
     # Items of bodies.
 
@@ -1042,7 +1051,7 @@ class _Lowerer:
                 continue
             else:
                 self.item(x, i)
-        attrs["transform"] = self.transform(frame)
+        attrs.update(self.frame_attributes(i, _key(name), frame))
 
     def shape(
         self, node: Form, kind: str, parent: int | None, defaults: dict | None = None
@@ -1138,8 +1147,7 @@ class _Lowerer:
                     else Attribute(t, self.default(named[label], kind, label))
                 )
             obj.data["layout"] = layout
-        attrs["transform"] = self.transform(frame)
-        attrs["translate"] = self.translate(frame)
+        attrs.update(self.frame_attributes(i, _key(name), frame))
         obj.attrs = attrs
         if "clip" in given:
             self.clip(given["clip"], i)
@@ -1223,6 +1231,53 @@ class _Lowerer:
                 # Known only once the objects are written out, as the members of a group are.
                 return Attribute(t, e.value)
             return Attribute(t, None, start=e) if starting else Attribute(t, None, e)
+
+    def frame_attributes(self, i: int, key: int | None, frame: dict) -> dict:
+        """The frame attributes of a shape, a group or the scene (Rule frames), and the translate
+        and transform that the runtime draws with, which read them wherever one of them is not
+        known when compiling or is written."""
+        written = {label for label in (*FRAME, "shift") if ("a", key, label) in self.written}
+        out = {}
+        for label in FRAME:
+            node = frame.get(label)
+            out[label] = (
+                self.attribute(node, old.REAL)
+                if node is not None
+                else Attribute(old.REAL, FRAME_DEFAULTS[label])
+            )
+
+        def read(label: str, t=old.REAL) -> Expr:
+            return Expr("read", t, (i, label, None), frozenset({(i, label)}))
+
+        if "shift" in written:
+            # A writer moves the whole shift, as a drag of a group does: the translate holds it,
+            # and shift-x and shift-y read it.
+            out["translate"] = self.translate(frame)
+            for k, label in enumerate(("shift-x", "shift-y")):
+                part = Expr("part", old.REAL, (read("translate", old.POINT), _lit(old.INT, k)))
+                out[label] = Attribute(
+                    old.REAL, None, dataclasses.replace(part, deps=frozenset({(i, "translate")}))
+                )
+        elif any(out[label].bound or label in written for label in ("shift-x", "shift-y")):
+            xy = (read("shift-x"), read("shift-y"))
+            out["translate"] = Attribute(old.POINT, None, Expr("list", old.POINT, xy, _deps(*xy)))
+        else:
+            out["translate"] = Attribute(
+                old.POINT, (float(out["shift-x"].value), float(out["shift-y"].value))
+            )
+        turns = ("rotate", "scale-x", "scale-y")
+        if any(out[label].bound or label in written for label in turns):
+            r, sx, sy = (read(label) for label in turns)
+            scale = Expr("scale", old.TRANSFORM, (sx, sy), _deps(sx, sy))
+            rotate = Expr("rotate", old.TRANSFORM, (r,), r.deps)
+            out["transform"] = Attribute(
+                old.TRANSFORM,
+                None,
+                Expr("transform", old.TRANSFORM, (scale, rotate), _deps(r, sx, sy)),
+            )
+        else:
+            out["transform"] = self.transform(frame)
+        return out
 
     def transform(self, frame: dict) -> Attribute:
         """The transform that the runtime reads, from the spec's rotate, scale-x and scale-y."""
@@ -1544,6 +1599,20 @@ class _Lowerer:
             "limit": self.attribute(g.items[2], old.REAL),
         }
 
+    def container_type(self, target: tuple) -> old.Type | None:
+        """The type of a written container, without none and without its conditions."""
+        i, attr = target
+        if i is None:
+            return None
+        obj = self.model.objects[i]
+        attribute = obj.attrs.get("value" if attr is None and obj.kind == "variable" else attr)
+        if attribute is None:
+            return None
+        t = attribute.type
+        while isinstance(t, (old.Maybe, old.Refine)):
+            t = t.inner if isinstance(t, old.Maybe) else t.base
+        return t
+
     def object_id(self, node: Node, env: dict | None = None) -> int | None:
         """The id of the object that an expression refers to, such as a name that a foreach of a
         canvas binds to a member, a parameter of an animation, or a member of a group."""
@@ -1669,13 +1738,17 @@ class _Lowerer:
             "duration": Attribute(old.REAL, duration),
             "ease": Attribute(old.Prim("ease"), ease),
         }
-        if "to" in named:
-            attrs["to"] = self.attribute_in(named["to"].items[1], env)
-        if "from" in named:
-            attrs["from"] = self.attribute_in(named["from"].items[1], env)
+        where = self.target(target, env)
+        for end in ("to", "from"):
+            if end in named:
+                attrs[end] = self.attribute_in(named[end].items[1], env)
+                t = self.container_type(where)
+                if t is not None and not attrs[end].bound and attrs[end].value is not None:
+                    # A known end is a value of the type of what the move writes.
+                    attrs[end] = Attribute(t, attrs[end].value)
         tr = Obj("transition", None, old.Prim("transition"), attrs=attrs)
         tid = self.add(tr, None)
-        return ("move", self.target(target, env), tid, duration, ease)
+        return ("move", where, tid, duration, ease)
 
     def number_of(self, node: Form | None, default: Form | None, fallback):
         for x in (node, default):
@@ -1767,12 +1840,18 @@ class _Lowerer:
             elif label == "doc":
                 continue
             elif label == "foreach":
-                members.extend(self.movement_copies(x, env))
+                members.append(("foreach", x))
             else:
                 members.append(x)
         if "lag" in inner_defaults:
             lag = self.number_of(inner_defaults["lag"], None, lag)
-        if lag >= 1 and rounds == 1 and len(members) == 2 and _is_from_pair(*members):
+        if (
+            lag >= 1
+            and rounds == 1
+            and len(members) == 2
+            and not any(isinstance(m, tuple) for m in members)
+            and _is_from_pair(*members)
+        ):
             # (move V (from F) …), which the rewrite step wrote as a jump of V to F and then the
             # move: the .mtpc has it as one move with a from, from which the runtime works out
             # the state that a play starts in.
@@ -1782,7 +1861,12 @@ class _Lowerer:
                 (*move.items, Form((Name(("from",)), start.items[1]), start.pos)), move.pos
             )
             return self.move_step(merged, env, inner_defaults)
-        steps = [self.step(m, env, inner_defaults) for m in members]
+        steps = []
+        for m in members:
+            if isinstance(m, tuple):
+                steps.extend(self.movement_copies(m[1], env, inner_defaults))
+            else:
+                steps.append(self.step(m, env, inner_defaults))
         if lag == 0:
             step = ("at-once", *steps)
         elif lag >= 1:
@@ -1801,17 +1885,32 @@ class _Lowerer:
             return ("loop", int(rounds), step)
         return step
 
-    def movement_copies(self, node: Form, env: dict) -> list:
+    def movement_copies(self, node: Form, env: dict, defaults: dict) -> list:
+        """The steps of each copy of a foreach in a movement group, in the order of the copies,
+        each lowered with its own value (Rule with-lag-signature)."""
         name = node.items[1]
         try:
-            over = self.known(node.items[2])
+            over = self.known(node.items[2], env)
+            copies = [("value", v) for v in (range(over) if isinstance(over, int) else over)]
         except NotKnown:
-            return []
-        items = list(range(over)) if isinstance(over, int) else over
+            listed = self.expr(node.items[2], env)
+            if listed.op != "list":
+                return []
+            copies = [("expr", e) for e in listed.args]
         out = []
-        for v in items:
-            self.values[name.decl] = v
-            out.extend(self.instantiate(x) for x in node.items[3:])
+        for how, v in copies:
+            inner = dict(env)
+            saved = dict(self.values)
+            if how == "value":
+                self.values[name.decl] = v
+            else:
+                inner[name.decl] = v
+            try:
+                for x in node.items[3:]:
+                    if _label(x) != "doc":
+                        out.append(self.step(self.instantiate(x), inner, defaults))
+            finally:
+                self.values = saved
         return out
 
     def animation_use(self, node: Form, env: dict, defaults: dict):
@@ -1998,8 +2097,7 @@ class _Lowerer:
                 if label in given
                 else Attribute(old.REAL, 0)
             )
-        attrs["transform"] = self.transform(frame)
-        attrs["translate"] = self.translate(frame)
+        attrs.update(self.frame_attributes(i, _key(name), frame))
         obj.attrs = attrs
         for x in motif.items[3:]:
             if _label(x) == "as" and len(x.items) == 2:
@@ -2193,6 +2291,7 @@ class _Lowerer:
             and len(node.parts) == 1
             and isinstance(node.parts[0], str)
             and id(node) not in self.built_uses
+            and id(node) in self.left_names
         ):
             # The resolve step leaves a name that it does not know in a file that builds names
             # from strings, and no copy of a foreach built it (docs/spec/scope.md).
@@ -2638,7 +2737,16 @@ def _doc(node: Form) -> str | None:
 
 
 def _has_closure(v) -> bool:
-    if isinstance(v, Closure) or isinstance(v, tuple) and v[:1] == ("builtin",):
+    if (
+        isinstance(v, Closure)
+        or isinstance(v, tuple)
+        and v[:1]
+        in (
+            ("builtin",),
+            ("steps",),
+            ("movement",),
+        )
+    ):
         return True
     if isinstance(v, (list, tuple)):
         return any(_has_closure(x) for x in v)

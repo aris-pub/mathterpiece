@@ -152,6 +152,8 @@ class Evaluator:
                 except NotKnown:
                     inner.pop(pair.items[0].decl, None)
             return self.evaluate(items[2], inner)
+        if label in ("move", "with-lag"):
+            return ("movement", self.movement_duration(node, env, {}))
         if label == "list-of":
             return [self.evaluate(x, env) for x in items[1:]]
         if label == "point-of":
@@ -207,11 +209,65 @@ class Evaluator:
         ends = self.modular(node)
         return wrap(v, *ends) if ends is not None else v
 
+    def movement_duration(self, node: Form, env: dict, defaults: dict):
+        """The duration of a movement: its own or its group's default for a move, and for a
+        group the sum of its rounds, none when it never ends (Rule movement-duration)."""
+        named = {_label(x): x for x in node.items[1:] if isinstance(x, Form) and _label(x)}
+        if _label(node) == "move":
+            given = named.get("duration") or defaults.get("duration")
+            return 0 if given is None else self.evaluate(given.items[1], env)
+        inner = dict(defaults)
+        for d in named.get("defaults", Form(())).items[1:]:
+            inner[_label(d)] = d
+        rounds = self.evaluate(named["rounds"].items[1], env) if "rounds" in named else 1
+        members = []
+        for x in node.items[1:]:
+            label = _label(x)
+            if label in ("lag", "rounds", "defaults", "doc"):
+                continue
+            members.append(self.member_time(x, env, inner))
+        end, start, before = 0, 0, None
+        for k, (d, lag) in enumerate(members):
+            if k > 0:
+                if before is None:
+                    # After a member that never ends, a later member with a lag starts never.
+                    if lag:
+                        return None
+                else:
+                    start = start + lag * before
+            if d is None:
+                return None
+            end = max(end, start + d)
+            before = d
+        if rounds is None:
+            return None
+        return end * rounds
+
+    def member_time(self, x: Node, env: dict, defaults: dict) -> tuple:
+        """A member of a movement group: its duration, and its lag, its own or the default of
+        the group, 0.5 otherwise."""
+        lag_node = None
+        if isinstance(x, Form) and _label(x) in ("move", "with-lag"):
+            lag_node = next((y for y in x.items[1:] if _label(y) == "lag"), None)
+            d = self.movement_duration(x, env, defaults)
+        else:
+            v = self.evaluate(x, env)
+            if not (isinstance(v, tuple) and v[:1] == ("movement",)):
+                raise NotKnown
+            d = v[1]
+        lag_node = lag_node or defaults.get("lag")
+        lag = self.evaluate(lag_node.items[1], env) if lag_node is not None else 0.5
+        return d, lag
+
     def part(self, whole, key, env):
         if whole is None:
             return None
         if isinstance(key, StrLit):
             label = key.value
+            if isinstance(whole, tuple) and whole[:1] == ("movement",):
+                if label == "duration":
+                    return whole[1]
+                raise NotKnown
             if isinstance(whole, tuple) and label in ("x", "y"):
                 return whole[0 if label == "x" else 1]
             if isinstance(whole, (tuple, complex)) and label in ("mod", "arg"):
@@ -274,12 +330,21 @@ class Evaluator:
             return v
         if isinstance(fn, tuple) and fn and fn[0] == "builtin":
             return self.builtin(fn[1], args, named)
+        if isinstance(fn, tuple) and fn and fn[0] == "steps" and len(args) == 1:
+            # The number of the N times (k + P) / N at t or before it, divided by N (Rule
+            # steps-ease), counted exactly.
+            _, n, at = fn
+            count = math.floor(Fraction(args[0]) * n - Fraction(at)) + 1
+            return min(n, max(0, count)) / n
         raise NotKnown
 
     def builtin(self, name: str, args: list, named: dict):
         if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
             # A call evaluates to none when an argument is none (Rule none-propagates).
             return None
+        if name == "steps" and args:
+            # An ease, a function of a time from 0 to 1 (Rule steps-ease).
+            return ("steps", args[0], named.get("at", [1])[0])
         if name == "unwrap" and len(args) == 1:
             # The number of a modular value as an ordinary number (Rule modular-types).
             return args[0]

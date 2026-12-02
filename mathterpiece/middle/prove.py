@@ -148,6 +148,19 @@ def _label(node: Node) -> str | None:
     return None
 
 
+def _gradual(t: Type) -> bool:
+    """Whether a value of a type can change gradually: a number, a point, a color or a list of
+    these (Rule discrete-targets)."""
+    t = _strip(t)
+    if t == UNKNOWN or isinstance(t, Modular):
+        return True
+    if isinstance(t, ListT):
+        return _gradual(without_none(t.item))
+    if isinstance(t, Union):
+        return all(_gradual(m) for m in t.members if m != NONE)
+    return _number(t) is not None or t in (POINT, COLOR)
+
+
 def _modular_ends(t: Type) -> tuple | None:
     """lo and hi of a modular type, refined or not, or None for any other type."""
     t = without_none(t)
@@ -339,6 +352,8 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.animation_params: set = set()
+        self.node_types: dict[int, tuple] = {}
         self.modular_nodes: dict[int, tuple] = {}
         self.member_templates: dict[int, dict] = {}
         self.built_members: set[int] = set()
@@ -473,6 +488,16 @@ class _Prover:
         head = node.items[0]
         label = _label(node)
         self.docstring(node)
+        if label == "movement" and len(node.items) > 2 and isinstance(node.items[1], Def):
+            # A declared movement is a move, whose duration is known when compiling (Rule
+            # movement-duration).
+            move = Form((Name(("move",), node.pos), *node.items[2:]), node.pos)
+            self.move(move)
+            v = self.known(move)
+            if v is not NOT_KNOWN:
+                self.values[node.items[1].decl] = v
+            self.types[node.items[1].decl] = Obj("movement")
+            return
         if (
             label in ("func",)
             or _label(head) == "type-apply"
@@ -521,13 +546,22 @@ class _Prover:
             # The body is checked once, with each parameter of its type (Rule
             # check-bodies-once).
             self.params(node.items[2])
-            for x in node.items[3:]:
-                if _label(x) in ("as", "doc"):
-                    continue
-                if label == "animation":
-                    self.expr(x)
-                else:
-                    self.item(x)
+            saved_params = self.animation_params
+            if label == "animation":
+                self.animation_params = {_param_key(p) for p in node.items[2].items}
+                if not body:
+                    # (animation NAME PARAMS BODY:movement) (Rule animation-signature).
+                    self.fail("an animation takes a body, which is a movement", node)
+            try:
+                for x in node.items[3:]:
+                    if _label(x) in ("as", "doc"):
+                        continue
+                    if label == "animation":
+                        self.movement_member(x, "the body of an animation")
+                    else:
+                        self.item(x)
+            finally:
+                self.animation_params = saved_params
             if label in ("motif", "variant"):
                 # The attributes of a shape declared with the template: its parameters, and the
                 # variables and the shapes of a motif's body (Rule motif-shapes).
@@ -1567,7 +1601,8 @@ class _Prover:
         """The ends of the modular type of a sum, or of a parameter by its key, or None."""
         if isinstance(x, int):
             return _modular_ends(self.types.get(x, UNKNOWN))
-        return self.modular_nodes.get(id(x))
+        seen = self.modular_nodes.get(id(x))
+        return seen[1] if seen is not None and seen[0] is x else None
 
     def known_here(self, node: Node):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -1696,6 +1731,26 @@ class _Prover:
     # Expressions.
 
     def expr(self, node: Node) -> Type:
+        t = self._expr(node)
+        # The type of each node as proved, with the ranges of a narrowed branch, which the
+        # lower step reads back instead of proving the node again. The node is kept with its
+        # type, so that its id names no other node later.
+        self.node_types[id(node)] = (node, t)
+        return t
+
+    def type_of_node(self, node: Node) -> Type:
+        """The type of a node as the prove step found it, or proved now for a node it never saw."""
+        seen = self.node_types.get(id(node))
+        if seen is not None and seen[0] is node:
+            return seen[1]
+        try:
+            return self.expr(node)
+        except CompileError:
+            # A node that the prove step skipped, as a branch that never runs, whose type no
+            # later step needs.
+            return UNKNOWN
+
+    def _expr(self, node: Node) -> Type:
         if isinstance(node, Name) and len(node.parts) == 1 and node.parts[0] in BUILTIN_TYPE_NAMES:
             # Rule where-types-are-written.
             self.fail(f"the type {node.parts[0]} is written where a value is expected", node)
@@ -1833,6 +1888,7 @@ class _Prover:
                 self.move(node)
                 return Obj("movement")
             if label == "with-lag":
+                self.with_lag(node)
                 return Obj("movement-group")
             if label == "free" and len(items) == 2:
                 return self.expr(items[1])
@@ -1893,6 +1949,7 @@ class _Prover:
                     expected = self.types.get(_param_key(prm), UNKNOWN)
                     if expected != UNKNOWN and not _is_seed_type(prm):
                         self.check(self.expr(x), expected, x, "an argument of an animation")
+                self.use_durations(template, given, node)
                 return Obj("movement")
             t = self.types.get(fn.decl, UNKNOWN)
             args = [
@@ -1926,6 +1983,16 @@ class _Prover:
         key = node.items[2]
         label = key.value if isinstance(key, StrLit) else None
         nullable = has_none(self.expr(node.items[1]))
+        if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
+            if label != "duration":
+                self.fail(f"a movement has no attribute {label!r}", key)
+            # The const duration of a movement, none when it never ends (Rule
+            # movement-duration).
+            v = self.known(node.items[1])
+            if isinstance(v, tuple) and v[:1] == ("movement",):
+                d = v[1]
+                return NONE if d is None else _ranged(REAL, (d, d))
+            return union(NONNEG, NONE)
         if isinstance(whole, Obj) and whole.kind in PAGE_KINDS and not self.in_page:
             # Rule what-reads-what.
             self.fail(
@@ -2026,6 +2093,47 @@ class _Prover:
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
         return union(t, NONE) if nullable and t != UNKNOWN else t
 
+    def with_lag(self, node: Form) -> None:
+        """Rule with-lag-signature: its lag, rounds and defaults, and members that are each a
+        movement."""
+        for x in node.items[1:]:
+            label = _label(x)
+            if label == "lag" and len(x.items) == 2:
+                self.check(self.expr(x.items[1]), NONNEG, x.items[1], "the lag")
+            elif label == "rounds" and len(x.items) == 2:
+                t = self.expr(x.items[1])
+                if t != NONE:
+                    self.check(
+                        t, union(_ranged(INT, (1, num.LIMIT)), NONE), x.items[1], "the rounds"
+                    )
+            elif label == "defaults":
+                if len(x.items) < 2:
+                    self.fail("the defaults of a movement group hold at least one item", x)
+                for d in x.items[1:]:
+                    if _label(d) not in ("duration", "ease", "lag"):
+                        self.fail(
+                            "the defaults of a movement group hold only a duration, an ease and"
+                            " a lag",
+                            d,
+                        )
+                    self.expr(d.items[1]) if isinstance(d, Form) and len(d.items) == 2 else None
+            elif label == "doc":
+                continue
+            elif label == "foreach":
+                self.binder(x, self.movement_member)
+            else:
+                self.movement_member(x)
+
+    def movement_member(self, x: Node, what: str = "a member of a movement group") -> Type:
+        """A member of a movement group, or the body of an animation, which is a movement."""
+        if isinstance(x, Form) and _label(x) in SHAPE_ATTRIBUTES:
+            self.fail(f"{what} is a movement, not a shape", x)
+        t = self.expr(x)
+        kind = getattr(_strip(without_none(t)), "kind", None)
+        if t != UNKNOWN and kind not in ("movement", "movement-group"):
+            self.fail(f"{what} is a movement, not {_strip(t)}", x)
+        return t
+
     def drag_target(self, node: Form) -> None:
         """Rule drag-group-shift: a collection is dragged by its shift, never by its pos, x or y."""
         for m in _all_forms(node.items[1:]):
@@ -2052,10 +2160,32 @@ class _Prover:
         if len(node.items) < 2:
             return
         target = self.expr(node.items[1])
+        if _label(node.items[1]) == ".":
+            whole = _strip(without_none(self.expr(node.items[1].items[1])))
+            if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
+                # Rule movement-duration: the duration of a movement is const.
+                self.fail(
+                    "the duration of a movement is const, and no movement writes to it",
+                    node.items[1],
+                )
         if self.is_spread(node.items[1]) and isinstance(_strip(target), ListT):
             # A write to a spread writes the value to each shape of the body (Rule spreads).
             target = _strip(target).item
         to_none = isinstance(node.items[1], NoneLit)
+        duration = next(
+            (x.items[1] for x in node.items[2:] if _label(x) == "duration" and len(x.items) == 2),
+            None,
+        )
+        if duration is not None and not to_none and not _gradual(without_none(target)):
+            d = self.known(duration)
+            if d is not NOT_KNOWN and _is_plain_number(d) and d != 0:
+                # Rule discrete-targets: a value with nothing between it and another changes
+                # at once.
+                self.fail(
+                    f"a movement of a {_strip(without_none(target))} changes it at once, so its"
+                    " duration is 0",
+                    duration,
+                )
         for x in node.items[2:]:
             label = _label(x)
             if label in ("to", "ease", "path") and to_none:
@@ -2066,6 +2196,11 @@ class _Prover:
             if label == "to":
                 self.check(self.expr(value), _strip(target), value, "the value of a to")
             elif label in ("duration", "lag"):
+                if self.reads_animation_parameter(value):
+                    # Known only at each use of the animation, where it is checked with the
+                    # arguments (Rules known-durations and animation-movements).
+                    self.expr(value)
+                    continue
                 self.check(self.expr(value), NONNEG, value, f"the {label}")
                 if self.read_while_drawing(value):
                     self.fail(f"the {label} of a movement is known when compiling", value)
@@ -2087,6 +2222,52 @@ class _Prover:
                     self.fail(
                         f"a path evaluates to {_strip(t.result)}, not the type of the target", value
                     )
+
+    def reads_animation_parameter(self, node: Node) -> bool:
+        return bool(self.animation_params) and any(
+            isinstance(x, Ref) and x.decl in self.animation_params for x in _walk_nodes(node)
+        )
+
+    def use_durations(self, template: Form, given: list, node: Form) -> None:
+        """The durations and lags of the body of an animation that read its parameters, with the
+        arguments of one use in place of them: each known when compiling, and not below 0 (Rules
+        known-durations and animation-movements)."""
+        params = template.items[2].items
+        keys = {_param_key(p) for p in params}
+        values = {}
+        for k, prm in enumerate(params):
+            arg = (
+                given[k]
+                if k < len(given)
+                else (prm.items[2] if isinstance(prm, Form) and len(prm.items) > 2 else None)
+            )
+            v = self.known(arg) if arg is not None else NOT_KNOWN
+            values[_param_key(prm)] = v
+        for m in _walk_nodes(template):
+            if _label(m) != "move":
+                continue
+            for x in m.items[2:]:
+                if _label(x) not in ("duration", "lag") or len(x.items) != 2:
+                    continue
+                if not any(isinstance(r, Ref) and r.decl in keys for r in _walk_nodes(x.items[1])):
+                    continue
+                if any(
+                    isinstance(r, Ref) and values.get(r.decl) is NOT_KNOWN
+                    for r in _walk_nodes(x.items[1])
+                ):
+                    self.fail(
+                        f"the {_label(x)} of a movement is known when compiling, and an argument"
+                        " that it reads is not",
+                        node,
+                    )
+                saved = dict(self.values)
+                self.values.update({k: v for k, v in values.items() if v is not NOT_KNOWN})
+                try:
+                    v = self.known(x.items[1])
+                finally:
+                    self.values = saved
+                if v is NOT_KNOWN or not _is_plain_number(v) or v < 0:
+                    self.fail(f"the {_label(x)} of a movement is a number of at least 0", node)
 
     def read_while_drawing(self, node: Node) -> bool:
         """Whether an expression reads a variable that is not const, an attribute of a shape, or
@@ -2458,7 +2639,7 @@ class _Prover:
                 if not isinstance(t, Modular) and _number(t) not in (0, 1, 2):
                     self.fail(f"({text} …) of a modular number takes numbers, not {t}", x)
             result = modulars.pop()
-            self.modular_nodes[id(node)] = (result.lo, result.hi)
+            self.modular_nodes[id(node)] = (node, (result.lo, result.hi))
             return self.propagate(result, args)
         ranks = []
         for t, x in zip(stripped, node.items[1:], strict=False):

@@ -13,6 +13,7 @@ import {
   apply,
   compose,
   equal,
+  exactly,
   light,
   pointsMean,
   roundHalfAway,
@@ -1185,17 +1186,21 @@ export class Runtime {
     const exprs = parts.slice(1) as Expr[];
     const plain = exprs.every((x) => NUMBERS.has(this.core(x[1]) as string));
     if (plain && exprs.length > 2 && (name === "+" || name === "-" || name === "*")) {
-      // More than two plain numbers: the built-in goes from left to right, and the result is
-      // clamped once, as an operation with several arguments is one operation.
+      // More than two plain numbers: the exact result, rounded once and clamped once, as the
+      // compiler folds it (docs/spec/evaluation.md, rule correctly-rounded-reals).
       return (ctx) => {
         const vs = args.map((f) => f(ctx) as number | null);
         if (vs.includes(null)) return null;
-        let v = vs[0]!;
-        for (let i = 1; i < vs.length; i++) {
-          const x = vs[i]!;
-          v = name === "+" ? v + x : name === "-" ? v - x : v * x;
+        let v: number;
+        if (vs.every((x) => Number.isFinite(x))) v = exactly(name, vs as number[]);
+        else {
+          v = vs[0]!;
+          for (let i = 1; i < vs.length; i++) {
+            const x = vs[i]!;
+            v = name === "+" ? v + x : name === "-" ? v - x : v * x;
+          }
+          if (name === "*" && !Number.isFinite(v)) v = scaledProduct(vs) as number;
         }
-        if (name === "*" && !Number.isFinite(v)) v = scaledProduct(vs) as number;
         const w = limit(v);
         return isInt && w !== null ? Math.round(w) : w;
       };
