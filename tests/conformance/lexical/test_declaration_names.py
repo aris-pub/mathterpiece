@@ -41,13 +41,11 @@ class TestDeclarationNames:
     def test_no_declaration_takes_the_type_of_seeds(self):
         compile_error("(real rand-seed 1)")
 
-    @pytest.mark.parametrize("word", [pytest.param("pointer", marks=KEYWORD_NAMES), "self"])
-    def test_no_declaration_takes_pointer_or_self(self, word):
-        compile_error(f"(real {word} 1)")
-
-    @KEYWORD_NAMES
-    def test_self_in_a_let(self):
-        compile_error("(real v (let ((self 2)) self))")
+    @pytest.mark.parametrize("word", ["pointer", "self"])
+    def test_pointer_and_self_are_ordinary_names(self, word):
+        # Neither is a keyword, a built-in type or an operator: the pointer is bound with (as N).
+        accepted(f"(real {word} 1)")
+        accepted(f"(real v (let (({word} 2)) {word}))")
 
     def test_a_declaration_may_take_the_name_of_a_built_in_function(self):
         m = accepted("(func max ((real a) (real b)) a) (real v (max 1 2))")
