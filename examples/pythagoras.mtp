@@ -41,17 +41,17 @@
     (rect sq-a (pos [(/ side-a 2) (/ side-a 2)]) (width side-a) (height side-a) (fill green)
         (fill-opacity (if (= lit 'a') 0.7 0.35)) (stroke (if (= lit 'a') green none))
         (stroke-width 3))
-    (text_ 'a²' (pos sq-a.pos) (font variable) (fill ink) (halign 'middle') (valign 'middle')))
+    (text_ 'a²' (pos sq-a.pos) (face variable) (fill ink) (halign 'middle') (valign 'middle')))
   (group square-b
     (rect sq-b (pos [(+ side-a (/ side-b 2)) (+ side-a (/ side-b 2))]) (width side-b) (height side-b)
         (fill yellow) (fill-opacity (if (= lit 'b') 0.8 0.4)) (stroke (if (= lit 'b') yellow none))
         (stroke-width 3))
-    (text_ 'b²' (pos sq-b.pos) (font variable) (fill ink) (halign 'middle') (valign 'middle')))
+    (text_ 'b²' (pos sq-b.pos) (face variable) (fill ink) (halign 'middle') (valign 'middle')))
   (group square-c
     (polygon sq-c (points {[side-a 0] [side side-a] [side-b side] [0 side-b]}) (fill red)
         (fill-opacity (if (= lit 'c') 0.7 0.35)) (stroke (if (= lit 'c') red none))
         (stroke-width 3))
-    (text_ 'c²' (pos [(/ side 2) (/ side 2)]) (font variable) (fill ink) (halign 'middle')
+    (text_ 'c²' (pos [(/ side 2) (/ side 2)]) (face variable) (fill ink) (halign 'middle')
         (valign 'middle')))
 
   ; The four triangles, each the triangle with its right angle at the origin and legs a along x
@@ -60,17 +60,17 @@
   (group triangles (defaults (fill triangle-fill) (stroke ink) (stroke-width 1.5)
                        (line-join 'round'))
     (foreach k 4
-      (group_ (transform (let ((u (or? (smoothstep (/ slots[k] 3) (/ (+ slots[k] 1) 3) layout) 0))
-                               (p (toward starts[k] ends[k] u)))
-                           (transform (rotate (* 90 k)) (translate p.x p.y))))
+      (group_ (rotate (* 90 k))
+          (shift (let ((u (or? (smoothstep (/ slots[k] 3) (/ (+ slots[k] 1) 3) layout) 0)))
+                   (toward starts[k] ends[k] u)))
         (triangle_ (a [0 0]) (b [side-a 0]) (c [0 side-b])))))
 
   ; The bottom edge is a then b in both layouts.
-  (group legs (defaults (font variable) (fill ink) (halign 'middle') (valign 'top'))
+  (group legs (defaults (face variable) (fill ink) (halign 'middle') (valign 'top'))
     (text_ 'a' (pos [(/ side-a 2) -0.15]))
     (text_ 'b' (pos [(+ side-a (/ side-b 2)) -0.15]))))
 
-(canvas view (x -0.4) (y -0.9) (width 5.8) (height 6.3) (pan false) (zoom false)
+(canvas figure (x -0.4) (y -0.9) (width 5.8) (height 6.3) (pan false) (zoom false)
     (toggle-duration 0.4)
   doc@'The square of side a + b, its four triangles, and the squares they leave uncovered.'
   frame
@@ -79,9 +79,9 @@
   triangles legs
   ; Pointing at a square lights it and its term.
   (foreach s {'a' 'b' 'c'}
-    (on-enter @'square-{s}' (animation (move lit (to s) (duration 0)))
+    (on-enter @'square-{s}' (move lit (to s) (duration 0))
       doc@'Lights the square and its term.')
-    (on-leave @'square-{s}' (animation (move lit (to none) (duration 0)))
+    (on-leave @'square-{s}' (move lit (to none) (duration 0))
       doc@'Unlights them.')))
 
 (formula pythagoras
@@ -96,23 +96,23 @@
   doc@'a² + b² = c², whose terms light and show their squares.'
   ; Clicking a term moves the triangles into the layout that shows its square.
   (foreach t {'a2' 'b2'}
-    (on-click @'pythagoras.{t}' (animation (move layout (to 1) (duration 2.4)))
+    (on-click @'pythagoras.{t}' (move layout (to 1) (duration 2.4))
       doc@'Shows a² and b² by moving the triangles.'))
-  (on-click pythagoras.c2 (animation (move layout (to 0) (duration 2.4)))
+  (on-click pythagoras.c2 (move layout (to 0) (duration 2.4))
     doc@'Shows c² by moving the triangles.')
   ; Pointing at a term lights it and its square.
   (foreach s {'a' 'b' 'c'}
-    (on-enter @'pythagoras.{s}2' (animation (move lit (to s) (duration 0)))
+    (on-enter @'pythagoras.{s}2' (move lit (to s) (duration 0))
       doc@'Lights the term and its square.')
-    (on-leave @'pythagoras.{s}2' (animation (move lit (to none) (duration 0)))
+    (on-leave @'pythagoras.{s}2' (move lit (to none) (duration 0))
       doc@'Unlights them.')))
 
 (readout areas
     f'a² + b² = {(* side-a side-a):.2f} + {(* side-b side-b):.2f} = {(+ (* side-a side-a) (* side-b side-b)):.2f} = c²'
   doc@'The two areas, for the a and b the slider sets.')
 
-(slider leg (animation (move side-a (from 1) (to 4) (duration 0))) (label 'a') doc@'Sets a, with a + b kept at 5.')
+(slider leg side-a (from 1) (to 4) (label 'a') doc@'Sets a, with a + b kept at 5.')
 
 (button rearrange (label 'rearrange')
-    (animation (move layout (to (if (> layout 0.5) 0 1)) (duration 2.4)))
+    (move layout (to (if (> layout 0.5) 0 1)) (duration 2.4))
   doc@'Moves the triangles into the other layout.')

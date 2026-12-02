@@ -243,6 +243,10 @@ def _has_default(t: Type) -> bool:
     return True
 
 
+def _is_plain_number(v) -> bool:
+    return isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
+
+
 def _param_key(p: Node) -> int:
     return p.decl if isinstance(p, Def) else p.items[1].decl
 
@@ -319,6 +323,8 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.evaluator = None
+        self.in_page = 0
         self.members_of: dict[int, dict] = {}
         self.formula_vars: dict[int, set] = {}
         self.scenes = 0
@@ -554,9 +560,12 @@ class _Prover:
                 ):
                     self.fail(f"the parameter {text} has no default, so it needs an argument", node)
         base = None
+        base_motif = None
         if kind == "variant":
             body = next((x for x in template.items[3:] if _label(x) not in ("as", "doc")), None)
             base = _label(body)
+            if isinstance(body, Form) and isinstance(body.items[0], Ref):
+                base_motif = body.items[0].decl
         for x in node.items[2:]:
             label = _label(x)
             if label in ("doc", "like", "as") or not isinstance(x, Form):
@@ -574,6 +583,9 @@ class _Prover:
                 expected = REAL
             elif base is not None and label in SHAPE_ATTRIBUTES.get(base, {}):
                 expected = signature_type(_merged(base)["named"][label].get("value"))
+            elif base_motif is not None and label in self.template_attrs.get(base_motif, {}):
+                # A variant of a motif takes the parameters of the motif too.
+                expected = self.template_attrs[base_motif][label]
             else:
                 self.fail(f"{label} is not a parameter of the {kind}", x)
             if values:
@@ -602,10 +614,15 @@ class _Prover:
     def variant_base(self, t: Type) -> Type:
         """For a variant V, the type of the kind of its shape, of which V is a subtype (Rule
         motif-and-variant-types)."""
+        if isinstance(t, Union):
+            return union(*(self.variant_base(m) for m in t.members))
         if isinstance(t, Obj) and t.kind == "variant" and t.key in self.templates:
             body = next(
                 (x for x in self.templates[t.key].items[3:] if _label(x) not in ("as", "doc")), None
             )
+            if isinstance(body, Form) and isinstance(body.items[0], Ref):
+                # A variant of a motif is a subtype of the motif's type.
+                return Obj("motif", body.items[0].decl)
             if _label(body) is not None:
                 return Obj(_label(body))
         return t
@@ -730,6 +747,8 @@ class _Prover:
                 self.fail(f"the body of a {kind} does not hold a {what}", x)
 
     def item_kind(self, x: Form) -> str | None:
+        if isinstance(x.items[0], Ref) and x.items[0].decl in self.template_attrs:
+            return "shape"
         label = _label(x)
         if label in ("let", "foreach", "exists-when", "term", "import", "doc"):
             return label
@@ -857,7 +876,8 @@ class _Prover:
                 "label",
             )
         if label in ("let", "foreach", "exists-when", "term"):
-            return True
+            # In a readout, a control or a listener, a let is an expression, its value.
+            return kind != "readout" and kind not in WRITER_HEADS
         if (
             label != "as"
             and isinstance(x, Form)
@@ -971,9 +991,12 @@ class _Prover:
         if nullable:
             # The shapes inside a group declared H|none may be none too (Rule exists-when).
             self.absent += 1
+        page = kind in PAGE_KINDS
+        self.in_page += page
         try:
             self.object_items(node, kind, nullable, sig_start=start)
         finally:
+            self.in_page -= page
             if nullable:
                 self.absent -= 1
 
@@ -1040,10 +1063,13 @@ class _Prover:
                 # A named argument that takes several values, as (dash LENGTHS OFFSET).
                 arg_specs = named[label]["args"]
                 values = x.items[1:]
-                needed = sum(1 for a in arg_specs if a["mult"] == "")
-                if not needed <= len(values) <= len(arg_specs):
-                    self.fail(f"({label} …) takes {needed} to {len(arg_specs)} values", x)
-                for v, a in zip(values, arg_specs, strict=False):
+                needed = sum(1 for a in arg_specs if a["mult"] in ("", "+"))
+                most = None if any(a["mult"] in ("+", "*") for a in arg_specs) else len(arg_specs)
+                if len(values) < needed or most is not None and len(values) > most:
+                    self.fail(f"({label} …) takes at least {needed} values", x)
+                for k, v in enumerate(values):
+                    # The values past the last spec are more of the last one, as LABELS:string+.
+                    a = arg_specs[min(k, len(arg_specs) - 1)]
                     expected = signature_type(a["type"])
                     expected = union(_strip(expected), NONE) if nullable else expected
                     self.check(self.expr(v), expected, v, f"the argument {label}")
@@ -1126,7 +1152,7 @@ class _Prover:
             expected = declared if literal or not has_none(declared) else _strip(declared)
             self.check(value, expected, values[0], "the value of a variable")
             if (
-                not free
+                (not free or const)
                 and isinstance(declared, ListT)
                 and isinstance(value, ListT)
                 and _rng(value.item) is not None
@@ -1144,6 +1170,11 @@ class _Prover:
                 # type (Rule range-rules).
                 have, want = _rng(value), _rng(declared)
                 base_type = _strip(without_none(declared))
+                known = self.values.get(name.decl)
+                if const and _is_plain_number(known):
+                    # A const container whose value is known when compiling has that value as
+                    # its range.
+                    have = (known, known)
                 if have is None:
                     declared = (
                         NoRange(base_type)
@@ -1230,6 +1261,12 @@ class _Prover:
             if _number(over) == 0:
                 # From 0 to the upper end of the count, minus 1 (Rule range-rules).
                 r = _rng(over)
+                if self.read_while_drawing(node.items[2]) and (r is None or r[1] >= num.LIMIT):
+                    # Rule foreach-bounded-length.
+                    self.fail(
+                        "a foreach over a count known only while drawing needs an upper bound",
+                        node.items[2],
+                    )
                 self.types[name.decl] = (
                     _ranged(INT, (0, max(r[1] - 1, 0))) if r is not None else NoRange(INT)
                 )
@@ -1291,7 +1328,20 @@ class _Prover:
 
     def known(self, node: Node):
         """The value of an expression known in the prove step, or NOT_KNOWN: literals, const
-        variables, and the operators applied to known values."""
+        variables, and the built-in functions applied to known values."""
+        v = self.known_here(node)
+        if v is not NOT_KNOWN or not isinstance(node, Form):
+            return v
+        from mathterpiece.middle.evaluate import Evaluator, NotKnown, TooDeep
+
+        if self.evaluator is None:
+            self.evaluator = Evaluator(self.decls, {})
+        try:
+            return self.evaluator.evaluate(node, self.values)
+        except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
+            return NOT_KNOWN
+
+    def known_here(self, node: Node):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
             return num.clamp(node.value)
         if isinstance(node, RatioLit):
@@ -1369,7 +1419,11 @@ class _Prover:
         or a range that lies inside the comparisons."""
         target = without_none(expected)
         if isinstance(target, ListT) and isinstance(without_none(actual), ListT):
-            return self.meets(without_none(actual).item, target.item)
+            item = without_none(actual).item
+            if isinstance(value, list):
+                # A list known when compiling meets the conditions when each item does.
+                return all(self.meets(item, target.item, v) for v in value)
+            return self.meets(item, target.item)
         if isinstance(target, Refined) and target.one_of is not None:
             have = without_none(actual)
             if value is not None and value is not NOT_KNOWN:
@@ -1382,6 +1436,9 @@ class _Prover:
         if not isinstance(target, Refined) or (target.lo is None and target.hi is None):
             return True
         have = _rng(without_none(actual))
+        if _is_plain_number(value):
+            # A value known when compiling meets the comparisons when it lies inside them.
+            have = (value, value)
         if have is None:
             return True
         k = _number(target.base) or 0
@@ -1554,12 +1611,19 @@ class _Prover:
         key = node.items[2]
         label = key.value if isinstance(key, StrLit) else None
         nullable = has_none(self.expr(node.items[1]))
+        if isinstance(whole, Obj) and whole.kind in PAGE_KINDS and not self.in_page:
+            # Rule what-reads-what.
+            self.fail(
+                "only a view, a control or a listener reads a view, a control or a listener", node
+            )
         t = UNKNOWN
         if whole == POINT and (label in ("x", "y") or isinstance(key, IntLit)):
             t = REAL
         elif isinstance(whole, ListT):
             if label == "length":
-                t = INT
+                # A known length is the range of the length (Rule known-lengths).
+                n = whole.length
+                t = _ranged(INT, (n, n)) if n is not None else _ranged(INT, (0, num.LIMIT))
             elif label is None and _number(self.expr(key)) == 0:
                 t = whole.item
                 # An index outside -n to n - 1 evaluates to none, unless the length n is known
@@ -1776,6 +1840,15 @@ class _Prover:
         """The ranges of the items of the result of a list function (Rule list-functions): the
         range of the body of F for map, and the range of the items of XS for the functions that
         keep items."""
+        if text == "range" and len(args) >= 2 and isinstance(without_none(result), ListT):
+            # The range of the items is from the smaller of the lower ends of LO and HI to the
+            # larger of their upper ends (Rule range-function).
+            ends = [_rng(without_none(a)) for a in args[:2]]
+            core = without_none(result)
+            if all(e is not None for e in ends) and _number(_strip(core.item)) in (0, 1, 2):
+                item = _ranged(_strip(core.item), rg.hull(*ends))
+                return ListT(item, core.length)
+            return result
         xs = without_none(args[0]) if args else None
         if not isinstance(xs, ListT):
             return result
@@ -1980,7 +2053,9 @@ class _Prover:
         for r in results:
             if all(subtype(r, other) for other in results):
                 return r
-        return results[0]
+        # The arguments fit signatures whose results differ, as an argument whose type the prover
+        # does not know yet: the call's type is not known either.
+        return UNKNOWN
 
     def match(self, sig: dict, args: list[Type], named: dict, node: Form) -> Type:
         slots = sig["positional"]
@@ -2019,6 +2094,13 @@ class _Prover:
                 continue
             u = union(*known)
             if isinstance(u, Union) and u not in known:
+                # Numbers of one type with different ranges, as two ranged ratios, are of that
+                # type: the ranges are worked out again after the call is typed.
+                plain = [_strip(c) for c in known]
+                u = union(*plain)
+                if not isinstance(u, Union) or u in plain:
+                    chosen[letter] = u
+                    continue
                 self.fail("the arguments mix types that no one type of the signature holds", node)
             if letter == "N" and _number(u) is None:
                 self.fail(f"a number is expected, not {u}", node)
@@ -2203,6 +2285,11 @@ BODY_ITEMS = {
     "column": {"shape", "exists-when", "let", "foreach"},
     "formula": {"term", "exists-when", "variable", "let", "foreach"},
 }
+PAGE_KINDS = frozenset(
+    """canvas readout display slider range-slider dial number-field text-field toggle select
+    multi-select button play stepper on-drag on-pointermove on-click on-release on-dragstart
+    on-dragend on-enter on-leave on-view on-ready on-live on-quiet on-show on-hide""".split()
+)
 MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "wait"})
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y", "pos"})

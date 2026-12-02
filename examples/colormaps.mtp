@@ -13,13 +13,30 @@
 ; the disk keeps going round the colors.
 
 (import house paper ink soft red green yellow blue code)
-(import colors okabe-ito okabe-ito-named viridis magma cividis blue-white-red)
+(import colors okabe-ito viridis magma cividis blue-white-red)
+
+; Okabe and Ito's eight colors in their order, to be read by number.
+(list[color] okabe {okabe-ito.orange okabe-ito.sky-blue okabe-ito.bluish-green okabe-ito.yellow
+                    okabe-ito.blue okabe-ito.vermillion okabe-ito.reddish-purple okabe-ito.black}
+  (const))
+
+; p as its distance from the origin and its angle in degrees, from -180 to 180, or none at the
+; origin.
+(func[point|none] to-polar ((point p))
+  (let ((r (dist p [0 0])) (a (rad (atan (or? (/ p.y p.x) 0)))))
+    (cond ((and (= p.x 0) (= p.y 0)) none)
+          ((= p.x 0) [r (if (> p.y 0) 90 -90)])
+          ((> p.x 0) [r a])
+          ((>= p.y 0) [r (+ a 180)])
+          (else [r (- a 180)]))))
 
 ; Round a wheel: four colors a quarter turn apart, the last mixing back into the first by 360.
-(colormap wheel {red yellow green blue} (positions {0 270}) (wrap-at 360))
+(colormap round-wheel {red yellow green blue red} (positions {0 90 180 270 360}))
+(func[color] wheel ((real a)) (round-wheel (mod a 360)))
 
 ; Bands: each of four colors one solid step.
-(colormap bands {blue green yellow red} (discrete true))
+(list[color] band-colors {blue green yellow red} (const))
+(func[color] bands ((real v)) (or? band-colors[(max 0 (min 3 (floor (* 4 v))))] blue))
 
 ; Land and sea, by height above the sea: deep water up to 0, then sand at once, forest and snow.
 (palette terrain
@@ -50,13 +67,13 @@
   (string scheme 'viridis' (one-of 'viridis' 'magma' 'cividis' 'blue-white-red'))
   (real sea 0 (>= -0.6) (<= 0.6))
   (bool banded false)
-  (real angle 40)
+  (real hue 40)
   (real cell 0.25 (const))
 
   ; The heatmap: 20 by 20 cells, each the color of its value under the map chosen.
-  (group heat (translate [-4.6 1])
+  (group heat (shift [-4.6 1])
     (rect frame (width 5) (height 5) (fill none) (stroke soft) (stroke-width 1))
-    (foreach ((i 20) (j 20))
+    (foreach i 20 (foreach j 20
       (let ((v (bumps (/ (+ i 0.5) 20) (/ (+ j 0.5) 20))))
         ; A little wider than its share, so that no seam shows between two cells.
         (rect_ (pos [(+ -2.5 (* cell (+ i 0.5))) (+ -2.5 (* cell (+ j 0.5)))])
@@ -66,62 +83,62 @@
                    ((= scheme 'magma') (magma v))
                    ((= scheme 'cividis') (cividis v))
                    ((= scheme 'blue-white-red') (blue-white-red v))
-                   (else (viridis v))))))))
+                   (else (viridis v)))))))))
 
   ; The coast: 24 by 20 cells, each the color of its height above the sea.
-  (group coast (translate [2.4 1])
+  (group coast (shift [2.4 1])
     (rect shore (width 6) (height 5) (fill none) (stroke soft) (stroke-width 1))
-    (foreach ((i 24) (j 20))
+    (foreach i 24 (foreach j 20
       (let ((h (height (/ (+ i 0.5) 24) (/ (+ j 0.5) 20))))
         (rect_ (pos [(+ -3 (* cell (+ i 0.5))) (+ -2.5 (* cell (+ j 0.5)))])
             (width (* 1.06 cell)) (height (* 1.06 cell)) (stroke none)
-            (fill (land (- h sea)))))))
+            (fill (land (- h sea))))))))
 
   ; Okabe and Ito by number: twelve dots, so the last four repeat the first four. Under them,
   ; the first eight again, each read by its name. Their black would vanish on a dark page, so
   ; there each dot has an edge; on a light page the edge is clear.
   (color dot-edge (light-dark #'#00000000' soft))
-  (group chart (translate [-4.6 -2.7]) (defaults (stroke dot-edge))
+  (group chart (shift [-4.6 -2.7]) (defaults (stroke dot-edge))
     (foreach k 12
-      (circle_ (pos [(* 0.48 (- k 5.5)) 0]) (r 0.19) (fill (okabe-ito k)))))
-  (group named (translate [-4.6 -4.05]) (defaults (stroke dot-edge))
+      (circle_ (pos [(* 0.48 (- k 5.5)) 0]) (r 0.19) (fill (or? okabe[(mod k 8)] ink)))))
+  (group named (shift [-4.6 -4.05]) (defaults (stroke dot-edge))
     (foreach k 8
-      (let ((names {okabe-ito-named.orange okabe-ito-named.sky-blue okabe-ito-named.bluish-green
-                    okabe-ito-named.yellow okabe-ito-named.blue okabe-ito-named.vermillion
-                    okabe-ito-named.reddish-purple okabe-ito-named.black}))
+      (let ((names {okabe-ito.orange okabe-ito.sky-blue okabe-ito.bluish-green
+                    okabe-ito.yellow okabe-ito.blue okabe-ito.vermillion
+                    okabe-ito.reddish-purple okabe-ito.black}))
         (circle_ (pos [(* 0.48 (- k 3.5)) 0]) (r 0.19) (fill names[k])))))
 
   ; The wheel: 36 parts of a ring, each the color of its middle angle, and a handle outside it.
   (real reach 1.75 (const))
-  (group dial (translate [2.4 -3.6])
+  (group dial (shift [2.4 -3.6])
     (circle edge (r reach) (fill none) (stroke none))
     (foreach k 36
       ; Half a degree past its share, so that no seam shows between two parts.
       (ring_ (r 1.4) (width 0.5) (from (* 10 k)) (to (+ 0.5 (* 10 (+ k 1)))) (stroke none)
           (fill (wheel (+ (* 10 k) 5)))))
-    (circle center (r 0.75) (fill (wheel angle)) (stroke soft) (stroke-width 1))
-    (circle handle (pos (polar reach angle)) (r 0.15) (fill ink) (stroke paper)
+    (circle center (r 0.75) (fill (wheel hue)) (stroke soft) (stroke-width 1))
+    (circle handle (pos (polar reach hue)) (r 0.15) (fill ink) (stroke paper)
         (stroke-width 2))
-    (text turned f'{angle:.0f}°' (pos [0 0]) (halign 'middle') (valign 'middle') (font code)
+    (text turned f'{hue:.0f}°' (pos [0 0]) (halign 'middle') (valign 'middle') (face code)
         (fill paper)))
 
-  (group forms (defaults (fill soft) (font code) (halign 'middle') (valign 'top'))
+  (group forms (defaults (fill soft) (face code) (halign 'middle') (valign 'top'))
     (text_ (if banded '(bands v), four solid steps' f'({scheme} v)')
         (pos (bottom frame 0.25)))
     (text_ f'(land (- height {sea:.2f}))' (pos (bottom shore 0.25)))
-    (text_ '(okabe-ito k), k from 0 to 11' (pos (bottom chart 0.2)))
-    (text_ 'okabe-ito-named.orange, .sky-blue, …' (pos (bottom named 0.2)))
-    (text_ '(colormap wheel [red yellow green blue]' (pos (bottom edge 0.25)))
-    (text_ '(positions [0 270]) (wrap-at 360))' (pos (+ (bottom edge 0.25) [0 -0.42])))))
+    (text_ 'okabe[(mod k 8)], k from 0 to 11' (pos (bottom chart 0.2)))
+    (text_ 'okabe-ito.orange, .sky-blue, …' (pos (bottom named 0.2)))
+    (text_ '(colormap round-wheel {red yellow green blue red}' (pos (bottom edge 0.25)))
+    (text_ '(positions {0 90 180 270 360}))' (pos (+ (bottom edge 0.25) [0 -0.42])))))
 
-(canvas view (x -8.4) (y -6.4) (width 16.8) (height 10.6) (pan false) (zoom false)
+(canvas figure (x -8.4) (y -6.4) (width 16.8) (height 10.6) (pan false) (zoom false)
   doc@'The heatmap, the coast, the colors by number and by name, and the wheel.'
   heat coast chart named dial forms
-  (on-drag handle (move angle (to (toward pointer angle))) doc@'Turns the wheel.'))
+  (on-drag handle (as pointer) (move hue (to (toward pointer hue))) doc@'Turns the wheel.'))
 
 (foreach m {'viridis' 'magma' 'cividis' 'blue-white-red'}
-  (button @'pick-{m}' (animation (move scheme (to m) (duration 0))) (label m)
+  (button @'pick-{m}' (move scheme (to m) (duration 0)) (label m)
     doc@'Draws the heatmap with this map.'))
 (toggle in-bands banded (label 'in bands')
   doc@'Draws the heatmap in four solid colors, with no mixing.')
-(slider sea-level (animation (move sea (from -0.6) (to 0.6) (duration 0))) (label 'sea level'))
+(slider sea-level sea (from -0.6) (to 0.6) (label 'sea level'))

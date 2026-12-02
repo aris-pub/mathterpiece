@@ -3,8 +3,8 @@
 ; Coordinates are the original SVG's, with y pointing down, until the very end: a screen point
 ; is [x (- y)].
 
-(import ease linear)
-(import math clamp)
+(import eases linear)
+(import math clamped)
 
 (color ink (light-dark #'#6b7280' #'#9aa1ad'))
 
@@ -45,14 +45,14 @@
 (list[int] edge-other-face {2 1 2 3 3 3} (const))
 
 (scene ornament
-  (real yaw 0 (wrap 0 360))
+  ((modular real 0 360) yaw 0)
   ; Each corner on the screen.
   (list[point] on-screen (map {0 1 2 3} (fn k [(turned-x k yaw) (- (screen-y k yaw))])))
   ; Whether each face faces the viewer.
   (list front (map {0 1 2 3} (fn f (facing face-a[f] face-b[f] face-c[f] yaw))))
   ; How near each corner is, from 0 (far) to 1 (near). Depth stays within the height, but the
   ; compiler cannot prove it from depth's body, so it is clamped to show it.
-  (list near (map {0 1 2 3} (fn k (clamp (/ (+ (depth k yaw) height) (* 2 height)) 0 1))))
+  (list near (map {0 1 2 3} (fn k (clamped (/ (+ (depth k yaw) height) (* 2 height)) 0 1))))
 
   ; An edge is drawn in full when either face it borders faces the viewer.
   (group edges (defaults (stroke ink) (stroke-width 1.1))
@@ -66,9 +66,9 @@
       (circle_ (pos on-screen[k]) (r (+ 1.25 (* 0.6 near[k])))
           (opacity (+ 0.55 (* 0.45 near[k])))))))
 
-(canvas view (x -12) (y -12) (width 24) (height 24) (pan false) (zoom false)
+(canvas figure (x -12) (y -12) (width 24) (height 24) (pan false) (zoom false)
   doc@'The turning tetrahedron.'
   edges corners
   (on-ready
-      (animation (loop) (move yaw (to (+ yaw 360)) (duration 14) (ease linear)))
+      (in-order (rounds none) (move yaw (to (+ yaw 360)) (duration 14) (ease linear)))
     doc@'Turns the tetrahedron once every 14 seconds.'))

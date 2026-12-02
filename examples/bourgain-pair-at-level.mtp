@@ -48,7 +48,7 @@
       (circle_ (pos [(px (+ i 4)) top]) (r 5)))))
 
 (scene tree
-  (group axes (defaults (stroke soft) (stroke-width 1) (fill soft) (halign 'end') (font tick))
+  (group axes (defaults (stroke soft) (stroke-width 1) (fill soft) (halign 'end') (face tick))
     (line_ (from [axis top]) (to [axis level3]))
     (foreach depth {level1 level2 level3}
       (line_ (from [(- axis 4) depth]) (to [axis depth])))
@@ -79,7 +79,7 @@
   (group ring-in-y (defaults (fill none) (stroke blue) (stroke-width 2))
     (circle_ (pos [(px 2) top]) (r 10)))
 
-  (group names (defaults (fill ink) (halign 'middle') (font name-font))
+  (group names (defaults (fill ink) (halign 'middle') (face name-font))
     (text_ 'x' (pos [(px 1) (+ top 14)]))
     (text_ 'y' (pos [(px 2) (+ top 14)])))
 
@@ -106,7 +106,7 @@
   (group join-highlight
     (line_ (from [mid[0] level2]) (to [mid[1] level2]) (stroke ink) (stroke-width 3.5))))
 
-(canvas view (x 0) (y -182) (width 300) (height 162) (pan false) (zoom false) (toggle-duration 0.25)
+(canvas figure (x 0) (y -182) (width 300) (height 162) (pan false) (zoom false) (toggle-duration 0.25)
   doc@'The tree, the points, and the highlight of the piece picked.'
   axes
   (when (none? shown) whole)
@@ -140,15 +140,15 @@
   ; ≤ is named after the piece it shows; the first ≤ explains the same as the factor.
   (foreach piece {'gap' 'hi' 'b2'}
     (on-click @'bounds.{piece}'
-        (animation (move shown (to (if (= shown piece) none piece)) (duration 0.25)))
+        (move shown (to (if (= shown piece) none piece)) (duration 0.25))
       doc@'Highlights what the term explains.'))
-  (on-click bounds.lo (animation (move shown (to (if (= shown 'gap') none 'gap')) (duration 0.25)))
+  (on-click bounds.lo (move shown (to (if (= shown 'gap') none 'gap')) (duration 0.25))
     doc@'Highlights what the first ≤ explains.')
   ; A box fades in behind each colored term while the pointer is on it.
-  (on-enter bounds.gap (animation (move bounds.gap.background (to wash) (duration 0.2))))
-  (on-leave bounds.gap (animation (move bounds.gap.background (to none) (duration 0.2))))
-  (on-enter bounds.b2 (animation (move bounds.b2.background (to wash) (duration 0.2))))
-  (on-leave bounds.b2 (animation (move bounds.b2.background (to none) (duration 0.2)))))
+  (on-enter bounds.gap (move bounds.gap.background (to wash) (duration 0.2)))
+  (on-leave bounds.gap (move bounds.gap.background (to none) (duration 0.2)))
+  (on-enter bounds.b2 (move bounds.b2.background (to wash) (duration 0.2)))
+  (on-leave bounds.b2 (move bounds.b2.background (to none) (duration 0.2))))
 
 (readout note
     (if (= shown 'gap') 'If A meets only x\'s half, the gap covers the highlighted stretch.'

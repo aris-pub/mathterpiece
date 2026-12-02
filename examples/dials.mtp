@@ -3,11 +3,21 @@
 ; the fill of the group that holds every dial, and the write reaches each dial's members.
 
 (import house paper ink soft red green yellow blue number code)
-(import ease cubic-in-out)
+(import eases cubic-in-out)
+
+; p as its distance from the origin and its angle in degrees, from -180 to 180, or none at the
+; origin.
+(func[point|none] to-polar ((point p))
+  (let ((r (dist p [0 0])) (a (rad (atan (or? (/ p.y p.x) 0)))))
+    (cond ((and (= p.x 0) (= p.y 0)) none)
+          ((= p.x 0) [r (if (> p.y 0) 90 -90)])
+          ((> p.x 0) [r a])
+          ((>= p.y 0) [r (+ a 180)])
+          (else [r (- a 180)]))))
 
 ; The count of ticks decides how many lines are made, so it must be known when compiling.
 (motif gauge ((real value 0) (real lo 0) (real hi 1) (color accent) (real sweep 270)
-              (real weight 6 (>= 0)) (int ticks 10 (const)))
+              ((real (>= 0)) weight 6) ((int (>= 1) (const)) ticks 10))
   doc@'A needle over a scale from lo to hi, sweep degrees wide and centered on straight up.'
   (real start (+ 90 (/ sweep 2)))
   ; How far the value is from lo to hi; a range of no size puts the needle at its start.
@@ -63,7 +73,7 @@
 
   ; Two rows of dials in a column. The first dial stays where it is, so the panel is moved for
   ; the middle dial to sit in the middle of the canvas.
-  (column panel (gap under) (translate [-4.7 2])
+  (column panel (gap under) (shift [-4.7 2])
     (row gauges (gap between) (align 'top')
       (gauge speed (value 72) (lo 0) (hi 120) (accent green))
       (gauge heat (value 18) (lo -20) (hi 40) (accent green))
@@ -75,43 +85,43 @@
 
   ; Each dial's reading, to a tenth when its range is under 10, and under the dial the
   ; declaration that makes it, with its value as it is now.
-  (group readings (defaults (fill ink) (font number) (halign 'middle') (valign 'middle'))
+  (group readings (defaults (fill ink) (face number) (halign 'middle') (valign 'middle'))
     (foreach d {speed heat pressure thin bold half}
       (text_ (reading d) (pos (+ d.pos [0 -0.55])))))
-  (group forms (defaults (fill soft) (font code) (halign 'middle') (valign 'top'))
+  (group forms (defaults (fill soft) (face code) (halign 'middle') (valign 'top'))
     (foreach k 6
       (let ((d {speed heat pressure thin bold half}[k]))
         (text_ heads[k] (pos (bottom d 0.25)))
         (text_ f'(value {(reading d)}))' (pos (bottom d 0.62))))))
 
   (text fill-form '(move panel.fill (to …))' (pos (top panel 1)) (halign 'middle')
-      (valign 'middle') (font code) (fill soft)))
+      (valign 'middle') (face code) (fill soft)))
 
-(canvas view (x -7.6) (y -5.4) (width 15.2) (height 10.4) (pan false) (zoom false)
+(canvas figure (x -7.6) (y -5.4) (width 15.2) (height 10.4) (pan false) (zoom false)
   doc@'The six dials.'
   board
   ; The knob is a ring, and its middle is not part of it, so a press there reaches the needle
   ; under it: the needle can be dragged too. Each dial's own lo and hi limit its drag.
   (foreach d {speed heat pressure thin bold half}
     ; The needle turns from start, sweep degrees for the whole range: its angle gives the value.
-    (on-drag d.knob (move d.value (to (value-at d pointer)))
+    (on-drag d.knob (as pointer) (move d.value (to (value-at d pointer)))
       doc@'Turns the dial by its knob.' (>= d.value d.lo) (<= d.value d.hi))
-    (on-drag d.needle (move d.value (to (value-at d pointer)))
+    (on-drag d.needle (as pointer) (move d.value (to (value-at d pointer)))
       doc@'Turns the dial by its needle.' (>= d.value d.lo) (<= d.value d.hi))))
 
-(slider speed-slider (animation (move speed.value (from 0) (to 120) (duration 0))) (label 'speed'))
-(slider heat-slider (animation (move heat.value (from -20) (to 40) (duration 0))) (label 'temperature'))
-(slider pressure-slider (animation (move pressure.value (from 0) (to 6) (duration 0))) (label 'pressure'))
-(slider thin-slider (animation (move thin.value (from 0) (to 100) (duration 0))) (label 'thin dial'))
-(slider bold-slider (animation (move bold.value (from 0) (to 100) (duration 0))) (label 'bold dial'))
-(slider half-slider (animation (move half.value (from 0) (to 100) (duration 0))) (label 'half dial'))
+(slider speed-slider speed.value (from 0) (to 120) (label 'speed'))
+(slider heat-slider heat.value (from -20) (to 40) (label 'temperature'))
+(slider pressure-slider pressure.value (from 0) (to 6) (label 'pressure'))
+(slider thin-slider thin.value (from 0) (to 100) (label 'thin dial'))
+(slider bold-slider bold.value (from 0) (to 100) (label 'bold dial'))
+(slider half-slider half.value (from 0) (to 100) (label 'half dial'))
 
-(button green-faces (animation (move panel.fill (to green) (duration 0.5) (ease cubic-in-out)))
+(button green-faces (move panel.fill (to green) (duration 0.5) (ease cubic-in-out))
     (label 'green faces'))
 (button yellow-faces
-    (animation (move panel.fill (to yellow) (duration 0.5) (ease cubic-in-out)))
+    (move panel.fill (to yellow) (duration 0.5) (ease cubic-in-out))
     (label 'yellow faces'))
-(button blue-faces (animation (move panel.fill (to blue) (duration 0.5) (ease cubic-in-out)))
+(button blue-faces (move panel.fill (to blue) (duration 0.5) (ease cubic-in-out))
     (label 'blue faces'))
-(button clear-faces (animation (move panel.fill (to none) (duration 0.5) (ease cubic-in-out)))
+(button clear-faces (move panel.fill (to none) (duration 0.5) (ease cubic-in-out))
     (label 'no faces'))

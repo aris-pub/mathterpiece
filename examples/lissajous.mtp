@@ -4,7 +4,7 @@
 ; press 'turn the phase'.
 
 (import house paper ink soft green variable code)
-(import ease linear)
+(import eases linear)
 (import marks)
 
 (scene board (background paper)
@@ -14,7 +14,7 @@
   ; The phase is where the slider sets it plus how far the play has turned it, and goes round:
   ; 360 is 0 again. A play's move may not read what it moves, so the play moves its own turn
   ; from 0 to 360 rather than the phase (the author, 2026-11-13).
-  (real base 90 (wrap 0 360))
+  ((modular real 0 360) base 90)
   (real spun 0 (>= 0) (<= 360))
   (real phase (mod (+ base spun) 360))
 
@@ -30,28 +30,28 @@
                    (fn t [(sind (+ (* a t) phase)) (sind (* b t))])))
       (stroke green) (stroke-width 3) (line-join 'round') (line-cap 'round'))
 
-  (text ratio f'a : b = {a} : {b}' (pos (top axes gap)) (halign 'middle') (valign 'bottom')
-      (font variable) (fill ink))
+  (text ratio-label f'a : b = {a} : {b}' (pos (top axes gap)) (halign 'middle') (valign 'bottom')
+      (face variable) (fill ink))
 
-  (group forms (defaults (fill soft) (font code) (halign 'start') (valign 'top'))
+  (group forms (defaults (fill soft) (face code) (halign 'start') (valign 'top'))
     (let ((under (bottom-left axes gap)))
       (text_ '(polyline figure (points (map (range 0 360 (num 721))' (pos under))
       ; The second line is indented, as code that goes on would be.
       (text_ f'  (fn t [(sind (+ (* {a} t) {phase:.0f})) (sind (* {b} t))]))))'
           (pos (+ under [0 -0.14]))))))
 
-(canvas view (x -1.78) (y -1.67) (width 3.56) (height 3.17) (pan false) (zoom false)
+(canvas lissajous-view (x -1.78) (y -1.67) (width 3.56) (height 3.17) (pan false) (zoom false)
   doc@'The curve, its axes and the ratio a:b.'
-  axes figure ratio forms)
+  axes figure ratio-label forms)
 
-(slider freq-a (animation (move a (from 1) (to 7) (duration 0))) (stops 7) (label 'frequency a, across'))
-(slider freq-b (animation (move b (from 1) (to 7) (duration 0))) (stops 7) (label 'frequency b, up'))
-(slider turn (animation (move base (from 0) (to 360) (duration 0))) (label 'phase'))
+(slider freq-a a (from 1) (to 7) (step 1) (label 'frequency a, across'))
+(slider freq-b b (from 1) (to 7) (step 1) (label 'frequency b, up'))
+(slider turn base (from 0) (to 360) (label 'phase'))
 
 ; Slowly enough that each frame is still a curve the eye can follow. Each round turns the phase
 ; once, from where the slider set it.
-(play spin (label 'turn the phase')
-    (animation (loop) (move spun (from 0) (to 360) (duration 8) (ease linear)))
+(play spin (in-order (rounds none) (move spun (from 0) (to 360) (duration 8) (ease linear)))
+  (label 'turn the phase')
   doc@'Turns the phase once every eight seconds, again and again, from where it is.')
 
 (readout ratio-now f'{a}:{b}' (font variable) doc@'The ratio a:b.')

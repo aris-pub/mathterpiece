@@ -437,6 +437,10 @@ class _Writers:
                     out.append(container)
                 self.written.update(out)
                 return out
+            if isinstance(whole, Ref) and part.value not in ("pos",):
+                # An attribute of a shape that a binding names, as d.value in a foreach over
+                # shapes: its container is known only after the expand step.
+                return [("a", whole.decl, part.value)]
             return []
         if isinstance(node, Form):
             self.fail("the target of a writer is a name or a qualified name", node)

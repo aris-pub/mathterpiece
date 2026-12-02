@@ -4,7 +4,7 @@
 ; of the points they meet at.
 
 (import house paper ink soft red green yellow blue variable code)
-(import ease cubic-in-out)
+(import eases cubic-in-out)
 
 (func[real] dot ((point p) (point q)) (+ (* p.x q.x) (* p.y q.y)))
 
@@ -54,7 +54,7 @@
     (point|none FB (foot B C A))
     (point|none FC (foot C A B))
 
-    (triangle shape (a A) (b B) (c C) (fill none) (stroke ink) (stroke-width 3)
+    (triangle tri (a A) (b B) (c C) (fill none) (stroke ink) (stroke-width 3)
         (line-join 'round'))
 
     (group medians (defaults (stroke red) (fill red) (stroke-width 2))
@@ -63,7 +63,7 @@
       (line_ (from B) (to (lerp C A 0.5)))
       (line_ (from C) (to (lerp A B 0.5)))
       (circle g-dot (pos G) (r 0.14) (stroke none))
-      (text_ 'G' (pos (top-right g-dot gap)) (valign 'bottom') (font variable)))
+      (text_ 'G' (pos (top-right g-dot gap)) (valign 'bottom') (face variable)))
 
     (group altitudes (defaults (stroke green) (fill green) (stroke-width 2))
         (clip (polygon_ (points window)))
@@ -78,7 +78,7 @@
       (line|none_ (from FC) (to (lerp A B (max 0 (min 1 (/ (dot (- FC A) (- B A)) (* c c))))))
           (stroke-width 1) (dash {4 4}))
       (circle|none h-dot (pos H) (r 0.14) (stroke none))
-      (text|none_ 'H' (pos (top-right h-dot gap)) (valign 'bottom') (font variable)))
+      (text|none_ 'H' (pos (top-right h-dot gap)) (valign 'bottom') (face variable)))
 
     (group bisectors (defaults (stroke yellow) (fill yellow) (stroke-width 2))
         (clip (polygon_ (points window)))
@@ -87,7 +87,7 @@
       (line|none_ (from C) (to (* (/ 1 (+ a b)) (+ (* a A) (* b B)))))
       (circle|none_ (pos I) (r inradius) (fill none))
       (circle|none i-dot (pos I) (r 0.14) (stroke none))
-      (text|none_ 'I' (pos (top-right i-dot gap)) (valign 'bottom') (font variable)))
+      (text|none_ 'I' (pos (top-right i-dot gap)) (valign 'bottom') (face variable)))
 
     ; The line runs well past the canvas both ways: 30 units from O along O to H.
     (group euler (defaults (stroke blue) (fill blue) (stroke-width 2))
@@ -96,16 +96,16 @@
           (to (+ O (* (/ 30 (dist O H)) (- H O)))))
       (circle|none_ (pos O) (r (dist O cc.pos)) (fill none) (stroke-width 1))
       (circle|none o-dot (pos O) (r 0.14) (stroke none))
-      (text|none_ 'O' (pos (top-right o-dot gap)) (valign 'bottom') (font variable))
+      (text|none_ 'O' (pos (top-right o-dot gap)) (valign 'bottom') (face variable))
       (circle_ (pos G) (r 0.14) (stroke none))
       (circle|none_ (pos H) (r 0.14) (stroke none))))
 
-  (group names (defaults (fill ink) (font variable) (halign 'middle'))
+  (group names (defaults (fill ink) (face variable) (halign 'middle'))
     (text_ 'A' (pos (bottom ca (* 2 gap))) (valign 'top'))
     (text_ 'B' (pos (bottom cb (* 2 gap))) (valign 'top'))
     (text_ 'C' (pos (top cc (* 2 gap))) (valign 'bottom')))
 
-  (group captions (defaults (fill soft) (font code) (halign 'middle') (valign 'top'))
+  (group captions (defaults (fill soft) (face code) (halign 'middle') (valign 'top'))
     (text_ '(on-drag ca ca.x (>= ca.x -7) (<= ca.x (- cb.x 1.5)))' (pos (bottom rail 1.3)))
     (text_ '(on-drag cb cb.x (>= cb.x (+ ca.x 1.5)) (<= cb.x 7))' (pos (bottom rail 2)))))
 
@@ -120,7 +120,7 @@
 (toggle show-euler euler-shown (label 'Euler line'))
 
 ; Switching a family on or off fades it in or out over 0.4 s.
-(canvas view (x -8) (y -6) (width 16) (height 12.5) (pan false) (zoom false) (toggle-duration 0.4)
+(canvas figure (x -8) (y -6) (width 16) (height 12.5) (pan false) (zoom false) (toggle-duration 0.4)
     (toggle-ease cubic-in-out)
   doc@'The triangle, and the families of lines switched on.'
   rail
@@ -128,7 +128,7 @@
   (when bisectors-shown bisectors)
   (when altitudes-shown altitudes)
   (when medians-shown medians)
-  shape names captions ca cb cc
+  tri names captions ca cb cc
   ; The lower corners move only along the rail, so each drag writes x alone; the conditions keep
   ; each one on the rail and at least 1.5 from the other, so the corners never swap sides.
   (on-drag ca ca.x doc@'Slides the left corner along the rail.' (>= ca.x -7) (<= ca.x (- cb.x 1.5)))

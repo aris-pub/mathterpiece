@@ -5,7 +5,7 @@
 ; no dash, each dash is a dot. Round the circle, the dashes march: the animation moves the
 ; outline's dash-offset.
 
-(import ease linear)
+(import eases linear)
 
 (import house paper ink soft red green)
 (font small (size 13))
@@ -28,7 +28,7 @@
   (real gap-length 10 (>= 2) (<= 30))
 
   ; How a stroke ends: a thick line, with thin ones where it ends and along its middle.
-  (group ends-panel (translate (cell 0 0))
+  (group ends-panel (shift (cell 0 0))
     (line thick (from [(- half) 0]) (to [half 0]) (stroke red) (stroke-width width)
         (line-cap ends))
     (group guides (defaults (stroke ink) (stroke-width 1))
@@ -37,47 +37,47 @@
       (line_ (from (left thick)) (to (right thick)))))
 
   ; How it turns a corner: a sharp triangle's outline, with a thin one along its middle.
-  (group corners-panel (translate (cell 1 0))
+  (group corners-panel (shift (cell 1 0))
     (triangle outline (a [-2.6 -1]) (b [2.6 -1]) (c [-0.8 1]) (fill none) (stroke green)
         (stroke-width width) (line-join corners))
     (triangle_ (like outline) (stroke ink) (stroke-width 1)))
 
   ; A dash pattern from the sliders, with the ends the buttons pick.
-  (line pattern (translate (cell 0 1)) (from [(- half) 0]) (to [half 0]) (stroke ink)
+  (line pattern (shift (cell 0 1)) (from [(- half) 0]) (to [half 0]) (stroke ink)
       (stroke-width (/ width 2)) (dash {dash-length gap-length}) (line-cap ends))
 
   ; Marching dashes: the animation moves the ring's dash-offset by two patterns.
-  (group march-panel (translate (cell 1 1))
+  (group march-panel (shift (cell 1 1))
     (circle dot (r 0.5) (fill red) (stroke none))
     (circle dashed (r 1.4) (fill none) (stroke green) (stroke-width 3) (dash {9 6})
         (line-cap 'round')))
 
   ; Each caption sits the same way under its panel's center, so the two in a row line up.
-  (group captions (defaults (fill soft) (font mono) (halign 'middle') (valign 'top'))
+  (group captions (defaults (fill soft) (face mono) (halign 'middle') (valign 'top'))
     (text_ f'(line-cap \'{ends}\')' (pos (+ (cell 0 0) under)))
     (text_ f'(line-join \'{corners}\')' (pos (+ (cell 1 0) under)))
     (text_ f'(dash [{dash-length:.0f} {gap-length:.0f}])' (pos (+ (cell 0 1) under)))
     (text_ '(move dashed.dash-offset …)' (pos (+ (cell 1 1) under)))))
 
-(canvas view (x -8) (y -4.8) (width 16) (height 9) (pan false) (zoom false)
+(canvas figure (x -8) (y -4.8) (width 16) (height 9) (pan false) (zoom false)
   doc@'The ends, the corners, the dashes and the marching ring.'
   ends-panel corners-panel pattern march-panel captions
   (on-ready
-      (animation (loop) (move dashed.dash-offset (from 0) (to -30) (duration 1.5) (ease linear)))
+      (in-order (rounds none) (move dashed.dash-offset (from 0) (to -30) (duration 1.5) (ease linear)))
     doc@'Marches the dashes round the circle.'))
 
-(button butt (animation (move ends (to 'butt') (duration 0))) (label 'butt')
+(button butt (move ends (to 'butt') (duration 0)) (label 'butt')
   doc@'Gives the lines butt ends.')
-(button round-ends (animation (move ends (to 'round') (duration 0))) (label 'round')
+(button round-ends (move ends (to 'round') (duration 0)) (label 'round')
   doc@'Gives the lines round ends.')
-(button square (animation (move ends (to 'square') (duration 0))) (label 'square')
+(button square (move ends (to 'square') (duration 0)) (label 'square')
   doc@'Gives the lines square ends.')
-(button miter (animation (move corners (to 'miter') (duration 0))) (label 'miter')
+(button miter (move corners (to 'miter') (duration 0)) (label 'miter')
   doc@'Gives the corners a miter join.')
-(button round-corners (animation (move corners (to 'round') (duration 0))) (label 'round')
+(button round-corners (move corners (to 'round') (duration 0)) (label 'round')
   doc@'Gives the corners a round join.')
-(button bevel (animation (move corners (to 'bevel') (duration 0))) (label 'bevel')
+(button bevel (move corners (to 'bevel') (duration 0)) (label 'bevel')
   doc@'Gives the corners a bevel join.')
-(slider thickness (animation (move width (from 2) (to 32) (duration 0))) (label 'width'))
-(slider dash-slider (animation (move dash-length (from 0) (to 30) (duration 0))) (label 'dash'))
-(slider gap-slider (animation (move gap-length (from 2) (to 30) (duration 0))) (label 'gap'))
+(slider thickness width (from 2) (to 32) (label 'width'))
+(slider dash-slider dash-length (from 0) (to 30) (label 'dash'))
+(slider gap-slider gap-length (from 2) (to 30) (label 'gap'))
