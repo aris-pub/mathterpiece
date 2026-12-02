@@ -1461,6 +1461,9 @@ class _Prover:
             return True
         if not isinstance(target, Refined) or (target.lo is None and target.hi is None):
             return True
+        if isinstance(without_none(actual), NoRange) and not _is_plain_number(value):
+            # A number whose range is not worked out is never counted as meeting a comparison.
+            return False
         have = _rng(without_none(actual))
         if _is_plain_number(value):
             # A value known when compiling meets the comparisons when it lies inside them.
@@ -2118,7 +2121,11 @@ class _Prover:
             if all(subtype(r, other) for other in results):
                 return r
         # The arguments fit signatures whose results differ, as an argument whose type the prover
-        # does not know yet: the call's type is not known either.
+        # does not know yet: numbers give the widest of them, and anything else is not known.
+        if all(_number(_strip(without_none(r))) in (0, 1, 2) for r in results):
+            widest = max(_number(_strip(without_none(r))) for r in results)
+            plain = Prim(NUMBERS[widest])
+            return union(plain, NONE) if any(has_none(r) for r in results) else plain
         return UNKNOWN
 
     def match(self, sig: dict, args: list[Type], named: dict, node: Form) -> Type:
@@ -2447,7 +2454,12 @@ def _builtin_range(text: str, args: list[Type]):
             items = []
             for a in args:
                 a = without_none(a)
-                items.append(_rng(a.item) if isinstance(a, ListT) else _rng(a))
+                r = _rng(a.item) if isinstance(a, ListT) else _rng(a)
+                one = _strip(a.item) if isinstance(a, ListT) else _strip(a)
+                if r is None and (_number(one) in (0, 1, 2) or one == UNKNOWN):
+                    # A number whose range is not worked out counts as the whole number limit.
+                    r = rg.whole(2)
+                items.append(r)
             if items and all(r is not None for r in items):
                 return _min_max(text, items)
         return None
@@ -2457,6 +2469,21 @@ def _builtin_range(text: str, args: list[Type]):
         lo = max(Fraction(rs[0][0]), 0)
         hi = max(Fraction(rs[0][1]), 0)
         return (num.sqrt(lo), num.sqrt(hi))
+    if text == "log" and rs and rs[0] is not None:
+        # The logarithm grows with X, and over a base whose range stays on one side of 1 its
+        # extremes are at the corners of the ranges.
+        lo_x, hi_x = (num.to_real(e) for e in rs[0])
+        if lo_x <= 0:
+            return None
+        if len(rs) == 1:
+            return (_m.log(lo_x), _m.log(hi_x))
+        if rs[1] is None:
+            return None
+        lo_b, hi_b = (num.to_real(e) for e in rs[1])
+        if lo_b <= 0 or lo_b <= 1 <= hi_b:
+            return None
+        ends = [_m.log(x) / _m.log(b) for x in (lo_x, hi_x) for b in (lo_b, hi_b)]
+        return (min(ends), max(ends))
     if text == "exp":
         return (
             num.clamp(_m.exp(min(num.to_real(rs[0][0]), 709.0))),
