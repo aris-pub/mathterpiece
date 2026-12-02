@@ -2579,6 +2579,9 @@ class _Prover:
         ):
             # A color that is none is the transparent color (Rule number-functions).
             return union(COLOR, NONE) if has_none(args[2]) else COLOR
+        if text == "mod" and any(_number(_strip(without_none(a))) == 3 for a in args):
+            # mod takes ints, ratios and reals (Rule operators).
+            self.fail("mod takes no complex number", node)
         if text == "unwrap" and len(args) == 1:
             # The number of a modular value as an ordinary number (Rule modular-types).
             t = without_none(args[0])
