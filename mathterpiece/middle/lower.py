@@ -274,7 +274,7 @@ class _Lowerer:
                 if starting:
                     attr.start = e
                 else:
-                    attr.expr = e
+                    attr.expr = self.checked(e, value, declared)
         else:
             attr.value = _default_value(declared)
         if const and not attr.bound and isinstance(attr.type, old.Refine):
@@ -284,6 +284,25 @@ class _Lowerer:
         obj = Obj("variable", _text(name), attr.type, attrs={"value": attr})
         obj.parent = parent
         self.add(obj, name.decl)
+
+    def checked(self, e: Expr, node: Node, declared: new.Type) -> Expr:
+        """A bound value that the prover cannot count as meeting the conditions of a type that
+        includes none, held in a check that makes it none where it breaks them (Rule
+        unproved-conditions)."""
+        target = new.without_none(declared)
+        if not new.has_none(declared) or not isinstance(target, new.Refined):
+            return e
+        if self.prover.meets(self.prover.expr(node), target):
+            return e
+        constraints = []
+        if target.lo is not None:
+            constraints.append((">" if target.lo_open else ">=", _plain(target.lo)))
+        if target.hi is not None:
+            constraints.append(("<" if target.hi_open else "<=", _plain(target.hi)))
+        if not constraints:
+            return e
+        t = old_type(_strip_ranges(declared))
+        return Expr("check", t, (e, tuple(constraints)), e.deps)
 
     def declared_type(self, node: Form) -> new.Type:
         t = self.prover.type_(node.items[0])

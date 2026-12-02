@@ -291,6 +291,8 @@ class Evaluator:
             return self.lerp(*args)
         if name == "concat":
             return "".join(args)
+        if name == "fmt":
+            return fmt(args[0], args[1] if len(args) > 1 else None)
         if name in LIST_FUNCTIONS or name in ("min", "max") and "key" in named:
             return self.list_function(name, args, named)
         if name in old_builtins.BUILTINS:
@@ -462,3 +464,57 @@ def _equal(a, b) -> bool:
     if isinstance(a, Closure) or isinstance(b, Closure):
         return a is b
     return a == b
+
+
+def fmt(x, spec: str | None = None) -> str:
+    """The text of a value (Rule string-functions): as an mtp literal, or by a format spec as
+    Python 3.12 formats it, with each number first rounded by Rule rounding."""
+    if spec is None:
+        return _literal(x)
+    if isinstance(x, str):
+        return format(x, spec)
+    if isinstance(x, complex):
+        return format(x, spec)
+    from decimal import ROUND_HALF_UP, Decimal
+
+    # The shortest decimal that converts back to the real, which is what a real is rounded by.
+    d = (
+        Decimal(repr(float(x)))
+        if isinstance(x, float)
+        else Decimal(x.numerator) / Decimal(x.denominator)
+        if isinstance(x, Fraction)
+        else Decimal(x)
+    )
+    import re as _re
+
+    m = _re.search(r"\.(\d+)([fe%]?)$", spec)
+    if m and m.group(2) in ("f", "%", ""):
+        places = int(m.group(1))
+        scaled = d * 100 if m.group(2) == "%" else d
+        rounded = scaled.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+        value = rounded / 100 if m.group(2) == "%" else rounded
+        return format(value, spec)
+    return format(float(x) if isinstance(x, Fraction) else x, spec)
+
+
+def _literal(x) -> str:
+    if isinstance(x, bool):
+        return "true" if x else "false"
+    if isinstance(x, int):
+        return str(x)
+    if isinstance(x, Fraction):
+        return f"{x.numerator}/{x.denominator}"
+    if isinstance(x, float):
+        return repr(x)
+    if isinstance(x, complex):
+        sign = "+" if x.imag >= 0 else "-"
+        return f"{x.real!r}{sign}{abs(x.imag)!r}i"
+    if isinstance(x, str):
+        return x
+    if isinstance(x, tuple):
+        return "[" + " ".join(repr(float(c)) for c in x) + "]"
+    if isinstance(x, list):
+        return "{" + " ".join(_literal(i) for i in x) + "}"
+    if x is None:
+        return "none"
+    return str(x)
