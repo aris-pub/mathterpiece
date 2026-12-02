@@ -203,7 +203,7 @@ def test_a_value_that_may_be_none_goes_only_where_none_is_allowed(src):
         "(real k 1) (real|none v (/ 1 k))",
         "(real k 1 (>= 1)) (real v (/ 1 k))",
         "(real k 1) (real|none v (+ 1 (/ 1 k)))",
-        "(list[real] xs {1 2}) (int i 0 (>= 0) (<= 1)) (real v xs[i])",
+        "(list[real] xs {1 2} (const)) (int i 0 (>= 0) (<= 1)) (real v xs[i])",
         "(real v (min 1 2))",
         "(real v (csc (/ pi 2)))",
         "(real k 1 (>= 0)) (real v (if (= k 0) 0 (/ 1 k)))",
