@@ -642,7 +642,11 @@ class _Lowerer:
         obj.attrs = attrs
         if "clip" in given:
             self.clip(given["clip"], i)
-        if "fixed-size" in given and self.safe_known(given["fixed-size"].items[1]) is True:
+        fixed = given.get("fixed-size")
+        if fixed is None and kind in ("group", "row", "column"):
+            # A (defaults (fixed-size B)) around the group (Rule collection-defaults).
+            fixed = defaults.get("fixed-size")
+        if fixed is not None and self.safe_known(fixed.items[1]) is True:
             # The runtime draws a fixed-size group in pixels (Rule fixed-size-groups).
             obj.data["fixed-size"] = True
         doc = _doc(node)
@@ -1510,6 +1514,27 @@ class _Lowerer:
                         if label in self.model.objects[m].attrs
                     ]
                     return Expr("list", t, tuple(parts), _deps(*parts))
+                if (
+                    obj.kind in ("group", "row", "column")
+                    and label not in obj.attrs
+                    and label not in ("members", "name", "pos", "x", "y")
+                ):
+                    # A spread: the attribute of each member, or none for a member that has no
+                    # such attribute (Rule spreads).
+                    parts = []
+                    for m in obj.members:
+                        if label in self.model.objects[m].attrs:
+                            parts.append(
+                                Expr(
+                                    "read",
+                                    t.item if isinstance(t, old.ListT) else t,
+                                    (m, label, None),
+                                    frozenset({(m, label)}),
+                                )
+                            )
+                        else:
+                            parts.append(_lit(old.NONE if hasattr(old, "NONE") else t, None))
+                    return Expr("list", t, tuple(parts), _deps(*parts))
                 if label == "members" and obj.kind in ("scene", "group", "row", "column"):
                     # The members of a container are known when compiling (Rule members).
                     parts = [Expr("obj", self.model.objects[m].type, (m,)) for m in obj.members]
@@ -1892,6 +1917,10 @@ def _builtin_refs(node: Node) -> Node:
     if isinstance(node, Name) and len(node.parts) == 1 and isinstance(node.parts[0], str):
         return Ref(node.parts[0], -1, node.pos)
     if isinstance(node, Form):
+        head, *rest = node.items
+        if _label(node) in ("point-of", "list-of", "color-of"):
+            # Forms that the evaluator reads by their head, which stays a name.
+            return Form((head, *(_builtin_refs(x) for x in rest)), node.pos)
         return Form(tuple(_builtin_refs(x) for x in node.items), node.pos)
     _ = Decl
     return node
