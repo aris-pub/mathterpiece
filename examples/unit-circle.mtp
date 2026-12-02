@@ -44,14 +44,14 @@
     (circle rim (r 1) (fill none) (stroke-width 1.6))
     (marks.axes_ (left -1.35) (right 1.35) (bottom -1.15) (top 1.15) (stroke ink)
                  (defaults (stroke-opacity 0.5)))
-    (line radius (from [0 0]) (to handle.pos) (stroke-width 2))
+    (line radius (from [0 0]) (to handle.shift) (stroke-width 2))
     (text_ 'θ' (pos (polar 0.18 (/ theta 2))) (face variable))
     (text title 'the unit circle' (pos (+ (line-at 0) [0 0.15])) (face heading))
     (text angle-label f'θ = {theta:5.1f}°' (pos (line-at 0)) (face number)))
 
   ; The names sit beside their lines, centered on the spot given.
   (group cosine (defaults (stroke red) (fill red))
-    (line across (from [0 0]) (to [handle.x 0]) (stroke-width 4))
+    (line across (from [0 0]) (to [(. handle.shift 0) 0]) (stroke-width 4))
     (text_ 'cos' (pos (+ across.pos [0 (* -0.1 above)])) (halign 'middle') (valign 'middle')
         (face small))
     (text xs f'cos = {(cosd theta):+z.3f}' (pos (line-at 1)) (face number)))
@@ -59,9 +59,9 @@
   ; sin's name goes inside the triangle under the radius, clear of the tangent line, unless the
   ; triangle is too thin for it.
   (group sine (defaults (stroke green) (fill green))
-    (line up (from [handle.x 0]) (to handle.pos) (stroke-width 4))
+    (line up (from [(. handle.shift 0) 0]) (to handle.shift) (stroke-width 4))
     (text_ 'sin'
-        (pos (+ up.pos [(* 0.12 right (if (< (abs handle.x) 0.45) 1 -1)) 0]))
+        (pos (+ up.pos [(* 0.12 right (if (< (abs (. handle.shift 0)) 0.45) 1 -1)) 0]))
         (halign 'middle') (valign 'middle') (face small))
     (text ys f'sin = {(sind theta):+z.3f}' (pos (line-at 2)) (face number)))
 
@@ -76,11 +76,11 @@
   (group tangent (defaults (stroke blue) (fill blue))
     ; The tangent line itself, at right angles to the radius: it exists at every angle, even
     ; where the segment does not.
-    (line along (from (+ handle.pos (* 3 (polar 1 (+ theta 90)))))
-        (to (- handle.pos (* 3 (polar 1 (+ theta 90))))) (stroke-width 1.5))
-    (line|none tan (from handle.pos) (to [sec-x 0]) (stroke-width 4))
+    (line along (from (+ handle.shift (* 3 (polar 1 (+ theta 90)))))
+        (to (- handle.shift (* 3 (polar 1 (+ theta 90))))) (stroke-width 1.5))
+    (line|none tan (from handle.shift) (to [sec-x 0]) (stroke-width 4))
     (text|none_ 'tan'
-        (pos (+ (lerp handle.pos [sec-x 0] (min 0.5 (/ 0.3 (dist handle.pos [sec-x 0]))))
+        (pos (+ (lerp handle.shift [sec-x 0] (min 0.5 (/ 0.3 (dist handle.shift [sec-x 0]))))
                 (polar 0.1 theta)))
         (halign 'middle') (valign 'middle') (face small))
     (text tans (or? f'tan = {(tand theta):+z.3f}' 'tan = ±∞')
@@ -90,7 +90,7 @@
   ; kept on the canvas.
   (group secant (defaults (stroke blue) (fill blue))
     (line|none sec (from [0 0]) (to [sec-x 0]) (stroke-width 2))
-    (text|none_ 'sec' (pos [(max -1.9 (min 1.35 (/ (+ handle.x sec-x) 2))) (* -0.1 above)])
+    (text|none_ 'sec' (pos [(max -1.9 (min 1.35 (/ (+ (. handle.shift 0) sec-x) 2))) (* -0.1 above)])
         (halign 'middle') (valign 'middle') (face small))
     (text secs (or? f'sec = {(secd theta):+z.3f}' 'sec = ±∞')
         (pos (line-at 4)) (face number)))
@@ -100,9 +100,9 @@
 
   ; From the point to the y axis is cot theta long, and along the y axis, csc theta.
   (group cotangent (defaults (stroke yellow) (fill yellow))
-    (line|none cot (from handle.pos) (to [0 csc-y]) (stroke-width 4))
+    (line|none cot (from handle.shift) (to [0 csc-y]) (stroke-width 4))
     (text|none_ 'cot'
-        (pos (+ (lerp handle.pos [0 csc-y] (min 0.5 (/ 0.3 (dist handle.pos [0 csc-y]))))
+        (pos (+ (lerp handle.shift [0 csc-y] (min 0.5 (/ 0.3 (dist handle.shift [0 csc-y]))))
                 (polar 0.1 theta)))
         (halign 'middle') (valign 'middle') (face small))
     (text cots (or? f'cot = {(cotd theta):+z.3f}' 'cot = ±∞')

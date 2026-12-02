@@ -31,18 +31,18 @@
     (group cb (shift [2.5 -1.5]) (circle_ (r 9)))
     (group cc (shift [-0.8 2]) (circle_ (r 9))))
 
-  (triangle tri (a ca.pos) (b cb.pos) (c cc.pos) (fill green) (fill-opacity 0.12) (stroke ink)
+  (triangle tri (a ca.shift) (b cb.shift) (c cc.shift) (fill green) (fill-opacity 0.12) (stroke ink)
       (stroke-width 3) (line-join 'round'))
 
   ; The circle through the corners. When they are nearly on one line it grows past any canvas,
   ; so it is cut off at a window around the triangle.
   (group around (clip (rect_ (pos [0 0]) (width 16) (height 12)))
-    (let ((o (circumcenter ca.pos cb.pos cc.pos)))
-      (circle|none circumcircle (pos o) (r (dist o ca.pos)) (fill none) (stroke red)
+    (let ((o (circumcenter ca.shift cb.shift cc.shift)))
+      (circle|none circumcircle (pos o) (r (dist o ca.shift)) (fill none) (stroke red)
           (stroke-width 2))
       (group radii (defaults (stroke red) (stroke-width 1) (dash {4 4}))
         (foreach c corners.members
-          (line|none_ (from o) (to c.pos))))
+          (line|none_ (from o) (to c.shift))))
       (group|none center (shift o) (fixed-size true)
         (circle_ (r 4) (fill red) (stroke none)))))
 
@@ -55,9 +55,9 @@
   doc@'The triangle and its corners.'
   tri above-form corners
   (foreach c corners.members
-    (on-drag c c.pos doc@'Moves the corner on both canvases.')))
+    (on-drag c c.shift doc@'Moves the corner on both canvases.')))
 (canvas below (x -8.7) (y -3.7) (width 17.4) (height 6) (zoom 1 4)
   doc@'The triangle and its corners on a grid, with the circle through the corners.'
   grid around tri below-form corners
   (foreach c corners.members
-    (on-drag c c.pos doc@'Moves the corner on both canvases.')))
+    (on-drag c c.shift doc@'Moves the corner on both canvases.')))
