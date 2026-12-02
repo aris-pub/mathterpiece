@@ -320,6 +320,7 @@ class _Prover:
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
         self.members_of: dict[int, dict] = {}
+        self.formula_vars: dict[int, set] = {}
         self.scenes = 0
         self.absent = 0
         self.nullable_shapes: set[int] = set()
@@ -945,6 +946,19 @@ class _Prover:
                     elif kind == "scene":
                         members[x.items[1].text] = "variable"
             self.members_of[node.items[1].decl] = members
+        if kind in ("canvas", "readout", "display"):
+            for x in node.items[2:]:
+                if _label(x) in MOVEMENT_HEADS:
+                    # Rule live-model-access: a view holds a movement only inside a listener.
+                    self.fail(f"a {kind} holds a movement only inside a listener", x)
+        if kind in NO_TERM_LISTENERS and len(node.items) > 1:
+            source = without_none(self.expr(node.items[1]))
+            if isinstance(source, Obj) and source.kind == "term":
+                self.fail(f"an {kind} takes no term (Rule listener-signatures)", node.items[1])
+        if kind == "formula" and isinstance(node.items[1], Def):
+            self.formula_vars[node.items[1].decl] = {
+                x.items[1].text for x in _body_declarations(node.items[3:])
+            }
         if kind == "scene":
             if self.scenes:
                 self.fail("a source has one scene (Rule the-scene)", node)
@@ -1565,6 +1579,15 @@ class _Prover:
             and label is not None
         ):
             t = self.collection_part(node.items[1].decl, whole.kind, label, key)
+        elif (
+            isinstance(whole, Obj)
+            and whole.kind == "formula"
+            and isinstance(node.items[1], Ref)
+            and label is not None
+            and label not in self.formula_vars.get(node.items[1].decl, ())
+            and label not in ("name", "doc")
+        ):
+            t = Obj("term")
         elif isinstance(whole, Obj) and whole.kind in ("motif", "variant") and label == "members":
             self.fail("a shape declared with a motif has no members (Rule members)", key)
         elif isinstance(whole, Obj) and whole.kind == "motif" and label is not None:
@@ -1594,9 +1617,55 @@ class _Prover:
         if self.is_spread(node.items[1]) and isinstance(_strip(target), ListT):
             # A write to a spread writes the value to each shape of the body (Rule spreads).
             target = _strip(target).item
+        to_none = isinstance(node.items[1], NoneLit)
         for x in node.items[2:]:
-            if _label(x) == "to" and len(x.items) == 2 and not isinstance(node.items[1], NoneLit):
-                self.check(self.expr(x.items[1]), _strip(target), x.items[1], "the value of a to")
+            label = _label(x)
+            if label in ("to", "ease", "path") and to_none:
+                self.fail(f"a movement of none takes no ({label} …) (Rule movement-arguments)", x)
+            if not isinstance(x, Form) or len(x.items) != 2:
+                continue
+            value = x.items[1]
+            if label == "to":
+                self.check(self.expr(value), _strip(target), value, "the value of a to")
+            elif label in ("duration", "lag"):
+                self.check(self.expr(value), NONNEG, value, f"the {label}")
+                if self.read_while_drawing(value):
+                    self.fail(f"the {label} of a movement is known when compiling", value)
+            elif label == "ease":
+                t = without_none(self.expr(value))
+                if t != UNKNOWN and not (
+                    isinstance(t, FuncT) and (t.params is None or len(t.params) == 1)
+                ):
+                    self.fail("an ease is a function of one unit", value)
+            elif label == "path":
+                t = without_none(self.expr(value))
+                if t != UNKNOWN and not isinstance(t, FuncT):
+                    self.fail("a path is a function of two values and a real", value)
+                if (
+                    isinstance(t, FuncT)
+                    and t.result != UNKNOWN
+                    and not subtype(_strip(without_none(t.result)), _strip(without_none(target)))
+                ):
+                    self.fail(
+                        f"a path evaluates to {_strip(t.result)}, not the type of the target", value
+                    )
+
+    def read_while_drawing(self, node: Node) -> bool:
+        """Whether an expression reads a variable that is not const, an attribute of a shape, or
+        calls a random function, so that its value is known only while drawing."""
+        for x in _walk_nodes(node):
+            if not isinstance(x, Ref):
+                continue
+            d = self.decls.get(x.decl)
+            if d is None:
+                continue
+            if d.kind == "variable" and x.decl not in self.values:
+                return True
+            if d.kind in SHAPE_ATTRIBUTES or d.kind == "instance":
+                return True
+            if d.pos.line == 0 and d.text in ("rand", "rand-int", "choice", "shuffled"):
+                return True
+        return False
 
     def call(self, t: FuncT, args: list[Type], node: Form, key: int | None = None) -> Type:
         value = key is None or self.decls.get(key) is not None and self.decls[key].kind == "binding"
@@ -2134,6 +2203,8 @@ BODY_ITEMS = {
     "column": {"shape", "exists-when", "let", "foreach"},
     "formula": {"term", "exists-when", "variable", "let", "foreach"},
 }
+MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "wait"})
+NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y", "pos"})
 SPREAD_ATTRIBUTES = frozenset(
     """fill stroke stroke-width opacity fill-opacity stroke-opacity dash line-cap line-join
