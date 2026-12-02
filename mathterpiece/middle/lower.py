@@ -1703,7 +1703,9 @@ class _Lowerer:
         if label == "move":
             return self.move_step(node, env, defaults)
         if label == "with-lag":
-            return self.group_step(node, env, defaults)
+            # The defaults of a group reach its members, and not the members of its members
+            # (Rule movement-defaults).
+            return self.group_step(node, env, {})
         if isinstance(node, Ref) and node.decl in self.movements:
             return self.step(self.movements[node.decl], env, defaults)
         if (

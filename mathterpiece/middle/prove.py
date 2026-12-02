@@ -552,6 +552,10 @@ class _Prover:
                 if not body:
                     # (animation NAME PARAMS BODY:movement) (Rule animation-signature).
                     self.fail("an animation takes a body, which is a movement", node)
+                for x in _walk_nodes(Form(tuple(body), node.pos)):
+                    if isinstance(x, Ref) and x.decl == node.items[1].decl:
+                        # Rule animation-movements: the use would never end being written out.
+                        self.fail("the body of an animation holds no use of the animation", x)
             try:
                 for x in node.items[3:]:
                     if _label(x) in ("as", "doc"):
@@ -2151,6 +2155,16 @@ class _Prover:
                     self.check(
                         t, union(_ranged(INT, (1, num.LIMIT)), NONE), x.items[1], "the rounds"
                     )
+                n = self.known(x.items[1])
+                if isinstance(x.items[1], NoneLit) or _is_plain_number(n) and n > 1:
+                    one = self.known(Form(tuple(y for y in node.items if y is not x), node.pos))
+                    if isinstance(one, tuple) and one[:1] == ("movement",) and one[1] == 0:
+                        # Rule group-rounds: rounds of 0 seconds would never let time pass.
+                        self.fail(
+                            "a movement group that plays its rounds again lasts more than 0"
+                            " seconds a round",
+                            x,
+                        )
             elif label == "defaults":
                 if len(x.items) < 2:
                     self.fail("the defaults of a movement group hold at least one item", x)
@@ -2266,6 +2280,9 @@ class _Prover:
         (Rule expected-types)."""
         if len(node.items) < 2:
             return
+        if isinstance(node.items[1], Ref) and node.items[1].decl in self.animation_params:
+            # Rule animation-parameters: a parameter is a value, which no movement writes.
+            self.fail("a movement writes to no parameter of its animation", node.items[1])
         target = self.expr(node.items[1])
         if _label(node.items[1]) == ".":
             whole = _strip(without_none(self.expr(node.items[1].items[1])))

@@ -249,7 +249,7 @@ class Evaluator:
         lag_node = None
         if isinstance(x, Form) and _label(x) in ("move", "with-lag"):
             lag_node = next((y for y in x.items[1:] if _label(y) == "lag"), None)
-            d = self.movement_duration(x, env, defaults)
+            d = self.movement_duration(x, env, defaults if _label(x) == "move" else {})
         else:
             v = self.evaluate(x, env)
             if not (isinstance(v, tuple) and v[:1] == ("movement",)):
