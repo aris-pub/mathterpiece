@@ -52,6 +52,23 @@ IMPORTABLE_HEADS = frozenset(
 )
 
 
+def _reads_names(node: Node, bound: frozenset) -> bool:
+    """Whether an expression names something other than a binding of the lets and foreaches
+    around it and a built-in constant: a name in the place of a function counts only when it is
+    an argument."""
+    if isinstance(node, Name):
+        return not (
+            len(node.parts) == 1 and (node.parts[0] in bound or node.parts[0] in CONSTANT_NAMES)
+        )
+    if isinstance(node, Form) and node.items:
+        rest = node.items[1:] if isinstance(node.items[0], Name) else node.items
+        return any(_reads_names(x, bound) for x in rest)
+    return False
+
+
+CONSTANT_NAMES = frozenset({"pi", "tau", "euler"})
+
+
 @dataclass(frozen=True, slots=True)
 class Ref:
     """A use of a name: decl is the key of what it refers to in the Resolved table."""
@@ -383,8 +400,20 @@ class _Resolver:
         self.files[real] = names
         return names
 
-    def importable(self, form: Node) -> bool:
+    def importable(self, form: Node, bound: frozenset = frozenset()) -> bool:
         head = _head(form)
+        if head in ("let", "foreach") and isinstance(form, Form) and len(form.items) > 2:
+            # The items of a let or foreach in a file to import are held to the same rule.
+            if head == "let":
+                names = {
+                    _text(pair.items[0]) for pair in form.items[1].items if isinstance(pair, Form)
+                }
+                body = form.items[2:]
+            else:
+                names = {_text(form.items[1])}
+                body = form.items[3:]
+            inner = bound | {n for n in names if n is not None}
+            return all(self.importable(x, inner) for x in body)
         if (
             head in IMPORTABLE_HEADS
             or isinstance(form, Form)
@@ -401,7 +430,9 @@ class _Resolver:
             return False
         literal = value is not None and not isinstance(value, (Form, Name))
         const = any(_head(c) == "const" for c in form.items[3:])
-        return not literal or const or _text(form.items[0]) == "rand-seed"
+        # A value that reads no container makes the variable free (Rule variables).
+        free = literal or value is not None and not _reads_names(value, bound)
+        return not free or const or _text(form.items[0]) == "rand-seed"
 
     def find(self, name: str, pos: Pos) -> Path | None:
         """The file name.mtp, next to the importing file and then in the standard library, found
