@@ -290,6 +290,7 @@ class _Prover:
             return
         head = node.items[0]
         label = _label(node)
+        self.docstring(node)
         if (
             label in ("func",)
             or _label(head) == "type-apply"
@@ -311,6 +312,16 @@ class _Prover:
         if label in ("motif", "variant", "animation") and isinstance(node.items[1], Def):
             self.named_types[node.items[1].decl] = Obj(label, node.items[1].decl)
             self.types[node.items[1].decl] = UNKNOWN
+            # The body is checked once, with each parameter of its type (Rule
+            # check-bodies-once).
+            self.params(node.items[2])
+            for x in node.items[3:]:
+                if _label(x) in ("as", "doc"):
+                    continue
+                if label == "animation":
+                    self.expr(x)
+                else:
+                    self.item(x)
             return
         if label in ("let", "foreach"):
             self.binder(node, self.item)
@@ -344,6 +355,112 @@ class _Prover:
             if isinstance(x, Form) and x.items:
                 self.item(x) if self.is_declaration(x) else None
 
+    def docstring(self, node: Form) -> None:
+        """Rule docstrings: one docstring, a plain string literal, after the arguments of a
+        declaration and before its body."""
+        docs = [k for k, x in enumerate(node.items) if _label(x) == "doc"]
+        if not docs:
+            return
+        if len(docs) > 1:
+            self.fail("a declaration has at most one docstring", node.items[docs[1]])
+        k = docs[0]
+        doc = node.items[k]
+        if not (len(doc.items) == 2 and isinstance(doc.items[1], StrLit)):
+            self.fail("a docstring is a plain string literal", doc)
+        kind = self.declaration_kind(node)
+        if kind is None:
+            return
+        start = 3 if kind in ("func", "motif", "variant", "animation") else 2
+        for x in node.items[start:k]:
+            if self.body_item(x, kind):
+                self.fail("a docstring comes after the arguments of a declaration", doc)
+        for x in node.items[k + 1 :]:
+            if not self.body_item(x, kind):
+                self.fail("a docstring comes before the body of a declaration", doc)
+
+    def declaration_kind(self, node: Form) -> str | None:
+        label = _label(node)
+        if (
+            label
+            in (
+                "func",
+                "colormap",
+                "motif",
+                "variant",
+                "animation",
+                "type",
+                "interface",
+                "record",
+                "font",
+                "scene",
+                "formula",
+                "term",
+                "canvas",
+                "readout",
+                "display",
+                "movement",
+            )
+            or label in SIGNATURES
+            and label not in BUILTIN_FUNCTION_NAMES
+        ):
+            return label
+        head = node.items[0]
+        if (
+            _label(head) == "type-apply"
+            and isinstance(head.items[1], Name)
+            and head.items[1].parts[0] == "func"
+        ):
+            return "func"
+        if len(node.items) > 1 and isinstance(node.items[1], Def):
+            if self.is_type_node(head):
+                return "variable"
+            return "shape"
+        return None
+
+    def body_item(self, x: Node, kind: str) -> bool:
+        """Whether an item of a declaration of a kind belongs to its body, and not to its
+        arguments."""
+        label = _label(x)
+        if kind == "variable":
+            return _is_condition(x) and label != "doc"
+        if kind == "func":
+            return True
+        if kind in ("motif", "variant", "animation"):
+            return label != "as"
+        if kind == "canvas":
+            # The shapes that a canvas draws, and its listeners, are its body.
+            return label not in (
+                "x",
+                "y",
+                "width",
+                "height",
+                "shift",
+                "shift-x",
+                "shift-y",
+                "rotate",
+                "scale-x",
+                "scale-y",
+                "pan",
+                "zoom",
+                "toggle-duration",
+                "toggle-ease",
+                "label",
+            )
+        if label in ("let", "foreach", "exists-when", "term"):
+            return True
+        if (
+            label != "as"
+            and isinstance(x, Form)
+            and len(x.items) > 1
+            and isinstance(x.items[1], (Def, NoneLit))
+        ):
+            return True
+        if isinstance(x, Form) and isinstance(x.items[0], Ref) and x.items[0].text in COMPARISONS:
+            return kind in WRITER_HEADS
+        if isinstance(x, Form) and label in LISTENER_HEADS:
+            return True
+        return False
+
     def is_type_node(self, node: Node) -> bool:
         if isinstance(node, Name):
             return len(node.parts) == 1 and node.parts[0] in BUILTIN_TYPE_NAMES
@@ -366,6 +483,7 @@ class _Prover:
     def object(self, node: Form, kind: str, nullable: bool = False) -> None:
         """A declaration whose head has a signature: each named argument and each positional
         argument is checked against the type that the signature gives it (Rule expected-types)."""
+        self.docstring(node)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
         start = 1
@@ -1378,6 +1496,16 @@ def _no_range(t: Type) -> Type:
     return NoRange(t) if _number(t) is not None else t
 
 
+WRITER_HEADS = (
+    frozenset(
+        """slider range-slider dial number-field text-field toggle select multi-select button play
+    stepper""".split()
+    )
+    | LISTENER_HEADS
+)
+BUILTIN_FUNCTION_NAMES = frozenset(
+    h for h, sigs in SIGNATURES.items() if all(s["page"] in ("builtins", "stdlib") for s in sigs)
+)
 ARITY = {
     "+": (1, 99),
     "*": (1, 99),

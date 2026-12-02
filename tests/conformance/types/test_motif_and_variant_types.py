@@ -5,7 +5,7 @@ from ._shared import VARIANT_PARAMETER, accepted, compile_error, pytest, rule
 
 @rule("motif-and-variant-types")
 class TestMotifAndVariantTypes:
-    BAR = "(variant bar ((real p 0)) (rect_ (width 0.8) (height (* 5 p)))) "
+    BAR = "(variant bar ((real p 0 (>= 0))) (rect_ (width 0.8) (height (* 5 p)))) "
     M = "(motif m () (circle_ (r 1))) "
 
     def test_a_variant_is_a_subtype_of_the_type_of_its_shape(self):
