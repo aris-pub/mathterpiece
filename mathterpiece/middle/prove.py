@@ -339,7 +339,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
-        self.node_types: dict[int, Type] = {}
+        self.node_types: dict[int, tuple] = {}
         self.modular_nodes: dict[int, tuple] = {}
         self.member_templates: dict[int, dict] = {}
         self.built_members: set[int] = set()
@@ -1568,7 +1568,8 @@ class _Prover:
         """The ends of the modular type of a sum, or of a parameter by its key, or None."""
         if isinstance(x, int):
             return _modular_ends(self.types.get(x, UNKNOWN))
-        return self.modular_nodes.get(id(x))
+        seen = self.modular_nodes.get(id(x))
+        return seen[1] if seen is not None and seen[0] is x else None
 
     def known_here(self, node: Node):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -1699,14 +1700,16 @@ class _Prover:
     def expr(self, node: Node) -> Type:
         t = self._expr(node)
         # The type of each node as proved, with the ranges of a narrowed branch, which the
-        # lower step reads back instead of proving the node again.
-        self.node_types[id(node)] = t
+        # lower step reads back instead of proving the node again. The node is kept with its
+        # type, so that its id names no other node later.
+        self.node_types[id(node)] = (node, t)
         return t
 
     def type_of_node(self, node: Node) -> Type:
         """The type of a node as the prove step found it, or proved now for a node it never saw."""
-        if id(node) in self.node_types:
-            return self.node_types[id(node)]
+        seen = self.node_types.get(id(node))
+        if seen is not None and seen[0] is node:
+            return seen[1]
         try:
             return self.expr(node)
         except CompileError:
@@ -2477,7 +2480,7 @@ class _Prover:
                 if not isinstance(t, Modular) and _number(t) not in (0, 1, 2):
                     self.fail(f"({text} …) of a modular number takes numbers, not {t}", x)
             result = modulars.pop()
-            self.modular_nodes[id(node)] = (result.lo, result.hi)
+            self.modular_nodes[id(node)] = (node, (result.lo, result.hi))
             return self.propagate(result, args)
         ranks = []
         for t, x in zip(stripped, node.items[1:], strict=False):

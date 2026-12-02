@@ -125,8 +125,25 @@ function isComplex(a: unknown, b: unknown): boolean {
   return a instanceof Complex || b instanceof Complex;
 }
 
-// math.sin(math.pi) is 1.2e-16, not 0, so right angles in degrees are looked up instead.
-const RIGHT_ANGLE_SIN: Record<number, number> = { 0: 0, 90: 1, 180: 0, 270: -1 };
+// The angles whose sine, tangent and cotangent are exact, looked up, since Math.sin(Math.PI) is
+// 1.2e-16 and not 0 (docs/spec/evaluation.md, rule correctly-rounded-reals). The compiler folds
+// these functions the same way (mathterpiece/builtins.py), so a value is the same at both times.
+const EXACT_SIN = new Map([[0, 0], [30, 0.5], [90, 1], [150, 0.5], [180, 0], [210, -0.5], [270, -1], [330, -0.5]]);
+const EXACT_TAN = new Map([[0, 0], [45, 1], [135, -1], [180, 0], [225, 1], [315, -1]]);
+const EXACT_COT = new Map([[45, 1], [90, 0], [135, -1], [225, 1], [270, 0], [315, -1]]);
+const EXACT_ASIN = new Map([[0, 0], [0.5, 30], [-0.5, 330], [1, 90], [-1, 270]]);
+const EXACT_ACOS = new Map([[1, 0], [0.5, 60], [0, 90], [-0.5, 120], [-1, 180]]);
+const EXACT_ATAN = new Map([[0, 0], [1, 45], [-1, 315]]);
+const EXACT_ACOT = new Map([[0, 90], [1, 45], [-1, 135]]);
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
+
+/** deg brought into [0, 360); % on two numbers is exact. */
+function turn(deg: number): number {
+  let r = deg % 360;
+  if (r < 0) r += 360;
+  return r >= 360 || Object.is(r, -0) ? 0 : r;
+}
 
 export function mod(a: number, b: number): number {
   check(b !== 0);
@@ -134,12 +151,33 @@ export function mod(a: number, b: number): number {
 }
 
 export function sind(deg: number): number {
-  return RIGHT_ANGLE_SIN[mod(deg, 360)] ?? Math.sin((deg * Math.PI) / 180);
+  let r = turn(deg);
+  const exact = EXACT_SIN.get(r);
+  if (exact !== undefined) return exact;
+  // Each step is exact, so the sine is taken of an angle from 0 to 45 degrees, or the cosine of
+  // one from 0 to 45, where the conversion to radians loses the least.
+  let sign = 1;
+  if (r >= 180) [r, sign] = [r - 180, -1];
+  if (r > 90) r = 180 - r;
+  return sign * (r > 45 ? Math.cos((90 - r) * DEG_TO_RAD) : Math.sin(r * DEG_TO_RAD));
 }
 
 export function cosd(deg: number): number {
-  return sind(deg + 90);
+  return sind(turn(turn(deg) + 90));
 }
+
+function tand(deg: number): number {
+  const r = turn(deg);
+  return EXACT_TAN.get(r) ?? ratio(sind(r), cosd(r));
+}
+
+function cotd(deg: number): number {
+  const r = turn(deg);
+  return EXACT_COT.get(r) ?? ratio(cosd(r), sind(r));
+}
+
+// The inverse functions in degrees evaluate to an angle, from 0 up to 360.
+const inverse = (table: Map<number, number>, f: (x: number) => number) => (x: number) => table.get(x) ?? turn(f(x) * RAD_TO_DEG);
 
 function ratio(a: number, b: number): number {
   check(b !== 0);
@@ -156,7 +194,7 @@ function arc(x: number): number {
   return 1 / x;
 }
 
-const D = (x: number) => (x * 180) / Math.PI;
+const D = (x: number) => x * RAD_TO_DEG;
 
 // add and multiply give the result before it is clamped: an operation with several arguments is
 // one operation, and is clamped once.
@@ -484,16 +522,16 @@ export const BUILTINS: Record<string, Impl> = {
   acsc: n((x) => Math.asin(arc(x))),
   sind: n(sind),
   cosd: n(cosd),
-  tand: n((x) => ratio(sind(x), cosd(x))),
+  tand: n(tand),
   secd: n((x) => ratio(1, cosd(x))),
   cscd: n((x) => ratio(1, sind(x))),
-  cotd: n((x) => ratio(cosd(x), sind(x))),
-  asind: n((x) => D(Math.asin(inUnit(x)))),
-  acosd: n((x) => D(Math.acos(inUnit(x)))),
-  atand: n((x) => D(Math.atan(x))),
-  acotd: n((x) => 90 - D(Math.atan(x))),
-  asecd: n((x) => D(Math.acos(arc(x)))),
-  acscd: n((x) => D(Math.asin(arc(x)))),
+  cotd: n(cotd),
+  asind: n((x) => inverse(EXACT_ASIN, Math.asin)(inUnit(x))),
+  acosd: n((x) => inverse(EXACT_ACOS, Math.acos)(inUnit(x))),
+  atand: n(inverse(EXACT_ATAN, Math.atan)),
+  acotd: n((x) => EXACT_ACOT.get(x) ?? 90 - Math.atan(x) * RAD_TO_DEG),
+  asecd: n((x) => inverse(EXACT_ACOS, Math.acos)(arc(x))),
+  acscd: n((x) => inverse(EXACT_ASIN, Math.asin)(arc(x))),
   rad: n(D),
   turn: n((x) => 360 * x),
   deg: n((x) => x),
