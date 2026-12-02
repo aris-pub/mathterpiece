@@ -204,6 +204,26 @@ def _sig_type(node: Node) -> Type:
     return UNKNOWN
 
 
+def _reads_container(node: Node, decls) -> bool:
+    """Whether an expression reads a variable, an attribute or a shape (Rule variables)."""
+    if isinstance(node, Ref):
+        d = decls.get(node.decl)
+        return d is None or d.kind not in (
+            "builtin",
+            "func",
+            "colormap",
+            "type",
+            "motif",
+            "variant",
+            "animation",
+            "interface",
+            "file",
+        )
+    if isinstance(node, Form) and node.items:
+        return any(_reads_container(x, decls) for x in node.items)
+    return False
+
+
 def _literal_value(node: Node):
     if isinstance(node, (IntLit, RealLit)):
         return node.value
@@ -315,6 +335,12 @@ class _Prover:
                 lo, lo_open = value, head == ">"
             elif head in ("<=", "<") and value is not None:
                 hi, hi_open = value, head == "<"
+            elif head == "length" and len(c.items) == 2 and isinstance(core, ListT):
+                n = self.known(c.items[1])
+                if isinstance(n, int) and not isinstance(n, bool):
+                    # A container whose declared type holds (length n) has the known length n
+                    # (Rule known-lengths).
+                    t = ListT(core.item, n)
             elif head == "one-of":
                 one_of = tuple(self.known(x) for x in c.items[1:])
                 if any(v is NOT_KNOWN for v in one_of):
@@ -407,6 +433,45 @@ class _Prover:
         for x in node.items[1:]:
             if isinstance(x, Form) and x.items:
                 self.item(x) if self.is_declaration(x) else None
+
+    def exists_when(self, node: Form) -> None:
+        """(exists-when S C): S a shape declared with H|none, and C a bool (Rule exists-when)."""
+        if len(node.items) != 3:
+            self.fail("exists-when names a shape and a condition", node)
+        shape = self.expr(node.items[1])
+        if shape != UNKNOWN and not has_none(shape):
+            self.fail("exists-when names a shape declared H|none", node.items[1])
+        self.check(self.expr(node.items[2]), BOOL, node.items[2], "the condition of exists-when")
+
+    def contexts(self, node: Form, kind: str) -> None:
+        """Rule contexts: each body holds only the items of the bodies table
+        (docs/spec/heads.md)."""
+        allowed = BODY_ITEMS.get(kind)
+        if allowed is None:
+            return
+        for x in node.items[2:]:
+            if not isinstance(x, Form) or not self.body_item(x, kind):
+                continue
+            what = self.item_kind(x)
+            if what is not None and what not in allowed:
+                self.fail(f"the body of a {kind} does not hold a {what}", x)
+
+    def item_kind(self, x: Form) -> str | None:
+        label = _label(x)
+        if label in ("let", "foreach", "exists-when", "term", "import", "doc"):
+            return label
+        if label in SHAPE_ATTRIBUTES or _nullable_shape(x.items[0]):
+            return "shape"
+        kind = self.declaration_kind(x)
+        if kind in ("variable",):
+            return "variable"
+        if kind is not None and label is not None:
+            return label
+        if isinstance(x.items[0], Ref) and self.decls.get(x.items[0].decl) is not None:
+            k = self.decls[x.items[0].decl].kind
+            if k in ("motif", "variant"):
+                return "shape"
+        return None
 
     def top_level(self, node: Node) -> None:
         """Rule contexts: the top level of a source holds only the forms of the inventory's
@@ -556,6 +621,7 @@ class _Prover:
         """A declaration whose head has a signature: each named argument and each positional
         argument is checked against the type that the signature gives it (Rule expected-types)."""
         self.docstring(node)
+        self.contexts(node, kind)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
         start = 1
@@ -581,6 +647,10 @@ class _Prover:
             elif label in SIGNATURES and label not in named and label in LISTENER_HEADS:
                 # A listener in the body of a view, which has no name.
                 self.object(x, label)
+            elif label == "term" and kind == "formula":
+                self.object(x, "term")
+            elif label == "exists-when":
+                self.exists_when(x)
             elif label == "defaults" and kind in ("group", "row", "column", "scene"):
                 from mathterpiece.middle.lower import ANY_DEFAULT
 
@@ -639,12 +709,20 @@ class _Prover:
             ):
                 declared = value
             literal = isinstance(values[0], (IntLit, RatioLit, RealLit))
-            free = literal or _label(values[0]) == "free"
+            # A variable whose expression reads no other variable is free (Rule variables).
+            free = (
+                literal
+                or _label(values[0]) == "free"
+                or not _reads_container(values[0], self.decls)
+            )
             const = any(_label(c) == "const" for c in conditions)
             if const:
                 v = self.known(values[0])
                 if v is not NOT_KNOWN:
                     self.values[name.decl] = v
+                    if isinstance(declared, ListT) and isinstance(v, list):
+                        # A list known when compiling has the known length of its value.
+                        declared = ListT(declared.item, len(v))
             # A bound container whose type includes none is none where its value breaks its
             # conditions (Rule unproved-conditions), so only a known value must meet them.
             expected = declared if literal or not has_none(declared) else _strip(declared)
@@ -820,6 +898,11 @@ class _Prover:
                 return KNOWN_CONSTANTS[node.text]
             return self.values.get(node.decl, NOT_KNOWN)
         label = _label(node) if isinstance(node, Form) else None
+        if label in ("list-of", "point-of"):
+            items = [self.known(x) for x in node.items[1:]]
+            if any(v is NOT_KNOWN for v in items):
+                return NOT_KNOWN
+            return items if label == "list-of" else tuple(items)
         if not isinstance(node, Form) or not node.items or not isinstance(node.items[0], Ref):
             return NOT_KNOWN
         decl = self.decls.get(node.items[0].decl)
@@ -1435,6 +1518,17 @@ class _Prover:
                 )
             if not isinstance(expected, FuncT) and not self.meets(a, expected):
                 self.fail(f"an argument may break the conditions of {expected}", node)
+            if isinstance(expected, FuncT) and isinstance(a, FuncT) and a.result != UNKNOWN:
+                # The function's result is of the result type of its parameter in the signature.
+                want = expected.result
+                if not isinstance(want, Letter) and want != UNKNOWN:
+                    if has_none(a.result) and not has_none(want):
+                        self.fail("the function passed here may evaluate to none", node)
+                    if not subtype(_strip(without_none(a.result)), _strip(want)):
+                        self.fail(
+                            f"the function passed here evaluates to {_strip(a.result)}, where {_strip(want)} is expected",
+                            node,
+                        )
         result = _subst(signature_type(sig.get("result")), chosen)
         if _number(without_none(result)) is not None and not isinstance(
             without_none(result), Refined
@@ -1586,6 +1680,13 @@ def _no_range(t: Type) -> Type:
     return NoRange(t) if _number(t) is not None else t
 
 
+BODY_ITEMS = {
+    "scene": {"shape", "variable", "exists-when", "let", "foreach"},
+    "group": {"shape", "exists-when", "let", "foreach"},
+    "row": {"shape", "exists-when", "let", "foreach"},
+    "column": {"shape", "exists-when", "let", "foreach"},
+    "formula": {"term", "exists-when", "variable", "let", "foreach"},
+}
 TOP_LEVEL_HEADS = frozenset(
     """type interface motif variant animation scene formula record font palette parametric
     movement canvas readout display slider range-slider dial number-field text-field toggle select
