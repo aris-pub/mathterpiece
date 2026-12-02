@@ -1352,7 +1352,9 @@ class _Lowerer:
             env = {**self.base_env, **env}
         t = self.type_of(node)
         try:
-            return _lit(t, self.known(node, env))
+            v = self.known(node, env)
+            if not _has_closure(v):
+                return _lit(t, v)
         except NotKnown:
             pass
         if isinstance(node, Ref):
@@ -1455,6 +1457,8 @@ class _Lowerer:
                 return Expr("obj", self.model.objects[member].type, (member,))
             if obj.kind != "variable":
                 label = key.value
+                if label == "name":
+                    return _lit(t, obj.name)
                 if obj.kind == "instance" and label not in obj.attrs:
                     # An attribute that a collection may set, read on each shape of the body
                     # (Rule spreads).
@@ -1630,6 +1634,14 @@ def default_attributes(kind: str) -> frozenset:
 
 
 ANY_DEFAULT = frozenset().union(*(default_attributes(k) for k in SHAPE_KINDS))
+
+
+def _has_closure(v) -> bool:
+    if isinstance(v, Closure) or isinstance(v, tuple) and v[:1] == ("builtin",):
+        return True
+    if isinstance(v, (list, tuple)):
+        return any(_has_closure(x) for x in v)
+    return False
 
 
 def _walk_forms(node: Node):

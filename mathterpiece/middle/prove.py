@@ -1536,9 +1536,31 @@ class _Prover:
             return BOOL
         if text in SIGNATURES:
             result = self.signed_call(text, node, args)
+            result = self.with_item_ranges(text, result, args)
             result = self.with_known_length(text, result, args, node)
             return self.with_builtin_range(text, result, args, node)
         return UNKNOWN
+
+    def with_item_ranges(self, text: str, result: Type, args: list[Type]) -> Type:
+        """The ranges of the items of the result of a list function (Rule list-functions): the
+        range of the body of F for map, and the range of the items of XS for the functions that
+        keep items."""
+        xs = without_none(args[0]) if args else None
+        if not isinstance(xs, ListT):
+            return result
+        core = without_none(result)
+        if text == "map" and len(args) > 1 and isinstance(args[1], FuncT):
+            item = args[1].result
+            if isinstance(core, ListT) and _rng(without_none(item)) is not None:
+                out = ListT(item, core.length)
+                return union(out, NONE) if has_none(result) else out
+            return result
+        if text in ITEM_KEEPERS and isinstance(core, ListT) and _rng(xs.item) is not None:
+            out = ListT(xs.item, core.length)
+            return union(out, NONE) if has_none(result) else out
+        if text in ITEM_PICKERS and _rng(xs.item) is not None and _number(_strip(core)) is not None:
+            return union(xs.item, NONE) if has_none(result) else xs.item
+        return result
 
     def with_builtin_range(self, text: str, result: Type, args: list[Type], node: Form) -> Type:
         """The result of a call of a built-in function, with the range that Built-in functions
@@ -1668,7 +1690,10 @@ class _Prover:
             if top == 3:
                 result = COMPLEX
             elif ranks and ranks[0] == 0 and len(ranks) > 1 and ranks[1] == 0:
-                result = UNKNOWN
+                # An int to an int power whose range holds no negative int is an int, and a
+                # ratio otherwise (Rule number-result-types).
+                r1 = _rng(without_none(args[1]))
+                result = INT if r1 is not None and Fraction(r1[0]) >= 0 else Prim("ratio")
             else:
                 result = REAL if top >= 1 else UNKNOWN
         else:
@@ -1987,6 +2012,8 @@ ARITY = {
     "!=": (2, 2),
     "not": (1, 1),
 }
+ITEM_KEEPERS = frozenset("where sorted reversed distinct shuffled slice".split())
+ITEM_PICKERS = frozenset("first choice".split())
 FN_OVER_ITEMS = frozenset("map where first sorted reduce count any all distinct min max".split())
 WHOLE_RANGE = frozenset(
     """tan sec csc cot tand secd cscd cotd asind acosd atand acotd asecd acscd rad turn deg to-rad
@@ -2021,6 +2048,8 @@ def _builtin_range(text: str, args: list[Type]):
         return None
     if text == "dist":
         return (0.0, num.REAL_LIMIT)
+    if text == "count":
+        return (0, num.LIMIT)
     if text in ("sin", "cos", "sind", "cosd"):
         return (-1.0, 1.0)
     if text in ("asin", "atan", "acsc"):

@@ -143,7 +143,8 @@ def power(a: Number, b: Number) -> Number | None:
             return None
         if abs(b) > 10_000 and abs(a) not in (0, 1):
             big = abs(Fraction(a)) > 1
-            return clamp(LIMIT if (big and b > 0) or (not big and b < 0) else Fraction(0))
+            sign = -1 if a < 0 and b % 2 == 1 else 1
+            return clamp(sign * LIMIT if (big and b > 0) or (not big and b < 0) else Fraction(0))
         return clamp(ratio(Fraction(a) ** b))
     top, (a, b) = _common((a, b))
     if top == 3:
