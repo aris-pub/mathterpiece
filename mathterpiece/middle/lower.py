@@ -330,6 +330,10 @@ class _Lowerer:
                 e = self.expr(value, {})
                 if starting:
                     attr.start = e
+                elif e.known:
+                    # Known only once the objects are written out, as the members of a group are.
+                    attr.value = e.value
+                    self.values[name.decl] = e.value
                 else:
                     attr.expr = self.checked(e, value, declared)
         else:
@@ -562,13 +566,40 @@ class _Lowerer:
             )
         if kind in ("group", "row", "column"):
             attrs = {}
+        if kind in ("row", "column"):
+            # The runtime places the members of a row or a column: it is a group with a layout.
+            obj.kind = "group"
+            layout = {"axis": kind}
+            for label in ("gap", "align"):
+                t = _attr_type(label, named[label])
+                layout[label] = (
+                    self.attribute(given[label].items[1], t)
+                    if label in given
+                    else Attribute(t, self.default(named[label], kind, label))
+                )
+            obj.data["layout"] = layout
         attrs["transform"] = self.transform(frame)
         attrs["translate"] = self.translate(frame)
         obj.attrs = attrs
+        if "clip" in given:
+            self.clip(given["clip"], i)
         inner_defaults = {**defaults, **own_defaults}
         for x in rest:
             if isinstance(x, Form):
                 self.item(x, i, inner_defaults)
+
+    def clip(self, node: Form, i: int) -> None:
+        """The shape of a (clip …): in the frame of the collection, and not a member (Rule
+        clips)."""
+        shape = node.items[1]
+        kind = _shape_kind(shape)
+        if kind is None:
+            return
+        j = len(self.model.objects)
+        self.shape(shape, kind, i)
+        self.model.objects[i].members.remove(j)
+        self.model.objects[i].data["clip"] = j
+        self.model.objects[j].data["clips"] = i
 
     def dash(self, node: Form | None) -> tuple[Attribute, Attribute]:
         """The lengths of a dash and its offset, which the runtime reads as two attributes."""
@@ -610,6 +641,9 @@ class _Lowerer:
             return Attribute(t, self.known(node))
         except NotKnown:
             e = self.expr(node, {})
+            if e.known and not starting:
+                # Known only once the objects are written out, as the members of a group are.
+                return Attribute(t, e.value)
             return Attribute(t, None, start=e) if starting else Attribute(t, None, e)
 
     def transform(self, frame: dict) -> Attribute:
@@ -1102,11 +1136,14 @@ class _Lowerer:
                 else None
             )
             params.append(Param(label, t, default, self.safe_known(default)))
-            source = given[label].items[1] if label in given else default
-            value = self.safe_known(source) if source is not None else None
-            if value is not None and ("a", _key(name), label) not in self.written:
-                # A parameter whose value is known when compiling and that no writer writes to
-                # is folded into the body.
+            value = self.safe_known(default) if default is not None else None
+            if (
+                label not in given
+                and value is not None
+                and ("a", _key(name), label) not in self.written
+            ):
+                # A parameter that holds its default, known when compiling, and that no writer
+                # writes to is folded into the body.
                 folded[key] = value
             if label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
@@ -1352,6 +1389,24 @@ class _Lowerer:
                 return Expr("obj", self.model.objects[member].type, (member,))
             if obj.kind != "variable":
                 label = key.value
+                if obj.kind == "instance" and label not in obj.attrs:
+                    # An attribute that a collection may set, read on each shape of the body
+                    # (Rule spreads).
+                    parts = [
+                        Expr(
+                            "read",
+                            t.item if isinstance(t, old.ListT) else t,
+                            (m, label, None),
+                            frozenset({(m, label)}),
+                        )
+                        for m in obj.members
+                        if label in self.model.objects[m].attrs
+                    ]
+                    return Expr("list", t, tuple(parts), _deps(*parts))
+                if label == "members" and obj.kind in ("scene", "group", "row", "column"):
+                    # The members of a container are known when compiling (Rule members).
+                    parts = [Expr("obj", self.model.objects[m].type, (m,)) for m in obj.members]
+                    return Expr("list", t, tuple(parts))
                 if label == "pos":
                     parts = [
                         Expr("read", old.REAL, (i, c, None), frozenset({(i, c)}))
@@ -1361,6 +1416,16 @@ class _Lowerer:
                 return Expr("read", t, (i, label, None), frozenset({(i, label)}))
         whole = self.expr(whole_node, env)
         if isinstance(key, StrLit):
+            if key.value == "name" and whole.op == "obj":
+                return _lit(t, self.model.objects[whole.args[0]].name)
+            if whole.op == "obj" and key.value not in ("name",):
+                member = self.member_named(whole.args[0], key.value)
+                if member is not None:
+                    return Expr("obj", self.model.objects[member].type, (member,))
+                i = whole.args[0]
+                return Expr("read", t, (i, key.value, None), frozenset({(i, key.value)}))
+            if key.value == "length" and whole.op == "list" and not whole.known:
+                return _lit(t, len(whole.args))
             if key.value in ("x", "y") and whole.type in (old.POINT, old.Maybe(old.POINT)):
                 return Expr(
                     "part", t, (whole, _lit(old.INT, 0 if key.value == "x" else 1)), whole.deps

@@ -204,6 +204,26 @@ def _sig_type(node: Node) -> Type:
     return UNKNOWN
 
 
+def _all_forms(items):
+    for x in items:
+        if isinstance(x, Form):
+            yield x
+            if _label(x) in ("let", "foreach"):
+                yield from _all_forms(x.items[2 if _label(x) == "let" else 3 :])
+
+
+def _body_declarations(items):
+    """The declarations of a body, and those of each let and foreach in it, which declare into
+    the body (Rule scopes)."""
+    for x in _all_forms(items):
+        if len(x.items) > 1 and isinstance(x.items[1], Def):
+            yield x
+
+
+def _param_key(p: Node) -> int:
+    return p.decl if isinstance(p, Def) else p.items[1].decl
+
+
 def _reads_container(node: Node, decls) -> bool:
     """Whether an expression reads a variable, an attribute or a shape (Rule variables)."""
     if isinstance(node, Ref):
@@ -275,6 +295,9 @@ class _Prover:
         self.calling: set[int] = set()
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
+        self.clips: set[int] = set()
+        self.template_attrs: dict[int, dict] = {}
+        self.templates: dict[int, Form] = {}
         self.in_fn = False
         self.fn_hint = None
 
@@ -389,6 +412,7 @@ class _Prover:
             )
             return
         if label in ("motif", "variant", "animation") and isinstance(node.items[1], Def):
+            self.templates[node.items[1].decl] = node
             self.named_types[node.items[1].decl] = Obj(label, node.items[1].decl)
             self.types[node.items[1].decl] = UNKNOWN
             # The body is checked once, with each parameter of its type (Rule
@@ -401,6 +425,20 @@ class _Prover:
                     self.expr(x)
                 else:
                     self.item(x)
+            if label in ("motif", "variant"):
+                # The attributes of a shape declared with the template: its parameters, and the
+                # variables and the shapes of a motif's body (Rule motif-shapes).
+                attrs = {}
+                for prm in node.items[2].items:
+                    key = _param_key(prm)
+                    attrs[self.decls[key].text] = self.types.get(key, UNKNOWN)
+                if label == "motif":
+                    for x in _body_declarations(node.items[3:]):
+                        attrs[x.items[1].text] = self.types.get(x.items[1].decl, UNKNOWN)
+                    if any(_label(x) == "foreach" for x in _all_forms(node.items[3:])):
+                        # Names built in the copies of a foreach are known only once expanded.
+                        attrs[None] = UNKNOWN
+                self.template_attrs[node.items[1].decl] = attrs
             return
         if label in ("let", "foreach"):
             self.binder(node, self.item)
@@ -416,6 +454,17 @@ class _Prover:
                 if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
                     fields[x.items[1].text] = self.types.get(x.items[1].decl, UNKNOWN)
             self.fields[key] = fields
+            return
+        template = head
+        if _label(head) == "type-union":
+            template = next((t for t in head.items[1:] if isinstance(t, Ref)), head)
+        if (
+            isinstance(template, Ref)
+            and template.decl in self.template_attrs
+            and len(node.items) > 1
+            and isinstance(node.items[1], Def)
+        ):
+            self.instance(node, template.decl, nullable=template is not head)
             return
         shape = _nullable_shape(head)
         if shape is not None:
@@ -459,11 +508,92 @@ class _Prover:
             elif phase >= 1 and kind in ("formula",):
                 self.fail("the positional arguments come before the named arguments", x)
 
+    def instance(self, node: Form, key: int, nullable: bool) -> None:
+        """A shape declared with a motif or a variant: each argument is one of its parameters,
+        its x, its y, an argument of its frame or its clip (Rule motif-shapes)."""
+        template = self.templates[key]
+        kind = _label(template)
+        t = Obj(kind, key)
+        self.types[node.items[1].decl] = union(t, NONE) if nullable else t
+        attrs = self.template_attrs[key]
+        base = None
+        if kind == "variant":
+            body = next((x for x in template.items[3:] if _label(x) not in ("as", "doc")), None)
+            base = _label(body)
+        for x in node.items[2:]:
+            label = _label(x)
+            if label in ("doc", "like", "as") or not isinstance(x, Form):
+                continue
+            if label == "defaults":
+                self.object(Form((Name(("group",), x.pos), NoneLit(x.pos), x), x.pos), "group")
+                continue
+            if label == "clip":
+                self.object(Form((Name(("group",), x.pos), NoneLit(x.pos), x), x.pos), "group")
+                continue
+            values = [self.expr(v) for v in x.items[1:]]
+            if label in attrs and label in self.param_labels(template):
+                expected = attrs[label]
+            elif label in ("x", "y") or label in FRAME_LABELS:
+                expected = REAL
+            elif base is not None and label in SHAPE_ATTRIBUTES.get(base, {}):
+                expected = signature_type(_merged(base)["named"][label].get("value"))
+            else:
+                self.fail(f"{label} is not a parameter of the {kind}", x)
+            if values:
+                self.check(values[0], expected, x.items[1], f"the argument {label}")
+
+    def variant_base(self, t: Type) -> Type:
+        """For a variant V, the type of the kind of its shape, of which V is a subtype (Rule
+        motif-and-variant-types)."""
+        if isinstance(t, Obj) and t.kind == "variant" and t.key in self.templates:
+            body = next(
+                (x for x in self.templates[t.key].items[3:] if _label(x) not in ("as", "doc")), None
+            )
+            if _label(body) is not None:
+                return Obj(_label(body))
+        return t
+
+    def is_spread(self, node: Node) -> bool:
+        if _label(node) != "." or len(node.items) != 3 or not isinstance(node.items[2], StrLit):
+            return False
+        whole = _strip(without_none(self.expr(node.items[1])))
+        label = node.items[2].value
+        return (
+            isinstance(whole, Obj)
+            and whole.kind == "motif"
+            and label in SPREAD_ATTRIBUTES
+            and label not in self.template_attrs.get(whole.key, {})
+        )
+
+    def param_labels(self, template: Form) -> set:
+        return {self.decls[_param_key(prm)].text for prm in template.items[2].items}
+
+    def holds_text(self, node: Node) -> bool:
+        """Whether a text is among the shapes of a body, at any depth, through the bodies of
+        motifs."""
+        if not isinstance(node, Form) or not node.items:
+            return False
+        for x in node.items[2:]:
+            if not isinstance(x, Form) or not x.items:
+                continue
+            label = _label(x)
+            if label == "text":
+                return True
+            head = x.items[0]
+            if isinstance(head, Ref) and head.decl in self.templates:
+                if self.holds_text(self.templates[head.decl]):
+                    return True
+            elif label in ("group", "row", "column", "let", "foreach") and self.holds_text(x):
+                return True
+        return False
+
     def exists_when(self, node: Form) -> None:
         """(exists-when S C): S a shape declared with H|none, and C a bool (Rule exists-when)."""
         if len(node.items) != 3:
             self.fail("exists-when names a shape and a condition", node)
         shape = self.expr(node.items[1])
+        if isinstance(node.items[1], Ref) and node.items[1].decl in self.clips:
+            self.fail("the shape of a clip always exists (Rule clips)", node.items[1])
         if shape != UNKNOWN and not has_none(shape):
             self.fail("exists-when names a shape declared H|none", node.items[1])
         self.check(self.expr(node.items[2]), BOOL, node.items[2], "the condition of exists-when")
@@ -648,6 +778,8 @@ class _Prover:
         self.docstring(node)
         self.contexts(node, kind)
         self.order(node, kind)
+        if kind in ("row", "column") and self.holds_text(node):
+            self.fail(f"a {kind} holds no text, at any depth (Rule rows-and-columns)", node)
         if kind == "formula":
             tex = self.known(node.items[2]) if len(node.items) > 2 else NOT_KNOWN
             if not isinstance(tex, str):
@@ -690,6 +822,21 @@ class _Prover:
                     self.check(
                         self.expr(d.items[1]), expected, d.items[1], f"the default {_label(d)}"
                     )
+            elif label == "clip" and len(x.items) == 2:
+                shape = x.items[1]
+                if _label(shape) not in CLIP_KINDS:
+                    self.fail(
+                        "the shape of a clip is a circle, a rect, an ellipse, a triangle, a polygon"
+                        " or a ring",
+                        shape,
+                    )
+                self.item(shape)
+                if (
+                    isinstance(shape, Form)
+                    and len(shape.items) > 1
+                    and isinstance(shape.items[1], Def)
+                ):
+                    self.clips.add(shape.items[1].decl)
             elif label == "defaults" and kind in ("group", "row", "column", "scene"):
                 from mathterpiece.middle.lower import ANY_DEFAULT
 
@@ -989,7 +1136,7 @@ class _Prover:
             # A value that may be none goes only where none is allowed (Rule
             # none-only-where-allowed): the callers that allow it pass an expected type with none.
             self.fail(f"{what} may be none, and none is not allowed here", node)
-        if not subtype(without_none(a), e):
+        if not subtype(without_none(a), e) and not subtype(self.variant_base(without_none(a)), e):
             self.fail(f"{what} is of type {a}, where {e} is expected", node)
         if not self.meets(actual, expected, self.known(node)):
             self.fail(
@@ -1204,6 +1351,22 @@ class _Prover:
             if label is not None and label not in self.fields[whole.key]:
                 self.fail(f"the record has no attribute {label!r}", key)
             t = self.fields[whole.key].get(label, UNKNOWN)
+        elif isinstance(whole, Obj) and whole.kind in ("motif", "variant") and label == "members":
+            self.fail("a shape declared with a motif has no members (Rule members)", key)
+        elif isinstance(whole, Obj) and whole.kind == "motif" and label is not None:
+            attrs = self.template_attrs.get(whole.key, {})
+            if label in attrs:
+                t = attrs[label]
+            elif label in ("x", "y") or label in FRAME_LABELS:
+                t = REAL
+            elif None in attrs:
+                t = UNKNOWN
+            elif label in SPREAD_ATTRIBUTES:
+                # An attribute that a collection may set is read on each shape of the body
+                # (Rule motif-shapes): a list.
+                t = ListT(SHAPE_ATTRIBUTES["circle"].get(label, UNKNOWN))
+            else:
+                self.fail(f"{label} is no attribute of a shape declared with a motif", key)
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
         return union(t, NONE) if nullable and t != UNKNOWN else t
@@ -1214,6 +1377,9 @@ class _Prover:
         if len(node.items) < 2:
             return
         target = self.expr(node.items[1])
+        if self.is_spread(node.items[1]) and isinstance(_strip(target), ListT):
+            # A write to a spread writes the value to each shape of the body (Rule spreads).
+            target = _strip(target).item
         for x in node.items[2:]:
             if _label(x) == "to" and len(x.items) == 2 and not isinstance(node.items[1], NoneLit):
                 self.check(self.expr(x.items[1]), _strip(target), x.items[1], "the value of a to")
@@ -1727,6 +1893,12 @@ BODY_ITEMS = {
     "column": {"shape", "exists-when", "let", "foreach"},
     "formula": {"term", "exists-when", "variable", "let", "foreach"},
 }
+FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y", "pos"})
+SPREAD_ATTRIBUTES = frozenset(
+    """fill stroke stroke-width opacity fill-opacity stroke-opacity dash line-cap line-join
+    drawn pointer-events""".split()
+)
+CLIP_KINDS = frozenset({"circle", "rect", "ellipse", "triangle", "polygon", "ring"})
 TOP_LEVEL_HEADS = frozenset(
     """type interface motif variant animation scene formula record font palette parametric
     movement canvas readout display slider range-slider dial number-field text-field toggle select
