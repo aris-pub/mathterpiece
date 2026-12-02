@@ -122,6 +122,7 @@ def prover(resolved: Resolved) -> _Prover:
         for f in forms:
             p.item(f)
     for f in resolved.forms:
+        p.top_level(f)
         p.item(f)
     return p
 
@@ -198,8 +199,45 @@ def _sig_type(node: Node) -> Type:
             return FuncT(tuple(args[:-1]), args[-1])
         return UNKNOWN
     if isinstance(node, Form) and node.items:
-        return _sig_type(node.items[0])
+        base = _sig_type(node.items[0])
+        return _refine_literal(base, node.items[1:])
     return UNKNOWN
+
+
+def _literal_value(node: Node):
+    if isinstance(node, (IntLit, RealLit)):
+        return node.value
+    if isinstance(node, RatioLit):
+        return node.value
+    if isinstance(node, (StrLit, BoolLit, ColorLit)):
+        return node.value
+    if _label(node) == "-" and len(node.items) == 2:
+        v = _literal_value(node.items[1])
+        return -v if v is not None else None
+    return None
+
+
+def _refine_literal(base: Type, conditions) -> Type:
+    """A type with the conditions written in a signature: comparisons with numbers, and one-of
+    with literal values."""
+    lo = hi = None
+    lo_open = hi_open = False
+    one_of = None
+    for c in conditions:
+        head = _label(c)
+        if head in (">=", ">", "<=", "<") and len(c.items) == 2:
+            v = _literal_value(c.items[1])
+            if v is None:
+                continue
+            if head in (">=", ">"):
+                lo, lo_open = Fraction(v), head == ">"
+            else:
+                hi, hi_open = Fraction(v), head == "<"
+        elif head == "one-of":
+            one_of = tuple(_literal_value(x) for x in c.items[1:])
+    if lo is None and hi is None and one_of is None:
+        return base
+    return Refined(base, lo, hi, lo_open, hi_open, one_of)
 
 
 class _Prover:
@@ -257,8 +295,19 @@ class _Prover:
     def refined(self, t: Type, conditions) -> Type:
         lo = hi = None
         lo_open = hi_open = False
+        one_of = None
+        core = _strip(without_none(t))
         for c in conditions:
             head = _label(c)
+            if (
+                head in (">=", ">", "<=", "<")
+                and _number(core) not in (0, 1, 2)
+                and core != UNKNOWN
+            ):
+                # A comparison is a condition on int, ratio and real only (Rule constraints).
+                self.fail(f"({head} …) is not a condition on {core}", c)
+            if head == "length" and not (isinstance(core, ListT) or core in (STRING, UNKNOWN)):
+                self.fail(f"(length …) is not a condition on {core}", c)
             value = (
                 self.known_number(c.items[1]) if isinstance(c, Form) and len(c.items) == 2 else None
             )
@@ -266,9 +315,13 @@ class _Prover:
                 lo, lo_open = value, head == ">"
             elif head in ("<=", "<") and value is not None:
                 hi, hi_open = value, head == "<"
-        if lo is None and hi is None:
+            elif head == "one-of":
+                one_of = tuple(self.known(x) for x in c.items[1:])
+                if any(v is NOT_KNOWN for v in one_of):
+                    self.fail("the choices of one-of are known when compiling", c)
+        if lo is None and hi is None and one_of is None:
             return t
-        return Refined(t, lo, hi, lo_open, hi_open)
+        return Refined(t, lo, hi, lo_open, hi_open, one_of)
 
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
@@ -354,6 +407,25 @@ class _Prover:
         for x in node.items[1:]:
             if isinstance(x, Form) and x.items:
                 self.item(x) if self.is_declaration(x) else None
+
+    def top_level(self, node: Node) -> None:
+        """Rule contexts: the top level of a source holds only the forms of the inventory's
+        top-level tables (docs/spec/heads.md)."""
+        if not isinstance(node, Form) or not node.items:
+            return
+        label = _label(node)
+        if label in TOP_LEVEL_HEADS:
+            return
+        head = node.items[0]
+        if self.declaration_kind(node) in ("variable", "func"):
+            return
+        if (
+            label in SHAPE_ATTRIBUTES
+            or label in LISTENER_HEADS
+            or label == "term"
+            or _nullable_shape(head)
+        ):
+            self.fail(f"the top level of a source does not hold a {label or 'shape'}", node)
 
     def docstring(self, node: Form) -> None:
         """Rule docstrings: one docstring, a plain string literal, after the arguments of a
@@ -797,15 +869,27 @@ class _Prover:
             self.fail(f"{what} may be none, and none is not allowed here", node)
         if not subtype(without_none(a), e):
             self.fail(f"{what} is of type {a}, where {e} is expected", node)
-        if not self.meets(actual, expected):
+        if not self.meets(actual, expected, self.known(node)):
             self.fail(
                 f"{what} may break the conditions of {expected} (its range is {_rng(actual)})", node
             )
 
-    def meets(self, actual: Type, expected: Type) -> bool:
-        """Whether the prover counts the value as meeting the comparisons of the expected type
-        (Rule constraint-proof): its range lies inside theirs."""
+    def meets(self, actual: Type, expected: Type, value=None) -> bool:
+        """Whether the prover counts the value as meeting the conditions of the expected type
+        (Rule constraint-proof): a known value that meets them, a type with only those choices,
+        or a range that lies inside the comparisons."""
         target = without_none(expected)
+        if isinstance(target, ListT) and isinstance(without_none(actual), ListT):
+            return self.meets(without_none(actual).item, target.item)
+        if isinstance(target, Refined) and target.one_of is not None:
+            have = without_none(actual)
+            if value is not None and value is not NOT_KNOWN:
+                from mathterpiece.middle.evaluate import _equal
+
+                return any(_equal(value, c) for c in target.one_of)
+            if isinstance(have, Refined) and have.one_of is not None:
+                return set(have.one_of) <= set(target.one_of)
+            return True
         if not isinstance(target, Refined) or (target.lo is None and target.hi is None):
             return True
         have = _rng(without_none(actual))
@@ -1349,6 +1433,8 @@ class _Prover:
                 self.fail(
                     f"an argument of type {_strip(a)} where {_strip(expected)} is expected", node
                 )
+            if not isinstance(expected, FuncT) and not self.meets(a, expected):
+                self.fail(f"an argument may break the conditions of {expected}", node)
         result = _subst(signature_type(sig.get("result")), chosen)
         if _number(without_none(result)) is not None and not isinstance(
             without_none(result), Refined
@@ -1500,6 +1586,11 @@ def _no_range(t: Type) -> Type:
     return NoRange(t) if _number(t) is not None else t
 
 
+TOP_LEVEL_HEADS = frozenset(
+    """type interface motif variant animation scene formula record font palette parametric
+    movement canvas readout display slider range-slider dial number-field text-field toggle select
+    multi-select button play stepper func colormap var import let foreach doc""".split()
+)
 WRITER_HEADS = (
     frozenset(
         """slider range-slider dial number-field text-field toggle select multi-select button play
