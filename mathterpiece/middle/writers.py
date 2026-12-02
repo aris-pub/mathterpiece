@@ -422,7 +422,11 @@ class _Writers:
         def covered(key: int, through: bool) -> bool:
             here = all(("a", key, a) in written for a in ("drawn", "opacity"))
             ok = through or here
-            return ok and all(covered(c, ok) for c in self.children.get(key, ()))
+            children = self.children.get(key, ())
+            if not ok and children:
+                # A collection that the movement does not write is drawn as its members are.
+                return all(covered(c, False) for c in children)
+            return ok and all(covered(c, ok) for c in children)
 
         if not covered(source.decl, False):
             self.fail(
@@ -430,6 +434,21 @@ class _Writers:
                 " of every shape that it holds",
                 node,
             )
+        inside = {source.decl}
+        todo = [source.decl]
+        while todo:
+            for c in self.children.get(todo.pop(), ()):
+                if c not in inside:
+                    inside.add(c)
+                    todo.append(c)
+        for w in written:
+            if w[0] != "a" or w[1] not in inside:
+                # Rule show-and-hide-targets.
+                self.fail(
+                    f"the movement of an {kind} writes only to attributes of its source and of"
+                    " the shapes that it holds",
+                    node,
+                )
 
     def movement(self, node: Form, stand_in: bool) -> list:
         label = _label(node)
