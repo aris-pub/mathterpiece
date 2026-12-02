@@ -130,6 +130,12 @@ def power(a: Range, b: Range, b_known: int | None) -> tuple[Range, bool]:
         values = [v for v in values if v is not None]
         return (min(values, key=Fraction), max(values, key=Fraction)), False
     lo_a = Fraction(a[0])
+    if k <= 1 and num.kind(b[0]) == 0 and Fraction(b[0]) >= 0 and lo_a < 0:
+        # A negative int or ratio to an int power that is never negative: the sign may go either
+        # way, and the size is at most the largest base to the largest exponent.
+        top = max(num.absolute(a[0]), num.absolute(a[1]), key=Fraction)
+        m = num.power(top, b[1]) if Fraction(top) >= 1 else 1
+        return (num.neg(m), m), False
     if lo_a > 0 or lo_a == 0 and Fraction(b[0]) >= 0:
         values = [num.power(x, y) for x in a for y in b]
         values = [v for v in values if v is not None]

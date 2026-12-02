@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from decimal import Decimal
 from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
@@ -122,7 +123,12 @@ class Evaluator:
         if label == "let":
             inner = dict(env)
             for pair in items[1].items:
-                inner[pair.items[0].decl] = self.evaluate(pair.items[1], inner)
+                # A value that nothing reads is not evaluated (Rule forms-evaluate-some-parts),
+                # so one that is not known only matters when it is read.
+                try:
+                    inner[pair.items[0].decl] = self.evaluate(pair.items[1], inner)
+                except NotKnown:
+                    inner.pop(pair.items[0].decl, None)
             return self.evaluate(items[2], inner)
         if label == "list-of":
             return [self.evaluate(x, env) for x in items[1:]]
@@ -263,7 +269,12 @@ class Evaluator:
                 return num.clamp(math.log(x) / math.log(b))
             return num.clamp(math.log(x))
         if name in ("round", "floor", "ceil"):
-            x = Fraction(args[0]) if not isinstance(args[0], float) else Fraction(args[0])
+            # A real is rounded on its shortest decimal form (Rule rounding).
+            x = (
+                Fraction(Decimal(repr(args[0])))
+                if isinstance(args[0], float)
+                else Fraction(args[0])
+            )
             if name == "floor":
                 return math.floor(x)
             if name == "ceil":
@@ -396,6 +407,13 @@ class Evaluator:
                 acc = call(args[2], [acc, x])
             return acc
         if name == "sum":
+            if any(isinstance(x, float) for x in xs) and not any(
+                isinstance(x, complex) for x in xs
+            ):
+                # The exact sum, rounded once (Rule correctly-rounded-reals).
+                return num.clamp(
+                    math.fsum(float(x) if isinstance(x, float) else Fraction(x) for x in xs)
+                )
             return num.add(0, *xs) if xs else 0
         if name == "count":
             return sum(1 for x in xs if call(args[1], [x]))
