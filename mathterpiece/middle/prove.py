@@ -339,6 +339,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.animation_params: set = set()
         self.node_types: dict[int, tuple] = {}
         self.modular_nodes: dict[int, tuple] = {}
         self.member_templates: dict[int, dict] = {}
@@ -522,13 +523,19 @@ class _Prover:
             # The body is checked once, with each parameter of its type (Rule
             # check-bodies-once).
             self.params(node.items[2])
-            for x in node.items[3:]:
-                if _label(x) in ("as", "doc"):
-                    continue
-                if label == "animation":
-                    self.expr(x)
-                else:
-                    self.item(x)
+            saved_params = self.animation_params
+            if label == "animation":
+                self.animation_params = {_param_key(p) for p in node.items[2].items}
+            try:
+                for x in node.items[3:]:
+                    if _label(x) in ("as", "doc"):
+                        continue
+                    if label == "animation":
+                        self.expr(x)
+                    else:
+                        self.item(x)
+            finally:
+                self.animation_params = saved_params
             if label in ("motif", "variant"):
                 # The attributes of a shape declared with the template: its parameters, and the
                 # variables and the shapes of a motif's body (Rule motif-shapes).
@@ -1916,6 +1923,7 @@ class _Prover:
                     expected = self.types.get(_param_key(prm), UNKNOWN)
                     if expected != UNKNOWN and not _is_seed_type(prm):
                         self.check(self.expr(x), expected, x, "an argument of an animation")
+                self.use_durations(template, given, node)
                 return Obj("movement")
             t = self.types.get(fn.decl, UNKNOWN)
             args = [
@@ -2130,6 +2138,11 @@ class _Prover:
             if label == "to":
                 self.check(self.expr(value), _strip(target), value, "the value of a to")
             elif label in ("duration", "lag"):
+                if self.reads_animation_parameter(value):
+                    # Known only at each use of the animation, where it is checked with the
+                    # arguments (Rules known-durations and animation-movements).
+                    self.expr(value)
+                    continue
                 self.check(self.expr(value), NONNEG, value, f"the {label}")
                 if self.read_while_drawing(value):
                     self.fail(f"the {label} of a movement is known when compiling", value)
@@ -2151,6 +2164,52 @@ class _Prover:
                     self.fail(
                         f"a path evaluates to {_strip(t.result)}, not the type of the target", value
                     )
+
+    def reads_animation_parameter(self, node: Node) -> bool:
+        return bool(self.animation_params) and any(
+            isinstance(x, Ref) and x.decl in self.animation_params for x in _walk_nodes(node)
+        )
+
+    def use_durations(self, template: Form, given: list, node: Form) -> None:
+        """The durations and lags of the body of an animation that read its parameters, with the
+        arguments of one use in place of them: each known when compiling, and not below 0 (Rules
+        known-durations and animation-movements)."""
+        params = template.items[2].items
+        keys = {_param_key(p) for p in params}
+        values = {}
+        for k, prm in enumerate(params):
+            arg = (
+                given[k]
+                if k < len(given)
+                else (prm.items[2] if isinstance(prm, Form) and len(prm.items) > 2 else None)
+            )
+            v = self.known(arg) if arg is not None else NOT_KNOWN
+            values[_param_key(prm)] = v
+        for m in _walk_nodes(template):
+            if _label(m) != "move":
+                continue
+            for x in m.items[2:]:
+                if _label(x) not in ("duration", "lag") or len(x.items) != 2:
+                    continue
+                if not any(isinstance(r, Ref) and r.decl in keys for r in _walk_nodes(x.items[1])):
+                    continue
+                if any(
+                    isinstance(r, Ref) and values.get(r.decl) is NOT_KNOWN
+                    for r in _walk_nodes(x.items[1])
+                ):
+                    self.fail(
+                        f"the {_label(x)} of a movement is known when compiling, and an argument"
+                        " that it reads is not",
+                        node,
+                    )
+                saved = dict(self.values)
+                self.values.update({k: v for k, v in values.items() if v is not NOT_KNOWN})
+                try:
+                    v = self.known(x.items[1])
+                finally:
+                    self.values = saved
+                if v is NOT_KNOWN or not _is_plain_number(v) or v < 0:
+                    self.fail(f"the {_label(x)} of a movement is a number of at least 0", node)
 
     def read_while_drawing(self, node: Node) -> bool:
         """Whether an expression reads a variable that is not const, an attribute of a shape, or
