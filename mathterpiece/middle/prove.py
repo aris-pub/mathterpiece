@@ -1758,9 +1758,21 @@ class _Prover:
                 from mathterpiece.middle.evaluate import _equal
 
                 return any(_equal(value, c) for c in target.one_of)
+            if have == NONE:
+                return True
             if isinstance(have, Refined) and have.one_of is not None:
                 return set(have.one_of) <= set(target.one_of)
-            return True
+            if isinstance(have, Union) and all(
+                isinstance(m, Refined) and m.one_of is not None for m in have.members
+            ):
+                return all(set(m.one_of) <= set(target.one_of) for m in have.members)
+            r = _rng(have)
+            if r is not None and _number(have) == 0 and r[1] - r[0] <= 1000:
+                # An int whose range holds only choices.
+                return all(k in target.one_of for k in range(int(r[0]), int(r[1]) + 1))
+            # A value of a wider type, as a free string, is not proved to be a choice (Rule
+            # constraint-proof).
+            return have == UNKNOWN
         if not isinstance(target, Refined) or (target.lo is None and target.hi is None):
             return True
         if isinstance(without_none(actual), NoRange) and not _is_plain_number(value):
@@ -1826,7 +1838,9 @@ class _Prover:
         if isinstance(node, ComplexLit):
             return COMPLEX
         if isinstance(node, StrLit):
-            return STRING
+            # A string literal is of the type that holds its one value, so a choice is proved
+            # where it is written (Rule constraint-proof).
+            return Refined(STRING, None, None, one_of=(node.value,))
         if isinstance(node, BoolLit):
             return BOOL
         if isinstance(node, NoneLit):
