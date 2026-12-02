@@ -107,6 +107,17 @@ class Modular(Type):
         return f"(modular {self.base} {self.lo} {self.hi})"
 
 
+@dataclass(frozen=True)
+class NoRange(Type):
+    """A number type whose range the prover does not work out yet: Rule constraint-proof counts it
+    as meeting every condition, so that no source is rejected for it. As a set, it is its base."""
+
+    base: Type
+
+    def __str__(self) -> str:
+        return str(self.base)
+
+
 UNKNOWN = Unknown()
 INT, RATIO, REAL, COMPLEX = (Prim(n) for n in NUMBERS)
 BOOL, STRING, COLOR, POINT, NONE = (Prim(n) for n in ("bool", "string", "color", "point", "none"))
@@ -167,10 +178,14 @@ def union(*types: Type) -> Type:
 
 
 def has_none(t: Type) -> bool:
+    if isinstance(t, Refined):
+        return has_none(t.base)
     return t == NONE or isinstance(t, Union) and NONE in t.members
 
 
 def without_none(t: Type) -> Type:
+    if isinstance(t, Refined) and has_none(t.base):
+        return Refined(without_none(t.base), t.lo, t.hi, t.lo_open, t.hi_open, t.one_of)
     if isinstance(t, Union):
         rest = [m for m in t.members if m != NONE]
         return union(*rest) if rest else NONE
@@ -179,7 +194,7 @@ def without_none(t: Type) -> Type:
 
 def base(t: Type) -> Type:
     """The type without its conditions."""
-    return t.base if isinstance(t, Refined) else t
+    return t.base if isinstance(t, (Refined, NoRange)) else t
 
 
 def _number_rank(t: Type) -> int | None:
@@ -213,6 +228,10 @@ def subtype(a: Type, b: Type) -> bool:
     """Whether every value of a is a value of b (Rule subtypes)."""
     if isinstance(a, Unknown) or isinstance(b, Unknown) or a == b:
         return True
+    if isinstance(a, NoRange):
+        return subtype(a.base, b)
+    if isinstance(b, NoRange):
+        return subtype(a, b.base)
     if isinstance(a, Union):
         return all(subtype(m, b) for m in a.members)
     if isinstance(b, Union):
