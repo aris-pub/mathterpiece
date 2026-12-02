@@ -1591,9 +1591,10 @@ class _Prover:
             return True
         k = _number(target.base) or 0
         want = rg.of_type(min(k, 2), target.lo, target.hi, target.lo_open, target.hi_open)
-        if k == 1:
-            # A ratio has no next ratio, so an end that the comparison leaves out is met only by a
-            # range that stays strictly inside it.
+        if k in (1, 2):
+            # A ratio has no next ratio, and the next real past an end may be clamped back onto
+            # it, so an end that the comparison leaves out is met only by a range that stays
+            # strictly inside it.
             if target.lo_open and target.lo is not None and Fraction(have[0]) <= target.lo:
                 return False
             if target.hi_open and target.hi is not None and Fraction(have[1]) >= target.hi:
