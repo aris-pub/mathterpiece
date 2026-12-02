@@ -28,7 +28,8 @@ COMPONENTS = frozenset(
     multi-select button play stepper""".split()
 )
 SHAPE_KINDS = frozenset(
-    "circle rect ellipse line triangle polyline polygon bezier arc ring text group row column".split()
+    """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
+    column""".split()
 )
 # The names under which the runtime evaluates the built-in functions that the spec renamed.
 RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "shade": "darken"}
@@ -208,6 +209,9 @@ class _Lowerer:
         kind = _shape_kind(node)
         if label == "scene":
             self.scene(node)
+            return
+        if label == "formula":
+            self.formula(node)
             return
         if kind is not None:
             self.shape(node, kind, parent, defaults)
@@ -480,7 +484,7 @@ class _Lowerer:
             return Attribute(t, None, start=e) if starting else Attribute(t, None, e)
 
     def transform(self, frame: dict) -> Attribute:
-        """The transform that the runtime reads, from the rotate, scale-x and scale-y of the spec."""
+        """The transform that the runtime reads, from the spec's rotate, scale-x and scale-y."""
         nodes = [frame.get("rotate"), frame.get("scale-x"), frame.get("scale-y")]
         if all(n is None for n in nodes):
             return Attribute(old.TRANSFORM, IDENTITY)
@@ -613,7 +617,7 @@ class _Lowerer:
             else:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
-        i = self.add(obj, _key(name))
+        self.add(obj, _key(name))
         movement = next((x for x in positional if _is_movement(x, self)), None)
         others = [x for x in positional if x is not movement]
         if kind in LISTENERS_ON_VIEWS or kind in ("on-pointermove",) and not others:
@@ -809,7 +813,7 @@ class _Lowerer:
             # A lag between 0 and 1: each member starts after a wait of the lag times the
             # duration of the member before it, added up (Rule lag-starts).
             start, timed = 0.0, []
-            for k, s in enumerate(steps):
+            for s in steps:
                 timed.append(("in-order", ("wait", start), s) if start else s)
                 start += lag * _duration(s)
             step = ("at-once", *timed)
@@ -853,6 +857,84 @@ class _Lowerer:
         return self.step(body[0], inner, defaults) if body else ("wait", 0)
 
     # Expressions.
+
+    def formula(self, node: Form) -> None:
+        """A formula and its terms (docs/spec/formulas.md): each term of its string is an object,
+        named through the formula, with the attributes of the term signature."""
+        name = node.items[1]
+        tex_node = node.items[2] if len(node.items) > 2 else None
+        tex = self.safe_known(tex_node) or ""
+        obj = Obj("formula", _text(name), old.Prim("formula"))
+        i = self.add(obj, _key(name))
+        named = _merged("term")["named"]
+        defaults: dict = {}
+        forms: dict = {}
+        exists: dict = {}
+        rest = []
+        for x in node.items[3:]:
+            label = _label(x)
+            if label == "defaults":
+                defaults.update({_label(d): d for d in x.items[1:] if _label(d)})
+            elif label == "term" and len(x.items) > 1 and isinstance(x.items[1], Ref):
+                forms[x.items[1].decl] = x
+            elif label == "exists-when" and len(x.items) == 3 and isinstance(x.items[1], Ref):
+                exists[x.items[1].decl] = x.items[2]
+            elif label != "doc":
+                rest.append(x)
+        members = {}
+        saved = self.prefix
+        self.prefix = f"{saved}{obj.name}." if obj.name else saved
+        try:
+            for decl in self.term_keys(node):
+                text = self.resolved.decls[decl].text
+                given = {
+                    _label(a): a
+                    for a in (forms[decl].items[2:] if decl in forms else ())
+                    if _label(a)
+                }
+                attrs = {}
+                for label, spec in named.items():
+                    t = _attr_type(label, spec)
+                    if label in given:
+                        attrs[label] = self.attribute(given[label].items[1], t)
+                    elif label in defaults:
+                        attrs[label] = self.attribute(defaults[label].items[1], t)
+                    else:
+                        attrs[label] = Attribute(t, self.default(spec, "term", label))
+                attrs["exists"] = (
+                    self.attribute(exists[decl], old.BOOL)
+                    if decl in exists
+                    else Attribute(old.BOOL, True)
+                )
+                tex_arg = [
+                    a
+                    for a in (forms[decl].items[2:] if decl in forms else ())
+                    if isinstance(a, StrLit)
+                ]
+                if tex_arg:
+                    attrs["tex"] = Attribute(old.STRING, tex_arg[0].value)
+                term = Obj("term", text, old.Prim("term"), attrs=attrs)
+                term.parent = i
+                term.data = {"term": text}
+                j = self.add(term, decl)
+                obj.members.append(j)
+                members[text] = j
+            for x in rest:
+                self.item(x, i)
+        finally:
+            self.prefix = saved
+        for x in rest:
+            if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
+                members[x.items[1].text] = self.ids.get(x.items[1].decl)
+        obj.data = {"tex": tex, "members": members}
+
+    def term_keys(self, node: Form) -> list[int]:
+        """The keys of the terms of a formula, in the order of its string."""
+        keys = []
+        for d in self.resolved.decls.values():
+            if d.kind == "term" and d.pos == node.items[2].pos:
+                keys.append(d.key)
+        return keys
 
     def motif_of(self, node: Form) -> Form | None:
         """The declaration of the motif that a shape is declared with, if it is."""

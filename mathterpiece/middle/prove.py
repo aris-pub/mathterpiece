@@ -434,6 +434,31 @@ class _Prover:
             if isinstance(x, Form) and x.items:
                 self.item(x) if self.is_declaration(x) else None
 
+    def order(self, node: Form, kind: str) -> None:
+        """Rule named-arguments-first: the named arguments come after the positional arguments
+        and before the body, with (like …) first."""
+        sig = _merged(kind) if kind in SIGNATURES else None
+        if sig is None:
+            return
+        named = set(sig["named"]) | {"like", "doc", "as", "defaults"}
+        phase = 0
+        seen_named = False
+        for x in node.items[2:]:
+            label = _label(x)
+            if label == "doc":
+                continue
+            if label in named and isinstance(x, Form) and isinstance(x.items[0], Name):
+                if phase == 2:
+                    self.fail(f"the named argument ({label} …) comes before the body", x)
+                if label == "like" and seen_named:
+                    self.fail("(like …) comes first among the named arguments", x)
+                seen_named = True
+                phase = 1
+            elif self.body_item(x, kind):
+                phase = 2
+            elif phase >= 1 and kind in ("formula",):
+                self.fail("the positional arguments come before the named arguments", x)
+
     def exists_when(self, node: Form) -> None:
         """(exists-when S C): S a shape declared with H|none, and C a bool (Rule exists-when)."""
         if len(node.items) != 3:
@@ -622,6 +647,11 @@ class _Prover:
         argument is checked against the type that the signature gives it (Rule expected-types)."""
         self.docstring(node)
         self.contexts(node, kind)
+        self.order(node, kind)
+        if kind == "formula":
+            tex = self.known(node.items[2]) if len(node.items) > 2 else NOT_KNOWN
+            if not isinstance(tex, str):
+                self.fail("the string of a formula is a string known when compiling", node)
         sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
         named, slots = sig["named"], sig["positional"]
         start = 1
@@ -651,6 +681,15 @@ class _Prover:
                 self.object(x, "term")
             elif label == "exists-when":
                 self.exists_when(x)
+            elif label == "defaults" and kind == "formula":
+                term = _merged("term")["named"]
+                for d in x.items[1:]:
+                    if _label(d) not in term:
+                        self.fail(f"{_label(d)} is not an argument of a term", d)
+                    expected = signature_type(term[_label(d)].get("value"))
+                    self.check(
+                        self.expr(d.items[1]), expected, d.items[1], f"the default {_label(d)}"
+                    )
             elif label == "defaults" and kind in ("group", "row", "column", "scene"):
                 from mathterpiece.middle.lower import ANY_DEFAULT
 
@@ -1526,7 +1565,8 @@ class _Prover:
                         self.fail("the function passed here may evaluate to none", node)
                     if not subtype(_strip(without_none(a.result)), _strip(want)):
                         self.fail(
-                            f"the function passed here evaluates to {_strip(a.result)}, where {_strip(want)} is expected",
+                            f"the function passed here evaluates to {_strip(a.result)},"
+                            f" where {_strip(want)} is expected",
                             node,
                         )
         result = _subst(signature_type(sig.get("result")), chosen)
