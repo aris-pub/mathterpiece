@@ -764,6 +764,14 @@ class _Lowerer:
                     attr.expr = self.checked(e, value, declared)
         else:
             attr.value = _default_value(declared)
+        if (
+            not attr.bound
+            and isinstance(attr.value, int)
+            and not isinstance(attr.value, bool)
+            and _strip_ranges(new.without_none(declared)) == new.REAL
+        ):
+            # A real variable holds a real, even when its value is a whole number.
+            attr.value = num.to_real(attr.value)
         ends = _modular_ends(declared)
         if ends is not None:
             # Rule modular-types: the variable brings the number that it holds into its interval.

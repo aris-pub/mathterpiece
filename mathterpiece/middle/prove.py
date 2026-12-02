@@ -1643,7 +1643,10 @@ class _Prover:
             self.evaluator.refuses_none = self.refuses_none
         try:
             return self.evaluator.evaluate(node, self.values)
-        except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
+        except TooDeep:
+            # Rule call-depth-limit.
+            self.fail("a call known when compiling goes deeper than 256 calls", node)
+        except (NotKnown, RecursionError, TypeError, ValueError, ZeroDivisionError):
             return NOT_KNOWN
 
     def refuses_none(self, key: int) -> bool:
@@ -1983,6 +1986,10 @@ class _Prover:
                     if not given and decl.text == "rand":
                         return _ranged(REAL, (0.0, 1.0))
                     if len(ends) == 2 and all(_is_plain_number(v) for v in ends):
+                        if ends[0] > ends[1]:
+                            # Bounds in the wrong order make the call none (Rule
+                            # none-for-known-arguments).
+                            return NONE
                         return _ranged(base, (ends[0], ends[1]))
                     return _ranged(base, rg.whole(0 if base == INT else 2))
                 return result
@@ -2920,6 +2927,9 @@ class _Prover:
             chosen[letter] = u
         for a, p in pairs:
             expected = _subst(p, chosen)
+            if a == NONE:
+                # An argument that is none makes the call none (Rule none-propagates).
+                continue
             if not subtype(_strip(without_none(a)), _strip(expected)) and not isinstance(
                 expected, FuncT
             ):

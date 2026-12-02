@@ -9,6 +9,7 @@ whose value is known only while drawing."""
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass, field
 from decimal import Decimal, localcontext
 from fractions import Fraction
@@ -32,7 +33,10 @@ from mathterpiece.nodes import (
 )
 
 # The call depth limit (Rule call-depth-limit).
-CALL_DEPTH_LIMIT = 1000
+# max-call-depth (Rule call-depth-limit).
+CALL_DEPTH_LIMIT = 256
+# Each call of the evaluator takes a few frames of Python's stack.
+sys.setrecursionlimit(max(sys.getrecursionlimit(), 40_000))
 CONSTANTS = {"pi": math.pi, "tau": math.tau, "euler": math.e}
 
 
