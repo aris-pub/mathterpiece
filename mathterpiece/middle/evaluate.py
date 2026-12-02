@@ -1,0 +1,458 @@
+"""Evaluation of the expressions known when compiling (docs/spec/evaluation.md), for the fold step
+(Rule compile-steps) and for the values known in the prove step.
+
+A value is an int, a Fraction (a ratio), a float (a real), a complex, a bool, a str (a string or
+a color, "#rrggbbaa" or "light-dark(…)"), a tuple of two floats (a point), a list (a list), a dict
+(a record), a Closure (a function), or None (none). evaluate raises NotKnown for an expression
+whose value is known only while drawing."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from fractions import Fraction
+
+from mathterpiece import builtins as old_builtins
+from mathterpiece import colors
+from mathterpiece.middle import numbers as num
+from mathterpiece.middle.resolve import Def, Ref
+from mathterpiece.nodes import (
+    BoolLit,
+    ColorLit,
+    ComplexLit,
+    Form,
+    IntLit,
+    Name,
+    Node,
+    NoneLit,
+    RatioLit,
+    RealLit,
+    StrLit,
+)
+
+# The call depth limit (Rule call-depth-limit).
+CALL_DEPTH_LIMIT = 1000
+CONSTANTS = {"pi": math.pi, "tau": math.tau, "euler": math.e}
+
+
+class NotKnown(Exception):
+    """The expression's value is known only while drawing."""
+
+
+class TooDeep(Exception):
+    """A call goes beyond the call depth limit."""
+
+
+@dataclass
+class Closure:
+    params: list[int]
+    body: Node
+    env: dict
+
+
+def _label(node: Node) -> str | None:
+    if isinstance(node, Form) and node.items and isinstance(node.items[0], Name):
+        first = node.items[0]
+        if len(first.parts) == 1 and isinstance(first.parts[0], str):
+            return first.parts[0]
+    return None
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, Fraction, float, complex)) and not isinstance(v, bool)
+
+
+def _real(v) -> float:
+    return num.to_real(v) if not isinstance(v, float) else v
+
+
+class Evaluator:
+    def __init__(self, decls: dict, functions: dict[int, tuple]):
+        """decls: the declarations of the resolved source. functions: for each declared
+        function, its parameter keys and its body."""
+        self.decls = decls
+        self.functions = functions
+        self.depth = 0
+
+    def evaluate(self, node: Node, env: dict):
+        if isinstance(node, (IntLit, RealLit, ComplexLit)):
+            return num.clamp(node.value)
+        if isinstance(node, RatioLit):
+            return num.clamp(num.ratio(node.value))
+        if isinstance(node, (StrLit, BoolLit)):
+            return node.value
+        if isinstance(node, ColorLit):
+            return node.value
+        if isinstance(node, NoneLit):
+            return None
+        if isinstance(node, Ref):
+            if node.decl in env:
+                return env[node.decl]
+            decl = self.decls.get(node.decl)
+            if decl is not None and decl.kind == "builtin" and node.text in CONSTANTS:
+                return CONSTANTS[node.text]
+            if decl is not None and decl.kind == "builtin":
+                return ("builtin", node.text)
+            if node.decl in self.functions:
+                params, body = self.functions[node.decl]
+                return Closure(params, body, {})
+            raise NotKnown
+        if not isinstance(node, Form) or not node.items:
+            raise NotKnown
+        label = _label(node)
+        items = node.items
+        if label == "if":
+            test = self.evaluate(items[1], env)
+            if test is None:
+                return None
+            return self.evaluate(items[2] if test else items[3], env)
+        if label == "let":
+            inner = dict(env)
+            for pair in items[1].items:
+                inner[pair.items[0].decl] = self.evaluate(pair.items[1], inner)
+            return self.evaluate(items[2], inner)
+        if label == "list-of":
+            return [self.evaluate(x, env) for x in items[1:]]
+        if label == "point-of":
+            x, y = (self.evaluate(v, env) for v in items[1:3])
+            if x is None or y is None:
+                return None
+            return (_real(x), _real(y))
+        if label == "color-of":
+            v = self.evaluate(items[1], env)
+            return colors.parse_color(v) if isinstance(v, str) else None
+        if label == "fn":
+            params = items[1]
+            keys = (
+                [params.decl]
+                if isinstance(params, Def)
+                else [p.decl if isinstance(p, Def) else p.items[1].decl for p in params.items]
+            )
+            return Closure(keys, items[2], dict(env))
+        if label == "as":
+            return self.evaluate(items[2], env)
+        if label == "free":
+            return self.evaluate(items[1], env)
+        if label == "or?":
+            for x in items[1:]:
+                v = self.evaluate(x, env)
+                if v is not None:
+                    return v
+            return None
+        if label == ".":
+            return self.part(self.evaluate(items[1], env), items[2], env)
+        if label in ("rec",):
+            raise NotKnown
+        fn = self.evaluate(items[0], env)
+        named = {}
+        args = []
+        for x in items[1:]:
+            if (
+                isinstance(x, Form)
+                and x.items
+                and isinstance(x.items[0], Name)
+                and _label(x) not in SPECIAL_FORMS
+            ):
+                named[_label(x)] = [self.evaluate(v, env) for v in x.items[1:]]
+            else:
+                args.append(self.evaluate(x, env))
+        return self.apply(fn, args, named)
+
+    def part(self, whole, key, env):
+        if whole is None:
+            return None
+        if isinstance(key, StrLit):
+            label = key.value
+            if isinstance(whole, tuple) and label in ("x", "y"):
+                return whole[0 if label == "x" else 1]
+            if isinstance(whole, list) and label == "length":
+                return len(whole)
+            if isinstance(whole, dict):
+                if label not in whole:
+                    raise NotKnown
+                return whole[label]
+            raise NotKnown
+        k = self.evaluate(key, env)
+        if isinstance(whole, (list, tuple)) and isinstance(k, int) and not isinstance(k, bool):
+            n = len(whole)
+            if -n <= k < n:
+                return whole[k]
+            return None
+        raise NotKnown
+
+    def apply(self, fn, args: list, named: dict | None = None):
+        named = named or {}
+        if isinstance(fn, Closure):
+            if self.depth >= CALL_DEPTH_LIMIT:
+                raise TooDeep
+            env = dict(fn.env)
+            for k, a in zip(fn.params, args, strict=False):
+                env[k] = a
+            self.depth += 1
+            try:
+                return self.evaluate(fn.body, env)
+            finally:
+                self.depth -= 1
+        if isinstance(fn, tuple) and fn and fn[0] == "builtin":
+            return self.builtin(fn[1], args, named)
+        raise NotKnown
+
+    def builtin(self, name: str, args: list, named: dict):
+        if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
+            # A call evaluates to none when an argument is none (Rule none-propagates).
+            return None
+        if name in ("+", "-", "*"):
+            return self.arith(name, args)
+        if name == "/":
+            if len(args) == 2 and isinstance(args[0], tuple):
+                return (
+                    None
+                    if args[1] == 0
+                    else (args[0][0] / _real(args[1]), args[0][1] / _real(args[1]))
+                )
+            return num.div(*args)
+        if name == "mod":
+            return num.mod(*args)
+        if name == "^":
+            return num.power(*args)
+        if name in ("<", "<=", ">", ">="):
+            a, b = Fraction(args[0]), Fraction(args[1])
+            return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[name]
+        if name in ("=", "!="):
+            same = _equal(args[0], args[1])
+            return same if name == "=" else not same
+        if name == "not":
+            return not args[0]
+        if name == "none?":
+            return args[0] is None
+        if name == "some?":
+            return args[0] is not None
+        if name == "abs":
+            return num.absolute(args[0])
+        if name == "sqrt":
+            return num.sqrt(args[0])
+        if name == "log":
+            x = _real(args[0])
+            if x <= 0:
+                return None
+            if len(args) > 1:
+                b = _real(args[1])
+                if b <= 0 or b == 1:
+                    return None
+                return num.clamp(math.log(x) / math.log(b))
+            return num.clamp(math.log(x))
+        if name in ("round", "floor", "ceil"):
+            x = Fraction(args[0]) if not isinstance(args[0], float) else Fraction(args[0])
+            if name == "floor":
+                return math.floor(x)
+            if name == "ceil":
+                return math.ceil(x)
+            return math.floor(x + Fraction(1, 2)) if x >= 0 else -math.floor(-x + Fraction(1, 2))
+        if name == "places":
+            x, k = Fraction(args[0]), args[1]
+            scale = Fraction(10) ** k
+            y = x * scale
+            r = math.floor(y + Fraction(1, 2)) if y >= 0 else -math.floor(-y + Fraction(1, 2))
+            return num.clamp(float(Fraction(r) / scale))
+        if name in ("min", "max") and not named:
+            items = []
+            for a in args:
+                items.extend(a if isinstance(a, list) else [a])
+            if not items:
+                return None
+            pick = min if name == "min" else max
+            return pick(items, key=Fraction)
+        if name == "tint":
+            return colors.mix(args[0], "#ffffffff", _real(args[1]))
+        if name == "shade":
+            return colors.mix(args[0], "#000000ff", _real(args[1]))
+        if name == "mix":
+            return colors.mix(args[0], args[1], min(max(_real(args[2]), 0.0), 1.0))
+        if name == "light-dark":
+            return colors.light_dark(args[0], args[1])
+        if name == "rgb":
+            channels = [round(min(max(_real(c), 0.0), 1.0) * 255) for c in args]
+            if len(channels) == 3:
+                channels.append(255)
+            return "#" + "".join(f"{c:02x}" for c in channels)
+        if name == "polar":
+            r, a = _real(args[0]), _real(args[1])
+            return (num.clamp(r * math.cos(a)), num.clamp(r * math.sin(a)))
+        if name == "dist":
+            (ax, ay), (bx, by) = args
+            return num.clamp(math.hypot(bx - ax, by - ay))
+        if name == "lerp":
+            return self.lerp(*args)
+        if name == "concat":
+            return "".join(args)
+        if name in LIST_FUNCTIONS or name in ("min", "max") and "key" in named:
+            return self.list_function(name, args, named)
+        if name in old_builtins.BUILTINS:
+            try:
+                v = old_builtins.BUILTINS[name].fold(*(_real(a) for a in args))
+            except (old_builtins.Undefined, ValueError, ZeroDivisionError, OverflowError):
+                return None
+            return num.clamp(v) if _is_number(v) else v
+        raise NotKnown
+
+    def arith(self, name: str, args: list):
+        if any(isinstance(a, list) for a in args):
+            lists = [a for a in args if isinstance(a, list)]
+            if name == "*" and len(lists) == 1:
+                out = lists[0]
+                for a in args:
+                    if not isinstance(a, list):
+                        out = [self.arith("*", [x, a]) for x in out]
+                return out
+            return [self.arith(name, list(xs)) for xs in zip(*lists, strict=True)]
+        if any(isinstance(a, tuple) for a in args):
+            if name == "*":
+                p = next(a for a in args if isinstance(a, tuple))
+                r = next(a for a in args if not isinstance(a, tuple))
+                return (num.clamp(p[0] * _real(r)), num.clamp(p[1] * _real(r)))
+            if name == "-" and len(args) == 1:
+                return (-args[0][0], -args[0][1])
+            xs = [a[0] for a in args]
+            ys = [a[1] for a in args]
+            f = num.add if name == "+" else num.sub
+            return (f(*xs), f(*ys))
+        return {"+": num.add, "-": num.sub, "*": num.mul}[name](*args)
+
+    def lerp(self, a, b, t):
+        t = min(max(_real(t), 0.0), 1.0)
+        if isinstance(a, str):
+            return colors.mix(a, b, t)
+        if isinstance(a, list):
+            if len(a) != len(b):
+                return None
+            return [self.lerp(x, y, t) for x, y in zip(a, b, strict=True)]
+        if isinstance(a, tuple):
+            return tuple(num.clamp(x + (y - x) * t) for x, y in zip(a, b, strict=True))
+        return num.clamp(_real(a) + (_real(b) - _real(a)) * t)
+
+    def list_function(self, name: str, args: list, named: dict):
+        call = self.apply
+        if name == "range":
+            lo, hi = args[0], args[1]
+            if "num" in named:
+                n = named["num"][0]
+                if n < 0:
+                    return None
+                if n == 1:
+                    return [lo]
+                step = num.div(num.sub(hi, lo), n - 1)
+                return [num.add(lo, num.mul(step, k)) for k in range(n)]
+            gap = named.get("gap", [1])[0]
+            if gap == 0:
+                return None
+            out, x = [], lo
+            while (
+                (Fraction(x) < Fraction(hi)) if Fraction(gap) > 0 else (Fraction(x) > Fraction(hi))
+            ):
+                out.append(x)
+                if len(out) > 1_000_000:
+                    return None
+                x = num.add(x, gap)
+            return out
+        xs = args[0]
+        if name == "map":
+            return [call(args[1], [x]) for x in xs]
+        if name == "where":
+            return [x for x in xs if call(args[1], [x])]
+        if name == "first":
+            return next((x for x in xs if call(args[1], [x])), None)
+        if name == "sorted":
+            return sorted(xs, key=lambda x: Fraction(call(args[1], [x])))
+        if name == "reversed":
+            return list(reversed(xs))
+        if name == "reduce":
+            acc = args[1]
+            for x in xs:
+                acc = call(args[2], [acc, x])
+            return acc
+        if name == "sum":
+            return num.add(0, *xs) if xs else 0
+        if name == "count":
+            return sum(1 for x in xs if call(args[1], [x]))
+        if name == "any":
+            return any(call(args[1], [x]) for x in xs) if len(args) > 1 else any(xs)
+        if name == "all":
+            return all(call(args[1], [x]) for x in xs) if len(args) > 1 else all(xs)
+        if name == "joined":
+            return [x for a in args for x in a]
+        if name == "flattened":
+            return [x for a in xs for x in a]
+        if name == "somes":
+            return [x for x in xs if x is not None]
+        if name == "has?":
+            return any(_equal(x, args[1]) for x in xs)
+        if name == "index":
+            return next((k for k, x in enumerate(xs) if _equal(x, args[1])), None)
+        if name == "repeated":
+            return [args[0]] * args[1]
+        if name == "slice":
+            n = len(xs)
+            a, b = (max(0, min(n, v + n if v < 0 else v)) for v in args[1:3])
+            return xs[a:b]
+        if name == "distinct":
+            out, keys = [], []
+            key = named.get("key", [None])[0]
+            for x in xs:
+                k = call(key, [x]) if key is not None else x
+                if not any(_equal(k, seen) for seen in keys):
+                    keys.append(k)
+                    out.append(x)
+            return out
+        if name in ("min", "max"):
+            key = named["key"][0]
+            if not xs:
+                return None
+            pick = min if name == "min" else max
+            return pick(xs, key=lambda x: Fraction(call(key, [x])))
+        raise NotKnown
+
+
+SPECIAL_FORMS = frozenset(
+    {
+        "if",
+        "let",
+        "fn",
+        "list-of",
+        "point-of",
+        ".",
+        "name",
+        "free",
+        "or?",
+        "as",
+        "type-of",
+        "rec",
+        "color-of",
+        "move",
+        "with-lag",
+        "foreach",
+    }
+)
+LIST_FUNCTIONS = frozenset(
+    """range map where first sorted reversed reduce sum count any all joined flattened somes has?
+    index repeated slice distinct""".split()
+)
+
+
+def _equal(a, b) -> bool:
+    """Equality by content (Rule equality-by-content): an int or a ratio compared with a real is
+    converted to the nearest real first."""
+    if _is_number(a) and _is_number(b):
+        if isinstance(a, complex) or isinstance(b, complex):
+            return complex(_real(a) if not isinstance(a, complex) else a) == complex(
+                _real(b) if not isinstance(b, complex) else b
+            )
+        if isinstance(a, float) or isinstance(b, float):
+            return _real(a) == _real(b)
+        return Fraction(a) == Fraction(b)
+    if isinstance(a, str) and isinstance(b, str):
+        return colors.same(a, b)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_equal(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, Closure) or isinstance(b, Closure):
+        return a is b
+    return a == b

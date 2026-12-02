@@ -1,0 +1,19 @@
+"""The new compiler, step by step as Rule compile-steps (docs/spec/compiler-runtime.md) orders
+them: parse, rewrite, prove, then expand, fold and write the model."""
+
+from pathlib import Path
+
+from mathterpiece.middle.lower import lower
+from mathterpiece.middle.prove import prover
+from mathterpiece.middle.resolve import resolve
+from mathterpiece.middle.rewrite import rewrite
+from mathterpiece.middle.writers import check as check_writers
+from mathterpiece.model import Model
+from mathterpiece.parse import parse
+
+
+def compile_source(src: str, path: Path | None = None) -> Model:
+    resolved = resolve(rewrite(parse(src)), path=path)
+    p = prover(resolved)
+    check_writers(resolved)
+    return lower(resolved, p)

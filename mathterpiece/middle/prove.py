@@ -14,7 +14,7 @@ from fractions import Fraction
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
-from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved, _merged
+from mathterpiece.middle.resolve import LISTENER_HEADS, Decl, Def, Ref, Resolved, _merged
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.types import (
@@ -112,13 +112,18 @@ class Letter(Type):
 def prove(resolved: Resolved) -> dict[int, Type]:
     """The type of each declaration and binding, by its key. Raises CompileError for a source that
     breaks a rule that this step checks."""
+    return prover(resolved).types
+
+
+def prover(resolved: Resolved) -> _Prover:
+    """The prover after it has checked the source, for the steps after it to read the types."""
     p = _Prover(resolved.decls)
     for forms in resolved.imported:
         for f in forms:
             p.item(f)
     for f in resolved.forms:
         p.item(f)
-    return p.types
+    return p
 
 
 def _strip(t: Type) -> Type:
@@ -382,6 +387,9 @@ class _Prover:
                 self.item(x)
             elif label in ("let", "foreach"):
                 self.item(x)
+            elif label in SIGNATURES and label not in named and label in LISTENER_HEADS:
+                # A listener in the body of a view, which has no name.
+                self.object(x, label)
             elif label in named and isinstance(x.items[0], Name):
                 spec = named[label]
                 values = [self.expr(v) for v in x.items[1:]]
@@ -394,6 +402,19 @@ class _Prover:
             else:
                 t = self.expr(x)
                 slot = slots[min(k, len(slots) - 1)] if slots else None
+                while (
+                    slot is not None
+                    and slot["mult"] == "?"
+                    and k + 1 < len(slots)
+                    and isinstance(_strip(without_none(t)), Obj)
+                    and _strip(without_none(t)).kind in ("movement", "movement-group")
+                ):
+                    # An optional argument left out, such as the source of an on-pointermove.
+                    k += 1
+                    slot = slots[k]
+                if slot is not None and slot["name"] == "SOURCE":
+                    # A listener on a shape that may not exist hears nothing while it does not.
+                    t = without_none(t)
                 if slot is not None and slot["name"] != "NAME":
                     expected = signature_type(slot["type"])
                     if not _has_letter(expected) and not (
