@@ -1558,7 +1558,13 @@ class _Prover:
         or a range that lies inside the comparisons."""
         target = without_none(expected)
         if isinstance(target, ListT) and isinstance(without_none(actual), ListT):
-            item = without_none(actual).item
+            have_list = without_none(actual)
+            if target.length is not None:
+                # A list meets (length n) when its known length is n (Rule constraint-proof).
+                n = len(value) if isinstance(value, list) else have_list.length
+                if n != target.length:
+                    return False
+            item = have_list.item
             if isinstance(value, list):
                 # A list known when compiling meets the conditions when each item does.
                 return all(self.meets(item, target.item, v) for v in value)
@@ -1585,6 +1591,13 @@ class _Prover:
             return True
         k = _number(target.base) or 0
         want = rg.of_type(min(k, 2), target.lo, target.hi, target.lo_open, target.hi_open)
+        if k == 1:
+            # A ratio has no next ratio, so an end that the comparison leaves out is met only by a
+            # range that stays strictly inside it.
+            if target.lo_open and target.lo is not None and Fraction(have[0]) <= target.lo:
+                return False
+            if target.hi_open and target.hi is not None and Fraction(have[1]) >= target.hi:
+                return False
         return rg.inside(have, want)
 
     # Expressions.
@@ -1730,6 +1743,19 @@ class _Prover:
                 return Obj("movement-group")
             if label == "free" and len(items) == 2:
                 return self.expr(items[1])
+            if label == "or?" and len(items) > 2:
+                # The first of its arguments that is not none: each argument without none, and
+                # the last as it is (Rule range-rules).
+                ts = [self.expr(x) for x in items[1:]]
+                parts = [without_none(t) for t in ts[:-1]] + [ts[-1]]
+                if UNKNOWN in parts:
+                    return UNKNOWN
+                rs = [_rng(without_none(t)) for t in parts]
+                kinds = [_number(_strip(without_none(t))) for t in parts]
+                if all(r is not None for r in rs) and all(k in (0, 1, 2) for k in kinds):
+                    ranged = _ranged(Prim(NUMBERS[max(kinds)]), rg.hull(*rs))
+                    return union(ranged, NONE) if has_none(ts[-1]) else ranged
+                return union(*parts)
             return UNKNOWN
         fn = items[0]
         if isinstance(fn, Ref):
