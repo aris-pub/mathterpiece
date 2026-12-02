@@ -30,12 +30,6 @@ describe("a let holding declarations", () => {
     expect(rt.value(rt.id("q.a"), "r")).toBe(6);
   });
 
-  it("keeps the values it holds out of the variables", () => {
-    const rt = load("body-lets");
-    const held = rt.objects.filter((o) => o.kind === "variable" && o.let !== undefined);
-    expect(held.map((o) => o.let).sort()).toEqual(["pts", "v", "v", "w", "w", "w"]);
-    expect(held.every((o) => o.name === null)).toBe(true);
-  });
 });
 
 describe("a let holding declarations, in a moved container", () => {

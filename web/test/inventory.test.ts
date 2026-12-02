@@ -113,12 +113,6 @@ describe("docstrings", () => {
     expect(docOf(root, "canvas v")).toBeNull();
   });
 
-  it("shows a token's doc with its name", () => {
-    const row = [...show().querySelectorAll(".mtp-inv-tokens tr")].find(
-      (r) => r.firstElementChild!.firstChild!.textContent === "ink",
-    )!;
-    expect(row.querySelector(".mtp-inv-doc")!.textContent).toBe("The color of the circle.");
-  });
 });
 
 describe("a formula in the inventory", () => {

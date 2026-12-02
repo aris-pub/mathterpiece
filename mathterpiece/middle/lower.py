@@ -274,6 +274,9 @@ class _Lowerer:
                     return out
                 return set()
             out = set(e.deps)
+            if e.op == "anchor" and isinstance(e.args[1], Expr) and e.args[1].op == "obj":
+                # A box point reads the box through the frames on the way to the reader.
+                out |= self.moves(e.args[1].args[0], e.args[3])
             if e.op == "read" and isinstance(e.args[0], int):
                 kind = self.model.objects[e.args[0]].kind
                 if kind in SHAPE_KINDS or kind == "instance":
@@ -1039,10 +1042,11 @@ class _Lowerer:
                 own_defaults = {_label(d): d for d in x.items[1:] if _label(d)}
             else:
                 rest.append(x)
-        if kind == "text" and positional and not isinstance(positional[0], Form):
+        if kind == "text" and positional:
+            # A text holds no shapes, so its one positional item is its value, whatever
+            # expression it is.
             given["value"] = Form((Name(("value",)), positional[0]))
-        elif kind == "text" and positional and _label(positional[0]) is None:
-            given["value"] = Form((Name(("value",)), positional[0]))
+            rest = [x for x in rest if x is not positional[0]]
         attrs = {}
         frame = {}
         for label, spec in named.items():
@@ -1421,8 +1425,8 @@ class _Lowerer:
                 "labels",
             ):
                 data.setdefault("named", {})[label] = x
-            elif label in ("doc",):
-                continue
+            elif label == "doc":
+                data["doc"] = self.known(x.items[1])
             elif _is_guard(x):
                 data["conditions"].append(x)
             else:
@@ -1852,6 +1856,8 @@ class _Lowerer:
                 term.parent = i
                 term.data = {"term": text}
                 j = self.add(term, decl)
+                # A term is named through its formula, as f.a.
+                term.name = f"{obj.name}.{text}" if obj.name else text
                 obj.members.append(j)
                 members[text] = j
             for x in rest:
@@ -2037,7 +2043,9 @@ class _Lowerer:
     def member_named(self, i: int, label: str) -> int | None:
         """The member of a group or of a shape declared with a motif that has a name."""
         for m in self.model.objects[i].members:
-            if self.model.objects[m].name == label:
+            member = self.model.objects[m]
+            # A term is named through its formula, as f.a, and found by its own name.
+            if member.name == label or member.data.get("term") == label:
                 return m
         return None
 
@@ -2470,6 +2478,11 @@ class _Lowerer:
             return deps
         for m in obj.members:
             deps |= self.box_deps(m)
+        if obj.data.get("clip") is not None:
+            # A clip cuts the box of its container.
+            deps |= self.box_deps(obj.data["clip"])
+        if "layout" in obj.data:
+            deps |= self.layout_deps(i)
         return deps
 
     def format(self, parts: list[Expr], t: old.Type) -> Expr:

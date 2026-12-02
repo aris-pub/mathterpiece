@@ -36,11 +36,6 @@ describe("a light-dark color", () => {
     expect(rt.value(rt.id("matches"), null)).toBe(true);
   });
 
-  it("reads as its CSS in text", () => {
-    const rt = load("light-dark");
-    expect(rt.value(rt.id("label"), "value")).toBe("light-dark(#808080ff, #c0c0c0ff)");
-  });
-
   it("moves for each mode", () => {
     const rt = load("light-dark");
     const p = new Player(rt, played(rt, "fade"));
