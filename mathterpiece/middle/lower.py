@@ -3002,6 +3002,12 @@ def _default_value(t: new.Type):
         return None
     if isinstance(base, new.Refined):
         if base.one_of:
+            # The first choice that meets the other conditions (Rule type-values).
+            for c in base.one_of:
+                above = base.lo is None or (c > base.lo if base.lo_open else c >= base.lo)
+                below = base.hi is None or (c < base.hi if base.hi_open else c <= base.hi)
+                if above and below:
+                    return c
             return base.one_of[0]
         lo, hi = base.lo, base.hi
         core = _strip(base)
