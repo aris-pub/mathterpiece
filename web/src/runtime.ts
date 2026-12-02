@@ -1621,7 +1621,17 @@ export class Runtime {
   private partOf(w: unknown, k: string, frame: number | null): unknown {
     if (w === null) return null;
     if (w instanceof Ref) return this.attrOf(w.id, k, frame);
-    if (w instanceof Complex) return k === "re" ? w.re : w.im;
+    if (w instanceof Complex || (Array.isArray(w) && (k === "mod" || k === "arg"))) {
+      // A complex number, or a point read as one: its parts, its modulus and its argument, an
+      // angle in degrees from 0 up to 360 that is none for 0 (docs/spec/data-model.md).
+      const [re, im] = w instanceof Complex ? [w.re, w.im] : [w[0] as number, w[1] as number];
+      if (k === "re") return re;
+      if (k === "im") return im;
+      if (k === "mod") return Math.hypot(re, im);
+      if (re === 0 && im === 0) return null;
+      const deg = (Math.atan2(im, re) * 180) / Math.PI;
+      return deg < 0 ? deg + 360 : deg;
+    }
     if (Array.isArray(w)) {
       if (k === "length") return w.length;
       return w[k === "x" ? 0 : 1];

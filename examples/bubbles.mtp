@@ -13,19 +13,19 @@
   (- 1 (* (^ (- 1 t) 3) (+ (cos (* 8 t)) (* 0.375 (sin (* 8 t)))))))
 
 ; Once it has popped, its body and the rest of it do not exist.
-(motif bubble (((real (>= 0)) size 1) (color tint) (bool popped false) ((real (>= 0) (<= 1)) burst 0))
+(motif bubble (((real (>= 0)) size 1) (color hue) (bool popped false) ((real (>= 0) (<= 1)) burst 0))
   doc@'A bubble that pops: as burst runs from 0 to 1, it swells and fades, and drops fly out.'
   ; The body has no position of its own given, so its position is free: a drag writes it, and so
   ; does the spring back.
-  (circle|none body (r (* size (+ 1 (* 0.5 burst)))) (fill tint) (fill-opacity 0.3) (stroke tint)
+  (circle|none body (r (* size (+ 1 (* 0.5 burst)))) (fill hue) (fill-opacity 0.3) (stroke hue)
       (stroke-width 2) (opacity (- 1 burst)))
   (exists-when body (not popped))
   (group|none bits (defaults (stroke none))
     (circle shine (pos (+ (or? body.pos [0 0]) [(* -0.4 size) (* 0.4 size)])) (r (* 0.16 size))
-        (fill (tint tint 0.7)) (opacity (* 0.8 (- 1 burst))))
+        (fill (tint hue 0.7)) (opacity (* 0.8 (- 1 burst))))
     (foreach k 8
       (circle_ (pos (+ (or? body.pos [0 0]) (polar (* size (+ 1 (* 1.2 burst))) (* k 45))))
-          (r (* 0.08 size)) (fill tint) (opacity (min 1 (* 4 burst (- 1 burst)))))))
+          (r (* 0.08 size)) (fill hue) (opacity (min 1 (* 4 burst (- 1 burst)))))))
   (exists-when bits (not popped)))
 
 (scene pond (background paper)
@@ -42,7 +42,7 @@
         (bubble @'b{i}'
                 (pos [(rand low[0] high[0]) (- (rand low[1] high[1]) (* rise (rand 9 13)))])
                 (size (rand 0.55 largest))
-                (tint {red green yellow blue}[(mod i 4)])))))
+                (hue {red green yellow blue}[(mod i 4)])))))
 
   (int popped-count (count bubbles.members (fn b b.popped)))
   (group captions (defaults (fill soft) (face code) (halign 'middle') (valign 'middle'))

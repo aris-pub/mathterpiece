@@ -447,6 +447,8 @@ export const BUILTINS: Record<string, Impl> = {
   "^": power,
   mod: (a, b) => mod(a as number, b as number),
   abs: (x) => (x instanceof Complex ? limit(Math.hypot(x.re, x.im)) : Math.abs(x as number)),
+  // The number of a modular value as an ordinary number: the runtime holds it as that number.
+  unwrap: (x) => x,
   // Math.sign gives -0 for -0; the compiler's fold gives 0.
   sign: (x) => ((x as number) > 0 ? 1 : (x as number) < 0 ? -1 : 0),
   "=": equal,

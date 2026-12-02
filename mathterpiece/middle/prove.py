@@ -707,9 +707,19 @@ class _Prover:
         members = self.members_of[decl]
         if label in members and members[label] != "variable":
             return UNKNOWN
-        if label in ("members", "name", "background", "length"):
+        if label == "members":
+            # The members of a collection, a list of a length known when compiling.
+            kinds = {k for k in members.values() if k != "variable"}
+            item = Obj(next(iter(kinds))) if len(kinds) == 1 else Obj("shape")
+            return ListT(item, sum(1 for k in members.values() if k != "variable"))
+        if label in ("name", "background", "length"):
             return UNKNOWN
-        own = SHAPE_ATTRIBUTES.get("group", {})
+        # A group has no position of its own: its x, y and pos are spreads over its members, and
+        # its shift is where its frame moves it (Rule drag-group-shift).
+        own = {
+            k: v for k, v in SHAPE_ATTRIBUTES.get("group", {}).items() if k not in ("x", "y", "pos")
+        }
+        own["shift"] = POINT
         if kind != "scene" and label in own:
             return own[label]
         if kind == "scene":
@@ -1806,6 +1816,9 @@ class _Prover:
             ]
             if isinstance(t, FuncT) and t.params is not None:
                 return self.call(t, args, node, fn.decl)
+            if t != UNKNOWN and not isinstance(without_none(t), (FuncT, Obj)):
+                # Rule form-types: the head of a call is a function.
+                self.fail(f"{fn.text!r} is a {_strip(t)}, not a function", node)
             return UNKNOWN
         for x in items[1:]:
             self.expr(x)
@@ -1901,6 +1914,23 @@ class _Prover:
                 t = ListT(SHAPE_ATTRIBUTES["circle"].get(label, UNKNOWN))
             else:
                 self.fail(f"{label} is no attribute of a shape declared with a motif", key)
+        elif (
+            isinstance(whole, Obj) and whole.kind in ("group", "row", "column") and label == "shift"
+        ):
+            # Where the frame of a group moves it (Rule drag-group-shift).
+            t = POINT
+        elif (
+            isinstance(whole, Obj)
+            and whole.kind in ("group", "row", "column")
+            and label
+            in (
+                "x",
+                "y",
+                "pos",
+            )
+        ):
+            # A group has no position of its own: a spread over its members.
+            t = ListT(POINT if label == "pos" else REAL)
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
         return union(t, NONE) if nullable and t != UNKNOWN else t

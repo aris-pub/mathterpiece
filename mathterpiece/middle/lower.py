@@ -399,6 +399,21 @@ class _Lowerer:
         try:
             over = self.known(node.items[2])
         except NotKnown:
+            listed = self.expr(node.items[2], {})
+            if listed.op == "list" and all(
+                isinstance(x, Expr) and x.op == "obj" for x in listed.args
+            ):
+                # A list of objects known when compiling, as the members of a group: one copy for
+                # each object, which names it (Rule foreach-copies).
+                for item in listed.args:
+                    saved = self.base_env
+                    self.base_env = {**saved, name.decl: item}
+                    try:
+                        for x in node.items[3:]:
+                            self.item(self.instantiate(x), parent, defaults)
+                    finally:
+                        self.base_env = saved
+                return
             whole = new.without_none(self.prover.expr(node.items[2]))
             if isinstance(whole, new.ListT) and whole.length is not None:
                 # A list of a known length whose items are known only while drawing: one copy
@@ -641,6 +656,7 @@ class _Lowerer:
         name = node.items[1]
         saved = self.prefix
         self.prefix = f"{saved}{name.text}."
+        known: dict = {}
         try:
             for x in node.items[2:]:
                 if not (isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def)):
@@ -650,8 +666,14 @@ class _Lowerer:
                 if i is not None:
                     self.model.objects[i].name = f"{name.text}.{x.items[1].text}"
                     self.palette_members[(name.decl, x.items[1].text)] = i
+                    attr = self.model.objects[i].attrs["value"]
+                    if not attr.bound:
+                        known[x.items[1].text] = attr.value
         finally:
             self.prefix = saved
+        # A record whose fields hold known values is a value known when compiling, so a palette
+        # can give the colors of a colormap.
+        self.values[name.decl] = known
 
     def colormap(self, node: Form) -> None:
         """A colormap, as the function from a real to a color that it is (docs/spec/types.md):
@@ -762,7 +784,11 @@ class _Lowerer:
         defaults = defaults or {}
         name = node.items[1]
         named = _merged(kind)["named"]
-        obj = Obj(kind, _text(name), old.ShapeT(kind if kind not in ("row", "column") else "group"))
+        # The compiled format names a bezier curve (docs/spec/compiled-format.md).
+        written = "curve" if kind == "bezier" else kind
+        obj = Obj(
+            written, _text(name), old.ShapeT(written if kind not in ("row", "column") else "group")
+        )
         obj.parent = parent
         i = self.add(obj, _key(name))
         if parent is not None:
@@ -950,6 +976,23 @@ class _Lowerer:
                 Expr("transform", old.TRANSFORM, (scale, rotate), _deps(*parts)),
             )
 
+    def canvas_transform(self, frame: dict) -> Attribute:
+        """The transform of a canvas from its frame: scale, then rotate, then shift (Rule
+        frames)."""
+        turned = self.transform(frame)
+        shift = self.translate(frame)
+        if not turned.bound and not shift.bound:
+            dx, dy = shift.value
+            m = old_builtins.compose(tuple(turned.value), (1, 0, 0, 1, dx, dy))
+            return Attribute(old.TRANSFORM, tuple(float(v) for v in m))
+        a = turned.expr if turned.bound else _lit(old.TRANSFORM, turned.value)
+        b = shift.expr if shift.bound else _lit(old.POINT, shift.value)
+        xs = [Expr("part", old.REAL, (b, _lit(old.INT, k)), b.deps) for k in (0, 1)]
+        moved = Expr("translate", old.TRANSFORM, tuple(xs), _deps(*xs))
+        return Attribute(
+            old.TRANSFORM, None, Expr("transform", old.TRANSFORM, (a, moved), _deps(a, moved))
+        )
+
     def translate(self, frame: dict) -> Attribute:
         nodes = [frame.get("shift-x"), frame.get("shift-y")]
         if all(n is None for n in nodes):
@@ -977,13 +1020,19 @@ class _Lowerer:
         i = self.add(obj, _key(name))
         shows = []
         box = {}
+        frame: dict = {}
         listeners = []
         for x in node.items[2:]:
             label = _label(x)
             if label in WRITER_KINDS:
                 listeners.append(x)
+            elif label in ("foreach", "let"):
+                # Listeners written in a foreach or a let of the body, made once all is declared.
+                listeners.append(x)
             elif label in ("x", "y", "width", "height") and kind == "canvas":
                 box[label] = self.attribute(x.items[1], old.REAL)
+            elif label in FRAME and kind == "canvas":
+                frame[label] = x.items[1]
             elif label in ("pan", "zoom") and kind == "canvas":
                 attrs[label] = self.attribute(x.items[1], old.BOOL)
             elif label in ("doc", "label", "kind", "font", "toggle-duration", "toggle-ease"):
@@ -999,6 +1048,8 @@ class _Lowerer:
                 shows.append(self.attribute(x, old.Maybe(old.ShapeT("shape"))))
         if kind == "canvas":
             obj.data = {"shows": shows, "transition": None}
+            if frame:
+                attrs["transform"] = self.canvas_transform(frame)
             if len(box) == 4:
                 attrs.update(box)
             else:
@@ -1007,7 +1058,53 @@ class _Lowerer:
             attrs.setdefault("value", Attribute(old.STRING, ""))
             attrs["font"] = Attribute(old.FONT, None)
         for x in listeners:
-            self.writer(x, _label(x), i)
+            self.view_item(x, i)
+
+    def view_item(self, x: Form, view: int) -> None:
+        """A listener of a view, or the listeners in a foreach or a let of its body, each copy
+        with the values of its names."""
+        label = _label(x)
+        if label in WRITER_KINDS:
+            self.writer(x, label, view)
+            return
+        if label == "let":
+            saved = (self.base_env, dict(self.values))
+            for pair in x.items[1].items:
+                try:
+                    self.values[pair.items[0].decl] = self.known(pair.items[1])
+                except NotKnown:
+                    self.base_env = {
+                        **self.base_env,
+                        pair.items[0].decl: self.expr(pair.items[1], {}),
+                    }
+            try:
+                for y in x.items[2:]:
+                    self.view_item(y, view)
+            finally:
+                self.base_env, self.values = saved
+            return
+        if label != "foreach":
+            return
+        name = x.items[1]
+        try:
+            over = self.known(x.items[2])
+            copies = [("value", v) for v in (range(over) if isinstance(over, int) else over)]
+        except NotKnown:
+            listed = self.expr(x.items[2], {})
+            if listed.op != "list":
+                return
+            copies = [("expr", e) for e in listed.args]
+        for how, v in copies:
+            saved = (self.base_env, dict(self.values))
+            if how == "value":
+                self.values[name.decl] = v
+            else:
+                self.base_env = {**self.base_env, name.decl: v}
+            try:
+                for y in x.items[3:]:
+                    self.view_item(self.instantiate(y), view)
+            finally:
+                self.base_env, self.values = saved
 
     # Writers and movements.
 
@@ -1503,11 +1600,18 @@ class _Lowerer:
                 self.model.objects[parent].members.remove(i)
             if _text(node.items[1]) is not None:
                 self.model.names.pop(self.prefix + _text(node.items[1]), None)
-            shape = Form((Name((kind,), body.pos), node.items[1], *merged), node.pos)
             saved = self.base_env
             self.base_env = {**saved, **env}
             try:
-                self.shape(shape, kind, parent, defaults)
+                head = body.items[0]
+                if isinstance(head, Ref) and head.decl in self.motifs:
+                    # A variant of a motif: a shape declared with the motif, with the arguments
+                    # of the variant's body and then those of the declaration.
+                    shape = Form((head, node.items[1], *merged), node.pos)
+                    self.instance(shape, self.motifs[head.decl], parent, defaults)
+                else:
+                    shape = Form((Name((kind,), body.pos), node.items[1], *merged), node.pos)
+                    self.shape(shape, kind, parent, defaults)
             finally:
                 self.base_env = saved
             obj = self.model.objects[i]
@@ -1797,10 +1901,19 @@ class _Lowerer:
                         if label in self.model.objects[m].attrs
                     ]
                     return Expr("list", t, tuple(parts), _deps(*parts))
+                if obj.kind in ("group", "row", "column") and label == "shift":
+                    # The shift of a group, which the runtime holds as its translate.
+                    return Expr("read", t, (i, "translate", None), frozenset({(i, "translate")}))
+                if obj.kind in ("group", "row", "column") and label in ("shift-x", "shift-y"):
+                    whole = Expr(
+                        "read", old.POINT, (i, "translate", None), frozenset({(i, "translate")})
+                    )
+                    index = _lit(old.INT, 0 if label == "shift-x" else 1)
+                    return Expr("part", t, (whole, index), whole.deps)
                 if (
                     obj.kind in ("group", "row", "column")
                     and label not in obj.attrs
-                    and label not in ("members", "name", "pos", "x", "y")
+                    and label not in ("members", "name")
                 ):
                     # A spread: the attribute of each member, or none for a member that has no
                     # such attribute (Rule spreads).
@@ -1838,6 +1951,15 @@ class _Lowerer:
                 if member is not None:
                     return Expr("obj", self.model.objects[member].type, (member,))
                 i = whole.args[0]
+                if key.value == "shift" and self.model.objects[i].kind == "group":
+                    # The shift of a group, which the runtime holds as its translate.
+                    return Expr("read", t, (i, "translate", None), frozenset({(i, "translate")}))
+                if key.value == "pos":
+                    parts = [
+                        Expr("read", old.REAL, (i, c, None), frozenset({(i, c)}))
+                        for c in ("x", "y")
+                    ]
+                    return Expr("list", old.POINT, tuple(parts), _deps(*parts))
                 return Expr("read", t, (i, key.value, None), frozenset({(i, key.value)}))
             if key.value == "length" and whole.op == "list" and not whole.known:
                 return _lit(t, len(whole.args))
