@@ -316,6 +316,11 @@ class _Writers:
                 continue
             if _call(x) in GUARD_OPS and len(x.items) == 3:
                 guards.append(x)
+            elif kind in WRITERS and (
+                isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond")
+            ):
+                # Rule writer-guards: a guard is one comparison (OP A B).
+                self.fail("a guard is a comparison (OP A B), OP one of <, <=, > and >=", x)
             elif isinstance(x, Form) and isinstance(x.items[0], Ref) and kind in WRITERS:
                 # A guard must be one of the four comparisons (Rule writer-guards).
                 if (

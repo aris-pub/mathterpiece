@@ -323,6 +323,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.in_body = 0
         self.evaluator = None
         self.in_page = 0
         self.members_of: dict[int, dict] = {}
@@ -1020,8 +1021,14 @@ class _Prover:
         named, slots = sig["named"], sig["positional"]
         start = sig_start
         k = 0
+        seen: set = set()
         for x in node.items[start:]:
             label = _label(x)
+            if label in named and isinstance(x, Form) and isinstance(x.items[0], Name):
+                if label in seen and label not in ("doc",):
+                    # Rule named-arguments-once.
+                    self.fail(f"the named argument ({label} …) is given twice", x)
+                seen.add(label)
             if (
                 isinstance(x, Def)
                 or isinstance(x, NoneLit)
@@ -1217,7 +1224,11 @@ class _Prover:
             keys = [p.items[1].decl if isinstance(p, Form) else p.decl for p in params.items]
             self.bodies[name.decl] = (keys, body[0], declared)
             self.calling.add(name.decl)
-        result = self.expr(body[0]) if body else UNKNOWN
+        self.in_body += 1
+        try:
+            result = self.expr(body[0]) if body else UNKNOWN
+        finally:
+            self.in_body -= 1
         if isinstance(name, Def):
             self.calling.discard(name.decl)
         if declared is not None:
@@ -1464,11 +1475,16 @@ class _Prover:
 
     def expr(self, node: Node) -> Type:
         if isinstance(node, IntLit):
+            if abs(node.value) > num.LIMIT:
+                # Rule number-limit: a literal beyond the limit is an error.
+                self.fail("an int literal beyond the number limit, 10^150", node)
             return _ranged(INT, (num.clamp(node.value), num.clamp(node.value)))
         if isinstance(node, RatioLit):
             v = num.clamp(num.ratio(node.value))
             return _ranged(RATIO, (v, v))
         if isinstance(node, RealLit):
+            if abs(node.value) > num.REAL_LIMIT:
+                self.fail("a real literal beyond the number limit, 10^150", node)
             v = num.clamp(node.value)
             return _ranged(REAL, (v, v))
         if isinstance(node, ComplexLit):
@@ -1493,6 +1509,8 @@ class _Prover:
             return UNKNOWN
         label = _label(node)
         items = node.items
+        if label == "if" and len(items) != 4:
+            self.fail("if takes a condition and two branches", node)
         if label == "if" and len(items) == 4:
             taken = self.known(items[1])
             if taken is True or taken is False:
@@ -1560,7 +1578,11 @@ class _Prover:
             params = items[1]
             ps = self.params(params) if isinstance(params, Form) else self.params(Form((params,)))
             self.in_fn = False
-            body = self.expr(items[2]) if len(items) > 2 else UNKNOWN
+            self.in_body += 1
+            try:
+                body = self.expr(items[2]) if len(items) > 2 else UNKNOWN
+            finally:
+                self.in_body -= 1
             return FuncT(tuple(ps), body)
         if label == "as" and len(items) == 3:
             t = self.type_(items[1])
@@ -1595,6 +1617,14 @@ class _Prover:
             decl = self.decls.get(fn.decl)
             if decl is not None and decl.kind == "builtin":
                 return self.builtin_call(fn.text, node)
+            if (
+                decl is not None
+                and decl.pos.line == 0
+                and decl.text in ("rand", "rand-int", "choice", "shuffled")
+                and self.in_body
+            ):
+                # Rule random-not-in-function.
+                self.fail("a random call is not written in the body of a function", node)
             if decl is not None and decl.pos.line == 0 and fn.text in SIGNATURES:
                 return self.signed_call(fn.text, node)
             t = self.types.get(fn.decl, UNKNOWN)
@@ -1844,6 +1874,17 @@ class _Prover:
                     self.fail(f"{text} compares ints, ratios or reals, not {_strip(a)}", x)
             return self.propagate(BOOL, args)
         if text in ("=", "!="):
+            a, b = (_strip(without_none(t)) for t in args[:2])
+            if (
+                len(args) == 2
+                and UNKNOWN not in (a, b)
+                and a != NONE
+                and b != NONE
+                and not (subtype(a, b) or subtype(b, a))
+                and not (_number(a) is not None and _number(b) is not None)
+            ):
+                # Rule equality-operands: the two sides are of types that fit.
+                self.fail(f"= compares values of one type, not {a} and {b}", node)
             return BOOL
         if text == "not":
             for a, x in zip(args, node.items[1:], strict=False):
@@ -2354,6 +2395,8 @@ ARITY = {
     "=": (2, 2),
     "!=": (2, 2),
     "not": (1, 1),
+    "min": (1, 99),
+    "max": (1, 99),
 }
 ITEM_KEEPERS = frozenset("where sorted reversed distinct shuffled slice".split())
 ITEM_PICKERS = frozenset("first choice".split())

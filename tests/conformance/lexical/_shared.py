@@ -53,22 +53,23 @@ NAMES_OK = [
     "Ab",
 ]
 
+# The keywords of the keywords table of Rule keywords (docs/spec/lexical.md).
 KEYWORDS = (
-    "import type interface namespace palette colormap scene formula motif variant func "
-    "transition animation choreo "
-    "circle rect ellipse line triangle polyline polygon curve arc ring text group row column "
-    "primitive let foreach exists-when term doc "
-    "name if when cond else and or fn type-of as "
-    "move wait set at-once in-order "
+    "scene formula record palette movement "
+    "circle rect ellipse line triangle polyline polygon bezier arc ring text group row column "
+    "parametric "
     "canvas readout display slider button play stepper toggle "
     "on-drag on-click on-release on-dragstart on-dragend on-enter on-leave on-pointermove "
-    "on-show on-hide on-view on-ready on-live on-quiet"
+    "on-show on-hide on-view on-ready on-live on-quiet "
+    "func colormap type interface motif variant animation "
+    "import let foreach exists-when term doc "
+    ". name if when cond and or or? fn rec type-of as free list-of color-of point-of collect "
+    "move wait jump with-lag lag at-once in-order"
 ).split()
 
 # The keywords that today's compiler already forbids as the name of a variable.
 FORBIDDEN_TODAY = {
-    "scene", "animation", "transition", "move", "in-order", "at-once", "when", "else", "doc",
-    "set", "primitive",
+    "scene", "animation", "move", "in-order", "at-once", "when", "doc", "free",
 }  # fmt: skip
 
 NOT_KEYWORDS = "x r size gap step fill duration like defaults loop const length wrap".split()
