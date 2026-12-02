@@ -1981,6 +1981,11 @@ class _Prover:
                 return self.dot(node)
             if label == "type-of":
                 return STRING
+            if label == "color-of" and len(items) == 2:
+                # A color when S is known when compiling, and color|none otherwise (Rule
+                # form-types).
+                v = self.known(items[1])
+                return COLOR if isinstance(v, str) else union(COLOR, NONE)
             if label == "move":
                 self.move(node)
                 return Obj("movement")
