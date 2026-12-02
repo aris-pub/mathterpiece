@@ -72,10 +72,21 @@ def _common(args: tuple[Number, ...]) -> tuple[int, tuple[Number, ...]]:
     return top, args
 
 
+def _exact_real(x: Fraction) -> float:
+    """An exact number rounded once to a binary64 number, the number limit past its range."""
+    try:
+        return float(x)
+    except OverflowError:
+        return REAL_LIMIT if x > 0 else -REAL_LIMIT
+
+
 def add(*args: Number) -> Number:
     top, args = _common(args)
     if top <= 1:
         return clamp(ratio(sum(Fraction(a) for a in args)))
+    if top == 2 and all(math.isfinite(a) for a in args):
+        # The exact sum, rounded once (Rule correctly-rounded-reals).
+        return clamp(_exact_real(sum(Fraction(a) for a in args)))
     total = args[0]
     for a in args[1:]:
         total = total + a
@@ -101,6 +112,12 @@ def mul(*args: Number) -> Number:
         for a in args:
             out *= a
         return clamp(ratio(out))
+    if top == 2 and all(math.isfinite(a) for a in args):
+        # The exact product, rounded once (Rule correctly-rounded-reals).
+        out = Fraction(1)
+        for a in args:
+            out *= Fraction(a)
+        return clamp(_exact_real(out))
     total = args[0]
     for a in args[1:]:
         total = total * a
@@ -150,7 +167,14 @@ def power(a: Number, b: Number) -> Number | None:
     if top == 3:
         if a == 0:
             return None if b.real <= 0 else 0j
-        return clamp(a**b)
+        if a.imag == 0 and b.imag == 0 and b.real == int(b.real) and a.real != 0:
+            # A real to a whole power, worked out exactly and then clamped part by part.
+            v = power(a.real, int(b.real))
+            return complex(clamp(to_real(v)), 0.0) if v is not None else None
+        try:
+            return clamp(a**b)
+        except OverflowError:
+            return complex(REAL_LIMIT, 0.0)
     if a == 0 and b < 0:
         return None
     if a < 0 and b != int(b):

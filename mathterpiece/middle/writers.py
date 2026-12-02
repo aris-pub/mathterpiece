@@ -161,6 +161,21 @@ class _Writers:
                 if isinstance(part, StrLit):
                     for label in ("x", "y") if part.value == "pos" else (part.value,):
                         out.add(("a", key, label))
+            if (
+                _label(n) == "."
+                and len(n.items) == 3
+                and isinstance(n.items[2], StrLit)
+                and _label(n.items[1]) == "."
+                and isinstance(n.items[1].items[1], Ref)
+                and isinstance(n.items[1].items[2], IntLit)
+            ):
+                # g[k].r: the r of member k of g, when k is known.
+                members = self.children.get(n.items[1].items[1].decl, [])
+                k = n.items[1].items[2].value
+                if -len(members) <= k < len(members):
+                    label = n.items[2].value
+                    for one in ("x", "y") if label == "pos" else (label,):
+                        out.add(("a", members[k], one))
         return out
 
     def status_of(self, value: Node, conditions) -> str:

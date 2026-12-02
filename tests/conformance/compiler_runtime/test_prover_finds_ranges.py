@@ -2,7 +2,7 @@
 
 import math
 
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from ..support import examples, value
@@ -50,6 +50,9 @@ class TestProverFindsRanges:
     @examples(200)
     @given(EXPRESSIONS, st.floats(-10, 10), st.floats(0, 10), st.floats(0, 1))
     def test_a_condition_broken_at_one_value_is_never_proved(self, expr, lo, width, t):
+        # An expression that does not read k makes v free (Rule variables), and a free value
+        # that breaks its conditions is a compile error rather than a check.
+        assume("K" in expr)
         hi = lo + width
         k0 = min(max(lo + t * width, lo), hi)
         at = value(f"(real v {expr.replace('K', repr(k0))})", "v")
