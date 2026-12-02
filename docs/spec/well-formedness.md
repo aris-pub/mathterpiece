@@ -238,7 +238,7 @@ So with `(real k 1)`, `(/ 1 k)` is a `real|none`, and with `(real k 1 (>= 1))`, 
 (real k 2 (>= 1) (<= 5))
 (scene s (circle c (r (/ 1 k)) (fill #'teal')))
 (canvas v (x -1.2) (y -1.2) (width 2.4) (height 2.4) s)
-(slider size (animation (move k (from 1) (to 5) (duration 0))) (label 'k'))
+(slider size k (from 1) (to 5) (label 'k'))
 ```
 
 This rule exists because an argument that is not a number has no range, so the prover decides whether such an expression may evaluate to `none` from the length of a list or the members of a group.

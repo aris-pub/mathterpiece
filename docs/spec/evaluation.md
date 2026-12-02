@@ -265,7 +265,7 @@ the type of each such expression includes `none` ({numref}`may-evaluate-to-none`
 ```{mtp-example}
 ; sec θ has no value at 90°, and there the readout holds its default text
 (real theta 60 (>= 0) (<= 180))
-(slider turn (animation (move theta (from 0) (to 180) (duration 0))) (label 'θ'))
+(slider turn theta (from 0) (to 180) (label 'θ'))
 (readout r (or? f'sec θ = {(secd theta):.3f}' 'sec θ has no value at 90°'))
 ```
 
@@ -299,7 +299,7 @@ mtp-ydd4.7.13.
 ```{mtp-example}
 ; for n = 1 the sum is exactly 3/10, when folded and while drawing
 (int n 1 (>= 0) (<= 10))
-(slider pick (animation (move n (from 0) (to 10) (duration 0))) (label 'n'))
+(slider pick n (from 0) (to 10) (label 'n'))
 (readout r f'n/10 + 1/5 = 3/10 is {(= (+ (/ n 10) 1/5) 3/10)}')
 ```
 
@@ -418,6 +418,8 @@ in each shape declared with a motif have sites of their own, and so does each co
 {term}`rewrite` makes. The sites in
 
 ```mtp
+(import rand rand)
+(motif dot ((real k 0)) (circle c (r 1)))
 (scene s
   (circle c (r (rand 1 2)) (x (rand (rand 0 1) 5)))
   (foreach i 2 (circle_ (r (rand 0 1))))
@@ -500,13 +502,13 @@ A roll is a write of `(next-seed s)` to a seed `s`, such as the write by the mov
 
 ```{mtp-example}
 ; the position of every dot is computed from the seed dots and the sites of its two calls of rand
-(import rand rand roll-dice)
+(import rand rand dice-roll)
 (rand-seed dots 7)
 (scene s
   (foreach i 12
     (circle_ (pos [(rand 0 10) (rand 0 4)]) (r 0.2) (fill #'teal'))))
 (canvas v (x 0) (y 0) (width 10) (height 4) s)
-(button roll (animation (roll-dice dots)) (label 'Roll'))
+(button roll (dice-roll dots) (label 'Roll'))
 ```
 
 :::{admonition} Code differs

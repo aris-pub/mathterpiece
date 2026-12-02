@@ -67,7 +67,7 @@ Using a type to choose a rewrite makes the form core (Q-core-7, `map` over an in
 the code is changed. A form that needs a value or a type to be rewritten is core
 ({numref}`sugar-form`, {numref}`sugar-rewrites`).
 
-**Decided (2026-11-15):** `(on-drag p p.pos)` is syntactic sugar for `(on-drag p (move p.pos (to pointer)))`,
+**Decided (2026-11-15):** `(on-drag p p.pos)` is syntactic sugar for `(on-drag p (as pointer) (move p.pos (to pointer)))`,
 and `p.x` and `p.y` likewise, and the two spellings mean the same at all times. Dragging a group, a
 row or a column, fixed-size or not, writes its `translate`, for both spellings
 ({numref}`sugar-rewrites`, {numref}`drag-group-shift`) (Q-core-23). `(foreach k n …)` means
