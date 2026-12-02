@@ -9,7 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from mathterpiece.compiler import compile_model
+from mathterpiece.middle.compile import compile_forms as compile_model
 from mathterpiece.mtpc import write
 from mathterpiece.parse import parse
 

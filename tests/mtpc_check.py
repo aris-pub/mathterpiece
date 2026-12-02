@@ -5,7 +5,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-SCHEMA = json.loads((Path(__file__).parent.parent / "docs" / "spec" / "mtpc.schema.json").read_text())
+SPEC = Path(__file__).parent.parent / "docs" / "spec"
+SCHEMA = json.loads((SPEC / "mtpc.schema.json").read_text())
 VALIDATOR = Draft202012Validator(SCHEMA)
 
 

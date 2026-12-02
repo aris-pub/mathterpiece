@@ -411,13 +411,13 @@ describe("a slider", () => {
 
 describe("an on-pointermove, a gesture", () => {
   it("holds the lock on its target during each write, which takes no time", () => {
-    const [, rt, v] = page(`<mtp-canvas model="m" name="pm"></mtp-canvas>` + buttons("jump"));
+    const [, rt, v] = page(`<mtp-canvas model="m" name="pm"></mtp-canvas>` + buttons("leap"));
     const write = rt.write.bind(rt);
     let pressed = false;
     rt.write = (...args: Parameters<typeof rt.write>) => {
       if (!pressed && args[0] === rt.id("p")) {
         pressed = true;
-        press("jump");
+        press("leap");
       }
       return write(...args);
     };
@@ -428,7 +428,7 @@ describe("an on-pointermove, a gesture", () => {
     pass(1.5);
     expect(v("p")).toEqual(written);
     rt.write = write;
-    press("jump");
+    press("leap");
     pass(1.5);
     expect(v("p")).toEqual([1, 1]);
   });

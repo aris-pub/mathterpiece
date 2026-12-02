@@ -81,8 +81,8 @@ describe("a function whose value follows only from its arguments", () => {
 describe("writes", () => {
   it("clamp to a range, round an int and hold a choice", () => {
     const rt = load("writes");
-    rt.write(rt.id("unit"), null, 2);
-    expect(rt.value(rt.id("unit"))).toBe(1);
+    rt.write(rt.id("share"), null, 2);
+    expect(rt.value(rt.id("share"))).toBe(1);
     rt.write(rt.id("n"), null, 2.5);
     expect(rt.value(rt.id("n"))).toBe(3);
     rt.write(rt.id("way"), null, "up");

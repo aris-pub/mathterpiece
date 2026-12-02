@@ -1,5 +1,5 @@
 ; mtp-966: range by a gap, leaving stop out, and by a number of items, from start to stop;
-; (range n) and (map n f) over 0 to n - 1. Free variables keep them from folding, so the runtime
+; (range 0 n) and (map n f) over 0 to n - 1. Free variables keep them from folding, so the runtime
 ; makes them.
 ; expect a [0,1,2]
 ; expect b [1,1.5]
@@ -29,9 +29,9 @@
 (list b (range 1 2 (gap g)))
 (list c (range 0 1 (num k)))
 (list d (range 5 0 (gap neg)))
-(list e (map n (fn (int i) (* i i))))
+(list e (map (range 0 n) (fn ((int i)) (* i i))))
 (list[real]|none f (range 0 1 (gap z)))
-(list h (range n))
+(list h (range 0 n))
 (real tenth 0.1 (>= 0.05) (<= 1))
 (list fine (range 0 0.3 (gap tenth)))
 (real top 0.3 (>= 0) (<= 1))

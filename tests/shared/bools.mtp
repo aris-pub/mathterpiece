@@ -11,9 +11,9 @@
 (real k 2)
 (real zero 0)
 (scene s (group g (circle_ (r 1)) (circle_ (r 2)) (circle_ (r 3))))
-(bool some (any (map g (fn p (> p.r k)))))
-(bool every (all (map g (fn p (> p.r k)))))
-(int n (count (map g (fn p (> p.r k))) (fn b b)))
+(bool some (any (map g.members (fn p (> p.r k)))))
+(bool every (all (map g.members (fn p (> p.r k)))))
+(int n (count (map g.members (fn p (> p.r k))) (fn b b)))
 (bool both (and (> k 1) (not (> k 5))))
 ; zero has no limits, so (/ 1 zero) may be none, and a condition must receive a value that
 ; cannot be: or? gives it one. or still stops at the first true part.

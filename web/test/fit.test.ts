@@ -14,7 +14,7 @@ frames.request = () => {};
 let rt: Runtime;
 
 beforeEach(() => {
-  const names = ["two", "line", "point", "empty", "fixed", "later", "absent", "text", "handled", "clipped", "turned", "zooms"];
+  const names = ["two", "level", "spot", "empty", "fixed", "later", "absent", "words", "handled", "clipped", "turned", "zooms"];
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${names.map((n) => `<mtp-canvas model="m" name="${n}"></mtp-canvas>`).join("")}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("fit");
@@ -39,12 +39,12 @@ describe("a canvas with no view box of its own", () => {
   });
 
   it("gives a line along an axis the same margin across it", () => {
-    expect(box("line")).toEqual([-0.5, -0.5, 11, 1]);
+    expect(box("level")).toEqual([-0.5, -0.5, 11, 1]);
   });
 
   it("shows a square 20 wide around shapes of no size", () => {
     // The point [3 4]: from -7 to 13 across, and from -6 to 14 up.
-    expect(box("point")).toEqual([-7, -14, 20, 20]);
+    expect(box("spot")).toEqual([-7, -14, 20, 20]);
   });
 
   it("shows the square from -10 to 10 when it draws nothing at first", () => {
@@ -71,7 +71,7 @@ describe("a canvas with no view box of its own", () => {
   });
 
   it("counts a text by its position when the page cannot measure it", () => {
-    expect(box("text")).toEqual(TWO);
+    expect(box("words")).toEqual(TWO);
   });
 
   it("counts a fixed-size group by its position", () => {

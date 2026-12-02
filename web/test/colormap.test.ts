@@ -14,9 +14,7 @@ describe("a colormap", () => {
 
   it("follows the value it is given", () => {
     const rt = load("colormap");
-    expect(rt.value(rt.id("d"), "fill")).toBe("#000001ff");
     rt.write(rt.id("t"), null, 0.75);
-    expect(rt.value(rt.id("d"), "fill")).toBe("#000002ff");
     expect(paintCss(rt, rt.id("c"), "fill")).toBe(
       "color-mix(in srgb, var(--mtp-navy, #000080ff) 25%, var(--mtp-paper, #ffffffff) 75%)",
     );

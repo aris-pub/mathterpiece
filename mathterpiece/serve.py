@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from mathterpiece.build import BuildError, about, build, inventory_script, page
-from mathterpiece.compiler import CompileError
+from mathterpiece.errors import CompileError
 from mathterpiece.parse import ParseError
 
 # The page asks for the build's number and reloads when it changes.

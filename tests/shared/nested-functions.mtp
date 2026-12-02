@@ -8,6 +8,6 @@
 ; write a.x 5
 ; expect at-origin 1
 (int n 0)
-(int hits (count (range (+ 5 n)) (fn k (any (range 2) (fn p (any (range 3) (fn j (= j k))))))))
+(int hits (count (range 0 (+ 5 n)) (fn k (any (range 0 2) (fn p (any (range 0 3) (fn j (= j k))))))))
 (scene sc (group g (circle a (r 1)) (circle b (r 1))))
-(int at-origin (count g (fn s (any (range 2) (fn j (= s.x (* j n)))))))
+(int at-origin (count g.members (fn s (any (range 0 2) (fn j (= s.x (* j n)))))))

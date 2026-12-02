@@ -1131,8 +1131,9 @@ class _Compiler:
             return lambda it, j: self.holds_listeners(it)
         if head in COMPONENTS:
             # The shape heard by a listener, the target of a toggle and of an on-drag, and the
-            # move that _sliders takes out of a slider's animation are positional arguments. An on-pointermove on a shape starts with
-            # two names, the shape and its target, and one on the canvas with its target.
+            # move that _sliders takes out of a slider's animation are positional arguments. An
+            # on-pointermove on a shape starts with two names, the shape and its target, and one on
+            # the canvas with its target.
             start = 1 if head in LISTENERS else 2
             count = {"on-drag": 2, "toggle": 1, "slider": 1}.get(head, 0)
             if head in (*ON_SHAPE, *SHOW_HIDE) and head != "on-drag":

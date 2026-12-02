@@ -10,8 +10,9 @@ from pathlib import Path
 from typing import NoReturn
 
 from mathterpiece import nodes
-from mathterpiece.compiler import CompileError, compile_model
+from mathterpiece.errors import CompileError
 from mathterpiece.log import setup
+from mathterpiece.middle.compile import compile_forms as compile_model
 from mathterpiece.mtpc import write
 from mathterpiece.parse import ParseError, parse
 
