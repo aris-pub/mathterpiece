@@ -4,7 +4,7 @@
 
 (import house paper ink soft red green yellow blue code)
 
-(motif landscape ((real grey 0 (>= 0) (<= 1)))
+(motif landscape (((real (>= 0) (<= 1)) grey 0))
   doc@'The landscape and its color swatches, every color mixed grey of the way toward soft.'
   (group land (defaults (stroke none)) (clip (rect frame (pos [0 1.5]) (width 15) (height 6.4)))
     (rect sky (pos frame.pos) (width frame.width) (height frame.height)

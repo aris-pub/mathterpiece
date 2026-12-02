@@ -22,11 +22,11 @@
         ((< t 0.85) #'#e89b2a')
         (else gold)))
 
-(motif flower ((int n 300 (const)) (real angle 90) (real spread 0.5) (real size 0.17 (>= 0)))
-  doc@'n seeds, seed i at radius spread times (sqrt i), turned i times angle.'
+(motif flower (((int (>= 1) (const)) n 300) (real spin 90) (real spread 0.5) ((real (>= 0)) size 0.17))
+  doc@'n seeds, seed i at radius spread times (sqrt i), turned i times spin.'
   (foreach i n
     (circle_
-        (pos (polar (* spread (sqrt i)) (* i angle)))
+        (pos (polar (* spread (sqrt i)) (* i spin)))
         (r (* size (sqrt (+ 1 (* 3 (/ i n))))))
         (fill (seed-color (/ i n))))))
 
@@ -36,22 +36,22 @@
   ; #'#f6c453' is gold written out. gold is a token, which the page may restyle, so (fill gold)
   ; would be bound to it, and the tour could never move the fill.
   (circle halo (r 9.2) (fill #'#f6c453') (fill-opacity 0.12))
-  (flower sunflower (angle golden-angle))
+  (flower sunflower (spin (free golden-angle)))
   ; The stop's name in the halo's top-left corner, and the angle just under it.
   (group captions (defaults (fill chalk) (valign 'top'))
     (text title stop-name (pos (top-left halo 0.25)) (face heading))
-    (text degrees f'{sunflower.angle:.1f}°' (pos (+ title.pos [0 -0.9])) (face small)
+    (text degrees f'{sunflower.spin:.1f}°' (pos (+ title.pos [0 -0.9])) (face small)
         (opacity 0.6))))
 
 ; Each stop of the tour: the angle, its name, and whether the halo glows.
 ; Each move turns the angle about 3 degrees a second on average (about 9 at its fastest, in the
 ; middle of the ease): a small change of angle turns the outer seeds a long way, so faster than
 ; that the flower blurs.
-(animation turn-to ((real angle 0) (stop label 'a quarter turn') (real seconds 8)
+(animation turn-to ((real spin 0) (stop label 'a quarter turn') ((real (>= 0)) seconds 8)
                  (color|none glow none) (func[(real (>= 0) (<= 1)) real] easing cubic-in-out))
-  doc@'One stop of the tour: turn to angle, show its label, and light the halo or not.'
+  doc@'One stop of the tour: turn to spin, show its label, and light the halo or not.'
   (at-once (defaults (duration seconds) (ease easing))
-    (move sunflower.angle (to angle))
+    (move sunflower.spin (to spin))
     (move stop-name (to label))
     (move halo.fill (to glow))))
 (animation quarter () (turn-to 90 'a quarter turn' 16))
@@ -60,12 +60,12 @@
 (animation golden () (turn-to golden-angle 'the golden angle' 6 gold cubic-out))
 
 ; Each stop but the last rests a moment before the next.
-(play tour (buttons true) (rest 2.5)
-    (labels 'A quarter turn' 'A third of a turn' 'Two fifths of a turn' 'The golden angle')
-    (animation quarter third two-fifths golden)
+(play tour (in-order (quarter) (third) (two-fifths) (golden))
+  (buttons true) (rest 2.5)
+  (labels 'A quarter turn' 'A third of a turn' 'Two fifths of a turn' 'The golden angle')
   doc@'Plays the tour: a quarter turn, a third, two fifths, then the golden angle.')
 
 (canvas figure doc@'The sunflower and the name of its angle.' garden
   (on-click sunflower (golden)
     doc@'Takes the flower to the golden angle, as the last stop of the tour does.'))
-(slider angle sunflower.angle (from 80) (to 180) (label 'angle'))
+(slider spin-slider sunflower.spin (from 80) (to 180) (label 'angle'))

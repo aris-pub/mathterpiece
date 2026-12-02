@@ -58,9 +58,9 @@
   (when (= focus 'c') c-part)
   graph
   handles
-  (on-drag crossing (move c (to pointer.y)) doc@'Moves the graph up and down.')
+  (on-drag crossing (as pointer) (move c (to pointer.y)) doc@'Moves the graph up and down.')
   ; The vertex sits at x = -b / 2a, so the pointer's x gives b.
-  (on-drag vertex (move b (to (* -2 a pointer.x))) doc@'Slides the vertex along its path, changing b.'))
+  (on-drag vertex (as pointer) (move b (to (* -2 a pointer.x))) doc@'Slides the vertex along its path, changing b.'))
 
 (formula machine
   $'f(x) = \term{a}{} x^2 \term{b}{} x \term{c}{}'

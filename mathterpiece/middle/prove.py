@@ -560,9 +560,12 @@ class _Prover:
                 ):
                     self.fail(f"the parameter {text} has no default, so it needs an argument", node)
         base = None
+        base_motif = None
         if kind == "variant":
             body = next((x for x in template.items[3:] if _label(x) not in ("as", "doc")), None)
             base = _label(body)
+            if isinstance(body, Form) and isinstance(body.items[0], Ref):
+                base_motif = body.items[0].decl
         for x in node.items[2:]:
             label = _label(x)
             if label in ("doc", "like", "as") or not isinstance(x, Form):
@@ -580,6 +583,9 @@ class _Prover:
                 expected = REAL
             elif base is not None and label in SHAPE_ATTRIBUTES.get(base, {}):
                 expected = signature_type(_merged(base)["named"][label].get("value"))
+            elif base_motif is not None and label in self.template_attrs.get(base_motif, {}):
+                # A variant of a motif takes the parameters of the motif too.
+                expected = self.template_attrs[base_motif][label]
             else:
                 self.fail(f"{label} is not a parameter of the {kind}", x)
             if values:
@@ -608,10 +614,15 @@ class _Prover:
     def variant_base(self, t: Type) -> Type:
         """For a variant V, the type of the kind of its shape, of which V is a subtype (Rule
         motif-and-variant-types)."""
+        if isinstance(t, Union):
+            return union(*(self.variant_base(m) for m in t.members))
         if isinstance(t, Obj) and t.kind == "variant" and t.key in self.templates:
             body = next(
                 (x for x in self.templates[t.key].items[3:] if _label(x) not in ("as", "doc")), None
             )
+            if isinstance(body, Form) and isinstance(body.items[0], Ref):
+                # A variant of a motif is a subtype of the motif's type.
+                return Obj("motif", body.items[0].decl)
             if _label(body) is not None:
                 return Obj(_label(body))
         return t
@@ -1248,7 +1259,7 @@ class _Prover:
             if _number(over) == 0:
                 # From 0 to the upper end of the count, minus 1 (Rule range-rules).
                 r = _rng(over)
-                if self.known(node.items[2]) is NOT_KNOWN and (r is None or r[1] >= num.LIMIT):
+                if self.read_while_drawing(node.items[2]) and (r is None or r[1] >= num.LIMIT):
                     # Rule foreach-bounded-length.
                     self.fail(
                         "a foreach over a count known only while drawing needs an upper bound",

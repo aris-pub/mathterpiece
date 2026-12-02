@@ -26,7 +26,7 @@
 ; which is 20 L + 1 points; 201 samples spread over the span give the same curve at L = 10.
 (list[(int (>= 0) (<= 200))] samples (range 0 200 (num 201)) (const))
 
-(func P ((int h (>= 1) (<= 10)) (real p (>= 0) (<= 1)))
+(func P (((int (<= 10)) h (>= 1)) ((real (<= 1)) p (>= 0)))
   (let ((r (^ (- 1 p) (^ 2 (- h 1))))) (* 2 r (- 1 r))))
 
 ; P at each level for density 2^-t, and pad past level LL, so max and min can skip those levels.
@@ -34,7 +34,7 @@
   (map levels (fn h (if (<= h LL) (P h (^ 2 (- t))) pad))))
 
 ; With all densities: level h gets the sum over j = 1 to LL of P_h(2^-j).
-(func all-at ((real LL) (int h (>= 1) (<= 10)))
+(func all-at ((real LL) ((int (<= 10)) h (>= 1)))
   (sum (map levels (fn j (if (<= j LL) (P h (^ 2 (- j))) 0)))))
 (func every-level ((real LL) (real pad))
   (map levels (fn h (if (<= h LL) (all-at LL h) pad))))
@@ -62,7 +62,7 @@
 ; [distortion exponent].
 (type pair list[real] (length 2))
 (func lower ((pair l) (pair r)) (if (<= l[0] r[0]) l r))
-(func[pair] best-in ((real LL) (real a (>= 0)) (real step (>= 0) (<= 1)) (int n))
+(func[pair] best-in ((real LL) (real a (>= 0)) ((real (<= 1)) step (>= 0)) (int n))
   (if (<= n 1)
       (lower {(spread LL a) a} {(spread LL a) a})
     (let ((half (floor (/ n 2))))
@@ -95,7 +95,7 @@
 (func cy ((real v)) (+ -114 (* (max 0 (min 1 (/ (log (max v 1) 10) 3))) 106)))
 
 ; Its tip is where a guide line ends.
-(motif handle ((color edge (light-dark #'#5f7186' #'#a9b7c1')) (real weight 1.5 (>= 0)))
+(motif handle ((color edge (light-dark #'#5f7186' #'#a9b7c1')) ((real (>= 0)) weight 1.5))
   doc@'A pill with three grip lines, with its tip at the middle of its top edge.'
   (rect body (width 22) (height 12) (rx 6) (ry 6) (fill paper) (stroke edge) (stroke-width weight))
   (circle tip (pos [0 6]) (r 0) (fill none) (stroke none))
@@ -262,14 +262,14 @@
 ; Steps 2 and 3 change the number of levels four times; each change blends the bars from the
 ; old number to the new one, with the density gliding to the new level's best (step 2) or set
 ; to it at once (step 3).
-(animation levels-glide ((int to-L 10 (>= 2) (<= 10)) (int from-L 10 (>= 2) (<= 10))
+(animation levels-glide (((int (>= 2) (<= 10)) to-L 10) ((int (>= 2) (<= 10)) from-L 10)
                       (real t-from 1) (real t-to 1))
   doc@'Step 2 changes the levels: the bars blend to the new number while the density glides.'
   (at-once (defaults (duration 0)) (move L (to to-L)) (move Lp (to from-L)) (move g (to 0)))
   (at-once (defaults (duration 0.9625) (ease quad))
     (move g (to 1)) (move t (from t-from) (to t-to)))
   (wait 1.7875))
-(animation levels-jump ((int to-L 10 (>= 2) (<= 10)) (int from-L 10 (>= 2) (<= 10)) (real t-to 1))
+(animation levels-jump (((int (>= 2) (<= 10)) to-L 10) ((int (>= 2) (<= 10)) from-L 10) (real t-to 1))
   doc@'Step 3 changes the levels: the density is set at once, and the bars blend.'
   (at-once (defaults (duration 0)) (move L (to to-L)) (move Lp (to from-L)) (move g (to 0))
     (move t (to t-to)))
@@ -346,9 +346,9 @@
   doc@'The top chart: the relative stretch at each level, and the handle for the levels.'
   bars-chart n-guide n-handle n-grab
   ; The grab sits at x = 54 + 41.2 L, and the handle at x = 54 + 412 (t - 1/2) / lv.
-  (on-drag n-grab (move L (to (round (/ (- pointer.x 54) 41.2)))) doc@'Changes the number of levels.'))
+  (on-drag n-grab (as pointer) (move L (to (round (/ (- pointer.x 54) 41.2)))) doc@'Changes the number of levels.'))
 (canvas distortion-chart (x 0) (y -206) (width 480) (height 206) (pan false) (zoom false)
   doc@'The bottom chart: the distortion against the density, and the handle for the density.'
   curve-chart marker t-handle
-  (on-drag t-handle (move t (to (+ 0.5 (/ (* (- pointer.x 54) lv) 412))))
+  (on-drag t-handle (as pointer) (move t (to (+ 0.5 (/ (* (- pointer.x 54) lv) 412))))
     doc@'Changes the density.' (<= t (+ L 0.5))))

@@ -15,6 +15,16 @@
 (import house paper ink soft red green yellow blue code)
 (import colors okabe-ito okabe-ito-named viridis magma cividis blue-white-red)
 
+; p as its distance from the origin and its angle in degrees, from -180 to 180, or none at the
+; origin.
+(func[point|none] to-polar ((point p))
+  (let ((r (dist p [0 0])) (a (rad (atan (or? (/ p.y p.x) 0)))))
+    (cond ((and (= p.x 0) (= p.y 0)) none)
+          ((= p.x 0) [r (if (> p.y 0) 90 -90)])
+          ((> p.x 0) [r a])
+          ((>= p.y 0) [r (+ a 180)])
+          (else [r (- a 180)]))))
+
 ; Round a wheel: four colors a quarter turn apart, the last mixing back into the first by 360.
 (colormap wheel {red yellow green blue} (positions {0 270}) (wrap-at 360))
 
@@ -117,7 +127,7 @@
 (canvas figure (x -8.4) (y -6.4) (width 16.8) (height 10.6) (pan false) (zoom false)
   doc@'The heatmap, the coast, the colors by number and by name, and the wheel.'
   heat coast chart named dial forms
-  (on-drag handle (move angle (to (toward pointer angle))) doc@'Turns the wheel.'))
+  (on-drag handle (as pointer) (move angle (to (toward pointer angle))) doc@'Turns the wheel.'))
 
 (foreach m {'viridis' 'magma' 'cividis' 'blue-white-red'}
   (button @'pick-{m}' (move scheme (to m) (duration 0)) (label m)

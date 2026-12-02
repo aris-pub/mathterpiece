@@ -8,6 +8,16 @@
 (import house paper ink soft red green blue variable code)
 (import marks measure)
 
+; p as its distance from the origin and its angle in degrees, from -180 to 180, or none at the
+; origin.
+(func[point|none] to-polar ((point p))
+  (let ((r (dist p [0 0])) (a (rad (atan (or? (/ p.y p.x) 0)))))
+    (cond ((and (= p.x 0) (= p.y 0)) none)
+          ((= p.x 0) [r (if (> p.y 0) 90 -90)])
+          ((> p.x 0) [r a])
+          ((>= p.y 0) [r (+ a 180)])
+          (else [r (- a 180)]))))
+
 ; The point at distance 1 in p's direction, or straight up for [0 0]: where a name sits past a tip.
 (func direction ((point p))
   (let ((n (dist [0 0] p)))

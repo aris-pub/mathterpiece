@@ -46,7 +46,7 @@
           ((= k 2) [(- f.x) (- f.y)])
           (else [f.y (- f.x)]))))
 
-(motif piece ((list[point] cells {}) (int size 5 (>= 0) (<= 5)) (int orient 0 (>= 0) (<= 7))
+(motif piece ((list[point] cells {}) ((int (>= 0) (<= 5)) size 5) ((int (>= 0) (<= 7)) orient 0)
               (color paint))
   doc@'Balls joined into one piece, turned by orient: size of them, at most 5.'
   (foreach k size

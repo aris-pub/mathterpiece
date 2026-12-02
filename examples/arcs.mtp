@@ -6,6 +6,16 @@
 (import house paper ink soft red green yellow blue variable code)
 (import eases cubic-out)
 
+; p as its distance from the origin and its angle in degrees, from -180 to 180, or none at the
+; origin.
+(func[point|none] to-polar ((point p))
+  (let ((r (dist p [0 0])) (a (rad (atan (or? (/ p.y p.x) 0)))))
+    (cond ((and (= p.x 0) (= p.y 0)) none)
+          ((= p.x 0) [r (if (> p.y 0) 90 -90)])
+          ((> p.x 0) [r a])
+          ((>= p.y 0) [r (+ a 180)])
+          (else [r (- a 180)]))))
+
 ; The angle of p in degrees, taken within half a turn of near: a drag carried past a full turn
 ; goes on turning instead of jumping back.
 (func[real] toward ((point p) (real near))
@@ -18,7 +28,7 @@
 
   ; The angle: a ray along the x axis and one through the point the reader drags.
   (real reach 3 (const))
-  (group angle (shift [-3.9 0])
+  (group opening (shift [-3.9 0])
     ; The circle the point moves on, faint, so the reader sees where it can go.
     (circle track (r reach) (fill none) (stroke soft) (stroke-opacity 0.5) (dash {2 5}))
     (ring shade (r 1.7) (width 1.7) (to theta) (fill red) (fill-opacity 0.15)
@@ -61,8 +71,8 @@
 
 (canvas figure (x -8.4) (y -5) (width 16.8) (height 8.6) (pan false) (zoom false)
   doc@'The angle with its arc and pie slice, and the ring cut into parts.'
-  angle cut forms
-  (on-drag tip (move theta (to (toward pointer theta))) doc@'Opens the angle.')
+  opening cut forms
+  (on-drag tip (as pointer) (move theta (to (toward pointer theta))) doc@'Opens the angle.')
   (on-view (move grow (to 1) (duration 1.4) (ease cubic-out))
     doc@'Sweeps the ring into place.'))
 
