@@ -339,7 +339,12 @@ class Evaluator:
         raise NotKnown
 
     def builtin(self, name: str, args: list, named: dict):
-        if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
+        lerp_color = name == "lerp" and any(isinstance(a, str) for a in args[:2])
+        if (
+            any(a is None for a in args)
+            and name not in ("none?", "some?", "somes", "=", "!=")
+            and not lerp_color
+        ):
             # A call evaluates to none when an argument is none (Rule none-propagates).
             return None
         if name == "steps" and args:
@@ -401,8 +406,14 @@ class Evaluator:
                 return math.ceil(x)
             return math.floor(x + Fraction(1, 2)) if x >= 0 else -math.floor(-x + Fraction(1, 2))
         if name == "places":
-            x, k = Fraction(args[0]), args[1]
-            scale = Fraction(10) ** k
+            # On the decimal with the fewest digits that converts back to the real, halves away
+            # from 0 (Rule rounding).
+            x = (
+                Fraction(Decimal(repr(args[0])))
+                if isinstance(args[0], float)
+                else Fraction(args[0])
+            )
+            scale = Fraction(10) ** args[1]
             y = x * scale
             r = math.floor(y + Fraction(1, 2)) if y >= 0 else -math.floor(-y + Fraction(1, 2))
             return num.clamp(float(Fraction(r) / scale))
@@ -476,7 +487,10 @@ class Evaluator:
 
     def lerp(self, a, b, t):
         t = min(max(_real(t), 0.0), 1.0)
-        if isinstance(a, str):
+        if isinstance(a, str) or isinstance(b, str):
+            # A color that is none is the transparent color (Rule number-functions).
+            a = "#00000000" if a is None else a
+            b = "#00000000" if b is None else b
             return colors.mix(a, b, t)
         if isinstance(a, list):
             if len(a) != len(b):

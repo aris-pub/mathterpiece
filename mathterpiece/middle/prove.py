@@ -2519,6 +2519,13 @@ class _Prover:
             if isinstance(first, ListT) and has_none(first.item):
                 # Rule none-never-a-condition.
                 self.fail(f"the items of the list passed to {text} may be none", node)
+        if (
+            text == "lerp"
+            and len(args) == 3
+            and COLOR in (_strip(without_none(a)) for a in args[:2])
+        ):
+            # A color that is none is the transparent color (Rule number-functions).
+            return union(COLOR, NONE) if has_none(args[2]) else COLOR
         if text == "unwrap" and len(args) == 1:
             # The number of a modular value as an ordinary number (Rule modular-types).
             t = without_none(args[0])
@@ -3203,6 +3210,21 @@ def _builtin_range(text: str, args: list[Type]):
         return None
     if text == "abs":
         return rg.absolute(rs[0])
+    if text == "places" and len(rs) == 2:
+        # Each end of X rounded to each int of the range of K, and the whole number limit when
+        # that range holds more than 21 ints (Rule number-functions).
+        (lo, hi), (klo, khi) = rs
+        if khi - klo + 1 > 21:
+            return rg.whole(2)
+        from mathterpiece.middle.evaluate import Evaluator
+
+        ev = Evaluator({}, {})
+        ends = [
+            ev.builtin("places", [float(e), int(k)], {})
+            for e in (lo, hi)
+            for k in range(int(klo), int(khi) + 1)
+        ]
+        return (min(ends), max(ends))
     if text == "sqrt":
         lo = max(Fraction(rs[0][0]), 0)
         hi = max(Fraction(rs[0][1]), 0)

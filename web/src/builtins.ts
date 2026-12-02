@@ -570,7 +570,14 @@ export const BUILTINS: Record<string, Impl> = {
   log: (x, b) => limit(log(x as number, b as number | undefined)),
   min: (...xs) => extreme(Math.min, xs),
   max: (...xs) => extreme(Math.max, xs),
-  lerp: (a, b, t) => clamp(lerp(a, b, t as number)),
+  lerp: (a, b, t) => {
+    if (t === null) return null;
+    const u = Math.min(Math.max(t as number, 0), 1);
+    // A color that is none is the transparent color (docs/spec/builtins.md, number-functions).
+    if (typeof a === "string" || typeof b === "string") return mix((a ?? "#00000000") as string, (b ?? "#00000000") as string, u);
+    if (a === null || b === null) return null;
+    return clamp(lerp(a, b, u));
+  },
   sin: n(Math.sin),
   cos: n(Math.cos),
   tan: n(Math.tan),

@@ -5,6 +5,7 @@ a dark value of its own is written as the CSS that picks between the two by the 
 color-scheme, light-dark(#rrggbbaa, #rrggbbaa) (mtp-m34w.1).
 """
 
+import math
 import re
 
 # The CSS named colors.
@@ -234,4 +235,5 @@ def _mix(a: str, b: str, t: float) -> str:
     rgb = [
         (x * ca[3] * (1 - t) + y * cb[3] * t) / alpha for x, y in zip(ca[:3], cb[:3], strict=True)
     ]
-    return "#" + "".join(f"{round(v):02x}" for v in [*rgb, alpha * 255])
+    # Halves up, as browsers round the channels of color-mix() (Rule mixed-color-channels).
+    return "#" + "".join(f"{math.floor(v + 0.5):02x}" for v in [*rgb, alpha * 255])
