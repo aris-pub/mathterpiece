@@ -560,5 +560,5 @@ the named arguments `ARGS…` of the kind of S. Each parameter is an attribute o
 motif ({numref}`motif-shapes`).
 ```
 
-So with `(variant square ((real side 1)) (rect_ (width side) (height side)))`, `(square q (side 2)
+So with `(variant square ((real side 1 (>= 0))) (rect_ (width side) (height side)))`, `(square q (side 2)
 (fill #'teal'))` is a teal rect of width and height 2, `q.side` is 2, and `q.width` follows `q.side`.
