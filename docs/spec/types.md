@@ -423,11 +423,11 @@ must be read by S and may not be named like an attribute of S's type. Where S an
 default for one attribute, the default of S wins.
 ```
 
-So a `bar` declared `(variant bar ((real p 0)) (rect_ (width 0.8) (height (* 5 p))))` is accepted
+So a `bar` declared `(variant bar ((real p 0 (>= 0))) (rect_ (width 0.8) (height (* 5 p))))` is accepted
 wherever a `rect` is, `(bar b2 (width 2))` is a compile error, and so is
 `(variant bar ((real p 0) (real q 1)) (rect_ (width 0.8) (height (* 5 p))))`, since S does not
 read `q`. A square is a rect with one parameter:
-`(variant square ((real side 1)) (rect_ (width side) (height side)))`.
+`(variant square ((real side 1 (>= 0))) (rect_ (width side) (height side)))`.
 
 :::{admonition} Code differs
 :class: note
