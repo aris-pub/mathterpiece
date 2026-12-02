@@ -445,8 +445,35 @@ class _Writers:
                             node,
                         )
                     out.append(container)
+                if kind in ("group", "row", "column") and part.value not in GROUP_ATTRIBUTES:
+                    # A write to a spread writes to that attribute of each member, which must be
+                    # free (Rule writable-targets).
+                    for child in self.children.get(whole.decl, ()):
+                        for label in labels:
+                            container = ("a", child, label)
+                            status = self.status.get(container, "free")
+                            if status != "free" and not stand_in:
+                                self.fail(
+                                    f"the {label} of a member of {whole.text!r} is {status}, and"
+                                    " only a free container may be written to",
+                                    node,
+                                )
+                            out.append(container)
                 self.written.update(out)
                 return out
+            if (
+                _label(whole) == "."
+                and len(whole.items) == 3
+                and isinstance(whole.items[1], Ref)
+                and self.kinds.get(whole.items[1].decl) in ("group", "row", "column")
+                and not isinstance(whole.items[2], StrLit)
+                and _known(whole.items[2]) is None
+            ):
+                self.fail(
+                    "a member of a group that is written to is chosen by an index known when"
+                    " compiling",
+                    whole.items[2],
+                )
             if isinstance(whole, Ref) and part.value not in ("pos",):
                 # An attribute of a shape that a binding names, as d.value in a foreach over
                 # shapes: its container is known only after the expand step.
