@@ -2057,6 +2057,10 @@ class _Prover:
                         self.fn_hint = None
                     else:
                         values.append(self.expr(v))
+                    f = values[-1]
+                    if _label(x) == "key" and isinstance(f, FuncT) and has_none(f.result):
+                        # Rule list-function-parameter-ranges: a key never evaluates to none.
+                        self.fail("the function in a key may evaluate to none", v)
                 named_types[_label(x)] = values
         if text in ("sum", "count", "min", "max", "any", "all", "reduce") and args:
             first = without_none(args[0])

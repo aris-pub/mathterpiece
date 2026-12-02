@@ -451,7 +451,8 @@ list XS and a function F, and `distinct`, `min` and `max` take a list XS and a f
 `key`. The parameter of F that is passed each item of XS has the range of the items of XS: from the
 smallest to the largest item when XS is known in the prove step, and otherwise the range of the item
 type of XS ({numref}`range-rules`). The first parameter of the F of a `reduce` has the range of the
-type A, since it is passed START and then each result of F.
+type A, since it is passed START and then each result of F. An F in a `key` whose result type
+includes `none` is a compile error, since `none` has no order and equals nothing that is not `none`.
 ```
 
 This rule exists to state which calls of built-in functions evaluate to lists of a known length.
