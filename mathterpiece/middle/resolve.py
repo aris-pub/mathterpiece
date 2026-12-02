@@ -105,6 +105,10 @@ class Resolved:
     # The resolved forms of each imported file, in the order in which they were read, so that each
     # file comes after the files that it imports.
     imported: tuple = ()
+    # The name of each imported file, in the same order.
+    stems: tuple = ()
+    # The names of the file rand, when the source imports it, with their keys.
+    rand: dict = field(default_factory=dict)
 
 
 # The keywords of Rule keywords (docs/spec/lexical.md).
@@ -160,7 +164,7 @@ def resolve(forms: tuple[Node, ...], path: Path | None = None, library: Path = L
     file, next to which its imports are looked for first (Rule compiler-reads-files)."""
     r = _Resolver(library)
     out = r.file(forms, path)
-    return Resolved(out, r.decls, tuple(r.imported))
+    return Resolved(out, r.decls, tuple(r.imported), tuple(r.stems), r.files.get(Path("rand"), {}))
 
 
 def _head(node: Node) -> str | None:
@@ -288,6 +292,7 @@ class _Resolver:
         self.built_files: set[Path] = set()
         self.built_exports: set[int] = set()
         self.imported: list[tuple] = []
+        self.stems: list[str] = []
         self.decls: dict[int, Decl] = {}
         # Each declaration resolved so far, by the key of its name, for (like …) to copy.
         self.declared: dict[int, Form] = {}
@@ -296,6 +301,7 @@ class _Resolver:
         # The seeds (free variables of type rand-seed), the types declared as rand-seed, and
         # whether the file rand is imported, directly or not (Rule default-seed).
         self.seeds: set[int] = set()
+        self.seed_typed: set[int] = set()
         self.seed_types: set[int] = set()
         self.rand_imported = False
         self.builtins: dict[str, int] = {}
@@ -329,9 +335,12 @@ class _Resolver:
             if k in self.exports and rand.get("seed") in self.exports[k].values():
                 seeds.add(rand["seed"])
         default = None
+        typed = any(k in self.seed_typed for k in scope.names.values())
         if len(seeds) == 1:
             default = next(iter(seeds))
-        elif not seeds and self.rand_imported:
+        elif not seeds and not typed and self.rand_imported:
+            # A const variable of type rand-seed is no seed, but the names of the file still
+            # refer to it, so the seed of the file rand is not the default either.
             default = rand["seed"]
 
         def fix(node):
@@ -343,6 +352,21 @@ class _Resolver:
                     and first.decl in takers
                     and not any(_head_label(x) == "seed" for x in items[1:])
                 ) or (isinstance(first, Ref) and first.decl == roll and len(items) == 1)
+                given = None
+                if isinstance(first, Ref) and first.decl == roll and len(items) == 2:
+                    given = items[1]
+                elif isinstance(first, Ref) and (
+                    first.decl in takers or first.decl == rand.get("next-seed")
+                ):
+                    named = [x for x in items[1:] if _head_label(x) == "seed"]
+                    given = named[0].items[1] if named and len(named[0].items) == 2 else None
+                    if first.decl == rand.get("next-seed") and len(items) == 2:
+                        given = items[1]
+                if given is not None and not (isinstance(given, Ref) and given.decl in self.seeds):
+                    raise CompileError(
+                        "a seed is a free variable of type rand-seed (Rule seed-variable)",
+                        given.pos,
+                    )
                 if needs:
                     if default is None:
                         raise CompileError(
@@ -392,6 +416,7 @@ class _Resolver:
                     f"{path.name} holds a form that a file to import may not hold", f.pos
                 )
         self.imported.append(self.file(forms, real))
+        self.stems.append(stem)
         scope = self.last_scope
         if self.last_built:
             self.built_files.add(real)
@@ -792,6 +817,8 @@ class _Resolver:
                 and type_.decl in self.seed_types
             )
             const = any(_head(c) == "const" for c in node.items[3:])
+            if seed_type:
+                self.seed_typed.add(name.decl)
             if seed_type and not const:
                 self.seeds.add(name.decl)
         rest = [self.condition(x, scope) for x in node.items[2:]]

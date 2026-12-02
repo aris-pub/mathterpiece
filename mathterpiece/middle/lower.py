@@ -38,6 +38,7 @@ RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "sh
 # The spec's attributes of a frame, which the runtime reads as transform and translate.
 FRAME = ("rotate", "scale-x", "scale-y", "shift-x", "shift-y")
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+RAND_SEED = old.Refine(old.INT, ((">=", 0),), "rand-seed")
 
 
 def lower(resolved: Resolved, prover: _Prover, written: set | None = None) -> Model:
@@ -131,6 +132,9 @@ class _Lowerer:
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
+        # The names of the file rand by their keys, and the site of the next random call.
+        self.rand_names = {k: t for t, k in resolved.rand.items()}
+        self.sites = 0
         self.exists_conditions: dict[int, Node] = {}
         for forms in (*resolved.imported, resolved.forms):
             for f in forms:
@@ -170,12 +174,18 @@ class _Lowerer:
         return str(t)
 
     def run(self) -> Model:
-        for forms in self.resolved.imported:
+        stems = self.resolved.stems or ("",) * len(self.resolved.imported)
+        for stem, forms in zip(stems, self.resolved.imported, strict=False):
+            self.prefix = f"{stem}." if stem else ""
             for f in forms:
                 if self.is_function(f):
                     self.function(f)
                 elif _label(f) == "colormap":
                     self.colormap(f)
+                elif _label(f) in ("let", "foreach") or self.is_variable(f):
+                    # The variables of a file to import are named through the file, as lib.hs.
+                    self.item(f, None)
+        self.prefix = ""
         for f in self.resolved.forms:
             self.item(f, None)
         return self.model
@@ -1264,6 +1274,39 @@ class _Lowerer:
                 return m
         return None
 
+    def is_variable(self, f: Node) -> bool:
+        return (
+            isinstance(f, Form)
+            and len(f.items) > 1
+            and isinstance(f.items[1], Def)
+            and self.resolved.decls[f.items[1].decl].kind == "variable"
+        )
+
+    def random(self, name: str, node: Form, args: list, t: old.Type, env: dict) -> Expr:
+        """A call of a random function: its site, the seed that it reads, and its arguments
+        (Rule mtpc-random-values)."""
+        seed_node = next(
+            (x.items[1] for x in node.items[1:] if _label(x) == "seed" and len(x.items) == 2),
+            None,
+        )
+        seed = self.expr(seed_node, env) if seed_node is not None else _lit(RAND_SEED, None)
+        if name == "next-seed":
+            s = self.expr(args[0], env)
+            return Expr("next-seed", RAND_SEED, (s,), s.deps)
+        site, self.sites = self.sites, self.sites + 1
+        parts = [self.expr(x, env) for x in args]
+        op = {"rand": "rand", "rand-int": "rand-int", "choice": "pick", "shuffled": "shuffle"}[name]
+        return Expr(op, t, (site, seed, *parts), _deps(seed, *parts))
+
+    def seed_object(self, key: int) -> int:
+        """The variable seed of the file rand, made the first time that the source reads it."""
+        if key not in self.ids:
+            attr = Attribute(RAND_SEED, 0)
+            prefix, self.prefix = self.prefix, ""
+            self.add(Obj("variable", "rand.seed", RAND_SEED, attrs={"value": attr}), key)
+            self.prefix = prefix
+        return self.ids[key]
+
     def safe_known(self, node: Node | None):
         if node is None:
             return None
@@ -1360,6 +1403,8 @@ class _Lowerer:
             return Expr("or?", t, tuple(parts), _deps(*parts))
         fn = items[0]
         args = [x for x in items[1:] if not _named(x)]
+        if isinstance(fn, Ref) and fn.decl in self.rand_names:
+            return self.random(self.rand_names[fn.decl], node, args, t, env)
         if isinstance(fn, Ref):
             decl = self.resolved.decls.get(fn.decl)
             if decl is not None and decl.kind == "builtin":
@@ -1390,6 +1435,8 @@ class _Lowerer:
             return Expr("builtinfunc", t, (RUNTIME_NAMES.get(node.text, node.text),))
         if node.decl in self.fids:
             return Expr("func", t, (self.fids[node.decl], ()))
+        if self.rand_names.get(node.decl) == "seed":
+            self.seed_object(node.decl)
         i = self.ids.get(node.decl)
         if i is None:
             return _lit(t, None)
