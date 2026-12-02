@@ -25,6 +25,25 @@ from mathterpiece.nodes import (
     StrLit,
 )
 
+# The attributes of a group itself, which its members may read, and its own named arguments.
+GROUP_ATTRIBUTES = frozenset(
+    """shift-x shift-y rotate scale-x scale-y x y pos name length gap align fixed-size""".split()
+)
+GROUP_OWN = frozenset(
+    {
+        "defaults",
+        "clip",
+        "shift-x",
+        "shift-y",
+        "rotate",
+        "scale-x",
+        "scale-y",
+        "doc",
+        "fixed-size",
+        "gap",
+        "align",
+    }
+)
 LITERALS = (IntLit, RatioLit, RealLit, ComplexLit, StrLit, BoolLit, ColorLit, NoneLit)
 SHAPES = frozenset(
     """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
@@ -143,6 +162,8 @@ class _Writers:
         if kind is not None and len(node.items) > 1 and isinstance(node.items[1], Def):
             key = node.items[1].decl
             self.kinds[key] = kind
+            if kind in ("group", "row", "column"):
+                self.group_reads(node, key)
             for x in node.items[2:]:
                 label = _label(x)
                 if (
@@ -193,6 +214,29 @@ class _Writers:
                     )
         for x in node.items[1:]:
             self.collect(x)
+
+    def group_reads(self, node: Form, key: int) -> None:
+        """Rule self-reference, items 3 and 4: inside a group, nothing reads the whole group: an
+        attribute of all the members, or a member chosen by an index known only while drawing."""
+        members = set()
+        for x in node.items[2:]:
+            if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
+                members.add(x.items[1].text)
+        for x in node.items[2:]:
+            label = _label(x)
+            if label in GROUP_OWN or not isinstance(x, Form):
+                continue
+            for n in _walk(x):
+                if _label(n) != "." or len(n.items) != 3 or not isinstance(n.items[1], Ref):
+                    continue
+                if n.items[1].decl != key:
+                    continue
+                part = n.items[2]
+                if isinstance(part, StrLit):
+                    if part.value not in members and part.value not in GROUP_ATTRIBUTES:
+                        self.fail("a member of a group may not read the whole group", n)
+                elif _known(part) is None:
+                    self.fail("a member of a group may not read a member chosen while drawing", n)
 
     def shape_cycles(self, key: int) -> None:
         """Rule no-dependency-cycles for the attributes of one shape."""
