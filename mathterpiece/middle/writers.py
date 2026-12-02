@@ -65,7 +65,8 @@ GUARD_OPS = frozenset({"<", "<=", ">", ">="})
 VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"})
 
 
-def check(resolved: Resolved) -> None:
+def check(resolved: Resolved) -> set:
+    """The writer checks. The result holds the containers that some writer writes to."""
     w = _Writers(resolved.decls)
     for forms in (*resolved.imported, resolved.forms):
         for f in forms:
@@ -73,6 +74,7 @@ def check(resolved: Resolved) -> None:
     for forms in (*resolved.imported, resolved.forms):
         for f in forms:
             w.writers(f)
+    return w.written
 
 
 def _label(node: Node) -> str | None:
@@ -120,6 +122,7 @@ def _known(node: Node):
 
 class _Writers:
     def __init__(self, decls: dict[int, Decl]):
+        self.written: set = set()
         self.decls = decls
         # The status of each container: "free", "bound" or "const".
         self.status: dict[tuple, str] = {}
@@ -330,6 +333,7 @@ class _Writers:
                 self.fail(
                     f"{node.text!r} is {status}, and only a free container may be written to", node
                 )
+            self.written.add(container)
             return [container]
         if _label(node) == "." and len(node.items) == 3:
             whole, part = node.items[1], node.items[2]
@@ -361,6 +365,7 @@ class _Writers:
                             node,
                         )
                     out.append(container)
+                self.written.update(out)
                 return out
             return []
         if isinstance(node, Form):

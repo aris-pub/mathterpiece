@@ -9,7 +9,7 @@ whose value is known only while drawing."""
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
@@ -48,6 +48,8 @@ class Closure:
     params: list[int]
     body: Node
     env: dict
+    # The default of each parameter that has one, by its key.
+    defaults: dict = field(default_factory=dict)
 
 
 def _label(node: Node) -> str | None:
@@ -75,6 +77,10 @@ class Evaluator:
         self.functions = functions
         self.type_name = type_name
         self.depth = 0
+        # For a function declared inside a foreach, the values of the names that its body reads
+        # in that copy.
+        self.captured: dict[int, dict] = {}
+        self.defaults: dict[int, dict] = {}
 
     def evaluate(self, node: Node, env: dict):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -97,7 +103,12 @@ class Evaluator:
                 return ("builtin", node.text)
             if node.decl in self.functions:
                 params, body = self.functions[node.decl]
-                return Closure(params, body, {})
+                return Closure(
+                    params,
+                    body,
+                    {**self.captured.get(node.decl, {}), **env},
+                    self.defaults.get(node.decl, {}),
+                )
             raise NotKnown
         if not isinstance(node, Form) or not node.items:
             raise NotKnown
@@ -194,6 +205,10 @@ class Evaluator:
             env = dict(fn.env)
             for k, a in zip(fn.params, args, strict=False):
                 env[k] = a
+            for k in fn.params[len(args) :]:
+                if k not in fn.defaults:
+                    raise NotKnown
+                env[k] = self.evaluate(fn.defaults[k], env)
             self.depth += 1
             try:
                 return self.evaluate(fn.body, env)

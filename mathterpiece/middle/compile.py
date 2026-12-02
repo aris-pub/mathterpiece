@@ -15,5 +15,5 @@ from mathterpiece.parse import parse
 def compile_source(src: str, path: Path | None = None) -> Model:
     resolved = resolve(rewrite(parse(src)), path=path)
     p = prover(resolved)
-    check_writers(resolved)
-    return lower(resolved, p)
+    written = check_writers(resolved)
+    return lower(resolved, p, written)

@@ -9,18 +9,20 @@ translate from rotate, scale-x, scale-y, shift-x and shift-y)."""
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
 from mathterpiece import types as old
+from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
 from mathterpiece.middle.evaluate import CONSTANTS, Closure, Evaluator, NotKnown, TooDeep
 from mathterpiece.middle.prove import SHAPE_ATTRIBUTES, _label, _Prover, _strip, signature_type
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.model import Attribute, Expr, FuncDef, Model, MotifDef, Obj, Param
-from mathterpiece.nodes import Form, Name, Node, NoneLit, StrLit
+from mathterpiece.nodes import NOPOS, ColorLit, Form, Name, Node, NoneLit, RealLit, StrLit
 from mathterpiece.parse import parse
 
 COMPONENTS = frozenset(
@@ -38,8 +40,8 @@ FRAME = ("rotate", "scale-x", "scale-y", "shift-x", "shift-y")
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
 
-def lower(resolved: Resolved, prover: _Prover) -> Model:
-    return _Lowerer(resolved, prover).run()
+def lower(resolved: Resolved, prover: _Prover, written: set | None = None) -> Model:
+    return _Lowerer(resolved, prover, written or set()).run()
 
 
 def old_type(t: new.Type) -> old.Type:
@@ -99,8 +101,13 @@ def _deps(*es: Expr) -> frozenset:
 
 
 class _Lowerer:
-    def __init__(self, resolved: Resolved, prover: _Prover):
+    def __init__(self, resolved: Resolved, prover: _Prover, written: set):
         self.resolved = resolved
+        self.written = written
+        # The names built from strings in the copies of a foreach, by their text.
+        self.built: dict[str, int] = {}
+        # For a motif declared inside a let or a foreach, the values of the names of that copy.
+        self.captured: dict[int, dict] = {}
         self.prover = prover
         self.model = Model()
         self.ids: dict[int, int] = {}
@@ -111,19 +118,22 @@ class _Lowerer:
         self.fids: dict[int, int] = {}
         self.values: dict[int, object] = {}
         functions = {}
+        defaults = {}
         for forms in (*resolved.imported, resolved.forms):
-            for f in forms:
+            for f in _nested(forms):
                 if self.is_function(f):
                     params = [_param_key(p) for p in f.items[2].items]
                     body = [x for x in f.items[3:] if _label(x) != "doc"][0]
                     functions[f.items[1].decl] = (params, body)
+                    defaults[f.items[1].decl] = _param_defaults(f.items[2].items)
         self.evaluator = Evaluator(resolved.decls, functions, type_name=self.type_name)
+        self.evaluator.defaults = defaults
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
         self.animations: dict[int, Form] = {}
         for forms in (*resolved.imported, resolved.forms):
-            for f in forms:
+            for f in _nested(forms):
                 if _label(f) == "movement" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     self.movements[f.items[1].decl] = Form(
                         (Name(("move",), f.pos), *f.items[2:]), f.pos
@@ -154,6 +164,8 @@ class _Lowerer:
             for f in forms:
                 if self.is_function(f):
                     self.function(f)
+                elif _label(f) == "colormap":
+                    self.colormap(f)
         for f in self.resolved.forms:
             self.item(f, None)
         return self.model
@@ -203,6 +215,9 @@ class _Lowerer:
         if self.is_function(node):
             self.function(node)
             return
+        if label == "colormap":
+            self.colormap(node)
+            return
         if label in WRITER_KINDS and not (len(node.items) > 1 and isinstance(node.items[1], Def)):
             self.writer(node, label, None)
             return
@@ -216,9 +231,14 @@ class _Lowerer:
         if kind is not None:
             self.shape(node, kind, parent, defaults)
             return
+        node = self.relink(node)
         motif = self.motif_of(node)
         if motif is not None:
             self.instance(node, motif, parent, defaults)
+            return
+        if label in ("motif", "variant") and len(node.items) > 2 and isinstance(node.items[1], Def):
+            self.motifs[node.items[1].decl] = node
+            self.captured[node.items[1].decl] = dict(self.values)
             return
         if label in ("motif", "variant", "animation", "type", "interface", "import", "doc"):
             return
@@ -265,8 +285,27 @@ class _Lowerer:
                     return Name((text,), node.pos)
                 except NotKnown:
                     return node
-            return Form(tuple(self.instantiate(x) for x in node.items), node.pos)
+            items = [self.instantiate(x) for x in node.items]
+            if len(items) > 1 and isinstance(items[1], Name) and _label(node.items[1]) == "name":
+                # (name S) where a declaration's name goes declares the name that S spells, as a
+                # declaration of its own in each copy.
+                items[1] = self.built_name(items[1].parts[0], node)
+            return Form(tuple(items), node.pos)
         return node
+
+    def built_name(self, text: str, form: Form) -> Def:
+        from mathterpiece.middle.resolve import Decl
+
+        key = max(self.resolved.decls) + 1
+        head = form.items[0]
+        kind = (
+            "variable"
+            if self.prover.is_type_node(head) and _shape_kind(form) is None
+            else (_shape_kind(form) or _label(form) or "instance")
+        )
+        self.resolved.decls[key] = Decl(key, text, kind, form.pos)
+        self.built[text] = key
+        return Def(text, key, form.pos)
 
     def variable(self, node: Form, parent: int | None) -> None:
         name: Def = node.items[1]
@@ -339,6 +378,14 @@ class _Lowerer:
             local = f"{self.resolved.decls[key].text}#{key}"
             env[key] = local
             params.append(Param(local, old_type(_strip_ranges(pt))))
+        if name.decl not in self.evaluator.functions:
+            # A function of a copy of a foreach, under the name built for that copy.
+            body_node = [x for x in node.items[3:] if _label(x) != "doc"][0]
+            self.evaluator.functions[name.decl] = (
+                [_param_key(p) for p in node.items[2].items],
+                body_node,
+            )
+        self.evaluator.captured[name.decl] = dict(self.values)
         fid = len(self.model.functions)
         self.fids[name.decl] = fid
         result = old_type(_strip_ranges(getattr(t, "result", new.UNKNOWN)))
@@ -349,6 +396,88 @@ class _Lowerer:
         f.body = self.expr(body, env)
         f.deps = f.body.deps
         return fid
+
+    def colormap(self, node: Form) -> None:
+        """A colormap, as the function from a real to a color that it is (docs/spec/types.md):
+        the first color up to the first position, the last color from the last position, and
+        between two positions the mix of their colors."""
+        from mathterpiece.middle.resolve import Decl
+
+        name = node.items[1]
+        if not isinstance(name, Def) or name.decl in self.fids:
+            return
+        try:
+            colors = self.known(
+                next(x for x in node.items[2:] if _label(x) not in ("positions", "doc"))
+            )
+        except (NotKnown, StopIteration):
+            return
+        given = next((x for x in node.items[2:] if _label(x) == "positions"), None)
+        n = len(colors)
+        try:
+            positions = (
+                self.known(given.items[1])
+                if given is not None
+                else [num.div(k, max(n - 1, 1)) for k in range(n)]
+            )
+        except NotKnown:
+            return
+        key = max(self.resolved.decls) + 1
+        self.resolved.decls[key] = Decl(key, "at", "binding", node.pos)
+        self.prover.types[key] = new.REAL
+        at = Ref("at", key, node.pos)
+
+        def call(head, *args):
+            return Form((self.builtin_ref(head), *args), node.pos)
+
+        def real(v):
+            return RealLit(float(v), node.pos)
+
+        def color(v):
+            return ColorLit(v, node.pos)
+
+        body: Node = color(colors[-1])
+        for k in range(n - 1, 0, -1):
+            p0, p1 = positions[k - 1], positions[k]
+            width = num.sub(p1, p0)
+            share = (
+                call(
+                    "min",
+                    real(1),
+                    call("max", real(0), call("/", call("-", at, real(p0)), real(width))),
+                )
+                if width
+                else real(1)
+            )
+            mixed = call("mix", color(colors[k - 1]), color(colors[k]), share)
+            body = Form((Name(("if",), node.pos), call("<=", at, real(p1)), mixed, body), node.pos)
+        body = Form(
+            (Name(("if",), node.pos), call("<=", at, real(positions[0])), color(colors[0]), body),
+            node.pos,
+        )
+        self.evaluator.functions[name.decl] = ([key], body)
+        fid = len(self.model.functions)
+        self.fids[name.decl] = fid
+        local = f"at#{key}"
+        f = FuncDef(name.text, (Param(local, old.REAL),), old.COLOR, None, frozenset(), node.pos)
+        self.model.functions.append(f)
+        self.model.funcs[self.prefix + name.text] = fid
+        f.body = self.expr(body, {key: local})
+        f.deps = f.body.deps
+
+    def builtin_ref(self, text: str) -> Ref:
+        if not hasattr(self, "_builtins"):
+            self._builtins = {
+                d.text: d.key for d in self.resolved.decls.values() if d.kind == "builtin"
+            }
+        if text not in self._builtins:
+            # Resolve makes a declaration for a built-in name only where the source uses it.
+            from mathterpiece.middle.resolve import Decl
+
+            key = max(self.resolved.decls) + 1
+            self.resolved.decls[key] = Decl(key, text, "builtin", NOPOS)
+            self._builtins[text] = key
+        return Ref(text, self._builtins[text], NOPOS)
 
     def scene(self, node: Form) -> None:
         name = node.items[1]
@@ -960,6 +1089,9 @@ class _Lowerer:
         attrs: dict = {}
         env: dict = {}
         params = []
+        folded: dict = {}
+        saved_values = self.values
+        self.values = {**self.values, **self.captured.get(motif.items[1].decl, {})}
         for p in motif.items[2].items:
             key = _param_key(p)
             label = self.resolved.decls[key].text
@@ -970,13 +1102,24 @@ class _Lowerer:
                 else None
             )
             params.append(Param(label, t, default, self.safe_known(default)))
+            source = given[label].items[1] if label in given else default
+            value = self.safe_known(source) if source is not None else None
+            if value is not None and ("a", _key(name), label) not in self.written:
+                # A parameter whose value is known when compiling and that no writer writes to
+                # is folded into the body.
+                folded[key] = value
             if label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
             elif default is not None:
                 attrs[label] = Attribute(t, self.safe_known(default))
             else:
                 attrs[label] = Attribute(t, _default_value(self.prover.types.get(key, new.UNKNOWN)))
-            env[key] = Expr("read", t, (i, label, None), frozenset({(i, label)}))
+            if key not in folded:
+                env[key] = Expr("read", t, (i, label, None), frozenset({(i, label)}))
+        self.values.update(folded)
+        if _label(motif) == "variant":
+            self.variant_shape(node, motif, i, attrs, env, parent, defaults, saved_values)
+            return
         self.model.motifs.setdefault(motif_name, MotifDef(motif_name, tuple(params), ()))
         self.model.types.setdefault(motif_name, old.ShapeT(motif_name))
         frame = {}
@@ -1012,6 +1155,39 @@ class _Lowerer:
                 self.item(x, i, defaults)
         finally:
             self.prefix, self.base_env = saved
+            self.values = saved_values
+
+    def variant_shape(self, node, variant, i, params, env, parent, defaults, saved_values):
+        """A shape declared with a variant: one shape of the variant's kind, with the attributes
+        that the variant's body gives it, then those of the declaration, and its parameters as
+        attributes (docs/spec/scene.md, variants)."""
+        try:
+            body = next(x for x in variant.items[3:] if _label(x) not in ("doc", "as"))
+            kind = _label(body)
+            given = [x for x in node.items[2:] if _label(x) and _label(x) not in params]
+            labels = {_label(x) for x in given}
+            merged = [x for x in body.items[2:] if _label(x) not in labels] + given
+            # The shape takes the place of the object that instance() made for the variant.
+            self.model.objects.pop(i)
+            if parent is not None:
+                self.model.objects[parent].members.remove(i)
+            if _text(node.items[1]) is not None:
+                self.model.names.pop(self.prefix + _text(node.items[1]), None)
+            shape = Form((Name((kind,), body.pos), node.items[1], *merged), node.pos)
+            saved = self.base_env
+            self.base_env = {**saved, **env}
+            try:
+                self.shape(shape, kind, parent, defaults)
+            finally:
+                self.base_env = saved
+            obj = self.model.objects[i]
+            name = variant.items[1].text
+            obj.of = name
+            obj.type = old.ShapeT(name)
+            obj.attrs.update(params)
+            self.model.types.setdefault(name, old.ShapeT(name))
+        finally:
+            self.values = saved_values
 
     def body_variable(self, node: Form, instance: int) -> None:
         """A variable of a motif's body, which is an attribute of each shape of the motif."""
@@ -1040,8 +1216,39 @@ class _Lowerer:
         except NotKnown:
             return None
 
+    def relink(self, node: Node) -> Node:
+        """The node with each name built from a string in a copy of a foreach written as a
+        reference to its declaration (Rule names-from-values)."""
+        if not self.built:
+            return node
+        if isinstance(node, Name) and len(node.parts) == 1 and node.parts[0] in self.built:
+            return Ref(node.parts[0], self.built[node.parts[0]], node.pos)
+        if isinstance(node, Form):
+            items = tuple(self.relink(x) for x in node.items)
+            if any(a is not b for a, b in zip(items, node.items, strict=True)):
+                return Form(items, node.pos)
+        return node
+
     def expr(self, node: Node, env: dict) -> Expr:
-        """An expression of the model, folded to its value when it is known when compiling."""
+        """An expression of the model, folded to its value when it is known when compiling, with
+        the range that the prover gives it."""
+        node = self.relink(node)
+        e = self._expr(node, env)
+        if e.range is None and not e.known:
+            r = self.prover_range(node)
+            if r is not None:
+                e = dataclasses.replace(e, range=(float(r[0]), float(r[1])))
+        return e
+
+    def prover_range(self, node: Node):
+        from mathterpiece.middle.prove import _rng
+
+        try:
+            return _rng(self.prover.expr(node))
+        except Exception:
+            return None
+
+    def _expr(self, node: Node, env: dict) -> Expr:
         if self.base_env:
             env = {**self.base_env, **env}
         t = self.type_of(node)
@@ -1051,6 +1258,17 @@ class _Lowerer:
             pass
         if isinstance(node, Ref):
             return self.ref(node, t, env)
+        if (
+            isinstance(node, Name)
+            and len(node.parts) == 1
+            and self.prefix + node.parts[0] in self.model.names
+        ):
+            # A name built from a string, which the expand step finds by its text.
+            i = self.model.names[self.prefix + node.parts[0]]
+            obj = self.model.objects[i]
+            if obj.kind == "variable":
+                return Expr("read", obj.value.type, (i, None, None), frozenset({(i, None)}))
+            return Expr("obj", obj.type, (i,))
         if not isinstance(node, Form) or not node.items:
             return _lit(t, None)
         label = _label(node)
@@ -1281,6 +1499,23 @@ def default_attributes(kind: str) -> frozenset:
 
 
 ANY_DEFAULT = frozenset().union(*(default_attributes(k) for k in SHAPE_KINDS))
+
+
+def _param_defaults(params) -> dict:
+    """The default of each parameter that has one, by the parameter's key."""
+    out = {}
+    for p in params:
+        if isinstance(p, Form) and len(p.items) > 2 and not _condition(p.items[2]):
+            out[_param_key(p)] = p.items[2]
+    return out
+
+
+def _nested(forms):
+    """The forms, and the forms inside each let and foreach among them, at any depth."""
+    for f in forms:
+        yield f
+        if _label(f) in ("let", "foreach"):
+            yield from _nested(f.items[2 if _label(f) == "let" else 3 :])
 
 
 def _is_func_head(f: Form) -> bool:
