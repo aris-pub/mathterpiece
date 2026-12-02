@@ -26,7 +26,7 @@ gives d. none when a is b.'
 
 (func[(int (>= 1))] factorial ((int n (>= 0)))
   doc@'n! = 1 · 2 · … · n, and 0! = 1.'
-  (reduce (range 1 (+ n 1)) 1 (fn ((int p) (int k)) (* p k))))
+  (max 1 (reduce (range 1 (+ n 1)) 1 (fn ((int p) (int k)) (* p k)))))
 
 (func[int] binomial ((int n (>= 0)) (int k (>= 0)))
   doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!); 0 when k is above n.'
