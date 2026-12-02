@@ -4,24 +4,12 @@
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
 import { paintCss } from "../src/svg.ts";
-import { load } from "./helpers.ts";
+import { load, played } from "./helpers.ts";
 
 describe("a light-dark color", () => {
   it("is painted as the CSS that picks one by the page's color-scheme", () => {
     const rt = load("light-dark");
     expect(paintCss(rt, rt.id("plain"), "fill")).toBe("light-dark(#999999ff, #5a5f6bff)");
-  });
-
-  it("is a token's value, inside its CSS variable", () => {
-    const rt = load("light-dark");
-    expect(paintCss(rt, rt.id("tok"), "fill")).toBe("var(--mtp-ink, light-dark(#1f2a44ff, #e8e4d8ff))");
-  });
-
-  it("is mixed by CSS when a token is mixed", () => {
-    const rt = load("light-dark");
-    expect(paintCss(rt, rt.id("mixed"), "fill")).toBe(
-      "color-mix(in srgb, var(--mtp-ink, light-dark(#1f2a44ff, #e8e4d8ff)) 50%, var(--mtp-paper, #ffffffff) 50%)",
-    );
   });
 
   it("is mixed for each mode while drawing", () => {
@@ -35,9 +23,7 @@ describe("a light-dark color", () => {
   it("built while drawing picks each mode's own value", () => {
     const rt = load("light-dark");
     expect(rt.value(rt.id("picked"), "fill")).toBe("light-dark(#ff0000ff, #e8e4d8ff)");
-    expect(paintCss(rt, rt.id("picked"), "fill")).toBe(
-      "light-dark(#ff0000ff, var(--mtp-ink, light-dark(#1f2a44ff, #e8e4d8ff)))",
-    );
+    expect(paintCss(rt, rt.id("picked"), "fill")).toBe("light-dark(#ff0000ff, #e8e4d8ff)");
   });
 
   it("reads its light value's channels", () => {
@@ -57,7 +43,7 @@ describe("a light-dark color", () => {
 
   it("moves for each mode", () => {
     const rt = load("light-dark");
-    const p = new Player(rt, rt.id("fade"));
+    const p = new Player(rt, played(rt, "fade"));
     p.seek(0.5);
     expect(rt.value(rt.id("moved"), "fill")).toBe("light-dark(#808080ff, #000000ff)");
     p.seek(1);

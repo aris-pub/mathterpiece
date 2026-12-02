@@ -224,7 +224,11 @@ class _Lowerer:
                     self.function(f)
                 elif _label(f) == "colormap":
                     self.colormap(f)
-                elif self.is_variable(f) or _label(f) == "record" and isinstance(f.items[1], Def):
+                elif (
+                    self.is_variable(f)
+                    or _label(f) in ("record", "font")
+                    and isinstance(f.items[1], Def)
+                ):
                     # A variable or a palette of a file to import is in the model only when the
                     # source reads it, named through the file, as lib.hs.
                     self.lazy[f.items[1].decl] = (f, self.prefix)

@@ -250,7 +250,9 @@ class Writer:
         kind = o.kind
         if kind == "variable":
             d["value"] = self.attribute(o.value)
-            d["token"] = _core(o.value.type) in (COLOR, FONT)
+            # A font is a token that the page may restyle, and a color is not: the page sets no
+            # color of a world model (docs/spec/page-interface.md, the author 2026-11-24).
+            d["token"] = _core(o.value.type) == FONT
             if "let" in o.data:
                 d["let"] = o.data["let"]
             if o.data.get("links"):

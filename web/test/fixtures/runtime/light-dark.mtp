@@ -14,3 +14,4 @@
   (text label (let ((c (tint (light-dark #'#000000' #'#808080') t))) f'{c}')))
 (animation fade () (move moved.fill (to (light-dark #'#ffffff' #'#000000')) (duration 1)))
 (canvas v (pan true) (zoom 1 10) s)
+(button run-fade (fade))
