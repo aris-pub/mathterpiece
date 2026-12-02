@@ -670,7 +670,8 @@ class _Lowerer:
                 else real(1)
             )
             mixed = call("mix", color(colors[k - 1]), color(colors[k]), share)
-            body = Form((Name(("if",), node.pos), call("<=", at, real(p1)), mixed, body), node.pos)
+            # Below each position, and not at it, so that at an edge the later color holds.
+            body = Form((Name(("if",), node.pos), call("<", at, real(p1)), mixed, body), node.pos)
         body = Form(
             (Name(("if",), node.pos), call("<=", at, real(positions[0])), color(colors[0]), body),
             node.pos,
