@@ -19,7 +19,7 @@ from mathterpiece.middle.evaluate import CONSTANTS, Closure, Evaluator, NotKnown
 from mathterpiece.middle.prove import SHAPE_ATTRIBUTES, _label, _Prover, _strip, signature_type
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
-from mathterpiece.model import Attribute, Expr, FuncDef, Model, Obj, Param
+from mathterpiece.model import Attribute, Expr, FuncDef, Model, MotifDef, Obj, Param
 from mathterpiece.nodes import Form, Name, Node, NoneLit, StrLit
 from mathterpiece.parse import parse
 
@@ -103,6 +103,10 @@ class _Lowerer:
         self.prover = prover
         self.model = Model()
         self.ids: dict[int, int] = {}
+        # Inside the body of a motif: the names of its members start with the instance's, and
+        # its parameters and variables are read through the instance.
+        self.prefix = ""
+        self.base_env: dict = {}
         self.fids: dict[int, int] = {}
         self.values: dict[int, object] = {}
         functions = {}
@@ -115,6 +119,7 @@ class _Lowerer:
         self.evaluator = Evaluator(resolved.decls, functions, type_name=self.type_name)
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
+        self.motifs: dict[int, Form] = {}
         self.animations: dict[int, Form] = {}
         for forms in (*resolved.imported, resolved.forms):
             for f in forms:
@@ -124,6 +129,8 @@ class _Lowerer:
                     )
                 if _label(f) == "animation" and len(f.items) > 3 and isinstance(f.items[1], Def):
                     self.animations[f.items[1].decl] = f
+                if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
+                    self.motifs[f.items[1].decl] = f
 
     def is_function(self, f: Node) -> bool:
         return (
@@ -155,8 +162,9 @@ class _Lowerer:
         self.model.objects.append(obj)
         if key is not None:
             self.ids[key] = i
-            if obj.name is not None:
-                self.model.names[obj.name] = i
+        if obj.name is not None:
+            # A member of a shape declared with a motif is named through it, as d1.c.
+            self.model.names[self.prefix + obj.name] = i
         return i
 
     def known(self, node: Node, env: dict | None = None):
@@ -203,6 +211,12 @@ class _Lowerer:
             return
         if kind is not None:
             self.shape(node, kind, parent, defaults)
+            return
+        motif = self.motif_of(node)
+        if motif is not None:
+            self.instance(node, motif, parent, defaults)
+            return
+        if label in ("motif", "variant", "animation", "type", "interface", "import", "doc"):
             return
         if len(node.items) > 1 and isinstance(node.items[1], Def):
             decl = self.resolved.decls[node.items[1].decl]
@@ -840,8 +854,114 @@ class _Lowerer:
 
     # Expressions.
 
+    def motif_of(self, node: Form) -> Form | None:
+        """The declaration of the motif that a shape is declared with, if it is."""
+        head = node.items[0]
+        if _label(head) == "type-union":
+            head = next((t for t in head.items[1:] if isinstance(t, Ref)), head)
+        if isinstance(head, Ref) and head.decl in self.motifs:
+            return self.motifs[head.decl]
+        return None
+
+    def instance(self, node: Form, motif: Form, parent: int | None, defaults: dict) -> None:
+        """A shape declared with a motif, written out in full (the expand step): its parameters
+        and the variables of the motif's body are its attributes, and the shapes of the body its
+        members, named through it, as d1.c."""
+        name = node.items[1]
+        motif_name = motif.items[1].text
+        obj = Obj("instance", _text(name), old.ShapeT(motif_name), of=motif_name)
+        obj.parent = parent
+        i = self.add(obj, _key(name))
+        if parent is not None:
+            self.model.objects[parent].members.append(i)
+        given = {_label(x): x for x in node.items[2:] if _label(x)}
+        attrs: dict = {}
+        env: dict = {}
+        params = []
+        for p in motif.items[2].items:
+            key = _param_key(p)
+            label = self.resolved.decls[key].text
+            t = old_type(_strip_ranges(self.prover.types.get(key, new.UNKNOWN)))
+            default = (
+                p.items[2]
+                if isinstance(p, Form) and len(p.items) > 2 and not _condition(p.items[2])
+                else None
+            )
+            params.append(Param(label, t, default, self.safe_known(default)))
+            if label in given:
+                attrs[label] = self.attribute(given[label].items[1], t)
+            elif default is not None:
+                attrs[label] = Attribute(t, self.safe_known(default))
+            else:
+                attrs[label] = Attribute(t, _default_value(self.prover.types.get(key, new.UNKNOWN)))
+            env[key] = Expr("read", t, (i, label, None), frozenset({(i, label)}))
+        self.model.motifs.setdefault(motif_name, MotifDef(motif_name, tuple(params), ()))
+        self.model.types.setdefault(motif_name, old.ShapeT(motif_name))
+        frame = {}
+        for label in FRAME:
+            frame[label] = given[label].items[1] if label in given else None
+        for label in ("x", "y"):
+            attrs[label] = (
+                self.attribute(given[label].items[1], old.REAL)
+                if label in given
+                else Attribute(old.REAL, 0)
+            )
+        attrs["transform"] = self.transform(frame)
+        attrs["translate"] = self.translate(frame)
+        obj.attrs = attrs
+        for x in motif.items[3:]:
+            if _label(x) == "as" and len(x.items) == 2:
+                env[x.items[1].decl] = Expr("obj", obj.type, (i,))
+        saved = (self.prefix, self.base_env)
+        self.prefix = f"{saved[0]}{obj.name}." if obj.name else saved[0]
+        self.base_env = {**saved[1], **env}
+        try:
+            for x in motif.items[3:]:
+                if _label(x) in ("as", "doc"):
+                    continue
+                if (
+                    isinstance(x, Form)
+                    and len(x.items) > 1
+                    and isinstance(x.items[1], Def)
+                    and self.resolved.decls[x.items[1].decl].kind == "variable"
+                ):
+                    self.body_variable(x, i)
+                    continue
+                self.item(x, i, defaults)
+        finally:
+            self.prefix, self.base_env = saved
+
+    def body_variable(self, node: Form, instance: int) -> None:
+        """A variable of a motif's body, which is an attribute of each shape of the motif."""
+        name: Def = node.items[1]
+        declared = self.declared_type(node)
+        values = [x for x in node.items[2:] if not _condition(x)]
+        t = old_type(_strip_ranges(declared))
+        attr = self.attribute(values[0], t) if values else Attribute(t, _default_value(declared))
+        obj = self.model.objects[instance]
+        obj.attrs[name.text] = attr
+        read = Expr("read", t, (instance, name.text, None), frozenset({(instance, name.text)}))
+        self.base_env[name.decl] = read
+
+    def member_named(self, i: int, label: str) -> int | None:
+        """The member of a group or of a shape declared with a motif that has a name."""
+        for m in self.model.objects[i].members:
+            if self.model.objects[m].name == label:
+                return m
+        return None
+
+    def safe_known(self, node: Node | None):
+        if node is None:
+            return None
+        try:
+            return self.known(node)
+        except NotKnown:
+            return None
+
     def expr(self, node: Node, env: dict) -> Expr:
         """An expression of the model, folded to its value when it is known when compiling."""
+        if self.base_env:
+            env = {**self.base_env, **env}
         t = self.type_of(node)
         try:
             return _lit(t, self.known(node, env))
@@ -927,6 +1047,9 @@ class _Lowerer:
         if isinstance(whole_node, Ref) and whole_node.decl in self.ids and isinstance(key, StrLit):
             i = self.ids[whole_node.decl]
             obj = self.model.objects[i]
+            member = self.member_named(i, key.value)
+            if member is not None:
+                return Expr("obj", self.model.objects[member].type, (member,))
             if obj.kind != "variable":
                 label = key.value
                 if label == "pos":
@@ -970,6 +1093,8 @@ class _Lowerer:
         return Expr("func", t, (fid, captured), body.deps)
 
     def builtin(self, name: str, node: Form, args: list, t: old.Type, env: dict) -> Expr:
+        if name in BOX_POINTS:
+            return self.anchor(name, args, t, env)
         parts = [self.expr(x, env) for x in args]
         named = [x for x in node.items[1:] if _named(x)]
         if name == "concat":
@@ -981,6 +1106,23 @@ class _Lowerer:
             parts.append(self.expr(x.items[1], env))
         op = RUNTIME_NAMES.get(name, name)
         return Expr(op, t, tuple(parts), _deps(*parts))
+
+    def anchor(self, side: str, args: list, t: old.Type, env: dict) -> Expr:
+        """A point on the box of a shape (Rule box-points), which the runtime works out from the
+        shape's attributes and those of its members."""
+        target = self.expr(args[0], env)
+        gap = self.expr(args[1], env) if len(args) > 1 else _lit(old.INT, 0)
+        deps = set(target.deps) | set(gap.deps)
+        if target.op == "obj":
+            deps |= self.box_deps(target.args[0])
+        return Expr("anchor", t, (side, target, gap, None), frozenset(deps))
+
+    def box_deps(self, i: int) -> set:
+        obj = self.model.objects[i]
+        deps = {(i, a) for a in obj.attrs}
+        for m in obj.members:
+            deps |= self.box_deps(m)
+        return deps
 
     def format(self, parts: list[Expr], t: old.Type) -> Expr:
         pieces = []
@@ -995,6 +1137,7 @@ class _Lowerer:
         return Expr("format", old.STRING, tuple(pieces), deps)
 
 
+BOX_POINTS = frozenset("top bottom left right top-left top-right bottom-left bottom-right".split())
 WRITER_KINDS = frozenset(
     """slider range-slider dial number-field text-field toggle select multi-select button play
     stepper on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave
