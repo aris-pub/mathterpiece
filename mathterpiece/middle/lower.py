@@ -131,6 +131,16 @@ class _Lowerer:
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
+        self.exists_conditions: dict[int, Node] = {}
+        for forms in (*resolved.imported, resolved.forms):
+            for f in forms:
+                for x in _walk_forms(f):
+                    if (
+                        _label(x) == "exists-when"
+                        and len(x.items) == 3
+                        and isinstance(x.items[1], Ref)
+                    ):
+                        self.exists_conditions[x.items[1].decl] = x.items[2]
         self.animations: dict[int, Form] = {}
         for forms in (*resolved.imported, resolved.forms):
             for f in _nested(forms):
@@ -212,6 +222,8 @@ class _Lowerer:
         if label == "foreach":
             self.foreach(node, parent, defaults)
             return
+        if len(node.items) > 1 and _label(node.items[1]) == "name":
+            node = self.instantiate(node)
         if self.is_function(node):
             self.function(node)
             return
@@ -558,6 +570,13 @@ class _Lowerer:
                 attrs[label] = Attribute(t, self.default(spec, kind, label))
             if label == "face":
                 attrs["font"] = attrs.pop("face")
+        if _nullable(node):
+            # A shape declared H|none exists while the condition of its exists-when holds, and
+            # always when it has none (Rule exists-when).
+            cond = self.exists_conditions.get(_key(name))
+            attrs["exists"] = (
+                self.attribute(cond, old.BOOL) if cond is not None else Attribute(old.BOOL, True)
+            )
         if kind == "text":
             attrs["value"] = (
                 self.attribute(given["value"].items[1], old.STRING)
@@ -565,7 +584,7 @@ class _Lowerer:
                 else Attribute(old.STRING, "")
             )
         if kind in ("group", "row", "column"):
-            attrs = {}
+            attrs = {k: v for k, v in attrs.items() if k == "exists"}
         if kind in ("row", "column"):
             # The runtime places the members of a row or a column: it is a group with a layout.
             obj.kind = "group"
@@ -1564,6 +1583,21 @@ def default_attributes(kind: str) -> frozenset:
 
 
 ANY_DEFAULT = frozenset().union(*(default_attributes(k) for k in SHAPE_KINDS))
+
+
+def _walk_forms(node: Node):
+    if isinstance(node, Form):
+        yield node
+        for x in node.items:
+            yield from _walk_forms(x)
+
+
+def _nullable(node: Form) -> bool:
+    """Whether a shape is declared H|none."""
+    head = node.items[0]
+    return _label(head) == "type-union" and any(
+        isinstance(t, NoneLit) or _text(t) == "none" for t in head.items[1:]
+    )
 
 
 def _param_defaults(params) -> dict:
