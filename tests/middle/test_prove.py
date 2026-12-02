@@ -110,3 +110,36 @@ def test_a_type_that_is_not_the_expected_one_is_a_compile_error(src):
 )
 def test_a_subtype_is_accepted(src):
     prove(resolve(rewrite(parse(src))))
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(scene s (circle c (r 'a')))",
+        "(scene s (circle c (fill 2)))",
+        "(scene s (text t 3))",
+        "(scene s (circle c (r 1))) (string v c.r)",
+        "(record st (real w 1)) (string v st.w)",
+        "(record st (real w 1)) (real v st.h)",
+        "(point p [1 2]) (string v p.x)",
+        "(real k 1) (scene s (circle c (r 1))) (canvas v s (on-click c (move k (to 'a'))))",
+        "(list[real] xs {1 2}) (string v xs.length)",
+    ],
+)
+def test_the_arguments_of_declarations_and_the_parts_of_values_are_typed(src):
+    error(src)
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(scene s (circle c (r 2) (fill #'ff0000')))",
+        "(scene s (circle c (r 1))) (real v c.r)",
+        "(scene s (circle|none c (r 1))) (real|none v c.r)",
+        "(record st (real w 1)) (real v st.w)",
+        "(point p [1 2]) (real v p.x)",
+        "(real k 1) (scene s (circle c (r 1))) (canvas v s (on-click c (move k (to 2))))",
+    ],
+)
+def test_well_typed_arguments_and_parts(src):
+    prove(resolve(rewrite(parse(src))))

@@ -12,7 +12,7 @@ from __future__ import annotations
 from fractions import Fraction
 
 from mathterpiece.errors import CompileError
-from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved
+from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved, _merged
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.types import (
@@ -200,6 +200,8 @@ class _Prover:
         self.types: dict[int, Type] = {}
         # The types that the declared types (type, motif, variant, animation) stand for.
         self.named_types: dict[int, Type] = {}
+        # The attributes of each record, by the key of its name.
+        self.fields: dict[int, dict[str, Type]] = {}
 
     def fail(self, msg: str, node: Node) -> None:
         raise CompileError(msg, getattr(node, "pos", Pos(0, 0)))
@@ -298,6 +300,23 @@ class _Prover:
             return
         if label in ("import", "doc", "interface"):
             return
+        if label == "record" and len(node.items) > 1 and isinstance(node.items[1], Def):
+            key = node.items[1].decl
+            self.types[key] = Obj("record", key)
+            fields = {}
+            for x in node.items[2:]:
+                self.item(x)
+                if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
+                    fields[x.items[1].text] = self.types.get(x.items[1].decl, UNKNOWN)
+            self.fields[key] = fields
+            return
+        shape = _nullable_shape(head)
+        if shape is not None:
+            self.object(node, shape, nullable=True)
+            return
+        if label in SIGNATURES and label not in OBJECT_TYPE_NAMES and self.decls_kind(head) is None:
+            self.object(node, label)
+            return
         if isinstance(head, Name) and len(head.parts) == 1 and head.parts[0] in OBJECT_TYPE_NAMES:
             self.object(node, head.parts[0])
             return
@@ -320,19 +339,56 @@ class _Prover:
     def is_declaration(self, node: Form) -> bool:
         return len(node.items) > 1 and isinstance(node.items[1], Def)
 
-    def object(self, node: Form, kind: str) -> None:
+    def decls_kind(self, node: Node) -> str | None:
+        return (
+            self.decls[node.decl].kind
+            if isinstance(node, Ref) and node.decl in self.decls
+            else None
+        )
+
+    def object(self, node: Form, kind: str, nullable: bool = False) -> None:
+        """A declaration whose head has a signature: each named argument and each positional
+        argument is checked against the type that the signature gives it (Rule expected-types)."""
+        sig = _merged(kind) if kind in SIGNATURES else {"named": {}, "positional": []}
+        named, slots = sig["named"], sig["positional"]
+        start = 1
         if len(node.items) > 1 and isinstance(node.items[1], Def):
-            self.types[node.items[1].decl] = Obj(kind)
-        for x in node.items[2:]:
+            t = Obj(kind) if kind in OBJECT_TYPE_NAMES else UNKNOWN
+            self.types[node.items[1].decl] = union(t, NONE) if nullable else t
+        k = 0
+        for x in node.items[start:]:
+            label = _label(x)
+            if (
+                isinstance(x, Def)
+                or isinstance(x, NoneLit)
+                and k == 0
+                and slots
+                and slots[0]["name"] == "NAME"
+            ):
+                k += 1
+                continue
             if isinstance(x, Form) and self.is_declaration(x):
                 self.item(x)
-            elif _label(x) in ("let", "foreach"):
+            elif label in ("let", "foreach"):
                 self.item(x)
-            elif isinstance(x, Form) and _label(x) and x.items and isinstance(x.items[0], Name):
-                for v in x.items[1:]:
-                    self.expr(v)
+            elif label in named and isinstance(x.items[0], Name):
+                spec = named[label]
+                values = [self.expr(v) for v in x.items[1:]]
+                expected = signature_type(spec.get("value")) if "value" in spec else UNKNOWN
+                if values and not _has_letter(expected):
+                    self.check(values[0], expected, x.items[1], f"the argument {label}")
             else:
-                self.expr(x)
+                t = self.expr(x)
+                slot = slots[min(k, len(slots) - 1)] if slots else None
+                if slot is not None and slot["name"] != "NAME":
+                    expected = signature_type(slot["type"])
+                    if not _has_letter(expected) and not (
+                        isinstance(expected, Obj)
+                        and expected.kind in ("movement", "movement-group")
+                    ):
+                        self.check(t, expected, x, f"the argument {slot['name']}")
+                if slot is not None and slot["mult"] not in ("*", "+"):
+                    k += 1
 
     def variable(self, node: Form) -> None:
         declared = self.type_(node.items[0])
@@ -498,7 +554,10 @@ class _Prover:
                         self.expr(v)
                 elif not isinstance(x, (StrLit,)):
                     self.expr(x)
+            if label == ".":
+                return self.dot(node)
             if label == "move":
+                self.move(node)
                 return Obj("movement")
             if label == "with-lag":
                 return Obj("movement-group")
@@ -529,6 +588,40 @@ class _Prover:
         for x in items[1:]:
             self.expr(x)
         return UNKNOWN
+
+    def dot(self, node: Form) -> Type:
+        """The type of (. X K) (Rule form-types)."""
+        if len(node.items) != 3:
+            return UNKNOWN
+        whole = _strip(without_none(self.expr(node.items[1])))
+        key = node.items[2]
+        label = key.value if isinstance(key, StrLit) else None
+        nullable = has_none(self.expr(node.items[1]))
+        t = UNKNOWN
+        if whole == POINT and (label in ("x", "y") or isinstance(key, IntLit)):
+            t = REAL
+        elif isinstance(whole, ListT):
+            if label == "length":
+                t = INT
+            elif label is None and _number(self.expr(key)) == 0:
+                t = whole.item
+        elif isinstance(whole, Obj) and whole.kind == "record" and whole.key in self.fields:
+            if label is not None and label not in self.fields[whole.key]:
+                self.fail(f"the record has no attribute {label!r}", key)
+            t = self.fields[whole.key].get(label, UNKNOWN)
+        elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
+            t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
+        return union(t, NONE) if nullable and t != UNKNOWN else t
+
+    def move(self, node: Form) -> None:
+        """The value of the to of a move is of the type of its target, without its conditions
+        (Rule expected-types)."""
+        if len(node.items) < 2:
+            return
+        target = self.expr(node.items[1])
+        for x in node.items[2:]:
+            if _label(x) == "to" and len(x.items) == 2 and not isinstance(node.items[1], NoneLit):
+                self.check(self.expr(x.items[1]), _strip(target), x.items[1], "the value of a to")
 
     def call(self, t: FuncT, args: list[Type], node: Form) -> Type:
         if len(args) > len(t.params):
@@ -753,6 +846,43 @@ class _Prover:
                 bindings.setdefault(p.result.name, []).append(_strip(a.result))
 
 
+def _nullable_shape(head: Node) -> str | None:
+    """The shape kind of a head written H|none."""
+    if _label(head) == "type-union":
+        for t in head.items[1:]:
+            if isinstance(t, Name) and len(t.parts) == 1 and t.parts[0] in SHAPE_ATTRIBUTES:
+                return t.parts[0]
+    return None
+
+
+def _has_letter(t: Type) -> bool:
+    if isinstance(t, Letter):
+        return True
+    if isinstance(t, ListT):
+        return _has_letter(t.item)
+    if isinstance(t, Union):
+        return any(_has_letter(m) for m in t.members)
+    if isinstance(t, FuncT):
+        return any(_has_letter(p) for p in (t.params or ())) or _has_letter(t.result)
+    return False
+
+
+def _shape_attributes() -> dict[str, dict[str, Type]]:
+    """The attributes of each kind of shape and their types, from the signatures of the spec,
+    with x, y and pos, which every shape has (docs/spec/scene.md), and its name."""
+    out = {}
+    for kind in (
+        "circle rect ellipse line triangle polyline polygon bezier arc ring text group row column"
+    ).split():
+        named = _merged(kind)["named"]
+        attrs = {
+            label: signature_type(spec["value"]) for label, spec in named.items() if "value" in spec
+        }
+        attrs.update({"x": REAL, "y": REAL, "pos": POINT, "name": STRING})
+        out[kind] = {k: v for k, v in attrs.items() if not _has_letter(v)}
+    return out
+
+
 def _is_condition(x: Node) -> bool:
     """A condition or a doc among the items of a variable: (>= c) and the others take one value,
     while a comparison such as (< a b) is a call."""
@@ -809,3 +939,6 @@ def _subst(t: Type, chosen: dict) -> Type:
     if isinstance(t, Union):
         return union(*(_subst(m, chosen) for m in t.members))
     return t
+
+
+SHAPE_ATTRIBUTES = _shape_attributes()
