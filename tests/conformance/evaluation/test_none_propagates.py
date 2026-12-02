@@ -38,7 +38,7 @@ class TestNonePropagates:
     @REVERSE
     def test_reverse_passes_none_through(self):
         # Today the compiler stops with a Python TypeError.
-        assert value(INVERSE + "(list[real|none] v (reverse {1 (f 0)}))", "v") == [None, 1]
+        assert value(INVERSE + "(list[real|none] v (reversed {1 (f 0)}))", "v") == [None, 1]
 
     def test_a_read_of_a_position_passes_none_through(self):
         assert value(INVERSE + "(real|none v (. {1 (f 0)} 1))", "v") is None

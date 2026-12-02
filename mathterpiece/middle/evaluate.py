@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
@@ -103,6 +103,8 @@ class Evaluator:
         # For an expression node or the key of a parameter, the ends lo and hi of its modular
         # type, or None.
         self.modular = None
+        # For the key of a parameter, whether its type leaves none out.
+        self.refuses_none = None
 
     def evaluate(self, node: Node, env: dict):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -302,6 +304,10 @@ class Evaluator:
                 raise TooDeep
             env = dict(fn.env)
             for k, a in zip(fn.params, args, strict=False):
+                if a is None and self.refuses_none is not None and self.refuses_none(k):
+                    # A call evaluates to none when an argument that its parameter does not
+                    # allow is none (Rule none-propagates).
+                    return None
                 # A parameter of a modular type brings the number that it receives into its
                 # interval (Rule modular-types).
                 ends = self.modular(k) if self.modular is not None else None
@@ -387,12 +393,23 @@ class Evaluator:
             x = _real(args[0])
             if x <= 0:
                 return None
-            if len(args) > 1:
-                b = _real(args[1])
-                if b <= 0 or b == 1:
-                    return None
-                return num.clamp(math.log(x) / math.log(b))
-            return num.clamp(math.log(x))
+            # Worked out to 60 digits and rounded once (Rule correctly-rounded-reals).
+            with localcontext() as ctx:
+                ctx.prec = 60
+                ln = Decimal(x).ln()
+                if len(args) > 1:
+                    b = _real(args[1])
+                    if b <= 0 or b == 1:
+                        return None
+                    return num.clamp(float(ln / Decimal(b).ln()))
+                return num.clamp(float(ln))
+        if name == "exp" and len(args) == 1 and _is_number(args[0]):
+            x = _real(args[0])
+            if x > 709.8:
+                return num.REAL_LIMIT
+            with localcontext() as ctx:
+                ctx.prec = 60
+                return num.clamp(float(Decimal(x).exp()))
         if name in ("round", "floor", "ceil"):
             # A real is rounded on its shortest decimal form (Rule rounding).
             x = (

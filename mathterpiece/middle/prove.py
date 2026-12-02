@@ -1640,10 +1640,15 @@ class _Prover:
         if self.evaluator is None:
             self.evaluator = Evaluator(self.decls, {})
             self.evaluator.modular = self.modular_ends
+            self.evaluator.refuses_none = self.refuses_none
         try:
             return self.evaluator.evaluate(node, self.values)
         except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
             return NOT_KNOWN
+
+    def refuses_none(self, key: int) -> bool:
+        t = self.types.get(key, UNKNOWN)
+        return t != UNKNOWN and not has_none(t)
 
     def modular_ends(self, x) -> tuple | None:
         """The ends of the modular type of a sum, or of a parameter by its key, or None."""
