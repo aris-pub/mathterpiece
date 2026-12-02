@@ -4,7 +4,7 @@ docs/spec/types.md and the signatures of docs/spec/builtins.md."""
 import pytest
 
 from mathterpiece.errors import CompileError
-from mathterpiece.middle.prove import prove
+from mathterpiece.middle.prove import _strip, prove
 from mathterpiece.middle.resolve import resolve
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.middle.types import (
@@ -16,7 +16,6 @@ from mathterpiece.middle.types import (
     RATIO,
     REAL,
     STRING,
-    FuncT,
     ListT,
     union,
 )
@@ -45,6 +44,8 @@ def error(src: str) -> None:
 @pytest.mark.parametrize(
     "expr, t",
     [
+        ("(+ 1 (if true 2 3.5))", INT),
+        ("(if (< pi 3) 1 2.5)", REAL),
         ("1", INT),
         ("1/2", RATIO),
         ("1.5", REAL),
@@ -57,8 +58,8 @@ def error(src: str) -> None:
         ("(* 2 1+1i)", COMPLEX),
         ("(< 1 2)", BOOL),
         ("(point-of 1 2)", POINT),
-        ("(list-of 1 2)", ListT(INT, 2)),
-        ("(if true 1 2.5)", REAL),
+        ("(list-of 1 2)", ListT(INT)),
+        ("(if true 1 2.5)", INT),
         ("(sqrt 2)", REAL),
         ("(abs 2)", INT),
         ("(abs 3+4i)", REAL),
@@ -69,11 +70,12 @@ def error(src: str) -> None:
     ],
 )
 def test_the_type_of_an_expression(expr, t):
-    assert type_of(expr) == t
+    assert _strip(type_of(expr)) == t
 
 
 def test_a_declared_function_has_its_parameter_and_result_types():
-    assert types("(func f ((real x)) (* 2 x))")["f"] == FuncT((REAL,), REAL)
+    f = types("(func f ((real x)) (* 2 x))")["f"]
+    assert (f.params, _strip(f.result)) == ((REAL,), REAL)
 
 
 @pytest.mark.parametrize(
@@ -143,3 +145,37 @@ def test_the_arguments_of_declarations_and_the_parts_of_values_are_typed(src):
 )
 def test_well_typed_arguments_and_parts(src):
     prove(resolve(rewrite(parse(src))))
+
+
+def test_an_if_whose_test_is_not_known_has_the_broader_type_of_its_branches():
+    assert _strip(type_of("(if c 1 2.5)", "(bool c true)")) == REAL
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(real k 1 (>= 0) (<= 2)) (real v (* 2 k) (<= 4))",
+        "(real k 1 (>= 1)) (real v (/ 1 k) (<= 1))",
+        "(scene s (foreach i 3 (circle_ (r i))))",
+        "(real k 2 (const)) (real v k (>= 0))",
+        "(func[(real (>= 0) (<= 5))] f ((real x)) (min 5 (abs x)))",
+        "(real v (if true 1 (/ 1 0)))",
+        "(real v (sqrt 4) (>= 0))",
+    ],
+)
+def test_conditions_that_the_ranges_prove(src):
+    prove(resolve(rewrite(parse(src))))
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(real k 1 (>= 0) (<= 2)) (real v (* 3 k) (<= 4))",
+        "(real k 1) (scene s (circle c (r k)))",
+        "(real k 1 (>= -1)) (func f (((real (>= 0)) x)) x) (real v (f k))",
+        "(int v 5 (<= 3))",
+        "(func[(real (>= 0))] f ((real x)) x)",
+    ],
+)
+def test_conditions_that_the_ranges_do_not_prove_are_compile_errors(src):
+    error(src)

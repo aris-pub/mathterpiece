@@ -12,6 +12,8 @@ from __future__ import annotations
 from fractions import Fraction
 
 from mathterpiece.errors import CompileError
+from mathterpiece.middle import numbers as num
+from mathterpiece.middle import ranges as rg
 from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved, _merged
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.middle.signatures import SIGNATURES
@@ -33,6 +35,7 @@ from mathterpiece.middle.types import (
     FuncT,
     ListT,
     Modular,
+    NoRange,
     Obj,
     Prim,
     Refined,
@@ -120,10 +123,10 @@ def prove(resolved: Resolved) -> dict[int, Type]:
 
 def _strip(t: Type) -> Type:
     """The type with its conditions left out, also inside lists and unions."""
-    if isinstance(t, Refined):
+    if isinstance(t, (Refined, NoRange)):
         return _strip(t.base)
     if isinstance(t, ListT):
-        return ListT(_strip(t.item), t.length)
+        return ListT(_strip(t.item))
     if isinstance(t, Union):
         return union(*(_strip(m) for m in t.members))
     if isinstance(t, Modular):
@@ -202,6 +205,14 @@ class _Prover:
         self.named_types: dict[int, Type] = {}
         # The attributes of each record, by the key of its name.
         self.fields: dict[int, dict[str, Type]] = {}
+        # The parameters, body and declared result type of each function, by the key of its name,
+        # for the range of a call (Rule range-rules), and the functions whose body is being
+        # worked out again, so that a function that calls itself takes its result type.
+        self.bodies: dict[int, tuple] = {}
+        self.calling: set[int] = set()
+        # The values known in the prove step: of const variables and of let names bound to them.
+        self.values: dict[int, object] = {}
+        self.in_fn = False
 
     def fail(self, msg: str, node: Node) -> None:
         raise CompileError(msg, getattr(node, "pos", Pos(0, 0)))
@@ -376,6 +387,9 @@ class _Prover:
                 values = [self.expr(v) for v in x.items[1:]]
                 expected = signature_type(spec.get("value")) if "value" in spec else UNKNOWN
                 if values and not _has_letter(expected):
+                    # An attribute of a shape declared H|none may break its conditions: the
+                    # shape is then none (Rule none-only-where-allowed).
+                    expected = _strip(expected) if nullable else expected
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
             else:
                 t = self.expr(x)
@@ -404,7 +418,42 @@ class _Prover:
                 and declared.item == UNKNOWN
             ):
                 declared = value
-            self.check(value, declared, values[0], "the value of a variable")
+            literal = isinstance(values[0], (IntLit, RatioLit, RealLit))
+            free = literal or _label(values[0]) == "free"
+            const = any(_label(c) == "const" for c in conditions)
+            if const:
+                v = self.known(values[0])
+                if v is not NOT_KNOWN:
+                    self.values[name.decl] = v
+            # A bound container whose type includes none is none where its value breaks its
+            # conditions (Rule unproved-conditions), so only a known value must meet them.
+            expected = declared if literal or not has_none(declared) else _strip(declared)
+            self.check(value, expected, values[0], "the value of a variable")
+            if (
+                not free
+                and isinstance(declared, ListT)
+                and isinstance(value, ListT)
+                and _rng(value.item) is not None
+                and _number(without_none(declared.item)) in (0, 1, 2)
+            ):
+                # The items of a bound list take the range of the items of its value too.
+                want = _rng(declared.item)
+                item = _ranged(_strip(without_none(declared.item)), rg.meet(_rng(value.item), want))
+                declared = ListT(item, value.length if declared.length is None else declared.length)
+            if (not free or const) and _number(without_none(declared)) in (0, 1, 2):
+                # A bound or const container: the range of its expression and of its declared
+                # type (Rule range-rules).
+                have, want = _rng(value), _rng(declared)
+                base_type = _strip(without_none(declared))
+                if have is None:
+                    declared = (
+                        NoRange(base_type)
+                        if not has_none(declared)
+                        else union(NoRange(base_type), NONE)
+                    )
+                elif want is not None:
+                    ranged = _ranged(base_type, rg.meet(have, want))
+                    declared = union(ranged, NONE) if has_none(declared) else ranged
         self.types[name.decl] = declared
 
     def function(self, node: Form) -> None:
@@ -419,9 +468,18 @@ class _Prover:
         if isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), declared or UNKNOWN)
         body = [x for x in node.items[3:] if _label(x) != "doc"]
+        if isinstance(name, Def) and body:
+            keys = [p.items[1].decl if isinstance(p, Form) else p.decl for p in params.items]
+            self.bodies[name.decl] = (keys, body[0], declared)
+            self.calling.add(name.decl)
         result = self.expr(body[0]) if body else UNKNOWN
+        if isinstance(name, Def):
+            self.calling.discard(name.decl)
         if declared is not None:
-            self.check(result, declared, body[0] if body else node, "the body of a function")
+            # A body that may break the conditions of a result type that includes none makes a
+            # call none there (Rule unproved-conditions).
+            expected = _strip(declared) if has_none(declared) else declared
+            self.check(result, expected, body[0] if body else node, "the body of a function")
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 
@@ -435,6 +493,10 @@ class _Prover:
                 t = self.type_(p.items[0])
                 conditions = [c for c in p.items[2:] if _label(c) in (">=", ">", "<=", "<")]
                 t = self.refined(t, conditions) if conditions else t
+                if self.in_fn and not isinstance(t, Refined) and _number(t) in (0, 1, 2):
+                    # The parameter of an fn passed to a built-in function has the range that
+                    # Built-in functions lists for it, which is not worked out yet.
+                    t = NoRange(t)
                 self.types[p.items[1].decl] = t
                 out.append(t)
                 for d in p.items[2:]:
@@ -447,11 +509,18 @@ class _Prover:
         if label == "let":
             for pair in node.items[1].items:
                 self.types[pair.items[0].decl] = self.expr(pair.items[1])
+                v = self.known(pair.items[1])
+                if v is not NOT_KNOWN:
+                    self.values[pair.items[0].decl] = v
         else:
             over = self.expr(node.items[2])
             name = node.items[1]
             if _number(over) == 0:
-                self.types[name.decl] = INT
+                # From 0 to the upper end of the count, minus 1 (Rule range-rules).
+                r = _rng(over)
+                self.types[name.decl] = (
+                    _ranged(INT, (0, max(r[1] - 1, 0))) if r is not None else NoRange(INT)
+                )
             elif isinstance(_strip(over), ListT):
                 self.types[name.decl] = over.item if isinstance(over, ListT) else UNKNOWN
             else:
@@ -460,6 +529,54 @@ class _Prover:
         for x in node.items[2 if label == "let" else 3 :]:
             result = then(x)
         return result
+
+    def known(self, node: Node):
+        """The value of an expression known in the prove step, or NOT_KNOWN: literals, const
+        variables, and the operators applied to known values."""
+        if isinstance(node, (IntLit, RealLit, ComplexLit)):
+            return num.clamp(node.value)
+        if isinstance(node, RatioLit):
+            return num.clamp(num.ratio(node.value))
+        if isinstance(node, (BoolLit, StrLit)):
+            return node.value
+        if isinstance(node, Ref):
+            decl = self.decls.get(node.decl)
+            if decl is not None and decl.kind == "builtin" and node.text in KNOWN_CONSTANTS:
+                return KNOWN_CONSTANTS[node.text]
+            return self.values.get(node.decl, NOT_KNOWN)
+        label = _label(node) if isinstance(node, Form) else None
+        if not isinstance(node, Form) or not node.items or not isinstance(node.items[0], Ref):
+            return NOT_KNOWN
+        decl = self.decls.get(node.items[0].decl)
+        if decl is None or decl.kind != "builtin":
+            return NOT_KNOWN
+        label = node.items[0].text
+        args = [self.known(x) for x in node.items[1:]]
+        if any(a is NOT_KNOWN for a in args):
+            return NOT_KNOWN
+        numbers = all(
+            isinstance(a, (int, Fraction, float, complex)) and not isinstance(a, bool) for a in args
+        )
+        try:
+            if label == "not" and len(args) == 1 and isinstance(args[0], bool):
+                return not args[0]
+            if label in ("=", "!=") and len(args) == 2:
+                same = args[0] == args[1]
+                return same if label == "=" else not same
+            if not numbers:
+                return NOT_KNOWN
+            if label in COMPARISONS and len(args) == 2:
+                a, b = Fraction(args[0]), Fraction(args[1])
+                return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[label]
+            ops = {"+": num.add, "-": num.sub, "*": num.mul}
+            if label in ops:
+                return ops[label](*args)
+            if label == "/" and len(args) == 2:
+                v = num.div(*args)
+                return NOT_KNOWN if v is None else v
+        except (TypeError, ValueError, OverflowError):
+            return NOT_KNOWN
+        return NOT_KNOWN
 
     # Checks.
 
@@ -471,16 +588,35 @@ class _Prover:
         a, e = _strip(actual), _strip(expected)
         if not subtype(without_none(a), e):
             self.fail(f"{what} is of type {a}, where {e} is expected", node)
+        if not self.meets(actual, expected):
+            self.fail(
+                f"{what} may break the conditions of {expected} (its range is {_rng(actual)})", node
+            )
+
+    def meets(self, actual: Type, expected: Type) -> bool:
+        """Whether the prover counts the value as meeting the comparisons of the expected type
+        (Rule constraint-proof): its range lies inside theirs."""
+        target = without_none(expected)
+        if not isinstance(target, Refined) or (target.lo is None and target.hi is None):
+            return True
+        have = _rng(without_none(actual))
+        if have is None:
+            return True
+        k = _number(target.base) or 0
+        want = rg.of_type(min(k, 2), target.lo, target.hi, target.lo_open, target.hi_open)
+        return rg.inside(have, want)
 
     # Expressions.
 
     def expr(self, node: Node) -> Type:
         if isinstance(node, IntLit):
-            return INT
+            return _ranged(INT, (num.clamp(node.value), num.clamp(node.value)))
         if isinstance(node, RatioLit):
-            return RATIO
+            v = num.clamp(num.ratio(node.value))
+            return _ranged(RATIO, (v, v))
         if isinstance(node, RealLit):
-            return REAL
+            v = num.clamp(node.value)
+            return _ranged(REAL, (v, v))
         if isinstance(node, ComplexLit):
             return COMPLEX
         if isinstance(node, StrLit):
@@ -501,6 +637,11 @@ class _Prover:
         label = _label(node)
         items = node.items
         if label == "if" and len(items) == 4:
+            taken = self.known(items[1])
+            if taken is True or taken is False:
+                # Only the branch taken is proved, and gives the type (Rule
+                # known-condition-takes-one-branch).
+                return self.expr(items[2] if taken else items[3])
             test = self.expr(items[1])
             if has_none(_strip(test)):
                 self.fail("the test of an if may be none", items[1])
@@ -509,6 +650,13 @@ class _Prover:
                     f"the test of an if is of type {_strip(test)}, where bool is expected", items[1]
                 )
             a, b = self.expr(items[2]), self.expr(items[3])
+            ra, rb = _rng(a), _rng(b)
+            if ra is not None and rb is not None and None not in (_number(a), _number(b)):
+                # From the smaller of the lower ends to the larger of the upper ends, in the
+                # broader of the two number types (Rule range-rules).
+                top = max(_number(a), _number(b))
+                ranged = _ranged(Prim(NUMBERS[top]), rg.hull(ra, rb))
+                return union(ranged, NONE) if has_none(a) or has_none(b) else ranged
             both = union(a, b)
             if (
                 isinstance(both, Union)
@@ -524,7 +672,17 @@ class _Prover:
             return self.binder(node, self.expr)
         if label == "list-of":
             ts = [self.expr(x) for x in items[1:]]
-            return ListT(union(*ts), len(ts)) if ts else ListT(UNKNOWN, 0)
+            if not ts:
+                return ListT(UNKNOWN, 0)
+            item = union(*(_strip(t) for t in ts))
+            rs = [_rng(t) for t in ts]
+            if _number(without_none(item)) in (0, 1, 2) and all(r is not None for r in rs):
+                # The item type holds the range of all the items (Rule list-item-ranges).
+                ranged = _ranged(without_none(item), rg.hull(*rs))
+                item = union(ranged, NONE) if has_none(item) else ranged
+            elif _number(without_none(item)) is not None:
+                item = NoRange(without_none(item))
+            return ListT(item, len(ts))
         if label == "point-of":
             ts = [self.expr(x) for x in items[1:]]
             for t, x in zip(ts, items[1:], strict=False):
@@ -532,8 +690,10 @@ class _Prover:
                     self.fail(f"a coordinate of a point is a real, not {_strip(t)}", x)
             return union(POINT, NONE) if any(has_none(t) for t in ts) else POINT
         if label == "fn":
+            self.in_fn = True
             params = items[1]
             ps = self.params(params) if isinstance(params, Form) else self.params(Form((params,)))
+            self.in_fn = False
             body = self.expr(items[2]) if len(items) > 2 else UNKNOWN
             return FuncT(tuple(ps), body)
         if label == "as" and len(items) == 3:
@@ -583,7 +743,7 @@ class _Prover:
                 )
             ]
             if isinstance(t, FuncT) and t.params is not None:
-                return self.call(t, args, node)
+                return self.call(t, args, node, fn.decl)
             return UNKNOWN
         for x in items[1:]:
             self.expr(x)
@@ -593,7 +753,10 @@ class _Prover:
         """The type of (. X K) (Rule form-types)."""
         if len(node.items) != 3:
             return UNKNOWN
-        whole = _strip(without_none(self.expr(node.items[1])))
+        value = without_none(self.expr(node.items[1]))
+        whole = _strip(value)
+        if isinstance(value, ListT):
+            whole = ListT(value.item, value.length)
         key = node.items[2]
         label = key.value if isinstance(key, StrLit) else None
         nullable = has_none(self.expr(node.items[1]))
@@ -623,7 +786,7 @@ class _Prover:
             if _label(x) == "to" and len(x.items) == 2 and not isinstance(node.items[1], NoneLit):
                 self.check(self.expr(x.items[1]), _strip(target), x.items[1], "the value of a to")
 
-    def call(self, t: FuncT, args: list[Type], node: Form) -> Type:
+    def call(self, t: FuncT, args: list[Type], node: Form, key: int | None = None) -> Type:
         if len(args) > len(t.params):
             self.fail(f"the function takes {len(t.params)} arguments, not {len(args)}", node)
         propagates = False
@@ -632,7 +795,45 @@ class _Prover:
                 propagates = True
                 a = without_none(a)
             self.check(a, p, x, "an argument")
-        return union(t.result, NONE) if propagates else t.result
+        result = t.result
+        if (
+            key in self.bodies
+            and key not in self.calling
+            and _rng(result) is not None
+            or (
+                key in self.bodies
+                and key not in self.calling
+                and _number(without_none(result)) is not None
+            )
+        ):
+            result = self.call_range(key, args, t)
+        return union(result, NONE) if propagates else result
+
+    def call_range(self, key: int, args: list[Type], t: FuncT) -> Type:
+        """The type of a call with the range of its body worked out again, each parameter taking
+        the range of its argument, and the range of the result type (Rule range-rules)."""
+        keys, body, declared = self.bodies[key]
+        saved = {k: self.types.get(k) for k in keys}
+        for k, a, p in zip(keys, args, t.params, strict=False):
+            ra, rp = _rng(without_none(a)), _rng(p)
+            if ra is not None and rp is not None and _number(p) is not None:
+                self.types[k] = _ranged(_strip(p), rg.meet(ra, rp))
+        self.calling.add(key)
+        try:
+            again = self.expr(body)
+        finally:
+            self.calling.discard(key)
+            for k, v in saved.items():
+                if v is None:
+                    self.types.pop(k, None)
+                else:
+                    self.types[k] = v
+        have, want = _rng(without_none(again)), _rng(without_none(t.result))
+        if have is None:
+            return t.result
+        r = rg.meet(have, want) if want is not None else have
+        ranged = _ranged(_strip(without_none(t.result)), r)
+        return union(ranged, NONE) if has_none(again) or has_none(t.result) else ranged
 
     def builtin_call(self, text: str, node: Form) -> Type:
         args = [self.expr(x) for x in node.items[1:] if not self.named_arg(x)]
@@ -661,8 +862,22 @@ class _Prover:
         if text in ("none?", "some?"):
             return BOOL
         if text in SIGNATURES:
-            return self.signed_call(text, node, args)
+            result = self.signed_call(text, node, args)
+            return self.with_builtin_range(text, result, args)
         return UNKNOWN
+
+    def with_builtin_range(self, text: str, result: Type, args: list[Type]) -> Type:
+        """The result of a call of a built-in function, with the range that Built-in functions
+        lists for it, where the prover works that range out already."""
+        r = _builtin_range(text, args)
+        if r is None:
+            return result
+        core = without_none(result)
+        base_type = _strip(core)
+        if _number(base_type) not in (0, 1, 2):
+            return result
+        ranged = _ranged(base_type, r)
+        return union(ranged, NONE) if has_none(result) else ranged
 
     def named_arg(self, x: Node) -> bool:
         return (
@@ -714,6 +929,7 @@ class _Prover:
         top = max(ranks) if ranks else 0
         if text == "/" and top == 0:
             top = 1
+        result: Type
         if text == "^":
             if top == 3:
                 result = COMPLEX
@@ -721,8 +937,32 @@ class _Prover:
                 result = UNKNOWN
             else:
                 result = REAL if top >= 1 else UNKNOWN
+        else:
+            result = Prim(NUMBERS[top])
+        if top == 3 or result == UNKNOWN:
             return self.propagate(result, args)
-        return self.propagate(Prim(NUMBERS[top]), args)
+        rs = [_rng(without_none(a)) for a in args]
+        if any(r is None for r in rs):
+            return self.propagate(result, args)
+        may_be_none = False
+        if text == "+":
+            r = rg.add(*rs)
+        elif text == "-":
+            r = rg.sub(*rs)
+        elif text == "*":
+            r = rg.mul(*rs)
+        elif text == "/" and len(rs) == 2:
+            r, may_be_none = rg.div(*rs)
+        elif text == "mod" and len(rs) == 2:
+            r, may_be_none = rg.mod(*rs)
+        elif text == "^" and len(rs) == 2:
+            exponent = node.items[2] if len(node.items) > 2 else None
+            n = exponent.value if isinstance(exponent, IntLit) else None
+            r, may_be_none = rg.power(rs[0], rs[1], n)
+        else:
+            return self.propagate(result, args)
+        out = _ranged(result if isinstance(result, Prim) else REAL, r)
+        return union(self.propagate(out, args), NONE) if may_be_none else self.propagate(out, args)
 
     def signed_call(self, text: str, node: Form, args: list[Type] | None = None) -> Type:
         if args is None:
@@ -802,6 +1042,12 @@ class _Prover:
                     f"an argument of type {_strip(a)} where {_strip(expected)} is expected", node
                 )
         result = _subst(signature_type(sig.get("result")), chosen)
+        if _number(without_none(result)) is not None and not isinstance(
+            without_none(result), Refined
+        ):
+            # The ranges of the built-in functions that Built-in functions states in words are
+            # not worked out yet, so their result has no range rather than the whole limit.
+            result = _no_range(result)
         return union(result, NONE) if propagates else result
 
     def bind(self, p: Type, a: Type, bindings: dict) -> None:
@@ -844,6 +1090,100 @@ class _Prover:
                     bindings.setdefault(q.name, []).append(b)
             if isinstance(p.result, Letter) and a.result != UNKNOWN:
                 bindings.setdefault(p.result.name, []).append(_strip(a.result))
+
+
+NOT_KNOWN = object()
+# The built-in constants, each the binary64 number nearest to its value (Rule constants).
+KNOWN_CONSTANTS = {"pi": 3.141592653589793, "tau": 6.283185307179586, "euler": 2.718281828459045}
+
+
+def _rng(t: Type):
+    """The range of an expression of a number type (Rule ranges), or None for any other type."""
+    t = without_none(t)
+    if isinstance(t, NoRange):
+        return None
+    if isinstance(t, Modular):
+        return (t.lo, t.hi)
+    k = _number(t)
+    if k is None or k == 3:
+        return None
+    if isinstance(t, Refined):
+        return rg.of_type(k, t.lo, t.hi, t.lo_open, t.hi_open)
+    return rg.whole(k)
+
+
+def _no_range(t: Type) -> Type:
+    if isinstance(t, Union):
+        return Union(frozenset(_no_range(m) for m in t.members))
+    return NoRange(t) if _number(t) is not None else t
+
+
+def _builtin_range(text: str, args: list[Type]):
+    """The range of a call of a built-in function from the ranges of its arguments, by the Range
+    columns of Built-in functions, for the functions whose range is worked out so far."""
+    import math as _m
+
+    rs = [_rng(without_none(a)) for a in args]
+    if text in ("sin", "cos", "sind", "cosd"):
+        return (-1.0, 1.0)
+    if text in ("asin", "atan", "acsc"):
+        return (-_m.pi / 2, _m.pi / 2)
+    if text in ("acos", "acot", "asec"):
+        return (0.0, _m.pi)
+    if any(r is None for r in rs) or not rs:
+        if text in ("min", "max"):
+            items = []
+            for a in args:
+                a = without_none(a)
+                items.append(_rng(a.item) if isinstance(a, ListT) else _rng(a))
+            if items and all(r is not None for r in items):
+                return _min_max(text, items)
+        return None
+    if text == "abs":
+        return rg.absolute(rs[0])
+    if text == "sqrt":
+        lo = max(Fraction(rs[0][0]), 0)
+        hi = max(Fraction(rs[0][1]), 0)
+        return (num.sqrt(lo), num.sqrt(hi))
+    if text == "exp":
+        return (
+            num.clamp(_m.exp(min(num.to_real(rs[0][0]), 709.0))),
+            num.clamp(_m.exp(min(num.to_real(rs[0][1]), 709.0))),
+        )
+    if text == "sign":
+        return (_sign(rs[0][0]), _sign(rs[0][1]))
+    if text in ("floor", "ceil", "round"):
+        f = {"floor": _m.floor, "ceil": _m.ceil, "round": _round_half_away}[text]
+        return (f(Fraction(rs[0][0])), f(Fraction(rs[0][1])))
+    if text in ("min", "max"):
+        items = []
+        for a in args:
+            a = without_none(a)
+            items.append(_rng(a.item) if isinstance(a, ListT) else _rng(a))
+        if all(r is not None for r in items):
+            return _min_max(text, items)
+    return None
+
+
+def _min_max(text: str, items: list):
+    lows = [r[0] for r in items]
+    highs = [r[1] for r in items]
+    pick = min if text == "min" else max
+    return (pick(lows, key=Fraction), pick(highs, key=Fraction))
+
+
+def _sign(x) -> int:
+    return (Fraction(x) > 0) - (Fraction(x) < 0)
+
+
+def _round_half_away(x: Fraction) -> int:
+    import math as _m
+
+    return _m.floor(x + Fraction(1, 2)) if x >= 0 else -_m.floor(-x + Fraction(1, 2))
+
+
+def _ranged(base: Type, r) -> Type:
+    return Refined(base, r[0], r[1])
 
 
 def _nullable_shape(head: Node) -> str | None:
