@@ -194,6 +194,9 @@ class _Lowerer:
                     self.movements[f.items[1].decl] = Form(
                         (Name(("move",), f.pos), *f.items[2:]), f.pos
                     )
+                    if f.items[1].decl in prover.values:
+                        # Its duration, known when compiling (Rule movement-duration).
+                        self.values[f.items[1].decl] = prover.values[f.items[1].decl]
                 if _label(f) == "animation" and len(f.items) > 3 and isinstance(f.items[1], Def):
                     self.animations[f.items[1].decl] = f
                 if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):

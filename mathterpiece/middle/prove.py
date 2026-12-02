@@ -536,12 +536,15 @@ class _Prover:
             saved_params = self.animation_params
             if label == "animation":
                 self.animation_params = {_param_key(p) for p in node.items[2].items}
+                if not body:
+                    # (animation NAME PARAMS BODY:movement) (Rule animation-signature).
+                    self.fail("an animation takes a body, which is a movement", node)
             try:
                 for x in node.items[3:]:
                     if _label(x) in ("as", "doc"):
                         continue
                     if label == "animation":
-                        self.expr(x)
+                        self.movement_member(x, "the body of an animation")
                     else:
                         self.item(x)
             finally:
@@ -2108,14 +2111,14 @@ class _Prover:
             else:
                 self.movement_member(x)
 
-    def movement_member(self, x: Node) -> Type:
-        """A member of a movement group, which is a movement."""
+    def movement_member(self, x: Node, what: str = "a member of a movement group") -> Type:
+        """A member of a movement group, or the body of an animation, which is a movement."""
         if isinstance(x, Form) and _label(x) in SHAPE_ATTRIBUTES:
-            self.fail("a member of a movement group is a movement, not a shape", x)
+            self.fail(f"{what} is a movement, not a shape", x)
         t = self.expr(x)
         kind = getattr(_strip(without_none(t)), "kind", None)
         if t != UNKNOWN and kind not in ("movement", "movement-group"):
-            self.fail(f"a member of a movement group is a movement, not {_strip(t)}", x)
+            self.fail(f"{what} is a movement, not {_strip(t)}", x)
         return t
 
     def drag_target(self, node: Form) -> None:
@@ -2144,6 +2147,14 @@ class _Prover:
         if len(node.items) < 2:
             return
         target = self.expr(node.items[1])
+        if _label(node.items[1]) == ".":
+            whole = _strip(without_none(self.expr(node.items[1].items[1])))
+            if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
+                # Rule movement-duration: the duration of a movement is const.
+                self.fail(
+                    "the duration of a movement is const, and no movement writes to it",
+                    node.items[1],
+                )
         if self.is_spread(node.items[1]) and isinstance(_strip(target), ListT):
             # A write to a spread writes the value to each shape of the body (Rule spreads).
             target = _strip(target).item
