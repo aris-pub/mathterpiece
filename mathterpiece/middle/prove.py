@@ -747,6 +747,8 @@ class _Prover:
                 self.fail(f"the body of a {kind} does not hold a {what}", x)
 
     def item_kind(self, x: Form) -> str | None:
+        if isinstance(x.items[0], Ref) and x.items[0].decl in self.template_attrs:
+            return "shape"
         label = _label(x)
         if label in ("let", "foreach", "exists-when", "term", "import", "doc"):
             return label
@@ -875,7 +877,7 @@ class _Prover:
             )
         if label in ("let", "foreach", "exists-when", "term"):
             # In a readout, a control or a listener, a let is an expression, its value.
-            return kind not in ("readout", "display") and kind not in WRITER_HEADS
+            return kind != "readout" and kind not in WRITER_HEADS
         if (
             label != "as"
             and isinstance(x, Form)
@@ -1417,7 +1419,11 @@ class _Prover:
         or a range that lies inside the comparisons."""
         target = without_none(expected)
         if isinstance(target, ListT) and isinstance(without_none(actual), ListT):
-            return self.meets(without_none(actual).item, target.item)
+            item = without_none(actual).item
+            if isinstance(value, list):
+                # A list known when compiling meets the conditions when each item does.
+                return all(self.meets(item, target.item, v) for v in value)
+            return self.meets(item, target.item)
         if isinstance(target, Refined) and target.one_of is not None:
             have = without_none(actual)
             if value is not None and value is not NOT_KNOWN:
@@ -1430,6 +1436,9 @@ class _Prover:
         if not isinstance(target, Refined) or (target.lo is None and target.hi is None):
             return True
         have = _rng(without_none(actual))
+        if _is_plain_number(value):
+            # A value known when compiling meets the comparisons when it lies inside them.
+            have = (value, value)
         if have is None:
             return True
         k = _number(target.base) or 0
@@ -1831,6 +1840,15 @@ class _Prover:
         """The ranges of the items of the result of a list function (Rule list-functions): the
         range of the body of F for map, and the range of the items of XS for the functions that
         keep items."""
+        if text == "range" and len(args) >= 2 and isinstance(without_none(result), ListT):
+            # The range of the items is from the smaller of the lower ends of LO and HI to the
+            # larger of their upper ends (Rule range-function).
+            ends = [_rng(without_none(a)) for a in args[:2]]
+            core = without_none(result)
+            if all(e is not None for e in ends) and _number(_strip(core.item)) in (0, 1, 2):
+                item = _ranged(_strip(core.item), rg.hull(*ends))
+                return ListT(item, core.length)
+            return result
         xs = without_none(args[0]) if args else None
         if not isinstance(xs, ListT):
             return result
@@ -2076,6 +2094,13 @@ class _Prover:
                 continue
             u = union(*known)
             if isinstance(u, Union) and u not in known:
+                # Numbers of one type with different ranges, as two ranged ratios, are of that
+                # type: the ranges are worked out again after the call is typed.
+                plain = [_strip(c) for c in known]
+                u = union(*plain)
+                if not isinstance(u, Union) or u in plain:
+                    chosen[letter] = u
+                    continue
                 self.fail("the arguments mix types that no one type of the signature holds", node)
             if letter == "N" and _number(u) is None:
                 self.fail(f"a number is expected, not {u}", node)

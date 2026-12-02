@@ -30,9 +30,9 @@
           (halign 'end') (valign 'middle')))))
 
 ; A foreach makes one line per count, so the bounds and the step are known when compiling.
-(motif grid ((real left -10 (const)) (real right 10 (const)) (real bottom -10 (const))
-             (real top 10 (const)) (real step 1 (const) (> 0)) (color|none stroke none)
-             (real stroke-opacity 0.25 (>= 0) (<= 1)))
+(motif grid (((real (const)) left -10) ((real (const)) right 10) ((real (const)) bottom -10)
+             ((real (const)) top 10) ((real (const) (> 0)) step 1) (color|none stroke none)
+             ((real (>= 0) (<= 1)) stroke-opacity 0.25))
   doc@'A line at every step from left to right, and from bottom to top, counting from 0.'
   (group lines (defaults (stroke (or? stroke ink)) (stroke-width 1) (stroke-opacity stroke-opacity))
     (foreach k (+ 1 (- (floor (/ right step)) (ceil (/ left step))))
@@ -45,7 +45,7 @@
 
 ; In screen pixels, so it keeps its size when the reader zooms, as a label does. A right angle is
 ; marked with a square, as geometry does.
-(motif angle-mark ((real from 0) (real to 90) (real r 22 (>= 0)) (string label '')
+(motif angle-mark ((real from 0) (real to 90) ((real (>= 0)) r 22) (string label '')
                    (color|none stroke none))
   doc@'The angle at its position from the direction from to the direction to, counterclockwise.'
   (group mark (fixed-size true) (defaults (stroke (or? stroke ink)) (stroke-width 1.5) (fill none))
@@ -71,5 +71,5 @@
   doc@'A round spacing for the ticks of an axis span long: 1, 2 or 5 times a power of ten, so
 that the axis has about five ticks.'
   (let ((raw (/ span 5))
-        (p (^ 10 (floor (log raw 10)))))
+        (p (^ 10 (floor (or? (log raw 10) 0)))))
     (first {p (* 2 p) (* 5 p) (* 10 p)} (fn ((real s)) (>= s raw)))))

@@ -116,6 +116,11 @@ class _Rewriter:
     def items(self, items: tuple[Node, ...], parent: str | None) -> list[Node]:
         """The items of a form, each rewritten. A (pos …) item becomes two items."""
         out: list[Node] = []
+        heads = {_head(x) for x in items}
+        if parent not in MOVEMENT_GROUPS and "shift" in heads and heads & {"shift-x", "shift-y"}:
+            # Rule frames: a form that has shift with shift-x or shift-y.
+            at = next(x for x in items if _head(x) == "shift")
+            raise CompileError("shift gives the shift-x and the shift-y, so it comes alone", at.pos)
         for item in items:
             if _head(item) == "pos" and len(item.items) == 2 and "pos" not in self.types:
                 out.extend(self.node(x, parent) for x in self.pos(item))

@@ -54,7 +54,7 @@
     (point|none FB (foot B C A))
     (point|none FC (foot C A B))
 
-    (triangle shape (a A) (b B) (c C) (fill none) (stroke ink) (stroke-width 3)
+    (triangle tri (a A) (b B) (c C) (fill none) (stroke ink) (stroke-width 3)
         (line-join 'round'))
 
     (group medians (defaults (stroke red) (fill red) (stroke-width 2))
@@ -128,7 +128,7 @@
   (when bisectors-shown bisectors)
   (when altitudes-shown altitudes)
   (when medians-shown medians)
-  shape names captions ca cb cc
+  tri names captions ca cb cc
   ; The lower corners move only along the rail, so each drag writes x alone; the conditions keep
   ; each one on the rail and at least 1.5 from the other, so the corners never swap sides.
   (on-drag ca ca.x doc@'Slides the left corner along the rail.' (>= ca.x -7) (<= ca.x (- cb.x 1.5)))

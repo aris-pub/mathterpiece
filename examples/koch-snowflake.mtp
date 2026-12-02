@@ -52,13 +52,13 @@
   (int pieces (^ 4 level))
 
   (polygon flake
-      (points (map (range (* 3 pieces)) (fn k (koch k level rise))))
+      (points (map (range 0 (* 3 pieces)) (fn k (koch k level rise))))
       (fill yellow) (stroke ink) (stroke-width 1.5) (line-join 'round'))
 
   (group forms (defaults (fill soft) (face code) (halign 'start') (valign 'top'))
     (text caption f'depth {depth:.2f}, zoomed {(^ 3 zoom-power):.1f} times' (pos code-at)
         (face variable) (fill ink))
-    (text_ f'(polygon flake (points (map (range {(* 3 pieces)}) (fn k (koch k {level} {rise:.2f})))))'
+    (text_ f'(polygon flake (points (map (range 0 {(* 3 pieces)}) (fn k (koch k {level} {rise:.2f})))))'
         (pos (+ code-at [0 -0.7])))
     (text_ (if (= level 0) '(koch k 0 h) is (corner k)'
              f'(koch k {level} h) calls (koch (floor (/ k 4)) {(- level 1)} 1)')
@@ -67,11 +67,12 @@
 (animation grow ()
   (move depth (from 0) (to 4) (duration 6) (ease cubic-in-out)))
 
-; The flake's canvas is centered on the flake, and its transform applies about that center, so
-; moving the tip to the center, scaling, and moving it back magnifies about the tip.
+; The flake's canvas scales about the origin and then shifts by (1 - s) times the tip, which
+; together magnify by s about the tip.
 (point tip (corner 0) (const))
 (canvas figure (x -5.5) (y -5) (width 11) (height 10) (pan false)
-    (transform (transform (translate (- tip.x) (- tip.y)) (scale (^ 3 zoom-power)) (translate tip.x tip.y)))
+    (scale-x (^ 3 zoom-power)) (scale-y (^ 3 zoom-power))
+    (shift (* (- 1 (^ 3 zoom-power)) tip))
   doc@'The snowflake, magnified about its top tip.'
   flake
   (on-click flake (grow) doc@'Grows the snowflake again from the triangle.')

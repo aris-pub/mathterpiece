@@ -63,19 +63,19 @@
   (on-drag vertex (as pointer) (move b (to (* -2 a pointer.x))) doc@'Slides the vertex along its path, changing b.'))
 
 (formula machine
-  $'f(x) = \term{a}{} x^2 \term{b}{} x \term{c}{}'
+  $'f(x) = \term{a-term}{} x^2 \term{b-term}{} x \term{c-term}{}'
     (defaults (padding 3) (rounding 4))
   doc@'f(x) = ax² + bx + c, with the coefficients\' values.'
-  (term a f'{a:.1f}' (fill red))
-  (term b (signed b) (fill green))
-  (term c (signed c) (fill blue)))
+  (term a-term f'{a:.1f}' (fill red))
+  (term b-term (signed b) (fill green))
+  (term c-term (signed c) (fill blue)))
 
 (display machine-line machine doc@'The formula, whose terms show what they add to the graph.'
   ; Pointing at a term shows what it adds to the graph; each term's piece is named after it.
   (foreach t {'a' 'b' 'c'}
-    (on-enter @'machine.{t}' (move focus (to t) (duration 0))
+    (on-enter @'machine.{t}-term' (move focus (to t) (duration 0))
       doc@'Shows what the term adds to the graph.')
-    (on-leave @'machine.{t}' (move focus (to none) (duration 0))
+    (on-leave @'machine.{t}-term' (move focus (to none) (duration 0))
       doc@'Hides it again.')))
 
 (slider a-knob a (from -2) (to 2) (label 'a') doc@'Sets a.')

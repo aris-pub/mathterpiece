@@ -37,7 +37,7 @@
 
 (scene plane (background paper)
   ; An angle: dragging past 360 goes on from 0.
-  (real theta 40 (wrap 0 360))
+  ((modular real 0 360) theta 40)
 
   ; The point is measured in screen pixels, so it keeps its size when the canvas zooms.
   (group handle (shift (polar 1 theta)) (fixed-size true) (circle_ (r 9) (fill ink)))
@@ -56,7 +56,7 @@
     (line radius (from [0 0]) (to handle.pos) (stroke-width 2))
     (text_ 'θ' (pos (polar 0.18 (/ theta 2))) (face variable))
     (text title 'the unit circle' (pos (+ (line-at 0) [0 0.15])) (face heading))
-    (text angle f'θ = {theta:5.1f}°' (pos (line-at 0)) (face number)))
+    (text angle-label f'θ = {theta:5.1f}°' (pos (line-at 0)) (face number)))
 
   ; The names sit beside their lines, centered on the spot given.
   (group cosine (defaults (stroke red) (fill red))
@@ -157,5 +157,5 @@
 
 (slider turn theta (from 0) (to 360) (label 'θ'))
 
-(readout x-now f'{(cosd theta):+z.3f}' (face number) doc@'cos θ, for the text around the canvas.')
-(readout y-now f'{(sind theta):+z.3f}' (face number) doc@'sin θ, for the text around the canvas.')
+(readout x-now f'{(cosd theta):+z.3f}' (font number) doc@'cos θ, for the text around the canvas.')
+(readout y-now f'{(sind theta):+z.3f}' (font number) doc@'sin θ, for the text around the canvas.')

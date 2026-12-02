@@ -60,9 +60,9 @@
   (group triangles (defaults (fill triangle-fill) (stroke ink) (stroke-width 1.5)
                        (line-join 'round'))
     (foreach k 4
-      (group_ (transform (let ((u (or? (smoothstep (/ slots[k] 3) (/ (+ slots[k] 1) 3) layout) 0))
-                               (p (toward starts[k] ends[k] u)))
-                           (transform (rotate (* 90 k)) (translate p.x p.y))))
+      (group_ (rotate (* 90 k))
+          (shift (let ((u (or? (smoothstep (/ slots[k] 3) (/ (+ slots[k] 1) 3) layout) 0)))
+                   (toward starts[k] ends[k] u)))
         (triangle_ (a [0 0]) (b [side-a 0]) (c [0 side-b])))))
 
   ; The bottom edge is a then b in both layouts.

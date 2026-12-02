@@ -26,15 +26,15 @@
 ; which is 20 L + 1 points; 201 samples spread over the span give the same curve at L = 10.
 (list[(int (>= 0) (<= 200))] samples (range 0 200 (num 201)) (const))
 
-(func P (((int (<= 10)) h (>= 1)) ((real (<= 1)) p (>= 0)))
+(func P (((int (>= 1) (<= 10)) h) ((real (>= 0) (<= 1)) p))
   (let ((r (^ (- 1 p) (^ 2 (- h 1))))) (* 2 r (- 1 r))))
 
 ; P at each level for density 2^-t, and pad past level LL, so max and min can skip those levels.
-(func single ((real LL) (real t (>= 0)) (real pad))
+(func single ((real LL) ((real (>= 0)) t) (real pad))
   (map levels (fn h (if (<= h LL) (P h (^ 2 (- t))) pad))))
 
 ; With all densities: level h gets the sum over j = 1 to LL of P_h(2^-j).
-(func all-at ((real LL) ((int (<= 10)) h (>= 1)))
+(func all-at ((real LL) ((int (>= 1) (<= 10)) h))
   (sum (map levels (fn j (if (<= j LL) (P h (^ 2 (- j))) 0)))))
 (func every-level ((real LL) (real pad))
   (map levels (fn h (if (<= h LL) (all-at LL h) pad))))
@@ -43,12 +43,12 @@
 ; divide by; the original shows that as a power of ten, and 10^150 is the largest number allowed.
 (func spread-of ((real mx) (real mn))
   (if (> mn 1e-300) (or? (sqrt (/ mx mn)) 1e150) 1e150))
-(func spread ((real LL) (real t (>= 0))) (spread-of (max (single LL t 0)) (min (single LL t 1))))
+(func spread ((real LL) ((real (>= 0)) t)) (spread-of (max (single LL t 0)) (min (single LL t 1))))
 (func spread-all ((real LL)) (spread-of (max (every-level LL 0)) (min (every-level LL 1))))
 
 ; The relative stretch at each level, sqrt(x / max), mixed between one density (mx = 0) and all
 ; densities (mx = 1).
-(func stretch ((real LL) (real t (>= 0)) (real mx) (real pad))
+(func stretch ((real LL) ((real (>= 0)) t) (real mx) (real pad))
   (let ((s (single LL t 0)) (a (every-level LL 0)) (ms (max s)) (ma (max a)))
     (map levels
          (fn h (if (<= h LL)
@@ -62,7 +62,7 @@
 ; [distortion exponent].
 (type pair list[real] (length 2))
 (func lower ((pair l) (pair r)) (if (<= l[0] r[0]) l r))
-(func[pair] best-in ((real LL) (real a (>= 0)) ((real (<= 1)) step (>= 0)) (int n))
+(func[pair] best-in ((real LL) ((real (>= 0)) a) ((real (>= 0) (<= 1)) step) (int n))
   (if (<= n 1)
       (lower {(spread LL a) a} {(spread LL a) a})
     (let ((half (floor (/ n 2))))
@@ -312,10 +312,11 @@
 
 ; The original holds 8 seconds after steps 1 and 2 with a countdown on the play button, and
 ; enters Explore after step 3.
-(play tour (buttons true) (labels 'One density' 'The floor rises with n' 'All densities')
-    (in-order (in-order one-density (wait 8))
-      (in-order floor-rises (wait 8))
-      (in-order all-densities to-explore-from-all))
+(play tour
+    (in-order (in-order (one-density) (wait 8))
+      (in-order (floor-rises) (wait 8))
+      (in-order (all-densities) (to-explore-from-all)))
+  (buttons true) (labels 'One density' 'The floor rises with n' 'All densities')
   doc@'Plays the tour: one density, the floor rising with n, then all densities.')
 
 (button explore (to-explore) (label 'Explore')

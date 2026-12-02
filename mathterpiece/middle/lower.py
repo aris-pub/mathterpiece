@@ -147,6 +147,7 @@ class _Lowerer:
         # The names of the file rand by their keys, and the site of the next random call.
         self.rand_names = {k: t for t, k in resolved.rand.items()}
         self.lazy: dict[int, tuple] = {}
+        self.palette_members: dict[tuple, int] = {}
         # The file that declares each name of an imported file, for the names through the file.
         self.file_of: dict[int, str] = {}
         for stem, forms in zip(resolved.stems, resolved.imported, strict=False):
@@ -201,16 +202,86 @@ class _Lowerer:
                     self.function(f)
                 elif _label(f) == "colormap":
                     self.colormap(f)
-                elif self.is_variable(f):
-                    # A variable of a file to import is in the model only when the source reads
-                    # it, named through the file, as lib.hs.
+                elif self.is_variable(f) or _label(f) == "record" and isinstance(f.items[1], Def):
+                    # A variable or a palette of a file to import is in the model only when the
+                    # source reads it, named through the file, as lib.hs.
                     self.lazy[f.items[1].decl] = (f, self.prefix)
                 elif _label(f) in ("let", "foreach"):
                     self.item(f, None)
         self.prefix = ""
         for f in self.resolved.forms:
             self.item(f, None)
+        self.complete_deps()
         return self.model
+
+    def complete_deps(self) -> None:
+        """Rule mtpc-deps: the deps of each bound or started container list every container that
+        its expression can read, through the functions that it calls, and through reads whose
+        object is known only while drawing, which may read that attribute of any object."""
+        by_attr: dict[str, set] = {}
+        for i, obj in enumerate(self.model.objects):
+            for label in obj.attrs:
+                by_attr.setdefault(label, set()).add((i, label))
+        memo: dict[int, frozenset] = {}
+
+        def objects_in(e):
+            if isinstance(e, Expr):
+                found = {e.args[0]} if e.op == "obj" else set()
+                for x in e.args:
+                    found |= objects_in(x)
+                return found
+            if isinstance(e, (tuple, list)):
+                found = set()
+                for x in e:
+                    found |= objects_in(x)
+                return found
+            return set()
+
+        def of(e, seen=frozenset()):
+            if not isinstance(e, Expr):
+                if isinstance(e, (tuple, list)):
+                    out = set()
+                    for x in e:
+                        out |= of(x, seen)
+                    return out
+                return set()
+            out = set(e.deps)
+            if e.op == "part" and len(e.args) == 2 and isinstance(e.args[1], str):
+                whole = e.args[0]
+                if not (isinstance(whole, Expr) and whole.op == "obj"):
+                    labels = ("x", "y") if e.args[1] == "pos" else (e.args[1],)
+                    for label in labels:
+                        out |= by_attr.get(label, set())
+            if e.op == "anchor" and isinstance(e.args[1], Expr) and e.args[1].op != "obj":
+                # A box point of a shape known only while drawing reads the box of any shape
+                # that the target may be.
+                for i in objects_in(e.args[1]):
+                    out |= self.box_deps(i)
+            if e.op in ("call", "func") and e.args and isinstance(e.args[0], int):
+                out |= function(e.args[0], seen)
+            for x in e.args:
+                out |= of(x, seen)
+            return out
+
+        def function(fid, seen):
+            if fid in memo:
+                return memo[fid]
+            if fid in seen:
+                return set()
+            f = self.model.functions[fid]
+            found = frozenset(of(f.body, seen | {fid}) | set(f.deps))
+            memo[fid] = found
+            return found
+
+        for f in self.model.functions:
+            if f.body is not None:
+                f.deps = frozenset(of(f.body))
+        for obj in self.model.objects:
+            for attr in obj.attrs.values():
+                for slot in ("expr", "start"):
+                    e = getattr(attr, slot, None)
+                    if isinstance(e, Expr):
+                        setattr(attr, slot, dataclasses.replace(e, deps=frozenset(of(e))))
 
     def add(self, obj: Obj, key: int | None) -> int:
         i = len(self.model.objects)
@@ -245,13 +316,21 @@ class _Lowerer:
             return
         label = _label(node)
         if label == "let":
+            saved = self.base_env
+            bound = {}
             for pair in node.items[1].items:
                 try:
                     self.values[pair.items[0].decl] = self.known(pair.items[1])
                 except NotKnown:
-                    pass
-            for x in node.items[2:]:
-                self.item(x, parent, defaults)
+                    # A binding known only while drawing stands for its expression in the
+                    # items of the let.
+                    bound[pair.items[0].decl] = self.expr(pair.items[1], {})
+                    self.base_env = {**self.base_env, **bound}
+            try:
+                for x in node.items[2:]:
+                    self.item(x, parent, defaults)
+            finally:
+                self.base_env = saved
             return
         if label == "foreach":
             self.foreach(node, parent, defaults)
@@ -263,6 +342,9 @@ class _Lowerer:
             return
         if label == "colormap":
             self.colormap(node)
+            return
+        if label == "record" and len(node.items) > 1 and isinstance(node.items[1], Def):
+            self.record(node, parent)
             return
         if label == "font" and len(node.items) > 1 and isinstance(node.items[1], Def):
             self.font(node, parent)
@@ -336,6 +418,13 @@ class _Lowerer:
             r = self.prover_range(node.items[2])
             if r is None:
                 return
+            if r[1] > 100_000:
+                from mathterpiece.errors import CompileError
+
+                raise CompileError(
+                    "a foreach over a count known only while drawing needs an upper bound",
+                    node.items[2].pos,
+                ) from None
             over, bound = int(r[1]), node.items[2]
         items = list(range(over)) if isinstance(over, int) and not isinstance(over, bool) else over
         if not isinstance(items, list):
@@ -509,6 +598,24 @@ class _Lowerer:
         obj = Obj("variable", node.items[1].text, attr.type, attrs={"value": attr})
         obj.parent = parent
         self.add(obj, node.items[1].decl)
+
+    def record(self, node: Form, parent: int | None) -> None:
+        """A record, a palette included: each field a variable named through the record, as
+        p.a."""
+        name = node.items[1]
+        saved = self.prefix
+        self.prefix = f"{saved}{name.text}."
+        try:
+            for x in node.items[2:]:
+                if not (isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def)):
+                    continue
+                self.variable(x, parent)
+                i = self.ids.get(x.items[1].decl)
+                if i is not None:
+                    self.model.objects[i].name = f"{name.text}.{x.items[1].text}"
+                    self.palette_members[(name.decl, x.items[1].text)] = i
+        finally:
+            self.prefix = saved
 
     def colormap(self, node: Form) -> None:
         """A colormap, as the function from a real to a color that it is (docs/spec/types.md):
@@ -1269,14 +1376,18 @@ class _Lowerer:
                 else None
             )
             params.append(Param(label, t, default, self.safe_known(default)))
-            value = self.safe_known(default) if default is not None else None
+            const = isinstance(p, Form) and any(
+                _label(c) == "const" for c in _walk_forms(p.items[0])
+            )
+            source = given[label].items[1] if label in given and const else default
+            value = self.safe_known(source) if source is not None else None
             if (
-                label not in given
+                (label not in given or const)
                 and value is not None
                 and ("a", _key(name), label) not in self.written
             ):
-                # A parameter that holds its default, known when compiling, and that no writer
-                # writes to is folded into the body.
+                # A parameter that holds its default, or a const one, known when compiling, and
+                # that no writer writes to is folded into the body.
                 folded[key] = value
             if label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
@@ -1595,6 +1706,11 @@ class _Lowerer:
 
     def part(self, node: Form, t: old.Type, env: dict) -> Expr:
         whole_node, key = node.items[1], node.items[2]
+        if isinstance(whole_node, Ref) and isinstance(key, StrLit):
+            self.lower_lazy(whole_node.decl)
+            member = self.palette_members.get((whole_node.decl, key.value))
+            if member is not None:
+                return Expr("read", t, (member, None, None), frozenset({(member, None)}))
         if isinstance(whole_node, Ref) and whole_node.decl in self.ids and isinstance(key, StrLit):
             i = self.ids[whole_node.decl]
             obj = self.model.objects[i]

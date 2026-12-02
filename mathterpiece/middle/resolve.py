@@ -549,6 +549,10 @@ class _Resolver:
             )
         if head in VIEW_HEADS:
             return self.view(node, scope, head)
+        if head not in SHAPE_HEADS and self.kind_of(first, scope) in ("motif", "variant"):
+            # A motif of the standard library, as measure, has a signature on its page, but a
+            # shape declared with it is a shape declared with a motif.
+            return self.instance(node, scope, self.kind_of(first, scope))
         if head in SIGNATURES or head in SHAPE_HEADS:
             return self.signed(node, scope, head)
         if self.is_type(first, scope):
