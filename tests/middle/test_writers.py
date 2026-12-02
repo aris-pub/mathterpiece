@@ -45,7 +45,7 @@ def test_a_target_that_is_not_free_is_a_compile_error(src):
         SCENE + " (button b (move c.r (to 2)))",
         SCENE + " (button b (move c.pos (to [1 1])))",
         "(list[real] xs {1 2}) (button b (move xs[0] (to 3)))",
-        "(real k 1) (scene s (circle c (r k))) (canvas v s (on-show c (move c.r (to 0))))",
+        "(real k 1) (scene s (circle c (r k))) (canvas v s (on-show c (in-order (move c.drawn (to 1)) (move c.opacity (to 1)) (move c.r (to 0)))))",
     ],
 )
 def test_a_free_target(src):
