@@ -67,11 +67,13 @@ def _real(v) -> float:
 
 
 class Evaluator:
-    def __init__(self, decls: dict, functions: dict[int, tuple]):
+    def __init__(self, decls: dict, functions: dict[int, tuple], type_name=None):
         """decls: the declarations of the resolved source. functions: for each declared
-        function, its parameter keys and its body."""
+        function, its parameter keys and its body. type_name: the name of the type of an
+        expression, for type-of, which does not evaluate its argument."""
         self.decls = decls
         self.functions = functions
+        self.type_name = type_name
         self.depth = 0
 
     def evaluate(self, node: Node, env: dict):
@@ -131,6 +133,10 @@ class Evaluator:
             return Closure(keys, items[2], dict(env))
         if label == "as":
             return self.evaluate(items[2], env)
+        if label == "type-of":
+            if self.type_name is None:
+                raise NotKnown
+            return self.type_name(items[1])
         if label == "free":
             return self.evaluate(items[1], env)
         if label == "or?":

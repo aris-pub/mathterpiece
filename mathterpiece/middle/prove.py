@@ -390,6 +390,14 @@ class _Prover:
             elif label in SIGNATURES and label not in named and label in LISTENER_HEADS:
                 # A listener in the body of a view, which has no name.
                 self.object(x, label)
+            elif label == "defaults" and kind in ("group", "row", "column", "scene"):
+                from mathterpiece.middle.lower import ANY_DEFAULT
+
+                for d in x.items[1:]:
+                    if _label(d) not in ANY_DEFAULT:
+                        self.fail(f"{_label(d)} is a default attribute of no kind of shape", d)
+                    for v in d.items[1:]:
+                        self.expr(v)
             elif label in named and isinstance(x.items[0], Name):
                 spec = named[label]
                 values = [self.expr(v) for v in x.items[1:]]

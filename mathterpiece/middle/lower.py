@@ -2,20 +2,39 @@
 checked core forms become the world model (mathterpiece/model.py) that the .mtpc writer
 (mathterpiece/mtpc.py) writes and the runtime reads.
 
-Each value known when compiling is folded by the evaluator (evaluate.py). This module grows kind by
-kind: what it does not lower yet is left out of the model."""
+Each expression whose value is known when compiling is folded by the evaluator (evaluate.py) and
+written as its value. The model is today's: where the spec's attributes differ from what the
+runtime reads, the attributes that the runtime reads are worked out from the spec's (transform and
+translate from rotate, scale-x, scale-y, shift-x and shift-y)."""
 
 from __future__ import annotations
 
+import math
 from fractions import Fraction
 
+from mathterpiece import builtins as old_builtins
 from mathterpiece import types as old
 from mathterpiece.middle import types as new
-from mathterpiece.middle.evaluate import Closure, Evaluator, NotKnown, TooDeep
-from mathterpiece.middle.prove import _label, _Prover
-from mathterpiece.middle.resolve import Def, Ref, Resolved
-from mathterpiece.model import Attribute, Model, Obj
-from mathterpiece.nodes import Form, IntLit, Name, Node, NoneLit, RatioLit, RealLit
+from mathterpiece.middle.evaluate import CONSTANTS, Closure, Evaluator, NotKnown, TooDeep
+from mathterpiece.middle.prove import SHAPE_ATTRIBUTES, _label, _Prover, _strip, signature_type
+from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
+from mathterpiece.middle.signatures import SIGNATURES
+from mathterpiece.model import Attribute, Expr, FuncDef, Model, Obj, Param
+from mathterpiece.nodes import Form, Name, Node, NoneLit, StrLit
+from mathterpiece.parse import parse
+
+COMPONENTS = frozenset(
+    """canvas readout display slider range-slider dial number-field text-field toggle select
+    multi-select button play stepper""".split()
+)
+SHAPE_KINDS = frozenset(
+    "circle rect ellipse line triangle polyline polygon bezier arc ring text group row column".split()
+)
+# The names under which the runtime evaluates the built-in functions that the spec renamed.
+RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "shade": "darken"}
+# The spec's attributes of a frame, which the runtime reads as transform and translate.
+FRAME = ("rotate", "scale-x", "scale-y", "shift-x", "shift-y")
+IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
 
 def lower(resolved: Resolved, prover: _Prover) -> Model:
@@ -40,9 +59,8 @@ def old_type(t: new.Type) -> old.Type:
             constraints.append(("one-of", tuple(t.one_of)))
         inner = old_type(t.base)
         if isinstance(inner, old.Maybe):
-            return old.Maybe(
-                old.Refine(inner.inner, tuple(constraints)) if constraints else inner.inner
-            )
+            refined = old.Refine(inner.inner, tuple(constraints)) if constraints else inner.inner
+            return old.Maybe(refined)
         return old.Refine(inner, tuple(constraints)) if constraints else inner
     if isinstance(t, new.ListT):
         return old.ListT(old_type(t.item))
@@ -51,22 +69,15 @@ def old_type(t: new.Type) -> old.Type:
         return old.FuncT(params, old_type(t.result))
     if isinstance(t, new.Union):
         if new.NONE in t.members:
-            rest = new.without_none(t)
-            return old.Maybe(old_type(rest))
+            return old.Maybe(old_type(new.without_none(t)))
         return old_type(sorted(t.members, key=str)[0])
     if isinstance(t, new.Modular):
         return old.Refine(old_type(t.base), (("wrap", _plain(t.lo), _plain(t.hi)),))
     if isinstance(t, new.Obj):
-        if t.kind in old.SHAPES or t.kind in ("shape",):
+        if t.kind in old.SHAPES or t.kind == "shape":
             return old.ShapeT(t.kind)
         return old.ComponentT(t.kind) if t.kind in COMPONENTS else old.Prim(t.kind)
     return old.REAL
-
-
-COMPONENTS = frozenset(
-    """canvas readout display slider range-slider dial number-field text-field toggle select
-    multi-select button play stepper""".split()
-)
 
 
 def _plain(x):
@@ -75,33 +86,57 @@ def _plain(x):
     return x
 
 
+def _lit(t: old.Type, v) -> Expr:
+    return Expr("lit", t, (), frozenset(), None, True, v)
+
+
+def _deps(*es: Expr) -> frozenset:
+    out: frozenset = frozenset()
+    for e in es:
+        out = out | e.deps
+    return out
+
+
 class _Lowerer:
     def __init__(self, resolved: Resolved, prover: _Prover):
         self.resolved = resolved
         self.prover = prover
         self.model = Model()
         self.ids: dict[int, int] = {}
+        self.fids: dict[int, int] = {}
         self.values: dict[int, object] = {}
         functions = {}
         for forms in (*resolved.imported, resolved.forms):
             for f in forms:
-                if (
-                    _label(f) == "func"
-                    or isinstance(f, Form)
-                    and _label(f.items[0]) == "type-apply"
-                ):
-                    if isinstance(f, Form) and len(f.items) > 3 and isinstance(f.items[1], Def):
-                        params = [
-                            p.items[1].decl if isinstance(p, Form) else p.decl
-                            for p in f.items[2].items
-                        ]
-                        body = [x for x in f.items[3:] if _label(x) != "doc"][0]
-                        functions[f.items[1].decl] = (params, body)
-        self.evaluator = Evaluator(resolved.decls, functions)
+                if self.is_function(f):
+                    params = [_param_key(p) for p in f.items[2].items]
+                    body = [x for x in f.items[3:] if _label(x) != "doc"][0]
+                    functions[f.items[1].decl] = (params, body)
+        self.evaluator = Evaluator(resolved.decls, functions, type_name=self.type_name)
+
+    def is_function(self, f: Node) -> bool:
+        return (
+            isinstance(f, Form)
+            and len(f.items) > 3
+            and isinstance(f.items[1], Def)
+            and (_label(f) == "func" or _label(f.items[0]) == "type-apply" and _is_func_head(f))
+        )
+
+    def type_name(self, node: Node) -> str:
+        """The name of the type of an expression, without its conditions, as type-of writes it."""
+        t = _strip(self.prover.expr(node))
+        if isinstance(t, new.Union):
+            rest = sorted(str(m) for m in t.members if m != new.NONE)
+            return "|".join(rest + (["none"] if new.NONE in t.members else []))
+        return str(t)
 
     def run(self) -> Model:
+        for forms in self.resolved.imported:
+            for f in forms:
+                if self.is_function(f):
+                    self.function(f)
         for f in self.resolved.forms:
-            self.item(f, top=True)
+            self.item(f, None)
         return self.model
 
     def add(self, obj: Obj, key: int | None) -> int:
@@ -113,58 +148,571 @@ class _Lowerer:
                 self.model.names[obj.name] = i
         return i
 
-    def known(self, node: Node):
+    def known(self, node: Node, env: dict | None = None):
+        if env:
+            for x in _refs(node):
+                if x in env:
+                    raise NotKnown
         try:
             return self.evaluator.evaluate(node, self.values)
-        except (NotKnown, TooDeep, RecursionError):
+        except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
             raise NotKnown from None
 
-    def item(self, node: Node, top: bool = False) -> None:
+    def type_of(self, node: Node) -> old.Type:
+        return old_type(_strip_ranges(self.prover.expr(node)))
+
+    # Items of bodies.
+
+    def item(self, node: Node, parent: int | None, defaults: dict | None = None) -> None:
+        defaults = defaults or {}
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
-        if label in ("let",):
+        if label == "let":
             for pair in node.items[1].items:
                 try:
                     self.values[pair.items[0].decl] = self.known(pair.items[1])
                 except NotKnown:
                     pass
             for x in node.items[2:]:
-                self.item(x)
+                self.item(x, parent, defaults)
+            return
+        if label == "foreach":
+            self.foreach(node, parent, defaults)
+            return
+        if self.is_function(node):
+            self.function(node)
+            return
+        kind = _shape_kind(node)
+        if label == "scene":
+            self.scene(node)
+            return
+        if kind is not None:
+            self.shape(node, kind, parent, defaults)
             return
         if len(node.items) > 1 and isinstance(node.items[1], Def):
             decl = self.resolved.decls[node.items[1].decl]
             if decl.kind == "variable":
-                self.variable(node)
+                self.variable(node, parent)
                 return
-            if label == "scene" or label in old.SHAPES or decl.kind in old.SHAPES:
-                self.add(Obj(label or decl.kind, decl.text, old.Prim(label or decl.kind)), decl.key)
+            if label == "canvas":
+                self.canvas(node)
+                return
             for x in node.items[2:]:
-                self.item(x)
+                self.item(x, parent)
 
-    def variable(self, node: Form) -> None:
+    def foreach(self, node: Form, parent: int | None, defaults: dict | None = None) -> None:
+        """Each copy of a foreach over a list or a count known when compiling, in order (Rule
+        foreach-copies)."""
         name: Def = node.items[1]
-        t = self.prover.types.get(name.decl, new.UNKNOWN)
+        try:
+            over = self.known(node.items[2])
+        except NotKnown:
+            return
+        items = list(range(over)) if isinstance(over, int) and not isinstance(over, bool) else over
+        if not isinstance(items, list):
+            return
+        for v in items:
+            self.values[name.decl] = v
+            for x in node.items[3:]:
+                self.item(self.instantiate(x), parent, defaults)
+        self.values.pop(name.decl, None)
+
+    def instantiate(self, node: Node) -> Node:
+        """A copy of a form of a foreach, with each (name S) known for this copy written as the
+        name that S spells (Rule names-from-values)."""
+        if isinstance(node, Form) and node.items:
+            if _label(node) == "name" and len(node.items) == 2:
+                try:
+                    text = self.known(node.items[1])
+                    return Name((text,), node.pos)
+                except NotKnown:
+                    return node
+            return Form(tuple(self.instantiate(x) for x in node.items), node.pos)
+        return node
+
+    def variable(self, node: Form, parent: int | None) -> None:
+        name: Def = node.items[1]
         declared = self.declared_type(node)
         values = [x for x in node.items[2:] if not _condition(x)]
         conditions = [x for x in node.items[2:] if _condition(x)]
         attr = Attribute(old_type(declared))
+        const = any(_label(c) == "const" for c in conditions)
         if values:
             value = values[0]
-            if _label(value) == "free":
+            starting = _label(value) == "free"
+            if starting:
                 value = value.items[1]
             try:
                 attr.value = self.known(value)
-                if any(_label(c) == "const" for c in conditions) or not _reads(value):
+                # A free variable holds its value until a writer writes another, so only a const
+                # variable, and a bound one whose inputs are all known, has a known value (Rule
+                # variables).
+                if const or _reads(value) and not starting:
                     self.values[name.decl] = attr.value
             except NotKnown:
-                attr.value = None
-        self.add(Obj("variable", name.text, old_type(t), attrs={"value": attr}), name.decl)
+                e = self.expr(value, {})
+                if starting:
+                    attr.start = e
+                else:
+                    attr.expr = e
+        else:
+            attr.value = _default_value(declared)
+        if const and not attr.bound and isinstance(attr.type, old.Refine):
+            attr.type = old.Refine(attr.type.base, (*attr.type.constraints, ("const",)))
+        elif const and not attr.bound:
+            attr.type = old.Refine(attr.type, (("const",),))
+        obj = Obj("variable", _text(name), attr.type, attrs={"value": attr})
+        obj.parent = parent
+        self.add(obj, name.decl)
 
     def declared_type(self, node: Form) -> new.Type:
         t = self.prover.type_(node.items[0])
         conditions = [x for x in node.items[2:] if _condition(x) and _label(x) != "doc"]
         return self.prover.refined(t, conditions) if conditions else t
+
+    def function(self, node: Form) -> int:
+        name: Def = node.items[1]
+        if name.decl in self.fids:
+            return self.fids[name.decl]
+        t = self.prover.types.get(name.decl, new.UNKNOWN)
+        params = []
+        env = {}
+        for p, pt in zip(node.items[2].items, getattr(t, "params", None) or (), strict=False):
+            key = _param_key(p)
+            local = f"{self.resolved.decls[key].text}#{key}"
+            env[key] = local
+            params.append(Param(local, old_type(_strip_ranges(pt))))
+        fid = len(self.model.functions)
+        self.fids[name.decl] = fid
+        result = old_type(_strip_ranges(getattr(t, "result", new.UNKNOWN)))
+        f = FuncDef(_text(name), tuple(params), result, None, frozenset(), node.pos)
+        self.model.functions.append(f)
+        self.model.funcs[_text(name)] = fid
+        body = [x for x in node.items[3:] if _label(x) != "doc"][0]
+        f.body = self.expr(body, env)
+        f.deps = f.body.deps
+        return fid
+
+    def scene(self, node: Form) -> None:
+        name = node.items[1]
+        attrs = {
+            "background": Attribute(old.Maybe(old.COLOR), None),
+            "transform": Attribute(old.TRANSFORM, IDENTITY),
+        }
+        i = self.add(Obj("scene", _text(name), old.SCENE, attrs=attrs), _key(name))
+        frame = {}
+        for x in node.items[2:]:
+            label = _label(x)
+            if label == "background" and len(x.items) == 2:
+                attrs["background"] = self.attribute(x.items[1], old.Maybe(old.COLOR))
+            elif label in FRAME and len(x.items) == 2:
+                frame[label] = x.items[1]
+            elif label == "doc":
+                continue
+            else:
+                self.item(x, i)
+        attrs["transform"] = self.transform(frame)
+
+    def shape(
+        self, node: Form, kind: str, parent: int | None, defaults: dict | None = None
+    ) -> None:
+        defaults = defaults or {}
+        name = node.items[1]
+        named = _merged(kind)["named"]
+        obj = Obj(kind, _text(name), old.ShapeT(kind if kind not in ("row", "column") else "group"))
+        obj.parent = parent
+        i = self.add(obj, _key(name))
+        if parent is not None:
+            self.model.objects[parent].members.append(i)
+        given: dict[str, Node] = {}
+        own_defaults: dict = {}
+        rest = []
+        positional = [x for x in node.items[2:] if not (isinstance(x, Form) and _label(x) in named)]
+        for x in node.items[2:]:
+            label = _label(x)
+            if label in named and len(x.items) >= 2 and label not in ("defaults",):
+                given[label] = x
+            elif label == "defaults":
+                own_defaults = {_label(d): d for d in x.items[1:] if _label(d)}
+            else:
+                rest.append(x)
+        if kind == "text" and positional and not isinstance(positional[0], Form):
+            given["value"] = Form((Name(("value",)), positional[0]))
+        elif kind == "text" and positional and _label(positional[0]) is None:
+            given["value"] = Form((Name(("value",)), positional[0]))
+        attrs = {}
+        frame = {}
+        for label, spec in named.items():
+            if label in ("doc", "defaults", "clip", "fixed-size", "gap", "align"):
+                continue
+            if label in FRAME:
+                frame[label] = given[label].items[1] if label in given else None
+                continue
+            if label == "dash":
+                if (
+                    "dash" not in given
+                    and "dash" in defaults
+                    and "dash" in default_attributes(kind)
+                ):
+                    given["dash"] = defaults["dash"]
+                attrs["dash"], attrs["dash-offset"] = self.dash(given.get("dash"))
+                continue
+            t = _attr_type(label, spec)
+            if label not in given and label in defaults and label in default_attributes(kind):
+                # A default of a group around the shape, the nearest one (Rule
+                # collection-defaults).
+                given[label] = defaults[label]
+            if label in given:
+                attrs[label] = self.attribute(given[label].items[1], t)
+            else:
+                attrs[label] = Attribute(t, self.default(spec, kind, label))
+            if label == "face":
+                attrs["font"] = attrs.pop("face")
+        if kind == "text":
+            attrs["value"] = (
+                self.attribute(given["value"].items[1], old.STRING)
+                if "value" in given
+                else Attribute(old.STRING, "")
+            )
+        if kind in ("group", "row", "column"):
+            attrs = {}
+        attrs["transform"] = self.transform(frame)
+        attrs["translate"] = self.translate(frame)
+        obj.attrs = attrs
+        inner_defaults = {**defaults, **own_defaults}
+        for x in rest:
+            if isinstance(x, Form):
+                self.item(x, i, inner_defaults)
+
+    def dash(self, node: Form | None) -> tuple[Attribute, Attribute]:
+        """The lengths of a dash and its offset, which the runtime reads as two attributes."""
+        lengths_type = old.ListT(old.Refine(old.REAL, ((">=", 0),)))
+        if node is None:
+            return Attribute(lengths_type, []), Attribute(old.REAL, 0)
+        lengths = self.attribute(node.items[1], lengths_type)
+        offset = (
+            self.attribute(node.items[2], old.REAL)
+            if len(node.items) > 2
+            else Attribute(old.REAL, 0)
+        )
+        return lengths, offset
+
+    def default(self, spec: dict, kind: str, label: str):
+        text = spec.get("default")
+        if text is None:
+            return 0 if label in ("x", "y") else None
+        try:
+            (form,) = parse(f"(f {text})")
+        except Exception:
+            return None
+        from mathterpiece.middle.rewrite import rewrite
+
+        (form,) = rewrite((form,))
+        try:
+            from mathterpiece.middle.resolve import Decl
+
+            builtin = {-1: Decl(-1, "", "builtin")}
+            return Evaluator(builtin, {}).evaluate(_builtin_refs(form.items[1]), {})
+        except Exception:
+            return None
+
+    def attribute(self, node: Node, t: old.Type) -> Attribute:
+        starting = _label(node) == "free"
+        if starting:
+            node = node.items[1]
+        try:
+            return Attribute(t, self.known(node))
+        except NotKnown:
+            e = self.expr(node, {})
+            return Attribute(t, None, start=e) if starting else Attribute(t, None, e)
+
+    def transform(self, frame: dict) -> Attribute:
+        """The transform that the runtime reads, from the rotate, scale-x and scale-y of the spec."""
+        nodes = [frame.get("rotate"), frame.get("scale-x"), frame.get("scale-y")]
+        if all(n is None for n in nodes):
+            return Attribute(old.TRANSFORM, IDENTITY)
+        try:
+            r, sx, sy = (
+                0 if n is None else self.known(n) for n, d in zip(nodes, (0, 1, 1), strict=True)
+            )
+            r = 0 if nodes[0] is None else r
+            sx = 1 if nodes[1] is None else sx
+            sy = 1 if nodes[2] is None else sy
+            matrix = old_builtins.compose((sx, 0, 0, sy, 0, 0), old_builtins._rotate(float(r)))
+            return Attribute(old.TRANSFORM, tuple(float(v) for v in matrix))
+        except NotKnown:
+            parts = [
+                self.expr(n, {}) if n is not None else _lit(old.REAL, d)
+                for n, d in zip(nodes, (0, 1, 1), strict=True)
+            ]
+            scale = Expr("scale", old.TRANSFORM, (parts[1], parts[2]), _deps(*parts))
+            rotate = Expr("rotate", old.TRANSFORM, (parts[0],), _deps(*parts))
+            return Attribute(
+                old.TRANSFORM,
+                None,
+                Expr("transform", old.TRANSFORM, (scale, rotate), _deps(*parts)),
+            )
+
+    def translate(self, frame: dict) -> Attribute:
+        nodes = [frame.get("shift-x"), frame.get("shift-y")]
+        if all(n is None for n in nodes):
+            return Attribute(old.POINT, (0.0, 0.0))
+        try:
+            xy = tuple(float(self.known(n)) if n is not None else 0.0 for n in nodes)
+            return Attribute(old.POINT, xy)
+        except NotKnown:
+            parts = [self.expr(n, {}) if n is not None else _lit(old.REAL, 0.0) for n in nodes]
+            return Attribute(old.POINT, None, Expr("list", old.POINT, tuple(parts), _deps(*parts)))
+
+    def canvas(self, node: Form) -> None:
+        name = node.items[1]
+        attrs = {
+            "pan": Attribute(old.BOOL, True),
+            "transform": Attribute(old.TRANSFORM, IDENTITY),
+            "zoom": Attribute(old.BOOL, True),
+            "zoom-max": Attribute(old.Refine(old.REAL, (("const",),)), 10),
+            "zoom-min": Attribute(old.Refine(old.REAL, (("const",),)), 1),
+        }
+        obj = Obj("canvas", _text(name), old.ComponentT("canvas"), access="page", attrs=attrs)
+        shows = []
+        for x in node.items[2:]:
+            if isinstance(x, Ref) and x.decl in self.ids:
+                shows.append(self.ids[x.decl])
+        obj.data = {"fit": True, "shows": shows, "transition": None}
+        self.add(obj, _key(name))
+
+    # Expressions.
+
+    def expr(self, node: Node, env: dict) -> Expr:
+        """An expression of the model, folded to its value when it is known when compiling."""
+        t = self.type_of(node)
+        try:
+            return _lit(t, self.known(node, env))
+        except NotKnown:
+            pass
+        if isinstance(node, Ref):
+            return self.ref(node, t, env)
+        if not isinstance(node, Form) or not node.items:
+            return _lit(t, None)
+        label = _label(node)
+        items = node.items
+        if label == "if":
+            parts = [self.expr(x, env) for x in items[1:4]]
+            return Expr("if", t, tuple(parts), _deps(*parts))
+        if label == "list-of":
+            parts = [self.expr(x, env) for x in items[1:]]
+            return Expr("list", t, tuple(parts), _deps(*parts))
+        if label == "point-of":
+            parts = [self.expr(x, env) for x in items[1:3]]
+            return Expr("list", t, tuple(parts), _deps(*parts))
+        if label == "let":
+            inner = dict(env)
+            bound = []
+            for pair in items[1].items:
+                key = pair.items[0].decl
+                local = f"{pair.items[0].text}#{key}"
+                e = self.expr(pair.items[1], inner)
+                inner[key] = local
+                bound.append((local, e))
+            body = self.expr(items[2], inner)
+            return Expr("let", t, (tuple(bound), body), _deps(body, *(e for _, e in bound)))
+        if label == "fn":
+            return self.fn(node, t, env)
+        if label == ".":
+            return self.part(node, t, env)
+        if label in ("free", "as"):
+            return self.expr(items[-1], env)
+        if label == "or?":
+            parts = [self.expr(x, env) for x in items[1:]]
+            return Expr("or?", t, tuple(parts), _deps(*parts))
+        fn = items[0]
+        args = [x for x in items[1:] if not _named(x)]
+        if isinstance(fn, Ref):
+            decl = self.resolved.decls.get(fn.decl)
+            if decl is not None and decl.kind == "builtin":
+                return self.builtin(fn.text, node, args, t, env)
+            if fn.decl in self.fids or fn.decl in self.evaluator.functions:
+                fid = self.fids.get(fn.decl)
+                if fid is None:
+                    return _lit(t, None)
+                parts = [self.expr(x, env) for x in args]
+                f = self.model.functions[fid]
+                return Expr("call", t, (fid, *parts), _deps(*parts) | f.deps)
+        f = self.expr(fn, env)
+        parts = [self.expr(x, env) for x in args]
+        return Expr("apply", t, (f, *parts), _deps(f, *parts))
+
+    def ref(self, node: Ref, t: old.Type, env: dict) -> Expr:
+        if node.decl in env:
+            return Expr("local", t, (env[node.decl],))
+        decl = self.resolved.decls.get(node.decl)
+        if decl is not None and decl.kind == "builtin":
+            if node.text in CONSTANTS:
+                return _lit(old.REAL, CONSTANTS[node.text])
+            return Expr("builtinfunc", t, (RUNTIME_NAMES.get(node.text, node.text),))
+        if node.decl in self.fids:
+            return Expr("func", t, (self.fids[node.decl], ()))
+        i = self.ids.get(node.decl)
+        if i is None:
+            return _lit(t, None)
+        obj = self.model.objects[i]
+        if obj.kind == "variable":
+            return Expr("read", t, (i, None, None), frozenset({(i, None)}))
+        return Expr("obj", obj.type, (i,))
+
+    def part(self, node: Form, t: old.Type, env: dict) -> Expr:
+        whole_node, key = node.items[1], node.items[2]
+        if isinstance(whole_node, Ref) and whole_node.decl in self.ids and isinstance(key, StrLit):
+            i = self.ids[whole_node.decl]
+            obj = self.model.objects[i]
+            if obj.kind != "variable":
+                label = key.value
+                if label == "pos":
+                    parts = [
+                        Expr("read", old.REAL, (i, c, None), frozenset({(i, c)}))
+                        for c in ("x", "y")
+                    ]
+                    return Expr("list", old.POINT, tuple(parts), _deps(*parts))
+                return Expr("read", t, (i, label, None), frozenset({(i, label)}))
+        whole = self.expr(whole_node, env)
+        if isinstance(key, StrLit):
+            if key.value in ("x", "y") and whole.type in (old.POINT, old.Maybe(old.POINT)):
+                return Expr(
+                    "part", t, (whole, _lit(old.INT, 0 if key.value == "x" else 1)), whole.deps
+                )
+            return Expr("part", t, (whole, key.value), whole.deps)
+        k = self.expr(key, env)
+        return Expr("part", t, (whole, k), _deps(whole, k))
+
+    def fn(self, node: Form, t: old.Type, env: dict) -> Expr:
+        params_node = node.items[1]
+        keys = (
+            [params_node.decl]
+            if isinstance(params_node, Def)
+            else [_param_key(p) for p in params_node.items]
+        )
+        inner = dict(env)
+        params = []
+        ft = t if isinstance(t, old.FuncT) else None
+        for k, key in enumerate(keys):
+            local = f"{self.resolved.decls[key].text}#{key}"
+            inner[key] = local
+            pt = ft.params[k] if ft is not None and k < len(ft.params) else old.REAL
+            params.append(Param(local, pt))
+        body = self.expr(node.items[2], inner)
+        fid = len(self.model.functions)
+        f = FuncDef(None, tuple(params), body.type, body, body.deps, node.pos)
+        self.model.functions.append(f)
+        own = {p.name for p in params}
+        captured = tuple(sorted(_locals(body) - own))
+        return Expr("func", t, (fid, captured), body.deps)
+
+    def builtin(self, name: str, node: Form, args: list, t: old.Type, env: dict) -> Expr:
+        parts = [self.expr(x, env) for x in args]
+        named = [x for x in node.items[1:] if _named(x)]
+        if name == "concat":
+            return self.format(parts, t)
+        if name == "fmt":
+            spec = parts[1].value if len(parts) > 1 and parts[1].known else None
+            return Expr("format", old.STRING, ((parts[0], spec or ""),), parts[0].deps)
+        for x in named:
+            parts.append(self.expr(x.items[1], env))
+        op = RUNTIME_NAMES.get(name, name)
+        return Expr(op, t, tuple(parts), _deps(*parts))
+
+    def format(self, parts: list[Expr], t: old.Type) -> Expr:
+        pieces = []
+        for p in parts:
+            if p.known and isinstance(p.value, str):
+                pieces.append(p.value)
+            elif p.op == "format":
+                pieces.extend(p.args)
+            else:
+                pieces.append((p, ""))
+        deps = _deps(*parts)
+        return Expr("format", old.STRING, tuple(pieces), deps)
+
+
+def default_attributes(kind: str) -> frozenset:
+    """The attributes that a (defaults …) may set on a shape of a kind (Rule default-attributes)."""
+    out = set(_merged("shape")["named"]) - set(FRAME) - {"doc"}
+    if kind == "text":
+        out -= {"stroke", "stroke-width", "dash", "dash-offset", "line-cap", "line-join", "drawn"}
+        out |= {"halign", "valign", "face"}
+    if kind in ("line", "polyline", "bezier", "arc"):
+        out |= {"head-start", "head-end", "head-size"}
+    if kind in ("group", "row", "column"):
+        out |= {"fixed-size"}
+    return frozenset(out)
+
+
+ANY_DEFAULT = frozenset().union(*(default_attributes(k) for k in SHAPE_KINDS))
+
+
+def _is_func_head(f: Form) -> bool:
+    head = f.items[0]
+    return isinstance(head.items[1], Name) and head.items[1].parts[0] == "func"
+
+
+def _param_key(p: Node) -> int:
+    return p.decl if isinstance(p, Def) else p.items[1].decl
+
+
+def _key(name: Node) -> int | None:
+    return name.decl if isinstance(name, Def) else None
+
+
+def _text(name: Node) -> str | None:
+    if isinstance(name, Def):
+        return name.text
+    if isinstance(name, Name):
+        return name.parts[0]
+    return None
+
+
+def _shape_kind(node: Form) -> str | None:
+    label = _label(node)
+    if label in SHAPE_KINDS:
+        return label
+    head = node.items[0]
+    if _label(head) == "type-union":
+        for t in head.items[1:]:
+            if isinstance(t, Name) and t.parts[0] in SHAPE_KINDS:
+                return t.parts[0]
+    return None
+
+
+def _attr_type(label: str, spec: dict) -> old.Type:
+    t = signature_type(spec.get("value"))
+    return old_type(t) if t is not None else old.REAL
+
+
+def _named(x: Node) -> bool:
+    return (
+        isinstance(x, Form)
+        and bool(x.items)
+        and isinstance(x.items[0], Name)
+        and _label(x)
+        not in (
+            "if",
+            "let",
+            "fn",
+            "list-of",
+            "point-of",
+            ".",
+            "name",
+            "free",
+            "or?",
+            "as",
+            "type-of",
+            "rec",
+            "color-of",
+            "move",
+            "with-lag",
+            "foreach",
+        )
+    )
 
 
 def _condition(x: Node) -> bool:
@@ -178,13 +726,94 @@ def _reads(node: Node) -> bool:
     """Whether an expression reads a container, and so is bound (Rule variables)."""
     if isinstance(node, Ref):
         return True
-    if isinstance(node, Form):
-        return (
-            any(_reads(x) for x in node.items[1:])
-            or isinstance(node.items[0], Form)
-            and _reads(node.items[0])
-        )
+    if isinstance(node, Form) and node.items:
+        rest = any(_reads(x) for x in node.items[1:])
+        return rest or isinstance(node.items[0], Form) and _reads(node.items[0])
     return False
 
 
-__all__ = ["lower", "old_type", "Closure", "IntLit", "Name", "NoneLit", "RatioLit", "RealLit"]
+def _refs(node: Node) -> set:
+    if isinstance(node, Ref):
+        return {node.decl}
+    if isinstance(node, Form):
+        out = set()
+        for x in node.items:
+            out |= _refs(x)
+        return out
+    return set()
+
+
+def _locals(e: Expr) -> set:
+    if e.op == "local":
+        return {e.args[0]}
+    out = set()
+    for a in e.args:
+        if isinstance(a, Expr):
+            out |= _locals(a)
+        elif isinstance(a, tuple):
+            for b in a:
+                if isinstance(b, Expr):
+                    out |= _locals(b)
+                elif isinstance(b, tuple):
+                    out |= {x for y in b if isinstance(y, Expr) for x in _locals(y)}
+    if e.op == "func":
+        out |= set(e.args[1])
+    return out
+
+
+def _strip_ranges(t: new.Type) -> new.Type:
+    """A type without the ranges that the prover worked out, which the model does not hold."""
+    if isinstance(t, (new.Refined, new.NoRange)):
+        return _strip_ranges(t.base)
+    if isinstance(t, new.ListT):
+        return new.ListT(_strip_ranges(t.item))
+    if isinstance(t, new.Union):
+        return new.union(*(_strip_ranges(m) for m in t.members))
+    if isinstance(t, new.FuncT):
+        params = None if t.params is None else tuple(_strip_ranges(p) for p in t.params)
+        return new.FuncT(params, _strip_ranges(t.result))
+    return t
+
+
+def _default_value(t: new.Type):
+    """The default value of a type (Rule type-values)."""
+    base = new.without_none(t)
+    if new.has_none(t):
+        return None
+    if isinstance(base, new.Refined):
+        if base.one_of:
+            return base.one_of[0]
+        lo, hi = base.lo, base.hi
+        core = _strip(base)
+        zero = 0.0 if core == new.REAL else 0
+        if lo is not None and Fraction(lo) > 0 or hi is not None and Fraction(hi) < 0:
+            v = lo if lo is not None and Fraction(lo) > 0 else hi
+            return float(v) if core == new.REAL else _plain(v)
+        return zero
+    core = _strip(base)
+    return {
+        new.INT: 0,
+        new.RATIO: 0,
+        new.REAL: 0.0,
+        new.COMPLEX: 0j,
+        new.BOOL: False,
+        new.STRING: "",
+        new.COLOR: "#000000ff",
+        new.POINT: (0.0, 0.0),
+    }.get(core, [] if isinstance(core, new.ListT) else None)
+
+
+def _builtin_refs(node: Node) -> Node:
+    """A default written in a signature, with the names of built-in functions as Refs that the
+    evaluator reads as built-ins."""
+    from mathterpiece.middle.resolve import Decl
+
+    if isinstance(node, Name) and len(node.parts) == 1 and isinstance(node.parts[0], str):
+        return Ref(node.parts[0], -1, node.pos)
+    if isinstance(node, Form):
+        return Form(tuple(_builtin_refs(x) for x in node.items), node.pos)
+    _ = Decl
+    return node
+
+
+__all__ = ["lower", "old_type", "Closure", "NoneLit", "SIGNATURES", "SHAPE_ATTRIBUTES", "math"]
