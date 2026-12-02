@@ -1634,6 +1634,14 @@ class _Prover:
         t = UNKNOWN
         if whole == POINT and (label in ("x", "y") or isinstance(key, IntLit)):
             t = REAL
+        elif whole in (POINT, COMPLEX) and label == "mod":
+            # The distance from [0 0], or the modulus (docs/spec/data-model.md).
+            t = _ranged(REAL, (0.0, num.REAL_LIMIT))
+        elif whole in (POINT, COMPLEX) and label == "arg":
+            # An angle in degrees, none for [0 0] and 0 (Rule expressions-that-evaluate-to-none).
+            t = union(ANGLE, NONE)
+        elif whole == COMPLEX and label in ("re", "im"):
+            t = REAL
         elif isinstance(whole, ListT):
             if label == "length":
                 # A known length is the range of the length (Rule known-lengths).
