@@ -1239,21 +1239,30 @@ class _Prover:
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 
+    def hint_for(self, k: int) -> Type | None:
+        """The type that a built-in function passes to parameter k of an fn, by its items (Rule
+        list-function-parameter-ranges): one type, for the first parameter, or a list of them."""
+        if not self.in_fn or self.fn_hint is None:
+            return None
+        hints = self.fn_hint if isinstance(self.fn_hint, list) else [self.fn_hint]
+        return hints[k] if k < len(hints) else None
+
     def params(self, params: Node) -> list[Type]:
         out = []
         for p in getattr(params, "items", ()):
+            hint = self.hint_for(len(out))
             if isinstance(p, Def):
-                t = self.fn_hint if self.in_fn and self.fn_hint is not None and not out else UNKNOWN
+                t = hint if hint is not None else UNKNOWN
                 self.types[p.decl] = t
                 out.append(t)
             elif isinstance(p, Form) and len(p.items) >= 2 and isinstance(p.items[1], Def):
                 t = self.type_(p.items[0])
                 conditions = [c for c in p.items[2:] if _label(c) in (">=", ">", "<=", "<")]
                 t = self.refined(t, conditions) if conditions else t
-                if self.in_fn and self.fn_hint is not None and not out and _number(t) in (0, 1, 2):
-                    hint, own = _rng(self.fn_hint), _rng(t)
-                    if hint is not None and own is not None:
-                        t = _ranged(_strip(t), rg.meet(hint, own))
+                if hint is not None and _number(t) in (0, 1, 2):
+                    have, own = _rng(hint), _rng(t)
+                    if have is not None and own is not None:
+                        t = _ranged(_strip(t), rg.meet(have, own))
                 elif self.in_fn and not isinstance(t, Refined) and _number(t) in (0, 1, 2):
                     # The parameter of an fn passed to a built-in function has the range that
                     # Built-in functions lists for it, which is not worked out yet.
@@ -1851,9 +1860,16 @@ class _Prover:
         items_type = None
         for x in positional:
             if _label(x) == "fn" and text in FN_OVER_ITEMS and items_type is not None:
-                # The parameter of F that is passed each item of XS has the range of the items
-                # (Rule list-function-parameter-ranges).
-                self.fn_hint = items_type
+                # The parameter of F that is passed each item of XS has the range of the items,
+                # and the first parameter of the F of reduce the range of A (Rule
+                # list-function-parameter-ranges).
+                self.fn_hint = (
+                    # A is the type of START and of each result of F, so its range is the range
+                    # of the type.
+                    [_strip(without_none(args[1])), items_type]
+                    if text == "reduce" and len(args) > 1
+                    else items_type
+                )
                 args.append(self.expr(x))
                 self.fn_hint = None
             else:
@@ -1861,10 +1877,24 @@ class _Prover:
                 args.append(t)
                 if items_type is None and isinstance(without_none(t), ListT):
                     items_type = without_none(t).item
+        named_types: dict = {}
         for x in node.items[1:]:
             if self.named_arg(x):
+                values = []
                 for v in x.items[1:]:
-                    self.expr(v)
+                    if _label(v) == "fn" and text in FN_OVER_ITEMS and items_type is not None:
+                        # The F of a (key F) is passed each item too.
+                        self.fn_hint = items_type
+                        values.append(self.expr(v))
+                        self.fn_hint = None
+                    else:
+                        values.append(self.expr(v))
+                named_types[_label(x)] = values
+        if text in ("sum", "count", "min", "max", "any", "all", "reduce") and args:
+            first = without_none(args[0])
+            if isinstance(first, ListT) and has_none(first.item):
+                # Rule none-never-a-condition.
+                self.fail(f"the items of the list passed to {text} may be none", node)
         if text in ARITHMETIC:
             return self.arithmetic(text, args, node)
         if text in COMPARISONS:
@@ -1897,7 +1927,7 @@ class _Prover:
         if text in ("none?", "some?"):
             return BOOL
         if text in SIGNATURES:
-            result = self.signed_call(text, node, args)
+            result = self.signed_call(text, node, args, named_types)
             result = self.with_item_ranges(text, result, args)
             result = self.with_known_length(text, result, args, node)
             return self.with_builtin_range(text, result, args, node)
@@ -2094,14 +2124,17 @@ class _Prover:
         out = _ranged(result if isinstance(result, Prim) else REAL, r)
         return union(self.propagate(out, args), NONE) if may_be_none else self.propagate(out, args)
 
-    def signed_call(self, text: str, node: Form, args: list[Type] | None = None) -> Type:
+    def signed_call(
+        self, text: str, node: Form, args: list[Type] | None = None, named: dict | None = None
+    ) -> Type:
         if args is None:
             args = [self.expr(x) for x in node.items[1:] if not self.named_arg(x)]
-        named = {
-            _label(x): [self.expr(v) for v in x.items[1:]]
-            for x in node.items[1:]
-            if self.named_arg(x)
-        }
+        if named is None:
+            named = {
+                _label(x): [self.expr(v) for v in x.items[1:]]
+                for x in node.items[1:]
+                if self.named_arg(x)
+            }
         last_error = None
         # A signature that takes no type letter is tried first, so that (abs X:complex):real is
         # chosen for a complex over (abs X:N):N.
@@ -2474,14 +2507,14 @@ def _builtin_range(text: str, args: list[Type]):
         # extremes are at the corners of the ranges.
         lo_x, hi_x = (num.to_real(e) for e in rs[0])
         if lo_x <= 0:
-            return None
+            return rg.whole(2)
         if len(rs) == 1:
             return (_m.log(lo_x), _m.log(hi_x))
         if rs[1] is None:
-            return None
+            return rg.whole(2)
         lo_b, hi_b = (num.to_real(e) for e in rs[1])
         if lo_b <= 0 or lo_b <= 1 <= hi_b:
-            return None
+            return rg.whole(2)
         ends = [_m.log(x) / _m.log(b) for x in (lo_x, hi_x) for b in (lo_b, hi_b)]
         return (min(ends), max(ends))
     if text == "exp":
