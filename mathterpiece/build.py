@@ -93,8 +93,9 @@ def page(
     put the world model on a page, every component live with its name and the HTML that places it.
     The inventory script builds all but the comment, from the compiled model's block."""
     model = html.escape(name)
-    # Inside a script, only </ could end it early.
-    data = mtpc.strip().replace("</", "<\\/")
+    # Inside a script, only </ could end it early. The data has each < as the JSON escape
+    # \u003c, so that no HTML parser reads a tag in it.
+    data = mtpc.strip().replace("<", "\\u003c")
     code, inv_code = js.replace("</", "<\\/"), inv.replace("</", "<\\/")
     return f"""<!doctype html>
 <html lang="en">

@@ -277,6 +277,13 @@ export class Runtime {
   }
 
   /** A type with its name, broadening and narrowing taken off: what its values are. */
+  /** Whether a type holds none: a union with none, or a type that refines one. */
+  mayBeNone(t: Type): boolean {
+    t = this.resolve(t);
+    while (typeof t === "object" && "refine" in t) t = this.resolve(t.refine);
+    return typeof t === "object" && "union" in t && t.union.some((m) => this.resolve(m) === "none");
+  }
+
   core(t: Type): Type {
     t = this.resolve(t);
     while (typeof t === "object" && ("union" in t || "refine" in t)) {

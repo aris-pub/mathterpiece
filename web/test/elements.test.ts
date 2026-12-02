@@ -672,7 +672,8 @@ describe("a compiled model given in the page", () => {
     `<script type="application/json" id="${id}">${text}</script>`;
 
   it("is read from the JSON script the model names, even one after it", async () => {
-    document.body.innerHTML = inPage(JSON.stringify(doc("page")));
+    // As the page that mtp build writes, with each < escaped, so that no parser reads a tag.
+    document.body.innerHTML = inPage(JSON.stringify(doc("page")).replaceAll("<", "\\u003c"));
     await Promise.resolve();
     expect(document.querySelector("mtp-readout")!.textContent).toBe("k = 0.0");
   });

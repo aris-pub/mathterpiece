@@ -39,7 +39,7 @@ RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "sh
 # The spec's attributes of a frame, which the runtime reads as transform and translate.
 FRAME = ("rotate", "scale-x", "scale-y", "shift-x", "shift-y")
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-RAND_SEED = old.Refine(old.INT, ((">=", 0),), "rand-seed")
+RAND_SEED = old.Refine(old.INT, (), "rand-seed")
 
 
 def lower(resolved: Resolved, prover: _Prover, written: set | None = None) -> Model:
@@ -484,6 +484,9 @@ class _Lowerer:
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
+        if label == "exists-when" and len(node.items) == 3:
+            self.exists_when_built(node)
+            return
         if label == "let":
             saved = self.base_env
             bound = {}
@@ -622,6 +625,31 @@ class _Lowerer:
                 self.exists_below(first, k, bound, parent)
         self.values.pop(name.decl, None)
 
+    def exists_when_built(self, node: Form) -> None:
+        """The exists-when of a shape whose name a copy of a foreach built from a string, which
+        the scan of the source before the copies could not find (Rule exists-when)."""
+        target = node.items[1]
+        key = None
+        if isinstance(target, Name) and len(target.parts) == 1:
+            key = self.built.get(target.parts[0])
+        elif isinstance(target, Ref) and target.decl not in self.exists_conditions:
+            key = target.decl
+        i = self.ids.get(key) if key is not None else None
+        if i is None:
+            return
+        obj = self.model.objects[i]
+        here = self.attribute(node.items[2], old.BOOL)
+        old_exists = obj.attrs.get("exists")
+        if old_exists is not None and (old_exists.bound or old_exists.value is not True):
+            other = old_exists.expr or _lit(old.BOOL, old_exists.value)
+            mine = here.expr or _lit(old.BOOL, here.value)
+            here = Attribute(
+                old.BOOL, None, Expr("and", old.BOOL, (mine, other), _deps(mine, other))
+            )
+        obj.attrs["exists"] = here
+        if not isinstance(obj.type, old.Maybe):
+            obj.type = old.Maybe(obj.type)
+
     def exists_below(self, first: int, k: int, count: Node, parent: int | None) -> None:
         """The shapes of copy k of a bounded foreach exist while k is below the count."""
         test = Form((self.builtin_ref("<"), IntLit(k, count.pos), count), count.pos)
@@ -665,6 +693,7 @@ class _Lowerer:
                 and _label(node.items[1]) == "name"
                 and _label(node) != "."
                 and not str(_label(node)).startswith("on-")
+                and _label(node) != "exists-when"
             ):
                 # A listener takes no name, so there (name S) is the source that S names.
                 # (name S) where a declaration's name goes declares the name that S spells, as a
