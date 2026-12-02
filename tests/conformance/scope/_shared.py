@@ -4,7 +4,7 @@ import pytest
 
 from mathterpiece.compiler import CompileError
 
-from ..support import accepted, compile_error, in_folder, mtpc, obj, value
+from ..support import accepted, compile_error, free, in_folder, mtpc, obj, value
 
 rule = pytest.mark.rule
 
@@ -29,6 +29,7 @@ __all__ = [
     "CompileError",
     "accepted",
     "compile_error",
+    "free",
     "in_folder",
     "mtpc",
     "obj",

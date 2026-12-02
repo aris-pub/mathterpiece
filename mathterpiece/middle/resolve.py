@@ -973,11 +973,17 @@ class _Resolver:
         name_def = None
         likes = []
         value = None
+        named_seen = False
         for x in node.items[1:]:
             h = _head(x)
             if h == "like" and len(x.items) == 2:
+                if named_seen:
+                    # Rule named-arguments-first: (like …) comes first.
+                    raise CompileError("(like …) comes first among the named arguments", x.pos)
                 likes.append(x)
                 continue
+            if h in named and h not in ("doc",):
+                named_seen = True
             if h in named or h in ("let", "foreach") and k >= len(slots):
                 out.append(self.named(x, h, named.get(h), scope, as_scope))
                 continue

@@ -1,6 +1,6 @@
 """Conformance tests of the rule scopes (docs/spec/scope.md)."""
 
-from ._shared import RECORD, accepted, compile_error, pytest, rule, value
+from ._shared import RECORD, accepted, compile_error, free, mtpc, pytest, rule, value
 
 
 @rule("scopes")
@@ -44,8 +44,9 @@ class TestScopes:
         accepted("(record n (real a 1) (real b a)) (real v n.b)")
 
     def test_a_let_in_a_motif_body_declares_into_the_body(self):
-        src = "(motif m () (let ((k 1)) (circle c (r k)))) (scene s (m d)) (real v d.c.r)"
-        assert value(src, "v") == 1
+        # The r of d.c reads no variable, so it is free (Rule variables): the test reads its value.
+        src = "(motif m () (let ((k 1)) (circle c (r k)))) (scene s (m d))"
+        assert free(mtpc(src), "d.c", "r") == 1
 
     def test_two_formulas_may_each_have_a_term_of_the_same_name(self):
         accepted(
