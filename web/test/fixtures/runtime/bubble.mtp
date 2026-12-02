@@ -15,5 +15,5 @@
   (on-click d (stop-propagation true) (move top (to (+ top 1)) (duration 0)))
   (on-release c (move r-in (to (+ r-in 1)) (duration 0)))
   (on-release g (move r-out (to (+ r-out 1)) (duration 0)))
-  (on-pointermove d (as p) (stop-propagation true))
+  (on-pointermove d (as at) (move p (to at) (duration 0)) (stop-propagation true))
   (on-pointermove q))

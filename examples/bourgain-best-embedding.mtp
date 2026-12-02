@@ -40,7 +40,7 @@
   (real|none measured (distortion-of c.pos u.pos v.pos w.pos))
 
   (group labels (defaults (fill ink))
-    (foreach p points
+    (foreach p points.members
       (text_ p.name (pos (top-right p 0.03)) (face variable)))
     (text_ (or? f'distortion {measured:.3f}' 'distortion inf') (pos [-3.15 1.93]) (face big))
     (text_ f'best possible {(/ 2 (sqrt 3)):.3f}' (pos [1.17 1.93]) (face small) (opacity 0.6))))
@@ -53,7 +53,7 @@
 (canvas figure (x -3.3) (y -2.3) (width 6.6) (height 4.6)
   doc@'The center, the three leaves, their edges and the distortion.'
   edges points labels
-  (foreach p points
+  (foreach p points.members
     (on-drag p p.pos doc@'Moves the point.')))
 
 (animation optimum ()

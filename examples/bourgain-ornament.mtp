@@ -20,15 +20,15 @@
 (func base-z ((int k)) (if (= k 0) 0 (* radius (sind (* 120 (- k 1))))))
 
 ; Corner k turned by yaw about the vertical axis, then tilted by pitch: its x, y and depth.
-(func turned-x ((int k) (real yaw)) (+ (* (base-x k) (cosd yaw)) (* (base-z k) (sind yaw))))
-(func turned-z ((int k) (real yaw)) (+ (* -1 (base-x k) (sind yaw)) (* (base-z k) (cosd yaw))))
-(func screen-y ((int k) (real yaw))
+(func turned-x ((int k) (angle yaw)) (+ (* (base-x k) (cosd yaw)) (* (base-z k) (sind yaw))))
+(func turned-z ((int k) (angle yaw)) (+ (* -1 (base-x k) (sind yaw)) (* (base-z k) (cosd yaw))))
+(func screen-y ((int k) (angle yaw))
   (- (* (base-y k) (cosd pitch)) (* (turned-z k yaw) (sind pitch))))
-(func depth ((int k) (real yaw))
+(func depth ((int k) (angle yaw))
   (+ (* (base-y k) (sind pitch)) (* (turned-z k yaw) (cosd pitch))))
 
 ; Whether face a, b, c faces the viewer: its corners run one way round on the screen.
-(func facing ((int a) (int b) (int c) (real yaw))
+(func facing ((int a) (int b) (int c) (angle yaw))
   (> (- (* (- (turned-x b yaw) (turned-x a yaw)) (- (screen-y c yaw) (screen-y a yaw)))
         (* (- (screen-y b yaw) (screen-y a yaw)) (- (turned-x c yaw) (turned-x a yaw))))
      0))

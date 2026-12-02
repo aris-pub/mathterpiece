@@ -257,7 +257,7 @@
       (move t (to 1) (duration 5.33) (ease sweep))
       (at-once
         (move t (to bests[3][1]) (duration 2.34) (ease quad))
-        (move floor (to true) (duration 2.34) (ease (step-ease 0.72)))))))
+        (move floor (to true) (duration 2.34) (ease (steps 1 (at 0.72))))))))
 
 ; Steps 2 and 3 change the number of levels four times; each change blends the bars from the
 ; old number to the new one, with the density gliding to the new level's best (step 2) or set

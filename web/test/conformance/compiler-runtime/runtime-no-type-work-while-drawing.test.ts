@@ -16,7 +16,7 @@ describe("rule runtime-no-type-work-while-drawing: a write is brought into its c
   });
 
   it("wrapped", () => {
-    const [rt, v] = live(`(real a 0 (wrap 0 360))`);
+    const [rt, v] = live(`((modular real 0 360) a 0)`);
     rt.write(rt.id("a"), null, 370);
     expect(v("a")).toBeCloseTo(10, 9);
   });

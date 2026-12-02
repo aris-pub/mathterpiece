@@ -13,6 +13,6 @@
   (on-enter a (move entered (to (+ entered 1)) (duration 0)))
   (on-leave a (move left (to (+ left 1)) (duration 0)))
   (on-enter g (move into-g (to (+ into-g 1)) (duration 0)))
-  (on-pointermove b (as p))
+  (on-pointermove b (as at) (move p (to at) (duration 0)))
   (on-pointermove c.pos (<= c.x 2))
   (on-pointermove h.shift))

@@ -15,9 +15,10 @@ from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
 from mathterpiece import types as old
+from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
-from mathterpiece.middle.evaluate import CONSTANTS, Closure, Evaluator, NotKnown, TooDeep
+from mathterpiece.middle.evaluate import CONSTANTS, Closure, Evaluator, NotKnown, TooDeep, wrap
 from mathterpiece.middle.prove import SHAPE_ATTRIBUTES, _label, _Prover, _strip, signature_type
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
@@ -43,6 +44,11 @@ RAND_SEED = old.Refine(old.INT, ((">=", 0),), "rand-seed")
 
 def lower(resolved: Resolved, prover: _Prover, written: set | None = None) -> Model:
     return _Lowerer(resolved, prover, written or set()).run()
+
+
+# The name in the model of each motif and variant, by the key of its declaration, which the
+# lowering fills before it writes any type.
+TYPE_NAMES: dict[int, str] = {}
 
 
 def old_type(t: new.Type) -> old.Type:
@@ -81,8 +87,11 @@ def old_type(t: new.Type) -> old.Type:
     if isinstance(t, new.Modular):
         return old.Refine(old_type(t.base), (("wrap", _plain(t.lo), _plain(t.hi)),))
     if isinstance(t, new.Obj):
-        if t.kind in old.SHAPES or t.kind == "shape":
-            return old.ShapeT(t.kind)
+        if t.kind in ("motif", "variant") and t.key in TYPE_NAMES:
+            # A shape declared with a motif or a variant has the type that the motif names.
+            return old.ShapeT(TYPE_NAMES[t.key])
+        if t.kind in old.SHAPES or t.kind == "shape" or t.kind in ("motif", "variant"):
+            return old.ShapeT("shape" if t.kind in ("motif", "variant") else t.kind)
         return old.ComponentT(t.kind) if t.kind in COMPONENTS else old.Prim(t.kind)
     return old.REAL
 
@@ -141,6 +150,7 @@ class _Lowerer:
                     }
         self.evaluator = Evaluator(resolved.decls, functions, type_name=self.type_name)
         self.evaluator.defaults = defaults
+        self.evaluator.modular = self.modular_ends
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
@@ -168,6 +178,7 @@ class _Lowerer:
                     ):
                         self.exists_conditions[x.items[1].decl] = x.items[2]
         self.animations: dict[int, Form] = {}
+        self.steps_fids: dict[tuple, int] = {}
         for forms in (*resolved.imported, resolved.forms):
             for f in _nested(forms):
                 if _label(f) == "movement" and len(f.items) > 2 and isinstance(f.items[1], Def):
@@ -178,6 +189,8 @@ class _Lowerer:
                     self.animations[f.items[1].decl] = f
                 if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     self.motifs[f.items[1].decl] = f
+        TYPE_NAMES.clear()
+        TYPE_NAMES.update({key: f.items[1].text for key, f in self.motifs.items()})
 
     def is_function(self, f: Node) -> bool:
         return (
@@ -497,7 +510,9 @@ class _Lowerer:
                 and isinstance(items[1], Name)
                 and _label(node.items[1]) == "name"
                 and _label(node) != "."
+                and not str(_label(node)).startswith("on-")
             ):
+                # A listener takes no name, so there (name S) is the source that S names.
                 # (name S) where a declaration's name goes declares the name that S spells, as a
                 # declaration of its own in each copy.
                 items[1] = self.built_name(items[1].parts[0], node)
@@ -556,6 +571,15 @@ class _Lowerer:
                     attr.expr = self.checked(e, value, declared)
         else:
             attr.value = _default_value(declared)
+        ends = _modular_ends(declared)
+        if ends is not None:
+            # Rule modular-types: the variable brings the number that it holds into its interval.
+            if not attr.bound and attr.value is not None:
+                attr.value = wrap(attr.value, *ends)
+                if name.decl in self.values:
+                    self.values[name.decl] = attr.value
+            elif attr.bound and self.prover.modular_ends(values[0]) != ends:
+                attr.expr = self.wrapped(attr.expr, ends)
         if const and not attr.bound and isinstance(attr.type, old.Refine):
             attr.type = old.Refine(attr.type.base, (*attr.type.constraints, ("const",)))
         elif const and not attr.bound:
@@ -566,6 +590,25 @@ class _Lowerer:
             obj.data["doc"] = doc
         obj.parent = parent
         self.add(obj, name.decl)
+
+    def wrapped(self, e: Expr, ends: tuple) -> Expr:
+        """e brought into the interval of a modular type (Rule mtpc-expressions)."""
+        if e.known:
+            return dataclasses.replace(e, value=wrap(e.value, *ends))
+        lo, hi = (_plain(x) for x in ends)
+        return Expr("wrap", e.type, (e, lo, hi), e.deps)
+
+    def modular_ends(self, x) -> tuple | None:
+        """The ends of the modular type of a sum, or of a parameter by its key."""
+        if isinstance(x, int):
+            return self.prover.modular_ends(x)
+        ends = self.prover.modular_ends(x)
+        if ends is None and _label(x) in ("+", "-"):
+            try:
+                ends = _modular_ends(self.prover.expr(x))
+            except CompileError:
+                return None
+        return ends
 
     def checked(self, e: Expr, node: Node, declared: new.Type) -> Expr:
         """A bound value that the prover cannot count as meeting the conditions of a type that
@@ -1171,17 +1214,19 @@ class _Lowerer:
             "on-show",
             "on-hide",
         ):
-            data["shape"] = (
-                self.ids.get(others[0].decl) if others and isinstance(others[0], Ref) else None
-            )
+            data["shape"] = self.object_id(others[0], env) if others else None
             if view is not None and kind not in LISTENERS_ON_VIEWS:
                 data["in"] = [view]
             if kind == "on-pointermove" and data["shape"] is not None:
                 data["view"] = None
+            elif kind == "on-pointermove":
+                # One without a source hears the whole canvas, named by its view alone.
+                data["view"] = view
+                data.pop("in", None)
         if kind in ("on-drag", "on-pointermove"):
             target, to = self.drag_target(movement, env)
             data["target"] = target
-            if to is not None:
+            if to is not None and kind == "on-drag":
                 data["map"] = to
         elif kind in CONTROLS_WITH_TARGET:
             target_node = others[0] if others else None
@@ -1197,7 +1242,23 @@ class _Lowerer:
                 attrs["value"] = Attribute(old.BOOL, False)
         else:
             data["animation"] = self.animation(movement, env) if movement is not None else None
-            data.pop("named", None)
+            named = data.pop("named", {})
+            if kind in ("play", "stepper"):
+                # The attributes that the reader's actions write to (Rule mtpc-objects): step
+                # counts from 1, and is 0 in explore mode.
+                attrs["playing"] = Attribute(old.BOOL, False)
+                attrs["step"] = Attribute(old.INT, 0)
+            if kind == "play":
+                buttons = named.get("buttons")
+                attrs["buttons"] = (
+                    self.attribute(buttons.items[1], old.BOOL)
+                    if buttons is not None
+                    else Attribute(old.BOOL, False)
+                )
+                if "labels" in named:
+                    data["labels"] = [self.known(x) for x in named["labels"].items[1:]]
+                if "rest" in named:
+                    data["rest"] = self.known(named["rest"].items[1])
         attrs.setdefault("label", Attribute(old.STRING, obj.name or ""))
         if kind not in COMPONENTS:
             obj.attrs = {}
@@ -1213,32 +1274,75 @@ class _Lowerer:
             "limit": self.attribute(g.items[2], old.REAL),
         }
 
-    def target(self, node: Node) -> tuple:
-        """A written container as [id, attr]: a variable is [id, null]."""
+    def object_id(self, node: Node, env: dict | None = None) -> int | None:
+        """The id of the object that an expression refers to, such as a name that a foreach of a
+        canvas binds to a member, a parameter of an animation, or a member of a group."""
         if isinstance(node, Ref) and node.decl in self.ids:
-            return (self.ids[node.decl], None)
+            return self.ids[node.decl]
+        try:
+            e = self.expr(node, env or {})
+        except (NotKnown, CompileError):
+            return None
+        return self.object_of(e)
+
+    def object_of(self, e: Expr) -> int | None:
+        """The id of the object that an expression stands for, with a member of a group at a
+        known index or under a known name taken out of the group."""
+        if e.op == "obj":
+            return e.args[0]
+        if e.op == "part" and len(e.args) == 2 and isinstance(e.args[1], Expr) and e.args[1].known:
+            whole = self.object_of(e.args[0])
+            key = e.args[1].value
+            members = self.model.objects[whole].members if whole is not None else ()
+            if isinstance(key, int) and not isinstance(key, bool) and 0 <= key < len(members):
+                return members[key]
+            if isinstance(key, str):
+                return next((m for m in members if self.model.objects[m].name == key), None)
+        return None
+
+    def target(self, node: Node, env: dict | None = None) -> tuple:
+        """A written container as [id, attr]: a variable is [id, null]."""
+        if self.object_id(node, env) is not None:
+            return (self.object_id(node, env), None)
         if (
             _label(node) == "."
             and isinstance(node.items[1], Ref)
-            and node.items[1].decl in self.ids
-        ):
-            key = node.items[2]
-            if isinstance(key, StrLit):
-                return (self.ids[node.items[1].decl], key.value)
-        if (
-            _label(node) == "."
-            and _label(node.items[1]) == "."
             and isinstance(node.items[2], StrLit)
+            and (node.items[1].decl, node.items[2].value) in self.palette_members
         ):
-            inner = self.target(node.items[1])
-            if inner[1] == "pos" and node.items[2].value in ("x", "y"):
-                return (inner[0], node.items[2].value)
+            # A field of a record, which is a variable of its own.
+            return (self.palette_members[(node.items[1].decl, node.items[2].value)], None)
+        if _label(node) == "." and self.object_id(node.items[1], env) is not None:
+            key = node.items[2]
+            i = self.object_id(node.items[1], env)
+            if isinstance(key, StrLit) and key.value == "shift":
+                # The shift of a group or a shape, which the runtime holds as its translate.
+                return (i, "translate")
+            if isinstance(key, StrLit):
+                return (i, key.value)
+        if _label(node) == ".":
+            try:
+                e = self.expr(node, env or {})
+            except (NotKnown, CompileError):
+                e = None
+            if e is not None and e.op == "read":
+                # A field of a record, which is a variable of its own.
+                return (e.args[0], e.args[1])
+        if _label(node) == "." and _label(node.items[1]) == ".":
+            inner = self.target(node.items[1], env)
+            key = node.items[2]
+            # p.x and p[0] of a position are its x, and p.y and p[1] its y.
+            axis = {"x": "x", "y": "y", 0: "x", 1: "y"}.get(
+                key.value if isinstance(key, (StrLit, IntLit)) else None
+            )
+            if inner[1] == "pos" and axis is not None:
+                return (inner[0], axis)
         return (None, None)
 
     def drag_target(self, movement: Node | None, env: dict):
         if movement is None or _label(movement) != "move":
             return (None, None), None
-        target = self.target(movement.items[1])
+        target = self.target(movement.items[1], env)
         to = next((x.items[1] for x in movement.items[2:] if _label(x) == "to"), None)
         return target, self.attribute_in(to, env) if to is not None else None
 
@@ -1271,6 +1375,17 @@ class _Lowerer:
             return self.animation_use(node, env, defaults)
         if isinstance(node, Ref) and node.decl in self.animations:
             return self.animation_use(Form((node,), node.pos), env, defaults)
+        if _is_dice_roll(node, self) and len(node.items) > 1:
+            # (dice-roll s) moves s to (next-seed s) at once (docs/spec/stdlib.md).
+            seed = self.expr(node.items[1], env)
+            to = Expr("next-seed", RAND_SEED, (seed,), seed.deps)
+            attrs = {
+                "duration": Attribute(old.REAL, 0.0),
+                "ease": Attribute(old.Prim("ease"), "linear"),
+                "to": Attribute(RAND_SEED, None, to),
+            }
+            tid = self.add(Obj("transition", None, old.Prim("transition"), attrs=attrs), None)
+            return ("move", self.target(node.items[1], env), tid, 0.0, "linear")
         return ("wait", 0)
 
     def move_step(self, node: Form, env: dict, defaults: dict):
@@ -1288,7 +1403,7 @@ class _Lowerer:
             attrs["to"] = self.attribute_in(named["to"].items[1], env)
         tr = Obj("transition", None, old.Prim("transition"), attrs=attrs)
         tid = self.add(tr, None)
-        return ("move", self.target(target), tid, duration, ease)
+        return ("move", self.target(target, env), tid, duration, ease)
 
     def number_of(self, node: Form | None, default: Form | None, fallback):
         for x in (node, default):
@@ -1311,10 +1426,54 @@ class _Lowerer:
                 for f in forms:
                     if self.is_function(f) and f.items[1].decl == e.decl:
                         return ("func", self.function(f))
+        if (
+            isinstance(e, Form)
+            and isinstance(e.items[0], Ref)
+            and self.resolved.decls.get(e.items[0].decl) is not None
+            and self.resolved.decls[e.items[0].decl].kind == "builtin"
+            and e.items[0].text == "steps"
+        ):
+            return ("func", self.steps_ease(e))
         ex = self.expr(e, env)
         if ex.op == "func":
             return ("func", ex.args[0])
         return "linear"
+
+    def steps_ease(self, node: Form) -> int:
+        """(steps N (at P)) as the function that it is (Rule steps-ease): the number of the N
+        times P / N, (1 + P) / N, and so on, that are at t or before it, divided by N."""
+        from mathterpiece.middle.resolve import Decl
+
+        n = self.known(next(x for x in node.items[1:] if not _named(x)))
+        at = next((x for x in node.items[1:] if _label(x) == "at"), None)
+        p = self.known(at.items[1]) if at is not None else 1
+        if (n, p) in self.steps_fids:
+            return self.steps_fids[(n, p)]
+        key = max(self.resolved.decls) + 1
+        self.resolved.decls[key] = Decl(key, "t", "binding", node.pos)
+        self.prover.types[key] = new.REAL
+        t = Ref("t", key, node.pos)
+
+        def call(head, *args):
+            return Form((self.builtin_ref(head), *args), node.pos)
+
+        def real(v):
+            return RealLit(float(v), node.pos)
+
+        # k / N <= t - P / N for k from 0 to N - 1, so the count is floor(N t - P) + 1, kept
+        # from 0 to N.
+        count = call("+", call("floor", call("-", call("*", real(n), t), real(p))), real(1))
+        body = call("/", call("min", real(n), call("max", real(0), count)), real(n))
+        fid = len(self.model.functions)
+        self.steps_fids[(n, p)] = fid
+        local = f"t#{key}"
+        f = FuncDef(
+            f"steps-{n}-{p}", (Param(local, old.REAL),), old.REAL, None, frozenset(), node.pos
+        )
+        self.model.functions.append(f)
+        f.body = self.expr(body, {key: local})
+        f.deps = f.body.deps
+        return fid
 
     def group_step(self, node: Form, env: dict, defaults: dict):
         lag = 0.5
@@ -1495,6 +1654,8 @@ class _Lowerer:
         if _label(head) == "type-union":
             head = next((t for t in head.items[1:] if isinstance(t, Ref)), head)
         motif_name = self.qualified(head) if isinstance(head, Ref) else motif.items[1].text
+        if isinstance(head, Ref):
+            TYPE_NAMES[head.decl] = motif_name
         obj = Obj("instance", _text(name), old.ShapeT(motif_name), of=motif_name)
         obj.parent = parent
         i = self.add(obj, _key(name))
@@ -1736,6 +1897,17 @@ class _Lowerer:
         """An expression of the model, folded to its value when it is known when compiling, with
         the range that the prover gives it."""
         node = self.relink(node)
+        if (
+            isinstance(node, Name)
+            and len(node.parts) == 1
+            and isinstance(node.parts[0], str)
+            and id(node) not in self.built_uses
+        ):
+            # The resolve step leaves a name that it does not know in a file that builds names
+            # from strings, and no copy of a foreach built it (docs/spec/scope.md).
+            raise CompileError(
+                f"no declaration of {node.parts[0]!r} comes before this use", node.pos
+            )
         e = self._expr(node, env)
         if e.range is None and not e.known:
             r = self.prover_range(node)
@@ -1831,6 +2003,11 @@ class _Lowerer:
             return self.random(self.rand_names[fn.decl], node, args, t, env)
         if isinstance(fn, Ref):
             decl = self.resolved.decls.get(fn.decl)
+            if decl is not None and decl.kind == "builtin" and fn.text == "unwrap" and args:
+                # The prove step has shown that the value is never none, so the call does
+                # nothing while drawing.
+                inner = self.expr(args[0], env)
+                return dataclasses.replace(inner, type=t)
             if decl is not None and decl.kind == "builtin":
                 return self.builtin(fn.text, node, args, t, env)
             if fn.decl in self.fids or fn.decl in self.evaluator.functions:
@@ -2007,7 +2184,9 @@ class _Lowerer:
         for x in named:
             parts.append(self.expr(x.items[1], env))
         op = RUNTIME_NAMES.get(name, name)
-        return Expr(op, t, tuple(parts), _deps(*parts))
+        out = Expr(op, t, tuple(parts), _deps(*parts))
+        ends = self.modular_ends(node) if name in ("+", "-") else None
+        return self.wrapped(out, ends) if ends is not None else out
 
     def anchor(self, side: str, args: list, t: old.Type, env: dict) -> Expr:
         """A point on the box of a shape (Rule box-points), which the runtime works out from the
@@ -2063,8 +2242,16 @@ def _is_guard(x: Node) -> bool:
     )
 
 
+def _is_dice_roll(x: Node, lowerer) -> bool:
+    return (
+        isinstance(x, Form)
+        and isinstance(x.items[0], Ref)
+        and lowerer.rand_names.get(x.items[0].decl) == "dice-roll"
+    )
+
+
 def _is_movement(x: Node, lowerer) -> bool:
-    if _label(x) in ("move", "with-lag"):
+    if _label(x) in ("move", "with-lag") or _is_dice_roll(x, lowerer):
         return True
     if isinstance(x, Ref):
         return x.decl in lowerer.movements or x.decl in lowerer.animations
@@ -2263,6 +2450,13 @@ def _locals(e: Expr) -> set:
     if e.op == "func":
         out |= set(e.args[1])
     return out
+
+
+def _modular_ends(t: new.Type) -> tuple | None:
+    t = new.without_none(t)
+    while isinstance(t, (new.Refined, new.NoRange)):
+        t = t.base
+    return (t.lo, t.hi) if isinstance(t, new.Modular) else None
 
 
 def _strip_ranges(t: new.Type) -> new.Type:

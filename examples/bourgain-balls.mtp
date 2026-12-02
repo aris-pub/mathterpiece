@@ -69,7 +69,7 @@
 
   ; A point in x's ball takes x's color, else one in y's ball takes y's.
   (group space
-    (foreach spot spots
+    (foreach spot spots.members
       (let ((in-x (in-ball x.pos r spot.pos)) (in-y (in-ball y.pos r spot.pos)))
         (circle_ (pos spot.pos) (r 4.5)
             (fill (cond (in-x green) (in-y red) (else ink)))
@@ -146,7 +146,7 @@
         (in-order (defaults (duration 0.4))
           (at-once
             ; Which point x and y sit on: an int jumps at the start, never passing the points between.
-            (at-once (defaults (ease (step 1)))
+            (at-once (defaults (ease (steps 1 (at 0))))
               (move x-from (to (if replace-x x-to x-from)))
               (move y-from (to (if replace-x y-from y-to)))
               (move x-to (to (if replace-x i x-to)))

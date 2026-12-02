@@ -16,7 +16,7 @@
   ; from 0 to 360 rather than the phase (the author, 2026-11-13).
   ((modular real 0 360) base 90)
   (real spun 0 (>= 0) (<= 360))
-  (real phase (mod (+ base spun) 360))
+  ((modular real 0 360) phase (+ base spun))
 
   ; The curve fills the square from -1 to 1; the axes run a little past it, and the texts
   ; are placed against the axes, which stay put while the curve changes.
@@ -37,7 +37,7 @@
     (let ((under (bottom-left axes gap)))
       (text_ '(polyline figure (points (map (range 0 360 (num 721))' (pos under))
       ; The second line is indented, as code that goes on would be.
-      (text_ f'  (fn t [(sind (+ (* {a} t) {phase:.0f})) (sind (* {b} t))]))))'
+      (text_ f'  (fn t [(sind (+ (* {a} t) {(unwrap phase):.0f})) (sind (* {b} t))]))))'
           (pos (+ under [0 -0.14]))))))
 
 (canvas lissajous-view (x -1.78) (y -1.67) (width 3.56) (height 3.17) (pan false) (zoom false)
@@ -46,7 +46,7 @@
 
 (slider freq-a a (from 1) (to 7) (step 1) (label 'frequency a, across'))
 (slider freq-b b (from 1) (to 7) (step 1) (label 'frequency b, up'))
-(slider turn base (from 0) (to 360) (label 'phase'))
+(dial turn base (label 'phase'))
 
 ; Slowly enough that each frame is still a curve the eye can follow. Each round turns the phase
 ; once, from where the slider set it.

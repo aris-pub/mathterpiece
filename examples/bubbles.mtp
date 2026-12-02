@@ -58,7 +58,7 @@
   ; is a click too; a bubble pops only when it is at home, so a drag never pops it. The spring
   ; back runs on on-dragend, which only the end of a drag sets off; on-release would also run on a
   ; plain click, and when a press that began elsewhere is let go over the bubble.
-  (foreach b bubbles
+  (foreach b bubbles.members
     (on-click b.body (active (< (or? (dist b.body.pos b.pos) 1) 0.1))
         (in-order (move b.burst (to 1) (duration 0.3) (ease cubic-out))
           (move b.popped (to true) (duration 0)))
@@ -71,7 +71,7 @@
 ; 0 and does not change.
 (button bring-back
     (at-once (defaults (duration 0.5) (ease cubic-out))
-        (foreach b bubbles
+        (foreach b bubbles.members
           (move b.popped (to false) (duration 0))
           (move b.burst (to 0))))
     (label 'bring the bubbles back'))
