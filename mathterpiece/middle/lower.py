@@ -38,6 +38,7 @@ SHAPE_KINDS = frozenset(
 RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "shade": "darken"}
 # The spec's attributes of a frame, which the runtime reads as transform and translate.
 FRAME = ("rotate", "scale-x", "scale-y", "shift-x", "shift-y")
+FRAME_DEFAULTS = {"rotate": 0.0, "scale-x": 1.0, "scale-y": 1.0, "shift-x": 0.0, "shift-y": 0.0}
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 RAND_SEED = old.Refine(old.INT, (), "rand-seed")
 
@@ -277,7 +278,11 @@ class _Lowerer:
             if e.op == "anchor" and isinstance(e.args[1], Expr) and e.args[1].op == "obj":
                 # A box point reads the box through the frames on the way to the reader.
                 out |= self.moves(e.args[1].args[0], e.args[3])
-            if e.op == "read" and isinstance(e.args[0], int):
+            if (
+                e.op == "read"
+                and isinstance(e.args[0], int)
+                and e.args[1] not in (*FRAME, "translate", "transform")
+            ):
                 kind = self.model.objects[e.args[0]].kind
                 if kind in SHAPE_KINDS or kind == "instance":
                     out |= self.moves(e.args[0], e.args[2])
@@ -463,7 +468,7 @@ class _Lowerer:
             raise NotKnown from None
 
     def type_of(self, node: Node) -> old.Type:
-        return old_type(_strip_ranges(self.prover.expr(node)))
+        return old_type(_strip_ranges(self.prover.type_of_node(node)))
 
     # Items of bodies.
 
@@ -1042,7 +1047,7 @@ class _Lowerer:
                 continue
             else:
                 self.item(x, i)
-        attrs["transform"] = self.transform(frame)
+        attrs.update(self.frame_attributes(i, _key(name), frame))
 
     def shape(
         self, node: Form, kind: str, parent: int | None, defaults: dict | None = None
@@ -1138,8 +1143,7 @@ class _Lowerer:
                     else Attribute(t, self.default(named[label], kind, label))
                 )
             obj.data["layout"] = layout
-        attrs["transform"] = self.transform(frame)
-        attrs["translate"] = self.translate(frame)
+        attrs.update(self.frame_attributes(i, _key(name), frame))
         obj.attrs = attrs
         if "clip" in given:
             self.clip(given["clip"], i)
@@ -1223,6 +1227,53 @@ class _Lowerer:
                 # Known only once the objects are written out, as the members of a group are.
                 return Attribute(t, e.value)
             return Attribute(t, None, start=e) if starting else Attribute(t, None, e)
+
+    def frame_attributes(self, i: int, key: int | None, frame: dict) -> dict:
+        """The frame attributes of a shape, a group or the scene (Rule frames), and the translate
+        and transform that the runtime draws with, which read them wherever one of them is not
+        known when compiling or is written."""
+        written = {label for label in (*FRAME, "shift") if ("a", key, label) in self.written}
+        out = {}
+        for label in FRAME:
+            node = frame.get(label)
+            out[label] = (
+                self.attribute(node, old.REAL)
+                if node is not None
+                else Attribute(old.REAL, FRAME_DEFAULTS[label])
+            )
+
+        def read(label: str, t=old.REAL) -> Expr:
+            return Expr("read", t, (i, label, None), frozenset({(i, label)}))
+
+        if "shift" in written:
+            # A writer moves the whole shift, as a drag of a group does: the translate holds it,
+            # and shift-x and shift-y read it.
+            out["translate"] = self.translate(frame)
+            for k, label in enumerate(("shift-x", "shift-y")):
+                part = Expr("part", old.REAL, (read("translate", old.POINT), _lit(old.INT, k)))
+                out[label] = Attribute(
+                    old.REAL, None, dataclasses.replace(part, deps=frozenset({(i, "translate")}))
+                )
+        elif any(out[label].bound or label in written for label in ("shift-x", "shift-y")):
+            xy = (read("shift-x"), read("shift-y"))
+            out["translate"] = Attribute(old.POINT, None, Expr("list", old.POINT, xy, _deps(*xy)))
+        else:
+            out["translate"] = Attribute(
+                old.POINT, (float(out["shift-x"].value), float(out["shift-y"].value))
+            )
+        turns = ("rotate", "scale-x", "scale-y")
+        if any(out[label].bound or label in written for label in turns):
+            r, sx, sy = (read(label) for label in turns)
+            scale = Expr("scale", old.TRANSFORM, (sx, sy), _deps(sx, sy))
+            rotate = Expr("rotate", old.TRANSFORM, (r,), r.deps)
+            out["transform"] = Attribute(
+                old.TRANSFORM,
+                None,
+                Expr("transform", old.TRANSFORM, (scale, rotate), _deps(r, sx, sy)),
+            )
+        else:
+            out["transform"] = self.transform(frame)
+        return out
 
     def transform(self, frame: dict) -> Attribute:
         """The transform that the runtime reads, from the spec's rotate, scale-x and scale-y."""
@@ -1998,8 +2049,7 @@ class _Lowerer:
                 if label in given
                 else Attribute(old.REAL, 0)
             )
-        attrs["transform"] = self.transform(frame)
-        attrs["translate"] = self.translate(frame)
+        attrs.update(self.frame_attributes(i, _key(name), frame))
         obj.attrs = attrs
         for x in motif.items[3:]:
             if _label(x) == "as" and len(x.items) == 2:

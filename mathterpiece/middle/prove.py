@@ -339,6 +339,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.node_types: dict[int, Type] = {}
         self.modular_nodes: dict[int, tuple] = {}
         self.member_templates: dict[int, dict] = {}
         self.built_members: set[int] = set()
@@ -1696,6 +1697,24 @@ class _Prover:
     # Expressions.
 
     def expr(self, node: Node) -> Type:
+        t = self._expr(node)
+        # The type of each node as proved, with the ranges of a narrowed branch, which the
+        # lower step reads back instead of proving the node again.
+        self.node_types[id(node)] = t
+        return t
+
+    def type_of_node(self, node: Node) -> Type:
+        """The type of a node as the prove step found it, or proved now for a node it never saw."""
+        if id(node) in self.node_types:
+            return self.node_types[id(node)]
+        try:
+            return self.expr(node)
+        except CompileError:
+            # A node that the prove step skipped, as a branch that never runs, whose type no
+            # later step needs.
+            return UNKNOWN
+
+    def _expr(self, node: Node) -> Type:
         if isinstance(node, Name) and len(node.parts) == 1 and node.parts[0] in BUILTIN_TYPE_NAMES:
             # Rule where-types-are-written.
             self.fail(f"the type {node.parts[0]} is written where a value is expected", node)
