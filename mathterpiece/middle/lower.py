@@ -22,7 +22,7 @@ from mathterpiece.middle.prove import SHAPE_ATTRIBUTES, _label, _Prover, _strip,
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.model import Attribute, Expr, FuncDef, Model, MotifDef, Obj, Param
-from mathterpiece.nodes import NOPOS, ColorLit, Form, Name, Node, NoneLit, RealLit, StrLit
+from mathterpiece.nodes import NOPOS, ColorLit, Form, IntLit, Name, Node, NoneLit, RealLit, StrLit
 from mathterpiece.parse import parse
 
 COMPONENTS = frozenset(
@@ -311,18 +311,59 @@ class _Lowerer:
         """Each copy of a foreach over a list or a count known when compiling, in order (Rule
         foreach-copies)."""
         name: Def = node.items[1]
+        bound = None
         try:
             over = self.known(node.items[2])
         except NotKnown:
-            return
+            whole = new.without_none(self.prover.expr(node.items[2]))
+            if isinstance(whole, new.ListT) and whole.length is not None:
+                # A list of a known length whose items are known only while drawing: one copy
+                # for each item, which reads the item (Rule foreach-copies).
+                for k in range(whole.length):
+                    item = Form(
+                        (Name((".",), node.pos), node.items[2], IntLit(k, node.pos)), node.pos
+                    )
+                    saved = self.base_env
+                    self.base_env = {**saved, name.decl: self.expr(item, {})}
+                    try:
+                        for x in node.items[3:]:
+                            self.item(self.instantiate(x), parent, defaults)
+                    finally:
+                        self.base_env = saved
+                return
+            # A count known only while drawing makes as many copies as its upper bound, and
+            # copy k is none while k is not below the count (Rule foreach-bounded-length).
+            r = self.prover_range(node.items[2])
+            if r is None:
+                return
+            over, bound = int(r[1]), node.items[2]
         items = list(range(over)) if isinstance(over, int) and not isinstance(over, bool) else over
         if not isinstance(items, list):
             return
-        for v in items:
+        for k, v in enumerate(items):
             self.values[name.decl] = v
+            first = len(self.model.objects)
             for x in node.items[3:]:
                 self.item(self.instantiate(x), parent, defaults)
+            if bound is not None:
+                self.exists_below(first, k, bound, parent)
         self.values.pop(name.decl, None)
+
+    def exists_below(self, first: int, k: int, count: Node, parent: int | None) -> None:
+        """The shapes of copy k of a bounded foreach exist while k is below the count."""
+        test = Form((self.builtin_ref("<"), IntLit(k, count.pos), count), count.pos)
+        for i in range(first, len(self.model.objects)):
+            obj = self.model.objects[i]
+            if obj.parent != parent or obj.kind in ("variable",):
+                continue
+            here = self.attribute(test, old.BOOL)
+            old_exists = obj.attrs.get("exists")
+            if old_exists is not None and (old_exists.bound or old_exists.value is not True):
+                other = old_exists.expr or _lit(old.BOOL, old_exists.value)
+                both = Expr("and", old.BOOL, (here.expr, other), _deps(here.expr, other))
+                here = Attribute(old.BOOL, None, both)
+            obj.attrs["exists"] = here
+            obj.type = old.Maybe(obj.type) if not isinstance(obj.type, old.Maybe) else obj.type
 
     def instantiate(self, node: Node) -> Node:
         """A copy of a form of a foreach, with each (name S) known for this copy written as the

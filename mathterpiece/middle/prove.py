@@ -319,6 +319,7 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        self.in_page = 0
         self.members_of: dict[int, dict] = {}
         self.formula_vars: dict[int, set] = {}
         self.scenes = 0
@@ -971,9 +972,12 @@ class _Prover:
         if nullable:
             # The shapes inside a group declared H|none may be none too (Rule exists-when).
             self.absent += 1
+        page = kind in PAGE_KINDS
+        self.in_page += page
         try:
             self.object_items(node, kind, nullable, sig_start=start)
         finally:
+            self.in_page -= page
             if nullable:
                 self.absent -= 1
 
@@ -1230,6 +1234,12 @@ class _Prover:
             if _number(over) == 0:
                 # From 0 to the upper end of the count, minus 1 (Rule range-rules).
                 r = _rng(over)
+                if self.known(node.items[2]) is NOT_KNOWN and (r is None or r[1] >= num.LIMIT):
+                    # Rule foreach-bounded-length.
+                    self.fail(
+                        "a foreach over a count known only while drawing needs an upper bound",
+                        node.items[2],
+                    )
                 self.types[name.decl] = (
                     _ranged(INT, (0, max(r[1] - 1, 0))) if r is not None else NoRange(INT)
                 )
@@ -1554,6 +1564,11 @@ class _Prover:
         key = node.items[2]
         label = key.value if isinstance(key, StrLit) else None
         nullable = has_none(self.expr(node.items[1]))
+        if isinstance(whole, Obj) and whole.kind in PAGE_KINDS and not self.in_page:
+            # Rule what-reads-what.
+            self.fail(
+                "only a view, a control or a listener reads a view, a control or a listener", node
+            )
         t = UNKNOWN
         if whole == POINT and (label in ("x", "y") or isinstance(key, IntLit)):
             t = REAL
@@ -2203,6 +2218,11 @@ BODY_ITEMS = {
     "column": {"shape", "exists-when", "let", "foreach"},
     "formula": {"term", "exists-when", "variable", "let", "foreach"},
 }
+PAGE_KINDS = frozenset(
+    """canvas readout display slider range-slider dial number-field text-field toggle select
+    multi-select button play stepper on-drag on-pointermove on-click on-release on-dragstart
+    on-dragend on-enter on-leave on-view on-ready on-live on-quiet on-show on-hide""".split()
+)
 MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "wait"})
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y", "pos"})
