@@ -55,8 +55,8 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
     );
   });
 
-  it.fails(
-    "a sum of three reals (no bead: the compiler adds with Python's sum, which makes up for rounding errors, and the runtime adds from left to right, so (+ 0.3 0.1 0.2) is 0.6 when folded and 0.6000000000000001 while drawing)",
+  it(
+    "a sum of three reals, exact and rounded once at both times",
     () => {
       const sums = fc
         .tuple(fc.constantFrom("(+ X A B)", "(sum {X A B})"), X, CONSTANT, CONSTANT)

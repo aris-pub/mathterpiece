@@ -228,9 +228,72 @@ function multiply(a: unknown, b: unknown): unknown {
 }
 
 /** The product of the arguments, item by item for points and lists, clamped once. */
+// A finite binary64 number as m × 2^e, with m a whole number, so that sums and products of
+// several numbers are worked out exactly and rounded once, as the compiler folds them
+// (docs/spec/evaluation.md, rule correctly-rounded-reals).
+function exactOf(x: number): [bigint, number] {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, x);
+  const hi = view.getUint32(0);
+  const lo = view.getUint32(4);
+  const sign = hi >>> 31 ? -1n : 1n;
+  const exp = (hi >>> 20) & 0x7ff;
+  const frac = (BigInt(hi & 0xfffff) << 32n) | BigInt(lo);
+  if (exp === 0) return [sign * frac, -1074];
+  return [sign * ((1n << 52n) | frac), exp - 1075];
+}
+
+/** The binary64 number nearest to m × 2^e, ties to the even one. */
+function nearest(m: bigint, e: number): number {
+  if (m === 0n) return 0;
+  const negative = m < 0n;
+  let a = negative ? -m : m;
+  const bits = a.toString(2).length;
+  // The shift that leaves 53 bits, or fewer for a number below the smallest normal one.
+  let shift = Math.max(bits - 53, -1074 - e);
+  if (shift > 0) {
+    const rest = a & ((1n << BigInt(shift)) - 1n);
+    const half = 1n << BigInt(shift - 1);
+    a >>= BigInt(shift);
+    if (rest > half || (rest === half && (a & 1n) === 1n)) a += 1n;
+    e += shift;
+    shift = 0;
+  }
+  const v = Number(a) * 2 ** e;
+  return negative ? -v : v;
+}
+
+function exactProduct(xs: number[]): number {
+  let m = 1n;
+  let e = 0;
+  for (const x of xs) {
+    const [f, k] = exactOf(x);
+    m *= f;
+    e += k;
+  }
+  return nearest(m, e);
+}
+
+function exactSum(xs: number[]): number {
+  const parts = xs.map(exactOf);
+  const low = Math.min(...parts.map(([, k]) => k));
+  let m = 0n;
+  for (const [f, k] of parts) m += f << BigInt(k - low);
+  return nearest(m, low);
+}
+
+/** The sum, the difference or the product of several finite reals, exact and rounded once. */
+export function exactly(name: "+" | "-" | "*", xs: number[]): number {
+  if (name === "*") return exactProduct(xs);
+  return exactSum(name === "+" ? xs : [xs[0]!, ...xs.slice(1).map((x) => -x)]);
+}
+
+const allFinite = (xs: unknown[]): xs is number[] => xs.every((x) => typeof x === "number" && Number.isFinite(x));
+
 export function times(xs: unknown[]): unknown {
   const list = xs.find((x) => Array.isArray(x)) as unknown[] | undefined;
   if (list) return list.map((_, i) => times(xs.map((x) => (Array.isArray(x) ? x[i] : x))));
+  if (xs.length > 1 && allFinite(xs)) return clamp(exactProduct(xs));
   let v = xs[0];
   for (let i = 1; i < xs.length; i++) v = multiply(v, xs[i]);
   return clamp(finiteValue(v) ? v : scaledProduct(xs));
@@ -478,7 +541,7 @@ export const BUILTINS: Record<string, Impl> = {
   "next-seed": (s) => nextSeed(s as number),
   "points-mean": (ps) => pointsMean(ps as number[][]),
   range: (start, stop, by, step) => range(start as number, stop as number, by as string, step as number),
-  "+": (...xs) => clamp(xs.length === 1 ? xs[0] : xs.reduce(add)),
+  "+": (...xs) => clamp(xs.length === 1 ? xs[0] : xs.length > 2 && allFinite(xs) ? exactSum(xs) : xs.reduce(add)),
   "-": (...xs) => clamp(xs.length === 1 ? negate(xs[0]) : xs.reduce((a, b) => add(a, negate(b)))),
   "*": (...xs) => times(xs),
   "/": divide,

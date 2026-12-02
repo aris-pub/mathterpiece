@@ -99,6 +99,9 @@ def sub(*args: Number) -> Number:
     top, args = _common(args)
     if top <= 1:
         return clamp(ratio(Fraction(args[0]) - sum(Fraction(a) for a in args[1:])))
+    if top == 2 and all(math.isfinite(a) for a in args):
+        # The exact difference, rounded once (Rule correctly-rounded-reals).
+        return clamp(_exact_real(Fraction(args[0]) - sum(Fraction(a) for a in args[1:])))
     total = args[0]
     for a in args[1:]:
         total = total - a
