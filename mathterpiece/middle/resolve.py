@@ -947,7 +947,9 @@ class _Resolver:
                     # The string of a text is positional: it goes right after the name.
                     out.insert(1 if isinstance(name_def, (Def, NoneLit)) else 0, item)
                 else:
-                    out.append(item)
+                    # Copied arguments go with the other arguments, before a docstring.
+                    docs = [k for k, o in enumerate(out) if _head_label(o) == "doc"]
+                    out.insert(docs[0], item) if docs else out.append(item)
         if isinstance(name_def, Def):
             self.open.discard(name_def.decl)
         first = head_node if head_node is not None else node.items[0]
