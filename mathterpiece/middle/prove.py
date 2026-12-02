@@ -671,6 +671,33 @@ class _Prover:
             if values:
                 self.check(values[0], expected, x.items[1], f"the argument {label}")
 
+    def member_by(self, decl: int, key: Node) -> Type:
+        """A member of a group by an index or by a name known only while drawing: none unless the
+        range of the index lies within the members, or each choice of the name is a member (Rule
+        none-without-ranges), and an error when the index is known and names no member (Rule
+        none-for-known-arguments)."""
+        names = [n for n, k in self.members_of[decl].items() if k != "variable"]
+        kinds = {k for k in self.members_of[decl].values() if k != "variable"}
+        n = len(names)
+        kt = without_none(self.expr(key))
+        # A member of a group whose members are all of one kind is of that kind.
+        member = Obj(next(iter(kinds))) if len(kinds) == 1 else Obj("shape")
+        v = self.known(key)
+        if _number(_strip(kt)) == 0:
+            if isinstance(v, int) and not isinstance(v, bool) and not -n <= v < n:
+                self.fail(f"the group has no member {v}", key)
+            r = _rng(kt)
+            inside = r is not None and rg.inside(r, (-n, n - 1))
+            return member if inside else union(member, NONE)
+        if _strip(kt) == STRING:
+            if isinstance(v, str) and v not in names:
+                self.fail(f"the group has no member {v!r}", key)
+            choices = kt.one_of if isinstance(kt, Refined) else None
+            if choices is not None and all(c in names for c in choices):
+                return member
+            return union(member, NONE)
+        return UNKNOWN
+
     def collection_part(self, decl: int, kind: str, label: str, key: Node) -> Type:
         """A part of a collection: a member by its name, an attribute of the collection, or a
         spread over its members (Rule spreads)."""
@@ -1797,6 +1824,14 @@ class _Prover:
             and label is not None
         ):
             t = self.collection_part(node.items[1].decl, whole.kind, label, key)
+        elif (
+            isinstance(whole, Obj)
+            and whole.kind in ("group", "row", "column")
+            and isinstance(node.items[1], Ref)
+            and node.items[1].decl in self.members_of
+            and label is None
+        ):
+            t = self.member_by(node.items[1].decl, key)
         elif (
             isinstance(whole, Obj)
             and whole.kind == "formula"
