@@ -1139,7 +1139,7 @@ class _Prover:
             expected = declared if literal or not has_none(declared) else _strip(declared)
             self.check(value, expected, values[0], "the value of a variable")
             if (
-                not free
+                (not free or const)
                 and isinstance(declared, ListT)
                 and isinstance(value, ListT)
                 and _rng(value.item) is not None
@@ -2024,7 +2024,9 @@ class _Prover:
         for r in results:
             if all(subtype(r, other) for other in results):
                 return r
-        return results[0]
+        # The arguments fit signatures whose results differ, as an argument whose type the prover
+        # does not know yet: the call's type is not known either.
+        return UNKNOWN
 
     def match(self, sig: dict, args: list[Type], named: dict, node: Form) -> Type:
         slots = sig["positional"]

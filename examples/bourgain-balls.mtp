@@ -54,8 +54,8 @@
     (foreach i 32
       (circle_ (pos [(rand 170 430) (rand -290 -30)]))))
 
-  (point x-at (lerp spots[x-from].pos spots[x-to].pos x-t))
-  (point y-at (lerp spots[y-from].pos spots[y-to].pos y-t))
+  (point x-at (lerp (or? spots.members[x-from].pos [0 0]) (or? spots.members[x-to].pos [0 0]) x-t))
+  (point y-at (lerp (or? spots.members[y-from].pos [0 0]) (or? spots.members[y-to].pos [0 0]) y-t))
   (real h (/ (dist x-at y-at) 2))
   (real r (* share h))
 
@@ -75,8 +75,8 @@
             (fill (cond (in-x green) (in-y red) (else ink)))
             (opacity (if (or in-x in-y) 1 0.45))))))
 
-  (list dx (sort (map space (fn p (dist x.pos p.pos))) (fn d d)))
-  (list dy (sort (map space (fn p (dist y.pos p.pos))) (fn d d)))
+  (list dx (sorted (map space.members (fn p (dist x.pos p.pos))) (fn d d)))
+  (list dy (sorted (map space.members (fn p (dist y.pos p.pos))) (fn d d)))
   ; ρ₁ to ρ₅: the 2ʲ-th nearest distance (index 2ʲ - 1), for x or y, whichever is larger.
   (list rho (map {1 3 7 15 31} (fn i (min (max dx[i] dy[i]) h))))
   ; 0, then ρ₁ to ρ₅: segment j of the bar covers [edges[j], edges[j + 1]].
@@ -173,8 +173,8 @@
   doc@'Grows the balls from radius 0 to δ/2.')
 
 (readout note
-    (let ((cx (count space (fn p (in-ball x.pos r p.pos))))
-          (cy (count space (fn p (in-ball y.pos r p.pos)))))
+    (let ((cx (count space.members (fn p (in-ball x.pos r p.pos))))
+          (cy (count space.members (fn p (in-ball y.pos r p.pos)))))
       (cond ((<= r 1e-9) 'At radius 0 each ball holds only its center.')
             ((>= r (- h 1e-6))
              'At radius δ/2 the bar is full: the gaps ρⱼ − ρⱼ₋₁ add up to δ/2.')

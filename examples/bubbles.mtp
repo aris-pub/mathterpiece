@@ -21,10 +21,10 @@
       (stroke-width 2) (opacity (- 1 burst)))
   (exists-when body (not popped))
   (group|none bits (defaults (stroke none))
-    (circle shine (pos (+ body.pos [(* -0.4 size) (* 0.4 size)])) (r (* 0.16 size))
-        (fill (lighten tint 0.7)) (opacity (* 0.8 (- 1 burst))))
+    (circle shine (pos (+ (or? body.pos [0 0]) [(* -0.4 size) (* 0.4 size)])) (r (* 0.16 size))
+        (fill (tint tint 0.7)) (opacity (* 0.8 (- 1 burst))))
     (foreach k 8
-      (circle_ (pos (+ body.pos (polar (* size (+ 1 (* 1.2 burst))) (* k 45))))
+      (circle_ (pos (+ (or? body.pos [0 0]) (polar (* size (+ 1 (* 1.2 burst))) (* k 45))))
           (r (* 0.08 size)) (fill tint) (opacity (min 1 (* 4 burst (- 1 burst)))))))
   (exists-when bits (not popped)))
 
@@ -44,7 +44,7 @@
                 (size (rand 0.55 largest))
                 (tint {red green yellow blue}[(mod i 4)])))))
 
-  (int popped-count (count bubbles (fn b b.popped)))
+  (int popped-count (count bubbles.members (fn b b.popped)))
   (group captions (defaults (fill soft) (face code) (halign 'middle') (valign 'middle'))
     (text_ f'(exists-when body (not popped)), popped: {popped-count} of 8'
         (pos (bottom water (+ largest 0.65))))))
