@@ -28,6 +28,9 @@ from mathterpiece.types import (
 )
 
 SPEC_VERSION = 1
+TARGET_CONTROLS = frozenset(
+    "slider range-slider dial number-field text-field select multi-select".split()
+)
 # The operations written as ["builtin", T, name, arg…]; every other operation has its own form.
 OWN_FORM = {
     "lit", "list", "format", "read", "obj", "check", "local", "call", "apply", "func",
@@ -304,6 +307,17 @@ class Writer:
                 d["fit"] = True
         elif kind == "readout":
             d["attrs"] = attrs
+        elif kind in TARGET_CONTROLS and "target" in o.data:
+            # The slider of docs/spec/controls.md and the controls like it, which write their
+            # target directly (mtpc.md, "slider that names its target").
+            d["target"] = list(o.data["target"])
+            d["attrs"] = attrs
+            d["conditions"] = self.conditions(o)
+            d["active"] = self.attribute(o.data["active"]) if o.data["active"] is not None else None
+            if o.data.get("label-tex"):
+                d["label-tex"] = True
+            if o.data.get("canvases"):
+                d["canvases"] = o.data["canvases"]
         elif kind in ("slider", "button", "play", "stepper"):
             if kind == "play":
                 if "labels" in o.data:

@@ -113,6 +113,17 @@ class _Lowerer:
                     body = [x for x in f.items[3:] if _label(x) != "doc"][0]
                     functions[f.items[1].decl] = (params, body)
         self.evaluator = Evaluator(resolved.decls, functions, type_name=self.type_name)
+        # The movements and animations declared at the top level, by the keys of their names.
+        self.movements: dict[int, Node] = {}
+        self.animations: dict[int, Form] = {}
+        for forms in (*resolved.imported, resolved.forms):
+            for f in forms:
+                if _label(f) == "movement" and len(f.items) > 2 and isinstance(f.items[1], Def):
+                    self.movements[f.items[1].decl] = Form(
+                        (Name(("move",), f.pos), *f.items[2:]), f.pos
+                    )
+                if _label(f) == "animation" and len(f.items) > 3 and isinstance(f.items[1], Def):
+                    self.animations[f.items[1].decl] = f
 
     def is_function(self, f: Node) -> bool:
         return (
@@ -183,6 +194,9 @@ class _Lowerer:
         if self.is_function(node):
             self.function(node)
             return
+        if label in WRITER_KINDS and not (len(node.items) > 1 and isinstance(node.items[1], Def)):
+            self.writer(node, label, None)
+            return
         kind = _shape_kind(node)
         if label == "scene":
             self.scene(node)
@@ -195,8 +209,13 @@ class _Lowerer:
             if decl.kind == "variable":
                 self.variable(node, parent)
                 return
-            if label == "canvas":
-                self.canvas(node)
+            if label in ("canvas", "readout", "display"):
+                self.view(node, label)
+                return
+            if label in WRITER_KINDS:
+                self.writer(node, label, None)
+                return
+            if label == "movement":
                 return
             for x in node.items[2:]:
                 self.item(x, parent)
@@ -465,22 +484,340 @@ class _Lowerer:
             parts = [self.expr(n, {}) if n is not None else _lit(old.REAL, 0.0) for n in nodes]
             return Attribute(old.POINT, None, Expr("list", old.POINT, tuple(parts), _deps(*parts)))
 
-    def canvas(self, node: Form) -> None:
+    def view(self, node: Form, kind: str) -> None:
         name = node.items[1]
-        attrs = {
-            "pan": Attribute(old.BOOL, True),
-            "transform": Attribute(old.TRANSFORM, IDENTITY),
-            "zoom": Attribute(old.BOOL, True),
-            "zoom-max": Attribute(old.Refine(old.REAL, (("const",),)), 10),
-            "zoom-min": Attribute(old.Refine(old.REAL, (("const",),)), 1),
-        }
-        obj = Obj("canvas", _text(name), old.ComponentT("canvas"), access="page", attrs=attrs)
+        if kind == "canvas":
+            attrs = {
+                "pan": Attribute(old.BOOL, True),
+                "transform": Attribute(old.TRANSFORM, IDENTITY),
+                "zoom": Attribute(old.BOOL, True),
+                "zoom-max": Attribute(old.Refine(old.REAL, (("const",),)), 10),
+                "zoom-min": Attribute(old.Refine(old.REAL, (("const",),)), 1),
+            }
+        else:
+            attrs = {}
+        obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
+        i = self.add(obj, _key(name))
         shows = []
+        box = {}
+        listeners = []
         for x in node.items[2:]:
-            if isinstance(x, Ref) and x.decl in self.ids:
+            label = _label(x)
+            if label in WRITER_KINDS:
+                listeners.append(x)
+            elif label in ("x", "y", "width", "height") and kind == "canvas":
+                box[label] = self.attribute(x.items[1], old.REAL)
+            elif label in ("pan", "zoom") and kind == "canvas":
+                attrs[label] = self.attribute(x.items[1], old.BOOL)
+            elif label in ("doc", "label", "kind", "font", "toggle-duration", "toggle-ease"):
+                continue
+            elif kind == "readout" and "value" not in attrs:
+                attrs["value"] = self.attribute(x, old.STRING)
+            elif kind == "display" and "formula" not in obj.data:
+                obj.data["formula"] = self.ids.get(x.decl) if isinstance(x, Ref) else None
+                obj.data["as"] = "inline"
+            elif isinstance(x, Ref) and x.decl in self.ids:
                 shows.append(self.ids[x.decl])
-        obj.data = {"fit": True, "shows": shows, "transition": None}
-        self.add(obj, _key(name))
+            elif kind == "canvas":
+                shows.append(self.attribute(x, old.Maybe(old.ShapeT("shape"))))
+        if kind == "canvas":
+            obj.data = {"shows": shows, "transition": None}
+            if len(box) == 4:
+                attrs.update(box)
+            else:
+                obj.data["fit"] = True
+        if kind == "readout":
+            attrs.setdefault("value", Attribute(old.STRING, ""))
+            attrs["font"] = Attribute(old.FONT, None)
+        for x in listeners:
+            self.writer(x, _label(x), i)
+
+    # Writers and movements.
+
+    def writer(self, node: Form, kind: str, view: int | None) -> None:
+        """A control or a listener, with its movement as an animation of transitions."""
+        items = list(node.items[1:])
+        name = items.pop(0) if items and isinstance(items[0], (Def, NoneLit)) else None
+        data: dict = {"conditions": [], "active": None}
+        attrs: dict = {}
+        env: dict = {}
+        positional = []
+        for x in items:
+            label = _label(x)
+            if label == "as" and len(x.items) == 2:
+                # The pointer's position, which the runtime gives the map as the local pointer.
+                env[x.items[1].decl] = "pointer"
+            elif label == "priority":
+                data["priority"] = self.known(x.items[1])
+            elif label == "active":
+                data["active"] = self.attribute(x.items[1], old.BOOL)
+            elif label == "stop-propagation":
+                data["stop-propagation"] = self.attribute(x.items[1], old.BOOL)
+            elif label == "label":
+                attrs["label"] = self.attribute(x.items[1], old.STRING)
+            elif label == "in":
+                data["in"] = [
+                    self.ids[v.decl]
+                    for v in x.items[1:]
+                    if isinstance(v, Ref) and v.decl in self.ids
+                ]
+            elif label in (
+                "from",
+                "to",
+                "step",
+                "ticks",
+                "buttons",
+                "typing",
+                "kind",
+                "rest",
+                "labels",
+            ):
+                data.setdefault("named", {})[label] = x
+            elif label in ("doc",):
+                continue
+            elif _is_guard(x):
+                data["conditions"].append(x)
+            else:
+                positional.append(x)
+        obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
+        i = self.add(obj, _key(name))
+        movement = next((x for x in positional if _is_movement(x, self)), None)
+        others = [x for x in positional if x is not movement]
+        if kind in LISTENERS_ON_VIEWS or kind in ("on-pointermove",) and not others:
+            data["view"] = view
+        if kind in (
+            "on-drag",
+            "on-pointermove",
+            "on-click",
+            "on-release",
+            "on-dragstart",
+            "on-dragend",
+            "on-enter",
+            "on-leave",
+            "on-show",
+            "on-hide",
+        ):
+            data["shape"] = (
+                self.ids.get(others[0].decl) if others and isinstance(others[0], Ref) else None
+            )
+            if view is not None and kind not in LISTENERS_ON_VIEWS:
+                data["in"] = [view]
+            if kind == "on-pointermove" and data["shape"] is not None:
+                data["view"] = None
+        if kind in ("on-drag", "on-pointermove"):
+            target, to = self.drag_target(movement, env)
+            data["target"] = target
+            if to is not None:
+                data["map"] = to
+        elif kind in CONTROLS_WITH_TARGET:
+            target_node = others[0] if others else None
+            data["target"] = self.target(target_node) if target_node is not None else (None, None)
+            named = data.pop("named", {})
+            for label in ("from", "to", "step", "ticks"):
+                if label in named:
+                    attrs[label] = self.attribute(named[label].items[1], old.REAL)
+                elif label in ("step", "ticks"):
+                    attrs[label] = Attribute(old.Maybe(old.REAL), None)
+            data["animation"] = None
+            if kind == "toggle":
+                attrs["value"] = Attribute(old.BOOL, False)
+        else:
+            data["animation"] = self.animation(movement, env) if movement is not None else None
+            data.pop("named", None)
+        attrs.setdefault("label", Attribute(old.STRING, obj.name or ""))
+        if kind not in COMPONENTS:
+            obj.attrs = {}
+        data["conditions"] = [self.guard(g, env) for g in data["conditions"]]
+        data.setdefault("stop-propagation", None)
+        obj.data = data
+
+    def guard(self, g: Form, env: dict) -> dict:
+        op = g.items[0].text
+        return {
+            "target": self.target(g.items[1]),
+            "op": op,
+            "limit": self.attribute(g.items[2], old.REAL),
+        }
+
+    def target(self, node: Node) -> tuple:
+        """A written container as [id, attr]: a variable is [id, null]."""
+        if isinstance(node, Ref) and node.decl in self.ids:
+            return (self.ids[node.decl], None)
+        if (
+            _label(node) == "."
+            and isinstance(node.items[1], Ref)
+            and node.items[1].decl in self.ids
+        ):
+            key = node.items[2]
+            if isinstance(key, StrLit):
+                return (self.ids[node.items[1].decl], key.value)
+        if (
+            _label(node) == "."
+            and _label(node.items[1]) == "."
+            and isinstance(node.items[2], StrLit)
+        ):
+            inner = self.target(node.items[1])
+            if inner[1] == "pos" and node.items[2].value in ("x", "y"):
+                return (inner[0], node.items[2].value)
+        return (None, None)
+
+    def drag_target(self, movement: Node | None, env: dict):
+        if movement is None or _label(movement) != "move":
+            return (None, None), None
+        target = self.target(movement.items[1])
+        to = next((x.items[1] for x in movement.items[2:] if _label(x) == "to"), None)
+        return target, self.attribute_in(to, env) if to is not None else None
+
+    def attribute_in(self, node: Node, env: dict) -> Attribute:
+        e = self.expr(node, env)
+        if e.known:
+            return Attribute(e.type, e.value)
+        return Attribute(e.type, None, e)
+
+    def animation(self, movement: Node, env: dict) -> int:
+        steps = self.step(movement, env, {})
+        obj = Obj("animation", None, old.Prim("animation"))
+        obj.data = {"steps": steps}
+        return self.add(obj, None)
+
+    def step(self, node: Node, env: dict, defaults: dict):
+        """A movement as a step of an animation (docs/mtpc.md, Steps)."""
+        label = _label(node)
+        if label == "move":
+            return self.move_step(node, env, defaults)
+        if label == "with-lag":
+            return self.group_step(node, env, defaults)
+        if isinstance(node, Ref) and node.decl in self.movements:
+            return self.step(self.movements[node.decl], env, defaults)
+        if (
+            isinstance(node, Form)
+            and isinstance(node.items[0], Ref)
+            and node.items[0].decl in self.animations
+        ):
+            return self.animation_use(node, env, defaults)
+        if isinstance(node, Ref) and node.decl in self.animations:
+            return self.animation_use(Form((node,), node.pos), env, defaults)
+        return ("wait", 0)
+
+    def move_step(self, node: Form, env: dict, defaults: dict):
+        target = node.items[1]
+        named = {_label(x): x for x in node.items[2:] if _label(x)}
+        duration = self.number_of(named.get("duration"), defaults.get("duration"), 0)
+        ease = self.ease_of(named.get("ease") or defaults.get("ease"), env)
+        if isinstance(target, NoneLit):
+            return ("wait", duration)
+        attrs = {
+            "duration": Attribute(old.REAL, duration),
+            "ease": Attribute(old.Prim("ease"), ease),
+        }
+        if "to" in named:
+            attrs["to"] = self.attribute_in(named["to"].items[1], env)
+        tr = Obj("transition", None, old.Prim("transition"), attrs=attrs)
+        tid = self.add(tr, None)
+        return ("move", self.target(target), tid, duration, ease)
+
+    def number_of(self, node: Form | None, default: Form | None, fallback):
+        for x in (node, default):
+            if x is not None:
+                try:
+                    v = self.known(x.items[1])
+                    return float(v) if v is not None else fallback
+                except NotKnown:
+                    return fallback
+        return fallback
+
+    def ease_of(self, node: Form | None, env: dict):
+        if node is None:
+            return "linear"
+        e = node.items[1]
+        if isinstance(e, Ref) and e.decl in self.fids:
+            return ("func", self.fids[e.decl])
+        if isinstance(e, Ref) and e.decl in self.evaluator.functions:
+            for forms in self.resolved.imported:
+                for f in forms:
+                    if self.is_function(f) and f.items[1].decl == e.decl:
+                        return ("func", self.function(f))
+        ex = self.expr(e, env)
+        if ex.op == "func":
+            return ("func", ex.args[0])
+        return "linear"
+
+    def group_step(self, node: Form, env: dict, defaults: dict):
+        lag = 0.5
+        rounds = 1
+        inner_defaults = dict(defaults)
+        members = []
+        for x in node.items[1:]:
+            label = _label(x)
+            if label == "lag":
+                lag = self.number_of(x, None, 0.5)
+            elif label == "rounds":
+                try:
+                    rounds = self.known(x.items[1])
+                except NotKnown:
+                    rounds = 1
+            elif label == "defaults":
+                for d in x.items[1:]:
+                    inner_defaults[_label(d)] = d
+            elif label == "doc":
+                continue
+            elif label == "foreach":
+                members.extend(self.movement_copies(x, env))
+            else:
+                members.append(x)
+        if "lag" in inner_defaults:
+            lag = self.number_of(inner_defaults["lag"], None, lag)
+        steps = [self.step(m, env, inner_defaults) for m in members]
+        if lag == 0:
+            step = ("at-once", *steps)
+        elif lag >= 1:
+            step = ("in-order", *steps)
+        else:
+            # A lag between 0 and 1: each member starts after a wait of the lag times the
+            # duration of the member before it, added up (Rule lag-starts).
+            start, timed = 0.0, []
+            for k, s in enumerate(steps):
+                timed.append(("in-order", ("wait", start), s) if start else s)
+                start += lag * _duration(s)
+            step = ("at-once", *timed)
+        if rounds is None:
+            return ("loop", None, step)
+        if rounds != 1:
+            return ("loop", int(rounds), step)
+        return step
+
+    def movement_copies(self, node: Form, env: dict) -> list:
+        name = node.items[1]
+        try:
+            over = self.known(node.items[2])
+        except NotKnown:
+            return []
+        items = list(range(over)) if isinstance(over, int) else over
+        out = []
+        for v in items:
+            self.values[name.decl] = v
+            out.extend(self.instantiate(x) for x in node.items[3:])
+        return out
+
+    def animation_use(self, node: Form, env: dict, defaults: dict):
+        """A use of an animation, written out as its body with each parameter replaced by its
+        argument (Rule animation-movements)."""
+        decl = node.items[0].decl
+        form = self.animations[decl]
+        params = form.items[2].items
+        args = [x for x in node.items[1:]]
+        inner = dict(env)
+        for k, p in enumerate(params):
+            key = _param_key(p)
+            if k < len(args):
+                try:
+                    self.values[key] = self.known(args[k], env)
+                except NotKnown:
+                    inner[key] = self.expr(args[k], env)
+            elif isinstance(p, Form) and len(p.items) > 2:
+                self.values[key] = self.known(p.items[2])
+        body = [x for x in form.items[3:] if _label(x) != "doc"]
+        return self.step(body[0], inner, defaults) if body else ("wait", 0)
 
     # Expressions.
 
@@ -545,7 +882,12 @@ class _Lowerer:
 
     def ref(self, node: Ref, t: old.Type, env: dict) -> Expr:
         if node.decl in env:
-            return Expr("local", t, (env[node.decl],))
+            bound = env[node.decl]
+            if isinstance(bound, Expr):
+                return bound
+            if bound == "pointer":
+                return Expr("local", old.POINT, (bound,))
+            return Expr("local", t, (bound,))
         decl = self.resolved.decls.get(node.decl)
         if decl is not None and decl.kind == "builtin":
             if node.text in CONSTANTS:
@@ -632,6 +974,53 @@ class _Lowerer:
                 pieces.append((p, ""))
         deps = _deps(*parts)
         return Expr("format", old.STRING, tuple(pieces), deps)
+
+
+WRITER_KINDS = frozenset(
+    """slider range-slider dial number-field text-field toggle select multi-select button play
+    stepper on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave
+    on-show on-hide on-view on-ready on-live on-quiet""".split()
+)
+LISTENERS_ON_VIEWS = frozenset({"on-view", "on-ready", "on-live", "on-quiet"})
+CONTROLS_WITH_TARGET = frozenset(
+    "slider range-slider dial number-field text-field toggle select multi-select".split()
+)
+
+
+def _is_guard(x: Node) -> bool:
+    return (
+        isinstance(x, Form)
+        and len(x.items) == 3
+        and isinstance(x.items[0], Ref)
+        and x.items[0].text in ("<", "<=", ">", ">=")
+    )
+
+
+def _is_movement(x: Node, lowerer) -> bool:
+    if _label(x) in ("move", "with-lag"):
+        return True
+    if isinstance(x, Ref):
+        return x.decl in lowerer.movements or x.decl in lowerer.animations
+    return (
+        isinstance(x, Form)
+        and isinstance(x.items[0], Ref)
+        and x.items[0].decl in lowerer.animations
+    )
+
+
+def _duration(step) -> float:
+    """The seconds of a step whose durations are all known."""
+    if step[0] == "move":
+        return float(step[3])
+    if step[0] == "wait":
+        return float(step[1])
+    if step[0] == "in-order":
+        return sum(_duration(s) for s in step[1:])
+    if step[0] == "at-once":
+        return max((_duration(s) for s in step[1:]), default=0.0)
+    if step[0] == "loop":
+        return _duration(step[2]) * (step[1] or 1)
+    return 0.0
 
 
 def default_attributes(kind: str) -> frozenset:

@@ -545,7 +545,6 @@ def _is_constraint(node: Node) -> bool:
     return head not in COMPARE or len(node.items) == 2
 
 
-
 def _sliders(node):
     """node with every slider in it read by _slider_as_move, before docstrings and the order of
     named arguments are checked, so that (from …) and (to …) count as named arguments."""
@@ -589,6 +588,7 @@ def _slider_as_move(items: list, pos: Pos) -> list:
         )
     rest = [it for it in items if it is not given[0]]
     return [body[0], *rest]
+
 
 class _Compiler:
     def __init__(self, path: Path | None = None):
@@ -4071,7 +4071,9 @@ class _Compiler:
         # A slider's move is the path its knob scrubs: the reader gives the speed, so it has
         # no duration and no ease, and both ends are fixed (reference.md, "Controls").
         if not items or not (_head(items[0]) == "move" or isinstance(items[0], Name)):
-            raise CompileError("a slider is (slider name (animation (move k (from …) (to …))) item…)", obj.pos)
+            raise CompileError(
+                "a slider is (slider name (animation (move k (from …) (to …))) item…)", obj.pos
+            )
         node = items.pop(0)
         if isinstance(node, Name):
             tid = self.named(node, "transition")

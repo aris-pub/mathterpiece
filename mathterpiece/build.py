@@ -36,7 +36,9 @@ def _bundle(file: str) -> str:
     if not (WEB / "src").is_dir():
         if (PACKAGED / file).is_file():
             return (PACKAGED / file).read_text(encoding="utf-8")
-        raise BuildError(f"this install of mathterpiece has no runtime: {PACKAGED / file} is missing")
+        raise BuildError(
+            f"this install of mathterpiece has no runtime: {PACKAGED / file} is missing"
+        )
     built = [WEB / "dist" / f for f in ("mathterpiece.js", "inventory.js")]
     sources = [p for p in (WEB / "src").rglob("*") if p.is_file()]
     if not sources:
