@@ -2,7 +2,7 @@
 
 from ._shared import accepted, compile_error, free, mtpc, obj, rule, scene, writes
 
-SQUARE = "(variant square ((real side 1)) (rect_ (width side) (height side))) "
+SQUARE = "(variant square ((real side 1 (>= 0))) (rect_ (width side) (height side))) "
 
 
 @rule("variant-shapes")

@@ -98,6 +98,8 @@ def signature(form: str) -> tuple[str, dict]:
             if ":" in label:
                 label, _, type_ = label.partition(":")
                 sig["named"][label] = {"value": type_}
+                if len(sub) > 1:
+                    sig["named"][label]["default"] = " ".join(sub[1:])
             else:
                 sig["named"][label] = {"args": [positional(x) for x in sub[1:]]}
         elif POSITIONAL.match(item.split(":")[0].rstrip("*+?")):

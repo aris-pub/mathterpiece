@@ -41,7 +41,7 @@ class TestBodyLetForeach:
 
     def test_a_motif_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
-            "(let ((k 2)) (motif m ((real w k)) (circle c (r (+ k w)))))"
+            "(let ((k 2)) (motif m ((real w k (>= 0))) (circle c (r (+ k w)))))"
             " (real k 5 (const)) (scene s (m a))"
         )
         assert m.get("a.c").attrs["r"].value == 4
@@ -113,7 +113,7 @@ class TestBodyLetForeach:
 
     def test_a_variant_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
-            "(let ((k 2)) (variant big ((real w k)) (circle_ (r (+ k w)))))"
+            "(let ((k 2)) (variant big ((real w k (>= 0))) (circle_ (r (+ k w)))))"
             " (real k 5 (const)) (scene s (big b))"
         )
         assert m.get("b").attrs["r"].value == 4

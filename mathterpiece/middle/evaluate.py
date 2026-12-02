@@ -67,11 +67,13 @@ def _real(v) -> float:
 
 
 class Evaluator:
-    def __init__(self, decls: dict, functions: dict[int, tuple]):
+    def __init__(self, decls: dict, functions: dict[int, tuple], type_name=None):
         """decls: the declarations of the resolved source. functions: for each declared
-        function, its parameter keys and its body."""
+        function, its parameter keys and its body. type_name: the name of the type of an
+        expression, for type-of, which does not evaluate its argument."""
         self.decls = decls
         self.functions = functions
+        self.type_name = type_name
         self.depth = 0
 
     def evaluate(self, node: Node, env: dict):
@@ -131,6 +133,10 @@ class Evaluator:
             return Closure(keys, items[2], dict(env))
         if label == "as":
             return self.evaluate(items[2], env)
+        if label == "type-of":
+            if self.type_name is None:
+                raise NotKnown
+            return self.type_name(items[1])
         if label == "free":
             return self.evaluate(items[1], env)
         if label == "or?":
@@ -276,8 +282,10 @@ class Evaluator:
                 channels.append(255)
             return "#" + "".join(f"{c:02x}" for c in channels)
         if name == "polar":
+            # The angle is in degrees: x is R × cos A° and y is R × sin A° (Rule
+            # point-functions).
             r, a = _real(args[0]), _real(args[1])
-            return (num.clamp(r * math.cos(a)), num.clamp(r * math.sin(a)))
+            return (num.clamp(r * old_builtins.cosd(a)), num.clamp(r * old_builtins.sind(a)))
         if name == "dist":
             (ax, ay), (bx, by) = args
             return num.clamp(math.hypot(bx - ax, by - ay))
@@ -285,6 +293,8 @@ class Evaluator:
             return self.lerp(*args)
         if name == "concat":
             return "".join(args)
+        if name == "fmt":
+            return fmt(args[0], args[1] if len(args) > 1 else None)
         if name in LIST_FUNCTIONS or name in ("min", "max") and "key" in named:
             return self.list_function(name, args, named)
         if name in old_builtins.BUILTINS:
@@ -456,3 +466,57 @@ def _equal(a, b) -> bool:
     if isinstance(a, Closure) or isinstance(b, Closure):
         return a is b
     return a == b
+
+
+def fmt(x, spec: str | None = None) -> str:
+    """The text of a value (Rule string-functions): as an mtp literal, or by a format spec as
+    Python 3.12 formats it, with each number first rounded by Rule rounding."""
+    if spec is None:
+        return _literal(x)
+    if isinstance(x, str):
+        return format(x, spec)
+    if isinstance(x, complex):
+        return format(x, spec)
+    from decimal import ROUND_HALF_UP, Decimal
+
+    # The shortest decimal that converts back to the real, which is what a real is rounded by.
+    d = (
+        Decimal(repr(float(x)))
+        if isinstance(x, float)
+        else Decimal(x.numerator) / Decimal(x.denominator)
+        if isinstance(x, Fraction)
+        else Decimal(x)
+    )
+    import re as _re
+
+    m = _re.search(r"\.(\d+)([fe%]?)$", spec)
+    if m and m.group(2) in ("f", "%", ""):
+        places = int(m.group(1))
+        scaled = d * 100 if m.group(2) == "%" else d
+        rounded = scaled.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+        value = rounded / 100 if m.group(2) == "%" else rounded
+        return format(value, spec)
+    return format(float(x) if isinstance(x, Fraction) else x, spec)
+
+
+def _literal(x) -> str:
+    if isinstance(x, bool):
+        return "true" if x else "false"
+    if isinstance(x, int):
+        return str(x)
+    if isinstance(x, Fraction):
+        return f"{x.numerator}/{x.denominator}"
+    if isinstance(x, float):
+        return repr(x)
+    if isinstance(x, complex):
+        sign = "+" if x.imag >= 0 else "-"
+        return f"{x.real!r}{sign}{abs(x.imag)!r}i"
+    if isinstance(x, str):
+        return x
+    if isinstance(x, tuple):
+        return "[" + " ".join(repr(float(c)) for c in x) + "]"
+    if isinstance(x, list):
+        return "{" + " ".join(_literal(i) for i in x) + "}"
+    if x is None:
+        return "none"
+    return str(x)
