@@ -274,12 +274,21 @@ class Evaluator:
             return v
         if isinstance(fn, tuple) and fn and fn[0] == "builtin":
             return self.builtin(fn[1], args, named)
+        if isinstance(fn, tuple) and fn and fn[0] == "steps" and len(args) == 1:
+            # The number of the N times (k + P) / N at t or before it, divided by N (Rule
+            # steps-ease), counted exactly.
+            _, n, at = fn
+            count = math.floor(Fraction(args[0]) * n - Fraction(at)) + 1
+            return min(n, max(0, count)) / n
         raise NotKnown
 
     def builtin(self, name: str, args: list, named: dict):
         if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
             # A call evaluates to none when an argument is none (Rule none-propagates).
             return None
+        if name == "steps" and args:
+            # An ease, a function of a time from 0 to 1 (Rule steps-ease).
+            return ("steps", args[0], named.get("at", [1])[0])
         if name == "unwrap" and len(args) == 1:
             # The number of a modular value as an ordinary number (Rule modular-types).
             return args[0]

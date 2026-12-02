@@ -1855,6 +1855,7 @@ class _Prover:
                 self.move(node)
                 return Obj("movement")
             if label == "with-lag":
+                self.with_lag(node)
                 return Obj("movement-group")
             if label == "free" and len(items) == 2:
                 return self.expr(items[1])
@@ -2047,6 +2048,47 @@ class _Prover:
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
         return union(t, NONE) if nullable and t != UNKNOWN else t
+
+    def with_lag(self, node: Form) -> None:
+        """Rule with-lag-signature: its lag, rounds and defaults, and members that are each a
+        movement."""
+        for x in node.items[1:]:
+            label = _label(x)
+            if label == "lag" and len(x.items) == 2:
+                self.check(self.expr(x.items[1]), NONNEG, x.items[1], "the lag")
+            elif label == "rounds" and len(x.items) == 2:
+                t = self.expr(x.items[1])
+                if t != NONE:
+                    self.check(
+                        t, union(_ranged(INT, (1, num.LIMIT)), NONE), x.items[1], "the rounds"
+                    )
+            elif label == "defaults":
+                if len(x.items) < 2:
+                    self.fail("the defaults of a movement group hold at least one item", x)
+                for d in x.items[1:]:
+                    if _label(d) not in ("duration", "ease", "lag"):
+                        self.fail(
+                            "the defaults of a movement group hold only a duration, an ease and"
+                            " a lag",
+                            d,
+                        )
+                    self.expr(d.items[1]) if isinstance(d, Form) and len(d.items) == 2 else None
+            elif label == "doc":
+                continue
+            elif label == "foreach":
+                self.binder(x, self.movement_member)
+            else:
+                self.movement_member(x)
+
+    def movement_member(self, x: Node) -> Type:
+        """A member of a movement group, which is a movement."""
+        if isinstance(x, Form) and _label(x) in SHAPE_ATTRIBUTES:
+            self.fail("a member of a movement group is a movement, not a shape", x)
+        t = self.expr(x)
+        kind = getattr(_strip(without_none(t)), "kind", None)
+        if t != UNKNOWN and kind not in ("movement", "movement-group"):
+            self.fail(f"a member of a movement group is a movement, not {_strip(t)}", x)
+        return t
 
     def drag_target(self, node: Form) -> None:
         """Rule drag-group-shift: a collection is dragged by its shift, never by its pos, x or y."""

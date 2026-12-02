@@ -1818,12 +1818,18 @@ class _Lowerer:
             elif label == "doc":
                 continue
             elif label == "foreach":
-                members.extend(self.movement_copies(x, env))
+                members.append(("foreach", x))
             else:
                 members.append(x)
         if "lag" in inner_defaults:
             lag = self.number_of(inner_defaults["lag"], None, lag)
-        if lag >= 1 and rounds == 1 and len(members) == 2 and _is_from_pair(*members):
+        if (
+            lag >= 1
+            and rounds == 1
+            and len(members) == 2
+            and not any(isinstance(m, tuple) for m in members)
+            and _is_from_pair(*members)
+        ):
             # (move V (from F) …), which the rewrite step wrote as a jump of V to F and then the
             # move: the .mtpc has it as one move with a from, from which the runtime works out
             # the state that a play starts in.
@@ -1833,7 +1839,12 @@ class _Lowerer:
                 (*move.items, Form((Name(("from",)), start.items[1]), start.pos)), move.pos
             )
             return self.move_step(merged, env, inner_defaults)
-        steps = [self.step(m, env, inner_defaults) for m in members]
+        steps = []
+        for m in members:
+            if isinstance(m, tuple):
+                steps.extend(self.movement_copies(m[1], env, inner_defaults))
+            else:
+                steps.append(self.step(m, env, inner_defaults))
         if lag == 0:
             step = ("at-once", *steps)
         elif lag >= 1:
@@ -1852,17 +1863,32 @@ class _Lowerer:
             return ("loop", int(rounds), step)
         return step
 
-    def movement_copies(self, node: Form, env: dict) -> list:
+    def movement_copies(self, node: Form, env: dict, defaults: dict) -> list:
+        """The steps of each copy of a foreach in a movement group, in the order of the copies,
+        each lowered with its own value (Rule with-lag-signature)."""
         name = node.items[1]
         try:
-            over = self.known(node.items[2])
+            over = self.known(node.items[2], env)
+            copies = [("value", v) for v in (range(over) if isinstance(over, int) else over)]
         except NotKnown:
-            return []
-        items = list(range(over)) if isinstance(over, int) else over
+            listed = self.expr(node.items[2], env)
+            if listed.op != "list":
+                return []
+            copies = [("expr", e) for e in listed.args]
         out = []
-        for v in items:
-            self.values[name.decl] = v
-            out.extend(self.instantiate(x) for x in node.items[3:])
+        for how, v in copies:
+            inner = dict(env)
+            saved = dict(self.values)
+            if how == "value":
+                self.values[name.decl] = v
+            else:
+                inner[name.decl] = v
+            try:
+                for x in node.items[3:]:
+                    if _label(x) != "doc":
+                        out.append(self.step(self.instantiate(x), inner, defaults))
+            finally:
+                self.values = saved
         return out
 
     def animation_use(self, node: Form, env: dict, defaults: dict):
@@ -2688,7 +2714,7 @@ def _doc(node: Form) -> str | None:
 
 
 def _has_closure(v) -> bool:
-    if isinstance(v, Closure) or isinstance(v, tuple) and v[:1] == ("builtin",):
+    if isinstance(v, Closure) or isinstance(v, tuple) and v[:1] in (("builtin",), ("steps",)):
         return True
     if isinstance(v, (list, tuple)):
         return any(_has_closure(x) for x in v)
