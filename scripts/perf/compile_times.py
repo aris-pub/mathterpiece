@@ -89,7 +89,7 @@ def median_time(run: Callable[[], float], runs=RUNS, limit=LIMIT) -> float:
 
 
 def compile_once(path: Path) -> float:
-    from mathterpiece.compiler import compile_model
+    from mathterpiece.middle.compile import compile_forms as compile_model
     from mathterpiece.parse import parse
 
     src = path.read_text(encoding="utf-8")

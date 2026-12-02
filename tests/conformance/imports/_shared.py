@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mathterpiece.compiler import CompileError
+from mathterpiece.errors import CompileError
 
 from ..support import REJECTION, ROOT, accepted, compile_error, in_folder
 

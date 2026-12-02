@@ -6,19 +6,14 @@ test checks that compiling fails, and the kind of the error (a syntax error of t
 a compile error of a later step), and never the wording of the error."""
 
 import json
-import os
 from pathlib import Path
 
 import pytest
 from helpers import doc as _doc
 from hypothesis import settings
 
-from mathterpiece.compiler import CompileError
-from mathterpiece.compiler import compile_source as _old_compile_source
-from mathterpiece.middle.prove import prove
-from mathterpiece.middle.resolve import resolve
-from mathterpiece.middle.rewrite import rewrite
-from mathterpiece.middle.writers import check as check_writers
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.compile import compile_source
 from mathterpiece.model import Model
 from mathterpiece.mtpc import write
 from mathterpiece.nodes import Form, Name
@@ -26,32 +21,6 @@ from mathterpiece.parse import ParseError, parse
 
 ROOT = Path(__file__).parent.parent.parent
 SPEC = ROOT / "docs" / "spec"
-# With MTP_MIDDLE=1, each source passes through the rewrite step of the new compiler before the old
-# compiler, so that the suite checks that the rewrite step rejects only what the spec rejects.
-MIDDLE = os.environ.get("MTP_MIDDLE") == "1"
-
-
-def _middle(src: str, path: Path | None) -> None:
-    # The examples are remade once the whole spec is done, so they are still in today's syntax.
-    if MIDDLE and not (path is not None and "examples" in path.parts):
-        resolved = resolve(rewrite(parse(src)), path=path)
-        prove(resolved)
-        check_writers(resolved)
-
-
-# With MTP_NEW=1, the suite compiles with the new compiler alone (mathterpiece/middle/compile.py).
-NEW = os.environ.get("MTP_NEW") == "1"
-
-
-def compile_source(src: str, path: Path | None = None):
-    if NEW:
-        from mathterpiece.middle.compile import compile_source as new_compile_source
-
-        return new_compile_source(src, path=path)
-    _middle(src, path)
-    return _old_compile_source(src, path=path)
-
-
 # What a step of compiling raises when it rejects a source.
 REJECTION = (ParseError, CompileError)
 
@@ -101,7 +70,6 @@ def accepted(src: str, path: Path | None = None) -> Model:
 
 def mtpc(src: str, path: Path | None = None) -> dict:
     """The .mtpc of a source, as JSON, with its type table and shared values put back in place."""
-    _middle(src, path)
     return _doc(src, path=path)
 
 

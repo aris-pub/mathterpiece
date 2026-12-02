@@ -5,7 +5,8 @@ import os
 
 import pytest
 
-from mathterpiece.compiler import CompileError, compile_source
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.compile import compile_source
 from mathterpiece.mtpc import write
 from mathterpiece.nodes import Form, Name, StrLit
 

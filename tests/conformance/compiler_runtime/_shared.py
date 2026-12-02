@@ -13,7 +13,8 @@ from mtpc_check import errors as schema_errors
 
 from mathterpiece.build import compiled
 from mathterpiece.cli import main
-from mathterpiece.compiler import CompileError, compile_source
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.compile import compile_source
 from mathterpiece.mtpc import SPEC_VERSION
 from mathterpiece.parse import ParseError, parse
 
