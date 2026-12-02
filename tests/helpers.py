@@ -1,6 +1,7 @@
 """Helpers shared by the compiler tests."""
 
 import json
+import os
 
 import pytest
 
@@ -59,7 +60,12 @@ def typ(src, name="v"):
 def doc(src, path=None):
     """The .mtpc document written for a source, as JSON, with each shape's shared attribute
     values put back in its attrs as the runtime does when it loads the file (mtp-jru8)."""
-    d = json.loads(write(compile_source(src, path=path)))
+    if os.environ.get("MTP_NEW") == "1":
+        from mathterpiece.middle.compile import compile_source as new_compile_source
+
+        d = json.loads(write(new_compile_source(src, path=path)))
+    else:
+        d = json.loads(write(compile_source(src, path=path)))
     expand_types(d)
     for o in d["objects"]:
         group = o["kind"] if o["kind"] != "instance" else f"instance:{o.get('of')}"

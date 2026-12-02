@@ -39,7 +39,15 @@ def _middle(src: str, path: Path | None) -> None:
         check_writers(resolved)
 
 
+# With MTP_NEW=1, the suite compiles with the new compiler alone (mathterpiece/middle/compile.py).
+NEW = os.environ.get("MTP_NEW") == "1"
+
+
 def compile_source(src: str, path: Path | None = None):
+    if NEW:
+        from mathterpiece.middle.compile import compile_source as new_compile_source
+
+        return new_compile_source(src, path=path)
     _middle(src, path)
     return _old_compile_source(src, path=path)
 
