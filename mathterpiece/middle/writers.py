@@ -65,9 +65,11 @@ GUARD_OPS = frozenset({"<", "<=", ">", ">="})
 VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"})
 
 
-def check(resolved: Resolved) -> set:
-    """The writer checks. The result holds the containers that some writer writes to."""
+def check(resolved: Resolved, values: dict | None = None) -> set:
+    """The writer checks. The result holds the containers that some writer writes to. values
+    holds the values known in the prove step, as those of const variables."""
     w = _Writers(resolved.decls)
+    w.values = values or {}
     for forms in (*resolved.imported, resolved.forms):
         for f in forms:
             w.collect(f)
@@ -134,6 +136,7 @@ def _known(node: Node):
 class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
+        self.values: dict = {}
         self.animations: dict[int, Form] = {}
         # The shapes that each collection holds directly.
         self.children: dict[int, list] = {}
@@ -277,7 +280,26 @@ class _Writers:
                         self.fail(f"the {label} of a collection may not read the collection", n)
             if label in GROUP_OWN or not isinstance(x, Form):
                 continue
+            # g.members.length, the number of the members, is known when compiling, except in
+            # the count or the list of a foreach, which makes the members.
+            making = {
+                id(m)
+                for f in _walk(x)
+                if _label(f) == "foreach" and len(f.items) > 2
+                for m in _walk(f.items[2])
+            }
+            counted = {
+                id(n.items[1])
+                for n in _walk(x)
+                if _label(n) == "."
+                and len(n.items) == 3
+                and isinstance(n.items[2], StrLit)
+                and n.items[2].value == "length"
+                and id(n) not in making
+            }
             for n in _walk(x):
+                if id(n) in counted:
+                    continue
                 if _label(n) != "." or len(n.items) != 3 or not isinstance(n.items[1], Ref):
                     continue
                 if n.items[1].decl != key:
@@ -288,6 +310,14 @@ class _Writers:
                         self.fail("a member of a group may not read the whole group", n)
                 elif _known(part) is None and not self.known_after_expand(part):
                     self.fail("a member of a group may not read a member chosen while drawing", n)
+
+    def known_index(self, node: Node):
+        """An index known when compiling: a literal, or a variable whose value the prove step
+        knows, as a const one."""
+        if isinstance(node, Ref) and node.decl in self.values:
+            v = self.values[node.decl]
+            return v if isinstance(v, int) and not isinstance(v, bool) else None
+        return _known(node)
 
     def writes_of(self, node: Node, args: dict) -> set:
         """The containers that the moves of a movement write to, through the bodies of the
@@ -515,10 +545,10 @@ class _Writers:
         if _label(node) == "." and len(node.items) == 3:
             whole, part = node.items[1], node.items[2]
             if not isinstance(part, StrLit):
-                if _known(part) is None and not (
+                if self.known_index(part) is None and not (
                     isinstance(part, Form)
                     and _label(part) == "-"
-                    and _known(part.items[1]) is not None
+                    and self.known_index(part.items[1]) is not None
                 ):
                     self.fail(
                         "an item of a list or a member of a group that is written to is chosen"
@@ -564,7 +594,7 @@ class _Writers:
                 and isinstance(whole.items[1], Ref)
                 and self.kinds.get(whole.items[1].decl) in ("group", "row", "column")
                 and not isinstance(whole.items[2], StrLit)
-                and _known(whole.items[2]) is None
+                and self.known_index(whole.items[2]) is None
             ):
                 self.fail(
                     "a member of a group that is written to is chosen by an index known when"

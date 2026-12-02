@@ -469,7 +469,12 @@ class _Lowerer:
                     raise NotKnown
         try:
             return self.evaluator.evaluate(node, self.values)
-        except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
+        except TooDeep:
+            # Rule call-depth-limit.
+            raise CompileError(
+                "a call known when compiling goes deeper than 256 calls", node.pos
+            ) from None
+        except (NotKnown, RecursionError, TypeError, ValueError, ZeroDivisionError):
             raise NotKnown from None
 
     def type_of(self, node: Node) -> old.Type:
@@ -2997,6 +3002,12 @@ def _default_value(t: new.Type):
         return None
     if isinstance(base, new.Refined):
         if base.one_of:
+            # The first choice that meets the other conditions (Rule type-values).
+            for c in base.one_of:
+                above = base.lo is None or (c > base.lo if base.lo_open else c >= base.lo)
+                below = base.hi is None or (c < base.hi if base.hi_open else c <= base.hi)
+                if above and below:
+                    return c
             return base.one_of[0]
         lo, hi = base.lo, base.hi
         core = _strip(base)

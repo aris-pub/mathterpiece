@@ -843,7 +843,8 @@ class _Resolver:
             return self.instance(
                 node, scope, self.kind_of(Name((shape,)), scope), head_node=self.type_(first, scope)
             )
-        if len(node.items) < 2:
+        if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
+            # Only a shape may go without a name (Rule variables).
             raise CompileError("a variable takes a name", node.pos)
         type_ = self.type_(first, scope)
         name = self.define(node.items[1], scope, "variable")

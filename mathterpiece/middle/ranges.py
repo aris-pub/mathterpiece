@@ -95,6 +95,16 @@ def div(a: Range, b: Range) -> tuple[Range, bool]:
     """The range of A / B, and whether the call may evaluate to none, which it does where B is 0."""
     if holds(b, 0):
         k = max(num.kind(a[0]), num.kind(b[0]), 1)
+        if num.kind(b[0]) == 0 and num.kind(b[1]) == 0:
+            # An int divisor that may be 0: where it is not 0 it is at least 1 or at most -1,
+            # and where it is 0 the call is none (Rule range-rules).
+            sides = [s for s in ((b[0], -1), (1, b[1])) if s[0] <= s[1]]
+            if not sides:
+                return whole(k), True
+            values = [num.div(x, y) for x in a for lo, hi in sides for y in (lo, hi)]
+            if len(sides) == 2:
+                values += [num.div(x, y) for x in a for y in (-1, 1)]
+            return (min(values, key=Fraction), max(values, key=Fraction)), True
         return whole(k), True
     values = [num.div(x, y) for x in a for y in b]
     return (min(values, key=Fraction), max(values, key=Fraction)), False

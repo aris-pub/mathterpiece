@@ -258,7 +258,9 @@ def subtype(a: Type, b: Type) -> bool:
         length_ok = b.length is None or a.length == b.length
         return length_ok and subtype(a.item, b.item)
     if isinstance(a, FuncT) and isinstance(b, FuncT):
-        if b.params is None:
+        if b.params is None or a.params is None:
+            # A function whose signature is not written out, as a built-in one named as a
+            # value, fits where any function does.
             return True
         if a.params is None or len(a.params) != len(b.params):
             return False

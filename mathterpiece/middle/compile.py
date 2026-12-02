@@ -20,5 +20,5 @@ def compile_forms(forms: tuple, path: Path | None = None) -> Model:
     """The model of parsed forms, by the steps after parsing."""
     resolved = resolve(rewrite(forms), path=path)
     p = prover(resolved)
-    written = check_writers(resolved)
+    written = check_writers(resolved, p.values)
     return lower(resolved, p, written)
