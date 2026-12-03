@@ -235,6 +235,23 @@ class TestConstValue:
     def test_the_arguments_of_a_const_parameter_and_its_default_are_known(self, src):
         compile_error(src)
 
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(motif m (((int (>= 1)) k const@1)) (foreach i k (circle_ (r 1))))"
+            " (scene s (m d (k free@2)))",
+            "(motif m (((int (>= 1)) k const@1)) (circle c (x k) (r 1))) (scene s (m d (k free@(+ 1 1))))",
+            "(variant v (((real (>= 0)) k const@1)) (circle (r k))) (scene s (v d (k free@2)))",
+        ],
+    )
+    def test_a_free_argument_of_a_const_parameter_is_an_error(self, src):
+        compile_error(src)
+        accepted(src.replace("free@", "const@"))
+        accepted(src.replace("free@", ""))
+
+    def test_a_free_argument_of_a_parameter_that_is_not_const(self):
+        accepted("(motif m ((real k 1)) (circle c (r (abs k)))) (scene s (m d (k free@2)))")
+
     def test_a_condition_may_come_before_the_value(self):
         assert value("(real v (>= 0) const@1)", "v") == 1
         accepted("(real v (>= 0) free@1)")

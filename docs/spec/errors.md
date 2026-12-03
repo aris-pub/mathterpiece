@@ -161,6 +161,7 @@ no message in this spec yet.
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
 | {numref}`const-value` | prove | an argument of a const parameter, or its default, is not known when compiling | "the parameter N is const, so its argument is known when compiling" |
+| {numref}`const-value` | prove | an argument of a const parameter is `free@X` | "the parameter N is const, so its argument is not free@X" |
 | {numref}`const-value` | rewrite | `free@X` or `const@X` is anywhere but at the value of a variable or of an attribute of a record, at a named argument or at the default of a parameter | "free@X and const@X are written only as the value of a variable or of an attribute of a record, as a named argument, or as the default of a parameter" |
 
 ## Well-formedness

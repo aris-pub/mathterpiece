@@ -71,14 +71,15 @@ does not update when X changes, and the container rejects every attempted write.
 is written only as the value of a variable or of an attribute of a record, as a named argument, or as
 the default of a parameter. A parameter whose default is `(const D)` is const: each argument of it, D
 included, is known when compiling, and the container that it fills, the name of a function's
-parameter or the attribute of a shape declared with a motif or a variant, is const. Anything else is
-a compile error.
+parameter or the attribute of a shape declared with a motif or a variant, is const. An argument of
+such a parameter is not `free@X`. Anything else is a compile error.
 ```
 
 So `(circle c (r const@2))` has a const `r`, `(motif gauge (((int (>= 1)) ticks const@10)) …)` declares
 a const parameter, so `(gauge g (ticks 20))` has a const `ticks` that a `foreach` in the body of
 `gauge` may count with. With a free `k`, `(real c const@k)` holds the value of `k` when the page opens
-and keeps it, and `(gauge g (ticks k))` and `(gauge g (ticks c))` are compile errors.
+and keeps it, and `(gauge g (ticks k))`, `(gauge g (ticks c))` and `(gauge g (ticks free@2))` are
+compile errors.
 `(circle d (pos (const c.pos)))` stays at the place where `c` is when the page opens, and
 `(+ 1 const@2)` and `{const@1 2}` are compile errors.
 

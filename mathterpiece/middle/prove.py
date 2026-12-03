@@ -1315,6 +1315,12 @@ class _Prover:
     def known_argument(self, arg: Node, label: str) -> None:
         """Each argument of a const parameter, its default included, is known when compiling
         (Rule const-value)."""
+        if _label(arg) == "free":
+            self.fail(
+                f"the parameter {label} is const, so its argument is not free@X",
+                arg,
+                rules=("const-value",),
+            )
         if not self.compile_time(arg):
             self.fail(
                 f"the parameter {label} is const, so its argument is known when compiling",
