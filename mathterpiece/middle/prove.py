@@ -4519,6 +4519,13 @@ class _Prover:
                 texts = dict.fromkeys(self.text_in(key, env) for env in envs)
                 parts = (StrLit(text, key.pos) for text in texts)
                 return union(*(self.dot(Form((*node.items[:2], x), node.pos)) for x in parts))
+            if self.chooses_attribute(whole) and not self.compile_time(key, self.arguments(key)):
+                # A string chooses a member of a collection while drawing, but no attribute.
+                self.fail(
+                    "a string that chooses an attribute must be known when compiling",
+                    key,
+                    rules=("dot-name-part",),
+                )
         nullable = has_none(self.expr(node.items[1]))
         if label is not None and isinstance(whole, Union):
             # K chooses an attribute only when every type in the union has it (Rule form-types).
@@ -4530,6 +4537,24 @@ class _Prover:
             return union(t, NONE) if nullable and t != UNKNOWN else t
         t = self.part_of(node, value, whole, label)
         return union(t, NONE) if nullable and t != UNKNOWN else t
+
+    def chooses_attribute(self, whole: Type) -> bool:
+        """Whether a string K of (. X K) always chooses an attribute of X, by the type of X."""
+        if isinstance(whole, Obj):
+            return whole.kind not in ("group", "row", "column", "scene", "formula")
+        return whole in (POINT, COMPLEX)
+
+    def arguments(self, node: Node) -> frozenset:
+        """The parameters that a node reads, whose arguments are known at each use or call."""
+        return frozenset(
+            x.decl
+            for x in _walk_nodes(node)
+            if isinstance(x, Ref)
+            and x.decl not in self.let_values
+            and x.decl not in self.foreach_of
+            and self.decls.get(x.decl) is not None
+            and self.decls[x.decl].kind == "binding"
+        )
 
     def lacks(self, t: Type, label: str) -> bool:
         """Whether a type of a union has no attribute with this label."""

@@ -1185,7 +1185,7 @@ class _Writers:
             self.no_font_target(node)
             if self.drawn_whole(whole):
                 self.fail(
-                    "the object whose attribute is written to is known when compiling",
+                    "an object whose attribute is written to must be known when compiling",
                     whole,
                     rules=("writable-targets",),
                 )
