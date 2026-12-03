@@ -1,5 +1,5 @@
-// What the conformance tests of docs/spec/controls.md share. The compiler cannot write the new
-// controls yet, so each test holds its .mtpc, written by hand in the form that docs/mtpc.md gives.
+// What the conformance tests of docs/spec/controls.md share. Most tests hold a
+// .mtpc written by hand in the form that docs/mtpc.md gives, and the others compile a source.
 import type { Attribute, Doc, Obj, Type } from "../../../src/doc.ts";
 import { type MtpModel, define, frames } from "../../../src/elements.ts";
 import { schemaProblem } from "../../../src/schema.ts";

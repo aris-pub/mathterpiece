@@ -1,6 +1,7 @@
 // Conformance tests of the rule select-options (docs/spec/controls.md).
 import { describe, expect, it } from "vitest";
 import type { Attribute, Type } from "../../../src/doc.ts";
+import { compile } from "../compile.ts";
 import { control, free, input, mtpc, page, str, valueOf, variable } from "./shared.ts";
 
 type Option = { value: Attribute; label?: Attribute; "label-tex"?: true };
@@ -49,5 +50,50 @@ describe("rule select-options: a select's options, each a value with an optional
     expect([1, 2, 3].map((i) => option(i).textContent)).toEqual(["3", "4", "6"]);
     option(3).click();
     expect(valueOf(model, "mean")).toBe(6);
+  });
+});
+
+describe("rule select-options: a source that the compiler compiles", () => {
+  const compiled = (source: string) => page(`<mtp-select model="m" name="pick"></mtp-select>`, compile(source));
+
+  it("shows each option's label or value, and writes the chosen value", () => {
+    const model = compiled(`(string m 'x') (select pick m (kind 'buttons') (opt 'x' $'\\frac{a}{b}') (opt 'y' 'why') (opt 'z'))`);
+    expect(option(1).querySelector('[role="img"]')!.getAttribute("aria-label")).toBe("\\frac{a}{b}");
+    expect([option(2).textContent, option(3).textContent]).toEqual(["why", "z"]);
+    expect(checked()).toEqual([true, false, false]);
+    option(3).click();
+    expect(valueOf(model, "m")).toBe("z");
+    expect(checked()).toEqual([false, false, true]);
+  });
+
+  it("is a menu with no kind", () => {
+    const model = compiled(`(string m 'x') (select pick m (opt 'x') (opt 'y'))`);
+    input("mtp-select", "menu").click();
+    option(2).click();
+    expect(valueOf(model, "m")).toBe("y");
+  });
+
+  it("writes an int and a ratio to a real as a real", () => {
+    const model = compiled("(real m 1) (select pick m (kind 'buttons') (opt 1) (opt 1/2) (opt 2.5))");
+    expect([1, 2, 3].map((i) => option(i).textContent)).toEqual(["1", "1/2", "2.5"]);
+    option(2).click();
+    expect(valueOf(model, "m")).toBe(0.5);
+    expect(checked()).toEqual([false, true, false]);
+  });
+
+  it("writes none, and a value that reads a variable", () => {
+    const model = compiled("(string q 'y') (string|none m 'x') (select pick m (kind 'radio') (opt none 'no') (opt (concat q '!')))");
+    option(1).click();
+    expect(valueOf(model, "m")).toBe(null);
+    model.runtime!.write(model.runtime!.id("q"), null, "z");
+    option(2).click();
+    expect(valueOf(model, "m")).toBe("z!");
+  });
+
+  it("has the options of a foreach", () => {
+    const model = compiled("(int m 0) (select pick m (kind 'buttons') (foreach i 3 (opt (* 2 i) f'no. {i}')))");
+    expect([1, 2, 3].map((i) => option(i).textContent)).toEqual(["no. 0", "no. 1", "no. 2"]);
+    option(3).click();
+    expect(valueOf(model, "m")).toBe(4);
   });
 });

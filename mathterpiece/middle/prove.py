@@ -62,6 +62,7 @@ from mathterpiece.middle.types import (
     union,
     without_none,
 )
+from mathterpiece.middle.writers import SELECTS, holds_guards, holds_options
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -1885,6 +1886,8 @@ class _Prover:
                 "toggle-ease",
                 "label",
             )
+        if kind in SELECTS and holds_options(x):
+            return True
         if label in ("let", "foreach", "exists-when", "term"):
             # In a readout, a control or a listener, a let is an expression, its value.
             return kind != "readout" and kind not in WRITER_HEADS
@@ -2099,6 +2102,8 @@ class _Prover:
         start = sig_start
         k = 0
         seen: set = set()
+        body: list = []
+        written: list = []
         for x in node.items[start:]:
             label = _label(x)
             if label in named and isinstance(x, Form) and isinstance(x.items[0], Name):
@@ -2119,6 +2124,16 @@ class _Prover:
             ):
                 k += 1
                 continue
+            if kind in SELECTS and k < len(slots) and slots[k]["name"] == "OPTIONS":
+                if holds_options(x):
+                    body.append(x)
+                    continue
+                if label not in named and label not in ("doc", "like"):
+                    self.fail(
+                        f"the body of a {kind} holds only options (opt V L) and guards",
+                        x,
+                        rules=("contexts", "select-options"),
+                    )
             if isinstance(x, Form) and self.is_declaration(x):
                 self.item(x)
             elif label in ("let", "foreach"):
@@ -2219,7 +2234,7 @@ class _Prover:
                 slot = slots[min(k, len(slots) - 1)] if slots else None
                 if slot is not None and slot["name"] in ("TARGET", "LOW", "HIGH"):
                     for y in self.in_copies(x, x):
-                        self.control_target(y, slot)
+                        written.append(self.control_target(y, slot, kind))
                     k += 1
                     continue
                 t = self.expr(x)
@@ -2246,17 +2261,86 @@ class _Prover:
                         self.check(t, expected, x, f"the argument {slot['name']}")
                 if slot is not None and slot["mult"] not in ("*", "+"):
                     k += 1
+        if kind in SELECTS:
+            self.select(node, kind, body, written)
 
-    def control_target(self, x: Node, slot: dict) -> None:
+    def select(self, node: Form, kind: str, body: list, written: list) -> None:
+        """The kind, the options and the guards of a select or a multi-select. written holds the
+        types that an option must have (Rules jumper-signatures and select-options)."""
+        for x in node.items:
+            if _label(x) == "kind" and len(x.items) == 2 and not self.compile_time(x.items[1]):
+                # The .mtpc holds the kind itself (Rule mtpc-control-entries).
+                self.fail(
+                    f"the kind of a {kind} is known when compiling", x, rules=("select-kinds",)
+                )
+        options = 0
+        for x in self.option_copies(body):
+            if _label(x) != "opt":
+                self.check(self.expr(x), BOOL, x, "a guard")
+                continue
+            options += 1
+            if len(x.items) not in (2, 3):
+                self.fail(
+                    "an option is (opt V L), a value with an optional label",
+                    x,
+                    rules=("select-options",),
+                )
+            for t in written:
+                # The conditions of the target are met while drawing (Rule written-values).
+                self.option_part(x.items[1], _without_conditions(t), "the value of an option")
+            for label in x.items[2:]:
+                self.option_part(label, STRING, "the label of an option")
+        if not options:
+            self.fail(
+                f"a {kind} has one option or more, (opt V L)", node, rules=("jumper-signatures",)
+            )
+
+    def option_copies(self, body: list) -> list[Node]:
+        """The options and the guards of a select, once each let and foreach is replaced."""
+        out: list[Node] = []
+        for x in body:
+            out += self.body_copies([x], options=not holds_guards(x))
+        return out
+
+    def option_part(self, node: Node, expected: Type, what: str) -> None:
+        t = self.expr(node)
+        try:
+            self.check(t, expected, node, what)
+        except CompileError as e:
+            self.fail(e.msg, node, rules=("select-options",))
+
+    def control_target(self, x: Node, slot: dict, kind: str) -> Type:
+        """Checks what a control writes to, and gives the type of the values that the reader
+        chooses: that of the target, and for a multi-select that of its items."""
         t = self.expr(x)
+        self.no_drawn_name(x, f"the {slot['name']} of a writer")
         if slot["name"] == "TARGET":
-            self.no_drawn_name(x, "the TARGET of a writer")
             if self.is_spread(x) and isinstance(_strip(without_none(t)), ListT):
                 # A control that writes to a spread writes to each member (Rule spreads).
                 t = _strip(without_none(t)).item
+        if slot["type"] is None:
+            # A select writes to a container of any type (Rule jumper-signatures).
+            core = _strip(without_none(t))
+            variable = isinstance(x, Ref) and self.decls[x.decl].kind == "variable"
+            if isinstance(core, Obj) and not variable:
+                self.fail(
+                    f"the target of a select is a container, not a {core.kind}",
+                    x,
+                    rules=("jumper-signatures",),
+                )
+            if kind == "multi-select" and t != UNKNOWN:
+                if not isinstance(_strip(t), ListT):
+                    self.fail(
+                        f"the target of a multi-select is a list, not of type {t}",
+                        x,
+                        rules=("jumper-signatures",),
+                    )
+                return _strip(t).item
+            return t
         expected = signature_type(slot["type"])
         if not _has_letter(expected):
             self.check(t, expected, x, f"the argument {slot['name']}")
+        return t
 
     def variable(self, node: Form) -> None:
         declared = self.type_(node.items[0])
@@ -2552,10 +2636,10 @@ class _Prover:
             result = then(x)
         return result
 
-    def body_copies(self, items) -> list[Node]:
+    def body_copies(self, items, options: bool = False) -> list[Node]:
         """The conditions or the guards of a body, with each let and foreach replaced by its items
         (Rule body-let-foreach): once for each value of a foreach, with that value in place of its
-        name."""
+        name. With options, the items are those of a select, whose number the .mtpc fixes."""
         out: list[Node] = []
         for x in items:
             label = _label(x)
@@ -2567,15 +2651,29 @@ class _Prover:
                 body = x.items[2:]
                 for pair in x.items[1].items:
                     body = [_substituted(y, pair.items[0].decl, pair.items[1]) for y in body]
-                out += self.body_copies(body)
+                out += self.body_copies(body, options)
                 continue
             name, over = x.items[1], x.items[2]
             if _label(over) == "list-of":
                 given = list(over.items[1:])
             else:
                 given = [self.value_node(v, name) for v in self.copy_values(x, {})]
+                if options and not self.compile_time(over):
+                    t = without_none(self.type_of_node(over))
+                    if not isinstance(t, ListT) or t.length is None:
+                        self.fail(
+                            "a foreach of options runs over a list or a count known when compiling",
+                            over,
+                            rules=("body-let-foreach",),
+                        )
+                    # The number of the items is known, and each item only while drawing.
+                    given = [
+                        Form((Name((".",), x.pos), over, IntLit(k, x.pos)), x.pos)
+                        for k in range(t.length)
+                    ]
             for value in given:
-                out += self.body_copies(_substituted(y, name.decl, value) for y in x.items[3:])
+                copy = [_substituted(y, name.decl, value) for y in x.items[3:]]
+                out += self.body_copies(copy, options)
         return out
 
     def value_node(self, value, name: Def) -> Ref:

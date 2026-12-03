@@ -62,6 +62,8 @@ STAND_INS = frozenset({"on-show", "on-hide"})
 JUMPERS = frozenset(
     "slider range-slider dial number-field text-field toggle select multi-select".split()
 )
+# The controls whose body holds options beside guards (Rule select-options).
+SELECTS = frozenset({"select", "multi-select"})
 GUARD_OPS = frozenset({"<", "<=", ">", ">="})
 VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"})
 
@@ -93,6 +95,14 @@ def holds_guards(x: Node) -> bool:
         body = x.items[2 if _label(x) == "let" else 3 :]
         return bool(body) and all(holds_guards(y) for y in body)
     return _call(x) in GUARD_OPS and len(x.items) == 3
+
+
+def holds_options(x: Node) -> bool:
+    """Whether an item of a select is an option or a guard, or a let or a foreach of them."""
+    if _label(x) in ("let", "foreach"):
+        body = x.items[2 if _label(x) == "let" else 3 :]
+        return bool(body) and all(holds_options(y) for y in body)
+    return _label(x) == "opt" or holds_guards(x)
 
 
 def _label(node: Node) -> str | None:
@@ -819,8 +829,9 @@ class _Writers:
         for x in node.items[1:]:
             if _label(x) == ".":
                 targets.append(x)
-            elif holds_guards(x):
-                targets += [n for n in _walk(x) if _label(n) == "."]
+            elif holds_options(x):
+                guards = [n for n in _walk(x) if holds_guards(n)]
+                targets += [n for g in guards for n in _walk(g) if _label(n) == "."]
             for m in _walk(x):
                 if _label(m) == "move" and len(m.items) > 1:
                     targets.append(m.items[1])
@@ -855,6 +866,8 @@ class _Writers:
                 continue
             if holds_guards(x):
                 guards += self.body_copies([x])
+            elif kind in SELECTS and holds_options(x):
+                guards += [y for y in self.body_copies([x]) if _label(y) != "opt"]
             elif kind in WRITERS and (
                 isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond")
             ):

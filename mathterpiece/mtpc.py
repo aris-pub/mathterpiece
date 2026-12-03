@@ -346,10 +346,18 @@ class Writer:
                 d["fit"] = True
         elif kind == "readout":
             d["attrs"] = attrs
-        elif kind in TARGET_CONTROLS and "target" in o.data:
+        elif kind in TARGET_CONTROLS and ("target" in o.data or "low" in o.data):
             # The slider of docs/spec/controls.md and the controls like it, which write their
             # target directly (mtpc.md, "slider that names its target").
-            d["target"] = list(o.data["target"])
+            for key in ("target", "low", "high"):
+                if key in o.data:
+                    d[key] = list(o.data[key])
+            if "options" in o.data:
+                d["as"] = o.data["as"]
+                d["options"] = [
+                    {k: x if x is True else self.attribute(x) for k, x in option.items()}
+                    for option in o.data["options"]
+                ]
             d["attrs"] = attrs
             d["conditions"] = self.conditions(o)
             d["active"] = self.attribute(o.data["active"]) if o.data["active"] is not None else None

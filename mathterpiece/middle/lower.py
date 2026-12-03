@@ -46,8 +46,8 @@ from mathterpiece.middle.prove import (
 )
 from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
+from mathterpiece.middle.writers import SELECTS, holds_guards, holds_options
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
-from mathterpiece.middle.writers import holds_guards
 from mathterpiece.model import (
     Attribute,
     BuiltinRef,
@@ -427,9 +427,10 @@ class _Lowerer:
             targets = (
                 _move_targets(objects[animation].data["steps"]) if animation is not None else []
             )
-            target = o.data.get("target")
-            if target is not None and target[0] is not None:
-                targets.append(tuple(target))
+            for key in ("target", "low", "high"):
+                target = o.data.get(key)
+                if target is not None and target[0] is not None:
+                    targets.append(tuple(target))
             for t in targets:
                 if t[0] is not None:
                     writes |= values_of(t)
@@ -1771,6 +1772,7 @@ class _Lowerer:
         attrs: dict = {}
         env: dict = {}
         positional = []
+        options: list = []
         for x in items:
             label = _label(x)
             if label == "as" and len(x.items) == 2:
@@ -1784,6 +1786,8 @@ class _Lowerer:
                 data["stop-propagation"] = self.attribute(x.items[1], old.BOOL)
             elif label == "label":
                 attrs["label"] = self.attribute(x.items[1], old.STRING)
+                if kind in TEX_LABELS and _is_tex(x.items[1]):
+                    data["label-tex"] = True
             elif label == "in":
                 data["in"] = [
                     self.ids[v.decl]
@@ -1804,6 +1808,12 @@ class _Lowerer:
                 data.setdefault("named", {})[label] = x
             elif label == "doc":
                 data["doc"] = self.known(x.items[1])
+            elif kind in SELECTS and holds_options(x):
+                for y in self.prover.option_copies([x]):
+                    # The names that hold the values of a foreach are made for these copies.
+                    for key in _refs(y) & self.prover.values.keys():
+                        self.values.setdefault(key, self.prover.values[key])
+                    (options if _label(y) == "opt" else data["conditions"]).append(y)
             elif holds_guards(x):
                 data["conditions"] += self.prover.body_copies([x])
             else:
@@ -1841,14 +1851,22 @@ class _Lowerer:
             if to is not None and kind == "on-drag":
                 data["map"] = to
         elif kind in CONTROLS_WITH_TARGET:
-            target_node = others[0] if others else None
-            data["target"] = self.target(target_node) if target_node is not None else (None, None)
+            if kind == "range-slider":
+                for key, x in zip(("low", "high"), others, strict=False):
+                    data[key] = self.target(x)
+            else:
+                target_node = others[0] if others else None
+                written = self.target(target_node) if target_node is not None else (None, None)
+                data["target"] = written
             named = data.pop("named", {})
-            for label in ("from", "to", "step", "ticks"):
+            for label, (t, *default) in CONTROL_ATTRIBUTES.get(kind, {}).items():
                 if label in named:
-                    attrs[label] = self.attribute(named[label].items[1], old.REAL)
-                elif label in ("step", "ticks"):
-                    attrs[label] = Attribute(old.Maybe(old.REAL), None)
+                    attrs[label] = self.attribute(named[label].items[1], t)
+                elif default:
+                    attrs[label] = Attribute(t, default[0])
+            if kind in SELECTS:
+                data["as"] = self.known(named["kind"].items[1]) if "kind" in named else "menu"
+                data["options"] = [self.option(x, kind, data["target"]) for x in options]
             data["animation"] = None
             if kind == "toggle":
                 # The value of a toggle reads its target, so that the box shows the bool.
@@ -1883,6 +1901,24 @@ class _Lowerer:
         data["conditions"] = [self.guard(g, env) for g in data["conditions"]]
         data.setdefault("stop-propagation", None)
         obj.data = data
+
+    def option(self, node: Form, kind: str, target: tuple) -> dict:
+        """An option of a select (Rule mtpc-control-entries)."""
+        value = node.items[1]
+        t = self.type_of(value)
+        held = self.container_type(target)
+        if kind == "multi-select" and isinstance(held, old.ListT):
+            held = _without_conditions(held.item)
+        if held is not None and _without_conditions(t) not in (old.INT, old.RATIO, old.REAL):
+            # A number is shown as it is written, also where the target holds another kind of
+            # number. Every other value, such as {} or none, has the type of its target.
+            t = old.Maybe(held) if new.has_none(self.prover.type_of_node(value)) else held
+        out: dict = {"value": self.attribute(value, t)}
+        if len(node.items) > 2:
+            out["label"] = self.attribute(node.items[2], old.STRING)
+            if _is_tex(node.items[2]):
+                out["label-tex"] = True
+        return out
 
     def guard(self, g: Form, env: dict) -> dict:
         op = g.items[0].text
@@ -3221,6 +3257,33 @@ FONT_PARTS = ("family", "style", "weight", "size")
 CONTROLS_WITH_TARGET = frozenset(
     "slider range-slider dial number-field text-field toggle select multi-select".split()
 )
+_STEP_AND_TICKS = {"step": (old.Maybe(old.REAL), None), "ticks": (old.Maybe(old.REAL), None)}
+_TRACK = {"from": (old.REAL,), "to": (old.REAL,), **_STEP_AND_TICKS}
+# The attributes of each control with a target, beside its label: their types, and the default of
+# each that has one (Rule mtpc-control-entries).
+CONTROL_ATTRIBUTES = {
+    "slider": _TRACK,
+    "range-slider": _TRACK,
+    "dial": _STEP_AND_TICKS,
+    "number-field": {
+        "step": (old.REAL, 1),
+        "buttons": (old.BOOL, True),
+        "typing": (old.BOOL, True),
+    },
+}
+# The controls for which the compiler writes label-tex.
+TEX_LABELS = frozenset("range-slider number-field select multi-select".split())
+
+
+def _is_tex(x: Node) -> bool:
+    return isinstance(x, StrLit) and x.tex
+
+
+def _without_conditions(t: old.Type) -> old.Type:
+    """A type without none and without its conditions."""
+    while isinstance(t, (old.Maybe, old.Refine)):
+        t = t.inner if isinstance(t, old.Maybe) else t.base
+    return t
 
 
 def _is_dice_roll(x: Node, lowerer) -> bool:
