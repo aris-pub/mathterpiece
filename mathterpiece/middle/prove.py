@@ -1647,6 +1647,15 @@ class _Prover:
             # A bound container whose type includes none is none where its value breaks its
             # conditions (Rule unproved-conditions), so only a known value must meet them.
             expected = declared if literal or not has_none(declared) else _strip(declared)
+            if has_none(value) and not has_none(expected) and value != NONE:
+                # A variable whose name is built from a string has no plain name here.
+                shown = getattr(name, "text", "this variable")
+                self.fail(
+                    f"{shown} may be none: give it a default with (or? value default), or"
+                    f" declare it {_strip(declared)}|none",
+                    values[0],
+                    rules=("form-types",),
+                )
             self.check(value, expected, values[0], "the value of a variable")
             if (
                 (not free or const)
@@ -2066,7 +2075,10 @@ class _Prover:
             # A value that may be none goes only where none is allowed (Rule
             # none-only-where-allowed): the callers that allow it pass an expected type with none.
             self.fail(
-                f"{what} may be none, and none is not allowed here", node, rules=("form-types",)
+                f"{what} may be none, and none is not allowed here: give it a default with"
+                " (or? value default)",
+                node,
+                rules=("form-types",),
             )
         if not subtype(without_none(a), e) and not subtype(self.variant_base(without_none(a)), e):
             self.fail(f"{what} is of type {a}, where {e} is expected", node, rules=("form-types",))
