@@ -12,7 +12,7 @@
            (stroke-opacity 0.5))))
 (canvas v chords)
 (play film
-  (in-order (at-once (jump m 2))  ; at-once makes the jump a step of its own
+  (in-order (jump m 2)
     (move m (to 12) (duration 30) (ease linear)))
   (label 'play the times tables'))
 (slider points n (from 12) (to 240) (label 'points'))
