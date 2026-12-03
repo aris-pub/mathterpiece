@@ -110,12 +110,6 @@ products of every item of `xs` with every item of `ys` that differs from it, the
 adds the items of two lists of one length, pair by pair. `xs[1:3]` is `(slice xs 1 3)`, the items at the
 indices 1 and 2, `xs[2:]` all the items from index 2, and `xs[:-1]` all but the last.
 
-:::{admonition} Code differs
-:class: note
-The compiler reads `parametric` as `(parametric N (for T LO HI) E ARGS…)`, with the curve written as
-an expression `E` of the name `T` (compiler.py:434). Bead mtp-of7a makes the compiler follow the rule.
-:::
-
 Since a copied random call is a {term}`site` of its own ({numref}`random-site`),
 `(pos (choice corners))` would draw `x` and `y` at two sites, so it is an error. A body `let` holds
 the point once: in `(let ((q (choice corners))) (circle c (pos q)))`, `(pos q)` is `(x (. q 0)) (y (. q 1))`, which
@@ -123,28 +117,9 @@ reads one value.
 
 :::{admonition} Code differs
 :class: note
-The compiler makes these rewrites while it compiles each form, in the same functions that check
-it, and not in a step of their own (for example compiler.py:6471-6479 for `when`, 3074-3087 for
-`wait`, 3745-3764 for an animation item, 1669-1729 for `(C …)` with a choreo `C`). Beads mtp-08wd.5, mtp-08wd.6, mtp-08wd.7, mtp-08wd.8
-and mtp-08wd.2 will make them in the rewrite step. Where the result differs today:
-
-- `p.r` is read as one name with {term}`name parts <name part>` (parse.py:337-395), and each name
-  part after the first as an attribute (compiler.py:5953-5960), so with a local `r`, `xs.r` is an
-  error while `(. xs r)` is an item of `xs` (mtp-ydd4.7.5).
-- `(wait T)` makes no transition object, while `(move none (duration T))` does
-  (compiler.py:3074-3087, 3184-3197). The two .mtpc files differ by that object (mtp-ydd4.7.21).
-- A palette has the type `palette` (compiler.py:1454, types.py:148-162), and the namespace that it
-  means has the type `namespace` (mtp-ydd4.7.22).
-- `(cond (else V))` is {term}`folded <folding>` to the value of `V` and, since it is not a literal,
-  marked const (compiler.py:5653-5657), so `(real v (cond (else 3)))` makes `v` a constant, while
-  `(real v 3)` declares a free variable that a writer may write to (mtp-ydd4.7.46).
-- `cond` assigns to a list written in braces among its values the type of all its other values
-  (compiler.py:6629-6641), while an `if` assigns to it the type of its other branch only
-  (compiler.py:6494-6504) (mtp-08wd.2).
-- `(pos P)` compiles `P` once and splits it (compiler.py:5594-5611), so a random call in `P` is
-  accepted, as one site (mtp-ydd4.7.25).
-- A choreo's argument must be known when compiling, a name or a function (compiler.py:1702-1708),
-  and is compiled once, then bound to the parameter (mtp-08wd.5).
+The parser does not read `T1&T2…`: `(func f ((shape&positioned p)) 1)` is the syntax error "a name
+holds only ASCII letters, digits and hyphens" (mathterpiece/parse.py). The grammar
+(docs/spec/mtp.lark) has no `&` either. Bead mtp-rk1i.1.
 :::
 
 So a qualified name as the target of an `on-drag` is the position of the dragged shape, its `x` or its
@@ -195,7 +170,9 @@ so `(like M)` copies them.
 
 :::{admonition} Code differs
 :class: note
-When `K` is a motif, `(like M)` does not copy its `clip` (mtp-ydd4.7.20).
+The compiler accepts a `(clip …)` on a shape declared with a motif, but writes nothing of it in the
+.mtpc: `_Lowerer.instance` (mathterpiece/middle/lower.py) never writes the clip. So `(like M)` has no
+clip to copy. Beads mtp-08wd.50 and mtp-ydd4.7.20.
 :::
 
 ### Dragging a group
@@ -218,18 +195,10 @@ their own positions. `(on-drag g g.x)` is an error twice over: `g.x` of a group 
 
 :::{admonition} Code differs
 :class: note
-A group has no `shift-x` and no `shift-y`: the compiler and the runtime add a `translate` to it, and
-the drag writes to that, for `(on-drag g g.pos)` too. Bead mtp-1vyc makes the parts of a frame attributes of
-the shape, and bead mtp-67wi makes a drag of a group's `pos` an error.
-:::
-
-:::{admonition} Code differs
-:class: note
-For a bare target, the {term}`runtime` moves each member of a group that is not fixed-size by the
-motion of the pointer (web/src/drag.ts:113-117, drag.ts:155-162), and moves a fixed-size group by
-its `translate` (drag.ts:108-111, drag.ts:149-153). For a `(move …)`, it writes to the group's `x` and `y`
-(drag.ts:138-147), and the compiler marks the `translate` as what the drag writes to only for a
-fixed-size group (compiler.py:4009-4021). Bead mtp-ydd4.7.36 makes the code follow the rule.
+A drag of a group's `shift` follows the rule, but a drag of its `shift-x` or `shift-y` does not: for
+`(on-drag g g.shift-x)`, `Drags.grab` (web/src/drag.ts) starts from the `pos` of the group, which a
+group does not have, and the {term}`runtime` throws "no variable or attribute" at the press. Bead
+mtp-67wi.
 :::
 
 ### `foreach` over a count or a list whose length is known only while drawing
@@ -258,14 +227,6 @@ So with `(int n 3 (>= 0) (<= 5))` and a slider that writes to `n`, `(foreach k n
 `(foreach k (range 0 n) …)` both make 5 copies, and copies 3 and 4 are `none` while `n` is 3. When `n` goes
 back to 5, copies 3 and 4 come back as they were.
 
-:::{admonition} Code differs
-:class: note
-The compiler makes the bounded copies for a count (compiler.py:880-915), but rejects a list whose
-length is known only while drawing, `(range 0 n)` included, with "the length of the list a foreach
-goes through must be known when compiling" (compiler.py:930-934). Bead mtp-ydd4.7.37 makes the
-compiler follow the rule.
-:::
-
 ### The form `.`
 
 This rule exists to specify what `(. X K)` evaluates to for each kind of `K`, since one form reads attributes, items and members.
@@ -288,9 +249,10 @@ attribute `yellow` of the record `marks`, and not the color `yellow`.
 
 :::{admonition} Code differs
 :class: note
-compiler.py:6540-6549 reads `Y` as an attribute only when `has_attr` (compiler.py:6175-6188) finds
-one, and `has_attr` finds no member of a namespace or a formula. So `(. marks yellow)`
-reads the color `yellow` as a key (mtp-ydd4.7.19).
+A `K` that is not a string literal is read only as the name of a member: with a group `g`,
+`(. g (concat 'shift-' 'x'))` is the error "the group has no member 'shift-x'" (`_Prover.member_by`
+in mathterpiece/middle/prove.py). A member named like an attribute of its group, as
+`(group g (circle shift-x (r 1)))`, compiles. Bead mtp-08wd.49.
 :::
 
 ### A movement group written as a step
@@ -301,12 +263,6 @@ This rule exists to specify how the runtime plays a movement group inside anothe
 A movement group inside another one is one step of it. It plays its members with its own `rounds`, and the
 `(defaults …)` of the outer group do not apply inside it.
 ```
-
-:::{admonition} Code differs
-:class: note
-An animation's body does not accept the head `animation` (compiler.py:3097-3103). `(C …)` for a
-choreo `C` is compiled to its steps in place (compiler.py:1714-1729) (mtp-ydd4.7.26).
-:::
 
 ### Names built from values
 
@@ -337,6 +293,17 @@ before.
 
 :::{admonition} Code differs
 :class: note
-The compiler makes each copy first, and then compiles `(name S)` and `(like …)` with the values of
-that copy (compiler.py:1161-1167, compiler.py:5329-5341) (mtp-08wd.1).
+The compiler checks a name built from values only while it writes the copies, and not for every
+value of `S`:
+
+- A `let` that binds such a name reads `none`. The example above compiles, and the `r` of `d-1` to
+  `d-4` in the .mtpc reads the attribute `r` of `none`. Written in place of `prev`, the name works.
+- The type is not checked: when `d-0` is a rect, `@'d-{(- k 1)}'.r` compiles, and reads an `r`
+  that a rect does not have.
+- A copy may declare a name that a declaration before it has, so `(circle @'d-{k}' …)` with `k`
+  from 0 makes a second `d-0`.
+- A name that names nothing is rejected by `_Lowerer._expr` (mathterpiece/middle/lower.py), in the
+  expand step, and not by the prover.
+
+Bead mtp-08wd.51.
 :::
