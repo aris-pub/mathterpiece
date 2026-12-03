@@ -2369,7 +2369,13 @@ class _Prover:
                             # none-for-known-arguments).
                             return NONE
                         return _ranged(base, (ends[0], ends[1]))
-                    return _ranged(base, rg.whole(0 if base == INT else 2))
+                    whole = _ranged(base, rg.whole(0 if base == INT else 2))
+                    lo, hi = (_rng(without_none(self.type_of_node(x))) for x in given[:2])
+                    if lo is None or hi is None or lo[1] > hi[0]:
+                        # The ranges of LO and HI let LO be above HI, where the call is none (Rule
+                        # none-without-ranges).
+                        return union(whole, NONE)
+                    return whole
                 if decl.text == "choice":
                     # (choice xs) is none for an empty list, so it may be none unless the length
                     # of xs is known and above 0 (Rule none-without-ranges).

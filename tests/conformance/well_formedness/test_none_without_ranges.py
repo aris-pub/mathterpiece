@@ -12,6 +12,7 @@ from ._shared import (
 )
 
 RAND = "(import rand choice) (rand-seed sd 1) "
+RANDS = "(import rand rand rand-int) (rand-seed sd 1) "
 
 
 # A list of known length n that is bound, since it reads the free variable k.
@@ -125,3 +126,14 @@ class TestAnEmptyList:
 
     def test_a_number_beside_it(self):
         accepted("(real k 1) (real v (min k {}))")
+
+    def test_rand_int_whose_ends_never_cross(self):
+        none_iff(RANDS, "(rand-int 1 6)", False, "int")
+        none_iff(RANDS + "(int lo 1 (>= 0) (<= 2))", "(rand-int lo 3)", False, "int")
+
+    def test_rand_int_whose_ends_may_cross(self):
+        none_iff(RANDS + "(int lo 1 (>= 0) (<= 10))", "(rand-int lo 3)", True, "int")
+
+    def test_rand_whose_ends_may_cross(self):
+        none_iff(RANDS + "(real hi 1 (>= -1) (<= 1))", "(rand 0 hi)", True)
+        none_iff(RANDS, "(rand)", False)
