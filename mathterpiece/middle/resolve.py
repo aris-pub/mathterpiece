@@ -1227,8 +1227,8 @@ class _Resolver:
             else:
                 if slot["name"] == "VALUE":
                     value = x
-                guard = slot["name"] == "CONDITIONS"
-                out.append(self.body_expr(x, scope) if guard else self.expr(x, scope))
+                body = slot["name"] in ("CONDITIONS", "OPTIONS")
+                out.append(self.body_expr(x, scope) if body else self.expr(x, scope))
         for x in likes:
             for item in self.copies(x, scope, head, None, out, value):
                 if _head_label(item) is None:
