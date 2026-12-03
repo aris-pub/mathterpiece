@@ -2664,7 +2664,7 @@ class _Prover:
                         rules=("one-show-and-hide-per-shape",),
                     )
                 seen.add(key)
-            if kind in ("on-view", "on-ready"):
+            if kind in ("on-view", "on-ready", "on-live", "on-quiet"):
                 movements = [y for y in x.items[1:] if self.is_movement_node(y)]
                 if not movements:
                     self.fail(

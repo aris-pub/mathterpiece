@@ -321,7 +321,7 @@ This rule exists to list the members of a variable, and to mark the variables th
 
 ```{rule} mtpc-variable-entries
 An entry of kind `variable` has `"value"`, its value, free, started or bound ({numref}`mtpc-containers`),
-and `"token"`, which is `true` for a variable of type `color` or `font` and `false` otherwise. A token
+and `"token"`, which is `true` for a variable of type `font` and `false` otherwise. A token
 holds its declared value, which the runtime uses where the CSS of the page sets none
 ({numref}`compiler-never-acts-while-drawing`). A variable that holds the value of a binding of a `let`
 whose body holds declarations has `"let"`, the name of that binding, and `"name": null`. Every
@@ -392,7 +392,7 @@ and every listener that has `"active"` holds in it a bool, free, started or boun
 | `on-enter`, `on-leave` | `"shape"`: the id of a shape or of a term. `"animation"`: an id. `"active"` |
 | `on-show`, `on-hide` | `"shape"`: the id of a shape, a group or a shape declared with a motif, and for each of the last two, the runtime plays the listener for each of its shapes that has no listener of the same kind of its own. `"animation"`: an id, whose movements write only to the stand-in of the shape, which the runtime draws in the canvas of `"in"` ({numref}`runtime-adds-no-objects`). No `"active"` and no `"priority"` |
 | `on-view`, `on-ready` | `"view"`: the id of a canvas. `"animation"`: an id. `"active"` |
-| `on-live`, `on-quiet` | `"view"`: the id of a canvas, a readout or a display. `"animation"`: an id, or `null` when the listener has no movement. `"active"`. A view with an `on-live` has a quiet mode, and the view of every `on-quiet` also has an `on-live` ({doc}`lifecycle`) |
+| `on-live`, `on-quiet` | `"view"`: the id of a canvas, a readout or a display. `"animation"`: an id. `"active"`. A view with an `on-live` has a quiet mode, and the view of every `on-quiet` also has an `on-live` ({doc}`lifecycle`) |
 ```
 
 This rule exists so that the runtime triggers each writer only in the views that it belongs to.
