@@ -7,7 +7,7 @@ from mathterpiece.errors import CompileError
 from mathterpiece.middle.compile import prove_forms
 from mathterpiece.parse import parse
 
-from ..support import accepted, compile_error, mtpc, obj, raw_mtpc
+from ..support import accepted, compile_error, free, mtpc, obj, raw_mtpc
 
 rule = pytest.mark.rule
 
@@ -30,4 +30,24 @@ def given(attribute: dict):
     return attribute["free"]
 
 
-__all__ = ["accepted", "broken_rule", "compile_error", "control", "given", "pytest", "rule"]
+def refused(src: str, label: str) -> None:
+    """The steps up to the prove step reject the source, with an error that cites the rule with
+    this label."""
+    forms = parse(src)
+    with pytest.raises(CompileError) as e:
+        prove_forms(forms, None)
+    assert label in e.value.rules
+
+
+__all__ = [
+    "accepted",
+    "broken_rule",
+    "compile_error",
+    "control",
+    "free",
+    "given",
+    "mtpc",
+    "pytest",
+    "refused",
+    "rule",
+]

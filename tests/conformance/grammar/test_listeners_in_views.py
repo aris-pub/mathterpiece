@@ -53,5 +53,33 @@ class TestListenersInViews:
             " (canvas w s (foreach i 2 (on-click c (move c.r (to i)))))"
         )
 
+    @pytest.mark.parametrize(
+        "listener",
+        [
+            "(on-click c (move none))",
+            "(on-drag c c.pos)",
+            "(on-pointermove (move none))",
+            "(on-release c (move none))",
+            "(on-dragstart c (move none))",
+            "(on-dragend c (move none))",
+            "(on-enter c (move none))",
+            "(on-leave c (move none))",
+            "(on-click f.t (move none))",
+            "(on-view (move none))",
+            "(on-ready (move none))",
+            "(on-show c (at-once (move c.drawn (to 1)) (move c.opacity (to 1))))",
+            "(on-hide c (at-once (move c.drawn (to 0)) (move c.opacity (to 0))))",
+        ],
+    )
+    @pytest.mark.parametrize("around", ["{}", "(let ((i 2)) {})", "(foreach i 2 {})"])
+    def test_a_readout_holds_no_other_listener_than_on_live_and_on_quiet(self, listener, around):
+        before = "(scene s (circle c (r 1))) (formula f $'\\term{t}{x}') "
+        compile_error(f"{before}(readout q 'a' {around.format(listener)})")
+
+    @pytest.mark.parametrize("around", ["{}", "(let ((i 2)) {})"])
+    def test_a_readout_holds_an_on_live_and_an_on_quiet(self, around):
+        listeners = around.format("(on-live (move none)) (on-quiet (move none))")
+        accepted(f"(readout q 'a' (on-live (move none)) {listeners})")
+
     def test_a_parameter_may_have_the_type_of_a_listener(self):
         accepted("(func f ((on-click k)) (type-of k))")

@@ -24,7 +24,7 @@
     (move size (to 1) (duration 1)))
   (label 'grow the square'))
 (play spin (in-order (defaults (duration 2)) (move heading (to 360)) (move heading (to 0)))
-  (buttons true))
+  (label 'spin') (buttons true))
 (toggle show show-angle (label 'show the angle'))
 (readout r f'angle = {heading:.1f}°')
 (canvas figure (pan true) (zoom 1 10) (x -7) (y -7) (width 14) (height 14) (toggle-duration 0.5)

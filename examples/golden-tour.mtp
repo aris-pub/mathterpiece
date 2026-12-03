@@ -61,7 +61,7 @@
 
 ; Each stop but the last rests a moment before the next.
 (play tour (in-order (quarter) (third) (two-fifths) (golden))
-  (buttons true) (rest 2.5)
+  (label 'tour') (buttons true) (rest 2.5)
   (labels 'A quarter turn' 'A third of a turn' 'Two fifths of a turn' 'The golden angle')
   doc@'Plays the tour: a quarter turn, a third, two fifths, then the golden angle.')
 

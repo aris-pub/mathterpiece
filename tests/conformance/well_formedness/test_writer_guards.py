@@ -6,6 +6,7 @@ from ._shared import (
     examples,
     given,
     pytest,
+    rejected,
     rule,
     st,
 )
@@ -67,6 +68,165 @@ class TestGuardForms:
 
     def test_a_guard_of_a_control_on_a_container_that_it_does_not_write_to(self):
         compile_error(button("(<= j 2)", "(real k 0) (real j 0) "))
+
+
+PLAYED = "(real k 0) (real j 0) (movement m k (to 2)) "
+ANIMATIONS = [
+    "(animation go () (move k (to 2)))",
+    "(animation go () (in-order (wait 1) (move k (to 2))))",
+    "(animation one () (move k (to 2))) (animation go () (in-order (one) (wait 1)))",
+]
+SHAPES = "(scene s (circle c (r 1)) (circle d (r 1)) (group g (circle a (r 1)) (circle e (r 1)))) "
+GROW = "(animation grow ((circle q)) (move q.r (to 2))) "
+
+
+@rule("writer-guards")
+class TestAnimationsAndDeclaredMovements:
+    @pytest.mark.parametrize("kind", ["button", "play", "stepper"])
+    @pytest.mark.parametrize("animation", ANIMATIONS)
+    @pytest.mark.parametrize("effect", ["(go)", "(in-order (go) (wait 1))"])
+    def test_the_container_that_an_animation_writes_to(self, kind, animation, effect):
+        src = f"{PLAYED}{animation} ({kind} b {effect} "
+        accepted(src + "(<= k 1))")
+        accepted(src + "(<= k j))")
+        rejected(src + "(<= j 1))")
+        rejected(src + "(<= k (+ k 1)))")
+
+    @pytest.mark.parametrize("effect", ["m", "(at-once m (wait 1))"])
+    def test_the_container_that_a_declared_movement_writes_to(self, effect):
+        accepted(f"{PLAYED}(button b {effect} (<= k 1))")
+        rejected(f"{PLAYED}(button b {effect} (<= j 1))")
+
+    def test_an_attribute_of_an_argument(self):
+        src = SHAPES + GROW + "(button b (grow c) {})"
+        accepted(src.format("(<= c.r 3)"))
+        rejected(src.format("(<= d.r 3)"))
+        rejected(src.format("(<= c.x 3)"))
+
+    def test_an_attribute_of_an_argument_of_an_animation_in_an_animation(self):
+        src = (
+            SHAPES + GROW + "(animation two ((circle p)) (at-once (grow p))) (button b (two c) {})"
+        )
+        accepted(src.format("(<= c.r 3)"))
+        rejected(src.format("(<= d.r 3)"))
+
+    def test_a_default_of_a_parameter(self):
+        src = SHAPES + (
+            "(animation grow (((string (one-of 'x' 'y')) k 'x')) (move (. c k) (to 2)))"
+            " (button b (grow) {})"
+        )
+        accepted(src.format("(<= c.x 3)"))
+        rejected(src.format("(<= c.y 3)"))
+
+    def test_a_foreach_in_an_animation(self):
+        src = SHAPES + "(animation grow () (at-once (foreach p g.members (move p.r (to 2)))))"
+        accepted(src + " (button b (grow) (<= a.r 3) (<= g.e.r 3))")
+        rejected(src + " (button b (grow) (<= c.r 3))")
+        rejected(src + " (button b (grow) (<= a.x 3))")
+
+    def test_the_x_of_a_shape_whose_pos_an_animation_writes(self):
+        src = SHAPES + "(animation go ((circle q)) (move q.pos (to [2 0]))) (button b (go c) {})"
+        accepted(src.format("(<= c.x 1) (>= c.y 0)"))
+        rejected(src.format("(<= c.r 1)"))
+
+    def test_a_listener(self):
+        src = SHAPES + GROW + "(canvas v s (on-click c (grow c) {}))"
+        accepted(src.format("(<= c.r 3)"))
+        rejected(src.format("(<= d.r 3)"))
+
+    def test_a_listener_on_a_view(self):
+        src = SHAPES + GROW + "(canvas v s (on-ready (grow c) {}))"
+        accepted(src.format("(<= c.r 3)"))
+        rejected(src.format("(<= d.r 3)"))
+
+
+@rule("writer-guards")
+class TestParts:
+    @pytest.mark.parametrize("target", ["pt.x", "pt[0]"])
+    @pytest.mark.parametrize("guard", ["pt.x", "pt[0]"])
+    def test_the_x_of_a_point(self, target, guard):
+        src = f"(point pt [0 0]) (slider sl {target} (from 0) (to 1) "
+        accepted(src + f"(<= {guard} 1))")
+        accepted(src + f"(<= {guard} pt.y))")
+        rejected(src + "(<= pt.y 1))")
+        rejected(src + f"(<= {guard} (* 2 pt.x)))")
+        rejected(src + f"(<= {guard} (dist pt [0 0])))")
+
+    def test_a_movement_of_a_whole_point(self):
+        src = "(point pt [0 0]) (button b (move pt (to [1 1])) {})"
+        accepted(src.format("(<= pt.x 1) (<= pt.y 1)"))
+        rejected(src.format("(<= pt.x (* 2 pt[0]))"))
+
+    def test_a_limit_that_reads_a_point_through_a_bound_container(self):
+        src = "(point pt [0 0]) (real w (* 2 {})) (slider sl pt.x (from 0) (to 1) (<= pt.x w))"
+        accepted(src.format("pt.y"))
+        rejected(src.format("pt.x"))
+        rejected(src.format("pt[0]"))
+
+    @pytest.mark.parametrize("target", ["(. (. c 'pos') 0)", "(. (. c 'pos') 'x')", "c.pos.x"])
+    @pytest.mark.parametrize("guard", ["c.x", "c.pos[0]", "c.pos.x"])
+    def test_the_x_of_the_pos_of_a_shape(self, target, guard):
+        src = f"{SHAPES}(slider w {target} (from 0) (to 1) "
+        accepted(src + f"(<= {guard} 1))")
+        accepted(src + f"(<= {guard} c.y))")
+        rejected(src + "(<= c.y 1))")
+        rejected(src + f"(<= {guard} (* 2 c.x)))")
+
+    @pytest.mark.parametrize("target", ["c.pos.x", "c.pos[0]"])
+    def test_the_x_of_a_pos_is_a_target_only_when_it_is_free(self, target):
+        src = (
+            "(real k 1) (scene s (circle c (r 1) (x {}))) " + f"(slider w {target} (from 0) (to 1))"
+        )
+        accepted(src.format("free@k"))
+        rejected(src.format("(* 2 k)"))
+
+    @pytest.mark.parametrize("guard", ["g.a.r", "g[0].r", "g[-2].r"])
+    def test_an_attribute_of_a_member(self, guard):
+        for target in ["g.a.r", "g[0].r", "g.r"]:
+            src = f"{SHAPES}(button b (move {target} (to 2)) "
+            accepted(src + f"(<= {guard} 1))")
+            accepted(src + f"(<= {guard} c.r))")
+            rejected(src + f"(<= {guard} (* 2 g.a.r)))")
+        rejected(f"{SHAPES}(button b (move g.e.r (to 2)) (<= {guard} 1))")
+
+    @pytest.mark.parametrize("movement", ["(move p.r (to 2))", "(grow p)"])
+    def test_a_shape_that_a_foreach_around_the_writer_names(self, movement):
+        src = f"{SHAPES}{GROW}(canvas v s (foreach p g.members (on-click p {movement} {{}})))"
+        accepted(src.format("(<= p.r 3)"))
+        accepted(src.format("(<= p.r c.r)"))
+        rejected(src.format("(<= p.x 3)"))
+        rejected(src.format("(<= a.r 3)"))
+        rejected(src.format("(<= p.r (* 2 p.r))"))
+        rejected(src.format("(<= p.r a.r)"))
+
+    def test_the_x_of_a_shape_that_a_foreach_around_the_writer_names(self):
+        accepted(SHAPES + "(canvas v s (foreach p g.members (on-drag p p.pos (<= p.x 3))))")
+        rejected(SHAPES + "(canvas v s (foreach p g.members (on-drag p p.pos (<= p.r 3))))")
+
+    def test_a_member_by_an_index_that_is_known_in_each_copy(self):
+        src = SHAPES + "(foreach i 2 (button @'b-{i}' (move TARGET (to 2)) (<= g[i].r 3)))"
+        accepted(src.replace("TARGET", "g.r"))
+        rejected(src.replace("TARGET", "g[0].r"))
+
+    def test_a_member_by_an_index_that_is_known_only_while_drawing(self):
+        src = SHAPES + "(int i 0 (>= 0) (<= 1)) (button b (move g.r (to 2)) (<= {} {}))"
+        rejected(src.format("g[i].r", 3))
+        rejected(src.format("a.r", "g[i].r"))
+
+    def test_a_point_whose_name_is_built(self):
+        src = "(foreach i 2 (point @'p-{i}' [0 0])) (slider w TARGET (from 0) (to 1) (<= GUARD 1))"
+        for target in ["@'p-{0}'.x", "p-0.x"]:
+            here = src.replace("TARGET", target)
+            accepted(here.replace("GUARD", "p-0.x"))
+            accepted(here.replace("GUARD", "@'p-{0}'.x"))
+            rejected(here.replace("GUARD", "p-0.y"))
+            rejected(here.replace("GUARD", "p-1.x"))
+
+    def test_the_x_of_a_polyline(self):
+        src = "(scene s (polyline p (points {[0 0] [1 1]}))) (slider w p.x (from 0) (to 1) "
+        accepted(src + "(<= p.x 1))")
+        rejected(src + "(<= p.y 1))")
+        rejected(src + "(<= p.x (+ 1 p.x)))")
 
 
 @rule("writer-guards")

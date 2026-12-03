@@ -3,16 +3,6 @@
 A control is a {term}`component` that the reader acts on to write to the world model. This page lists
 the signature of each control ({ref}`signatures`) and what each one writes.
 
-:::{admonition} Code differs
-:class: note
-The runtime has every control on this page. The compiler differs in these ways:
-
-- A slider or a dial compiles with a `step` or a `ticks` of 0 or below. A dial compiles with a target
-  that is not modular. Beads mtp-08wd.85 and mtp-08wd.86.
-- A control compiles with a required argument left out. Bead mtp-08wd.87.
-- A control with no `label` has its name as its label. Bead mtp-08wd.88.
-:::
-
 ## What every control takes
 
 This rule exists so that every control takes the same common arguments, which the signatures below then need not repeat.

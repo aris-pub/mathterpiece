@@ -62,7 +62,7 @@ from mathterpiece.middle.types import (
     union,
     without_none,
 )
-from mathterpiece.middle.writers import SELECTS, holds_guards, holds_options
+from mathterpiece.middle.writers import JUMPERS, SELECTS, holds_guards, holds_options
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -1762,8 +1762,10 @@ class _Prover:
                 rules=("contexts",),
             )
 
-    def listener_places(self, node: Node, in_view: bool = False) -> None:
-        """Rule listeners-in-views: a listener is written only in the body of a view."""
+    def listener_places(self, node: Node, view: str | None = None) -> None:
+        """Rule listeners-in-views: a listener is written only in the body of a view, and a readout
+        holds only the listeners on-live and on-quiet. view is the kind of the view whose body
+        holds the node."""
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
@@ -1771,20 +1773,26 @@ class _Prover:
         listener = label in LISTENER_HEADS and not (
             len(node.items) > 1 and isinstance(node.items[1], Def)
         )
-        if listener and not in_view:
+        if listener and view is None:
             self.fail(
                 f"an {label} is written only in the body of a view",
                 node,
                 rules=("listeners-in-views",),
             )
+        if listener and view == "readout" and label not in ("on-live", "on-quiet"):
+            self.fail(
+                f"a readout holds no {label}: its listeners are on-live and on-quiet",
+                node,
+                rules=("listeners-in-views",),
+            )
         if label in ("canvas", "readout", "display"):
-            start = 2
-        elif in_view and label in ("let", "foreach"):
+            start, view = 2, label
+        elif view is not None and label in ("let", "foreach"):
             start = 2 if label == "let" else 3
         else:
             start = len(node.items)
         for k, x in enumerate(node.items):
-            self.listener_places(x, k >= start)
+            self.listener_places(x, view if k >= start else None)
 
     def docstring(self, node: Form) -> None:
         """Rule docstrings: one docstring, a plain string literal, after the arguments of a
@@ -2100,6 +2108,8 @@ class _Prover:
         ]:
             # (text NAME VALUE:string …): the value is required (Rule shape-signatures).
             self.fail("a text takes its value, a string", node, rules=("shape-signatures",))
+        if kind in CONTROLS:
+            self.required_arguments(node, kind, sig)
         start = sig_start
         k = 0
         seen: set = set()
@@ -2231,6 +2241,8 @@ class _Prover:
                     expected = union(expected, NONE) if nullable else expected
                     expected = self.unless_checked(expected, x.items[1])
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
+                if kind in ("slider", "dial") and label in ("step", "ticks") and values:
+                    self.above_0(x.items[1], values[0], label, kind)
             else:
                 slot = slots[min(k, len(slots) - 1)] if slots else None
                 if slot is not None and slot["name"] in ("TARGET", "LOW", "HIGH"):
@@ -2264,6 +2276,48 @@ class _Prover:
                     k += 1
         if kind in SELECTS:
             self.select(node, kind, body, written)
+
+    def required_arguments(self, node: Form, kind: str, sig: dict) -> None:
+        """A control has each argument without a default in its signature (Rules jumper-signatures
+        and mover-signatures)."""
+        named, slots = sig["named"], sig["positional"]
+        items = node.items[2:]
+        missing = [
+            f"({label} …)"
+            for label, spec in named.items()
+            if "args" not in spec
+            and "default" not in spec
+            and not any(_label(x) == label and len(x.items) > 1 for x in items)
+        ]
+        given = [
+            x
+            for x in items
+            if not (
+                _label(x) in named
+                or _label(x) in ("doc", "opt")
+                or holds_guards(x)
+                or (kind in SELECTS and holds_options(x))
+            )
+        ]
+        # The first slot is the name.
+        needed = [slot["name"] for slot in slots[1:] if slot["mult"] == ""]
+        missing += needed[len(given) :]
+        if missing and kind in JUMPERS:
+            self.fail(f"a {kind} takes {missing[0]}", node, rules=("jumper-signatures",))
+        if missing:
+            self.fail(f"a {kind} takes {missing[0]}", node, rules=("mover-signatures",))
+
+    def above_0(self, node: Node, t: Type, label: str, kind: str) -> None:
+        """A step or a ticks that is 0 or below is a compile error (Rule slider-and-dial). One whose
+        value is not known when compiling is refused when none of its values is above 0."""
+        values = [
+            self.evaluate_in(node, self.with_lets(node, env))
+            for env in self.loop_copies(self.loops_read([node]), {})
+        ]
+        values.append(self.known(node))
+        ends = _rng(t)
+        if any(_is_plain_number(v) and v <= 0 for v in values) or ends is not None and ends[1] <= 0:
+            self.fail(f"the {label} of a {kind} is above 0", node, rules=("slider-and-dial",))
 
     def select(self, node: Form, kind: str, body: list, written: list) -> None:
         """The kind, the options and the guards of a select or a multi-select. written holds the
@@ -2319,6 +2373,15 @@ class _Prover:
             if self.is_spread(x) and isinstance(_strip(without_none(t)), ListT):
                 # A control that writes to a spread writes to each member (Rule spreads).
                 t = _strip(without_none(t)).item
+        if slot["type"] == "modular":
+            # Every modular type is meant, and no type is the union of them all.
+            if t != UNKNOWN and not isinstance(_strip(t), Modular):
+                self.fail(
+                    f"the target of a dial is of type {t}, where a modular type is expected",
+                    x,
+                    rules=("jumper-signatures",),
+                )
+            return t
         if slot["type"] is None:
             # A select writes to a container of any type (Rule jumper-signatures).
             core = _strip(without_none(t))
@@ -6079,6 +6142,7 @@ NAMED_KINDS = frozenset(
     """scene formula canvas readout display slider range-slider dial number-field text-field
     toggle select multi-select button play stepper""".split()
 )
+CONTROLS = JUMPERS | {"button", "play", "stepper"}
 CLIP_KINDS = frozenset({"circle", "rect", "ellipse", "triangle", "polygon", "ring"})
 TOP_LEVEL_HEADS = frozenset(
     """type interface motif variant animation scene formula record font palette parametric
