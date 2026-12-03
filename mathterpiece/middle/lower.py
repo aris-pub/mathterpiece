@@ -490,7 +490,9 @@ class _Lowerer:
         except TooDeep:
             # Rule call-depth-limit.
             raise CompileError(
-                "a call known when compiling goes deeper than 256 calls", node.pos
+                "a call known when compiling goes deeper than 256 calls",
+                node.pos,
+                rules=("call-depth-limit",),
             ) from None
         except (NotKnown, RecursionError, TypeError, ValueError, ZeroDivisionError):
             raise NotKnown from None
@@ -667,6 +669,7 @@ class _Lowerer:
                 raise CompileError(
                     "a foreach over a count known only while drawing needs an upper bound",
                     node.items[2].pos,
+                    rules=("foreach-copies",),
                 ) from None
             over, bound = int(r[1]), node.items[2]
         items = list(range(over)) if isinstance(over, int) and not isinstance(over, bool) else over
@@ -696,6 +699,7 @@ class _Lowerer:
                 "a foreach over a list whose length is known only while drawing needs an upper"
                 " bound",
                 listed.pos,
+                rules=("foreach-bounded-length",),
             )
         count = Form((Name((".",), listed.pos), listed, StrLit("length", listed.pos)), listed.pos)
         for k in range(bound):

@@ -401,6 +401,7 @@ class _Resolver:
                     raise CompileError(
                         "a seed is a free variable of type rand-seed (Rule seed-variable)",
                         given.pos,
+                        rules=("seed-variable",),
                     )
                 if needs:
                     if default is None:
@@ -431,24 +432,34 @@ class _Resolver:
         if real in self.files:
             return self.files[real]
         if real in self.reading:
-            raise CompileError(f"{path.name} imports itself, through the files it imports", pos)
+            raise CompileError(
+                f"{path.name} imports itself, through the files it imports",
+                pos,
+                rules=("import-same-file",),
+            )
         seen = self.file_names.get(path.name)
         if seen is not None and seen != real:
-            raise CompileError(f"two different files named {path.name} are imported", pos)
+            raise CompileError(
+                f"two different files named {path.name} are imported",
+                pos,
+                rules=("import-same-file",),
+            )
         self.file_names[path.name] = real
         self.reading.append(real)
         stem = path.stem
         try:
             forms = parse(real.read_text(encoding="utf-8"), stem)
         except ParseError as e:
-            raise CompileError(f"{path.name}: {e.msg}", e.pos) from e
+            raise CompileError(f"{path.name}: {e.msg}", e.pos, rules=("import-same-file",)) from e
         from mathterpiece.middle.rewrite import rewrite
 
         forms = rewrite(forms)
         for f in forms:
             if not self.importable(f):
                 raise CompileError(
-                    f"{path.name} holds a form that a file to import may not hold", f.pos
+                    f"{path.name} holds a form that a file to import may not hold",
+                    f.pos,
+                    rules=("import-same-file",),
                 )
         self.imported.append(self.file(forms, real))
         self.stems.append(stem)
@@ -863,7 +874,7 @@ class _Resolver:
             )
         if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
             # Only a shape may go without a name (Rule variables).
-            raise CompileError("a variable takes a name", node.pos)
+            raise CompileError("a variable takes a name", node.pos, rules=("variables",))
         type_ = self.type_(first, scope)
         name = self.define(node.items[1], scope, "variable")
         if isinstance(name, Def):
@@ -931,10 +942,16 @@ class _Resolver:
         were resolved where M is declared, so they still refer to what they referred to there."""
         m = like.items[1]
         if _text(m) is None:
-            raise CompileError("like takes the name of a declaration", like.pos)
+            raise CompileError(
+                "like takes the name of a declaration", like.pos, rules=("like-copies",)
+            )
         ref = scope.lookup(_text(m), m.pos)
         if not isinstance(ref, Ref) or ref.decl not in self.declared:
-            raise CompileError(f"like copies a declaration, and {_text(m)!r} is not one", m.pos)
+            raise CompileError(
+                f"like copies a declaration, and {_text(m)!r} is not one",
+                m.pos,
+                rules=("like-copies",),
+            )
         source = self.declared[ref.decl]
         kind = self.decls[ref.decl].kind
         have = {_head_label(x) for x in out} - {None}
@@ -962,7 +979,11 @@ class _Resolver:
             and kind in (head, "movement" if head == "move" else head)
         )
         if not same:
-            raise CompileError(f"(like {_text(m)}) copies a declaration of another kind", m.pos)
+            raise CompileError(
+                f"(like {_text(m)}) copies a declaration of another kind",
+                m.pos,
+                rules=("like-copies",),
+            )
         copied = []
         for item in source.items[1:]:
             label = _head_label(item)
@@ -1003,7 +1024,11 @@ class _Resolver:
         for x in node.items[1:]:
             if _head(x) == "as" and "as" in named and not (len(x.items) == 2 and _text(x.items[1])):
                 # Rule pointer-binding: (as N) takes one name.
-                raise CompileError("(as N) takes a name, which stands for the pointer", x.pos)
+                raise CompileError(
+                    "(as N) takes a name, which stands for the pointer",
+                    x.pos,
+                    rules=("pointer-binding",),
+                )
             if _head(x) == "as" and "as" in named and len(x.items) == 2 and _text(x.items[1]):
                 as_scope = _Scope(scope, self, body=False)
                 as_scope.add(_text(x.items[1]), "binding", x.items[1].pos)
@@ -1018,7 +1043,11 @@ class _Resolver:
             if h == "like" and len(x.items) == 2:
                 if named_seen:
                     # Rule named-arguments-first: (like …) comes first.
-                    raise CompileError("(like …) comes first among the named arguments", x.pos)
+                    raise CompileError(
+                        "(like …) comes first among the named arguments",
+                        x.pos,
+                        rules=("named-arguments-first",),
+                    )
                 likes.append(x)
                 continue
             if h in named and h not in ("doc",):

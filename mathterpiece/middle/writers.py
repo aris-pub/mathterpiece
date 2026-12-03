@@ -163,8 +163,8 @@ class _Writers:
         self.reads: dict[tuple, set] = {}
         self.kinds: dict[int, str] = {}
 
-    def fail(self, msg: str, node: Node) -> None:
-        raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos)
+    def fail(self, msg: str, node: Node, rules: tuple[str, ...] = ()) -> None:
+        raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos, rules)
 
     # What each container is, and what it reads.
 
@@ -221,7 +221,11 @@ class _Writers:
                     and isinstance(n.items[1], Ref)
                     and n.items[1].decl == key
                 ):
-                    self.fail(f"a shape in {what} reads the box of {what}, which holds it", n)
+                    self.fail(
+                        f"a shape in {what} reads the box of {what}, which holds it",
+                        n,
+                        rules=("no-dependency-cycles",),
+                    )
 
     def collect(self, node: Node) -> None:
         if not isinstance(node, Form) or not node.items:
@@ -315,7 +319,11 @@ class _Writers:
                 for n in _walk(x):
                     if isinstance(n, Ref) and n.decl == key:
                         # Rule self-reference: the clip and the defaults never read the collection.
-                        self.fail(f"the {label} of a collection may not read the collection", n)
+                        self.fail(
+                            f"the {label} of a collection may not read the collection",
+                            n,
+                            rules=("self-reference",),
+                        )
             if label in GROUP_OWN or not isinstance(x, Form):
                 continue
             # g.members.length, the number of the members, is known when compiling, except in
@@ -345,9 +353,17 @@ class _Writers:
                 part = n.items[2]
                 if isinstance(part, StrLit):
                     if part.value not in members and part.value not in GROUP_ATTRIBUTES:
-                        self.fail("a member of a group may not read the whole group", n)
+                        self.fail(
+                            "a member of a group may not read the whole group",
+                            n,
+                            rules=("self-reference",),
+                        )
                 elif _known(part) is None and not self.known_after_expand(part):
-                    self.fail("a member of a group may not read a member chosen while drawing", n)
+                    self.fail(
+                        "a member of a group may not read a member chosen while drawing",
+                        n,
+                        rules=("self-reference",),
+                    )
 
     def known_index(self, node: Node):
         """An index known when compiling: a literal, or a variable whose value the prove step
@@ -426,7 +442,11 @@ class _Writers:
             body = {_label(x) for x in node.items[2:]}
             if "on-quiet" in body and "on-live" not in body:
                 # Rule on-quiet-needs-on-live.
-                self.fail("an on-quiet is in a view whose body holds an on-live", node)
+                self.fail(
+                    "an on-quiet is in a view whose body holds an on-live",
+                    node,
+                    rules=("on-quiet-needs-on-live",),
+                )
         if label == "movement" and len(node.items) > 2:
             self.target(node.items[2], node, False)
         for x in node.items[1:]:
@@ -446,7 +466,11 @@ class _Writers:
                 isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond")
             ):
                 # Rule writer-guards: a guard is one comparison (OP A B).
-                self.fail("a guard is a comparison (OP A B), OP one of <, <=, > and >=", x)
+                self.fail(
+                    "a guard is a comparison (OP A B), OP one of <, <=, > and >=",
+                    x,
+                    rules=("writer-guards",),
+                )
             elif isinstance(x, Form) and isinstance(x.items[0], Ref) and kind in WRITERS:
                 # A guard must be one of the four comparisons (Rule writer-guards).
                 if (
@@ -491,7 +515,14 @@ class _Writers:
                         if isinstance(r, Ref) and r.decl in given:
                             reads |= set(self.depends(given[r.decl]))
                     if written & reads:
-                        self.fail("the to of a movement in an on-view reads its target", use)
+                        self.fail(
+                            "the to of a movement in an on-view reads its target",
+                            use,
+                            rules=(
+                                "on-view-reads-no-target",
+                                "animation-movements",
+                            ),
+                        )
             head = m.items[0] if isinstance(m, Form) and m.items else None
             if isinstance(head, Ref) and head.decl in self.animations:
                 self.use_reads_no_target(m, given)
@@ -502,7 +533,11 @@ class _Writers:
         written = set(self.target_ids(move.items[1]))
         for x in move.items[2:]:
             if _label(x) == "to" and len(x.items) == 2 and written & self.depends(x.items[1]):
-                self.fail("the to of a movement in an on-view reads its target", x)
+                self.fail(
+                    "the to of a movement in an on-view reads its target",
+                    x,
+                    rules=("on-view-reads-no-target",),
+                )
 
     def shows(self, node: Form, kind: str) -> None:
         """Rule show-and-hide-movements: the movement writes to the drawn and the opacity of the
@@ -510,7 +545,7 @@ class _Writers:
         source = node.items[1] if len(node.items) > 1 else None
         moves = [x for x in node.items[2:] if isinstance(x, Form) and _label(x) not in ("doc",)]
         if not moves:
-            self.fail(f"an {kind} takes a movement", node)
+            self.fail(f"an {kind} takes a movement", node, rules=("show-and-hide-movements",))
         if not isinstance(source, Ref):
             return
         written = self.writes_of(node, {})
@@ -529,6 +564,7 @@ class _Writers:
                 f"the movement of an {kind} writes to the drawn and the opacity of its source and"
                 " of every shape that it holds",
                 node,
+                rules=("show-and-hide-movements",),
             )
         inside = {source.decl}
         todo = [source.decl]
@@ -544,6 +580,7 @@ class _Writers:
                     f"the movement of an {kind} writes only to attributes of its source and of"
                     " the shapes that it holds",
                     node,
+                    rules=("show-and-hide-targets",),
                 )
 
     def movement(self, node: Form, stand_in: bool) -> list:
@@ -650,11 +687,17 @@ class _Writers:
             if d is None or d.kind not in ("variable", "import"):
                 if d is not None and d.kind in ("instance", *SHAPES):
                     return []
-                self.fail(f"{node.text!r} is not a container that a writer may write to", node)
+                self.fail(
+                    f"{node.text!r} is not a container that a writer may write to",
+                    node,
+                    rules=("writable-targets",),
+                )
             status = self.status.get(container, "free")
             if status != "free" and not stand_in:
                 self.fail(
-                    f"{node.text!r} is {status}, and only a free container may be written to", node
+                    f"{node.text!r} is {status}, and only a free container may be written to",
+                    node,
+                    rules=("writable-targets",),
                 )
             self.written.add(container)
             return [container]
@@ -670,6 +713,7 @@ class _Writers:
                         "an item of a list or a member of a group that is written to is chosen"
                         " by an index known when compiling",
                         part,
+                        rules=("writable-targets",),
                     )
                 return self.target(whole, at, stand_in) if isinstance(whole, Ref) else []
             if isinstance(whole, Ref) and whole.decl in self.kinds:
@@ -686,6 +730,7 @@ class _Writers:
                             f"the {label} of {whole.text!r} is {status}, and only a free"
                             " container may be written to",
                             node,
+                            rules=("writable-targets",),
                         )
                     out.append(container)
                 if kind in ("group", "row", "column") and part.value not in GROUP_ATTRIBUTES:
@@ -700,6 +745,7 @@ class _Writers:
                                     f"the {label} of a member of {whole.text!r} is {status}, and"
                                     " only a free container may be written to",
                                     node,
+                                    rules=("writable-targets",),
                                 )
                             out.append(container)
                 self.written.update(out)
@@ -716,6 +762,7 @@ class _Writers:
                     "a member of a group that is written to is chosen by an index known when"
                     " compiling",
                     whole.items[2],
+                    rules=("writable-targets",),
                 )
             if isinstance(whole, Ref) and part.value not in ("pos",):
                 # An attribute of a shape that a binding names, as d.value in a foreach over
@@ -723,7 +770,11 @@ class _Writers:
                 return [("a", whole.decl, part.value)]
             return []
         if isinstance(node, Form):
-            self.fail("the target of a writer is a name or a qualified name", node)
+            self.fail(
+                "the target of a writer is a name or a qualified name",
+                node,
+                rules=("writable-targets",),
+            )
         return []
 
     def guard(self, g: Form, targets: list) -> None:
@@ -732,9 +783,17 @@ class _Writers:
         a, b = g.items[1], g.items[2]
         written = set(self.target_ids(a))
         if not written or not written & set(targets):
-            self.fail("a guard compares a container that the writer writes to with a limit", g)
+            self.fail(
+                "a guard compares a container that the writer writes to with a limit",
+                g,
+                rules=("writer-guards",),
+            )
         if written & self.depends(b):
-            self.fail("the limit of a guard may not depend on the container that it limits", b)
+            self.fail(
+                "the limit of a guard may not depend on the container that it limits",
+                b,
+                rules=("writer-guards",),
+            )
 
     def target_ids(self, node: Node) -> list:
         if isinstance(node, Ref):
@@ -801,4 +860,8 @@ class _Writers:
                                 "two movements of one group write the same container at the same"
                                 " time",
                                 move,
+                                rules=(
+                                    "movements-at-once",
+                                    "start-order",
+                                ),
                             )
