@@ -387,7 +387,7 @@ class Checks {
       string: (x) => typeof x === "string",
       color: (x) => typeof x === "string" && COLOR.test(x),
       point: (x) => Array.isArray(x) && x.length === 2,
-      complex: (x) => Array.isArray(x) && x.length === 2,
+      complex: (x) => (Array.isArray(x) && x.length === 2) || typeof heldNumber(x) === "number",
       transform: (x) => Array.isArray(x) && x.length === 6,
       none: () => false,
     };
@@ -395,9 +395,9 @@ class Checks {
     if (core !== null && typeof core === "object" && "list" in core && !Array.isArray(v)) fail(where, `the value ${shown(v)} is not a list`);
     for (const c of this.constraints(t)) {
       const [op, lo, hi] = c;
-      const n = v as number;
+      const n = heldNumber(v) as number;
       const broken =
-        typeof v === "number" &&
+        typeof n === "number" &&
         ((op === ">=" && !(n >= (lo as number))) ||
           (op === ">" && !(n > (lo as number))) ||
           (op === "<=" && !(n <= (lo as number))) ||
@@ -678,6 +678,15 @@ function subexprsAt(e: Expr): [Expr, string][] {
       // rand, rand-int, pick and shuffle: the site, then the seed and the arguments.
       return from(3);
   }
+}
+
+/** A number as a value holds it, or a whole real or a ratio of a value of type real or complex
+ * (docs/spec/compiled-format.md, rule mtpc-values), as a number, and anything else as it is. */
+function heldNumber(v: unknown): unknown {
+  if (typeof v !== "object" || v === null) return v;
+  const o = v as { real?: number; ratio?: [unknown, unknown] };
+  if (o.ratio !== undefined) return Number(o.ratio[0]) / Number(o.ratio[1]);
+  return o.real ?? v;
 }
 
 const a = (word: string) => (/^[aeiou]/.test(word) ? `an ${word}` : `a ${word}`);

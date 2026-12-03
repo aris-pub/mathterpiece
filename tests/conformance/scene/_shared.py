@@ -9,6 +9,7 @@ from ..support import (
     compile_error,
     examples,
     free,
+    held,
     mtpc,
     obj,
     same_meaning,
@@ -94,7 +95,7 @@ def attributes(src: str, name: str) -> dict:
     The types are left out, since an attribute written with its default value may have a type with
     the condition const where the one left out has none."""
     attrs = obj(mtpc(src), name)["attrs"]
-    return {a: {k: v for k, v in c.items() if k != "type"} for a, c in attrs.items()}
+    return {a: {k: held(v) for k, v in c.items() if k != "type"} for a, c in attrs.items()}
 
 
 def same_attributes(written: str, rewrite: str, name: str = "k") -> None:

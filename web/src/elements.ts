@@ -1985,8 +1985,8 @@ function guarded(rt: Runtime, writer: Obj, [id, attr]: Target, v: unknown): unkn
 
 /** One jump of a control's target, decided as every write of a writer is (docs/concurrency-model.md).
  * Gives false when the write was rejected. */
-function jumpTo(rt: Runtime, scheduler: Scheduler, source: object, writer: Obj, target: Target, v: unknown): boolean {
-  return scheduler.instant(source, howOf(writer, true), () => rt.write(target[0], target[1], guarded(rt, writer, target, v)));
+function jumpTo(rt: Runtime, scheduler: Scheduler, source: object, writer: Obj, target: Target, v: unknown, kept?: unknown): boolean {
+  return scheduler.instant(source, howOf(writer, true), () => rt.write(target[0], target[1], guarded(rt, writer, target, v), kept));
 }
 
 /**
@@ -2591,6 +2591,8 @@ export class MtpTextField extends MtpPart {
 /** An option of a select, with what it is shown as: its label, or its value. */
 interface Choice {
   value: () => unknown;
+  // Its value with each number held as its kind (Runtime.evaluateKept).
+  kept: () => unknown;
   text: () => { node: Node; follow: () => void };
 }
 
@@ -2599,7 +2601,7 @@ function choicesOf(rt: Runtime, obj: Obj): Choice[] {
     const value = () => rt.evaluate(o.value);
     const label = o.label;
     const shown = label ? () => String(rt.evaluate(label)) : () => show(value(), rt.core(o.value.type), "");
-    return { value, text: () => textPart(shown, Boolean(label && o["label-tex"])) };
+    return { value, kept: () => rt.evaluateKept(o.value), text: () => textPart(shown, Boolean(label && o["label-tex"])) };
   });
 }
 
@@ -2633,7 +2635,9 @@ function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id:
   const choose = (i: number) => {
     if (!usable(rt, id)) return;
     const v = many ? toggledList(list(), choices.map((c) => c.value()), i) : choices[i]!.value();
-    jumpTo(rt, scheduler, part, obj, target, v);
+    const now = rt.keptValue(target[0], target[1]);
+    const kept = many ? toggledList(Array.isArray(now) ? now : [], choices.map((c) => c.kept()), i) : choices[i]!.kept();
+    jumpTo(rt, scheduler, part, obj, target, v, kept);
     refresh();
   };
   const follows: (() => void)[] = [label.follow];

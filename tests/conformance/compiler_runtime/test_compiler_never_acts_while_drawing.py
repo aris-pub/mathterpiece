@@ -1,6 +1,7 @@
 """Conformance tests of the rule compiler-never-acts-while-drawing
 (docs/spec/compiler-runtime.md)."""
 
+from ..support import held
 from ._shared import RAND, mtpc, obj, rule
 
 
@@ -8,11 +9,11 @@ from ._shared import RAND, mtpc, obj, rule
 class TestCompilerNeverActsWhileDrawing:
     def test_no_animation_is_played(self):
         d = mtpc("(real k 0) (animation a () (move k (to 5) (duration 1))) (button b (a))")
-        assert obj(d, "k")["value"]["free"] == 0
+        assert held(obj(d, "k")["value"]["free"]) == 0
 
     def test_a_token_is_written_with_its_declared_value_and_never_folded(self):
         d = mtpc("(color ink #'navy') (scene s (circle c (r 1) (fill ink)))")
-        assert obj(d, "ink")["value"]["free"] == "#000080ff"
+        assert held(obj(d, "ink")["value"]["free"]) == "#000080ff"
         fill = obj(d, "c")["attrs"]["fill"]
         assert fill["bound"][0] == "read" and fill["bound"][2] == d["names"]["ink"]
 

@@ -492,14 +492,6 @@ This rule exists to define the two built-in functions into which every interpola
 So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`parser-sugar`), is
 `'x = 0.33!'` when `x` is 1/3, and `f'{p}'` is `'[1.0 2.5]'` for the point `[1 2.5]`.
 
-:::{admonition} Code differs
-:class: note
-The runtime writes a ratio as a real, because it holds a ratio as a real (bead mtp-ydd4.7.13), and
-writes an int that a value of a type of reals holds as a real, so `(fmt {k 2})` is `'{1.5 2.0}'`
-with `(real k 1.5)`, where the compiler folds `(fmt {1.5 2})` to `'{1.5 2}'` (web/src/runtime.ts,
-`literal`).
-:::
-
 ## Eases
 
 This rule exists to define `steps`, which evaluates to an ease.

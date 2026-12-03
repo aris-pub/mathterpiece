@@ -38,7 +38,8 @@ export function bothTimes(expr: (x: string) => string, x: string, type = "real")
 
 /** The text of a real literal of x: a number written with no point or exponent is an int. */
 export function real(x: number): string {
-  const text = String(x);
+  // String(-0) is "0", which is another real.
+  const text = Object.is(x, -0) ? "-0" : String(x);
   return /[.e]/.test(text) ? text : `${text}.0`;
 }
 

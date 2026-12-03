@@ -28,6 +28,13 @@ describe("recomputing only what changed", () => {
 
   it("skips a write that changes nothing", () => {
     const rt = load("chain");
+    expect(rt.write(rt.id("k"), null, 1, 1n)).toBe(false);
+  });
+
+  // fmt writes the int 1 as 1 and the real 1 as 1.0 (docs/spec/builtins.md, rule string-functions).
+  it("makes a write of a real that equals the int held", () => {
+    const rt = load("chain");
+    expect(rt.write(rt.id("k"), null, 1)).toBe(true);
     expect(rt.write(rt.id("k"), null, 1)).toBe(false);
   });
 });

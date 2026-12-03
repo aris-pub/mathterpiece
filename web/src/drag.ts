@@ -146,7 +146,8 @@ export class Drags {
         changed = rt.write(id, "x", this.clamped(id, "x", x));
         return rt.write(id, "y", this.clamped(id, "y", y)) || changed;
       }
-      return rt.write(id, attr, typeof value === "number" ? this.clamped(id, attr, value) : value);
+      const kept = rt.evaluateKept(held.listener.map!, { pointer });
+      return rt.write(id, attr, typeof value === "number" ? this.clamped(id, attr, value) : value, kept);
     }
     if (held.fixed) {
       const [px, py] = this.inFrame(this.rt.parent(held.shape), scene);

@@ -20,6 +20,8 @@ interface Move {
   // Read once, when the move starts (docs/mtpc.md, "Transitions").
   from?: unknown;
   to?: unknown;
+  // to with each number held as its kind (Runtime.evaluateKept).
+  toKept?: unknown;
   // The loops around it, outermost first, and the rounds it was last written in.
   loops: Loop[];
   // The top-level step it is in.
@@ -289,7 +291,12 @@ export class Player {
    */
   setState(j: number): void {
     this.rt.jump(() => {
-      for (const [m, v] of this.stateOf(j)) this.rt.write(m.id, m.attr, this.clamped(m, v));
+      for (const [m, v] of this.stateOf(j)) {
+        const { from, to } = this.rt.objects[m.transition]!;
+        const end = j === 0 ? from : to;
+        const kept = m.duration === 0 && end ? this.rt.evaluateKept(end) : undefined;
+        this.rt.write(m.id, m.attr, this.clamped(m, v), kept);
+      }
     });
   }
 
@@ -346,6 +353,7 @@ export class Player {
     into?.starts(m.id, m.attr);
     m.from = tr.from ? rt.evaluate(tr.from) : here;
     m.to = tr.to ? rt.evaluate(tr.to) : into ? into.rest(m.id, m.attr) : here;
+    if (!into) m.toKept = tr.to ? rt.evaluateKept(tr.to) : rt.keptValue(this.holder(m), m.attr);
   }
 
   private write(m: Move, p: number): void {
@@ -363,7 +371,10 @@ export class Player {
       this.into.write(m.id, m.attr, v, move);
       return;
     }
-    rt.write(m.id, m.attr, v);
+    // A movement of duration 0, and one that jumps, writes its to itself, so an int stays an int.
+    // Any other writes what its path gives, and lerp gives reals (docs/spec/time.md, rule
+    // movement-value).
+    rt.write(m.id, m.attr, v, (m.duration === 0 || jumps) && v === m.to ? m.toKept : undefined);
   }
 
   private movesAs(m: Move): Moves {
@@ -413,6 +424,7 @@ function inRound(loops: Loop[], t: number): [number, string] {
 function forgetEnds(m: Move): void {
   delete m.from;
   delete m.to;
+  delete m.toKept;
 }
 
 // Two sums of the same durations, added in another order, can differ in their

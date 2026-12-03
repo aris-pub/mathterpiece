@@ -96,6 +96,70 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
     expect(BigInt(v("a") as number)).toBe(2n ** 60n + 1n);
   });
 
+  // An int where a real is expected stays an int (docs/spec/types.md, rule conversions), so fmt
+  // shows the int 2 as 2. V is 2, written as 2 in the folded value, and known only while drawing in
+  // the drawn one.
+  it.each([
+    "(let ((a V)) (fmt (map {1 2.5} (fn ((real b)) (* a b)))))",
+    "(let ((a V)) (concat 'x' (or? (first (map {1} (fn ((real b)) (fmt a))) (fn s true)) 'none')))",
+    "(app (fn ((real x)) (+ x V)) 3)",
+    "(fmt (cadd V))",
+    "(fmt (cadd (+ V 0.5)))",
+    "(fmt (abs V))",
+    "(fmt (^ V 3))",
+    "(fmt (^ V -1))",
+    "(fmt (mod V 2))",
+    "(fmt (- V))",
+    "(fmt (sum {V 3 4}))",
+    "(fmt (sum {V 3 4.5}))",
+    "(fmt (max {V 1.0}))",
+    "(fmt (sorted {V 1 3.0} (fn ((real x)) x)))",
+    "(fmt (reversed {V 1 3.0}))",
+    "(fmt (joined {V 1} {3.0}))",
+    "(fmt (slice {V 1 3.0} 0 2))",
+    "(fmt (repeated V 2))",
+    "(fmt (reduce {V 3} 1 (fn ((real a) (real b)) (* a b))))",
+    "(fmt (+ {V 2.5} {1 1}))",
+    "(fmt (* 2 {V 2.5}))",
+    "(fmt (lerp V 4 1))",
+    "(fmt (sqrt (* V V)))",
+    "(fmt {{V 1.5} {1}})",
+    "f'{V:>5}'",
+    "f'{V:.1f}'",
+    "(fmt {[V 1] [2 3]})",
+    "(fmt (where {V 1 3.5} (fn ((real x)) (> x 1))))",
+    "(fmt (. {V 1 3.5} 0))",
+    "(fmt (cond ((> V 5) 1.5) (else V)))",
+    "(fmt (abs (- V)))",
+    "(fmt (fact V))",
+    "(fmt (cmul V))",
+    "(fmt (csub V))",
+    "(let ((a V) (f (fn ((real b)) (+ a b)))) (fmt {(f 1) (f 1.5)}))",
+  ])("an int held by a type of reals: %s", (e) => {
+    const [, v] = live(`(real k 1)
+(func[complex] cmul ((complex z)) (* z 1+2i))
+(func[complex] csub ((complex z)) (- z))
+(func[real] twice ((real x)) (* 2 x))
+(func[string] app ((func[real real] f) (real x)) (fmt (f x)))
+(func[complex] cadd ((complex z)) (+ z 1))
+(func[real] fact ((real x)) (if (> x 0) (* x (fact (- x 1))) 1))
+(string folded ${e.replaceAll("V", "2")})
+(string drawn ${e.replaceAll("V", "(if (> k 0) 2 1.5)")})`);
+    expect(v("drawn")).toBe(v("folded"));
+  });
+
+  it("an int read from shapes, and an int picked at random", () => {
+    const [, v] = live(`(import rand choice shuffled)
+(rand-seed s 7)
+(real k 1)
+(scene sc (group g (circle c1 (r 2)) (circle c2 (r 2.0))))
+(string one (fmt c1.r))
+(string all (fmt g.r))
+(string|none pick (fmt (choice {(if (> k 0) 2 1.5) 2})))
+(string mixed (fmt (sorted (shuffled {(if (> k 0) 2 1.5) 3.0 4}) (fn ((real x)) x))))`);
+    expect([v("one"), v("all"), v("pick"), v("mixed")]).toEqual(["2", "{2 2.0}", "2", "{2 3.0 4}"]);
+  });
+
   it("a ratio shown in a string", () => {
     const [rt, v] = live(`(int n 2 (>= 0) (<= 10)) (string folded f'{(/ 3 10)}') (string drawn f'{(/ n 10)}')`);
     rt.write(rt.id("n"), null, 3);

@@ -156,6 +156,40 @@ describe("Escape in a number field or a text field", () => {
   });
 });
 
+// docs/spec/types.md, rule conversions: the option is written as it is.
+describe("an option that is a number", () => {
+  const text = (id: number, type: unknown) => ({
+    kind: "variable",
+    type: "string",
+    access: "scene",
+    name: "text",
+    token: false,
+    value: { type: "string", bound: ["format", "string", [["read", type, id, null, null], ""]], deps: [[id, null]] },
+  });
+  const options = [{ value: num(2) }, { value: { type: "real", free: { real: 3 } } }];
+
+  it("is written by a select as its kind", () => {
+    const obj = control("select", "pick", { target: [0, null], as: "menu", options, attrs: { label: str("") } });
+    const model = page(`<mtp-select model="m" name="pick"></mtp-select>`, mtpc(variable("k", "real", 1.5), obj, text(0, "real")));
+    input("mtp-select", "menu").click();
+    input("mtp-select", "option-1").click();
+    expect(valueOf(model, "text")).toBe("2");
+    input("mtp-select", "menu").click();
+    input("mtp-select", "option-2").click();
+    expect(valueOf(model, "text")).toBe("3.0");
+  });
+
+  it("is written by a multi-select as its kind", () => {
+    const type = { list: "real" as const };
+    const obj = control("multi-select", "pick", { target: [0, null], as: "menu", options, attrs: { label: str("") } });
+    const model = page(`<mtp-multi-select model="m" name="pick"></mtp-multi-select>`, mtpc(variable("k", type, []), obj, text(0, type)));
+    input("mtp-multi-select", "menu").click();
+    input("mtp-multi-select", "option-1").click();
+    input("mtp-multi-select", "option-2").click();
+    expect(valueOf(model, "text")).toBe("{2 3.0}");
+  });
+});
+
 describe("a menu with nothing chosen", () => {
   const OPTIONS = [{ value: str("circle") }, { value: str("ellipse") }];
 

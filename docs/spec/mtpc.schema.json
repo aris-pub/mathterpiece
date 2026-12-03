@@ -79,6 +79,65 @@
         }
       ]
     },
+    "wholeReal": {
+      "description": "In a value of type real or complex: a real that is a whole number, which a plain number would make an int.",
+      "type": "object",
+      "required": [
+        "real"
+      ],
+      "properties": {
+        "real": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ratioHeld": {
+      "description": "In a value of type real or complex: a ratio, written as a value of type ratio is.",
+      "type": "object",
+      "required": [
+        "ratio"
+      ],
+      "properties": {
+        "ratio": {
+          "$ref": "#/$defs/ratio"
+        }
+      },
+      "additionalProperties": false
+    },
+    "held": {
+      "description": "A value of type real: an int as an int is written, a ratio as {\"ratio\": [n, d]}, a real that is a whole number as {\"real\": x}, and any other real as a number.",
+      "oneOf": [
+        {
+          "type": "number",
+          "not": {
+            "type": "integer"
+          }
+        },
+        {
+          "$ref": "#/$defs/int"
+        },
+        {
+          "$ref": "#/$defs/wholeReal"
+        },
+        {
+          "$ref": "#/$defs/ratioHeld"
+        }
+      ]
+    },
+    "heldComplex": {
+      "description": "A value of type complex: a complex as [re, im], or an int, a ratio or a real that it holds, written as in a value of type real.",
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2
+        },
+        {
+          "$ref": "#/$defs/held"
+        }
+      ]
+    },
     "positiveInt": {
       "oneOf": [
         {
@@ -381,6 +440,12 @@
           ]
         },
         {
+          "$ref": "#/$defs/wholeReal"
+        },
+        {
+          "$ref": "#/$defs/ratioHeld"
+        },
+        {
           "type": "object",
           "required": [
             "ref"
@@ -619,8 +684,16 @@
                 "then": { "prefixItems": [true, true, { "type": "null" }] }
               },
               {
-                "if": { "type": "array", "prefixItems": [true, { "enum": ["point", "complex"] }] },
+                "if": { "type": "array", "prefixItems": [true, { "const": "point" }] },
                 "then": { "prefixItems": [true, true, { "type": "array", "minItems": 2, "maxItems": 2 }] }
+              },
+              {
+                "if": { "type": "array", "prefixItems": [true, { "const": "real" }] },
+                "then": { "prefixItems": [true, true, { "anyOf": [{ "$ref": "#/$defs/held" }, { "type": "null" }] }] }
+              },
+              {
+                "if": { "type": "array", "prefixItems": [true, { "const": "complex" }] },
+                "then": { "prefixItems": [true, true, { "$ref": "#/$defs/heldComplex" }] }
               },
               {
                 "if": { "type": "array", "prefixItems": [true, { "const": "transform" }] },
@@ -4669,8 +4742,16 @@
           "then": { "properties": { "free": { "type": "null" } } }
         },
         {
-          "if": { "required": ["free"], "properties": { "type": { "enum": ["point", "complex"] } } },
+          "if": { "required": ["free"], "properties": { "type": { "const": "point" } } },
           "then": { "properties": { "free": { "type": "array", "minItems": 2, "maxItems": 2 } } }
+        },
+        {
+          "if": { "required": ["free"], "properties": { "type": { "const": "real" } } },
+          "then": { "properties": { "free": { "anyOf": [{ "$ref": "#/$defs/held" }, { "type": "null" }] } } }
+        },
+        {
+          "if": { "required": ["free"], "properties": { "type": { "const": "complex" } } },
+          "then": { "properties": { "free": { "anyOf": [{ "$ref": "#/$defs/heldComplex" }, { "type": "null" }] } } }
         },
         {
           "if": { "required": ["free"], "properties": { "type": { "const": "transform" } } },

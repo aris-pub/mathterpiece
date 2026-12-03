@@ -1,5 +1,6 @@
 """Conformance tests of the rule compiler-decides-early (docs/spec/compiler-runtime.md)."""
 
+from ..support import held
 from ._shared import mtpc, obj, pytest, rule
 
 
@@ -15,4 +16,4 @@ class TestCompilerDecidesEarly:
         ],
     )
     def test_what_is_known_when_compiling_is_computed_then(self, src, v):
-        assert obj(mtpc(src), "v")["value"]["free"] == v
+        assert held(obj(mtpc(src), "v")["value"]["free"]) == v

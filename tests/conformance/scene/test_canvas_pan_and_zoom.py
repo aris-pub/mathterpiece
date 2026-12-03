@@ -1,5 +1,6 @@
 """Conformance tests of the rule canvas-pan-and-zoom (docs/spec/page-interface.md)."""
 
+from ..support import held
 from ._shared import compile_error, mtpc, pytest, rule
 
 
@@ -12,7 +13,7 @@ class TestCanvasPanAndZoom:
     def test_pan_and_zoom_up_to_10_times(self):
         attrs = canvas(mtpc("(scene s) (canvas v (pan true) (zoom 1 10) s)"))
         assert attrs["pan"]["free"] is True
-        assert (attrs["zoom-min"]["free"], attrs["zoom-max"]["free"]) == (1, 10)
+        assert (held(attrs["zoom-min"]["free"]), held(attrs["zoom-max"]["free"])) == (1, 10)
 
     def test_with_neither_a_canvas_does_neither(self):
         attrs = canvas(mtpc("(scene s) (canvas v s)"))

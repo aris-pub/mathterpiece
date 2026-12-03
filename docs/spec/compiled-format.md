@@ -175,9 +175,9 @@ A value is written as JSON and read by its type, which is always written with it
 | Type | Written |
 |---|---|
 | `int` | a number when its absolute value is below 2⁵³, and otherwise a string of its decimal digits, with `-` before them when it is negative, such as `"1152921504606846977"` |
-| `real` | a number |
+| `real` | an int as an int is written, a ratio as `{"ratio": [numerator, denominator]}`, a real that is a whole number as `{"real": x}`, and any other real as a number. So `2` is the int 2, and `{"real": 2}` is the real 2 |
 | `ratio` | `[numerator, denominator]`, in lowest terms, with the denominator above 0 and each of the two written as an int |
-| `complex` | `[re, im]` |
+| `complex` | `[re, im]`, or an int, a ratio or a real that the value holds, written as in a value of type `real` |
 | `bool` | `true`, `false` |
 | `string`, a choice type | a string |
 | `color` | the string `"#rrggbbaa"`. A color whose value is not the same on a light page and on a dark page is the string `"light-dark(#rrggbbaa, #rrggbbaa)"`, with one space after the comma, and the runtime passes it to the browser as written ({numref}`color-functions`) |

@@ -116,6 +116,9 @@ const COLLECTIONS = new Set(["map", "where", "sort", "reverse", "reduce", "sum",
 interface Ctx {
   locals: Record<string, unknown>;
   frame: number | null;
+  // The same names with each number held as its kind, while a value is worked out for fmt (see
+  // compileKeep). A name missing here is read from locals.
+  kept?: Record<string, unknown>;
 }
 
 type Compiled = (ctx: Ctx) => unknown;
@@ -137,6 +140,12 @@ interface Slot {
   // Its CSS (see css), computed once until what it reads is written.
   css: string | null;
   cssKnown: boolean;
+  // For a value whose type is real, complex or a list of them: the value with each number held as
+  // its kind (see compileKeep), when it may differ from value. src is the expression that a bound
+  // value or a start is worked out from, and keptKnown whether kept is worked out from it.
+  kept: unknown;
+  src: Expr | null;
+  keptKnown: boolean;
 }
 type CompiledCss = (ctx: Ctx) => string | null;
 /** A function value: its arguments, and the frame of the expression calling it. */
@@ -213,13 +222,21 @@ export class Runtime {
   private css_ = new Map<string, CompiledCss | null>();
   private made = new WeakMap<Expr, Compiled>();
   private madeExact = new WeakMap<Expr, Compiled>();
+  private madeKeep = new WeakMap<Expr, Compiled>();
+  private keepNeeded = new WeakMap<Expr, boolean>();
+  // Whether the body of each function of the file formats a value, and each body as compileKeep
+  // makes it.
+  private fnFormat: (boolean | undefined)[] = [];
+  private keptFns: (Compiled | undefined)[] = [];
+  // The function of the file and the captured values of each function value it made.
+  private fnMade = new WeakMap<FnValue, { fid: number; around: Record<string, unknown> | undefined; kept: Record<string, unknown> | undefined }>();
   private pure: boolean[] | null = null;
   // What each function that follows only from its arguments gave, by its arguments.
   private memos: Map<string, unknown>[] = [];
   // The last value of each function of the file, with what it captured. = compares functions by
   // identity (docs/spec/evaluation.md, rule identity), so two reads of one function with the same
   // captured values give the same JavaScript function.
-  private fnValues: ({ around?: Record<string, unknown>; f: FnValue } | undefined)[] = [];
+  private fnValues: ({ around: Record<string, unknown> | undefined; kept: Record<string, unknown> | undefined; f: FnValue } | undefined)[] = [];
   // The rows and columns whose members are being measured, so are not moved to their places.
   private unplaced = new Set<number>();
   private dependents = new Map<string, Set<string>>();
@@ -336,16 +353,31 @@ export class Runtime {
 
   private load(id: number, attr: string | null, p: Attribute): void {
     const k = key(id, attr);
-    const s: Slot = { id, key: k, type: p.type, state: FREE, value: null, fn: null, cached: false, css: null, cssKnown: false };
+    const s: Slot = {
+      id,
+      key: k,
+      type: p.type,
+      state: FREE,
+      value: null,
+      fn: null,
+      cached: false,
+      css: null,
+      cssKnown: false,
+      kept: undefined,
+      src: null,
+      keptKnown: true,
+    };
     this.slots[id]!.set(attr, s);
     this.byKey.set(k, s);
     if (isStart(p)) {
       s.state = START;
       s.fn = this.compileFor(p.type, p.start);
+      [s.src, s.keptKnown] = [p.start, false];
       this.starts.push(s);
     } else if (isBound(p)) {
       s.state = BOUND;
       s.fn = this.compileFor(p.type, p.bound);
+      [s.src, s.keptKnown] = [p.bound, false];
       for (const [d, a] of p.deps) {
         const dk = key(d, a);
         if (!this.dependents.has(dk)) this.dependents.set(dk, new Set());
@@ -353,6 +385,7 @@ export class Runtime {
       }
     } else {
       s.value = this.decode(p.type, p.free);
+      if (this.mayHide(p.type)) s.kept = this.decodeKept(p.type, p.free);
     }
   }
 
@@ -530,9 +563,9 @@ export class Runtime {
    * and an instance's fill, stroke and so on, each member's), brought into its type's constraints
    * first (type-system.md 5.b). Gives whether anything changed.
    */
-  write(id: number, attr: string | null, value: unknown): boolean {
+  write(id: number, attr: string | null, value: unknown, kept?: unknown): boolean {
     const changed = new Set<string>();
-    this.writeInto(id, attr, value, changed);
+    this.writeInto(id, attr, value, changed, kept);
     if (changed.size === 0) return false;
     if (this.pending) for (const k of changed) this.pending.add(k);
     else this.tell(changed);
@@ -664,12 +697,12 @@ export class Runtime {
     return [key(id, attr)];
   }
 
-  private writeInto(id: number, attr: string | null, value: unknown, changed: Set<string>): void {
+  private writeInto(id: number, attr: string | null, value: unknown, changed: Set<string>, kept?: unknown): void {
     const o = this.objects[id]!;
     // A group's or an instance's attribute that is not its own is each member's (mtp-4cw5).
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
       if (attr !== "pos" || o.kind === "group") {
-        for (const m of o.members ?? []) this.writeInto(m, attr, value, changed);
+        for (const m of o.members ?? []) this.writeInto(m, attr, value, changed, kept);
         return;
       }
     }
@@ -716,7 +749,7 @@ export class Runtime {
       this.writeKey(key(id, "y"), y, changed);
       return;
     }
-    this.writeKey(key(id, attr), value, changed);
+    this.writeKey(key(id, attr), value, changed, kept);
   }
 
   /**
@@ -753,7 +786,7 @@ export class Runtime {
     return gate(k) ? v : undefined;
   }
 
-  private writeKey(k: string, value: unknown, changed: Set<string>): void {
+  private writeKey(k: string, value: unknown, changed: Set<string>, kept?: unknown): void {
     const s = this.byKey.get(k);
     if (!s || s.state !== FREE) throw new Error(`${k} is not a free variable or attribute`);
     const old = s.value;
@@ -766,9 +799,13 @@ export class Runtime {
       if (kept === undefined) return;
       v = kept;
     }
+    // The kinds hold only for the value that they were given with, and not for one that a
+    // condition has changed, which is a real.
+    const kinds = kept !== undefined && this.mayHide(s.type) && equal(this.toNormal(kept, s.type), v) ? kept : undefined;
     // A write that changes nothing is skipped, so nothing downstream is computed again.
-    if (equal(v, old)) return;
+    if (equal(v, old) && (!this.mayHide(s.type) || sameKinds(this.keptOf(s), kinds ?? v))) return;
     s.value = v;
+    [s.kept, s.src, s.keptKnown] = [kinds, null, true];
     s.cssKnown = false;
     this.touched[s.id] = ++this.clock;
     changed.add(k);
@@ -785,6 +822,7 @@ export class Runtime {
       if (!s.cached && changed.has(d)) continue;
       s.cached = false;
       s.cssKnown = false;
+      if (s.src) s.keptKnown = false;
       changed.add(d);
       this.forget(d, changed);
     }
@@ -968,6 +1006,18 @@ export class Runtime {
     return this.compiled(p.type, p.bound)(ctx);
   }
 
+  /** evaluate, with each number held as its kind (see compileKeep), for a writer to give to write. */
+  evaluateKept(p: Attribute, locals: Record<string, unknown> = {}): unknown {
+    if (isStart(p)) return this.compileKeep(p.start)({ ...TOP, locals });
+    if (!isBound(p)) return this.decodeKept(p.type, p.free);
+    return this.compileKeep(p.bound)({ ...TOP, locals });
+  }
+
+  /** value, with each number held as its kind (see compileKeep). */
+  keptValue(id: number, attr: string | null): unknown {
+    return this.keptRead(id, attr, null, this.typeOf(id, attr) ?? "real");
+  }
+
   // Conditions, actives and canvas items are evaluated again and again, so each is made once.
   private compiled(t: Type, e: Expr): Compiled {
     const made = this.isExact(t) ? this.madeExact : this.made;
@@ -987,7 +1037,9 @@ export class Runtime {
     const c = this.core(t);
     if (c === "int") return exact.readInt(v);
     if (c === "ratio") return exact.readRatio(v);
+    if (c === "real") return toReal(readHeld(v));
     if (c === "complex") {
+      if (!Array.isArray(v)) return new Complex(toReal(readHeld(v)) as number, 0);
       const [re, im] = v as [number, number];
       return new Complex(re, im);
     }
@@ -999,6 +1051,15 @@ export class Runtime {
       if ("builtin" in o) return builtinValue(o.builtin as string);
     }
     return v;
+  }
+
+  /** A value as the .mtpc writes it, with each number held as its kind (see compileKeep). */
+  private decodeKept(t: Type, v: unknown): unknown {
+    if (v === null || v === undefined) return null;
+    const c = this.core(t);
+    if (c === "real" || (c === "complex" && !Array.isArray(v))) return readHeld(v);
+    if (typeof c === "object" && "list" in c) return (v as unknown[]).map((x) => this.decodeKept(c.list, x));
+    return this.toKept(this.decode(t, v), t);
   }
 
   // Expressions -------------------------------------------------------------------------
@@ -1021,6 +1082,17 @@ export class Runtime {
    * the nearest real, as code that reads numbers needs it. compileExact gives it exactly.
    */
   compile(e: Expr): Compiled {
+    if (this.needsKeep(e)) {
+      // A let, a call or a function passed to a built-in whose body formats a value works out its
+      // names with each number held as its kind, so that fmt writes them as the compiler does.
+      const f = this.compileKeep(e);
+      const t = e[1];
+      return (ctx) => this.toNormal(f(ctx), t);
+    }
+    return this.compileNormal(e);
+  }
+
+  private compileNormal(e: Expr): Compiled {
     if (!this.isExact(e[1])) return this.compileRaw(e);
     const f = this.compileExact(e);
     return (ctx) => {
@@ -1040,6 +1112,428 @@ export class Runtime {
   private compileKept(e: Expr): Compiled {
     return this.isExact(e[1]) ? this.compileExact(e) : this.compile(e);
   }
+
+  // Numbers held as their kinds ---------------------------------------------------------------
+  //
+  // An int stays an int where a real is expected, and a ratio a ratio (docs/spec/types.md, rule
+  // conversions), and fmt writes each by its kind (docs/spec/builtins.md, rule string-functions).
+  // Code that draws needs each number of a type of reals as a JavaScript number, and a number does
+  // not tell an int from a real. So compile gives numbers as code that draws needs them, and
+  // compileKeep, which fmt reads, gives each number held as its kind: an int as a bigint, a ratio
+  // as a Ratio, and a real as a number, as the compiler holds them when it folds
+  // (docs/spec/evaluation.md, rule same-value-at-both-times).
+
+  /** Whether a value of a type may hold an int or a ratio that its type does not tell: a real, a
+   * complex, or a list of them. */
+  private mayHide(t: Type): boolean {
+    const c = this.core(t);
+    if (c === "real" || c === "complex") return true;
+    return typeof c === "object" && "list" in c && this.mayHide(c.list);
+  }
+
+  /** A value of type t as compile gives it, with each number held as its kind as far as t tells. */
+  private toKept(v: unknown, t: Type): unknown {
+    if (v === null || v === undefined) return null;
+    const c = this.core(t);
+    if (c === "int" || c === "ratio") return keptExact(v);
+    if (typeof c === "object" && "list" in c && Array.isArray(v)) return v.map((x) => this.toKept(x, c.list));
+    return v;
+  }
+
+  /** A value of compileKeep as compile gives it for the type t. */
+  private toNormal(v: unknown, t: Type): unknown {
+    if (v === null || v === undefined) return null;
+    const c = this.core(t);
+    if (c === "int" || c === "ratio") return typeof v === "bigint" ? exact.int(v) : v;
+    if (c === "complex") return v instanceof Complex ? v : new Complex(toReal(v) as number, 0);
+    if (typeof c === "object" && "list" in c) return Array.isArray(v) ? v.map((x) => this.toNormal(x, c.list)) : v;
+    return toReal(v);
+  }
+
+  /** Whether an expression binds names, as a let, a call or a function passed to a built-in does,
+   * and formats a value under it, where fmt needs the kinds of the numbers that those names hold. */
+  private needsKeep(e: Expr): boolean {
+    const op = e[0];
+    if (op !== "let" && op !== "call" && op !== "apply" && op !== "builtin") return false;
+    let known = this.keepNeeded.get(e);
+    if (known === undefined) {
+      known = this.formats(e);
+      this.keepNeeded.set(e, known);
+    }
+    return known;
+  }
+
+  /** Whether an expression holds a format, also in the body of a function that it calls or
+   * passes. */
+  private formats(x: unknown): boolean {
+    if (!Array.isArray(x)) return false;
+    const op = x[0];
+    if (op === "format") return true;
+    if (op === "lit") return false;
+    if ((op === "func" || op === "call") && typeof x[2] === "number" && this.fnFormats(x[2])) return true;
+    return x.some((y) => this.formats(y));
+  }
+
+  private fnFormats(fid: number): boolean {
+    let known = this.fnFormat[fid];
+    if (known === undefined) {
+      // A function that calls itself is taken not to format, until its body is read.
+      this.fnFormat[fid] = false;
+      known = this.formats(this.doc.functions[fid]!.body);
+      this.fnFormat[fid] = known;
+    }
+    return known;
+  }
+
+  /** An expression as a function that gives its value with each number held as its kind. */
+  private compileKeep(e: Expr): Compiled {
+    let f = this.madeKeep.get(e);
+    if (!f) {
+      f = this.compileKeepNew(e);
+      this.madeKeep.set(e, f);
+    }
+    return f;
+  }
+
+  private compileKeepNew(e: Expr): Compiled {
+    const [op, t] = e;
+    const parts = e.slice(2);
+    if (this.isExact(t)) {
+      const f = this.compileExact(e);
+      return (ctx) => keptExact(f(ctx));
+    }
+    switch (op) {
+      case "lit": {
+        const v = this.decodeKept(t, parts[0]);
+        return () => v;
+      }
+      case "list": {
+        // A point holds two reals (docs/spec/builtins.md, rule string-functions).
+        if (this.core(t) === "point") break;
+        const items = (parts as Expr[]).map((p) => this.compileKeep(p));
+        return (ctx) => items.map((f) => f(ctx));
+      }
+      case "format":
+        return this.compileFormat(parts);
+      case "read": {
+        const [id, attr, frame] = parts as [number, string | null, number | null | "caller"];
+        return (ctx) => this.keptRead(id, attr, frame === "caller" ? ctx.frame : frame, t);
+      }
+      case "local": {
+        const name = parts[0] as string;
+        return (ctx) => (ctx.kept && name in ctx.kept ? ctx.kept[name] : this.toKept(ctx.locals[name], t));
+      }
+      case "if": {
+        const c = this.compile(parts[0] as Expr);
+        const [a, b] = (parts.slice(1) as Expr[]).map((p) => this.compileKeep(p)) as [Compiled, Compiled];
+        return (ctx) => (c(ctx) ? a(ctx) : b(ctx));
+      }
+      case "cond": {
+        const clauses = (parts[0] as [Expr, Expr][]).map(([c, v]) => [this.compile(c), this.compileKeep(v)] as const);
+        const otherwise = this.compileKeep(parts[1] as Expr);
+        return (ctx) => {
+          for (const [c, v] of clauses) if (c(ctx)) return v(ctx);
+          return otherwise(ctx);
+        };
+      }
+      case "let": {
+        const bindings = (parts[0] as [string, Expr][]).map(([n, x]) => [n, x[1], this.compileKeep(x)] as const);
+        const body = this.compileKeep(parts[1] as Expr);
+        return (ctx) => {
+          const kept: Record<string, unknown> = { ...ctx.kept };
+          const inner: Ctx = { locals: { ...ctx.locals }, frame: ctx.frame, kept };
+          for (const [n, bt, f] of bindings) {
+            const v = f(inner);
+            inner.locals[n] = this.toNormal(v, bt);
+            kept[n] = v;
+          }
+          return body(inner);
+        };
+      }
+      case "check": {
+        const inner = this.compileKeep(parts[0] as Expr);
+        const cs = parts[1] as [string, number][];
+        return (ctx) => {
+          const v = inner(ctx);
+          if (v === null) return null;
+          const ok = (o: string, lim: number) => (isBig(v) ? holds(o, exact.compare(v, lim), 0) : holds(o, v as number, lim));
+          return cs.every(([o, lim]) => ok(o, lim)) ? v : null;
+        };
+      }
+      case "wrap": {
+        const inner = this.compileKeep(parts[0] as Expr);
+        const [lo, hi] = [parts[1] as number, parts[2] as number];
+        return (ctx) => {
+          const v = inner(ctx);
+          if (v === null) return null;
+          return isBig(v) ? keptExact(exact.wrap(v, lo, hi)) : wrapInto(v as number, lo, hi);
+        };
+      }
+      case "call": {
+        const fid = parts[0] as number;
+        const args = (parts.slice(1) as Expr[]).map((p) => this.compileKeep(p));
+        return (ctx) =>
+          this.callKept(
+            fid,
+            args.map((f) => f(ctx)),
+            ctx.frame,
+          );
+      }
+      case "apply": {
+        const f = this.compile(parts[0] as Expr);
+        const fn = this.core((parts[0] as Expr)[1]);
+        const params = typeof fn === "object" && "func" in fn ? fn.func : [];
+        const args = (parts.slice(1) as Expr[]).map((p) => this.compileKeep(p));
+        return (ctx) =>
+          this.applyKept(
+            f(ctx) as FnValue,
+            args.map((a) => a(ctx)),
+            ctx.frame,
+            params,
+            t,
+          );
+      }
+      case "part": {
+        const k = parts[1];
+        if (typeof k === "string") {
+          const whole = this.compile(parts[0] as Expr);
+          return (ctx) => {
+            const w = whole(ctx);
+            if (w instanceof Ref && this.has(w.id, k)) return this.keptRead(w.id, k, ctx.frame, t);
+            return this.toKept(this.partOf(w, k, ctx.frame), t);
+          };
+        }
+        const whole = this.compileKeep(parts[0] as Expr);
+        const index = this.compile(k as Expr);
+        const normal = this.compileNormal(e);
+        return (ctx) => {
+          const w = whole(ctx);
+          if (!Array.isArray(w)) return this.toKept(normal(ctx), t);
+          const n = index(ctx) as number;
+          return n >= -w.length && n < w.length ? w.at(n) : null;
+        };
+      }
+      case "spread": {
+        const whole = this.compile(parts[0] as Expr);
+        const attr = parts[1] as string;
+        const item = this.core(t);
+        const itemType = typeof item === "object" && "list" in item ? item.list : "real";
+        return (ctx) => {
+          const g = whole(ctx) as Ref;
+          return (this.objects[g.id]!.members ?? []).map((m) =>
+            this.has(m, attr) ? this.keptRead(m, attr, ctx.frame, itemType) : this.toKept(this.attrOf(m, attr, ctx.frame), itemType),
+          );
+        };
+      }
+      case "pick":
+      case "shuffle": {
+        const site = parts[0] as number;
+        const seed = this.compile(parts[1] as Expr);
+        const list = this.compileKeep(parts[2] as Expr);
+        return (ctx) => {
+          const s = seed(ctx) as number;
+          const xs = list(ctx) as unknown[];
+          if (op === "shuffle") return shuffle(xs, s, site);
+          return xs.length ? xs[Math.floor(unit(s, site) * xs.length)] : null;
+        };
+      }
+      case "builtin": {
+        const f = this.compileKeepBuiltin(t, parts);
+        if (f) return f;
+        break;
+      }
+    }
+    const normal = this.compileNormal(e);
+    return (ctx) => this.toKept(normal(ctx), t);
+  }
+
+  /** A read with each number held as its kind: a variable's or an attribute's own value, unless
+   * the read moves it into another frame, which makes it a real. */
+  private keptRead(id: number, attr: string | null, frame: number | null, t: Type): unknown {
+    const v = this.read(id, attr, frame);
+    if (v === null) return null;
+    const s = this.slots[id]!.get(attr);
+    if (!s || !this.mayHide(s.type)) return this.toKept(v, t);
+    if ((attr === "x" || attr === "y") && SHAPES.has(this.objects[id]!.kind) && this.frameOf(id, frame) !== null) return v;
+    return this.keptOf(s);
+  }
+
+  private keptOf(s: Slot): unknown {
+    if (s.state === START) this.started(s);
+    if (!s.keptKnown) {
+      s.kept = this.compileKeep(s.src!)(TOP);
+      s.keptKnown = true;
+    }
+    return s.kept !== undefined ? s.kept : s.value;
+  }
+
+  /** A call of a function of the file on arguments held as their kinds. */
+  private callKept(
+    fid: number,
+    args: unknown[],
+    frame: number | null,
+    around?: Record<string, unknown>,
+    keptAround?: Record<string, unknown>,
+  ): unknown {
+    const params = this.doc.functions[fid]!.params;
+    const locals: Record<string, unknown> = { ...around };
+    const kept: Record<string, unknown> = { ...keptAround };
+    for (let i = 0; i < params.length; i++) {
+      const p = params[i]!;
+      if (args[i] === null && !acceptsNone(p.type)) return null;
+      locals[p.name] = this.toNormal(args[i], p.type);
+      kept[p.name] = args[i];
+    }
+    let f = this.keptFns[fid];
+    if (!f) f = this.keptFns[fid] = this.compileKeep(this.doc.functions[fid]!.body);
+    return f({ locals, frame, kept });
+  }
+
+  /** A call of a function value on arguments held as their kinds. A built-in function is called
+   * on numbers, and its result is held as its type tells. */
+  private applyKept(f: FnValue, args: unknown[], frame: number | null, params: Type[], t: Type): unknown {
+    const made = this.fnMade.get(f);
+    if (made) return this.callKept(made.fid, args, frame, made.around, made.kept);
+    const given = args.map((a, i) => this.toNormal(a, params[i] ?? "real"));
+    return this.toKept(f(given, frame), t);
+  }
+
+  /** A call of a built-in function with each number held as its kind, or null for a built-in
+   * whose result is worked out as compile works it out. */
+  private compileKeepBuiltin(t: Type, parts: unknown[]): Compiled | null {
+    const name = parts[0] as string;
+    const exprs = parts.slice(1) as Expr[];
+    const c = this.core(t);
+    if (c === "point") return null;
+    if (name === "or?") {
+      const [x, d] = exprs.map((p) => this.compileKeep(p)) as [Compiled, Compiled];
+      return (ctx) => {
+        const v = x(ctx);
+        return v === null ? d(ctx) : v;
+      };
+    }
+    if (name in EXACT_OPS || name === "min" || name === "max" || name === "unwrap" || name === "sum") {
+      return this.compileKeepArithmetic(t, parts);
+    }
+    if (KEPT_ITEMS.has(name)) return this.compileKeepItems(name, exprs);
+    return null;
+  }
+
+  /** An arithmetic function on numbers held as their kinds (docs/spec/evaluation.md, rule
+   * number-result-types): exact on ints and ratios, and on reals as compile works it out. */
+  private compileKeepArithmetic(t: Type, parts: unknown[]): Compiled {
+    const name = parts[0] as string;
+    const exprs = parts.slice(1) as Expr[];
+    const args = exprs.map((p) => this.compileKeep(p));
+    const types = exprs.map((x) => x[1]);
+    // The call as compile makes it, on the arguments given to it here.
+    const given: unknown[] = [];
+    const normal = this.compileBuiltin(
+      t,
+      parts,
+      exprs.map((_, i) => () => given[i]),
+    );
+    const impl = BUILTINS[name];
+    const complex = this.core(t) === "complex";
+    return (ctx) => {
+      const vs = args.map((f) => f(ctx));
+      if (vs.includes(null)) return null;
+      if (name === "unwrap") return vs[0];
+      if (name === "min" || name === "max") return keptExtreme(name, vs);
+      const whole = () => {
+        // A complex may hold a real, and a call on reals gives a real.
+        if (complex && impl && !vs.some((v) => v instanceof Complex)) return impl(...vs.map(toReal));
+        for (let i = 0; i < vs.length; i++) given[i] = this.toNormal(vs[i], types[i]!);
+        return this.toKept(normal(ctx), t);
+      };
+      if (name === "sum") {
+        const items = this.items(vs[0]);
+        if (!items.every(isBig)) return whole();
+        return keptExact(items.length === 0 ? 0 : exact.add(items as Exact[]));
+      }
+      if (!vs.some(Array.isArray)) return keptArithmetic(name, vs, whole);
+      // Lists item by item, as the compiler adds, subtracts and multiplies them.
+      return keptLists(name, vs, (xs) => () => (impl ? impl(...xs.map(toReal)) : null));
+    };
+  }
+
+  /** The list functions that give items of their list, with each number held as its kind. */
+  private compileKeepItems(name: string, exprs: Expr[]): Compiled {
+    const args = exprs.map((p) => this.compileKeep(p));
+    const fnType = exprs.length > 0 ? this.core(exprs[exprs.length - 1]![1]) : null;
+    const isFn = typeof fnType === "object" && fnType !== null && "func" in fnType;
+    const params = isFn ? fnType.func : [];
+    const result = isFn ? fnType.result : "real";
+    return (ctx) => {
+      const vs = args.map((f) => f(ctx));
+      const f = vs[vs.length - 1] as FnValue;
+      const call = (...xs: unknown[]) => this.applyKept(f, xs, ctx.frame, params, result);
+      switch (name) {
+        case "joined":
+          return vs.includes(null) ? null : vs.flatMap((xs) => this.items(xs));
+        case "slice": {
+          if (vs.includes(null)) return null;
+          const items = this.items(vs[0]);
+          const at = (i: unknown) => {
+            const k = Number(i);
+            return Math.max(0, Math.min(items.length, k < 0 ? k + items.length : k));
+          };
+          return items.slice(at(vs[1]), Math.max(at(vs[1]), at(vs[2])));
+        }
+        case "repeated":
+          return vs[1] === null ? null : Array.from({ length: Number(vs[1]) }, () => vs[0]);
+      }
+      if (vs[0] === null) return null;
+      const items = this.items(vs[0]);
+      switch (name) {
+        case "first":
+          return items.find((x) => call(x)) ?? null;
+        case "flattened":
+          return items.flatMap((xs) => (xs === null ? [] : this.items(xs)));
+        case "map":
+          return items.map((x) => call(x));
+        case "where":
+          return items.filter((x) => call(x));
+        case "somes":
+          return items.filter((x) => x !== null);
+        case "reverse":
+          return [...items].reverse();
+        case "reduce":
+          return items.reduce((acc, x) => call(acc, x), vs[1]);
+        case "sort": {
+          const keys = items.map((x) => call(x) as Exact);
+          return items
+            .map((x, i) => [x, keys[i]!] as const)
+            .sort((a, b) => exact.compare(a[1], b[1]))
+            .map(([x]) => x);
+        }
+        case "min-by":
+        case "max-by": {
+          let best: unknown = null;
+          let bestKey: Exact = 0;
+          for (const x of items) {
+            const k = call(x) as Exact;
+            const c = best === null ? 0 : exact.compare(k, bestKey);
+            if (best === null || (name === "min-by" ? c < 0 : c > 0)) [best, bestKey] = [x, k];
+          }
+          return best;
+        }
+        default: {
+          // distinct: each item whose key equals no key of an item before it, in order.
+          const keys: unknown[] = [];
+          const out: unknown[] = [];
+          for (const x of items) {
+            const k = vs.length === 1 ? x : call(x);
+            if (keys.some((y) => equal(y, k))) continue;
+            keys.push(k);
+            out.push(x);
+          }
+          return out;
+        }
+      }
+    };
+  }
+
 
   /**
    * An expression of type int or ratio that gives its value exactly: an int beyond 2^53 as a
@@ -1229,8 +1723,12 @@ export class Runtime {
         return (ctx) => {
           if (captured.length === 0) return this.functionValue(fid);
           const around: Record<string, unknown> = {};
-          for (const name of captured) around[name] = ctx.locals[name];
-          return this.functionValue(fid, around);
+          const kept: Record<string, unknown> = {};
+          for (const name of captured) {
+            around[name] = ctx.locals[name];
+            if (ctx.kept && name in ctx.kept) kept[name] = ctx.kept[name];
+          }
+          return this.functionValue(fid, around, kept);
         };
       }
       case "builtinfunc": {
@@ -1315,13 +1813,13 @@ export class Runtime {
     const pieces = parts.map((p) => {
       if (typeof p === "string") return () => p;
       const [e, spec] = p as [Expr, string];
-      const f = this.compileKept(e);
+      const f = this.compileKeep(e);
       const t = this.core(e[1]);
       const core = (x: Type) => this.core(x);
       return (ctx: Ctx) => {
         const v = f(ctx);
         if (v === null) return null;
-        return spec ? show(v, t, spec) : literal(v, t, core);
+        return spec ? showKept(v, t, spec) : literal(v, t, core);
       };
     });
     return (ctx) => {
@@ -1392,9 +1890,9 @@ export class Runtime {
     }
   }
 
-  private compileBuiltin(t: Type, parts: unknown[]): Compiled {
+  private compileBuiltin(t: Type, parts: unknown[], given?: Compiled[]): Compiled {
     const name = parts[0] as string;
-    if (name in COMPARE && parts.length === 3 && (parts.slice(1) as Expr[]).every((x) => this.isExact(x[1]))) {
+    if (!given && name in COMPARE && parts.length === 3 && (parts.slice(1) as Expr[]).every((x) => this.isExact(x[1]))) {
       // Two ints or ratios are compared exactly (docs/spec/evaluation.md, rule equality-by-content).
       const [fa, fb] = (parts.slice(1) as Expr[]).map((x) => this.compileExact(x)) as [Compiled, Compiled];
       const holds = COMPARE[name]!;
@@ -1404,7 +1902,7 @@ export class Runtime {
         return holds(exact.compare(a, b));
       };
     }
-    const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
+    const args = given ?? (parts.slice(1) as Expr[]).map((p) => this.compile(p));
     if (COLLECTIONS.has(name) || name === "somes") return this.compileCollection(name, args);
     if (LISTS.has(name)) return this.compileList(name, args);
     if (name === "or?") {
@@ -1593,12 +2091,14 @@ export class Runtime {
     return this.functionValue(fid);
   }
 
-  private functionValue(fid: number, around?: Record<string, unknown>): FnValue {
+  // kept holds the same names as around, where their kinds are known (see compileKeep).
+  private functionValue(fid: number, around?: Record<string, unknown>, kept?: Record<string, unknown>): FnValue {
     const last = this.fnValues[fid];
-    if (last && sameAround(last.around, around)) return last.f;
+    if (last && sameAround(last.around, around) && sameAround(last.kept, kept)) return last.f;
     const params = this.doc.functions[fid]!.params;
     const f: FnValue = (args, frame) => this.call(fid, params, args, frame, around);
-    this.fnValues[fid] = { around, f };
+    this.fnValues[fid] = { around, kept, f };
+    this.fnMade.set(f, { fid, around, kept });
     return f;
   }
 
@@ -2054,9 +2554,17 @@ export function show(v: unknown, t: Type, spec: string): string {
   return String(v);
 }
 
+/** A value of compileKeep shown by a format spec: an int as an int, and a ratio as a ratio. */
+function showKept(v: unknown, t: Type, spec: string): string {
+  if (typeof v === "bigint") return show(exact.int(v), "int", spec);
+  if (v instanceof exact.Ratio) return show(v, "ratio", spec);
+  return show(v, t, spec);
+}
+
 /**
- * The text of a value as an mtp literal, as (fmt X) writes it (docs/spec/builtins.md,
- * string-functions). t is the type of the value, and core strips a type to its core.
+ * The text of a value of compileKeep as an mtp literal, as (fmt X) writes it (docs/spec/builtins.md,
+ * string-functions): an int is a bigint, a ratio a Ratio, and every other number a real. t is the
+ * type of the value, and core strips a type to its core.
  */
 export function literal(v: unknown, t: Type, core: (t: Type) => Type): string {
   if (v === null) return "none";
@@ -2070,9 +2578,99 @@ export function literal(v: unknown, t: Type, core: (t: Type) => Type): string {
     if (typeof c === "object" && "list" in c) return `{${v.map((x) => literal(x, c.list, core)).join(" ")}}`;
     return `[${v.map((x) => pyStr(Number(x))).join(" ")}]`;
   }
-  if (typeof v === "number" && c === "ratio") return exact.text(v);
-  if (typeof v === "number") return c === "int" && Number.isInteger(v) ? String(v) : pyStr(v);
+  if (typeof v === "number") return pyStr(v);
   return String(v);
+}
+
+/** An exact number as compileKeep holds it: an int as a bigint, and a ratio as a Ratio. A number
+ * that is not whole is a ratio whose value is that number (Rule written-values). */
+function keptExact(v: unknown): unknown {
+  if (typeof v !== "number") return v;
+  if (Number.isInteger(v)) return BigInt(v);
+  return exact.make(...exact.parts(v));
+}
+
+/**
+ * A number in a value of type real or complex as the .mtpc writes it, held as its kind: an int
+ * as a bigint, a ratio as a Ratio, and a real as a number (docs/spec/compiled-format.md, rule
+ * mtpc-values).
+ */
+function readHeld(v: unknown): unknown {
+  if (typeof v === "number") return Number.isInteger(v) ? BigInt(v) : v;
+  if (typeof v === "string") return BigInt(v);
+  const o = v as { real?: number; ratio?: unknown };
+  if (o.ratio !== undefined) return keptExact(exact.readRatio(o.ratio));
+  return o.real;
+}
+
+// The arithmetic functions on ints and ratios, as the compiler works them out.
+const EXACT_OPS: Record<string, (xs: Exact[]) => Exact> = {
+  "+": (xs) => (xs.length === 1 ? xs[0]! : exact.add(xs)),
+  "-": exact.subtract,
+  "*": (xs) => (xs.length === 1 ? xs[0]! : exact.multiply(xs)),
+  "/": ([a, b]) => exact.divide(a!, b!),
+  mod: ([a, b]) => exact.mod(a!, b!),
+  "^": ([a, b]) => exact.power(a!, b as bigint),
+  abs: ([a]) => exact.abs(a!),
+};
+// The list functions whose result holds items of their list.
+const KEPT_ITEMS = new Set([
+  "first",
+  "joined",
+  "flattened",
+  "slice",
+  "repeated",
+  "map",
+  "where",
+  "sort",
+  "reverse",
+  "reduce",
+  "somes",
+  "min-by",
+  "max-by",
+  "distinct",
+]);
+
+/** An arithmetic function on scalars held as their kinds: exact when each is an int or a ratio,
+ * and otherwise real(), which works it out on numbers. A power to a ratio is a real power. */
+function keptArithmetic(name: string, vs: unknown[], real: () => unknown): unknown {
+  if (!vs.every(isBig) || (name === "^" && typeof vs[1] !== "bigint")) return real();
+  try {
+    return keptExact(EXACT_OPS[name]!(vs as Exact[]));
+  } catch (err) {
+    if (err instanceof exact.NotDefined) return null;
+    throw err;
+  }
+}
+
+/** An arithmetic function on lists, item by item: a list times numbers multiplies each item, and
+ * lists added or subtracted are added or subtracted at each index. */
+function keptLists(name: string, vs: unknown[], real: (xs: unknown[]) => () => unknown): unknown {
+  const lists = vs.filter(Array.isArray) as unknown[][];
+  if (name === "*" && lists.length === 1) {
+    const others = vs.filter((v) => !Array.isArray(v));
+    return lists[0]!.map((x) => keptLists(name, [x, ...others], real));
+  }
+  if (lists.length === 0) {
+    if (vs.includes(null)) return null;
+    return keptArithmetic(name, vs, real(vs));
+  }
+  return lists[0]!.map((_, i) => keptLists(name, lists.map((xs) => xs[i]), real));
+}
+
+/** Whether two equal values hold each number as the same kind. */
+function sameKinds(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) return a.every((x, i) => sameKinds(x, b[i]));
+  return isBig(a) === isBig(b);
+}
+
+/** The first smallest or the first largest of numbers held as their kinds, and of the items of
+ * lists among them, compared exactly. */
+function keptExtreme(name: string, vs: unknown[]): unknown {
+  return extremeOf(
+    name,
+    vs.flatMap((v) => (Array.isArray(v) ? v : [v])) as Exact[],
+  );
 }
 
 export function percent(x: number): string {

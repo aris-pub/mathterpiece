@@ -55,6 +55,17 @@ describe("the runtime refuses a .mtpc", () => {
     expect(problem(() => {})).toBe(null);
   });
 
+  // docs/spec/compiled-format.md, rule mtpc-values: a complex may hold an int, a ratio or a real.
+  it("but not one with an int, a ratio or a whole real in a value of type complex", () => {
+    for (const free of [2, 1.5, { real: 2 }, { ratio: [1, 2] }, [1, 2]]) {
+      expect(problem((_, at) => {
+        const o = at("shown");
+        o["type"] = "complex";
+        o["value"] = { type: "complex", free };
+      }) ?? "no problem", JSON.stringify(free)).not.toContain("is not a complex");
+    }
+  });
+
   const cases: [string, string, Parameters<typeof problem>[0]][] = [
     ["that reads an entry that it does not hold", "names no entry", (_, at) => {
       at("m")["value"]["bound"] = ["read", "real", 999, null, null];
@@ -147,6 +158,15 @@ describe("the runtime refuses a .mtpc", () => {
     }],
     ["with a starting value outside the range of its type", "breaks the condition", (_, at) => {
       at("k")["value"]["free"] = 11;
+    }],
+    ["with a whole real outside the range of its type", "breaks the condition", (_, at) => {
+      at("k")["value"]["free"] = { real: 11 };
+    }],
+    ["with a ratio outside the range of its type", "breaks the condition", (_, at) => {
+      at("k")["value"]["free"] = { ratio: [21, 2] };
+    }],
+    ["with a complex that is not a complex", "is not a complex", (_, at) => {
+      at("k")["value"] = { type: { refine: "complex", constraints: [] }, free: true };
     }],
     ["with a bool that is not a bool", "is not a bool", (_, at) => {
       at("shown")["value"] = { type: { union: ["bool", "none"] }, free: "yes" };

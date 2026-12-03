@@ -67,4 +67,4 @@ class TestRounding:
         assert got == str(rounded(x, places))
 
     def test_round_gives_none_at_no_input(self):
-        assert value("(real v (round 1e28))", "v") == 1e28
+        assert value("(real v (round 1e28))", "v") == 10**28
