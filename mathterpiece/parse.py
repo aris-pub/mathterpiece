@@ -5,6 +5,7 @@ from fractions import Fraction
 
 from mathterpiece.colors import parse_color
 from mathterpiece.nodes import (
+    Amp,
     Bar,
     BoolLit,
     Brackets,
@@ -87,7 +88,7 @@ def _is_delimiter(ch: str) -> bool:
 
 
 def _ends_run(ch: str) -> bool:
-    return _is_delimiter(ch) or ch in '[]{}"|:'
+    return _is_delimiter(ch) or ch in '[]{}"|&:'
 
 
 def _shown(ch: str) -> str:
@@ -423,14 +424,20 @@ class _Parser:
     def atom(self, head: bool = False) -> Node:
         pos = self.pos()
         node = self.operand(head)
-        if self.peek() == "|":
+        if self.peek() in ("|", "&"):
+            sep = self.peek()
             items = [node]
-            while self.peek() == "|":
+            while self.peek() in ("|", "&"):
+                if self.peek() != sep:
+                    # A word holds | or &, not both (Rule broadened-types).
+                    raise ParseError(
+                        "a type joins its words with | or with &, not both", self.pos()
+                    )
                 self.advance()
-                if not self.peek() or _is_delimiter(self.peek()) or self.peek() in "|]}":
-                    raise ParseError("expected a type after '|'", self.pos())
+                if not self.peek() or _is_delimiter(self.peek()) or self.peek() in "|&]}":
+                    raise ParseError(f"expected a type after '{sep}'", self.pos())
                 items.append(self.operand(head))
-            node = Bar(tuple(items), pos)
+            node = Bar(tuple(items), pos) if sep == "|" else Amp(tuple(items), pos)
         # A word ends at '{', so {…} right after it would otherwise be read as an item of its own.
         if self.peek() == "{":
             raise ParseError("a space must come before '{'", self.pos())
@@ -459,7 +466,7 @@ class _Parser:
         if LOOKS_NUMERIC_RE.match(text):
             raise ParseError(f"invalid number {text!r}", pos)
         # In (line|none_ …) only the last word of the head may end with '_'. form() takes it off.
-        if head and self.peek() != "|" and text.endswith("_"):
+        if head and self.peek() not in ("|", "&") and text.endswith("_"):
             if text == "none_":
                 return Name((text,), pos)
             *parts, last = _name_parts(text[:-1], pos)

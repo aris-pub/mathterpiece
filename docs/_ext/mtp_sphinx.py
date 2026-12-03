@@ -216,8 +216,8 @@ _MTP_TOKEN = re.compile(
       | (?P<open>\()
       | (?P<close>\))
       | (?P<bracket>\[[^\]\s()]*\])
-      | (?P<punct>[{}\[\]|.])
-      | (?P<word>[^\s()\[\]{}|.';]+)
+      | (?P<punct>[{}\[\]|&.])
+      | (?P<word>[^\s()\[\]{}|&.';]+)
       | (?P<other>.)""",
     re.X,
 )

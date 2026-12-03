@@ -209,15 +209,10 @@ declares one, and each evaluation of `(fn …)` creates a new one.
 ```
 
 So `(func twice ((real x)) (* 2 x))` declares the function `twice`, whose `name` is `'twice'`, and
-`(map xs (fn ((real x)) (* 2 x)))` passes a function with no name to `map`. A variable holds a
-function as it holds any object: `(var f func twice)` declares a variable `f` that holds `twice`. Since a function has no attribute that a writer
-may write to, nothing is lost when `(fn …)` makes a new function each time that it is evaluated.
-
-:::{admonition} Code differs
-:class: note
-`(var f func twice)` compiles, but the .mtpc holds nothing for `f`, so `(f 2)` is a call of `none`.
-Bead mtp-wppk.
-:::
+`(map xs (fn ((real x)) (* 2 x)))` passes a function with no name to `map`. No variable holds a
+function ({numref}`function-types`), so `(var f func twice)` is a compile error. Since a function has
+no attribute that a writer may write to, nothing is lost when `(fn …)` makes a new function each time
+that it is evaluated.
 
 ## Records
 

@@ -89,15 +89,18 @@ So `xs[0]`, `func[real real]` and `a[0].b[1]` are names with brackets, and `xs [
 ```{mtp-grammar} literals
 ```
 
-This rule exists to specify how the parser reads a type written with `|`.
+This rule exists to specify how the parser reads a type written with `|` or `&`.
 
 ```{rule} broadened-types
 A broadened type is two or more words joined by `|` with no whitespace, each a
 name, a name with brackets, a number, a {term}`bool` literal or an {term}`operator <operator>`. It is
-syntactic sugar for `(type-union …)` of its words ({numref}`sugar-rewrites`).
+syntactic sugar for `(type-union …)` of its words ({numref}`sugar-rewrites`). Two or more such
+words joined by `&` with no whitespace are syntactic sugar for `(type-intersect …)` of its words in
+the same way. One word holds `|` or `&`, not both.
 ```
 
-For example, `real|none` is a broadened type.
+For example, `real|none` is a broadened type, `shape&positioned` is the intersection of `shape` and
+`positioned`, and `a|b&c` is an error.
 
 ### Heads
 

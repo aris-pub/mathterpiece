@@ -9,6 +9,7 @@ from pathlib import Path
 from mathterpiece.errors import CompileError
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.nodes import (
+    Amp,
     Bar,
     BoolLit,
     Brackets,
@@ -65,6 +66,8 @@ def text(node: Node) -> str:
         return "[" + " ".join(text(x) for x in node.items) + "]"
     if isinstance(node, Bar):
         return "|".join(text(x) for x in node.items)
+    if isinstance(node, Amp):
+        return "&".join(text(x) for x in node.items)
     raise TypeError(node)
 
 

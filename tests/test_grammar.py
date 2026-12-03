@@ -19,6 +19,7 @@ from lark.exceptions import LarkError
 
 from mathterpiece.colors import parse_color
 from mathterpiece.nodes import (
+    Amp,
     Bar,
     BoolLit,
     Brackets,
@@ -415,6 +416,9 @@ class Reading(Transformer):
 
     def word(self, c):
         return c[0] if len(c) == 1 else Bar(tuple(c))
+
+    def intersection(self, c):
+        return Amp(tuple(c))
 
     def one_word(self, c):
         first = c[0]

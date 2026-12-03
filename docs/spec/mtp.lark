@@ -33,7 +33,7 @@ brackets: "[" _whitespace_or_comment? items "]"
         | "[" expression? COLON expression? "]" -> slice_brackets
 
 //: words
-word: one_word ("|" one_word)* | name_string
+word: one_word ("|" one_word)* | one_word ("&" one_word)+ -> intersection | name_string
 one_word: NAME after_brackets? | number | bool | NONE | operator | dot
 after_brackets: (brackets ("." PARTS)?)+
 name_string: name_string_text ("." PARTS | list_brackets)*

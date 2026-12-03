@@ -18,7 +18,7 @@ from ._shared import (
 # ASCII characters that are neither a letter, a digit nor a hyphen. The others have a meaning
 # right after a name: . and [ start a name part or brackets, | a broadened type, @ a prefixed
 # form, and whitespace, ( ) ] { } and ; end the word.
-NOT_IN_A_NAME = "!*=%&~<>+,\\`$#/^:_?'\""
+NOT_IN_A_NAME = "!*=%~<>+,\\`$#/^:_?'\""
 
 
 @rule("name-characters")

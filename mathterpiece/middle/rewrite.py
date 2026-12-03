@@ -9,6 +9,7 @@ from collections.abc import Iterator
 
 from mathterpiece.errors import CompileError
 from mathterpiece.nodes import (
+    Amp,
     Bar,
     BoolLit,
     Brackets,
@@ -94,7 +95,7 @@ def _dot(x: Node, key: Node, pos: Pos) -> Form:
 def _walk(node: Node) -> Iterator[Node]:
     yield node
     children: tuple = ()
-    if isinstance(node, (Form, ListLit, PointLit, Bar, Brackets)):
+    if isinstance(node, (Form, ListLit, PointLit, Bar, Amp, Brackets)):
         children = node.items
     elif isinstance(node, Name):
         children = tuple(p for p in node.parts if not isinstance(p, str))
@@ -135,7 +136,7 @@ class _Rewriter:
 
     def is_type(self, head: Node) -> bool:
         """Whether the head of a form is a type, so that the form declares a variable."""
-        if isinstance(head, (Form, Bar)):
+        if isinstance(head, (Form, Bar, Amp)):
             return True
         if isinstance(head, Name) and isinstance(head.parts[0], str):
             text = head.parts[0]
@@ -193,6 +194,8 @@ class _Rewriter:
             return self.node(_form(node.pos, "point-of", *node.items))
         if isinstance(node, Bar):
             return self.node(_form(node.pos, "type-union", *node.items))
+        if isinstance(node, Amp):
+            return self.node(_form(node.pos, "type-intersect", *node.items))
         if isinstance(node, Name):
             return self.name(node)
         if isinstance(node, Form):

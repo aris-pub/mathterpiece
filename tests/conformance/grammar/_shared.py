@@ -4,6 +4,7 @@ import pytest
 from helpers import field, interp
 
 from mathterpiece.nodes import (
+    Amp,
     Bar,
     Brackets,
     ComplexLit,
@@ -49,6 +50,7 @@ __all__ = [
     "pytest",
     "field",
     "interp",
+    "Amp",
     "Bar",
     "Brackets",
     "ComplexLit",

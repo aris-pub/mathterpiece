@@ -95,6 +95,13 @@ class Bar:
     pos: Pos = field(default=NOPOS, compare=False)
 
 
+# Words joined by &, as shape&positioned: the intersection of their types.
+@dataclass(frozen=True, slots=True)
+class Amp:
+    items: tuple["Node", ...]
+    pos: Pos = field(default=NOPOS, compare=False)
+
+
 # [a b] right after a name, with more than one item: the inputs and result of func[real real].
 @dataclass(frozen=True, slots=True)
 class Brackets:
@@ -121,6 +128,7 @@ Node = (
     | BoolLit
     | NoneLit
     | Bar
+    | Amp
     | Brackets
     | Name
 )

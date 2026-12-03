@@ -728,6 +728,14 @@ class _Writers:
                 return self.target(whole, at, stand_in) if isinstance(whole, Ref) else []
             if isinstance(whole, Ref) and whole.decl in self.kinds:
                 kind = self.kinds[whole.decl]
+                if kind in ("group", "row", "column") and part.value == "fixed-size":
+                    # Rule fixed-size-groups: fixed-size is known when compiling, so no writer
+                    # writes it.
+                    self.fail(
+                        "the fixed-size of a group is known when compiling, so no writer writes it",
+                        node,
+                        rules=("writable-targets",),
+                    )
                 labels = ("x", "y") if part.value == "pos" else (part.value,)
                 if kind in POINT_SHAPES and part.value in ("x", "y", "pos"):
                     labels = ("points", "from", "to", "a", "b", "c", "controls")
