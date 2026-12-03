@@ -57,6 +57,18 @@ class TestMovementsAtOnce:
             + "(button b (move k (to 1) (duration 1))) (button d (move k (to 2) (duration 1)))"
         )
 
+    def test_a_point_variable_and_its_x(self):
+        # The x and the y of a point are two containers, and a write to the point writes both
+        # (Rule target-containers).
+        pt = "(point pt [0 0]) "
+        compile_error(
+            pt
+            + button("(at-once (move pt (to [1 1]) (duration 1)) (move pt.x (to 2) (duration 1)))")
+        )
+        accepted(
+            pt + button("(at-once (move pt.y (to 1) (duration 1)) (move pt.x (to 2) (duration 1)))")
+        )
+
     def test_the_x_and_the_points_of_a_polyline(self):
         accepted(button("(at-once (move pl.x (to 3)) (move pl.y (to 3)))"))
         compile_error(button("(at-once (move pl.x (to 3)) (move pl.points (to {[0 0] [2 0]})))"))

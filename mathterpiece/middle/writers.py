@@ -679,10 +679,17 @@ class _Writers:
             and isinstance(target.items[1], Ref)
             and isinstance(target.items[2], StrLit)
             and target.items[2].value in ("x", "y")
-            and self.kinds.get(target.items[1].decl) in POINT_SHAPES
+            and (
+                self.kinds.get(target.items[1].decl) in POINT_SHAPES
+                or self.is_variable(target.items[1])
+            )
         ):
             return target.items[2].value
         return None
+
+    def is_variable(self, node: Node) -> bool:
+        d = self.decls.get(node.decl) if isinstance(node, Ref) else None
+        return d is not None and d.kind == "variable"
 
     def target(self, node: Node, at: Node, stand_in: bool) -> list:
         """The containers that a target stands for, each checked to be free (Rule
@@ -770,6 +777,10 @@ class _Writers:
                     whole.items[2],
                     rules=("writable-targets",),
                 )
+            if self.is_variable(whole) and part.value in ("x", "y"):
+                # The x or the y of a point variable is a part of that variable, written with the
+                # coordinate that coordinate() gives (Rule target-containers).
+                return self.target(whole, at, stand_in)
             if isinstance(whole, Ref) and part.value not in ("pos",):
                 # An attribute of a shape that a binding names, as d.value in a foreach over
                 # shapes: its container is known only after the expand step.
