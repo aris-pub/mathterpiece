@@ -5,9 +5,6 @@ A list of known length n is never none at an index from 0 to n - 1 (rule none-wi
 every i when L has no known length."""
 
 from ._shared import (
-    NAMES,
-    NEW_LISTS,
-    RANGE,
     K,
     known_length,
     no_known_length,
@@ -28,16 +25,16 @@ class TestBuiltinKnownLengths:
         "expr, n",
         [
             (f"(map xs {DOUBLE})", 3),
-            pytest.param("(sorted xs (fn x x))", 3, marks=NAMES),
-            pytest.param("(reversed xs)", 3, marks=NAMES),
+            ("(sorted xs (fn x x))", 3),
+            ("(reversed xs)", 3),
             ("(+ xs xs)", 3),
             ("(- xs {1 2 3})", 3),
             ("(* xs xs)", 3),
             ("(* 2 xs)", 3),
-            pytest.param("(joined xs {1 2} xs)", 8, marks=NEW_LISTS),
-            pytest.param("(repeated k 4)", 4, marks=NEW_LISTS),
-            pytest.param("(slice xs 0 2)", 2, marks=NEW_LISTS),
-            pytest.param("(slice xs -2 10)", 2, marks=NEW_LISTS),
+            ("(joined xs {1 2} xs)", 8),
+            ("(repeated k 4)", 4),
+            ("(slice xs 0 2)", 2),
+            ("(slice xs -2 10)", 2),
         ],
     )
     def test_calls_with_a_known_length(self, expr, n):
@@ -49,7 +46,7 @@ class TestBuiltinKnownLengths:
             ("(range 0 3 (gap 1))", 3),
             ("(range 0 1 (num 5))", 5),
             ("(range 5 0 (gap -2))", 3),
-            pytest.param("(range 0 4)", 4, marks=RANGE),
+            ("(range 0 4)", 4),
         ],
     )
     def test_a_call_of_range_known_in_the_prove_step(self, expr, n):

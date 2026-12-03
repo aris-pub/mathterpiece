@@ -1,8 +1,6 @@
 """Conformance tests of the rule default-attributes (docs/spec/scene.md)."""
 
 from ._shared import (
-    BEZIER,
-    FACE,
     SHAPES,
     compile_error,
     pytest,
@@ -92,7 +90,6 @@ class TestDefaultAttributes:
     def test_the_default_attributes_of_a_text(self, item):
         _set(SHAPES["text"], item)
 
-    @FACE
     def test_the_face_of_a_text(self):
         _set(SHAPES["text"], "(face (font_ (size 30)))")
 
@@ -105,7 +102,6 @@ class TestDefaultAttributes:
     def test_the_heads(self, kind, item):
         _set(SHAPES[kind], item)
 
-    @BEZIER
     @pytest.mark.parametrize("item", HEADS)
     def test_the_heads_of_a_bezier(self, item):
         _set("(bezier k)", item)

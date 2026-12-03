@@ -1,7 +1,6 @@
 """Conformance tests of the rule list-item-ranges (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    ITEM_BY_INDEX,
     accepted,
     examples,
     expr_range_is,
@@ -46,7 +45,6 @@ class TestListItemRanges:
     def test_the_items_of_a_list_that_a_variable_holds_meet_the_item_type(self):
         accepted(real_var("k", 0, 1) + " (list[(real (>= 0) (<= 5))] xs {k 5})")
 
-    @ITEM_BY_INDEX
     @pytest.mark.parametrize("index", [0, 1])
     def test_an_item_of_a_list_written_out_and_chosen_by_a_known_index(self, index):
         expr_range_is(real_var("k", 0, 1), f"(. {{k 5}} {index})", 0, 5)

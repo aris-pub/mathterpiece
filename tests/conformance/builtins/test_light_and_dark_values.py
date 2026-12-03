@@ -4,7 +4,7 @@ A color whose light value and dark value differ is written "light-dark(#rrggbbaa
 the .mtpc (docs/spec/compiled-format.md), and a color whose two values are the same as one
 "#rrggbbaa"."""
 
-from ._shared import LERP_COLORS, NAMES, pytest, rule, value
+from ._shared import pytest, rule, value
 
 BLACK_WHITE = "(light-dark #'000000' #'ffffff')"
 WHITE_BLACK = "(light-dark #'ffffff' #'000000')"
@@ -23,21 +23,9 @@ class TestLightAndDarkValues:
     @pytest.mark.parametrize(
         "expr, expected",
         [
-            pytest.param(
-                f"(tint {BLACK_WHITE} 0.5)",
-                "light-dark(#808080ff, #ffffffff)",
-                marks=NAMES,
-            ),
-            pytest.param(
-                f"(shade {BLACK_WHITE} 0.5)",
-                "light-dark(#000000ff, #808080ff)",
-                marks=NAMES,
-            ),
-            pytest.param(
-                f"(lerp {BLACK_WHITE} {WHITE_BLACK} 0.25)",
-                "light-dark(#404040ff, #bfbfbfff)",
-                marks=LERP_COLORS,
-            ),
+            (f"(tint {BLACK_WHITE} 0.5)", "light-dark(#808080ff, #ffffffff)"),
+            (f"(shade {BLACK_WHITE} 0.5)", "light-dark(#000000ff, #808080ff)"),
+            (f"(lerp {BLACK_WHITE} {WHITE_BLACK} 0.25)", "light-dark(#404040ff, #bfbfbfff)"),
         ],
     )
     def test_the_other_functions_on_colors(self, expr, expected):

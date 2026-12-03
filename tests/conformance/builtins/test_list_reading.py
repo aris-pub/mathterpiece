@@ -1,7 +1,6 @@
 """Conformance tests of the rule list-reading (docs/spec/builtins.md)."""
 
 from ._shared import (
-    NEW_LISTS,
     XS,
     Fraction,
     K,
@@ -41,7 +40,6 @@ class TestSum:
 
 @rule("list-reading")
 class TestHasAndIndex:
-    @NEW_LISTS
     @pytest.mark.parametrize(
         "expr, expected",
         [
@@ -55,11 +53,9 @@ class TestHasAndIndex:
     def test_has(self, expr, expected):
         assert value(f"(bool v {expr})", "v") is expected
 
-    @NEW_LISTS
     def test_has_is_a_bool(self):
         has_type(K, f"(has? {XS} 2)", "bool")
 
-    @NEW_LISTS
     @pytest.mark.parametrize(
         "expr, expected",
         [
@@ -72,12 +68,10 @@ class TestHasAndIndex:
     def test_index(self, expr, expected):
         assert value(f"(int|none v {expr})", "v") == expected
 
-    @NEW_LISTS
     def test_the_type_of_index_includes_none(self):
         has_type(K, f"(index {XS} 2)", "int|none")
         compile_error(f"{K} (int v (index {XS} 2))")
 
-    @NEW_LISTS
     def test_the_range_of_index(self):
         range_is(K, f"(index {XS} 2)", 0, 2, "int")
         range_is(f"{K} (list[real] ys {{1 2}})", "(index ys k)", 0, None, "int")

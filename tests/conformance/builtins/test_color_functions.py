@@ -5,8 +5,6 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    MIX,
-    NAMES,
     Fraction,
     K,
     accepted,
@@ -53,11 +51,9 @@ class TestColorFunctions:
             ("(rgb 1 1 1 1)", "#ffffffff"),
         ],
     )
-    @NAMES
     def test_rgb(self, expr, expected):
         assert value(f"(color v {expr})", "v") == expected
 
-    @NAMES
     def test_rgb_takes_units(self):
         accepted("(color v (rgb 1 0 0))")
         compile_error("(color v (rgb 2 0 0))")
@@ -72,7 +68,6 @@ class TestColorFunctions:
         assert value("(color v (mix #'ff000080' #'0000ff' 0.5))", "v") == "#5500aac0"
         assert value("(color v (mix #'ff000000' #'0000ffff' 0.5))", "v") == "#0000ff80"
 
-    @MIX
     @examples(300)
     @example((0, 0, 0, 255), (5, 5, 5, 255), 0.5)
     @given(COLOR.filter(lambda c: c[3] > 0), COLOR.filter(lambda c: c[3] > 0), AMOUNT)
@@ -92,7 +87,6 @@ class TestColorFunctions:
     def test_mix_takes_two_colors_and_a_unit(self, src):
         compile_error(src)
 
-    @NAMES
     @examples(100)
     @given(OPAQUE, AMOUNT)
     def test_tint_and_shade_mix_with_white_and_black(self, c, t):
@@ -111,10 +105,10 @@ class TestColorFunctions:
         "expr",
         [
             "(mix #'000000' #'ffffff' (/ k 3))",
-            pytest.param("(tint #'000000' (/ k 3))", marks=NAMES),
-            pytest.param("(shade #'000000' (/ k 3))", marks=NAMES),
+            "(tint #'000000' (/ k 3))",
+            "(shade #'000000' (/ k 3))",
             "(light-dark #'000000' #'ffffff')",
-            pytest.param("(rgb (/ k 3) 0 0)", marks=NAMES),
+            "(rgb (/ k 3) 0 0)",
         ],
     )
     def test_each_evaluates_to_a_color(self, expr):

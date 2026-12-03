@@ -1,10 +1,8 @@
 """Conformance tests of the rule none-for-known-arguments (docs/spec/evaluation.md)."""
 
 from ._shared import (
-    COPIES,
     INVERSE,
     RAND,
-    RAND_BOUNDS,
     accepted,
     compile_error,
     pytest,
@@ -29,7 +27,6 @@ class TestNoneAtKnownInputs:
     def test_compile_errors(self, src):
         compile_error(src)
 
-    @RAND_BOUNDS
     @pytest.mark.parametrize(
         "src",
         [
@@ -40,7 +37,6 @@ class TestNoneAtKnownInputs:
     def test_rand_with_known_bounds_in_the_wrong_order(self, src):
         compile_error(src)
 
-    @COPIES
     def test_a_default_in_the_body_of_a_foreach(self):
         accepted("(scene s (foreach i 3 (circle_ (r (or? (/ 1 i) 1)))))")
 

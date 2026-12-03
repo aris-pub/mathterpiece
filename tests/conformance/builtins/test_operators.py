@@ -6,7 +6,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import Fraction, K, accepted, compile_error, has_type, pytest, rule, value, xfail
+from ._shared import Fraction, K, accepted, compile_error, has_type, pytest, rule, value
 
 INTS = st.integers(-(10**6), 10**6)
 NONZERO = INTS.filter(lambda n: n != 0)
@@ -83,7 +83,6 @@ class TestOperators:
     def test_the_arguments_that_an_operator_takes(self, src):
         compile_error(src)
 
-    @xfail("mtp-08wd.28", "mod of a complex raises TypeError")
     def test_mod_takes_no_complex(self):
         compile_error("(complex v (mod 1i 2))")
 
@@ -126,10 +125,7 @@ class TestOperators:
             "(list[real] v (- {1 2} 1))",
             "(list[real] v (/ {1 2} 2))",
             "(list[real] v (* {'a'} 2))",
-            pytest.param(
-                "(list[real] v (* {1 2} {3 4} 2))",
-                marks=xfail("mtp-08wd.28", "* of two lists and a real is accepted"),
-            ),
+            "(list[real] v (* {1 2} {3 4} 2))",
         ],
     )
     def test_other_calls_on_lists_are_compile_errors(self, src):
@@ -142,11 +138,7 @@ class TestOperators:
             ("(- [1 2] [3 5])", (-2, -3)),
             ("(* [1 2] 2)", (2, 4)),
             ("(* 2 [1 2])", (2, 4)),
-            pytest.param(
-                "(/ [2 4] 2)",
-                (1, 2),
-                marks=xfail("mtp-08wd.28", "/ takes no point"),
-            ),
+            ("(/ [2 4] 2)", (1, 2)),
         ],
     )
     def test_points(self, expr, expected):

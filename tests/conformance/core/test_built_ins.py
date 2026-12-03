@@ -1,6 +1,6 @@
 """Conformance tests of the rule built-ins (docs/spec/core.md)."""
 
-from ._shared import STEP_EASE, accepted, compile_error, in_folder, pytest, rule, value, xfail
+from ._shared import accepted, compile_error, in_folder, pytest, rule, value
 
 
 @rule("built-ins")
@@ -24,13 +24,11 @@ class TestBuiltIns:
     def test_a_declared_function_takes_the_name_of_a_built_in(self):
         assert value("(func max ((real a) (real b)) b) (real v (max 1 2))", "v") == 2
 
-    @xfail("mtp-9rj1", "a declaration may take the name of an operator")
     def test_no_declaration_takes_the_name_of_an_operator(self):
         compile_error("(func + ((real a) (real b)) 7)")
 
 
 @rule("built-ins")
-@STEP_EASE
 def test_step_is_a_library_function_that_a_declaration_may_replace():
     compile_error(
         "(real step 3) (real k 0) (button b (move k (to 1) (duration 1) (ease (step 2))))"

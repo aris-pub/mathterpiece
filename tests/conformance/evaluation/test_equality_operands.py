@@ -1,6 +1,6 @@
 """Conformance tests of the rule equality-operands (docs/spec/evaluation.md)."""
 
-from ._shared import MOVEMENT, accepted, compile_error, pytest, rule, value
+from ._shared import accepted, compile_error, pytest, rule, value
 
 
 @rule("equality-operands")
@@ -21,9 +21,7 @@ class TestEqualityOperands:
         "src",
         [
             "(bool v (= sind sind))",
-            pytest.param(
-                "(real k 0) (movement t k (to 1) (duration 1)) (bool v (= t t))", marks=MOVEMENT
-            ),
+            "(real k 0) (movement t k (to 1) (duration 1)) (bool v (= t t))",
             "(bool v (!= {sind} {cosd}))",
         ],
     )

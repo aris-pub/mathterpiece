@@ -1,11 +1,10 @@
 """Conformance tests of the rule import-file-name (docs/spec/imports.md)."""
 
-from ._shared import IMPORT_CASE, in_folder, rejected_in, rule
+from ._shared import in_folder, rejected_in, rule
 
 
 @rule("import-file-name")
 class TestImportFileName:
-    @IMPORT_CASE
     def test_the_name_matches_case_included(self, tmp_path):
         rejected_in(tmp_path, {"lib.mtp": "(real k 3 (const))\n"}, "(import Lib)\n")
 

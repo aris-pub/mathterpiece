@@ -1,6 +1,6 @@
 """Conformance tests of the rule check-bodies-once (docs/spec/compiler-runtime.md)."""
 
-from ._shared import REJECTION, STEPS, accepted, compile_error, in_folder, pytest, rule
+from ._shared import REJECTION, accepted, compile_error, in_folder, pytest, rule
 
 
 @rule("check-bodies-once")
@@ -19,6 +19,5 @@ class TestProveBodiesOnce:
         with pytest.raises(REJECTION):
             in_folder(tmp_path, lib, "(import lib)\n")
 
-    @STEPS
     def test_a_foreach_body_is_proved_once_for_its_range(self):
         accepted("(scene s (foreach i 3 (circle_ (r (or? (/ 1 i) 1)))))")

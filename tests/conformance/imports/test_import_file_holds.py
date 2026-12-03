@@ -1,11 +1,10 @@
 """Conformance tests of the rule import-file-holds (docs/spec/imports.md)."""
 
-from ._shared import BOUND_IN_FILE, FREE_COLOR, RECORD, in_folder, pytest, rejected_in, rule
+from ._shared import in_folder, pytest, rejected_in, rule
 
 
 @rule("import-file-holds")
 class TestImportFileHolds:
-    @RECORD
     def test_the_forms_that_a_file_to_import_may_hold(self, tmp_path):
         lib = {
             "lib.mtp": "(import math mean)\n"
@@ -26,7 +25,6 @@ class TestImportFileHolds:
         m = in_folder(tmp_path, lib, "(import lib)\n(real v lib.j)\n")
         assert m.get("v").value.value == 2
 
-    @BOUND_IN_FILE
     def test_a_bound_variable(self, tmp_path):
         lib = {"lib.mtp": "(real k 2 (const))\n(real j (* 2 k))\n"}
         in_folder(tmp_path, lib, "(import lib)\n")
@@ -38,7 +36,7 @@ class TestImportFileHolds:
             "(scene s (circle c (r 1)))\n",
             "(real k 0 (const))\n(slider sl k (from 0) (to 1))\n",
             "(formula fo $'x')\n",
-            pytest.param("(color ink #'navy')\n", marks=FREE_COLOR),
+            "(color ink #'navy')\n",
         ],
     )
     def test_anything_else_is_a_compile_error(self, tmp_path, text):

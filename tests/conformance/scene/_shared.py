@@ -18,44 +18,6 @@ from ..support import (
 rule = pytest.mark.rule
 
 
-def xfail(bead: str, why: str):
-    return pytest.mark.xfail(strict=True, reason=f"{bead}: {why}")
-
-
-FRAMES = xfail(
-    "mtp-1vyc", "shapes, groups and the scene take translate and transform, not frame attributes"
-)
-
-BEZIER = xfail("mtp-qnws", "the shape bezier is named curve")
-
-FACE = xfail("mtp-1vyc", "a text takes its font with (font F), and has no attribute face")
-
-GROUP_ATTRIBUTES = xfail(
-    "mtp-08wd.13", "clip, fixed-size, gap, align and doc are not attributes of a group"
-)
-
-SPREAD_NONE = xfail(
-    "mtp-ydd4.7.104", "a spread over a member with no such attribute, or over a group, is an error"
-)
-
-POINTER_EVENTS = xfail("mtp-327t", "pointer-events on a group is a default for its members")
-
-EXISTS_WHEN_ORDER = xfail("mtp-ydd4.7.10", "an exists-when in a group may come before its shape")
-
-FIXED_POSITIONS = xfail(
-    "mtp-08wd.40", "a read of a member of a fixed-size group outside it reads the member"
-)
-
-TEXT_BOX = xfail("mtp-08wd.39", "the box points of a text are a compile error")
-
-DOC = xfail("mtp-08wd.36", "doc is not an attribute of a shape or of the scene")
-
-DOT_STRING = xfail("mtp-g3xb", "(. X K) takes a label, not a string, as K")
-
-TEXT_VALUE = xfail("mtp-08wd.37", "a text with no value compiles")
-
-FIXED_SIZE_CONST = xfail("mtp-08wd.38", "fixed-size takes only the literals true and false")
-
 # The attributes of (like shape) other than the frame, each written with its default.
 LIKE_SHAPE = (
     "(fill (light-dark #'000000' #'ffffff')) (stroke none) (stroke-width 1) (opacity 1)"
@@ -151,7 +113,6 @@ def deps(d: dict, name: str) -> list:
 
 __all__ = [
     "pytest",
-    "DOT_STRING",
     "example",
     "given",
     "st",
@@ -164,19 +125,6 @@ __all__ = [
     "same_meaning",
     "value",
     "rule",
-    "xfail",
-    "FRAMES",
-    "BEZIER",
-    "FACE",
-    "GROUP_ATTRIBUTES",
-    "SPREAD_NONE",
-    "POINTER_EVENTS",
-    "EXISTS_WHEN_ORDER",
-    "FIXED_POSITIONS",
-    "TEXT_BOX",
-    "DOC",
-    "TEXT_VALUE",
-    "FIXED_SIZE_CONST",
     "LIKE_SHAPE",
     "FRAME",
     "HEADS",

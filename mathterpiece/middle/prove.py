@@ -161,10 +161,6 @@ def _gradual(t: Type) -> bool:
     return _number(t) is not None or t in (POINT, COLOR)
 
 
-def _text_of(node: Node) -> str | None:
-    return node.parts[0] if isinstance(node, Name) and len(node.parts) == 1 else None
-
-
 def _holds_function(t: Type) -> bool:
     """Whether a type is a function, or a list or a union that holds one."""
     t = _strip(t)
@@ -1383,7 +1379,6 @@ class _Prover:
         values = [x for x in node.items[2:] if not _is_condition(x)]
         conditions = [x for x in node.items[2:] if x not in values]
         declared = self.refined(declared, conditions) if conditions else declared
-        function_type = _text_of(node.items[0]) in ("ease", "curve")
         if not values and not _has_default(declared):
             self.fail(f"the type {declared} has no default value, so the variable needs one", node)
         bare_list = isinstance(declared, ListT) and declared.item == UNKNOWN
@@ -1399,9 +1394,8 @@ class _Prover:
                 ):
                     self.fail("list with no item type takes the type of its value", values[0])
                 declared = value
-            if _holds_function(declared) and not function_type:
-                # Rule function-types: no variable holds a function. A variable of type ease or
-                # curve is the exception that Rule the-types lists.
+            if _holds_function(declared):
+                # Rule function-types: no variable holds a function.
                 self.fail("no variable holds a function", node)
             literal = isinstance(values[0], (IntLit, RatioLit, RealLit))
             # A variable whose expression reads no other variable is free (Rule variables).

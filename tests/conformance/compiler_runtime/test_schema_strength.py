@@ -2,7 +2,6 @@
 
 from ._shared import (
     FIGURE,
-    LISTENER_FORMS,
     LISTENERS,
     SPEC_VERSION,
     _listener,
@@ -32,7 +31,6 @@ class TestSchemaStrength:
         d["names"]["k"] = "zero"
         assert schema_errors(d)
 
-    @LISTENER_FORMS
     def test_a_listener_on_a_shape_names_one_view_in_in(self):
         d = raw_mtpc(LISTENERS)
         assert schema_errors(d) == []
@@ -45,7 +43,6 @@ class TestSchemaStrength:
             assert schema_errors(d), kind
             listener["in"] = [v]
 
-    @LISTENER_FORMS
     def test_an_on_pointermove_names_one_view_in_in_only_on_a_shape(self):
         d = raw_mtpc(LISTENERS)
         moves = [o for o in d["objects"] if o["kind"] == "on-pointermove"]
@@ -58,7 +55,6 @@ class TestSchemaStrength:
         on_canvas["in"] = [v]
         assert schema_errors(d)
 
-    @LISTENER_FORMS
     def test_a_listener_on_its_own_view_has_no_in(self):
         d = raw_mtpc(LISTENERS)
         _listener(d, "on-view")["in"] = [d["names"]["v"]]

@@ -1,6 +1,6 @@
 """Conformance tests of the rule known-condition-takes-one-branch (docs/spec/evaluation.md)."""
 
-from ._shared import WHOLE_FORMS, compile_error, rule, value
+from ._shared import compile_error, rule, value
 
 
 @rule("known-condition-takes-one-branch")
@@ -10,11 +10,9 @@ class TestKnownConditionTakesOneBranch:
     def test_if(self):
         assert value(self.X + "(real a (if (= x 0) 0 (/ 1 x)))", "a") == 0
 
-    @WHOLE_FORMS
     def test_cond(self):
         assert value(self.X + "(real b (cond ((= x 0) 0) (else (/ 1 x))))", "b") == 0
 
-    @WHOLE_FORMS
     def test_and(self):
         assert value(self.X + "(bool c (and (> x 0) (> (/ 1 x) 2)))", "c") is False
 

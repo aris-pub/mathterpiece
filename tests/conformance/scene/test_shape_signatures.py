@@ -1,14 +1,10 @@
 """Conformance tests of the rule shape-signatures (docs/spec/scene.md)."""
 
 from ._shared import (
-    BEZIER,
     BEZIER_KIND,
-    DOC,
-    FACE,
     KINDS,
     POINT_SHAPES,
     SHAPES,
-    TEXT_VALUE,
     accepted,
     compile_error,
     free,
@@ -74,7 +70,6 @@ class TestShapeSignatures:
         short, written = KINDS[kind]
         same_attributes(scene(short), scene(written))
 
-    @BEZIER
     def test_the_defaults_of_a_bezier(self):
         short, written = BEZIER_KIND
         same_attributes(scene(short), scene(written))
@@ -84,15 +79,12 @@ class TestShapeSignatures:
         short, _ = KINDS[kind]
         accepted(scene(f"{short[:-1]} (doc 'a shape'))"))
 
-    @DOC
     def test_the_doc_is_an_attribute(self):
         assert value(scene("(circle c (doc 'a disk'))") + " (string v c.doc)", "v") == "a disk"
 
-    @FACE
     def test_the_face_of_a_text_is_the_font_with_every_default(self):
         same_attributes(scene("(text k 'a')"), scene("(text k 'a' (face (font_)))"))
 
-    @FACE
     def test_the_face_of_a_text_is_a_font(self):
         accepted("(font big (size 30)) " + scene("(text k 'a' (face big))"))
         compile_error(scene("(text k 'a' (face 3))"))
@@ -100,7 +92,6 @@ class TestShapeSignatures:
     def test_the_value_of_a_text(self):
         assert free(mtpc(scene("(text k 'hello')")), "k", "value") == "hello"
 
-    @TEXT_VALUE
     def test_a_text_has_a_value(self):
         compile_error(scene("(text k)"))
 
@@ -126,7 +117,6 @@ class TestShapeSignatures:
     def test_a_shape_that_takes_points_has_the_attributes_x_and_y(self, kind):
         accepted(scene(SHAPES[kind]) + " (real v (+ k.x k.y))")
 
-    @BEZIER
     def test_a_bezier_takes_no_x_and_has_the_attribute_x(self):
         compile_error(scene("(bezier k (x 1))"))
         accepted(scene("(bezier k)") + " (real v (+ k.x k.y))")

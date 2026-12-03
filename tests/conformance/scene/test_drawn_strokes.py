@@ -5,7 +5,6 @@ tests check what the compiler accepts for drawn on each kind of shape, and the v
 writes."""
 
 from ._shared import (
-    BEZIER,
     SHAPES,
     accepted,
     examples,
@@ -29,7 +28,6 @@ class TestDrawnStrokes:
         d = mtpc(scene(f"{SHAPES[kind][:-1]} (stroke #'000000') (drawn {share!r}))"))
         assert free(d, "k", "drawn") == share
 
-    @BEZIER
     def test_a_bezier_has_drawn(self):
         accepted(scene("(bezier k (stroke #'000000') (drawn 0.5))"))
 

@@ -33,12 +33,6 @@ from ..support import (
 rule = pytest.mark.rule
 
 
-def xfail(bead: str, why: str):
-    return pytest.mark.xfail(strict=True, reason=f"{bead}: {why}")
-
-
-KEYWORD_NAMES = xfail("mtp-ydd4.7.35", "the compiler forbids only a few names, not every keyword")
-
 NAMES_OK = [
     "theta",
     "show-tan",
@@ -150,8 +144,6 @@ __all__ = [
     "name",
     "syntax_error",
     "rule",
-    "xfail",
-    "KEYWORD_NAMES",
     "NAMES_OK",
     "KEYWORDS",
     "FORBIDDEN_TODAY",

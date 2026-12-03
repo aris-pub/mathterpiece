@@ -1,9 +1,7 @@
 """Conformance tests of the rule shape-arguments (docs/spec/scene.md)."""
 
 from ._shared import (
-    BEZIER,
     FRAME,
-    FRAMES,
     LIKE_SHAPE,
     OUTSIDE_UNIT,
     SHAPES,
@@ -44,17 +42,14 @@ class TestShapeArguments:
         short = SHAPES[kind]
         same_attributes(scene(short), scene(_with(short, LIKE_SHAPE)))
 
-    @BEZIER
     def test_the_defaults_on_a_bezier(self):
         same_attributes(scene("(bezier k)"), scene(_with("(bezier k)", LIKE_SHAPE)))
 
-    @FRAMES
     @pytest.mark.parametrize("kind", ["circle", "text", "line"])
     def test_the_frame_has_defaults(self, kind):
         short = SHAPES[kind]
         same_attributes(scene(short), scene(_with(short, FRAME)))
 
-    @FRAMES
     def test_a_shape_takes_no_translate_and_no_transform(self):
         compile_error(scene("(circle c (translate [1 2]))"))
         compile_error(scene("(circle c (transform (rotate 30)))"))

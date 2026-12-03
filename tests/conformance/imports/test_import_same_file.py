@@ -1,6 +1,6 @@
 """Conformance tests of the rule import-same-file (docs/spec/imports.md)."""
 
-from ._shared import LIBRARY, ROOT, in_folder, rejected_in, rule
+from ._shared import ROOT, in_folder, rejected_in, rule
 
 
 @rule("import-same-file")
@@ -13,7 +13,6 @@ class TestImportSameFile:
         m = in_folder(tmp_path, files, "(import lib)\n(import other)\n(real v lib.k)\n")
         assert [o.name for o in m.objects].count("lib.k") == 1
 
-    @LIBRARY
     def test_a_symbolic_link_to_the_same_file(self, tmp_path):
         # The file geometry of the standard library imports the file math of the standard library.
         (tmp_path / "math.mtp").symlink_to(ROOT / "stdlib-next" / "math.mtp")

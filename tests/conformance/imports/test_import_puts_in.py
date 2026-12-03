@@ -1,6 +1,6 @@
 """Conformance tests of the rule import-puts-in (docs/spec/imports.md)."""
 
-from ._shared import IMPORT_DOT, QUALIFIED, REJECTION, in_folder, pytest, rejected_in, rule
+from ._shared import REJECTION, in_folder, pytest, rejected_in, rule
 
 
 @rule("import-puts-in")
@@ -10,7 +10,6 @@ class TestImportPutsIn:
         a = in_folder(tmp_path, lib, "(import lib)\n(real v (lib.twice 2))\n")
         assert a.get("v").value.value == 4
 
-    @IMPORT_DOT
     def test_import_and_the_dot_form(self, tmp_path):
         lib = {"lib.mtp": "(real k 3 (const))\n"}
         m = in_folder(tmp_path, lib, "(import lib)\n(real v (. lib 'k'))\n")
@@ -21,7 +20,6 @@ class TestImportPutsIn:
         m = in_folder(tmp_path, lib, "(import lib twice)\n(real v (twice 2))\n")
         assert m.get("v").value.value == 4
 
-    @QUALIFIED
     def test_import_of_names_also_gives_the_qualified_names(self, tmp_path):
         lib = {"lib.mtp": "(real k 3 (const))\n"}
         m = in_folder(tmp_path, lib, "(import lib k)\n(real v k)\n(real w lib.k)\n")

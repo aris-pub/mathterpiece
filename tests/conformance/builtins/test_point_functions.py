@@ -1,8 +1,6 @@
 """Conformance tests of the rule point-functions (docs/spec/builtins.md)."""
 
 from ._shared import (
-    DEGREES,
-    POLAR,
     REAL_LIMIT,
     K,
     compile_error,
@@ -28,7 +26,6 @@ class TestPointFunctions:
     def test_polar(self, expr, expected):
         assert value(f"(point v {expr})", "v") == expected
 
-    @DEGREES
     def test_polar_takes_an_angle(self):
         assert value("(angle a 450 (const)) (point v (polar 2 a))", "v") == (0.0, 2.0)
 
@@ -55,6 +52,5 @@ class TestPointFunctions:
         range_is("(real k 1)", "(dist [0 0] [k k])", 0.0, REAL_LIMIT)
         range_is(K, "(dist [0 0] [k k])", 0.0, REAL_LIMIT)
 
-    @POLAR
     def test_there_is_no_to_polar(self):
         compile_error("(point v (to-polar [1 0]))")

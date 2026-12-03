@@ -1,6 +1,6 @@
 """Conformance tests of the rule spreads (docs/spec/scene.md)."""
 
-from ._shared import SPREAD_NONE, accepted, compile_error, rule, scene, value, writes
+from ._shared import accepted, compile_error, rule, scene, value, writes
 
 TWO = scene("(group g (circle a (r 1)) (circle b (r 2)))")
 
@@ -15,7 +15,6 @@ class TestSpreads:
         accepted(TWO + " (list[real] v g.r)")
         assert value(TWO + " (int v g.r.length)", "v") == 2
 
-    @SPREAD_NONE
     def test_a_member_with_no_such_attribute_gives_none(self):
         accepted(MIXED + " (list[real|none] v g.r)")
         assert value(MIXED + " (int v g.r.length)", "v") == 2
@@ -23,7 +22,6 @@ class TestSpreads:
     def test_a_member_with_no_such_attribute_makes_the_type_include_none(self):
         compile_error(MIXED + " (list[real] v g.r)")
 
-    @SPREAD_NONE
     def test_a_member_that_is_a_group_gives_its_own_spread(self):
         assert value(NESTED + " (int v h.r.length)", "v") == 2
 

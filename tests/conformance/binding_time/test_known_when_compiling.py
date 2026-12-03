@@ -1,6 +1,6 @@
 """Conformance tests of the rule known-when-compiling (docs/spec/binding-time.md)."""
 
-from ._shared import OBJECT_ARGUMENT, RANDOM_NAMES, free, is_bound, mtpc, obj, rule, value
+from ._shared import free, is_bound, mtpc, obj, rule, value
 
 
 @rule("known-when-compiling")
@@ -28,7 +28,6 @@ class TestKnownWhenCompiling:
     def test_a_name_that_refers_to_an_object(self):
         assert value("(scene s (circle c (r 1))) (string v c.name)", "v") == "c"
 
-    @OBJECT_ARGUMENT
     def test_a_call_whose_argument_is_an_object(self):
         assert value("(func f ((circle k)) 1) (scene s (circle c (r 1))) (real v (f c))", "v") == 1
 
@@ -44,7 +43,6 @@ class TestKnownWhenCompiling:
         assert is_bound("(import rand rand) (rand-seed sd 1) (real v (rand 0 1))", "v")
         assert is_bound("(import rand rand-int) (rand-seed sd 1) (int v (rand-int 1 6))", "v")
 
-    @RANDOM_NAMES
     def test_choice_and_shuffled_are_known_only_while_drawing(self):
         src = "(import rand choice shuffled) (rand-seed sd 1) "
         assert is_bound(src + "(int|none v (choice {1 2}))", "v")

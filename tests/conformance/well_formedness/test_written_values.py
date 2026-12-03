@@ -1,8 +1,6 @@
 """Conformance tests of the rule written-values (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    CONTROLS,
-    POINTER_AS,
     accepted,
     compile_error,
     examples,
@@ -27,11 +25,9 @@ class TestWrittenValues:
     def test_a_known_value_outside_the_conditions_of_its_target(self, x):
         accepted("(real k 1 (>= 0) (<= 2)) " + button("k", repr(x), "1"))
 
-    @CONTROLS
     def test_a_slider_whose_ends_lie_outside_the_conditions(self):
         accepted("(real k 1 (>= 0) (<= 2)) (slider sl k (from -5) (to 5))")
 
-    @POINTER_AS
     def test_a_drag_that_writes_the_pointer(self):
         accepted(
             "(real k 1 (>= 0) (<= 2)) (scene s (circle c (r 1)))"

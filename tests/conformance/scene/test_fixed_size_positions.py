@@ -5,8 +5,6 @@ lists for such a read in the .mtpc: the read depends on the shift of the group, 
 of the member."""
 
 from ._shared import (
-    FIXED_POSITIONS,
-    FRAMES,
     accepted,
     deps,
     mtpc,
@@ -21,12 +19,10 @@ SHIFTED = scene("(group grip (shift [1 2]) (fixed-size true) (circle c (x 10) (r
 
 @rule("fixed-size-positions")
 class TestFixedSizePositions:
-    @FIXED_POSITIONS
     def test_a_read_outside_the_group_does_not_depend_on_the_member(self):
         read = deps(mtpc(GRIP + " (point v c.pos)"), "v")
         assert ["c", "x"] not in read and ["c", "y"] not in read
 
-    @FRAMES
     def test_a_read_outside_the_group_is_the_shift_of_the_group(self):
         read = deps(mtpc(SHIFTED + " (point v c.pos)"), "v")
         assert ["grip", "shift-x"] in read and ["grip", "shift-y"] in read
@@ -36,7 +32,6 @@ class TestFixedSizePositions:
         read = deps(mtpc(GRIP + " (point v (top-right grip))"), "v")
         assert not [r for r in read if r[0] == "c"]
 
-    @FRAMES
     def test_the_box_of_the_group_is_the_point_at_its_shift(self):
         read = deps(mtpc(SHIFTED + " (point v (top-right grip))"), "v")
         assert ["grip", "shift-x"] in read and ["grip", "shift-y"] in read

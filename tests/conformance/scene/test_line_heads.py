@@ -4,7 +4,6 @@ How the runtime draws a head is not in the .mtpc beyond the attributes, so these
 heads the compiler accepts on which shapes, and the attributes that it writes for them."""
 
 from ._shared import (
-    BEZIER,
     HEAD_KINDS,
     HEAD_SHAPES,
     SHAPES,
@@ -33,7 +32,6 @@ class TestLineHeads:
         written = None if head == "none" else head.strip("'")
         assert free(d, "k", "head-start") == free(d, "k", "head-end") == written
 
-    @BEZIER
     @pytest.mark.parametrize("head", HEAD_KINDS)
     def test_each_kind_of_head_on_a_bezier(self, head):
         accepted(scene(f"(bezier k (stroke #'000000') (head-start {head}) (head-end {head}))"))

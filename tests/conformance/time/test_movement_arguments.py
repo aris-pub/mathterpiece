@@ -5,11 +5,7 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    DOC,
-    LAG,
-    LERP,
     SCENE,
-    UNIT,
     accepted,
     button,
     compile_error,
@@ -49,7 +45,6 @@ class TestMovementArguments:
         compile_error(button("(move k (to 'a') (duration 1))"))
         compile_error(button("(move k (to [1 2]) (duration 1))"))
 
-    @UNIT
     def test_an_ease(self):
         accepted(button("(move k (to 1) (duration 1) (ease (fn ((unit t)) (* t t))))"))
 
@@ -59,7 +54,6 @@ class TestMovementArguments:
     def test_a_path(self):
         accepted(button("(move k (to 1) (duration 1) (path (fn ((real a) (real b) (real t)) b)))"))
 
-    @LERP
     def test_lerp_is_a_path(self):
         accepted(button("(move k (to 1) (duration 1) (path lerp))"))
 
@@ -68,12 +62,10 @@ class TestMovementArguments:
             button("(move k (to 1) (duration 1) (path (fn ((real a) (real b) (real t)) 'a')))")
         )
 
-    @LAG
     def test_a_lag(self):
         accepted(button("(move k (to 1) (duration 1) (lag 0.25))"))
         accepted(button("(move k (to 1) (duration 1) (lag 0))"))
 
-    @DOC
     def test_a_doc(self):
         accepted(button("(move k (to 1) (duration 1) (doc 'Grows k.'))"))
 
@@ -93,7 +85,6 @@ class TestMovementArguments:
         (step,) = moves(effect(mtpc(button(f"(move k (to 1) (duration {d!r}))"))))
         assert step[3] == d
 
-    @LAG
     @examples(30)
     @example(0.0, -1.0)
     @given(POSITIVE, NEGATIVE)
@@ -114,11 +105,9 @@ class TestMovementToNone:
     def test_a_movement_to_none_takes_no_to_ease_or_path(self, argument):
         compile_error(button(f"(move none (duration 1) {argument})"))
 
-    @LAG
     def test_a_movement_to_none_takes_a_lag(self):
         accepted(button("(move none (duration 1) (lag 1))"))
 
-    @DOC
     def test_a_movement_to_none_takes_a_doc(self):
         accepted(button("(move none (duration 1) (doc 'A pause.'))"))
 

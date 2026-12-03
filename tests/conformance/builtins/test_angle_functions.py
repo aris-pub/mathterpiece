@@ -3,8 +3,6 @@
 import math
 
 from ._shared import (
-    DEGREES,
-    ROUNDED,
     K,
     accepted,
     compile_error,
@@ -41,10 +39,10 @@ class TestAngleFunctions:
             ("(cosd 180)", -1.0),
             ("(secd 0)", 1.0),
             ("(cscd 90)", 1.0),
-            pytest.param("(sind 30)", 0.5, marks=ROUNDED),
-            pytest.param("(cosd 60)", 0.5, marks=ROUNDED),
-            pytest.param("(tand 45)", 1.0, marks=ROUNDED),
-            pytest.param("(cotd 45)", 1.0, marks=ROUNDED),
+            ("(sind 30)", 0.5),
+            ("(cosd 60)", 0.5),
+            ("(tand 45)", 1.0),
+            ("(cotd 45)", 1.0),
         ],
     )
     def test_values(self, expr, expected):
@@ -68,7 +66,6 @@ class TestAngleFunctions:
     def test_the_inverse_functions_in_radians(self, expr, expected):
         assert value(f"(real v {expr})", "v") == expected
 
-    @DEGREES
     @pytest.mark.parametrize(
         "expr, expected",
         [
@@ -84,13 +81,11 @@ class TestAngleFunctions:
     def test_the_inverse_functions_in_degrees_evaluate_to_an_angle(self, expr, expected):
         assert value(f"(real v (unwrap {expr}))", "v") == expected
 
-    @DEGREES
     @pytest.mark.parametrize("f", INVERSES_IN_DEGREES)
     def test_an_angle_is_not_a_real(self, f):
         has_type("(real k 0.5 (>= -1) (<= 1))", f"({f} 1)", "angle")
         compile_error(f"(real v ({f} 1))")
 
-    @DEGREES
     @pytest.mark.parametrize("f", DEGREE_FUNCTIONS)
     def test_the_functions_in_degrees_take_an_angle(self, f):
         accepted(f"(angle a 30) (real|none v ({f} a))")
@@ -124,7 +119,6 @@ class TestAngleFunctions:
         decls = "(real k 2 (>= 2) (<= 3))" if f == "asec" else "(real k 0.5 (>= -1) (<= 1))"
         range_is(decls, f"({f} k)", 0.0, math.pi)
 
-    @DEGREES
     @pytest.mark.parametrize("f", INVERSES_IN_DEGREES)
     def test_the_range_of_the_inverses_in_degrees_is_their_type(self, f):
         arg = "k" if f in ("asecd", "acscd") else "(/ k 3)"

@@ -4,12 +4,11 @@ That no rejected write and no cancelled writer moves a start is checked with the
 compiler writes the duration of every movement inside a group as a number, so that the runtime
 can fix every start when the group starts."""
 
-from ._shared import GROUPS, K, effect, moves, mtpc, rule
+from ._shared import K, effect, moves, mtpc, rule
 
 
 @rule("start-times-fixed")
 class TestStartTimesFixed:
-    @GROUPS
     def test_every_duration_is_a_number(self):
         d = mtpc(
             K + "(scene s (circle c (x k) (r 1))) (canvas v s (on-drag c c.x))"

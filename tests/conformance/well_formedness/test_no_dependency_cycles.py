@@ -1,8 +1,6 @@
 """Conformance tests of the rule no-dependency-cycles (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    AS_NAME,
-    OWN_ATTRIBUTES,
     accepted,
     compile_error,
     examples,
@@ -44,7 +42,6 @@ class TestNoDependencyCycles:
     def test_a_cycle_through_attributes_of_one_shape(self, order):
         compile_error(circle({a: order[(i + 1) % len(order)] for i, a in enumerate(order)}))
 
-    @OWN_ATTRIBUTES
     @examples(30)
     @given(ORDERS)
     def test_a_chain_through_attributes_of_one_shape(self, order):
@@ -58,7 +55,6 @@ class TestNoDependencyCycles:
         src = "(func[int] f ((int n)) (if (<= n 0) 0 (+ 1 (f (- n 1))))) (int v (f 3))"
         assert value(src, "v") == 3
 
-    @AS_NAME
     def test_a_text_in_a_motif_reads_the_position_of_the_motif(self):
         accepted(
             "(motif dot ((real size 1)) (as self) (circle c (r size))"

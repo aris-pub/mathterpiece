@@ -3,7 +3,7 @@
 The runtime draws a fixed-size group in pixels, so these tests check what the compiler accepts for
 fixed-size, and what it writes in the .mtpc for the runtime."""
 
-from ._shared import FIXED_SIZE_CONST, accepted, compile_error, mtpc, obj, rule, scene
+from ._shared import accepted, compile_error, mtpc, obj, rule, scene
 
 
 @rule("fixed-size-groups")
@@ -16,7 +16,6 @@ class TestFixedSizeGroups:
         d = mtpc(scene("(group g (fixed-size false) (circle c))"))
         assert not obj(d, "g").get("fixed-size", False)
 
-    @FIXED_SIZE_CONST
     def test_fixed_size_known_when_compiling(self):
         d = mtpc("(bool b true (const)) " + scene("(group g (fixed-size b) (circle c))"))
         assert obj(d, "g")["fixed-size"] is True

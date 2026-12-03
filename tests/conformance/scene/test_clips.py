@@ -1,7 +1,6 @@
 """Conformance tests of the rule clips (docs/spec/scene.md)."""
 
 from ._shared import (
-    BEZIER,
     CLIP_SHAPES,
     NOT_CLIP_SHAPES,
     accepted,
@@ -28,7 +27,6 @@ class TestClips:
     def test_the_other_kinds_of_shape(self, kind):
         compile_error(scene(f"(group g (clip {NOT_CLIP_SHAPES[kind]}) (circle a))"))
 
-    @BEZIER
     def test_a_bezier(self):
         accepted(scene("(group g (bezier w) (circle a))"))
         compile_error(scene("(group g (clip (bezier w)) (circle a))"))

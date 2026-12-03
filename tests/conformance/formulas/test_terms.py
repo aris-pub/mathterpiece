@@ -1,6 +1,6 @@
 """Conformance tests of the rule terms (docs/spec/formulas.md)."""
 
-from ._shared import TERM_STRING, accepted, compile_error, free, mtpc, obj, pytest, rule
+from ._shared import accepted, compile_error, free, mtpc, obj, pytest, rule
 
 DEFAULTS = {
     "fill": None,
@@ -82,7 +82,6 @@ class TestTerms:
     def test_the_tex_of_a_term_is_a_string(self):
         compile_error("(formula f $'\\term{a}{x}' (term a 3))")
 
-    @TERM_STRING
     def test_the_tex_of_a_term_after_its_named_arguments(self):
         compile_error("(formula f $'\\term{a}{x}' (term a (fill #'red') 'y'))")
 

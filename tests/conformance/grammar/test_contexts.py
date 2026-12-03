@@ -1,6 +1,6 @@
 """Conformance tests of the rule contexts (docs/spec/grammar.md)."""
 
-from ._shared import RECORD, REJECTION, accepted, in_folder, pytest, rejected, rule
+from ._shared import REJECTION, accepted, in_folder, pytest, rejected, rule
 
 
 @rule("contexts")
@@ -36,7 +36,7 @@ class TestContexts:
             "(scene s (real k 1 (>= 0)) (circle c (r k)))",
             "(scene s (group g (circle c (r 1)) (circle|none d (r 1)) (exists-when d true)))",
             "(motif m ((real k 1 (>= 0))) (circle_ (r k))) (scene s (m a))",
-            pytest.param("(record n (real k 1) (record m (real j 2)))", marks=RECORD),
+            "(record n (real k 1) (record m (real j 2)))",
             "(palette p (a #'red') (b #'blue'))",
             "(formula f $'\\term{a}{x}' (term a (fill #'red')))",
         ],

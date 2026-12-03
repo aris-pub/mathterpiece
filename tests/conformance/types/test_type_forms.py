@@ -1,6 +1,6 @@
 """Conformance tests of the rule type-forms (docs/spec/types.md)."""
 
-from ._shared import TYPE_FORMS, UNION, accepted, compile_error, pytest, rule, same_meaning
+from ._shared import accepted, compile_error, pytest, rule, same_meaning
 
 
 @rule("type-forms")
@@ -20,10 +20,8 @@ class TestTypeForms:
     def test_list_with_no_item_type_and_no_value(self, src):
         compile_error(src)
 
-    @UNION
     def test_a_union_of_a_type_with_itself(self):
         same_meaning("(real|real v 1)", "(real v 1)")
 
-    @TYPE_FORMS
     def test_the_type_forms_written_out(self):
         same_meaning("((type-apply list int) v {1 2})", "(list[int] v {1 2})")

@@ -1,6 +1,6 @@
 """Conformance tests of the rule function-result-type (docs/spec/types.md)."""
 
-from ._shared import FACTORIAL, RECURSION, accepted, compile_error, rule
+from ._shared import FACTORIAL, accepted, compile_error, rule
 
 
 @rule("function-result-type")
@@ -15,6 +15,5 @@ class TestFunctionResultType:
     def test_a_function_that_calls_itself_with_its_result_type(self):
         assert accepted("(func[int] f " + FACTORIAL + " (int v (f 4))").get("v").value.value == 24
 
-    @RECURSION
     def test_a_function_that_calls_itself_without_its_result_type(self):
         compile_error("(func f " + FACTORIAL)

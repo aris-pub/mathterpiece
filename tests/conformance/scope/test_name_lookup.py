@@ -1,6 +1,6 @@
 """Conformance tests of the rule name-lookup (docs/spec/scope.md)."""
 
-from ._shared import RECORD, accepted, compile_error, free, mtpc, pytest, rule, value
+from ._shared import accepted, compile_error, free, mtpc, pytest, rule, value
 
 
 @rule("name-lookup")
@@ -16,7 +16,6 @@ class TestNameLookup:
         src = "(real i 5 (const)) (scene s (foreach i 2 (circle @'c-{i}' (r (+ i 1)))))"
         assert free(mtpc(src), "c-1", "r") == 2
 
-    @RECORD
     def test_an_attribute_of_a_record_hides_a_top_level_name_inside_the_record(self):
         src = "(real w 5 (const)) (record n (real w 1 (const)) (real u w)) (real v n.u)"
         assert value(src, "v") == 1

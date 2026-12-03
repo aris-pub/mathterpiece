@@ -1,6 +1,6 @@
 """Conformance tests of the rule constraints (docs/spec/types.md)."""
 
-from ._shared import TYPES_REDESIGN, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("constraints")
@@ -10,7 +10,6 @@ class TestConstraints:
         accepted("(list[int] xs {1 2} (length 2))")
         accepted("(string s 'a' (one-of 'a' 'b'))")
 
-    @TYPES_REDESIGN
     @pytest.mark.parametrize(
         "src",
         ["(string s 'ab' (length 2))", "(int n 1 (one-of 1 2))", "(bool b true (one-of true))"],
@@ -33,7 +32,6 @@ class TestConstraints:
     def test_any_other_condition_is_an_error(self, src):
         compile_error(src)
 
-    @TYPES_REDESIGN
     @pytest.mark.parametrize("src", ["((real (const)) k 1)", "((real (wrap 0 360)) k 1)"])
     def test_const_and_wrap_are_not_conditions(self, src):
         compile_error(src)

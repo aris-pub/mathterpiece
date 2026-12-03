@@ -2,7 +2,6 @@
 
 from ._shared import (
     FRAME,
-    FRAMES,
     accepted,
     compile_error,
     free,
@@ -49,7 +48,6 @@ class TestMotifShapes:
         assert (free(d, "d2", "x"), free(d, "d2", "y")) == (2, -1)
         compile_error(DOT + scene("(dot d1 (x 'a'))"))
 
-    @FRAMES
     def test_the_frame(self):
         accepted(DOT + scene(f"(dot d1 {FRAME})"))
         d = mtpc(DOT + scene("(dot d1 (rotate 30))"))

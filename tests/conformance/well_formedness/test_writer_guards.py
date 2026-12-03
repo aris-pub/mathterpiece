@@ -1,9 +1,6 @@
 """Conformance tests of the rule writer-guards (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    CONTROLS,
-    GUARD_LIMIT,
-    GUARD_ORDER,
     accepted,
     compile_error,
     examples,
@@ -59,14 +56,12 @@ class TestGuardForms:
     def test_a_container_that_the_writer_does_not_write_to(self, guard, before):
         compile_error(drag(guard, before=before))
 
-    @GUARD_ORDER
     def test_the_limit_written_first(self):
         compile_error(drag("(>= 5 c.x)"))
 
     def test_a_guard_of_a_control(self):
         accepted(button("(<= k 2)"))
 
-    @CONTROLS
     def test_a_guard_of_a_slider(self):
         accepted("(real k 0) (slider sl k (from 0) (to 3) (<= k 2))")
 
@@ -92,7 +87,6 @@ class TestLimits:
     def test_a_limit_that_reads_the_target(self, guard):
         compile_error(drag(guard))
 
-    @GUARD_LIMIT
     @pytest.mark.parametrize(
         "src",
         [

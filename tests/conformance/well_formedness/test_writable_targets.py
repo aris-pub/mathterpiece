@@ -1,9 +1,6 @@
 """Conformance tests of the rule writable-targets (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    CONTROLS,
-    GROUP_EFFECT,
-    LIST_ITEM_WRITE,
     accepted,
     compile_error,
     pytest,
@@ -48,7 +45,6 @@ class TestFreeContainers:
     def test_a_target_that_is_not_a_name(self):
         compile_error("(real k 0) " + button("(+ k 1)"))
 
-    @CONTROLS
     def test_a_slider_writes_to_a_free_variable_only(self):
         accepted("(real k 0) (slider sl k (from 0) (to 1))")
         compile_error("(real a 0) (real k (* 2 a)) (slider sl k (from 0) (to 1))")
@@ -107,7 +103,6 @@ class TestTargetsThatStandForSeveralContainers:
 
 @rule("writable-targets")
 class TestItemsAndMembersByIndex:
-    @LIST_ITEM_WRITE
     @pytest.mark.parametrize("index", ["0", "-1", "i"])
     def test_an_item_of_a_list_chosen_by_a_known_index(self, index):
         accepted("(list[real] xs {1 2 3}) (int i 1 (const)) " + button(f"xs[{index}]", "5"))
@@ -127,12 +122,10 @@ class TestItemsAndMembersByIndex:
 
 @rule("writable-targets")
 class TestOnShowAndOnHide:
-    @GROUP_EFFECT
     @pytest.mark.parametrize("attr, to", [("r", "2"), ("x", "0")])
     def test_a_movement_of_an_on_show_writes_to_a_bound_attribute_of_its_shape(self, attr, to):
         accepted("(real k 1 (>= 0)) (scene s (circle c (r (* 2 k)) (x k))) " + on_show(attr, to))
 
-    @GROUP_EFFECT
     def test_a_movement_of_an_on_hide_writes_to_a_bound_attribute_of_its_shape(self):
         accepted(
             "(real k 1 (>= 0)) (scene s (circle c (r (* 2 k))))"

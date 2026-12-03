@@ -4,7 +4,7 @@ Each test passes a function whose body evaluates to none for an argument below 0
 never none when the parameter has the range of the items of the list, and may be none when the
 range of the items holds a value below 0."""
 
-from ._shared import MIN_MAX, NAMES, NEW_LISTS, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 POSITIVE = "(real k 2 (>= 1) (<= 3))"
 MAY_BE_NEGATIVE = "(real k 2 (>= -1) (<= 3))"
@@ -15,15 +15,15 @@ TEST = "(fn x (> (sqrt x) 0))"
 CALLS = [
     ("list[real]", f"(map {{k 1}} {ROOT})"),
     ("list[real]", f"(where {{k 1}} {TEST})"),
-    pytest.param("real|none", f"(first {{k 1}} {TEST})", marks=NAMES),
-    pytest.param("list[real]", f"(sorted {{k 1}} {ROOT})", marks=NAMES),
+    ("real|none", f"(first {{k 1}} {TEST})"),
+    ("list[real]", f"(sorted {{k 1}} {ROOT})"),
     ("real", "(reduce {k 1} 0 (fn ((real a) (real x)) (sqrt x)))"),
     ("int", f"(count {{k 1}} {TEST})"),
     ("bool", f"(any {{k 1}} {TEST})"),
     ("bool", f"(all {{k 1}} {TEST})"),
-    pytest.param("list[real]", f"(distinct {{k 1}} (key {ROOT}))", marks=NEW_LISTS),
-    pytest.param("real", f"(min {{k 1}} (key {ROOT}))", marks=MIN_MAX),
-    pytest.param("real", f"(max {{k 1}} (key {ROOT}))", marks=MIN_MAX),
+    ("list[real]", f"(distinct {{k 1}} (key {ROOT}))"),
+    ("real", f"(min {{k 1}} (key {ROOT}))"),
+    ("real", f"(max {{k 1}} (key {ROOT}))"),
 ]
 
 # The same calls, with no marks: a call of a function that the compiler does not have is a compile

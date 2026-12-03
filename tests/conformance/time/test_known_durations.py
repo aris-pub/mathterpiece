@@ -5,8 +5,6 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    LAG,
-    ROUNDS,
     SCENE,
     accepted,
     button,
@@ -44,12 +42,10 @@ class TestKnownDurations:
         (step,) = moves(effect(d))
         assert step[3] == 2 * a
 
-    @LAG
     def test_a_lag_that_is_not_known_when_compiling(self):
         accepted(button("(move k (to 1) (duration 1) (lag a))", "(real a 1 (const)) "))
         compile_error(button("(move k (to 1) (duration 1) (lag a))", "(real a 1) "))
 
-    @ROUNDS
     def test_rounds_that_are_not_known_when_compiling(self):
         accepted(button("(in-order (rounds n) (move k (to 1) (duration 1)))", "(int n 2 (const)) "))
         compile_error(button("(in-order (rounds n) (move k (to 1) (duration 1)))", "(int n 2) "))

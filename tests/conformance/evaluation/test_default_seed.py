@@ -1,6 +1,6 @@
 """Conformance tests of the rule default-seed (docs/spec/evaluation.md)."""
 
-from ._shared import DICE_ROLL, RAND, accepted, compile_error, in_folder, rule, same_meaning
+from ._shared import RAND, accepted, compile_error, in_folder, rule, same_meaning
 
 DICE = "(import rand rand next-seed dice-roll) "
 
@@ -56,14 +56,12 @@ class TestDefaultSeed:
             tmp_path / "a.mtp",
         )
 
-    @DICE_ROLL
     def test_dice_roll_with_no_seed(self):
         same_meaning(
             DICE + "(rand-seed s 1) (button b (dice-roll))",
             DICE + "(rand-seed s 1) (button b (dice-roll s))",
         )
 
-    @DICE_ROLL
     def test_dice_roll_with_no_seed_by_the_name_of_the_file(self, tmp_path):
         same_meaning(
             "(import rand) (button b (rand.dice-roll))",
@@ -71,7 +69,6 @@ class TestDefaultSeed:
             tmp_path / "a.mtp",
         )
 
-    @DICE_ROLL
     def test_dice_roll_is_its_animation(self):
         same_meaning(
             DICE + "(rand-seed s 1) (button b (dice-roll s))",

@@ -1,11 +1,10 @@
 """Conformance tests of the rule sugar-form (docs/spec/core.md)."""
 
-from ._shared import DOT_STRING, SCENE, rule, same_meaning
+from ._shared import SCENE, rule, same_meaning
 
 
 @rule("sugar-form")
 class TestSugarForm:
-    @DOT_STRING
     def test_a_rewrite_may_resolve_a_name(self):
         # p.r is rewritten into (. p 'r') by reading which shape p names.
         same_meaning(SCENE + "(real v p.r)", SCENE + "(real v (. p 'r'))")

@@ -5,8 +5,6 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    FOLDED_NONE,
-    MIN_MAX,
     XS,
     Fraction,
     K,
@@ -46,7 +44,6 @@ class TestMinAndMax:
         assert value(f"(real v (min {items} {x}))", "v") == min(*xs, x)
         assert value(f"(real v (max {x} {items}))", "v") == max(*xs, x)
 
-    @FOLDED_NONE
     def test_no_items_at_all_give_none(self):
         assert value("(real|none v (min (as list[real] {})))", "v") is None
         assert value("(real|none v (max (as list[int] {}) (as list[int] {})))", "v") is None
@@ -67,7 +64,6 @@ class TestMinAndMax:
     def test_the_items_are_ints_ratios_or_reals(self, src):
         compile_error(src)
 
-    @MIN_MAX
     @pytest.mark.parametrize(
         "decls, expr, t",
         [
@@ -105,7 +101,6 @@ class TestMinAndMax:
 
 
 @rule("min-and-max")
-@MIN_MAX
 class TestWithAKey:
     @pytest.mark.parametrize(
         "expr, expected",
