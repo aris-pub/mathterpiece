@@ -85,9 +85,13 @@ class Refined(Type):
     lo_open: bool = False
     hi_open: bool = False
     one_of: tuple | None = None
+    # The number of items of a string, from (length n). The length of a list is held by ListT.
+    length: int | None = None
 
     def __str__(self) -> str:
         parts = [str(self.base)]
+        if self.length is not None:
+            parts.append(f"(length {self.length})")
         if self.lo is not None:
             parts.append(f"({'>' if self.lo_open else '>='} {self.lo})")
         if self.hi is not None:
@@ -188,7 +192,7 @@ def has_none(t: Type) -> bool:
 
 def without_none(t: Type) -> Type:
     if isinstance(t, Refined) and has_none(t.base):
-        return Refined(without_none(t.base), t.lo, t.hi, t.lo_open, t.hi_open, t.one_of)
+        return Refined(without_none(t.base), t.lo, t.hi, t.lo_open, t.hi_open, t.one_of, t.length)
     if isinstance(t, Union):
         rest = [m for m in t.members if m != NONE]
         return union(*rest) if rest else NONE
@@ -227,6 +231,18 @@ def _within(a: Refined | Type, b: Refined) -> bool:
     return True
 
 
+def has_length(a: Type, n: int) -> bool:
+    """Whether every string of a has n items: a has the condition (length n), or holds only
+    choices of n items."""
+    if isinstance(a, Union):
+        return all(has_length(m, n) for m in a.members)
+    if not isinstance(a, Refined):
+        return False
+    if a.length is not None:
+        return a.length == n
+    return a.one_of is not None and all(isinstance(v, str) and len(v) == n for v in a.one_of)
+
+
 def subtype(a: Type, b: Type) -> bool:
     """Whether every value of a is a value of b (Rule subtypes)."""
     if isinstance(a, Unknown) or isinstance(b, Unknown) or a == b:
@@ -241,6 +257,8 @@ def subtype(a: Type, b: Type) -> bool:
         return any(subtype(a, m) for m in b.members)
     if isinstance(b, Refined):
         if not subtype(base(a), b.base):
+            return False
+        if b.length is not None and not has_length(a, b.length):
             return False
         if b.one_of is not None:
             return (

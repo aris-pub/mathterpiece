@@ -182,12 +182,6 @@ have a condition: an intersection with an interface limits it instead.
 A condition is a property of a type, and whether a container is free, bound or const is not: a
 variable or an attribute is const when its value is written `const@X` ({numref}`const-value`).
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts `(length n)` on a string but does not check it: `(string a 'abc' (length 2))`
-compiles, and the .mtpc gives `a` the type `string`. Bead mtp-08wd.54.
-:::
-
 ## Modular types
 
 This rule exists so that a number that wraps around, such as an angle, never has to be refused.

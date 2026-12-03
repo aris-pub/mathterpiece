@@ -1066,10 +1066,13 @@ export class Runtime {
         return this.compileLet(parts, this.compileExact(parts[1] as Expr));
       case "check": {
         const inner = this.compileExact(parts[0] as Expr);
-        const cs = parts[1] as [string, number][];
+        const cs = parts[1] as [string, unknown][];
         return (ctx) => {
           const v = inner(ctx) as Exact | null;
-          return v === null || cs.every(([o, lim]) => holds(o, exact.compare(v, lim), 0)) ? v : null;
+          // A comparison of an int or a ratio is made exactly, and one-of compares by equal.
+          const meets = ([o, lim]: [string, unknown]) =>
+            o === "one-of" ? holds(o, v, lim) : holds(o, exact.compare(v!, lim as number), 0);
+          return v === null || cs.every(meets) ? v : null;
         };
       }
       case "wrap": {
@@ -1195,10 +1198,10 @@ export class Runtime {
       }
       case "check": {
         const inner = this.compile(parts[0] as Expr);
-        const cs = parts[1] as [string, number][];
+        const cs = parts[1] as [string, unknown][];
         return (ctx) => {
           const v = inner(ctx);
-          return v === null || cs.every(([o, lim]) => holds(o, v as number, lim)) ? v : null;
+          return v === null || cs.every(([o, lim]) => holds(o, v, lim)) ? v : null;
         };
       }
       case "local": {
@@ -1987,8 +1990,13 @@ function keyOf(a: unknown, depth: number): string | null {
   return `${k}],`;
 }
 
-function holds(op: string, v: number, lim: number): boolean {
-  return op === ">=" ? v >= lim : op === ">" ? v > lim : op === "<=" ? v <= lim : v < lim;
+/** Whether a value meets one condition of a check: a comparison, (length n) on a string or a
+ * list, or (one-of v...) (docs/spec/compiled-format.md, rule mtpc-expressions). */
+function holds(op: string, v: unknown, lim: unknown): boolean {
+  if (op === "length") return (typeof v === "string" ? [...v].length : Array.isArray(v) ? v.length : -1) === lim;
+  if (op === "one-of") return (lim as unknown[]).some((c) => equal(v, c));
+  const [x, y] = [v as number, lim as number];
+  return op === ">=" ? x >= y : op === ">" ? x > y : op === "<=" ? x <= y : op === "<" ? x < y : false;
 }
 
 /** The first smallest or the first largest of several ints and ratios, and none for none. */

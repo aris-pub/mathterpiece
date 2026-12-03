@@ -83,6 +83,8 @@ def old_type(t: new.Type) -> old.Type:
             constraints.append(("<" if t.hi_open else "<=", _plain(t.hi)))
         if t.one_of is not None:
             constraints.append(("one-of", tuple(t.one_of)))
+        if t.length is not None:
+            constraints.append(("length", t.length))
         inner = old_type(t.base)
         if isinstance(inner, old.Maybe):
             refined = old.Refine(inner.inner, tuple(constraints)) if constraints else inner.inner
@@ -997,6 +999,8 @@ class _Lowerer:
             constraints.append((">" if target.lo_open else ">=", _plain(target.lo)))
         if target.hi is not None:
             constraints.append(("<" if target.hi_open else "<=", _plain(target.hi)))
+        if target.length is not None:
+            constraints.append(("length", target.length))
         if not constraints:
             return e
         t = old_type(_strip_ranges(declared))
@@ -3323,9 +3327,11 @@ def _default_value(t: new.Type):
             for c in base.one_of:
                 above = base.lo is None or (c > base.lo if base.lo_open else c >= base.lo)
                 below = base.hi is None or (c < base.hi if base.hi_open else c <= base.hi)
-                if above and below:
+                if above and below and (base.length is None or len(c) == base.length):
                     return c
             return base.one_of[0]
+        if _strip(base) == new.STRING:
+            return ""
         lo, hi = base.lo, base.hi
         core = _strip(base)
         zero = 0.0 if core == new.REAL else 0
