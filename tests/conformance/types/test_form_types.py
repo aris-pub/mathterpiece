@@ -42,3 +42,54 @@ class TestFormTypes:
         accepted("(color v (color-of 'red'))")
         accepted("(string s 'red') (color|none v (color-of s))")
         compile_error("(string s 'red') (color v (color-of s))")
+
+
+SHAPES = (
+    "(motif dot ((real q 1)) (circle_ (r 1)))"
+    " (bool t true) (scene s (circle c (r 1)) (circle d (r 2)) (rect w) (dot m))"
+    " (record a (real r 1)) (record b (int r 2) (real q 3)) (list[real] xs {1 2}) "
+)
+
+
+@rule("form-types")
+class TestAnAttributeOfAUnion:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real v (. (if t c d) 'r'))",
+            "(real v (. (if t c w) 'x'))",
+            "(real v (. (if t c m) 'x'))",
+            "(real v (. (if t c [1 2]) 'x'))",
+            "(real v (. (if t a b) 'r'))",
+            "(real v (. {c w}[0] 'x'))",
+            "(real v (. (if t [1 2] 1i) 'mod'))",
+            "(func f ((circle|rect p)) p.x)",
+            "(func f ((circle|none p)) p.r)",
+            "(func f ((point|circle p)) (if (is p circle) p.r 0))",
+        ],
+    )
+    def test_an_attribute_of_every_type_of_the_union(self, src):
+        accepted(SHAPES + src)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real v (. (if t c w) 'r'))",
+            "(real v (. (if t w c) 'r'))",
+            "(real v (. (if t c m) 'q'))",
+            "(real v (. (if t c [1 2]) 'r'))",
+            "(real v (. (if t a b) 'q'))",
+            "(real v (. {c w}[0] 'r'))",
+            "(real v (. (if t [1 2] 1i) 'x'))",
+            "(func f ((circle|rect p)) p.r)",
+            "(func f ((point|circle p)) p.r)",
+        ],
+    )
+    def test_an_attribute_that_one_type_of_the_union_does_not_have(self, src):
+        compile_error(SHAPES + src)
+
+    def test_the_type_is_the_union_of_the_types_of_the_attribute(self):
+        read = " v (. (if t a b) 'r'))"
+        accepted(SHAPES + "(real" + read)
+        compile_error(SHAPES + "(int" + read)
+        compile_error(SHAPES + "(string v (. (if t c w) 'x'))")

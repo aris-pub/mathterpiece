@@ -3175,10 +3175,14 @@ class _Prover:
             return UNKNOWN
 
     def _expr(self, node: Node) -> Type:
-        if isinstance(node, Name) and len(node.parts) == 1 and node.parts[0] in BUILTIN_TYPE_NAMES:
-            # Rule where-types-are-written.
+        head = node.items[0] if isinstance(node, Form) and node.items else None
+        # (text|none none …) declares a shape with no name.
+        shape = _label(head) == "type-union" and any(
+            isinstance(x, NoneLit) for x in node.items[1:2]
+        )
+        if self.is_type_node(node) and not shape:
             self.fail(
-                f"the type {node.parts[0]} is written where a value is expected",
+                "a type is written where a value is expected",
                 node,
                 rules=("where-types-are-written",),
             )
@@ -3342,6 +3346,14 @@ class _Prover:
                 ):
                     for v in x.items[1:]:
                         self.expr(v)
+                elif isinstance(x, Form) and _label(x) == "defaults":
+                    for d in x.items[1:]:
+                        for v in d.items[1:] if isinstance(d, Form) else ():
+                            self.expr(v)
+                elif label == "rec" and isinstance(x, Form):
+                    # A field, (T N V).
+                    for v in x.items[1:]:
+                        self.expr(v)
                 elif not isinstance(x, (StrLit,)):
                     self.expr(x)
             if label == ".":
@@ -3496,13 +3508,43 @@ class _Prover:
             # A string known when compiling chooses an attribute or a member by name, as a
             # string literal does (Rule dot-name-part).
             label = self.known(key)
-        if label is not None and isinstance(whole, Union) and self.by_name(node.items[1]):
-            # A name built from values that names shapes of several kinds (Rule
-            # names-from-values).
-            for k in whole.members:
-                if isinstance(k, Obj) and k.kind in SHAPE_ATTRIBUTES:
-                    self.shape_attribute(k.kind, label, key)
         nullable = has_none(self.expr(node.items[1]))
+        if label is not None and isinstance(whole, Union):
+            # K chooses an attribute only when every type in the union has it (Rule form-types).
+            for m in whole.members:
+                if self.lacks(m, label):
+                    self.fail(f"a {m} has no attribute {label!r}", key, rules=("form-types",))
+            parts = [self.part_of(node, m, _strip(m), label) for m in value.members]
+            t = union(*parts)
+            return union(t, NONE) if nullable and t != UNKNOWN else t
+        t = self.part_of(node, value, whole, label)
+        return union(t, NONE) if nullable and t != UNKNOWN else t
+
+    def lacks(self, t: Type, label: str) -> bool:
+        """Whether a type of a union has no attribute with this label."""
+        if t == POINT:
+            return label not in ("x", "y", "mod", "arg")
+        if t == COMPLEX:
+            return label not in ("re", "im", "mod", "arg")
+        if _number(t) is not None or t in (BOOL, COLOR):
+            return True
+        if not isinstance(t, Obj) or t.kind in ("group", "row", "column"):
+            # The attributes of a collection depend on its members.
+            return False
+        if t.kind == "variant" and t.key in self.template_attrs:
+            return label not in self.template_attrs[t.key] and self.lacks(
+                self.variant_base(t), label
+            )
+        return (
+            t.kind in SHAPE_ATTRIBUTES
+            and label not in SHAPE_ATTRIBUTES[t.kind]
+            and label not in EVERY_SHAPE
+        )
+
+    def part_of(self, node: Form, value: Type, whole: Type, label: str | None) -> Type:
+        """The type of the part of a value of one type that the K of (. X K) chooses, with its
+        label when K chooses by a string."""
+        key = node.items[2]
         if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
             if label != "duration":
                 self.fail(f"a movement has no attribute {label!r}", key, rules=("form-types",))
@@ -3644,13 +3686,7 @@ class _Prover:
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             self.shape_attribute(whole.kind, label, key)
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
-        return union(t, NONE) if nullable and t != UNKNOWN else t
-
-    def by_name(self, node: Node) -> bool:
-        """Whether an expression is a name built from values, or a let name bound to one."""
-        if isinstance(node, Ref) and node.decl in self.let_values:
-            return self.by_name(self.let_values[node.decl])
-        return id(node) in self.keys_read
+        return t
 
     def shape_attribute(self, kind: str, label: str, at: Node) -> None:
         """A shape has no attribute that only other kinds of shape have (Rule form-types)."""
@@ -4364,6 +4400,8 @@ class _Prover:
             isinstance(x, Form)
             and bool(x.items)
             and isinstance(x.items[0], Name)
+            # No named argument of a call has the name of a type.
+            and _label(x) not in BUILTIN_TYPE_NAMES
             and _label(x)
             not in (
                 "if",
@@ -4861,6 +4899,8 @@ COLLECTION_ATTRIBUTES = {
     "row": _GROUP_ATTRIBUTES | {"gap", "align"},
     "column": _GROUP_ATTRIBUTES | {"gap", "align"},
 }
+# The attributes that every shape has beside those of its signature.
+EVERY_SHAPE = FRAME_LABELS | {"name", "doc", "shift", "translate", "transform"}
 SPREAD_ATTRIBUTES = frozenset(
     """fill stroke stroke-width opacity fill-opacity stroke-opacity dash line-cap line-join
     drawn pointer-events""".split()
