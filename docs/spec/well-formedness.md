@@ -65,7 +65,8 @@ This rule exists because the runtime keeps a bound or const container equal to i
 
 ```{rule} writable-targets
 The target of a writer or of a movement is a free container ({numref}`variables`), written as a
-name or a qualified name ({numref}`what-a-name-means`). Every other target is a compile error, and
+name, as a qualified name ({numref}`what-a-name-means`), or as `(. X K)` with a `K` that is a string
+known when compiling ({numref}`known-when-compiling`). Every other target is a compile error, and
 these also hold:
 
 - A target that stands for several containers ({doc}`concurrency`, the part "Containers") may be
@@ -80,7 +81,9 @@ these also hold:
 ```
 
 So `(slider s m (from 0) (to 1))` with `(real m (* 2 k))` is a compile error, and so is a movement whose
-target is a const variable. Two writers may write to the same container, and
+target is a const variable. `(slider s (. g (concat 'shift-' 'x')) (from 0) (to 1))` is the same as
+`(slider s g.shift-x (from 0) (to 1))`. With a free variable `(string k 'x')`,
+`(slider s (. g (concat 'shift-' k)) (from 0) (to 1))` is a compile error. Two writers may write to the same container, and
 {doc}`concurrency` defines what happens then.
 
 This rule exists to specify which part of a write the compiler checks, and which part the runtime enforces.

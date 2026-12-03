@@ -8,6 +8,8 @@ import pytest
 from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
+from mathterpiece.errors import CompileError
+
 from ..support import accepted, compile_error, examples, mtpc, obj, rejected, value
 
 rule = pytest.mark.rule
@@ -58,6 +60,7 @@ def has_check(src: str, name: str) -> bool:
 
 
 __all__ = [
+    "CompileError",
     "Fraction",
     "math",
     "pytest",

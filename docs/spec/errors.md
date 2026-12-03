@@ -165,7 +165,8 @@ no message in this spec yet.
 | {numref}`self-reference` | prove | a variable, a `let` name or a parameter reads itself | "unknown name 'N'" |
 | {numref}`self-reference` | prove | a shape in a group reads the whole group in its own form, or the count or the list of a `foreach` in the group reads the group | |
 | {numref}`self-reference` | prove | the `clip` or the `(defaults …)` of a collection reads the collection | "N cannot read its own attributes in its own declaration: give the value a name with (let ((name value)) …) around N, and read that name instead" |
-| {numref}`writable-targets` | prove | the target of a writer or of a movement is not a name or a qualified name | |
+| {numref}`writable-targets` | prove | the target of a writer or of a movement is not a name, a qualified name or a `(. X K)` | |
+| {numref}`writable-targets` | prove | the target is a `(. X K)`, and the string `K` is not known when compiling | "what a writer writes to is chosen by a string known when compiling" |
 | {numref}`writable-targets` | prove | the target is a bound container | "N is bound: only a free variable or attribute can be written" |
 | {numref}`writable-targets` | prove | the target is a const container | |
 | {numref}`writable-targets` | prove | the target stands for several containers, and one of them is not free | "N is bound: only a free variable or attribute can be written" |

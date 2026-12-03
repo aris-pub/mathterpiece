@@ -1,6 +1,7 @@
 """Conformance tests of the rule writable-targets (docs/spec/well-formedness.md)."""
 
 from ._shared import (
+    CompileError,
     accepted,
     compile_error,
     mtpc,
@@ -382,3 +383,417 @@ class TestNamesBuiltFromValues:
             "(button b (at-once (move @'v-{0}' (to 1)) (move @'v-{%d}' (to 2))))" % k
         )
         compile_error(src) if k == 0 else accepted(src)
+
+
+# Two const strings, a string known only while drawing, and things to write to.
+NAMED = (
+    "(string f const@'shift-x') (string fx const@'x') (string fr const@'r') (string drawn 'x')"
+    " (bool pick true) (real q 1 (>= 0)) (point pt [0 0])"
+    " (record rr (real n 1) (bool b true) (string t 'a') (list[int] l {0 1})"
+    " ((modular real 0 360) d 0))"
+    " (scene s (group g (circle a (r 1)) (circle e (r 2))) (circle c (r const@1))"
+    " (circle bd (r (* 2 q))) (line ln (to [1 1])) (text tx 'hi')) (canvas v s) "
+)
+
+
+def same_as(computed: str, plain: str) -> None:
+    """Two sources have the same .mtpc: one computes the string that chooses the target, and the
+    other is written with that string."""
+    assert mtpc(NAMED + computed) == mtpc(NAMED + plain)
+
+
+def refused(src: str, label: str) -> str:
+    """The message of the compile error of a source, which cites the rule with this label."""
+    with pytest.raises(CompileError) as e:
+        accepted(NAMED + src)
+    assert label in e.value.rules
+    return str(e.value).split(": ", 1)[1].split("\n")[0]
+
+
+def halves(target: str) -> str:
+    """(. X 'ab') written as (. X (concat 'a' 'b'))."""
+    whole, label = target[:-1].rsplit(" ", 1)
+    text = label.strip("'")
+    k = len(text) // 2
+    return f"{whole} (concat '{text[:k]}' '{text[k:]}'))"
+
+
+# Each writer, with W for its target.
+REAL_WRITERS = [
+    "(slider sl W (from 0) (to 1))",
+    "(number-field nf W)",
+    "(button b (move W (to 1)))",
+    "(button b (move W (to 1) (duration 1)))",
+    "(button b (in-order (move W (to 1) (duration 1)) (wait 1)))",
+    "(button b (with-lag (move W (to 1) (duration 1)) (wait 1)))",
+    "(movement mv W (to 1) (duration 1))",
+    "(animation an () (move W (to 1))) (button b (an))",
+    "(canvas v2 s (on-click a (move W (to 1))))",
+    "(canvas v2 s (on-drag a (as p) (move W (to p.x) (duration 0))))",
+    "(canvas v2 s (on-pointermove (as p) (move W (to p.x) (duration 0))))",
+    "(canvas v2 s (on-ready (move W (to 1) (duration 1))))",
+]
+GUARDED = [
+    "(slider sl W (from 0) (to 1) (<= W 1))",
+    "(canvas v2 s (on-drag a (as p) (move W (to p.x) (duration 0)) (>= W 0)))",
+]
+ATTRIBUTES = ["(. g 'shift-x')", "(. a 'x')", "(. a 'r')"]
+OTHER_TARGETS = [
+    "(. pt 'x')",
+    "(. (. g 0) 'r')",
+    "(. (. g 'a') 'r')",
+    "(. (. a 'pos') 'x')",
+    "(. (name 'a') 'x')",
+    "(. rr 'n')",
+    "(. ln 'x')",
+]
+
+
+@rule("writable-targets")
+class TestTargetsChosenByAKnownString:
+    @pytest.mark.parametrize("writer", REAL_WRITERS)
+    @pytest.mark.parametrize("target", ATTRIBUTES + OTHER_TARGETS)
+    def test_a_writer_of_a_real(self, writer, target):
+        same_as(writer.replace("W", halves(target)), writer.replace("W", target))
+
+    @pytest.mark.parametrize("writer", GUARDED)
+    @pytest.mark.parametrize("target", ATTRIBUTES)
+    def test_a_writer_with_a_guard(self, writer, target):
+        same_as(writer.replace("W", halves(target)), writer.replace("W", target))
+
+    @pytest.mark.parametrize(
+        "writer, target",
+        [
+            ("(toggle w W)", "(. rr 'b')"),
+            ("(text-field w W)", "(. rr 't')"),
+            ("(text-field w W)", "(. tx 'value')"),
+            ("(select w W (opt 1) (opt 2))", "(. rr 'n')"),
+            ("(multi-select w W (opt 0) (opt 1))", "(. rr 'l')"),
+            ("(range-slider w W e.r (from 0) (to 1))", "(. rr 'n')"),
+            ("(range-slider w e.r W (from 0) (to 1))", "(. rr 'n')"),
+            ("(dial w W)", "(. rr 'd')"),
+            ("(button b (move W (to 1)))", "(. g 'r')"),
+            ("(slider w W (from 0) (to 1))", "(. g 'opacity')"),
+            ("(button b (move W (to [1 1])))", "(. g 'shift')"),
+            ("(button b (move W (to [1 1])))", "(. ln 'pos')"),
+            ("(canvas v2 s (on-drag a (as p) (move W (to p) (duration 0))))", "(. a 'pos')"),
+            ("(canvas v2 s (on-drag g (as p) (move W (to p) (duration 0))))", "(. g 'shift')"),
+            (
+                "(canvas v2 s (on-drag a (as p) (move W (to p) (duration 0)) (<= a.x 5)))",
+                "(. a 'pos')",
+            ),
+        ],
+    )
+    def test_every_other_writer(self, writer, target):
+        same_as(writer.replace("W", halves(target)), writer.replace("W", target))
+
+    @pytest.mark.parametrize("writer", REAL_WRITERS + GUARDED)
+    def test_a_const_variable(self, writer):
+        same_as(writer.replace("W", "(. g f)"), writer.replace("W", "(. g 'shift-x')"))
+        same_as(writer.replace("W", "(. a fx)"), writer.replace("W", "(. a 'x')"))
+
+    @pytest.mark.parametrize("value, ok", [("const@'x'", True), ("'x'", False)])
+    def test_a_field_of_a_record(self, value, ok):
+        src = f"(record cfg (string w {value})) (slider sl (. a W) (from 0) (to 1))"
+        if ok:
+            same_as(src.replace("W", "cfg.w"), src.replace("W", "'x'"))
+            same_as(src.replace("W", "(concat '' cfg.w)"), src.replace("W", "'x'"))
+        else:
+            refused(src.replace("W", "cfg.w"), "writable-targets")
+
+    def test_a_let_name(self):
+        same_as(
+            "(let ((k 'shift-x')) (slider sl (. g k) (from 0) (to 1)))",
+            "(let ((k 'shift-x')) (slider sl (. g 'shift-x') (from 0) (to 1)))",
+        )
+        same_as(
+            "(slider sl (. a (let ((k 'x')) k)) (from 0) (to 1))",
+            "(slider sl (. a 'x') (from 0) (to 1))",
+        )
+
+    @pytest.mark.parametrize("writer", REAL_WRITERS + GUARDED)
+    @pytest.mark.parametrize(
+        "computed, plain", [("(. c (concat 'r' ''))", "c.r"), ("(. bd fr)", "bd.r")]
+    )
+    def test_a_container_that_is_not_free(self, writer, computed, plain):
+        one = refused(writer.replace("W", computed), "writable-targets")
+        assert one == refused(writer.replace("W", plain), "writable-targets")
+
+    @pytest.mark.parametrize("writer", REAL_WRITERS)
+    @pytest.mark.parametrize(
+        "target",
+        [
+            "(. a drawn)",
+            "(. g (concat 'shift-' drawn))",
+            "(. a (if pick 'x' 'y'))",
+            "(. (. g drawn) 'r')",
+            "(. rr drawn)",
+            "(. pt drawn)",
+        ],
+    )
+    def test_a_string_known_only_while_drawing(self, writer, target):
+        message = refused(writer.replace("W", target), "writable-targets")
+        assert "string known when compiling" in message
+
+    def test_a_string_that_names_no_attribute(self):
+        refused("(slider sl (. a (concat 'q' 'q')) (from 0) (to 1))", "form-types")
+
+    def test_the_type_of_the_target(self):
+        refused("(button b (move (. a (concat 'fi' 'll')) (to 1)))", "form-types")
+        accepted(NAMED + "(button b (move (. a (concat 'fi' 'll')) (to #'red')))")
+        refused(
+            "(button b (move (. rr (concat '' 'b')) (to false) (duration 1)))",
+            "discrete-targets",
+        )
+
+    def test_the_fixed_size_of_a_group(self):
+        refused("(toggle t (. g (concat 'fixed-' 'size')))", "writable-targets")
+
+    @pytest.mark.parametrize("key", ["(concat 'po' 's')", "(let ((n 'pos')) n)"])
+    def test_the_pos_of_a_dragged_group(self, key):
+        refused(
+            f"(canvas v2 s (on-drag g (as p) (move (. g {key}) (to p) (duration 0))))",
+            "drag-group-shift",
+        )
+
+    def test_a_font(self):
+        refused("(font fo) (button b (move (. fo (concat 'si' 'ze')) (to 1)))", "records")
+
+    @pytest.mark.parametrize("second, ok", [("a.x", False), ("a.y", True), ("a.pos", False)])
+    def test_two_movements_at_once(self, second, ok):
+        to = "[1 1]" if second == "a.pos" else "1"
+        src = f"(button b (at-once (move (. a fx) (to 1)) (move {second} (to {to}))))"
+        accepted(NAMED + src) if ok else refused(src, "movements-at-once")
+
+    def test_the_x_of_a_point_at_once_with_its_y(self):
+        src = "(button b (at-once (move (. pt fx) (to 1)) (move pt.{} (to 1))))"
+        accepted(NAMED + src.format("y"))
+        refused(src.format("x"), "movements-at-once")
+
+    def test_guards(self):
+        src = "(slider sl a.x (from 0) (to 1) (<= (. a {}) {}))"
+        accepted(NAMED + src.format("fx", "1"))
+        refused(src.format("fr", "1"), "writer-guards")
+        refused(src.format("fx", "(+ 1 (. a fx))"), "writer-guards")
+
+    def test_an_on_view_that_reads_its_target(self):
+        src = "(canvas v2 s (on-view (move (. a fx) (to (+ 1 {})) (duration 1))))"
+        accepted(NAMED + src.format("a.y"))
+        refused(src.format("a.x"), "on-view-reads-no-target")
+        refused(src.format("(. a fx)"), "on-view-reads-no-target")
+
+    @pytest.mark.parametrize("label", ["drawn", "opacity"])
+    def test_the_movement_of_an_on_show(self, label):
+        src = (
+            "(canvas v2 s (on-show c (at-once (move c.drawn (to 1) (duration 1))"
+            " (move c.opacity (to 1) (duration 0)) (move (. c fr) (to 2) (duration 1)))))"
+        )
+        same_as(src.replace(f"c.{label}", halves(f"(. c '{label}')")), src.replace("fr", "'r'"))
+
+
+def each_of(strings: str, body: str) -> str:
+    return f"(foreach k {{{strings}}} {body})"
+
+
+XY = "'x' 'y'"
+A_SLIDER = "(slider @'w-{k}' (. a k) (from 0) (to 1))"
+
+
+@rule("writable-targets")
+class TestTargetsChosenByAForeachName:
+    @pytest.mark.parametrize(
+        "writer",
+        [
+            "(slider @'w-{k}' W (from 0) (to 1))",
+            "(number-field @'w-{k}' W)",
+            "(button @'w-{k}' (move W (to 1)))",
+            "(button @'w-{k}' (move W (to 1) (duration 1)))",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "computed, plain",
+        [
+            ("(. g (concat 'shift-' k))", "(. g 'shift-{}')"),
+            ("(. a k)", "(. a '{}')"),
+            ("(. pt k)", "(. pt '{}')"),
+        ],
+    )
+    def test_a_writer_in_each_copy(self, writer, computed, plain):
+        copies = [writer.replace("W", plain.format(x)).replace("@'w-{k}'", f"w-{x}") for x in "xy"]
+        targets = written_to(mtpc(NAMED + " ".join(copies)))
+        assert len(targets) == 2
+        assert written_to(mtpc(NAMED + each_of(XY, writer.replace("W", computed)))) == targets
+
+    @pytest.mark.parametrize("x", ["a k", "g (concat 'shift-' k)"])
+    def test_a_guard_in_each_copy(self, x):
+        src = f"(slider @'w-{{k}}' (. {x}) (from 0) (to 1) (<= (. {x}) 1))"
+        d = mtpc(NAMED + each_of(XY, src))
+        (one, two) = (o for o in d["objects"] if o["kind"] == "slider")
+        for o in (one, two):
+            assert [c["target"] for c in o["conditions"]] == [o["target"]]
+        assert one["target"] != two["target"]
+
+    def test_a_member_chosen_by_the_name(self):
+        src = "(foreach k {'a' 'e'} (slider @'w-{k}' (. (. g k) 'r') (from 0) (to 1)))"
+        d = mtpc(NAMED + src)
+        assert written_to(d) == [[d["names"]["a"], "r"], [d["names"]["e"], "r"]]
+
+    def test_a_listener_in_each_copy(self):
+        d = mtpc(NAMED + "(canvas v2 s " + each_of(XY, "(on-click a (move (. c k) (to 1)))") + ")")
+        c = d["names"]["c"]
+        assert written_to(d) == [[c, "x"], [c, "y"]]
+
+    @pytest.mark.parametrize("src", ["(button b {})", "(animation an () {}) (button b (an))"])
+    def test_a_movement_group_with_a_foreach(self, src):
+        moves = "(at-once " + each_of(XY, "(move (. {} k) (to 1))") + ")"
+        d = mtpc(NAMED + src.replace("{}", moves.replace("{}", "a")))
+        (steps,) = [o["steps"] for o in d["objects"] if o.get("steps")]
+        a = d["names"]["a"]
+        assert [x[1] for x in steps[1:]] == [[a, "x"], [a, "y"]]
+        if "animation" in src:
+            moves = moves.replace("'y'", "'r'").replace("{}", "c")
+            refused(src.replace("{}", moves), "writable-targets")
+
+    def test_a_let_name_that_reads_the_foreach_name(self):
+        src = "(let ((n (concat 'shift-' k))) (slider @'w-{k}' (. g n) (from 0) (to 1)))"
+        plain = "(slider @'w-{k}' (. g (concat 'shift-' k)) (from 0) (to 1))"
+        targets = written_to(mtpc(NAMED + each_of(XY, plain)))
+        assert written_to(mtpc(NAMED + each_of(XY, src))) == targets
+
+    def test_an_index_that_a_foreach_counts(self):
+        key = "(if (= i 0) 'shift-x' 'rotate')"
+        d = mtpc(NAMED + f"(foreach i 2 (slider @'w-{{i}}' (. g {key}) (from 0) (to 1)))")
+        plain = "(slider w g.shift-x (from 0) (to 1)) (slider w2 g.rotate (from 0) (to 1))"
+        assert written_to(d) == written_to(mtpc(NAMED + plain))
+
+    @pytest.mark.parametrize("shapes", ["{a e}", "g.members"])
+    def test_the_name_of_a_shape(self, shapes):
+        fields = "(record by (real a 1) (real e 2)) "
+        src = f"(foreach p {shapes} (button @'w-{{p.name}}' (move (. by p.name) (to 1))))"
+        plain = "(button w (move by.a (to 1))) (button w2 (move by.e (to 1)))"
+        targets = written_to(mtpc(NAMED + fields + plain))
+        assert written_to(mtpc(NAMED + fields + src)) == targets
+
+    def test_a_string_computed_from_the_name_of_a_shape(self):
+        fields = "(record by (real a 1) (real e 2)) "
+        key = "(if (= p.name 'a') 'e' 'a')"
+        d = mtpc(
+            NAMED
+            + fields
+            + f"(canvas v2 s (foreach p g.members (on-click p (move (. by {key}) (to 1)))))"
+        )
+        plain = "(button w (move by.e (to 1))) (button w2 (move by.a (to 1)))"
+        assert written_to(d) == written_to(mtpc(NAMED + fields + plain))
+
+    def test_an_on_view_whose_movement_group_has_a_foreach(self):
+        src = (
+            "(canvas v2 s (on-view (at-once (foreach k {'x' 'y'}"
+            " (move (. a k) (to (+ 1 (. a %s))) (duration 1))))))"
+        )
+        accepted(NAMED + src % "(if (= k 'x') 'y' 'x')")
+        refused(src % "k", "on-view-reads-no-target")
+
+    def test_a_copy_whose_target_is_not_free(self):
+        src = A_SLIDER.replace("a k", "c k")
+        accepted(NAMED + each_of(XY, src))
+        refused(each_of("'x' 'r'", src), "writable-targets")
+
+    def test_a_copy_whose_target_is_no_attribute(self):
+        refused(each_of("'x' 'qq'", A_SLIDER), "form-types")
+
+    def test_each_copy_writes_a_value_of_the_type_of_its_own_target(self):
+        src = "(button @'w-{k}' (move (. a k) (to %s)))"
+        refused(each_of("'r' 'fill'", src % "1"), "form-types")
+        accepted(NAMED + each_of("'r' 'fill'", src % "(. e k)"))
+        refused(each_of("'x' 'fill'", A_SLIDER), "form-types")
+
+    def test_the_strings_of_a_list_known_only_while_drawing(self):
+        listener = each_of("drawn 'y'", "(on-click a (move (. a k) (to 1)))")
+        refused(f"(canvas v2 s {listener})", "writable-targets")
+
+    def test_two_movements_at_once_in_one_copy(self):
+        src = "(button @'w-{k}' (at-once (move (. a k) (to 1)) (move (. a %s) (to 1))))"
+        accepted(NAMED + each_of(XY, src % "(if (= k 'x') 'y' 'x')"))
+        refused(each_of(XY, src % "(if (= k 'x') 'y' 'y')"), "movements-at-once")
+
+    def test_the_guards_of_one_copy(self):
+        src = "(slider @'w-{k}' (. a k) (from 0) (to 1) (<= (. a %s) 1))"
+        accepted(NAMED + each_of(XY, src % "k"))
+        refused(each_of(XY, src % "(if (= k 'x') 'y' 'x')"), "writer-guards")
+
+    def test_the_limit_of_a_guard_in_one_copy(self):
+        src = "(slider @'w-{k}' a.x (from 0) (to 1) (<= a.x (. a k)))"
+        accepted(NAMED + each_of("'y' 'r'", src))
+        refused(each_of("'y' 'x'", src), "writer-guards")
+
+    def test_a_shape_of_a_foreach_and_a_computed_label(self):
+        src = "(foreach p g.members (button @'w-{p.name}' (move (. p %s) (to 1))))"
+        assert mtpc(NAMED + src % "(concat 'r' '')") == mtpc(NAMED + src % "'r'")
+        bound = src.replace("g.members", "{a c}")
+        refused(bound % "(concat 'r' '')", "writable-targets")
+
+
+@rule("writable-targets")
+class TestTargetsChosenByAParameterOfAnAnimation:
+    ONE = "(animation an (((string (one-of 'x' 'r')) k)) (move (. {} k) (to 1))) "
+    DRAWN = "((string (one-of 'x' 'r')) o 'x') "
+
+    def test_the_string_is_the_argument(self):
+        d = mtpc(NAMED + self.ONE.format("a") + "(button b (an 'x')) (button b2 (an fr))")
+        a = d["names"]["a"]
+        assert written_to(d) == [[a, "x"], [a, "r"]]
+
+    def test_the_default_of_the_parameter(self):
+        src = self.ONE.format("a").replace(" k))", " k 'x'))")
+        d = mtpc(NAMED + src + "(button b (an))")
+        assert written_to(d) == [[d["names"]["a"], "x"]]
+
+    def test_a_shape_and_a_string(self):
+        src = (
+            "(animation an ((circle w) ((string (one-of 'x' 'r')) k)) (move (. w k) (to 1)))"
+            " (button b (an {} {}))"
+        )
+        d = mtpc(NAMED + src.format("a", "'r'"))
+        assert written_to(d) == [[d["names"]["a"], "r"]]
+        accepted(NAMED + src.format("c", "'x'"))
+        refused(src.format("c", "'r'"), "writable-targets")
+
+    def test_a_computed_label_of_a_shape_that_is_a_parameter(self):
+        src = "(animation an ((circle w)) (move (. w %s) (to 1))) (button b (an {}))"
+        same_as((src % "(concat 'r' '')").format("a"), (src % "'r'").format("a"))
+        refused((src % "(concat 'r' '')").format("c"), "writable-targets")
+
+    @pytest.mark.parametrize("use", ["(an {})", "(in-order (an {}) (wait 1))"])
+    def test_an_argument_whose_attribute_is_not_free(self, use):
+        src = self.ONE.format("c") + f"(button b {use})"
+        accepted(NAMED + src.format("'x'"))
+        refused(src.format("'r'"), "writable-targets")
+
+    def test_an_argument_known_only_while_drawing(self):
+        src = self.DRAWN + self.ONE.format("a") + "(button b (an o))"
+        assert "known when compiling" in refused(src, "writable-targets")
+
+    def test_an_animation_used_in_the_body_of_another(self):
+        src = self.ONE.format("c") + (
+            "(animation two (((string (one-of 'x' 'r')) j)) (in-order (an j) (wait 1)))"
+            " (button b (two {}))"
+        )
+        accepted(NAMED + src.format("'x'"))
+        refused(src.format("'r'"), "writable-targets")
+        refused(self.DRAWN + src.format("o"), "writable-targets")
+
+    def test_an_argument_that_is_a_foreach_name(self):
+        src = (
+            "(list[(string (one-of 'x' 'r'))] ks const@{S}) "
+            + self.ONE.format("c")
+            + "(foreach k ks (button @'w-{k}' (an k)))"
+        )
+        d = mtpc(NAMED + src.replace("S", "'x'"))
+        assert written_to(d) == [[d["names"]["c"], "x"]]
+        refused(src.replace("S", "'x' 'r'"), "writable-targets")
+
+    def test_a_parameter_that_may_be_any_string(self):
+        refused(
+            "(animation an ((string k)) (move (. a k) (to 1))) (button b (an 'x'))",
+            "check-bodies-once",
+        )

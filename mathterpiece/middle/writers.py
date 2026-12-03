@@ -10,6 +10,7 @@ from __future__ import annotations
 from fractions import Fraction
 
 from mathterpiece.errors import CompileError
+from mathterpiece.middle.evaluate import ObjectValue
 from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
 from mathterpiece.nodes import (
     BoolLit,
@@ -217,6 +218,8 @@ class _Writers:
         self.inherited: dict = {}
         # The parameters of the motifs and the variants.
         self.params: set[int] = set()
+        # The values of the foreach names of the copy of a writer that is checked.
+        self.copy: dict = {}
 
     def fail(self, msg: str, node: Node, rules: tuple[str, ...] = ()) -> None:
         raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos, rules)
@@ -650,7 +653,7 @@ class _Writers:
                     target = Form((target.items[0], whole, target.items[2]), target.pos)
                 elif isinstance(target, Ref):
                     target = args.get(target.decl, target)
-                out |= set(self.target_ids(target))
+                out |= set(self.target_ids(target, args))
             head = m.items[0] if isinstance(m, Form) and m.items else None
             if isinstance(head, Ref) and head.decl in self.animations:
                 template = self.animations[head.decl]
@@ -767,20 +770,80 @@ class _Writers:
             for m in _walk(x):
                 if _label(m) != "move" or len(m.items) < 2 or isinstance(m.items[1], NoneLit):
                     continue
-                target = _replaced(m.items[1], given)
-                if not any(
-                    isinstance(r, Ref)
-                    and self.decls.get(r.decl) is not None
-                    and self.decls[r.decl].kind == "binding"
-                    for r in _walk(target)
-                ):
-                    # A target that reads a parameter is known only at each use, and one that
-                    # reads the name of a foreach or a let only once it is expanded.
-                    self.target(target, m, stand_in)
+                for target in self.plain(_replaced(m.items[1], given), {}):
+                    if not any(
+                        isinstance(r, Ref)
+                        and self.decls.get(r.decl) is not None
+                        and self.decls[r.decl].kind == "binding"
+                        for r in _walk(target)
+                    ):
+                        # A target that reads a parameter is known only at each use, and one that
+                        # reads the name of a foreach or a let only once it is expanded.
+                        self.target(target, m, stand_in)
             for use in self.uses(x):
                 self.animation_use(use, given, stand_in)
 
+    def plain(self, node: Node, args: dict) -> list:
+        """A target, once for each string that a K in it may be, with the string in place (Rule
+        writable-targets). args holds the arguments of the animation that the movement is in."""
+        if self.prover is None or _label(node) != "." or len(node.items) != 3:
+            return [node]
+        key = node.items[2]
+        key = key if isinstance(key, StrLit) else _replaced(key, args)
+        out = []
+        for whole in self.plain(node.items[1], args):
+            if isinstance(key, StrLit) or not self.prover.is_text(key):
+                out.append(Form((node.items[0], whole, key), node.pos))
+                continue
+            for env in self.copies_inside([key]):
+                text = self.prover.text_in(key, env)
+                part = StrLit(text, key.pos) if isinstance(text, str) else key
+                out.append(Form((node.items[0], whole, part), node.pos))
+        out = list(dict.fromkeys(out))
+        # The prove step notes what a node names by the node itself.
+        return [node] if out == [node] else out
+
+    def copies_inside(self, keys: list) -> list[dict]:
+        """The copies of the foreach forms that are inside the writer and whose names the keys
+        read, with the values of the copy of the writer."""
+        if self.prover is None:
+            return [self.copy]
+        return list(self.prover.loop_copies(self.prover.loops_read(keys, self.copy), self.copy))
+
+    def copies(self, node: Form) -> list[dict]:
+        """The copies of a writer that have other strings in their targets or their guards, each
+        with the values of the foreach names of that copy."""
+        if self.prover is None:
+            return [{}]
+        targets = []
+        for x in node.items[1:]:
+            if _label(x) == ".":
+                targets.append(x)
+            elif holds_guards(x):
+                targets += [n for n in _walk(x) if _label(n) == "."]
+            for m in _walk(x):
+                if _label(m) == "move" and len(m.items) > 1:
+                    targets.append(m.items[1])
+        keys = [key for target in targets for key in self.prover.string_keys(target)]
+        for use in self.uses(node):
+            for prm, x in zip(
+                self.animations[use.items[0].decl].items[2].items, use.items[1:], strict=False
+            ):
+                if (prm.decl if isinstance(prm, Def) else prm.items[1].decl) in (
+                    self.prover.key_params
+                ):
+                    keys.append(x)
+        inside = {id(x) for x in _walk(node)}
+        loops = [f for f in self.prover.loops_read(keys) if id(f) not in inside]
+        return list(self.prover.loop_copies(loops, {}))
+
     def writer(self, node: Form, kind: str) -> None:
+        for copy in self.copies(node):
+            self.copy = copy
+            self.writer_copy(node, kind)
+        self.copy = {}
+
+    def writer_copy(self, node: Form, kind: str) -> None:
         stand_in = kind in STAND_INS
         for use in self.uses(node):
             self.animation_use(use, {}, stand_in)
@@ -840,6 +903,9 @@ class _Writers:
         template = self.animations[use.items[0].decl]
         params = template.items[2].items if len(template.items) > 2 else ()
         given = dict(args)
+        for prm in params:
+            if isinstance(prm, Form) and len(prm.items) > 2:
+                given[prm.items[1].decl] = prm.items[2]
         for prm, arg in zip(params, use.items[1:], strict=False):
             key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
             given[key] = args.get(arg.decl, arg) if isinstance(arg, Ref) else arg
@@ -883,14 +949,19 @@ class _Writers:
     def reads_no_target(self, move: Form) -> None:
         """Rule on-view-reads-no-target: the to of a move in an on-view does not read its target,
         or a container that depends on it."""
-        written = set(self.target_ids(move.items[1]))
-        for x in move.items[2:]:
-            if _label(x) == "to" and len(x.items) == 2 and written & self.depends(x.items[1]):
-                self.fail(
-                    "the to of a movement in an on-view reads its target",
-                    x,
-                    rules=("on-view-reads-no-target",),
-                )
+        outer = self.copy
+        keys = self.prover.string_keys(move.items[1]) if self.prover is not None else []
+        for copy in self.copies_inside(keys):
+            self.copy = copy
+            written = set(self.target_ids(move.items[1]))
+            for x in move.items[2:]:
+                if _label(x) == "to" and len(x.items) == 2 and written & self.depends(x.items[1]):
+                    self.fail(
+                        "the to of a movement in an on-view reads its target",
+                        x,
+                        rules=("on-view-reads-no-target",),
+                    )
+        self.copy = outer
 
     def shows(self, node: Form, kind: str) -> None:
         """Rule show-and-hide-movements: the movement writes to the drawn and the opacity of the
@@ -951,10 +1022,10 @@ class _Writers:
         if _label(node) == "move":
             writes = set()
             if len(node.items) > 1 and not isinstance(node.items[1], NoneLit):
-                containers = self.target(node.items[1], node, stand_in)
-                out += containers
-                coordinate = self.coordinate(node.items[1])
-                writes = {(c, coordinate) for c in containers}
+                for target in self.plain(node.items[1], {}):
+                    containers = self.target(target, node, stand_in)
+                    out += containers
+                    writes |= {(c, self.coordinate(target)) for c in containers}
             given = _named(node.items[2:], "duration") or defaults.get("duration")
             d = Fraction(0) if given is None else _known(given.items[1])
             if d is None:
@@ -1044,6 +1115,9 @@ class _Writers:
         """The containers that a target stands for, each checked to be free (Rule
         writable-targets). args holds the arguments of the animation that the movement is in."""
         args = args or {}
+        copies = self.plain(node, args)
+        if copies != [node]:
+            return [c for x in copies for c in self.target(x, at, stand_in, args)]
         for key in self.keys_read(node):
             if self.decls[key].kind == "variable":
                 self.free(("v", key), "this variable", node, stand_in)
@@ -1183,6 +1257,9 @@ class _Writers:
         """The shapes that an expression may name, as far as the prove step tells, each with the
         values of the foreach names of its copy."""
         if isinstance(node, Ref):
+            here = self.copy.get(node.decl)
+            if isinstance(here, ObjectValue) and here.decl in self.kinds:
+                return [(here.decl, {})]
             if node.decl in args:
                 return self.owners(args[node.decl], {})
             if node.decl in self.kinds:
@@ -1268,7 +1345,10 @@ class _Writers:
                 rules=("records",),
             )
 
-    def target_ids(self, node: Node) -> list:
+    def target_ids(self, node: Node, args: dict | None = None) -> list:
+        each = self.plain(node, args or {})
+        if each != [node]:
+            return [c for x in each for c in self.target_ids(x)]
         copies = self.copy_containers(node)
         if copies:
             return copies
@@ -1300,6 +1380,8 @@ class _Writers:
 
     def depends(self, node: Node) -> set:
         """The containers that an expression reads, directly or through bound containers."""
+        if self.prover is not None:
+            node = self.prover.with_keys(node, self.copy)
         out, todo = set(), list(self.containers_read(node))
         todo += [c for n in _walk(node) for c in self.copy_containers(n)]
         while todo:

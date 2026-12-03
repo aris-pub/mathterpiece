@@ -18,7 +18,7 @@ from fractions import Fraction
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
-from mathterpiece.middle.evaluate import BadColor, known_color
+from mathterpiece.middle.evaluate import BadColor, ObjectValue, known_color
 from mathterpiece.middle.resolve import (
     LISTENER_HEADS,
     SHAPE_HEADS,
@@ -636,6 +636,10 @@ class _Prover:
         self.name_choices: dict[Pos, list] = {}
         self.name_keys: dict[tuple, int] = {}
         self.name_params: set[int] = set()
+        # The parameters of animations that choose what a movement writes to.
+        self.key_params: set[int] = set()
+        # The keys of members whose names are built from values, as values of a foreach name.
+        self.member_keys: set[int] = set()
         # The type of each name that the expand step writes for a (name S), with the name.
         self.name_types: dict[int, tuple] = {}
         self.built_count = 0
@@ -2194,8 +2198,13 @@ class _Prover:
                     expected = self.unless_checked(expected, x.items[1])
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
             else:
-                t = self.expr(x)
                 slot = slots[min(k, len(slots) - 1)] if slots else None
+                if slot is not None and slot["name"] in ("TARGET", "LOW", "HIGH"):
+                    for y in self.in_copies(x, x):
+                        self.control_target(y, slot)
+                    k += 1
+                    continue
+                t = self.expr(x)
                 while (
                     slot is not None
                     and slot["mult"] == "?"
@@ -2206,19 +2215,10 @@ class _Prover:
                     # An optional argument left out, such as the source of an on-pointermove.
                     k += 1
                     slot = slots[k]
-                if slot is not None and slot["name"] in ("SOURCE", "TARGET"):
-                    self.no_drawn_name(x, f"the {slot['name']} of a writer")
                 if slot is not None and slot["name"] == "SOURCE":
+                    self.no_drawn_name(x, "the SOURCE of a writer")
                     # A listener on a shape that may not exist hears nothing while it does not.
                     t = without_none(t)
-                if (
-                    slot is not None
-                    and slot["name"] == "TARGET"
-                    and self.is_spread(x)
-                    and isinstance(_strip(without_none(t)), ListT)
-                ):
-                    # A control that writes to a spread writes to each member (Rule spreads).
-                    t = _strip(without_none(t)).item
                 if slot is not None and slot["name"] != "NAME":
                     expected = signature_type(slot["type"])
                     if not _has_letter(expected) and not (
@@ -2228,6 +2228,17 @@ class _Prover:
                         self.check(t, expected, x, f"the argument {slot['name']}")
                 if slot is not None and slot["mult"] not in ("*", "+"):
                     k += 1
+
+    def control_target(self, x: Node, slot: dict) -> None:
+        t = self.expr(x)
+        if slot["name"] == "TARGET":
+            self.no_drawn_name(x, "the TARGET of a writer")
+            if self.is_spread(x) and isinstance(_strip(without_none(t)), ListT):
+                # A control that writes to a spread writes to each member (Rule spreads).
+                t = _strip(without_none(t)).item
+        expected = signature_type(slot["type"])
+        if not _has_letter(expected):
+            self.check(t, expected, x, f"the argument {slot['name']}")
 
     def variable(self, node: Form) -> None:
         declared = self.type_(node.items[0])
@@ -2910,6 +2921,184 @@ class _Prover:
                     choices = self.name_choices.setdefault(at.pos, [])
                     if ({**values, **assigned}, text) not in choices:
                         choices.append(({**values, **assigned}, text))
+        return out
+
+    # The targets (. X K), with K a string known when compiling (Rule writable-targets).
+
+    def loops_read(self, nodes, known=()) -> list[Form]:
+        """The foreach forms whose names the nodes read, outermost first, without those whose
+        name has a value in known."""
+        out: list[Form] = []
+
+        def visit(node: Node) -> None:
+            direct, indirect = self.names_read(node)
+            for k in sorted(direct | indirect):
+                if k in self.foreach_of and k not in known:
+                    f = self.foreach_of[k]
+                    visit(f.items[2])
+                    if all(f is not g for g in out):
+                        out.append(f)
+
+        for node in nodes:
+            visit(node)
+        return out
+
+    def loop_copies(self, loops: list, values: dict):
+        """The values of the names of the foreach forms in each of their copies."""
+        if not loops:
+            yield values
+            return
+        f, *rest = loops
+        given = self.copy_values(f, values)
+        if any(v is NOT_KNOWN for v in given):
+            given = self.loop_objects(f.items[2]) or given
+        for v in given:
+            inner = values if v is NOT_KNOWN else {**values, f.items[1].decl: v}
+            yield from self.loop_copies(rest, inner)
+
+    def loop_objects(self, over: Node) -> list | None:
+        """The shapes that a foreach runs over, when the prove step knows the name of each, since
+        the name of a shape is known when compiling."""
+        out = []
+        if _label(over) == "list-of":
+            for x in over.items[1:]:
+                d = self.decls.get(x.decl) if isinstance(x, Ref) else None
+                if d is None or d.kind != "instance" and d.kind not in SHAPE_ATTRIBUTES:
+                    return None
+                out.append(ObjectValue(x.decl))
+            return out
+        if _label(over) != "." or over.items[2] != StrLit("members"):
+            return None
+        for form, env in self.collections_of(over.items[1]):
+            members, exact = self.members(form, env)
+            for m in members:
+                if not exact or m.name is None:
+                    return None
+                name = m.form.items[1]
+                out.append(ObjectValue(name.decl if isinstance(name, Def) else self.member_key(m)))
+        return out
+
+    def member_key(self, m: _Member) -> int:
+        """A key for a member whose name is built from values, which holds its name."""
+        key = self.new_key(m.name, "shape", m.form.pos)
+        self.member_keys.add(key)
+        return key
+
+    def key_envs(self, keys: list) -> list[dict] | None:
+        """For each copy of the foreach forms whose names the keys read, and each value of the
+        parameters that they read: the values of these names. None when a key is not a string
+        known when compiling, or when the values of a parameter cannot be listed."""
+        out = []
+        loops = self.loops_read(keys)
+        fixed = self.const_params | self.animation_params
+        direct, indirect = self.names_read(Form(tuple(keys)))
+        for values in self.loop_copies(loops, {}):
+            if not self.reached(tuple(loops), values, direct, indirect):
+                continue
+            parts: dict = {}
+            for key in keys:
+                more = self.unknown_parts(self.with_fields(key), values)
+                if more is None or any(p not in fixed for p in more):
+                    return None
+                parts.update(more)
+            if math.prod(len(vs) for vs in parts.values()) > NAME_CHOICES:
+                return None
+            for combo in itertools.product(*parts.values()):
+                env = {**values, **dict(zip(parts, combo, strict=True))}
+                if any(not isinstance(self.text_in(key, env), str) for key in keys):
+                    return None
+                out.append(env)
+        return out
+
+    def text_in(self, key: Node, env: dict):
+        """The value of the K of a (. X K), with the values of names given, or NOT_KNOWN."""
+        key = self.with_fields(key)
+        v = self.known(key)
+        return v if isinstance(v, str) else self.evaluate_in(key, self.with_lets(key, env))
+
+    def with_fields(self, node: Node) -> Node:
+        """A node with the name of the field itself in place of each read of a field of a record,
+        whose value the prove step holds under that name."""
+        if not isinstance(node, Form):
+            return node
+        if _label(node) == "." and len(node.items) == 3 and isinstance(node.items[2], StrLit):
+            whole = _strip(without_none(self.type_of_node(node.items[1])))
+            if isinstance(whole, Obj) and whole.kind == "record":
+                label = node.items[2].value
+                field = self.field_keys.get(whole.key, {}).get(label)
+                return node if field is None else Ref(label, field, node.pos)
+        items = tuple(self.with_fields(x) for x in node.items)
+        same = all(a is b for a, b in zip(items, node.items, strict=True))
+        return node if same else Form(items, node.pos)
+
+    def with_keys(self, node: Node, env: dict) -> Node:
+        """A node with the string itself in place of each K whose string is known."""
+        if not isinstance(node, Form) or _label(node) == "name":
+            return node
+        items = tuple(self.with_keys(x, env) for x in node.items)
+        if _label(node) == "." and len(items) == 3 and not isinstance(items[2], (StrLit, IntLit)):
+            text = self.text_in(node.items[2], env)
+            if isinstance(text, str):
+                items = (*items[:2], StrLit(text, node.items[2].pos))
+        same = all(a is b for a, b in zip(items, node.items, strict=True))
+        return node if same else Form(items, node.pos)
+
+    def string_keys(self, target: Node) -> list[Node]:
+        """Each K of a target (. X K), or of the X in it, that is a string and not a literal."""
+        out = []
+        while _label(target) == "." and len(target.items) == 3:
+            key = target.items[2]
+            if self.is_text(key) and not isinstance(key, StrLit):
+                out.append(key)
+            target = target.items[1]
+        return out
+
+    def is_text(self, key: Node) -> bool:
+        return _strip(without_none(self.type_of_node(key))) == STRING
+
+    def in_copies(self, node: Node, target: Node) -> list[Node]:
+        """A node that holds a target, once for each copy that has other strings in the target,
+        with the strings in place (Rule writable-targets)."""
+        keys = self.string_keys(target)
+        if not keys:
+            return [node]
+        envs = self.key_envs(keys)
+        for key in keys:
+            params = self.animation_params & self.names_through(key)
+            self.key_params |= params
+            if envs is not None:
+                continue
+            if not params or not self.compile_time(key, frozenset(self.animation_params)):
+                self.fail(
+                    "what a writer writes to is chosen by a string known when compiling",
+                    key,
+                    rules=("writable-targets",),
+                )
+            self.fail(
+                "a parameter that chooses what a movement writes to has a type with (one-of …),"
+                " since the movement is checked for each of its values",
+                key,
+                rules=("check-bodies-once",),
+            )
+        return list(dict.fromkeys(self.with_keys(node, env) for env in envs))
+
+    def key_argument(self, node: Node) -> None:
+        """The value of a parameter that chooses what a movement writes to is known when
+        compiling (Rule writable-targets)."""
+        if not self.compile_time(node, frozenset(self.animation_params)):
+            self.fail(
+                "this argument chooses what a movement writes to, so it is known when compiling",
+                node,
+                rules=("writable-targets",),
+            )
+        self.key_params |= self.animation_params & self.names_through(node)
+
+    def names_through(self, node: Node) -> set[int]:
+        """The keys of the names that a node reads, also through let names and through the lists
+        of foreach forms."""
+        out: set[int] = set()
+        for x in (node, *(f.items[2] for f in self.loops_read([node]))):
+            out = out.union(*self.names_read(x))
         return out
 
     def unknown_parts(self, node: Node, values: dict) -> dict | None:
@@ -3682,7 +3871,7 @@ class _Prover:
         from mathterpiece.middle.evaluate import NotKnown
 
         d = self.decls.get(key)
-        if d is None or key < 0:
+        if d is None or key < 0 and key not in self.member_keys:
             raise NotKnown
         return d.text
 
@@ -4109,6 +4298,9 @@ class _Prover:
             self.check(self.expr(items[2]), t, items[2], "the expression of an as")
             return t
         if label in ("name", ".", "free", "or?", "type-of", "rec", "color-of", "move", "with-lag"):
+            if label == "move" and len(items) > 1:
+                # Before the type of the target, which the string decides.
+                self.in_copies(items[1], items[1])
             for x in items[1:]:
                 if isinstance(x, Form) and _label(x) in (
                     "to",
@@ -4232,6 +4424,9 @@ class _Prover:
                         node,
                         rules=("parameters",),
                     )
+                for x, prm in itertools.zip_longest(given, template.items[2].items):
+                    if _param_key(prm) in self.key_params:
+                        self.key_argument(prm.items[2] if x is None else x)
                 for x, prm in zip(given, template.items[2].items, strict=False):
                     if _param_key(prm) in self.name_params and not self.compile_time(x):
                         self.fail(
@@ -4282,6 +4477,13 @@ class _Prover:
             # A string known when compiling chooses an attribute or a member by name, as a
             # string literal does (Rule dot-name-part).
             label = self.known(key)
+        if label is None and _strip(without_none(self.expr(key))) == STRING:
+            envs = self.key_envs([key])
+            if envs:
+                # The string is known in each copy of the foreach forms around the read.
+                texts = dict.fromkeys(self.text_in(key, env) for env in envs)
+                parts = (StrLit(text, key.pos) for text in texts)
+                return union(*(self.dot(Form((*node.items[:2], x), node.pos)) for x in parts))
         nullable = has_none(self.expr(node.items[1]))
         if label is not None and isinstance(whole, Union):
             # K chooses an attribute only when every type in the union has it (Rule form-types).
@@ -4632,8 +4834,9 @@ class _Prover:
         for m in _all_forms(node.items[1:]):
             if _label(m) != "move" or len(m.items) < 2:
                 continue
-            target = m.items[1]
-            if _label(target) == "." and isinstance(target.items[2], StrLit):
+            for target in self.in_copies(m.items[1], m.items[1]):
+                if _label(target) != "." or not isinstance(target.items[2], StrLit):
+                    continue
                 label = target.items[2].value
                 whole = _strip(without_none(self.expr(target.items[1])))
                 if (
@@ -4664,6 +4867,11 @@ class _Prover:
                 node.items[1],
                 rules=("animation-parameters",),
             )
+        copies = self.in_copies(node, node.items[1])
+        if copies != [node]:
+            for m in copies:
+                self.move(m)
+            return
         target = self.expr(node.items[1])
         self.no_drawn_name(node.items[1], "the target of a movement")
         if _label(node.items[1]) == ".":
