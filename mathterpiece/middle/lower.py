@@ -1021,25 +1021,38 @@ class _Lowerer:
         saved = self.prefix
         # The record is a namespace object, so that a value that holds it reads its fields, and
         # their tokens, while drawing (Rule mtpc-objects).
-        ns = Obj("namespace", name.text, old.Prim("namespace"))
+        full = f"{saved}{name.text}"
+        ns = Obj("namespace", full, old.Prim("namespace"))
         ns_id = self.add(ns, name.decl)
-        self.prefix = f"{saved}{name.text}."
+        self.prefix = f"{full}."
         known: dict = {}
         try:
             for x in node.items[2:]:
                 if not (isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def)):
                     continue
+                if _label(x) == "record":
+                    # A record in a record is a namespace of its own, named through the outer
+                    # one, as n.m.
+                    self.record(x, ns_id)
+                    i = self.ids[x.items[1].decl]
+                    ns.members.append(i)
+                    self.model.objects[i].parent = ns_id
+                    self.palette_members[(name.decl, x.items[1].text)] = i
+                    known[x.items[1].text] = self.values.get(x.items[1].decl, {})
+                    continue
                 self.variable(x, ns_id)
                 i = self.ids.get(x.items[1].decl)
                 if i is not None:
                     ns.members.append(i)
-                    self.model.objects[i].name = f"{name.text}.{x.items[1].text}"
+                    self.model.objects[i].name = f"{full}.{x.items[1].text}"
                     self.palette_members[(name.decl, x.items[1].text)] = i
                     attr = self.model.objects[i].attrs["value"]
                     const = any(_label(c) == "const" for c in x.items[2:])
-                    if not attr.bound and const:
-                        # Only a const field is known when compiling: a writer may change the
-                        # others.
+                    reads = len(x.items) > 2 and any(k in self.ids for k in _refs(x.items[2]))
+                    if not attr.bound and (const or reads):
+                        # A const field, and a bound one whose expression is known, are known
+                        # when compiling. A writer may change a free one (Rule
+                        # known-when-compiling).
                         known[x.items[1].text] = attr.value
         finally:
             self.prefix = saved
@@ -2301,8 +2314,13 @@ class _Lowerer:
         """The member of a group or of a shape declared with a motif that has a name."""
         for m in self.model.objects[i].members:
             member = self.model.objects[m]
-            # A term is named through its formula, as f.a, and found by its own name.
-            if member.name == label or member.data.get("term") == label:
+            # A term is named through its formula, as f.a, and found by its own name. A field of
+            # a record is named through the record, as n.a.
+            if (
+                member.name == label
+                or member.data.get("term") == label
+                or member.name == f"{self.model.objects[i].name}.{label}"
+            ):
                 return m
         return None
 
@@ -2563,6 +2581,8 @@ class _Lowerer:
         if isinstance(whole_node, Ref) and isinstance(key, StrLit):
             self.lower_lazy(whole_node.decl)
             member = self.palette_members.get((whole_node.decl, key.value))
+            if member is not None and self.model.objects[member].kind == "namespace":
+                return Expr("obj", self.model.objects[member].type, (member,))
             if member is not None:
                 return Expr("read", t, (member, None, None), frozenset({(member, None)}))
         i = self.object_id(whole_node, env) if isinstance(key, StrLit) else None
@@ -2571,6 +2591,9 @@ class _Lowerer:
         if i is not None:
             obj = self.model.objects[i]
             member = self.member_named(i, key.value)
+            if member is not None and self.model.objects[member].kind == "variable":
+                # A field of a record holds a value.
+                return Expr("read", t, (member, None, None), frozenset({(member, None)}))
             if member is not None:
                 return Expr("obj", self.model.objects[member].type, (member,))
             if obj.kind != "variable":
@@ -2664,6 +2687,8 @@ class _Lowerer:
                 return fixed
             if whole.op == "obj" and key.value not in ("name",):
                 member = self.member_named(whole.args[0], key.value)
+                if member is not None and self.model.objects[member].kind == "variable":
+                    return Expr("read", t, (member, None, None), frozenset({(member, None)}))
                 if member is not None:
                     return Expr("obj", self.model.objects[member].type, (member,))
                 i = whole.args[0]

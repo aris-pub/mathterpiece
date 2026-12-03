@@ -649,9 +649,13 @@ class _Prover:
             # declare-before-use).
             self.fields[key] = fields
             for x in node.items[2:]:
-                if isinstance(x, Form) and self.declaration_kind(x) not in (None, "variable"):
-                    # Rule contexts: a record holds variables.
-                    self.fail("the body of a record holds only variables", x)
+                if isinstance(x, Form) and self.declaration_kind(x) not in (
+                    None,
+                    "variable",
+                    "record",
+                ):
+                    # Rule contexts: a record holds variables, records and palettes.
+                    self.fail("the body of a record holds only variables and records", x)
                 self.item(x)
                 if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
                     fields[x.items[1].text] = self.types.get(x.items[1].decl, UNKNOWN)
