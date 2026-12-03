@@ -4432,6 +4432,10 @@ class _Prover:
         if have is None:
             return True
         k = _number(target.base) or 0
+        if k == 2:
+            # A real holds an int or a ratio as the nearest real (Rule number-types), and the
+            # nearest real to 10^150 is just below it.
+            have = (num.to_real(have[0]), num.to_real(have[1]))
         want = rg.of_type(min(k, 2), target.lo, target.hi, target.lo_open, target.hi_open)
         if k in (1, 2):
             # A ratio has no next ratio, and the next real past an end may be clamped back onto
