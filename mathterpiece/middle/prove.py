@@ -1968,6 +1968,7 @@ class _Prover:
             self.evaluator = Evaluator(self.decls, {})
             self.evaluator.modular = self.modular_ends
             self.evaluator.refuses_none = self.refuses_none
+            self.evaluator.color_lists = self.color_lists
         self.evaluator.animations = {
             k: t for k, t in self.templates.items() if _label(t) == "animation"
         }
@@ -2178,6 +2179,17 @@ class _Prover:
         # type, so that its id names no other node later.
         self.node_types[id(node)] = (node, t)
         return t
+
+    def color_lists(self, node: Node) -> int | None:
+        """How many lists hold the colors of a lerp, 0 for two colors, or None when the call is
+        not of colors, or when the prove step has not found its type."""
+        seen = self.node_types.get(id(node))
+        if seen is None or seen[0] is not node:
+            return None
+        t, depth = without_none(seen[1]), 0
+        while isinstance(t, ListT):
+            t, depth = without_none(t.item), depth + 1
+        return depth if _strip(t) == COLOR else None
 
     def type_of_node(self, node: Node) -> Type:
         """The type of a node as the prove step found it, or proved now for a node it never saw."""

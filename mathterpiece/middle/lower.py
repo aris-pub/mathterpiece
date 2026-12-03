@@ -183,6 +183,7 @@ class _Lowerer:
         self.evaluator.defaults = defaults
         self.evaluator.modular = self.modular_ends
         self.evaluator.refuses_none = self.prover.refuses_none
+        self.evaluator.color_lists = self.prover.color_lists
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
