@@ -4589,8 +4589,7 @@ class _Prover:
                 source = _strip(without_none(self.expr(node.items[1])))
                 if isinstance(source, Obj) and source.kind == "term" and kind != "on-drag":
                     self.fail(
-                        "a term is in no collection, so a listener on it has no name for the"
-                        " position of the pointer",
+                        "an on-click, an on-enter or an on-leave on a term has no (as N)",
                         x,
                         rules=("pointer-binding",),
                     )

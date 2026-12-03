@@ -116,20 +116,21 @@ listener to the release, and for every other listener, each time that it is trig
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
 an `on-drag` is an `instant`, a movement whose duration is 0 ({numref}`interfaces`).
 
-This rule exists so that a listener can read where the pointer is, in the frame of the shape that it drags.
+This rule exists so that a listener can read where the pointer is, measured as the position of the shape that it drags is.
 
 ```{rule} pointer-binding
 `(as N)` in a listener of {numref}`listener-signatures` makes `N` a {term}`binding` in the movement of
-the listener. The value of `N` is the position of the pointer when the movement starts: a point in
-the frame of the collection that holds the source, or in the frame of the scene for an
-`on-pointermove` without a source. No other expression reads the position of the pointer. An
-`(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source is a term is a compile error,
-since no collection holds a term.
+the listener. The value of `N` is the position of the pointer when the movement starts: a point
+measured as the position of the source is, so that the source, with that point as its position, is
+drawn under the pointer. For a group, the point is measured as the positions of its members are. For
+an `on-pointermove` without a source, it is in the frame of the scene. No other expression reads the
+position of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source is a term is a compile error.
 ```
 
 So `(on-drag p (as ptr) (move a (to ptr.x) (duration 0)))` writes the x of the pointer to `a` at each
 motion of the pointer, and `(on-click board (as pointer) (move marker.pos (to pointer) (duration 0.3)))`
-moves a marker to the point where the reader clicked.
+moves a marker to the point where the reader clicked, when `board` and `marker` are in one collection
+and have no frame of their own.
 
 :::{admonition} Code differs
 :class: note

@@ -1,6 +1,6 @@
 // Conformance tests of the rule pointer-binding (docs/spec/reactivity.md): the name of an (as N) in a
-// listener is the position of the pointer when the movement starts, in the frame of the collection
-// that holds the source.
+// listener is the position of the pointer when the movement starts, measured as the position
+// of the source is.
 import { beforeEach, describe, expect, it } from "vitest";
 import { corruptProblem } from "../../../src/corrupt.ts";
 import type { Doc, Obj } from "../../../src/doc.ts";
@@ -47,7 +47,11 @@ function page(text: string) {
     const el = shape === null ? svg : document.querySelector(`mtp-canvas [data-mtp-id="${rt.id(shape)}"]`)!;
     el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: "mouse" }));
   };
-  return { send, v: (name: string) => rt.value(rt.id(name), null) };
+  return {
+    send,
+    v: (name: string) => rt.value(rt.id(name), null),
+    at: (name: string, attr: string) => rt.value(rt.id(name), attr),
+  };
 }
 
 function click(p: ReturnType<typeof page>, shape: string, x: number, y: number): void {
@@ -67,13 +71,29 @@ describe("rule pointer-binding", () => {
     },
   );
 
-  it("the name is the point of a click, in the frame of the collection that holds the source", () => {
+  it("the name is the point of a click, measured as the position of the source is", () => {
     const p = page(source("(on-click c (as at) (move q (to at))) (on-click d (as at) (move k (to at.x)))"));
     click(p, "c", 3, -1);
     expect(p.v("q")).toEqual([1, 1]);
-    // The own frame of d is not the frame of the scene, which holds d.
+    // The shift of d is undone too.
     click(p, "d", 3, -1);
-    expect(p.v("k")).toBe(3);
+    expect(p.v("k")).toBe(-2);
+  });
+
+  it("a source whose position is set to the name is drawn under the pointer", () => {
+    const p = page(source("(on-click d (as at) (at-once (move d.x (to at.x)) (move d.y (to at.y))))"));
+    click(p, "d", 3, -1);
+    expect([p.at("d", "x"), p.at("d", "y")]).toEqual([-2, -4]);
+  });
+
+  it("a shape in a motif is measured inside the motif, and the motif itself by its own position", () => {
+    const motif = "(motif dot () (circle c (r 1))) ";
+    const p = page(`${DECLARED}${motif}(scene s (dot e (x 10))) (canvas v s (on-click e.c (as at) (move k (to at.x))))`);
+    click(p, "e.c", 3, 0);
+    expect(p.v("k")).toBe(-7);
+    const q = page(`${DECLARED}${motif}(scene s (dot e (x 10) (shift [2 0]))) (canvas v s (on-click e (as at) (move k (to at.x))))`);
+    click(q, "e.c", 3, 0);
+    expect(q.v("k")).toBe(1);
   });
 
   it("the name is the point of the release, of the first motion and of the end of a drag", () => {
@@ -87,10 +107,10 @@ describe("rule pointer-binding", () => {
     p.send("d", "pointerdown", 5, -5);
     p.send(null, "pointermove", 6, -5);
     pass(0.1);
-    expect(p.v("k")).toBe(6);
+    expect(p.v("k")).toBe(1);
     p.send(null, "pointerup", 8, -4);
     pass(0.1);
-    expect(p.v("q")).toEqual([8, 4]);
+    expect(p.v("q")).toEqual([3, -1]);
     p.send("c", "pointerup", 9, 0);
     pass(0.1);
     expect(p.v("m")).toBe(107);
