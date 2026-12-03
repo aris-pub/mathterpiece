@@ -100,3 +100,47 @@ class TestListenerSignatures:
 
     def test_no_stop_propagation_on_an_on_drag(self):
         compile_error(canvas("(on-drag c c.pos (stop-propagation true))"))
+
+
+TWO = (
+    "(scene s (group g (circle a (r 1)) (circle b (r 1)))) (real x 0) (bool on true)"
+    " (int n 0 (>= 0) (<= 1)) (int c const@1) (int m (- 1 n)) "
+)
+KINDS = [
+    "on-click",
+    "on-release",
+    "on-dragstart",
+    "on-dragend",
+    "on-enter",
+    "on-leave",
+    "on-drag",
+    "on-pointermove",
+]
+
+
+@rule("listener-signatures")
+class TestTheSourceIsKnownWhenCompiling:
+    @pytest.mark.parametrize("kind", KINDS)
+    @pytest.mark.parametrize("source", ["g[n]", "g[m]", "(if on a b)", "(. g (if on 'a' 'b'))"])
+    def test_a_source_known_only_while_drawing_is_an_error(self, kind, source):
+        compile_error(TWO + f"(canvas v s ({kind} {source} (move x (to 1))))")
+
+    @pytest.mark.parametrize("kind", KINDS)
+    @pytest.mark.parametrize("source", ["a", "g.a", "g[0]", "g[-1]", "g[c]", "g", "g.members[1]"])
+    def test_a_source_known_when_compiling(self, kind, source):
+        accepted(TWO + f"(canvas v s ({kind} {source} (move x (to 1))))")
+
+    def test_a_source_chosen_by_the_name_of_a_foreach(self):
+        accepted(TWO + "(canvas v s (foreach i 2 (on-click g[i] (move x (to i)))))")
+        accepted(TWO + "(canvas v s (foreach p g.members (on-click p (move x (to p.r)))))")
+
+    def test_a_let_name(self):
+        accepted(TWO + "(canvas v s (let ((p g[c])) (on-click p (move x (to 1)))))")
+        compile_error(TWO + "(canvas v s (let ((p g[n])) (on-click p (move x (to 1)))))")
+
+    def test_a_copy_that_may_be_none_is_known(self):
+        accepted(
+            "(int n 3 (>= 0) (<= 5)) (real x 0)"
+            " (scene s (foreach k n (circle @'c-{k}' (r 1))))"
+            " (canvas v s (on-click c-4 (move x (to 1))))"
+        )

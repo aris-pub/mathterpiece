@@ -108,13 +108,14 @@ This rule exists to fix the arguments of each listener that the reader triggers 
 (on-leave SOURCE:shape|term MOVEMENT:movement (like listener))
 ```
 
-`SOURCE` is the shape or the term on which the reader acts. `MOVEMENT` is the movement that the
-runtime executes: for an `on-drag`, at each motion of the pointer from the press that triggers the
-listener to the release, and for every other listener, each time that it is triggered.
+`SOURCE` is the shape or the term on which the reader acts, and is known when compiling. `MOVEMENT` is
+the movement that the runtime executes: for an `on-drag`, at each motion of the pointer from the press
+that triggers the listener to the release, and for every other listener, each time that it is triggered.
 ````
 
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
-an `on-drag` is an `instant`, a movement whose duration is 0 ({numref}`interfaces`).
+an `on-drag` is an `instant`, a movement whose duration is 0 ({numref}`interfaces`). With a group `g`
+and a free `n`, `(on-click g[n] …)` is a compile error, and with a const `n` it is not.
 
 This rule exists so that a listener can read where the pointer is, measured as the position of the shape that it drags is.
 

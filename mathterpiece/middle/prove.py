@@ -2319,6 +2319,12 @@ class _Prover:
                     slot = slots[k]
                 if slot is not None and slot["name"] == "SOURCE":
                     self.no_drawn_name(x, "the SOURCE of a writer")
+                    if not self.compile_time(x):
+                        self.fail(
+                            f"the source of an {kind} is known when compiling",
+                            x,
+                            rules=("listener-signatures",),
+                        )
                     # A listener on a shape that may not exist hears nothing while it does not.
                     t = without_none(t)
                 if slot is not None and slot["name"] != "NAME":
@@ -3713,7 +3719,12 @@ class _Prover:
                 # A member is an object, which is known when compiling, and the name of an
                 # object and the list of its members are too.
                 part = _strip(without_none(self.type_of_node(node)))
-                return key in ("name", "members") or isinstance(part, Obj)
+                if key in ("name", "members"):
+                    return True
+                if isinstance(part, Obj):
+                    # A member chosen by a K that is known only while drawing is not.
+                    return self.compile_time(items[2], local)
+                return False
         return all(self.compile_time(x, local) for x in items)
 
     def note_attributes(self, node: Form, kind: str, template: Form | None = None) -> None:
