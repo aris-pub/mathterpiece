@@ -107,7 +107,7 @@
       "maxItems": 2
     },
     "exactValues": {
-      "description": "A free value or a default of a container or a parameter whose type is int or ratio, written as the name of the type.",
+      "description": "A free value or a default of a container or a parameter whose type is int, rand-seed or ratio, written as the name of the type.",
       "allOf": [
         {
           "if": {
@@ -116,7 +116,7 @@
             ],
             "properties": {
               "type": {
-                "const": "int"
+                "enum": ["int", "rand-seed"]
               }
             }
           },
@@ -637,7 +637,7 @@
                 "const": "lit"
               },
               {
-                "const": "int"
+                "enum": ["int", "rand-seed"]
               }
             ]
           },
@@ -4823,7 +4823,8 @@
             "namespace",
             "palette",
             "formula",
-            "term"
+            "term",
+            "rand-seed"
           ]
         },
         {

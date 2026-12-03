@@ -167,6 +167,15 @@ describe("the runtime refuses a .mtpc", () => {
     ["with a type declared twice", "declared twice", (doc) => {
       doc["types"].push({ name: "t", kind: "type", type: "real" }, { name: "t", kind: "type", type: "int" });
     }],
+    ["with a named type that the file does not declare", "is not a type of the file", (_, at) => {
+      at("k")["value"]["type"] = { named: "shape" };
+    }],
+    ["with a type declared as itself", "declared as itself", (doc) => {
+      doc["types"].push({ name: "t", kind: "type", type: { named: "t" } });
+    }],
+    ["with a random value whose seed is not of type rand-seed", "not of type rand-seed", (_, at, id) => {
+      at("m")["value"]["bound"] = ["rand", "real", 0, ["read", "real", id("k"), null, null]];
+    }],
   ];
 
   for (const [what, words, change] of cases)

@@ -89,6 +89,7 @@ class Checks {
   }
 
   run(): void {
+    this.declaredNames();
     this.typeTable();
     this.declaredTypes();
     this.names();
@@ -119,6 +120,7 @@ class Checks {
 
   private typeIn(t: Type, where: string): void {
     if (typeof t !== "object") return;
+    if ("named" in t && !this.declared.has(t.named)) fail(`${where}/named`, `the type ${t.named} is not a type of the file`);
     const inner = (u: Type, at: string) => this.typeIn(u, at);
     if ("list" in t) inner(t.list, `${where}/list`);
     if ("func" in t) {
@@ -136,12 +138,27 @@ class Checks {
     if ("interface" in t && t.of !== undefined) inner(t.of, `${where}/of`);
   }
 
-  private declaredTypes(): void {
-    const types = this.doc.types as { name: string; kind: string; type?: Type; params?: { type: Type }[]; base?: Type }[];
-    types.forEach((d, i) => {
+  private get declaredList() {
+    return this.doc.types as { name: string; kind: string; type?: Type | number; params?: { type: Type }[]; base?: Type }[];
+  }
+
+  /** The names of the declared types, before any type that names one is checked. */
+  private declaredNames(): void {
+    this.declaredList.forEach((d, i) => {
       const where = `/types/${i}`;
       if (this.declared.has(d.name)) fail(where, `the type ${d.name} is declared twice`);
-      this.declared.set(d.name, d.type === undefined ? { kind: d.kind } : { kind: d.kind, type: this.type(d.type, `${where}/type`) });
+      const t = typeof d.type === "number" ? this.table[d.type] : d.type;
+      this.declared.set(d.name, t === undefined ? { kind: d.kind } : { kind: d.kind, type: t });
+    });
+  }
+
+  private declaredTypes(): void {
+    this.declaredList.forEach((d, i) => {
+      const where = `/types/${i}`;
+      if (d.type !== undefined) {
+        const t = this.type(d.type, `${where}/type`);
+        if (typeof t === "object" && "named" in t && t.named === d.name) fail(`${where}/type`, `the type ${d.name} is declared as itself`);
+      }
       d.params?.forEach((p, j) => this.type(p.type, `${where}/params/${j}/type`));
       if (d.base !== undefined) this.type(d.base, `${where}/base`);
     });
@@ -572,6 +589,9 @@ class Checks {
         if (RANDOM.has(op)) {
           const seed = e[3] as Expr;
           if (seed[0] !== "read" || seed[3] !== null) fail(`${where}/3`, "the seed of a random value is not a read of a variable");
+          const v = this.objects[seed[2] as number]?.value;
+          if (v && this.core(this.type(v.type, `${where}/3`)) !== "rand-seed")
+            fail(`${where}/3`, `the seed of a random value reads the variable ${String(seed[2])}, which is not of type rand-seed`);
         }
     }
     for (const [x, at] of subexprsAt(e)) sub(x, at);

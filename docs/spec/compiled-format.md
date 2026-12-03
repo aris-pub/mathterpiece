@@ -129,11 +129,12 @@ A type is written as JSON:
 
 | Type | Written |
 |---|---|
-| a built-in type | `"int"`, `"ratio"`, `"real"`, `"complex"`, `"bool"`, `"string"`, `"color"`, `"font"`, `"point"`, `"transform"`, `"transition"`, `"animation"`, `"none"`, `"scene"`, `"namespace"`, `"palette"` (a namespace whose members are colors), `"formula"` and `"term"` |
+| a built-in type | `"int"`, `"ratio"`, `"real"`, `"complex"`, `"bool"`, `"string"`, `"color"`, `"font"`, `"point"`, `"transform"`, `"transition"`, `"animation"`, `"none"`, `"scene"`, `"namespace"`, `"palette"` (a namespace whose members are colors), `"formula"`, `"term"` and `"rand-seed"`, whose values are written and read as those of `int` |
 | a shape type | `{"shape": "circle"}`, and in the same way for `rect`, `ellipse`, `line`, `triangle`, `polyline`, `polygon`, `curve`, `arc`, `ring`, `text` and `group` |
 | a declared type | `{"named": N}`, with N the name of an entry of `types`, such as `{"named": "dial"}` |
 | a component | `{"component": "slider"}`, and in the same way for each component |
 | an interface | `{"interface": "shape"}`, `{"interface": "positioned"}`, and `{"interface": "sequence", "of": T}` |
+| a declared interface | `{"interface": N}`, with N its name |
 | `list[T]` | `{"list": T}` |
 | `func[T1 … Tn R]` | `{"func": [T1, …, Tn], "result": R}` |
 | `T\|none` | `{"union": [T, "none"]}` |
@@ -174,7 +175,7 @@ A value is written as JSON and read by its type, which is always written with it
 
 | Type | Written |
 |---|---|
-| `int` | a number when its absolute value is below 2⁵³, and otherwise a string of its decimal digits, with `-` before them when it is negative, such as `"1152921504606846977"` |
+| `int`, `rand-seed` | a number when its absolute value is below 2⁵³, and otherwise a string of its decimal digits, with `-` before them when it is negative, such as `"1152921504606846977"` |
 | `real` | a number |
 | `ratio` | `[numerator, denominator]`, in lowest terms, with the denominator above 0 and each of the two written as an int |
 | `complex` | `[re, im]` |

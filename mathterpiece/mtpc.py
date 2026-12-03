@@ -28,6 +28,7 @@ from mathterpiece.types import (
 )
 
 SPEC_VERSION = 1
+RAND_SEED = Prim("rand-seed")
 TARGET_CONTROLS = frozenset(
     "slider range-slider dial number-field text-field select multi-select".split()
 )
@@ -115,6 +116,8 @@ class Writer:
         if isinstance(t, Prim):
             return t.name
         if isinstance(t, ShapeT):
+            if t.name == "shape":
+                return {"interface": "shape"}
             return {"shape": t.name} if t.name in SHAPES else {"named": t.name}
         if isinstance(t, ComponentT):
             return {"component": t.name}
@@ -151,7 +154,7 @@ class Writer:
         if t == COMPLEX:
             c = complex(v)
             return [_number(c.real), _number(c.imag)]
-        if t == INT and isinstance(v, int) and not isinstance(v, bool):
+        if t in (INT, RAND_SEED) and isinstance(v, int) and not isinstance(v, bool):
             return _int(v)
         if t in (INT, REAL):
             return _number(v)

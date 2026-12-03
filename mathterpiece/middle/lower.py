@@ -37,7 +37,7 @@ from mathterpiece.middle.prove import (
 )
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
-from mathterpiece.model import Attribute, Expr, FuncDef, Model, MotifDef, Obj, Param
+from mathterpiece.model import Attribute, Expr, FuncDef, Model, MotifDef, Obj, Param, VariantDef
 from mathterpiece.nodes import NOPOS, ColorLit, Form, IntLit, Name, Node, NoneLit, RealLit, StrLit
 from mathterpiece.parse import parse
 
@@ -55,7 +55,7 @@ RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "sh
 FRAME = ("rotate", "scale-x", "scale-y", "shift-x", "shift-y")
 FRAME_DEFAULTS = {"rotate": 0.0, "scale-x": 1.0, "scale-y": 1.0, "shift-x": 0.0, "shift-y": 0.0}
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-RAND_SEED = old.Refine(old.INT, (), "rand-seed")
+RAND_SEED = old.Prim("rand-seed")
 
 
 def lower(resolved: Resolved, prover: _Prover, written: set | None = None) -> Model:
@@ -905,6 +905,10 @@ class _Lowerer:
         values = [x for x in node.items[2:] if not _condition(x)]
         conditions = [x for x in node.items[2:] if _condition(x)]
         attr = Attribute(named or old_type(declared))
+        if _label(node) == "rand-seed":
+            # The prove step reads rand-seed as int, and the .mtpc writes it as its own type, so
+            # that a random value can be checked to read a seed (Rule mtpc-random-values).
+            attr.type = _as_seed(attr.type)
         const = any(_label(c) == "const" for c in conditions)
         if values:
             value = values[0]
@@ -2354,7 +2358,9 @@ class _Lowerer:
                 env[key] = Expr("read", t, (i, label, None), frozenset({(i, label)}))
         self.values.update(folded)
         if _label(motif) == "variant":
-            self.variant_shape(node, motif, i, attrs, env, parent, defaults, saved_values)
+            self.variant_shape(
+                node, motif, i, attrs, env, parent, defaults, saved_values, tuple(params)
+            )
             return
         self.model.motifs.setdefault(motif_name, MotifDef(motif_name, tuple(params), ()))
         self.model.types.setdefault(motif_name, old.ShapeT(motif_name))
@@ -2397,7 +2403,9 @@ class _Lowerer:
             self.prefix, self.base_env = saved
             self.values = saved_values
 
-    def variant_shape(self, node, variant, i, params, env, parent, defaults, saved_values):
+    def variant_shape(
+        self, node, variant, i, params, env, parent, defaults, saved_values, declared=()
+    ):
         """A shape declared with a variant: one shape of the variant's kind, with the attributes
         that the variant's body gives it, then those of the declaration, and its parameters as
         attributes (docs/spec/scene.md, variants)."""
@@ -2429,10 +2437,25 @@ class _Lowerer:
                 self.base_env = saved
             obj = self.model.objects[i]
             name = variant.items[1].text
+            fixed = set()
+            for x in body.items[2:]:
+                label = _label(x)
+                if label is not None and label not in ("doc", "defaults"):
+                    fixed |= {"x", "y"} if label == "pos" else {label}
+            for label in fixed:
+                if label in obj.attrs:
+                    obj.attrs[label].fixed = True
             obj.of = name
             obj.type = old.ShapeT(name)
             obj.attrs.update(params)
             self.model.types.setdefault(name, old.ShapeT(name))
+            if isinstance(head, Ref) and head.decl in self.motifs:
+                base = self.qualified(head)
+            else:
+                base = "group" if kind in ("row", "column") else kind
+            self.model.variants.setdefault(
+                name, VariantDef(name, declared, base, variant, frozenset(fixed), variant.pos)
+            )
         finally:
             self.values = saved_values
 
@@ -2718,6 +2741,8 @@ class _Lowerer:
             return _lit(t, None)
         obj = self.model.objects[i]
         if obj.kind == "variable":
+            if _seed_core(obj.value.type):
+                t = obj.value.type
             return Expr("read", t, (i, None, None), frozenset({(i, None)}))
         return Expr("obj", obj.type, (i,))
 
@@ -3354,3 +3379,18 @@ def _builtin_refs(node: Node) -> Node:
 
 
 __all__ = ["lower", "old_type", "Closure", "NoneLit", "SIGNATURES", "SHAPE_ATTRIBUTES", "math"]
+
+
+def _seed_core(t: old.Type) -> bool:
+    while isinstance(t, (old.Maybe, old.Refine)):
+        t = t.inner if isinstance(t, old.Maybe) else t.base
+    return t == RAND_SEED
+
+
+def _as_seed(t: old.Type) -> old.Type:
+    """t, an int with its conditions, as the type rand-seed with the same conditions."""
+    if isinstance(t, old.Maybe):
+        return old.Maybe(_as_seed(t.inner))
+    if isinstance(t, old.Refine):
+        return old.Refine(_as_seed(t.base), t.constraints)
+    return RAND_SEED
