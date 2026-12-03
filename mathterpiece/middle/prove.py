@@ -495,6 +495,8 @@ def _has_default(t: Type) -> bool:
     if has_none(t):
         return True
     core = without_none(t)
+    if core == Obj("font"):
+        return True
     if isinstance(core, (Obj, FuncT, Union)):
         return False
     if isinstance(core, ListT):
@@ -663,6 +665,7 @@ class _Prover:
         # a motif or a variant is being proved.
         self.scene_names: set[str] = set()
         self.in_motif = False
+        self.motif_params: set[int] = set()
         # While the body of a foreach is proved: the path to each node inside it, and the names
         # that its copies declare.
         self.plan: dict | None = None
@@ -1029,6 +1032,14 @@ class _Prover:
             self.open_scope()
             saved_motif = self.in_motif
             self.in_motif = label != "animation"
+            if self.in_motif:
+                self.motif_params |= {_param_key(p) for p in node.items[2].items}
+                # The name from (as N) stands for the shape, which holds the parameters.
+                self.motif_params |= {
+                    x.items[1].decl
+                    for x in node.items[3:]
+                    if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def)
+                }
             for prm in node.items[2].items:
                 key = _param_key(prm)
                 self.name_scopes[-1][self.decls[key].text] = [(key, {}, None)]
@@ -2548,6 +2559,19 @@ class _Prover:
                 node,
                 rules=("type-values",),
             )
+        if (
+            self.in_motif
+            and not any(_label(c) == "const" for c in conditions)
+            and (
+                not values or _label(values[0]) == "free" or not self.reads_container(values[0])
+            )
+        ):
+            self.fail(
+                "a variable in the body of a motif is never free: write const@X, or make it a"
+                " parameter of the motif",
+                node,
+                rules=("contexts",),
+            )
         bare_list = isinstance(declared, ListT) and declared.item == UNKNOWN
         if bare_list and not values:
             # Rule type-forms: list with no item type takes the type of its value.
@@ -2647,6 +2671,32 @@ class _Prover:
                     ranged = _ranged(base_type, rg.meet(have, want))
                     declared = union(ranged, NONE) if has_none(declared) else ranged
         self.types[name.decl] = declared
+
+    def reads_container(self, node: Node, seen: frozenset = frozenset()) -> bool:
+        """Whether an expression reads a container or a built-in constant, also through the body
+        of a function, a let name or the name of a foreach, so that a variable with it is bound or
+        const (Rule variables)."""
+        for x in _walk_nodes(node):
+            if not isinstance(x, Ref) or x.decl in seen:
+                continue
+            d = self.decls.get(x.decl)
+            inner = None
+            if d is not None and d.kind == "builtin" and x.text in KNOWN_CONSTANTS:
+                return True
+            if x.decl in self.bodies:
+                inner = self.bodies[x.decl][1]
+            elif x.decl in self.let_values:
+                inner = self.let_values[x.decl]
+            elif x.decl in self.foreach_of:
+                inner = self.foreach_of[x.decl].items[2]
+            elif d is not None and d.kind == "binding":
+                if x.decl in self.motif_params:
+                    return True
+            elif _reads_container(x, self.decls):
+                return True
+            if inner is not None and self.reads_container(inner, seen | {x.decl}):
+                return True
+        return False
 
     def function(self, node: Form) -> None:
         head = node.items[0]
@@ -4447,6 +4497,10 @@ class _Prover:
         if have is None:
             return True
         k = _number(target.base) or 0
+        if k == 2:
+            # A real holds an int or a ratio as the nearest real (Rule number-types), and the
+            # nearest real to 10^150 is just below it.
+            have = (num.to_real(have[0]), num.to_real(have[1]))
         want = rg.of_type(min(k, 2), target.lo, target.hi, target.lo_open, target.hi_open)
         if k in (1, 2):
             # A ratio has no next ratio, and the next real past an end may be clamped back onto
@@ -5104,8 +5158,10 @@ class _Prover:
             label = _label(x)
             if label == "lag" and len(x.items) == 2:
                 self.check(self.expr(x.items[1]), NONNEG, x.items[1], "the lag")
+                self.known_time(x.items[1], "the lag of a movement group")
             elif label == "rounds" and len(x.items) == 2:
                 t = self.expr(x.items[1])
+                self.known_time(x.items[1], "the rounds of a movement group")
                 if t != NONE:
                     self.check(
                         t, union(_ranged(INT, (1, num.LIMIT)), NONE), x.items[1], "the rounds"
@@ -5136,13 +5192,22 @@ class _Prover:
                             d,
                             rules=("with-lag-signature",),
                         )
-                    self.expr(d.items[1]) if isinstance(d, Form) and len(d.items) == 2 else None
+                    if isinstance(d, Form) and len(d.items) == 2:
+                        self.expr(d.items[1])
+                        if _label(d) != "ease":
+                            self.known_time(d.items[1], f"the {_label(d)} of a movement")
             elif label == "doc":
                 continue
             elif label == "foreach":
                 self.movement_copies(x, self.movement_member)
             else:
                 self.movement_member(x)
+
+    def known_time(self, node: Node, what: str) -> None:
+        """Rule known-durations, for an expression of a movement group. One that reads a parameter
+        of an animation is checked at each use of the animation."""
+        if not self.reads_animation_parameter(node) and self.read_while_drawing(node):
+            self.fail(f"{what} is known when compiling", node, rules=("known-durations",))
 
     def movement_copies(self, node: Form, then) -> Type:
         """A foreach in a movement group. A name built from its name is known in each copy."""
@@ -5404,10 +5469,12 @@ class _Prover:
             v = self.known(arg) if arg is not None else NOT_KNOWN
             values[_param_key(prm)] = v
         for m in _walk_nodes(template):
-            if _label(m) != "move":
+            label = _label(m)
+            if label not in ("move", "with-lag", "defaults"):
                 continue
-            for x in m.items[2:]:
-                if _label(x) not in ("duration", "lag") or len(x.items) != 2:
+            for x in m.items[2 if label == "move" else 1 :]:
+                times = ("lag", "rounds") if label == "with-lag" else ("duration", "lag")
+                if _label(x) not in times or len(x.items) != 2:
                     continue
                 if not any(isinstance(r, Ref) and r.decl in keys for r in _walk_nodes(x.items[1])):
                     continue
@@ -5427,6 +5494,8 @@ class _Prover:
                     v = self.known(x.items[1])
                 finally:
                     self.values = saved
+                if _label(x) == "rounds" and v is None:
+                    continue
                 if v is NOT_KNOWN or not _is_plain_number(v) or v < 0:
                     self.fail(
                         f"the {_label(x)} of a movement is a number of at least 0",
@@ -5464,9 +5533,7 @@ class _Prover:
             )
         if not value and key in self.bodies:
             for k, p in list(zip(self.bodies[key][0], t.params, strict=False))[len(args) :]:
-                # A font has a default value, and a variable of type font is never declared
-                # without one.
-                if k not in self.with_default and not (_has_default(p) or p == Obj("font")):
+                if k not in self.with_default and not _has_default(p):
                     self.fail(
                         f"the parameter {self.decls[k].text} has no default, so it needs an"
                         " argument",

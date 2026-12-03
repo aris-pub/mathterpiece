@@ -77,3 +77,25 @@ class TestKnownWhenCompiling:
         src = "(import rand choice shuffled) (rand-seed sd 1) "
         assert is_bound(src + "(int|none v (choice {1 2}))", "v")
         assert is_bound(src + "(list[int] v (shuffled {1 2}))", "v")
+
+    @pytest.mark.parametrize(
+        "src, expected",
+        [
+            ("(color k const@#'red') (real v const@k.r)", 1),
+            ("(color k const@#'red') (real v const@k.g)", 0),
+            ("(color k const@#'red') (real v const@k.a)", 1),
+            ("(color k const@#'red') (real v k.r)", 1),
+            ("(color k const@#'33669980') (real v const@k.b)", 0x99 / 255),
+            ("(real v const@(. #'red' 'r'))", 1),
+            ("(color k const@(light-dark #'red' #'f00c')) (real v const@k.r)", 1),
+            ("(func f ((color k)) k.r) (real v (f #'red'))", 1),
+            ("(string t const@'abc') (int v const@t.length)", 3),
+            ("(string t const@'') (int v t.length)", 0),
+            ("(string t const@'a\U0001d70b') (int v const@t.length)", 2),
+        ],
+    )
+    def test_a_part_of_a_known_color_or_string(self, src, expected):
+        assert value(src, "v") == expected
+
+    def test_a_foreach_may_count_with_the_length_of_a_known_string(self):
+        accepted("(string t const@'abc') (foreach i t.length (real @'v-{i}' i)) (real w v-2)")

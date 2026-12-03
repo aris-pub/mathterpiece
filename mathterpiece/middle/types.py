@@ -110,8 +110,12 @@ def default_number(t: Refined) -> Fraction | float | None:
     if not (below or above):
         return Fraction(0)
     if t.lo is not None and not t.lo_open:
-        return t.lo
-    return t.hi if t.hi is not None and not t.hi_open else None
+        # A bound that breaks another condition of the type is refused (Rule unproved-conditions).
+        meets = t.hi is None or t.lo < t.hi or t.lo == t.hi and not t.hi_open
+        return t.lo if meets else None
+    if t.hi is None or t.hi_open:
+        return None
+    return t.hi if t.lo is None or t.lo < t.hi else None
 
 
 @dataclass(frozen=True)

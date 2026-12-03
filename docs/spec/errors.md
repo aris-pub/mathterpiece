@@ -47,6 +47,7 @@ no message in this spec yet.
 | {numref}`named-arguments-once` | prove | a named argument is passed twice in one form | "'A' is given twice" |
 | {numref}`docstrings` | prove | a {term}`docstring` is an interpolated string | "a doc is plain text, known when compiling: doc@'text'" |
 | {numref}`contexts` | prove | the body of a form holds an item that its head does not allow, such as a canvas in a scene | "a canvas is declared only at the top level" |
+| {numref}`contexts` | prove | a variable in the body of a motif is free | "a variable in the body of a motif is never free: write const@X, or make it a parameter of the motif" |
 | {numref}`contexts` | prove | the body of a canvas holds nothing that evaluates to a shape, the scene, `none` or a list of shapes | |
 | {numref}`contexts` | prove | a movement group holds `step` | "use (labels …) and (in-order …)" |
 | {numref}`contexts` | prove | a control holds `autoplay` | "use a canvas's (on-ready …)" |

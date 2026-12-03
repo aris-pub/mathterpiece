@@ -3,7 +3,7 @@
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ..support import examples
+from ..support import examples, mtpc, obj
 from ._shared import accepted, compile_error, rule
 
 INTS = st.integers(-1000, 1000)
@@ -31,3 +31,7 @@ class TestModularTypes:
         m = accepted(f"((modular int {lo} {hi}) h const@{v}) (int u (unwrap (+ h {n})))")
         assert m.get("h").value.value == wrapped(v, lo, hi)
         assert m.get("u").value.value == wrapped(wrapped(v, lo, hi) + n, lo, hi)
+
+    def test_a_starting_value_known_only_while_drawing_is_brought_in(self):
+        start = obj(mtpc("(real a 400) (angle v free@a)"), "v")["value"]["start"]
+        assert start == ["wrap", "real", ["read", "real", 0, None, None], 0, 360]

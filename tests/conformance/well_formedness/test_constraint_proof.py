@@ -93,3 +93,14 @@ class TestARange:
         k = f"({t} k 2 (>= 1) (<= 5)) "
         accepted(probe(t, "(>= 2)") + k + f"({t} v (probe (+ k 1)))")
         compile_error(probe(t, "(> 2)") + k + f"({t} v (probe (+ k 1)))")
+
+    @pytest.mark.parametrize("t", ["int", "ratio"])
+    def test_an_int_or_a_ratio_with_one_bound_where_a_real_is_expected(self, t):
+        k = f"({t} k 1 (>= 1)) ({t} j -1 (<= -1)) "
+        accepted(k + "(scene s (circle c (r k)))")
+        accepted(k + "(real v (+ k 1) (>= 0))")
+        accepted(probe("real", "(>= 0)") + k + "(real v (probe k))")
+        accepted(probe("real", "(< 0)") + k + "(real v (probe j))")
+        compile_error(probe("real", "(>= 2)") + k + "(real v (probe k))")
+        compile_error(probe("real", "(< 0)") + k + "(real v (probe k))")
+        compile_error(probe("real", "(< -1)") + k + "(real v (probe j))")
