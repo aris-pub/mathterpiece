@@ -33,3 +33,33 @@ class TestMovementValue:
         (step,) = moves(effect(d))
         assert step[3] == 0
         assert ends(d, step)["to"]["free"] == 3
+
+
+HALF = "(func[real] half ((real a) (real b) (real t)) (+ a (* 0.5 t (- b a))))\n"
+
+
+@rule("movement-value")
+class TestThePathOfAMovement:
+    """P, the path of a movement, is written in its transition (Rule mtpc-transitions)."""
+
+    def path(self, d: dict) -> object:
+        (step,) = moves(effect(d))
+        return ends(d, step)["path"]
+
+    def test_with_no_path_the_path_is_lerp(self):
+        assert self.path(mtpc(button("(move k (to 1) (duration 1))"))) is None
+        assert self.path(mtpc(button("(move k (to 1) (duration 1) (path lerp))"))) is None
+
+    def test_a_declared_function(self):
+        d = mtpc(button("(move k (to 1) (duration 1) (path half))", HALF))
+        path = self.path(d)
+        assert set(path) == {"func"}
+        assert len(d["functions"][path["func"]]["params"]) == 3
+
+    def test_a_function_written_with_fn(self):
+        d = mtpc(button("(move k (to 1) (duration 1) (path (fn ((real a) (real b) (real t)) b)))"))
+        assert set(self.path(d)) == {"func"}
+
+    def test_a_declared_movement(self):
+        d = mtpc(button("m", HALF + "(movement m k (to 1) (duration 1) (path half))"))
+        assert set(self.path(d)) == {"func"}
