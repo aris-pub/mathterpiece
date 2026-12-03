@@ -1346,10 +1346,15 @@ class _Lowerer:
             layout = {"axis": kind}
             for label in ("gap", "align"):
                 t = _attr_type(label, named[label])
-                layout[label] = (
+                attrs[label] = (
                     self.attribute(given[label].items[1], t)
                     if label in given
                     else Attribute(t, self.default(named[label], kind, label))
+                )
+                # gap and align are attributes of the row, which reads and writes reach, so the
+                # layout reads them from there (Rule collection-signatures).
+                layout[label] = Attribute(
+                    t, None, Expr("read", t, (i, label, None), frozenset({(i, label)}))
                 )
             obj.data["layout"] = layout
         attrs.update(self.frame_attributes(i, _key(name), frame))
@@ -2723,6 +2728,14 @@ class _Lowerer:
                 if label == "doc":
                     # The docstring of a shape or of the scene, known when compiling.
                     return _lit(t, obj.data.get("doc") or "")
+                if obj.kind == "group" and label == "fixed-size":
+                    # Known when compiling (Rule fixed-size-groups).
+                    return _lit(t, bool(obj.data.get("fixed-size")))
+                if obj.kind == "group" and label == "clip":
+                    clip = obj.data.get("clip")
+                    if clip is None:
+                        return _lit(t, None)
+                    return Expr("obj", self.model.objects[clip].type, (clip,))
                 if (
                     label == "pos"
                     and "x" in obj.attrs
