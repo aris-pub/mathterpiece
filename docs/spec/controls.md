@@ -5,8 +5,16 @@ the signature of each control ({ref}`signatures`) and what each one writes.
 
 :::{admonition} Code differs
 :class: note
-None of this page is built. The compiler has the slider, the button, the play, the stepper and the
-toggle in older forms, and none of the other controls. Bead mtp-9e62.
+The runtime has every control on this page. The compiler differs in these ways:
+
+- A range slider, a number field, a select and a multi-select compile, but the page refuses to load the
+  .mtpc. The compiler does not check the options of a select or a multi-select, and it does not check
+  that the target of a multi-select is a list. Beads mtp-08wd.81, mtp-08wd.82, mtp-08wd.83 and
+  mtp-08wd.84.
+- A slider or a dial compiles with a `step` or a `ticks` of 0 or below. A dial compiles with a target
+  that is not modular. Beads mtp-08wd.85 and mtp-08wd.86.
+- A control compiles with a required argument left out. Bead mtp-08wd.87.
+- A control with no `label` has its name as its label. Bead mtp-08wd.88.
 :::
 
 ## What every control takes
