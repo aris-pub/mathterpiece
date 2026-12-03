@@ -174,6 +174,10 @@ class Writer:
             return v
         return v
 
+    def test(self, x):
+        """A test of an is, with its type when that has conditions (Rule mtpc-expressions)."""
+        return {**x, "type": self.ref(x["type"])} if isinstance(x, dict) and "type" in x else x
+
     def constraint(self, c: tuple, t: Type) -> list:
         """A condition on values of the type t (Rule mtpc-constraints)."""
         while isinstance(t, (Maybe, Refine)):
@@ -230,7 +234,7 @@ class Writer:
         if op == "wrap":
             return ["wrap", t, self.expr(a[0]), _number(a[1]), _number(a[2])]
         if op == "is":
-            return ["is", t, self.expr(a[0]), list(a[1])]
+            return ["is", t, self.expr(a[0]), [self.test(x) for x in a[1]]]
         if op == "local":
             return ["local", t, a[0]]
         if op == "let":

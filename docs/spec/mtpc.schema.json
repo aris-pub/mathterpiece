@@ -933,6 +933,17 @@
                     },
                     {
                       "type": "object",
+                      "required": ["test", "type"],
+                      "properties": {
+                        "test": {
+                          "enum": ["bool", "int", "number", "string", "string-not-color", "color", "point", "list"]
+                        },
+                        "type": {"$ref": "#/$defs/type"}
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
                       "required": ["kind"],
                       "properties": {"kind": {"type": "string"}},
                       "additionalProperties": false

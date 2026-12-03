@@ -33,9 +33,11 @@ from mathterpiece.middle.prove import (
     NOT_KNOWN,
     SHAPE_ATTRIBUTES,
     _label,
+    _members,
     _Prover,
     _split,
     _strip,
+    _verdict,
     signature_type,
 )
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
@@ -140,6 +142,14 @@ def _const_type(t: old.Type) -> old.Type:
     if isinstance(t, old.Refine):
         return old.Refine(t.base, (*t.constraints, ("const",)), t.name)
     return old.Refine(t, (("const",),))
+
+
+def _has_conditions(t: new.Type) -> bool:
+    if isinstance(t, new.ListT):
+        return t.length is not None or _has_conditions(t.item)
+    if isinstance(t, new.Union):
+        return any(_has_conditions(m) for m in t.members)
+    return isinstance(t, new.Refined)
 
 
 def _plain(x):
@@ -752,39 +762,52 @@ class _Lowerer:
     def membership(self, node: Form, env: dict) -> Expr:
         """(is X T): a bool known when compiling where the type of X lies wholly inside or wholly
         outside T, and otherwise a test of the value while drawing (Rule membership). The test
-        lists the kinds of value that are in T, among those that X may hold."""
+        lists the kinds of value that are in T, among those that X may hold, each with its type
+        in T when that has conditions."""
         t = self.prover.type_of_node(node.items[1])
-        inside, outside = _split(t, self.prover.type_(node.items[2]))
+        wanted = self.prover.type_(node.items[2])
+        e = self.expr(node.items[1], env)
+        inside, outside = _split(t, wanted, e.value if e.known else None)
         if outside is None or inside is None:
             return _lit(old.BOOL, outside is None)
-        e = self.expr(node.items[1], env)
         out_members = list(outside.members) if isinstance(outside, new.Union) else [outside]
         numbers_outside = any(new._number_rank(_strip(m)) is not None for m in out_members)
         color_outside = any(_strip(m) == new.COLOR for m in out_members)
+        pairs = []
+        for m in _members(t):
+            for w in _members(wanted):
+                if _verdict(m, w) != "out":
+                    pairs.append((m if new.subtype(_strip(m), _strip(w)) else w, w))
         tests = []
-        for m in inside.members if isinstance(inside, new.Union) else [inside]:
+
+        def add(kind, w: new.Type) -> None:
+            test = {"test": kind, "type": old_type(w)} if _has_conditions(w) else kind
+            if test not in tests:
+                tests.append(test)
+
+        for m, w in pairs:
             m = _strip(m)
             rank = new._number_rank(m)
             if rank is not None:
-                tests.append("int" if numbers_outside and rank == 0 else "number")
+                add("int" if numbers_outside and rank == 0 else "number", w)
             elif m == new.NONE:
-                tests.append("none")
+                add("none", w)
             elif m == new.BOOL:
-                tests.append("bool")
+                add("bool", w)
             elif m == new.COLOR:
-                tests.append("color")
+                add("color", w)
             elif m == new.STRING:
-                tests.append("string-not-color" if color_outside else "string")
+                add("string-not-color" if color_outside else "string", w)
             elif m == new.POINT:
-                tests.append("point")
+                add("point", w)
             elif isinstance(m, new.ListT):
-                tests.append("list")
+                add("list", w)
             elif isinstance(m, new.Obj) and m.kind in ("motif", "variant") and m.key in TYPE_NAMES:
-                tests.append({"of": TYPE_NAMES[m.key]})
+                add({"of": TYPE_NAMES[m.key]}, w)
             elif isinstance(m, new.Obj) and m.kind in old.SHAPES:
-                tests.append({"kind": m.kind})
+                add({"kind": m.kind}, w)
             else:
-                tests.append("object")
+                add("object", w)
         return Expr("is", old.BOOL, (e, tuple(tests)), e.deps)
 
     def exists_when_built(self, node: Form) -> None:

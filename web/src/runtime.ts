@@ -1231,9 +1231,13 @@ export class Runtime {
       case "is": {
         // (is X T) worked out while drawing: whether the value is of one of the kinds listed
         // (docs/spec/types.md, rule membership).
-        const inner = this.compile(parts[0] as Expr);
+        // An int or a ratio stays exact, since conditions on it are compared exactly.
+        const inner = this.compileKept(parts[0] as Expr);
         const tests = parts[1] as unknown[];
-        return (ctx) => tests.some((test) => this.isOf(inner(ctx), test));
+        return (ctx) => {
+          const v = inner(ctx);
+          return tests.some((test) => this.isOf(v, test));
+        };
       }
       case "wrap": {
         const inner = this.compile(parts[0] as Expr);
@@ -1406,9 +1410,25 @@ export class Runtime {
     };
   }
 
+  /** Whether a value of the kind of a type meets its conditions, and each item of a list those of
+   * the item type. */
+  private meetsConditions(t: Type, v: unknown): boolean {
+    if (v === null) return this.mayBeNone(t);
+    if (this.holdsReals(t)) v = asReals(v);
+    const c = this.core(t);
+    return (
+      this.constraints(t).every(([op, x]) => {
+        if (op in COMPARE) return COMPARE[op]!(exact.compare(v as Exact, x as Exact));
+        return op === "wrap" || op === "const" || holds(op, v, x);
+      }) &&
+      (typeof c !== "object" || !("list" in c) || (v as unknown[]).every((x) => this.meetsConditions(c.list, x)))
+    );
+  }
+
   private isOf(v: unknown, test: unknown): boolean {
     const color = (x: unknown) => typeof x === "string" && (/^#[0-9a-f]{8}$/.test(x) || x.startsWith("light-dark("));
     if (typeof test === "object" && test !== null) {
+      if ("test" in test) return this.isOf(v, test.test) && this.meetsConditions((test as unknown as { type: Type }).type, v);
       if (!(v instanceof Ref)) return false;
       const o = this.objects[v.id]!;
       if ("kind" in test) return o.kind === (test as { kind: string }).kind;

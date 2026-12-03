@@ -266,23 +266,136 @@ def _body_declarations(items):
             yield x
 
 
-def _split(t: Type, wanted: Type) -> tuple[Type | None, Type | None]:
-    """The parts of t inside the type wanted and outside it, each None when empty. A member of t
-    that holds wanted, such as shape for circle, is wanted inside and itself outside."""
-    members = list(t.members) if isinstance(t, Union) else [t]
+def _members(t: Type) -> list[Type]:
+    """The types of a union, each with the conditions on the union."""
+    if isinstance(t, Refined) and has_none(t):
+        return [*_members(without_none(t)), NONE]
+    if isinstance(t, Union):
+        return [m for u in sorted(t.members, key=str) for m in _members(u)]
+    return [t]
+
+
+def _conditions(t: Type) -> Refined:
+    """A type as a Refined with the conditions that it has."""
+    return t if isinstance(t, Refined) else Refined(_strip(t))
+
+
+def _meets_all(t: Refined, v) -> bool:
+    """Whether a value of the base of t meets the conditions of t."""
+    return _Prover.meets(t.base, t, held(v, t.base))
+
+
+def _verdict(m: Type, w: Type, v=None) -> str:
+    """Whether the values of m, or the value v of m when it is known, are all in w ("in"), all not
+    in w ("out"), or neither as far as the prover tells ("part"). Neither is a union."""
+    a, b = _strip(m), _strip(w)
+    narrower = not subtype(a, b)
+    if narrower and not subtype(b, a):
+        return "out"
+    if isinstance(m, ListT) and isinstance(w, ListT):
+        if v is not None and not narrower:
+            return "in" if _Prover.meets(m, w, held(v, b)) else "out"
+        if w.length is not None and m.length not in (None, w.length):
+            return "out"
+        inside, outside = _split(m.item, w.item) if m.item != UNKNOWN else (m.item, None)
+        if inside is None and m.length:
+            return "out"
+        known_length = w.length is None or m.length is not None
+        return "in" if not narrower and outside is None and known_length else "part"
+    if not isinstance(w, Refined):
+        return "part" if narrower else "in"
+    choices = [v] if v is not None else m.one_of if isinstance(m, Refined) else None
+    if choices is None and a == BOOL:
+        choices = (False, True)
+    if choices is not None:
+        met = [_meets_all(w, c) for c in choices]
+        if not any(met):
+            return "out"
+        return "in" if all(met) and not narrower else "part"
+    if not narrower and _Prover.meets(m, w):
+        return "in"
+    r = _rng(m)
+    if r is None or _number(b) not in (0, 1, 2):
+        return "part"
+    if w.one_of is not None:
+        return "part" if any(rg.holds(r, c) for c in w.one_of) else "out"
+    lo, hi = Fraction(r[0]), Fraction(r[1])
+    if w.lo is not None and (hi < w.lo or hi == w.lo and w.lo_open):
+        return "out"
+    if w.hi is not None and (lo > w.hi or lo == w.hi and w.hi_open):
+        return "out"
+    return "part"
+
+
+def _both(m: Type, w: Type) -> Type:
+    """The type of a value that is in m and in w, which overlap in part."""
+    a, b = _strip(m), _strip(w)
+    if isinstance(m, ListT) and isinstance(w, ListT):
+        inside = _split(m.item, w.item)[0] if m.item != UNKNOWN else None
+        item = inside if inside is not None else w.item
+        return ListT(item, w.length if w.length is not None else m.length)
+    base = a if subtype(a, b) else b
+    if not isinstance(m, Refined) and not isinstance(w, Refined):
+        return m if subtype(a, b) else w
+    p, q = _conditions(m), _conditions(w)
+    ends = [(x.lo, x.lo_open) for x in (p, q) if x.lo is not None]
+    lo, lo_open = max(ends, key=lambda e: (Fraction(e[0]), e[1]), default=(None, False))
+    ends = [(x.hi, x.hi_open) for x in (p, q) if x.hi is not None]
+    hi, hi_open = min(ends, key=lambda e: (Fraction(e[0]), not e[1]), default=(None, False))
+    one_of = p.one_of if p.one_of is not None else q.one_of
+    if one_of is not None:
+        one_of = tuple(c for c in one_of if _meets_all(p, c) and _meets_all(q, c))
+    length = p.length if p.length is not None else q.length
+    return Refined(base, lo, hi, lo_open, hi_open, one_of, length)
+
+
+def _without(m: Type, w: Type) -> Type:
+    """The type of a value that is in m and not in w, which overlap in part, as far as one type
+    with conditions can hold it."""
+    if not isinstance(w, Refined) or not subtype(_strip(m), _strip(w)):
+        return m
+    p = _conditions(m)
+    if p.one_of is not None:
+        kept = tuple(c for c in p.one_of if not _meets_all(w, c))
+        return Refined(p.base, p.lo, p.hi, p.lo_open, p.hi_open, kept, p.length)
+    r = _rng(m)
+    if w.one_of is not None or w.length is not None or _number(m) not in (0, 1, 2):
+        return m
+    below = w.lo is not None and (
+        r is None or Fraction(r[0]) < w.lo or Fraction(r[0]) == w.lo and w.lo_open
+    )
+    above = w.hi is not None and (
+        r is None or Fraction(r[1]) > w.hi or Fraction(r[1]) == w.hi and w.hi_open
+    )
+    if below == above:
+        # The values not in w lie on both sides of it, which no one range holds.
+        return m
+    rest = (
+        Refined(p.base, None, w.lo, False, not w.lo_open)
+        if below
+        else Refined(p.base, w.hi, None, not w.hi_open, False)
+    )
+    return _both(m, rest)
+
+
+def _split(t: Type, wanted: Type, v=None) -> tuple[Type | None, Type | None]:
+    """The parts of t inside the type wanted and outside it, each None when empty, with v the value
+    when it is known. A member of t that holds wanted, such as shape for circle, is wanted inside
+    and itself outside."""
+    members = _members(t)
+    if v is not None:
+        members = [m for m in members if m != NONE]
+    if len(members) != 1:
+        v = None
     inside, outside = [], []
     for m in members:
-        if subtype(_strip(m), _strip(wanted)):
+        verdicts = [(w, _verdict(m, w, v)) for w in _members(wanted)]
+        if any(x == "in" for _, x in verdicts):
             inside.append(m)
-        elif subtype(_strip(wanted), _strip(m)):
-            inside.append(wanted)
-            outside.append(m)
-        elif _number(_strip(m)) is not None and _number(_strip(wanted)) is not None:
-            # A real may hold a value that is an int.
-            inside.append(wanted)
-            outside.append(m)
-        else:
-            outside.append(m)
+            continue
+        parts = [w for w, x in verdicts if x == "part"]
+        inside.extend(_both(m, w) for w in parts)
+        outside.append(_without(m, parts[0]) if len(parts) == 1 else m)
     return (union(*inside) if inside else None), (union(*outside) if outside else None)
 
 
@@ -611,6 +724,7 @@ class _Prover:
             # The values of a choice type are the choices that meet its other conditions (Rule
             # choice-types).
             rest = Refined(of, lo, hi, lo_open, hi_open, None, length)
+            rest = of if rest == Refined(of) else rest
             one_of = tuple(v for v in one_of if self.meets(of, rest, v))
         if empty:
             one_of = ()
@@ -2798,7 +2912,8 @@ class _Prover:
         wanted = self.type_(node.items[2])
         if t == UNKNOWN or wanted == UNKNOWN:
             return NOT_KNOWN
-        inside, outside = _split(t, wanted)
+        v = self.known(node.items[1])
+        inside, outside = _split(t, wanted, None if v is NOT_KNOWN else v)
         if outside is None:
             return True
         if inside is None:
@@ -3054,7 +3169,8 @@ class _Prover:
                 rules=("form-types",),
             )
 
-    def meets(self, actual: Type, expected: Type, value=None) -> bool:
+    @staticmethod
+    def meets(actual: Type, expected: Type, value=None) -> bool:
         """Whether the prover counts the value as meeting the conditions of the expected type
         (Rule constraint-proof): a known value that meets them, a type with only those choices,
         or a range that lies inside the comparisons."""
@@ -3069,8 +3185,8 @@ class _Prover:
             item = have_list.item
             if isinstance(value, list):
                 # A list known when compiling meets the conditions when each item does.
-                return all(self.meets(item, target.item, v) for v in value)
-            return self.meets(item, target.item)
+                return all(_Prover.meets(item, target.item, v) for v in value)
+            return _Prover.meets(item, target.item)
         if isinstance(target, Refined) and target.length is not None:
             # A string meets (length n) when it is known and has n items, or when its type
             # holds only strings of n items (Rule constraint-proof).
