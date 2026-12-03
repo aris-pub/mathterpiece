@@ -12,7 +12,16 @@ from fractions import Fraction
 from mathterpiece.errors import CompileError
 from mathterpiece.middle.evaluate import ObjectValue
 from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
-from mathterpiece.middle.types import NONE, POINT, UNKNOWN, Obj, Union, subtype, without_none
+from mathterpiece.middle.types import (
+    NONE,
+    POINT,
+    UNKNOWN,
+    Obj,
+    Union,
+    has_none,
+    subtype,
+    without_none,
+)
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -1618,6 +1627,13 @@ class _Writers:
             return self.named_copies(node)
         if _label(node) == "if" and len(node.items) == 4:
             return self.owners(node.items[2], args) + self.owners(node.items[3], args)
+        if _label(node) == "or?":
+            out = []
+            for x in node.items[1:]:
+                out += self.owners(x, args)
+                if not has_none(self.prover.type_of_node(x)):
+                    break
+            return out
         if _label(node) != "." or len(node.items) != 3:
             return []
         whole, key = node.items[1], node.items[2]
