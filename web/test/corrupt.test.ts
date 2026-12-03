@@ -77,6 +77,12 @@ describe("the runtime refuses a .mtpc", () => {
     ["with a bound expression known when compiling", "known when compiling", (_, at) => {
       at("m")["value"]["bound"] = ["builtin", "real", "*", ["lit", "int", 2], ["lit", "int", 3]];
     }],
+    ["with a bound entry known when compiling", "known when compiling", (_, at, id) => {
+      at("m")["value"]["bound"] = ["obj", { shape: "circle" }, id("c")];
+    }],
+    ["with a bound item of a list known when compiling", "known when compiling", (_, at) => {
+      at("m")["value"]["bound"] = ["part", "real", ["list", { list: "real" }, ["lit", "real", 1]], ["lit", "int", 0]];
+    }],
     ["with a variable that reads itself", "reads itself", (_, at, id) => {
       at("m")["value"]["bound"][4] = ["read", "real", id("m"), null, null];
       at("m")["value"]["deps"] = [[id("m"), null]];

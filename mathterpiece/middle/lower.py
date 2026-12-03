@@ -37,7 +37,18 @@ from mathterpiece.middle.prove import (
 )
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
-from mathterpiece.model import Attribute, Expr, FuncDef, Model, MotifDef, Obj, Param, VariantDef
+from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
+from mathterpiece.model import (
+    Attribute,
+    Expr,
+    FuncDef,
+    Model,
+    MotifDef,
+    Obj,
+    ObjRef,
+    Param,
+    VariantDef,
+)
 from mathterpiece.nodes import NOPOS, ColorLit, Form, IntLit, Name, Node, NoneLit, RealLit, StrLit
 from mathterpiece.parse import parse
 
@@ -935,10 +946,11 @@ class _Lowerer:
                 e = self.expr(value, {})
                 if starting:
                     attr.start = e
-                elif e.known:
+                elif e.known or _is_object_value(e):
                     # Known only once the objects are written out, as the members of a group are.
-                    attr.value = e.value
-                    self.values[name.decl] = e.value
+                    attr.value = _object_value(e)
+                    if e.known:
+                        self.values[name.decl] = e.value
                 else:
                     attr.expr = self.checked(e, value, declared)
         else:
@@ -966,6 +978,17 @@ class _Lowerer:
                 values[0].pos,
                 rules=("const-value",),
             )
+        if (
+            values
+            and not const
+            and not attr.bound
+            and _label(values[0]) != "free"
+            and self.reads(values[0])
+            and not _is_const(attr.type)
+        ):
+            # A bound variable whose value is known when compiling is folded, and const (Rule
+            # mtpc-folded).
+            attr.type = _const_type(attr.type)
         if const and not attr.bound and isinstance(attr.type, old.Refine):
             attr.type = old.Refine(attr.type.base, (*attr.type.constraints, ("const",)))
         elif const and not attr.bound:
@@ -1462,10 +1485,20 @@ class _Lowerer:
             return Attribute(t, v)
         except NotKnown:
             e = self.expr(node, {})
-            if e.known and not starting:
+            if (e.known or _is_object_value(e)) and not starting:
                 # Known only once the objects are written out, as the members of a group are.
-                return Attribute(t, e.value)
+                return Attribute(t, _object_value(e))
             return Attribute(t, None, start=e) if starting else Attribute(t, None, e)
+
+    def reads(self, node: Node) -> bool:
+        """Whether an expression reads a variable or a shape, which makes a container bound
+        (Rule variables), as the check of the writers counts it."""
+        for x in _walk_nodes(node):
+            if isinstance(x, Ref):
+                d = self.resolved.decls.get(x.decl)
+                if d is not None and d.kind in ("variable", "instance", *WRITER_SHAPES):
+                    return True
+        return False
 
     def frame_attributes(self, i: int, key: int | None, frame: dict) -> dict:
         """The frame attributes of a shape, a group or the scene (Rule frames), and the translate
@@ -3405,3 +3438,38 @@ def _as_seed(t: old.Type) -> old.Type:
     if isinstance(t, old.Refine):
         return old.Refine(_as_seed(t.base), t.constraints)
     return RAND_SEED
+
+
+def _walk_nodes(node: Node):
+    yield node
+    if isinstance(node, Form):
+        for x in node.items:
+            yield from _walk_nodes(x)
+
+
+def _is_const(t: old.Type) -> bool:
+    while isinstance(t, old.Maybe):
+        t = t.inner
+    return isinstance(t, old.Refine) and ("const",) in t.constraints
+
+
+def _is_object_value(e: Expr) -> bool:
+    try:
+        _object_value(e)
+        return True
+    except NotKnown:
+        return False
+
+
+def _object_value(e: Expr):
+    """The value of an expression made only of entries and values known when compiling, an entry
+    written as its id (Rule mtpc-values)."""
+    if e.known:
+        return e.value
+    if e.op == "obj":
+        return ObjRef(e.args[0])
+    if e.op == "list":
+        return [_object_value(x) for x in e.args]
+    if e.op == "if" and e.args[0].known and isinstance(e.args[0].value, bool):
+        return _object_value(e.args[1] if e.args[0].value else e.args[2])
+    raise NotKnown

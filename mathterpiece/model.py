@@ -27,6 +27,13 @@ class Expr:
     value: Any = None
 
 
+@dataclass(frozen=True)
+class ObjRef:
+    """An entry as a value known when compiling, written {"ref": id} (Rule mtpc-values)."""
+
+    id: int
+
+
 @dataclass
 class Attribute:
     """A variable's value or an object's attribute: free (it holds value) or bound (it always

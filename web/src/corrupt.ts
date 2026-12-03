@@ -18,7 +18,11 @@ const VIEWS = new Set(["canvas", "readout", "display"]);
 const FRAMES = new Set(["group", "instance"]);
 const RANDOM = new Set(["rand", "rand-int", "pick", "shuffle"]);
 // The expressions whose value is known when compiling when every part of them is.
-const PURE = new Set(["lit", "list", "format", "builtin", "builtinfunc", "if", "cond", "and", "or", "let", "wrap", "check", "is"]);
+// An obj is an entry known when compiling, and a part is known when it is a part of a value and
+// not an attribute or a member of an entry.
+const PURE = new Set(["lit", "list", "format", "builtin", "builtinfunc", "if", "cond", "and", "or", "let", "wrap", "check", "is", "obj", "part"]);
+// The types whose values have parts that are not attributes or members of an entry.
+const VALUE_PARTS = new Set(["point", "complex", "string", "color", "transform"]);
 const COLOR = /^(#[0-9a-fA-F]{8}|light-dark\(#[0-9a-fA-F]{8}, #[0-9a-fA-F]{8}\))$/;
 
 class Corrupt extends Error {}
@@ -507,6 +511,10 @@ class Checks {
         inner.add(name);
       }
       return this.known(e[3] as Expr, inner);
+    }
+    if (op === "part") {
+      const whole = this.core(this.type((e[2] as Expr)[1], ""));
+      if (whole === null || (typeof whole === "string" ? !VALUE_PARTS.has(whole) : !("list" in whole))) return false;
     }
     return subexprs(e).every((x) => this.known(x, lets));
   }

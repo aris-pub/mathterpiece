@@ -4,7 +4,7 @@ docs/spec/mtpc.schema.json checks. The same model always gives the same bytes.""
 import json
 from fractions import Fraction
 
-from mathterpiece.model import Attribute, Expr, FuncDef, Model, Obj, Param
+from mathterpiece.model import Attribute, Expr, FuncDef, Model, Obj, ObjRef, Param
 from mathterpiece.types import (
     BOOL,
     COLOR,
@@ -146,6 +146,8 @@ class Writer:
         """A value as plain JSON, read by its type (mtpc.md, "Values")."""
         if v is None:
             return None
+        if isinstance(v, ObjRef):
+            return {"ref": v.id}
         while isinstance(t, (Maybe, Refine)):
             t = t.inner if isinstance(t, Maybe) else t.base
         if t == RATIO:

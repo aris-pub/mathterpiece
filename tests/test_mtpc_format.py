@@ -121,3 +121,35 @@ class TestNoneOnlyInTypesThatHoldIt:
         value = {o["name"]: o.get("value") for o in doc(src)["objects"]}
         assert value["d"]["free"] is None
         assert value["known"]["free"] is False
+
+
+def _const(t) -> bool:
+    return isinstance(t, dict) and ["const"] in t.get("constraints", [])
+
+
+class TestFolded:
+    """Rule mtpc-folded: a container whose value is known when compiling is written free."""
+
+    def test_an_argument_that_is_an_entry(self):
+        d = doc(
+            """(interface inky (color ink) (color paper))
+(record day (color ink #'#1f2a44') (color paper #'#f6f1e7'))
+(motif card ((inky colors)) (circle face (r 1) (fill colors.paper) (stroke colors.ink)))
+(scene s (card fixed (colors day)))"""
+        )
+        colors = d["objects"][d["names"]["fixed"]]["attrs"]["colors"]
+        assert colors["free"] == {"ref": d["names"]["day"]}
+
+    def test_a_list_of_entries(self):
+        d = doc(
+            """(scene s (circle c (r 1)) (circle e (r 2)))
+(list[circle] both {c e})"""
+        )
+        both = d["objects"][d["names"]["both"]]["value"]
+        assert both["free"] == [{"ref": d["names"]["c"]}, {"ref": d["names"]["e"]}]
+
+    def test_a_bound_variable_that_is_folded_is_const(self):
+        d = doc("(real k const@1)\n(real m (* 2 k))\n(real a 1)")
+        value = {o["name"]: o.get("value") for o in d["objects"]}
+        assert value["m"]["free"] == 2 and _const(value["m"]["type"])
+        assert value["a"]["free"] == 1 and not _const(value["a"]["type"])
