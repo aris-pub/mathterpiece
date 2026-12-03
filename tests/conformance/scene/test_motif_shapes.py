@@ -7,6 +7,7 @@ from ._shared import (
     free,
     mtpc,
     obj,
+    pytest,
     rule,
     scene,
     value,
@@ -70,3 +71,26 @@ class TestMotifShapes:
 
     def test_an_attribute_that_is_neither(self):
         compile_error(DOT + scene("(dot d1)") + " (real v d1.r)")
+
+
+@rule("motif-shapes")
+class TestWritesToACopy:
+    @pytest.mark.parametrize(
+        "write",
+        [
+            "(button b (move d-0.a (to 2)))",
+            "(button b (move g[0].a (to 2)))",
+            "(canvas v s (foreach p g.members (on-click p (move p.a (to 2)))))",
+            "(animation t ((shape p)) (move p.a (to 2))) (button b (t d-0))",
+        ],
+    )
+    @pytest.mark.parametrize("name", ["@'d-{i}'", "none"])
+    def test_the_body_follows_a_parameter_that_a_writer_writes_to(self, write, name):
+        if name == "none" and "d-0" in write:
+            return
+        d = mtpc(
+            "(motif m ((real a 1)) (circle c (x a)))"
+            f" (scene s (group g (foreach i 2 (m {name})))) {write}"
+        )
+        circles = [o for o in d["objects"] if o["kind"] == "circle"]
+        assert all("bound" in o["attrs"]["x"] for o in circles) and len(circles) == 2

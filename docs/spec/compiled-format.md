@@ -226,6 +226,7 @@ is the type that the prover worked out, so the type of an expression that may ev
 | `cond` | `["cond", T, [[c, v], …], else]` |
 | `and`, `or` | `["and", "bool", e…]`, `["or", "bool", e…]` |
 | `let` | `["let", T, [[name, e], …], body]`. Each e is evaluated once, in order, and then the body. Each name ends in `#` and a number, so that no two `let` names in one expression are the same. A `let` is written only for values that are known only while drawing and are not shapes |
+| a name whose string is known only while drawing, `(name S)`, or a part of one ({numref}`names-from-values`) | `["let", T, [[name, s]], ["cond", T, [[c, v], …], v]]`, with s the string S. Each c compares s with one of the names that S may spell, and each v is the object or the variable of that name, or the part of it. With only one such name, that v alone |
 | a point on the box of a shape | `["anchor", T, side, e, gap, frame]`, with side one of the eight names of {numref}`box-points`, e the shape, gap an expression, and frame as in a read |
 | a random value | {numref}`mtpc-random-values` |
 ```

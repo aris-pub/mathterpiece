@@ -185,3 +185,116 @@ class TestMovementsInTheBodyOfAnAnimation:
         )
         accepted(src + f" (canvas v s (on-show c {use}))")
         compile_error(src + f" (canvas v s (on-click c {use}))")
+
+
+COPIES = "(real k 1 (>= 0)) (real fixed const@1) (scene s (group g (foreach i 2 {}))) "
+CIRCLE = "(circle @'c-{i}' (r free@1) (x k) (y fixed))"
+MOTIF = "(motif m ((real a 0) ((int (>= 0)) n const@2)) (circle c (x a) (y 0)) (real w (* 2 a))) "
+
+
+def each(target: str, names: str = "p g.members") -> str:
+    return f"(canvas v s (foreach {names} (on-click p (move {target} (to 2)))))"
+
+
+@rule("writable-targets")
+class TestCopiesOfAForeach:
+    @pytest.mark.parametrize("label", ["x", "y"])
+    @pytest.mark.parametrize(
+        "write",
+        [
+            button("c-0.{}"),
+            button("(. (name 'c-1') '{}')"),
+            button("g[1].{}"),
+            button("(. (. g 'c-0') '{}')"),
+            "(slider sl c-0.{} (from 0) (to 2))",
+            each("p.{}"),
+            each("p.{}", "p {{c-0 c-1}}"),
+            "(canvas v s (foreach j 2 (on-click @'c-{{j}}' (move @'c-{{j}}'.{} (to 2)))))",
+            "(canvas v s (let ((p c-0)) (on-click p (move p.{} (to 2)))))",
+            "(animation a ((circle p)) (move p.{} (to 2))) (button b (a c-0))",
+            "(animation a ((circle p)) (move p.{} (to 2))) (button b (in-order (wait 1) (a c-0)))",
+        ],
+    )
+    def test_a_bound_or_const_attribute_of_a_copy(self, write, label):
+        compile_error(COPIES.format(CIRCLE) + write.format(label))
+        accepted(COPIES.format(CIRCLE) + write.format("r"))
+
+    def test_the_pos_of_a_copy_whose_x_is_bound(self):
+        compile_error(COPIES.format(CIRCLE) + "(canvas v s (on-drag c-0 c-0.pos))")
+        compile_error(
+            COPIES.format(CIRCLE) + "(canvas v s (foreach p g.members (on-drag p p.pos)))"
+        )
+        free = CIRCLE.replace("(x k)", "(x free@k)").replace("(y fixed)", "(y free@fixed)")
+        accepted(COPIES.format(free) + "(canvas v s (foreach p g.members (on-drag p p.pos)))")
+
+    def test_copies_with_no_name(self):
+        compile_error(COPIES.format("(circle_ (x k))") + each("p.x"))
+        compile_error(COPIES.format("(circle_ (x k))") + button("g[0].x"))
+        accepted(COPIES.format("(circle_ (x k))") + each("p.y"))
+
+    def test_a_spread_over_copies(self):
+        compile_error(COPIES.format("(circle_ (r k))") + button("g.r"))
+        accepted(COPIES.format("(circle_ (r 1) (x k))") + button("g.r"))
+
+    def test_a_spread_over_the_shapes_in_a_group_in_the_group(self):
+        inner = "(circle_ (r 1)) (group_ (circle_ (r {})))"
+        compile_error(COPIES.format(inner.format("k")) + button("g.r"))
+        accepted(COPIES.format(inner.format("2")) + button("g.r"))
+
+    def test_an_attribute_that_reads_a_name_of_a_let_or_a_foreach(self):
+        compile_error(
+            COPIES.format("(let ((q (* 2 k))) (circle @'c-{i}' (x q)))") + button("c-0.x")
+        )
+        accepted(COPIES.format("(let ((q (* 2 i))) (circle @'c-{i}' (x q)))") + button("c-0.x"))
+        compile_error(
+            "(real k 1) (scene s (group g (foreach q {k (* 2 k)} (circle_ (x q))))) " + each("p.x")
+        )
+        accepted("(scene s (group g (foreach q {1 2} (circle_ (x q))))) " + each("p.x"))
+
+    def test_an_attribute_that_reads_a_copy(self):
+        src = COPIES.format("(circle @'c-{i}') (circle @'d-{i}' (x @'c-{i}'.x))")
+        compile_error(src + button("d-0.x"))
+        accepted(src + button("c-0.x"))
+
+    def test_an_attribute_bound_by_the_defaults_of_a_group(self):
+        src = "(real k 1 (>= 0)) (scene s (group g (defaults (stroke-width k)) (foreach i 2 {})))"
+        compile_error(src.format("(circle @'c-{i}')") + button("c-0.stroke-width"))
+        accepted(src.format("(circle @'c-{i}' (stroke-width 1))") + button("c-0.stroke-width"))
+        accepted(src.format("(circle @'c-{i}')") + button("c-0.opacity", "0"))
+
+    @pytest.mark.parametrize("target", ["m-0.a", "g[1].a", "m-0.x"])
+    def test_a_parameter_of_a_copy_of_a_motif(self, target):
+        src = MOTIF + COPIES.format("(m @'m-{i}' {})")
+        accepted(src.replace("{}", "") + button(target))
+        bound = "(x k)" if target == "m-0.x" else "(a k)"
+        compile_error(src.replace("{}", bound) + button(target))
+
+    @pytest.mark.parametrize("target", ["m-0.n", "m-0.w", "m-0.c.x", "g[0].w"])
+    def test_a_bound_or_const_part_of_a_copy_of_a_motif(self, target):
+        compile_error(MOTIF + COPIES.format("(m @'m-{i}')") + button(target))
+        accepted(MOTIF + COPIES.format("(m @'m-{i}')") + button("m-0.c.y"))
+
+    def test_a_copy_of_a_variant(self):
+        src = "(variant d ((real a 0)) (circle (x a))) " + COPIES.format("(d @'d-{i}')")
+        accepted(src + button("d-0.a") + button("d-0.r").replace(" b ", " b2 "))
+        compile_error(src + button("d-0.x"))
+
+    @pytest.mark.parametrize("value", ["(* 2 k)", "const@3", "(* 2 fixed)"])
+    def test_a_variable_that_a_foreach_declares(self, value):
+        src = "(real k 1) (real fixed const@1) (foreach i 2 (real @'v-{i}' {}))"
+        compile_error(src.replace("{}", value) + button("v-0"))
+        accepted(src.replace("{}", "(* 2 i)") + button("v-0"))
+
+    def test_the_shapes_of_the_body_of_a_motif_that_a_foreach_makes(self):
+        src = "(motif m ((real a 0)) (foreach j 2 (circle @'c-{j}' (x a)))) (scene s (m d))"
+        compile_error(src + button("d.c-0.x"))
+        accepted(src + button("d.c-0.r"))
+
+    def test_the_branch_taken_in_a_copy_is_the_one_that_is_read(self):
+        x = "(x (if (= i 0) 3 (* k @'c-{(- i 1)}'.x)))"
+        src = "(real k 1) (scene s (group g (foreach i 2 (circle @'c-{i}' (r 1) X))))"
+        src = src.replace("X", x)
+        accepted(src + button("c-0.x"))
+        accepted(src + button("g[0].x"))
+        compile_error(src + button("c-1.x"))
+        compile_error(src + button("g[1].x"))

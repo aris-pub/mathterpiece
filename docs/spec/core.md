@@ -161,12 +161,6 @@ is free, the same attribute of the copy is a different free attribute with the s
 in `M`, the copy's radius starts at 2, and a writer of `M`'s radius does not write to it. When `K` is a motif, the defaults of `M`, `pointer-events` among them, and its `clip` are items of it,
 so `(like M)` copies them.
 
-:::{admonition} Code differs
-:class: note
-With `(m a (clip (rect w)))`, `(m b (like a))` gives `b` a clip of its own, also named `w`, and
-the compiler does not report `w` as declared twice. Bead mtp-ydd4.7.20.
-:::
-
 ### Dragging a group
 
 This rule exists because a group has no position of its own, so a drag of a group needs a stated target.

@@ -259,6 +259,8 @@ class Writer:
             return ["spread", t, self.expr(a[0]), a[1]]
         if op == "if":
             return ["if", t, *(self.expr(x) for x in a)]
+        if op == "cond":
+            return ["cond", t, [[self.expr(c), self.expr(v)] for c, v in a[0]], self.expr(a[1])]
         if op in ("and", "or"):
             return [op, "bool", *(self.expr(x) for x in a)]
         if op == "anchor":

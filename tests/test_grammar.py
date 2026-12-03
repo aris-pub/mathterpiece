@@ -36,6 +36,7 @@ from mathterpiece.nodes import (
     StrLit,
 )
 from mathterpiece.parse import ParseError, parse
+
 ROOT = Path(__file__).parent.parent
 GRAMMAR = ROOT / "docs" / "spec" / "mtp.lark"
 SPEC = ROOT / "docs" / "spec"

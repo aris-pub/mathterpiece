@@ -230,6 +230,8 @@ class _Deps:
                 return self.result(e.args[0], given)
             case "if":
                 return self.union(e.args[1:])(env)
+            case "cond":
+                return self.union((*(v for _, v in e.args[0]), e.args[1]))(env)
             case "check" | "wrap":
                 return self.entries(e.args[0], env)
             case "part":

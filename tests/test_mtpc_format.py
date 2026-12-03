@@ -166,14 +166,25 @@ class TestFolded:
         assert attrs["r"]["free"] == 3 and _const(attrs["r"]["type"])
         assert not _const(attrs["x"]["type"])
 
-    def test_an_attribute_that_a_writer_writes_to_is_not_const(self):
+    def test_an_attribute_of_a_copy_that_a_writer_writes_to_is_not_const(self):
         d = doc(
             """(real start const@-2.6)
-(scene s (foreach i 2 (circle @'c-{i}' (x start) (r 1))))
+(scene s (foreach i 2 (circle @'c-{i}' (x free@start) (y start) (r 1))))
 (canvas v s (on-ready (move c-0.x (to 2) (duration 1))))"""
         )
-        x = {n: d["objects"][d["names"][n]]["attrs"]["x"]["type"] for n in ("c-0", "c-1")}
-        assert not _const(x["c-0"]) and _const(x["c-1"])
+        for name in ("c-0", "c-1"):
+            attrs = d["objects"][d["names"][name]]["attrs"]
+            assert not _const(attrs["x"]["type"]) and _const(attrs["y"]["type"])
+
+    def test_the_first_copy_of_a_chain_is_free(self):
+        d = doc(
+            """(real k 1)
+(scene s (foreach i 2 (circle @'c-{i}' (r 1) (x (if (= i 0) 3 (* k @'c-{(- i 1)}'.x))))))
+(canvas v s (on-drag c-0 c-0.pos))"""
+        )
+        attrs = {n: d["objects"][d["names"][n]]["attrs"] for n in ("c-0", "c-1")}
+        assert attrs["c-0"]["x"]["free"] == 3 and not _const(attrs["c-0"]["x"]["type"])
+        assert "bound" in attrs["c-1"]["x"]
 
     def test_an_attribute_that_a_variant_sets_is_const(self):
         d = doc("(variant v () (circle_ (opacity 0.5)))\n(scene s (v a (r 2)))")
