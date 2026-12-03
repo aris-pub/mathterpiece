@@ -522,7 +522,7 @@ class Checks {
       if (attr === null) this.id(id, `${where}/deps/${j}/0`, ["variable"]);
       else if (!this.readable(id, attr)) fail(`${where}/deps/${j}/1`, `the deps hold ${attr} of the entry ${id}, ${a(this.objects[id]!.kind)}, which has no such attribute`);
     });
-    if (bound && this.known(e, new Set())) fail(at, "the expression is known when compiling, so the container must hold its value");
+    if ((bound || this.isConst(t)) && this.known(e, new Set())) fail(at, "the expression is known when compiling, so the container must hold its value");
     const deps = new Set(p.deps.map(([id, attr]) => keyOf(id, attr)));
     const depIds = new Set(p.deps.map(([id]) => id));
     for (const [id, attr] of this.allReads(found)) {

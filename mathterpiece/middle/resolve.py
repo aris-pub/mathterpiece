@@ -235,8 +235,10 @@ def _merged(head: str) -> dict:
 
 def _is_condition(node: Node) -> bool:
     """Whether an item is a condition: (< c) is one, and (< a b) is a comparison, which takes two
-    numbers."""
+    numbers. (const) marks a const variable, and (const X) is a value."""
     head = _head(node)
+    if head == "const":
+        return len(node.items) == 1
     return head in CONDITION_HEADS and (head not in (">=", ">", "<=", "<") or len(node.items) == 2)
 
 
@@ -639,7 +641,7 @@ class _Resolver:
                     first,
                     name,
                     self.type_(node.items[2], scope),
-                    *(self.expr(x, scope) for x in node.items[3:]),
+                    *self.values(node.items[3:], scope),
                 ),
                 node.pos,
             )
@@ -803,7 +805,7 @@ class _Resolver:
                     "each parameter is (TYPE NAME DEFAULT?)", p.pos, rules=("parameters",)
                 )
             type_ = self.type_(p.items[0], outer)
-            default = [self.condition(x, outer) for x in p.items[2:]]
+            default = self.values(p.items[2:], outer)
             name = inner.add(_text(p.items[1]), "binding", p.items[1].pos)
             if _text(p.items[0]) == "rand-seed":
                 # A parameter of type rand-seed stands for the seed that is its argument (Rule
@@ -927,8 +929,31 @@ class _Resolver:
 
     def named_or_expr(self, x: Node, scope: _Scope, labels) -> Node:
         if _head(x) in labels:
-            return Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos)
+            return self.named_argument(x, scope)
         return self.body_expr(x, scope)
+
+    def named_argument(self, x: Form, scope: _Scope) -> Form:
+        return Form((x.items[0], *(self.value(v, scope) for v in x.items[1:])), x.pos)
+
+    def value(self, node: Node, scope: _Scope) -> Node:
+        """An expression in a place where free@X and const@X may be written (Rule const-value)."""
+        if _head(node) in ("free", "const") and len(node.items) == 2:
+            return Form((node.items[0], self.expr(node.items[1], scope)), node.pos)
+        return self.expr(node, scope)
+
+    def values(self, items, scope: _Scope) -> list[Node]:
+        """The items of a variable or of a parameter after its name: its value or its default, and
+        its conditions. The rewrite step has put (const) among the conditions of a const variable,
+        so its value is X, which holds no free@ or const@."""
+        at = next((k for k, x in enumerate(items) if not _is_condition(x)), None)
+        if at is None or any(_head(x) == "const" and len(x.items) == 1 for x in items):
+            return [self.condition(x, scope) for x in items]
+        return [
+            self.value(x, scope)
+            if k == at and _head(x) in ("free", "const")
+            else self.condition(x, scope)
+            for k, x in enumerate(items)
+        ]
 
     def body_expr(self, x: Node, scope: _Scope) -> Node:
         """An item of a body that holds expressions, such as the shapes of a canvas, the movements
@@ -987,7 +1012,7 @@ class _Resolver:
             const = any(_head(c) == "const" for c in node.items[3:])
             if seed_type:
                 self.seed_typed.add(name.decl)
-        rest = [self.condition(x, scope) for x in node.items[2:]]
+        rest = self.values(node.items[2:], scope)
         if isinstance(name, Def):
             self.open.discard(name.decl)
             value = rest[0] if rest else None
@@ -1026,7 +1051,7 @@ class _Resolver:
             elif _head(x) in ("let", "foreach", "exists-when"):
                 out.append(self.item(x, scope))
             elif isinstance(x, Form) and _head(x):
-                out.append(Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos))
+                out.append(self.named_argument(x, scope))
             else:
                 out.append(self.expr(x, scope))
         for x in likes:
@@ -1131,7 +1156,7 @@ class _Resolver:
                     getattr(p, "pos", x.pos),
                     rules=("collection-defaults",),
                 )
-            pairs.append(Form((p.items[0], *(self.expr(v, scope) for v in p.items[1:])), p.pos))
+            pairs.append(self.named_argument(p, scope))
         return Form((x.items[0], *pairs), x.pos)
 
     def signed(self, node: Form, scope: _Scope, head: str, head_node: Node | None = None) -> Form:
@@ -1263,7 +1288,7 @@ class _Resolver:
             return self.item(x, scope)
         if label == "defaults":
             return self.defaults(x, scope)
-        return Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos)
+        return self.named_argument(x, scope)
 
     # Types and conditions.
 
@@ -1387,11 +1412,16 @@ class _Resolver:
             return self.record(node, scope)
         if head in ("move", "with-lag"):
             return self.signed(node, scope, head)
+        if head in ("free", "const"):
+            raise CompileError(
+                "free@X and const@X are written only as the value of a variable or of an attribute"
+                " of a record, as a named argument, or as the default of a parameter",
+                node.pos,
+                rules=("const-value",),
+            )
         if head in (
             "if",
             "name",
-            "free",
-            "const",
             "list-of",
             "point-of",
             "color-of",
@@ -1420,7 +1450,7 @@ class _Resolver:
                 and _head(x)
                 and not self.callable(x, scope)
             ):
-                args.append(Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos))
+                args.append(self.named_argument(x, scope))
             else:
                 args.append(self.expr(x, scope))
         return Form((fn, *args), node.pos)

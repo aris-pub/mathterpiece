@@ -338,6 +338,11 @@ container
   A variable or an attribute. Each container holds one value, and is free, bound or const
   ({doc}`data-model`).
 
+const container
+  A container that holds one value for as long as the page is open, such as the value of X when the
+  page opens for `(const X)`, also written `const@X`, and that rejects every attempted write
+  ({numref}`const-value`, {numref}`variables`).
+
 collection
   A group or a movement group: an object that holds other objects, its members.
 

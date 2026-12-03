@@ -1290,7 +1290,8 @@ class _Prover:
                         self.check_color(v, n.items[1])
 
     def known_argument(self, arg: Node, label: str) -> None:
-        """Each argument of a const parameter is known when compiling (Rule const-value)."""
+        """Each argument of a const parameter, its default included, is known when compiling
+        (Rule const-value)."""
         if not self.compile_time(arg):
             self.fail(
                 f"the parameter {label} is const, so its argument is known when compiling",
@@ -2280,12 +2281,6 @@ class _Prover:
                 v = self.known(values[0])
                 if v is not NOT_KNOWN and _modular_ends(declared) is None:
                     self.values[name.decl] = v
-            if const and not self.compile_time(values[0]):
-                self.fail(
-                    "const@X takes an X that is known when compiling",
-                    values[0],
-                    rules=("const-value",),
-                )
             if const:
                 v = self.known(values[0])
                 ends = _modular_ends(declared)
@@ -2322,8 +2317,9 @@ class _Prover:
                 want = _rng(declared.item)
                 item = _ranged(_strip(without_none(declared.item)), rg.meet(_rng(value.item), want))
                 declared = ListT(item, value.length if declared.length is None else declared.length)
-            elif not free and isinstance(declared, ListT) and isinstance(value, ListT):
-                # A bound list has the known lengths of its expression (Rule known-lengths).
+            elif (not free or const) and isinstance(declared, ListT) and isinstance(value, ListT):
+                # A bound or const list has the known lengths of its expression (Rule
+                # known-lengths).
                 declared = _with_lengths(declared, value)
             if (not free or const) and _number(without_none(declared)) in (0, 1, 2):
                 # A bound or const container: the range of its expression and of its declared
@@ -2455,6 +2451,8 @@ class _Prover:
                 for d in p.items[2:]:
                     if d not in conditions:
                         self.check(self.expr(d), t, d, "the default of a parameter")
+                        if p.items[1].decl in self.const_params and _label(d) != "const":
+                            self.known_argument(d, self.decls[p.items[1].decl].text)
                         if any(
                             isinstance(x, Ref)
                             and self.decls.get(x.decl) is not None
@@ -4092,14 +4090,7 @@ class _Prover:
                 self.in_body -= 1
             return FuncT(tuple(ps), body)
         if label == "const" and len(items) == 2:
-            t = self.expr(items[1])
-            if not self.compile_time(items[1]):
-                self.fail(
-                    "const@X takes an X that is known when compiling",
-                    node,
-                    rules=("const-value",),
-                )
-            return t
+            return self.expr(items[1])
         if label == "is" and len(items) == 3:
             self.expr(items[1])
             self.type_(items[2])

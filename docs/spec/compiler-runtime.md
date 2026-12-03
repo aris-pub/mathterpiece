@@ -271,8 +271,8 @@ This rule exists to specify when the runtime does its work, so that it does each
 
 ```{rule} runtime-builds-live-model
 When a .mtpc loads, before it draws anything, the runtime builds the live model once: it turns each
-expression into a function and sets each free container to its starting value. After each write,
-it computes again only what depends on what changed ({doc}`reactivity`).
+expression into a function, and sets each free container to its starting value and each const
+container to its value. After each write, it computes again only what depends on what changed ({doc}`reactivity`).
 ```
 
 This rule exists to specify how the elements of a page are tied to the views and controls of a model.

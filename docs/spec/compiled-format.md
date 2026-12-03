@@ -265,8 +265,10 @@ A variable, an attribute of an entry, and each value that a component reads is w
     {"type": T, "start": e, "deps": [[id, attr], …]}
     {"type": T, "bound": e, "deps": [[id, attr], …]}
 
-A free one holds its starting value V. A started one is free, and its starting value is the value of
-e, which the runtime evaluates once, when it builds the {term}`live model` ({term}`free starting value`). A bound one holds the expression e. A writer may write to a free or a started one, unless
+A free one holds its starting value V. A started one starts with the value of e, which the runtime
+evaluates once, when it builds the {term}`live model`. It is a const container when its type has a
+`["const"]` condition ({numref}`const-value`), and a free one otherwise ({term}`free starting value`).
+A bound one holds the expression e. A writer may write to a free or a started one, unless
 its type has a `["const"]` condition, it is fixed, or it is a token ({numref}`mtpc-variable-entries`).
 ```
 
@@ -293,11 +295,15 @@ This rule exists so that the runtime never computes a value that the compiler ha
 
 ```{rule} mtpc-folded
 A variable or an attribute whose value is known when compiling is written as free, with a `["const"]`
-condition in its type, whether the source declares it const or the compiler folded its expression.
+condition in its type, whether the source declares it const or the compiler folded its expression. A
+const container whose X is not known when compiling ({numref}`const-value`) is written as started,
+with a `["const"]` condition in its type.
 ```
 
 So `(real a (* 2 pi))` is written `{"type": {"refine": "real", "constraints": [["const"]]}, "free": 6.283185307179586}`,
-and so is `(real b pi)`, with the value 3.141592653589793.
+and so is `(real b pi)`, with the value 3.141592653589793. With a free `k` whose id is 0,
+`(real c const@k)` is written
+`{"type": {"refine": "real", "constraints": [["const"]]}, "start": ["read", "real", 0, null, null], "deps": [[0, null]]}`.
 
 This rule exists so that the runtime reads every attribute of every shape from the file, and never from defaults of its own.
 

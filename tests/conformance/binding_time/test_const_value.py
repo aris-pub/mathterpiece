@@ -1,6 +1,9 @@
 """Conformance tests of the rule const-value (docs/spec/binding-time.md)."""
 
-from ._shared import accepted, compile_error, mtpc, obj, pytest, rule, value
+from mathterpiece.errors import CompileError
+
+from ..support import in_folder
+from ._shared import accepted, compile_error, mtpc, obj, pytest, rule, same_meaning, value
 
 GAUGE = "(motif gauge (((int (>= 1)) ticks const@10)) (foreach i ticks (circle_ (x i) (r 0.1)))) "
 
@@ -13,26 +16,33 @@ class TestConstValue:
     def test_no_writer_writes_to_a_const_variable(self):
         compile_error("(real c const@3) (slider s c (from 0) (to 5))")
 
-    def test_x_is_known_when_compiling(self):
-        accepted("(real k const@2) (real c const@(* 2 k))")
-        compile_error("(real k 2) (real c const@k)")
+    def test_x_may_read_any_variable(self):
+        assert value("(real k const@2) (real c const@(* 2 k))", "c") == 4
+        assert started("(real k 2) (real c const@k)", "c")
+        assert value("(real d const@2) (real b (* 2 d)) (real c const@b)", "c") == 4
+        assert started("(real d 2) (real b (* 2 d)) (real c const@b)", "c")
+        assert value("(real a (* 2 pi)) (real v const@a)", "v") == 6.283185307179586
 
-    def test_x_may_read_a_bound_variable_that_is_known(self):
-        accepted("(real d const@2) (real b (* 2 d)) (real c const@b)")
-        compile_error("(real d 2) (real b (* 2 d)) (real c const@b)")
+    def test_x_may_call_a_random_function(self):
+        src = "(import rand rand shuffled) (rand-seed sd 1) "
+        assert started(src + "(real v const@(rand 0 1))", "v")
+        assert started(src + "(list[int] v const@(shuffled (range 0 4)))", "v")
 
     def test_x_may_read_the_name_of_a_foreach(self):
         d = mtpc("(scene s (foreach i 2 (circle @'c{i}' (r const@(+ i 1)))))")
         assert [obj(d, f"c{i}")["attrs"]["r"]["free"] for i in range(2)] == [1, 2]
-        compile_error("(real a 1) (scene s (foreach x {a 2} (rect_ (x const@x))))")
+        d = mtpc("(real a 1) (scene s (foreach i 2 (rect @'w{i}' (x const@(+ a i)))))")
+        slots = [obj(d, f"w{i}")["attrs"]["x"] for i in range(2)]
+        assert all("start" in x and is_const(x) for x in slots)
+        accepted("(real a 1) (scene s (foreach x {a 2} (rect_ (x const@x))))")
 
     def test_x_that_is_not_evaluated_may_read_a_free_variable(self):
         accepted("(real z 1) (string t const@(type-of z)) (bool u const@(is z real))")
 
-    def test_x_may_not_read_a_parameter_that_is_not_const(self):
-        source = "(motif m ((real k {0})) (rect_ (x const@k)))"
-        accepted(source.format("const@1"))
-        compile_error(source.format("1"))
+    @pytest.mark.parametrize("default", ["const@1", "1"])
+    def test_x_may_read_any_parameter(self, default):
+        d = mtpc(f"(motif m ((real k {default})) (rect w (x const@k))) (scene s (m d (k 4)))")
+        assert is_const(obj(d, "d.w")["attrs"]["x"])
 
     def test_a_const_attribute(self):
         d = mtpc("(scene s (circle c (r const@2)))")
@@ -155,9 +165,132 @@ class TestConstValue:
             "(scene s (circle c (r 1))) (func f ((circle q)) q.r) (real v const@(f c))",
             "(motif m (((real (>= 0)) k 1)) (circle c (r k))) (scene s (m d)) (real v const@d.k)",
             "(motif m (((real (>= 0)) k 1)) (circle c (r k))) (scene s (m d)) (real v const@d.c.r)",
-            "(motif m (((real (>= 0)) k 1)) (circle c (r k)) (rect_ (width const@c.r))) "
-            "(scene s (m d (k const@2)))",
+            "(scene s (circle c (r 1) (x 3))) (real v const@c.x)",
         ],
     )
-    def test_x_may_not_read_a_free_or_bound_attribute(self, src):
+    def test_x_may_read_a_free_or_bound_attribute(self, src):
+        assert started(src, "v")
+        if "list[real]" not in src:
+            compile_error(src + " (button b (move v (to 2) (duration 0)))")
+
+    def test_a_const_attribute_that_is_not_known(self):
+        src = "((real (>= 0)) k 2) (scene s (circle c (r const@k) (pos (const [k 2]))))"
+        a = obj(mtpc(src), "c")["attrs"]
+        assert all("start" in a[n] and is_const(a[n]) for n in ("r", "x"))
+        assert a["y"]["free"] == 2 and is_const(a["y"])
+        compile_error(src + " (button b (move c.r (to 2) (duration 0)))")
+        compile_error(src + " (button b (move c.x (to 2) (duration 0)))")
+
+    @pytest.mark.parametrize("attr", ["shift-x", "rotate", "scale-x"])
+    @pytest.mark.parametrize("shape", ["(circle c (r 1) {0})", "(group c {0} (circle d (r 1)))"])
+    def test_a_const_frame_attribute_that_is_not_known(self, attr, shape):
+        d = mtpc(f"(real k 2) (scene s {shape.format(f'({attr} const@k)')})")
+        a = obj(d, "c")["attrs"]
+        assert "start" in a[attr] and is_const(a[attr])
+        assert "bound" in a["translate" if attr == "shift-x" else "transform"]
+
+    def test_a_const_attribute_of_a_record_that_is_not_known(self):
+        src = "(real k 2) (record r (real a const@k)) (real v (+ r.a 1))"
+        assert started(src, "r.a")
+        assert "bound" in obj(mtpc(src), "v")["value"]
+
+    def test_a_const_variable_of_a_motif_that_is_not_known(self):
+        src = "(motif m (((real (>= 0)) q 2)) (real w const@q) (circle c (r w)))"
+        src += " (scene s (m d (q 3)))"
+        w = obj(mtpc(src), "d")["attrs"]["w"]
+        assert "start" in w and is_const(w)
+        compile_error(src + " (button b (move d.w (to 2) (duration 0)))")
+
+    def test_a_const_attribute_that_holds_an_argument(self):
+        src = "((real (>= 0)) k 1) (motif m (((real (>= 0)) q 2)) (circle c (r q)))"
+        src += " (scene s (m d (q const@k)))"
+        a = obj(mtpc(src), "d")["attrs"]["q"]
+        assert "start" in a and is_const(a)
+        compile_error(src + " (button b (move d.q (to 2) (duration 0)))")
+
+    def test_a_const_number_of_a_modular_type_is_brought_into_its_interval(self):
+        start = obj(mtpc("(real a 400) (angle v const@a)"), "v")["value"]["start"]
+        assert start[0] == "wrap"
+
+    def test_a_const_value_that_may_break_the_conditions_is_checked(self):
+        start = obj(mtpc("(real a 4) (type u (real (<= 1))) (u|none v const@a)"), "v")["value"]
+        assert start["start"][0] == "check"
+
+    def test_the_length_of_a_const_list_is_known(self):
+        src = "(real k 1) (list[real] o const@{k 2 3})"
+        accepted(src + " (scene s (foreach x o (circle_ (x x) (r 1)))) (real v o[2])")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(int k 3 (>= 1) (<= 5)) (int c const@k) " + GAUGE + "(scene s (gauge g (ticks c)))",
+            "(int k 3 (>= 1)) " + GAUGE + "(scene s (gauge g (ticks (const k))))",
+            "(real k 4) (real c const@k) (func f ((real x const@1)) x) (real v (f c))",
+            "(real k 4) (func f ((real x const@k)) x)",
+            "(scene s (circle c (r 1))) (func f ((real x const@c.r)) x)",
+            "(import rand rand) (rand-seed sd 1) (func f ((real x const@(rand 0 1))) x)",
+            "(import rand rand) (rand-seed sd 1) (motif m ((real x const@(rand 0 1))) (rect_))",
+        ],
+    )
+    def test_the_arguments_of_a_const_parameter_and_its_default_are_known(self, src):
         compile_error(src)
+
+    def test_a_condition_may_come_before_the_value(self):
+        assert value("(real v (>= 0) const@1)", "v") == 1
+        accepted("(real v (>= 0) free@1)")
+        assert value("(real v (one-of 1 2) const@1)", "v") == 1
+
+    def test_an_imported_variable_whose_x_is_not_known(self, tmp_path):
+        lib = "(import rand rand) (rand-seed sd 1) (real v const@(rand 0 1))"
+        m = in_folder(tmp_path, {"lib.mtp": lib}, "(import lib v) (real w v)")
+        assert m.get("w").value.bound
+
+    def test_a_const_position(self):
+        same_meaning(
+            "(scene s (circle c (pos (const [1 2])) (r 1)))",
+            "(scene s (circle c (x const@1) (y const@2) (r 1)))",
+        )
+        same_meaning(
+            "(point p [1 2]) (scene s (circle c (pos (const p)) (r 1)))",
+            "(point p [1 2]) (scene s (circle c (x (const (. p 0))) (y (const (. p 1))) (r 1)))",
+        )
+
+    @pytest.mark.parametrize("at", ["free", "const"])
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real v (+ 1 {0}@2))",
+            "(list[real] v {{{0}@1 2}})",
+            "(real v (if true {0}@1 2))",
+            "(point v [{0}@1 2])",
+            "(real v (const ({0} 1)))",
+            "(real v (free ({0} 1)))",
+            "(real v 1 {0}@2)",
+            "(real k 0 (>= {0}@-1))",
+            "(type t (real (>= {0}@1)))",
+            "(func f ((real x)) {0}@x)",
+            "(func f ((real x 1 {0}@2)) x)",
+            "(func f ((real x)) x) (real v (f {0}@1))",
+            "(real v (let ((k {0}@1)) k))",
+            "(string s f'{{{0}@1}}')",
+            "(scene s (circle c (r (+ 1 {0}@2))))",
+            "(scene s (foreach i {0}@2 (circle_ (r 1))))",
+            "(scene s (text t {0}@'a'))",
+            "(formula f {0}@'a')",
+        ],
+    )
+    def test_anywhere_else_is_an_error(self, src, at):
+        with pytest.raises(CompileError) as error:
+            accepted(src.format(at))
+        assert error.value.rules == ("const-value",)
+
+
+def started(src: str, name: str) -> bool:
+    """Whether the .mtpc holds a starting value for a variable, and a (const) in its type."""
+    v = obj(mtpc(src), name)["value"]
+    return "start" in v and is_const(v)
+
+
+def is_const(slot: dict) -> bool:
+    t = slot["type"]
+    return isinstance(t, dict) and ["const"] in t.get("constraints", [])

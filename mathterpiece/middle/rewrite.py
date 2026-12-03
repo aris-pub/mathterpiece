@@ -52,6 +52,7 @@ TYPE_DECLARATIONS = frozenset({"motif", "variant", "animation", "interface", "ty
 GROUP_ARGUMENTS = frozenset({"lag", "rounds", "defaults", "doc"})
 MOVEMENT_GROUPS = frozenset({"with-lag", "in-order", "at-once"})
 MOVEMENT_HEADS = MOVEMENT_GROUPS | {"move", "jump", "wait"}
+CONDITIONS = frozenset({">=", ">", "<=", "<", "length", "one-of"})
 RANDOM_FUNCTIONS = frozenset({"rand", "rand-int", "choice", "shuffled"})
 DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "shift-y": "y"}
 
@@ -137,6 +138,8 @@ class _Rewriter:
             return node
         items = tuple(self.const_variables(x) for x in node.items)
         k = 3 if _head(node) == "var" else 2
+        while k < len(items) and self.is_condition(items[k]):
+            k += 1
         if (
             len(items) > k
             and _head(items[k]) == "const"
@@ -147,6 +150,10 @@ class _Rewriter:
             mark = Form((_name("const", items[k].pos),), items[k].pos)
             items = (*items[:k], items[k].items[1], *items[k + 1 :], mark)
         return Form(items, node.pos) if items != node.items else node
+
+    def is_condition(self, node: Node) -> bool:
+        head = _head(node)
+        return head in CONDITIONS and (head == "one-of" or len(node.items) == 2)
 
     def is_type(self, head: Node) -> bool:
         """Whether the head of a form is a type, so that the form declares a variable."""
@@ -279,8 +286,8 @@ class _Rewriter:
     def pos(self, form: Form) -> list[Node]:
         """(pos P) as (x …) (y …)."""
         p = form.items[1]
-        free = _head(p) == "free" and len(p.items) == 2
-        if free:
+        mark = _head(p) if _head(p) in ("free", "const") and len(p.items) == 2 else None
+        if mark:
             p = p.items[1]
         if isinstance(p, PointLit) and len(p.items) == 2:
             x, y = p.items
@@ -294,8 +301,8 @@ class _Rewriter:
                         rules=("sugar-rewrites",),
                     )
             x, y = _dot(p, IntLit(0, p.pos), p.pos), _dot(p, IntLit(1, p.pos), p.pos)
-        if free:
-            x, y = _form(form.pos, "free", x), _form(form.pos, "free", y)
+        if mark:
+            x, y = _form(form.pos, mark, x), _form(form.pos, mark, y)
         return [_form(form.pos, "x", x), _form(form.pos, "y", y)]
 
     def wait(self, form: Form) -> Form:
