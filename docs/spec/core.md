@@ -163,9 +163,8 @@ so `(like M)` copies them.
 
 :::{admonition} Code differs
 :class: note
-The compiler accepts a `(clip …)` on a shape declared with a motif, but writes nothing of it in the
-.mtpc: `_Lowerer.instance` (mathterpiece/middle/lower.py) never writes the clip. So `(like M)` has no
-clip to copy. Beads mtp-08wd.50 and mtp-ydd4.7.20.
+With `(m a (clip (rect w)))`, `(m b (like a))` gives `b` a clip of its own, also named `w`, and
+the compiler does not report `w` as declared twice. Bead mtp-ydd4.7.20.
 :::
 
 ### Dragging a group

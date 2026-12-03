@@ -2369,6 +2369,9 @@ class _Lowerer:
             )
         attrs.update(self.frame_attributes(i, _key(name), frame))
         obj.attrs = attrs
+        if "clip" in given and not isinstance(given["clip"].items[1], NoneLit):
+            # Before the prefix of the body is set, since S is declared where the shape is.
+            self.clip(given["clip"], i)
         for x in motif.items[3:]:
             if _label(x) == "as" and len(x.items) == 2:
                 env[x.items[1].decl] = Expr("obj", obj.type, (i,))

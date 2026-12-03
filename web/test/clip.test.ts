@@ -46,3 +46,16 @@ describe("clipping a container", () => {
     expect(rt.box(rt.id("g"), null)).toEqual([3, -1, 3, 1]);
   });
 });
+
+describe("clipping a shape declared with a motif", () => {
+  it("draws the shapes of the motif's body inside a clip path made of the clip shape", () => {
+    const rt = load("clip-motif");
+    const svg = draw(rt, rt.id("v"));
+    const g = svg.querySelector(`[data-mtp-id="${rt.id("d")}"]`)!;
+    const id = /^url\(#(.+)\)$/.exec(g.getAttribute("clip-path")!)![1]!;
+    const rect = svg.querySelector(`clipPath[id="${id}"] rect`)!;
+    expect(["x", "y", "width", "height"].map((a) => rect.getAttribute(a))).toEqual(["-2", "-1", "4", "2"]);
+    expect(svg.querySelectorAll(`[data-mtp-id="${rt.id("window")}"]`)).toHaveLength(0);
+    expect(rt.box(rt.id("d"), null)).toEqual([-1, -1, 3, 1]);
+  });
+});

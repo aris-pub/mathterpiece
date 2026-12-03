@@ -36,7 +36,18 @@ class TestClips:
         accepted(scene(f"({head} g (clip (rect w (width 4))) (circle a))"))
 
     def test_a_clip_on_a_shape_declared_with_a_motif(self):
-        accepted(MOTIF + scene("(m mm (clip (circle w (r 1))))"))
+        d = mtpc(MOTIF + scene("(m mm (clip (circle w (r 1))))"))
+        assert obj(d, "mm")["clip"] == d["names"]["w"]
+        assert d["names"]["w"] not in obj(d, "mm")["members"]
+        assert obj(d, "w")["kind"] == "circle"
+
+    def test_the_clip_of_a_shape_declared_with_a_motif_is_read(self):
+        m = accepted(MOTIF + scene("(m mm (clip (rect w (width 4))))") + " (real v w.width)")
+        assert m.get("v").value.expr.args[:2] == (m.id("w"), "width")
+
+    def test_a_free_attribute_of_the_clip_of_a_shape_declared_with_a_motif_is_written_to(self):
+        src = MOTIF + scene("(m mm (clip (rect w (width 4))))")
+        accepted(src + writes("w.width", "0", "mm"))
 
     def test_a_clip_on_a_shape_that_is_not_a_collection(self):
         compile_error(scene("(circle c (clip (rect w)))"))
