@@ -1130,9 +1130,11 @@ export class Runtime {
       const [e, spec] = p as [Expr, string];
       const f = this.compile(e);
       const t = this.core(e[1]);
+      const core = (x: Type) => this.core(x);
       return (ctx: Ctx) => {
         const v = f(ctx);
-        return v === null ? null : show(v, t, spec);
+        if (v === null) return null;
+        return spec ? show(v, t, spec) : literal(v, t, core);
       };
     });
     return (ctx) => {
@@ -1821,6 +1823,25 @@ export function show(v: unknown, t: Type, spec: string): string {
   if (typeof v === "boolean") return v ? "True" : "False";
   if (Array.isArray(v)) return `(${v.map((x) => pyStr(Number(x))).join(", ")})`;
   if (v instanceof Complex) return `(${pyStr(v.re)}${v.im < 0 ? "-" : "+"}${pyStr(Math.abs(v.im))}j)`;
+  return String(v);
+}
+
+/**
+ * The text of a value as an mtp literal, as (fmt X) writes it (docs/spec/builtins.md,
+ * string-functions). t is the type of the value, and core strips a type to its core.
+ */
+export function literal(v: unknown, t: Type, core: (t: Type) => Type): string {
+  if (v === null) return "none";
+  if (typeof v === "boolean") return v ? "true" : "false";
+  if (typeof v === "string") return v;
+  if (typeof v === "bigint") return String(v);
+  if (v instanceof Complex) return `${pyStr(v.re)}${v.im < 0 ? "-" : "+"}${pyStr(Math.abs(v.im))}i`;
+  const c = core(t);
+  if (Array.isArray(v)) {
+    if (typeof c === "object" && "list" in c) return `{${v.map((x) => literal(x, c.list, core)).join(" ")}}`;
+    return `[${v.map((x) => pyStr(Number(x))).join(" ")}]`;
+  }
+  if (typeof v === "number") return (c === "int" || c === "ratio") && Number.isInteger(v) ? String(v) : pyStr(v);
   return String(v);
 }
 
