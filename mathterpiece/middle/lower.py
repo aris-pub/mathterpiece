@@ -1019,7 +1019,7 @@ class _Lowerer:
             and not const
             and not attr.bound
             and _label(values[0]) != "free"
-            and self.reads(values[0])
+            and (self.reads(values[0]) or self.reads_const(values[0]))
         ):
             attr.folded = True
         if const and not attr.bound and isinstance(attr.type, old.Refine):
@@ -1536,9 +1536,10 @@ class _Lowerer:
                 items = (items[1], items[2] if test else items[3])
         return any(self.reads(x) for x in items)
 
-    def reads_const(self, node: Node) -> bool:
+    def reads_const(self, node: Node, seen: frozenset = frozenset()) -> bool:
         """Whether an expression reads a built-in constant, or a parameter of a motif that holds a
-        const attribute, so that a known value of it is const (Rule variables)."""
+        const attribute, or calls a function that reads one or a container, so that a known value
+        of it is const (Rule variables)."""
         for x in _walk_nodes(node):
             if isinstance(x, Ref):
                 d = self.resolved.decls.get(x.decl)
@@ -1546,6 +1547,10 @@ class _Lowerer:
                     return True
                 if d is not None and d.kind == "builtin" and x.text in CONSTANTS:
                     return True
+                if x.decl in self.evaluator.functions and x.decl not in seen:
+                    body = self.evaluator.functions[x.decl][1]
+                    if self.reads(body) or self.reads_const(body, seen | {x.decl}):
+                        return True
         return False
 
     def frame_attributes(self, i: int, key: int | None, frame: dict) -> dict:

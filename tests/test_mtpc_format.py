@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from helpers import doc, error
 
 
@@ -190,6 +192,29 @@ class TestFolded:
         d = doc("(variant v () (circle_ (opacity 0.5)))\n(scene s (v a (r 2)))")
         attrs = d["objects"][d["names"]["a"]]["attrs"]
         assert _const(attrs["opacity"]["type"]) and not _const(attrs["r"]["type"])
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real v (* 2 pi))",
+            "(real v pi)",
+            "(angle v (* 100 tau))",
+            "(record p (real v euler))",
+            "(func f ((real x)) (* x pi))\n(real v (f 2))",
+            "(real k const@3)\n(func f ((real x)) (* x k))\n(real v (f 2))",
+        ],
+    )
+    def test_a_variable_that_reads_only_constants_is_const(self, src):
+        value = {(o["name"] or "").split(".")[-1]: o.get("value") for o in doc(src)["objects"]}
+        assert "free" in value["v"] and _const(value["v"]["type"])
+
+    @pytest.mark.parametrize(
+        "src",
+        ["(real v (* 2 3))", "(real v free@pi)", "(func f ((real x)) (* 2 x))\n(real v (f 2))"],
+    )
+    def test_a_variable_that_reads_no_constant_is_not_const(self, src):
+        value = {o["name"]: o.get("value") for o in doc(src)["objects"]}
+        assert "free" in value["v"] and not _const(value["v"]["type"])
 
     def test_a_bound_variable_that_is_folded_is_const(self):
         d = doc("(real k const@1)\n(real m (* 2 k))\n(real a 1)")
