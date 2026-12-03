@@ -2395,9 +2395,7 @@ class _Prover:
             elif label in named and isinstance(x.items[0], Name):
                 spec = named[label]
                 if kind in CONTROLS and len(x.items) != 2:
-                    self.fail(
-                        f"({label} …) holds one value", x, rules=(CONTROL_RULES[kind in JUMPERS],)
-                    )
+                    self.wrong_control(f"({label} …) holds one value", x, kind)
                 values = [self.expr(v) for v in x.items[1:]]
                 if kind == "bezier" and label == "controls" and values:
                     # A bezier has one control or two, a number known when compiling (Rule
@@ -2492,8 +2490,12 @@ class _Prover:
         needed = [slot["name"] for slot in slots[1:] if slot["mult"] == ""]
         missing += needed[len(given) :]
         if missing:
-            label = CONTROL_RULES[kind in JUMPERS]
-            self.fail(f"a {kind} takes {missing[0]}", node, rules=(label,))
+            self.wrong_control(f"a {kind} takes {missing[0]}", node, kind)
+
+    def wrong_control(self, msg: str, node: Node, kind: str) -> None:
+        if kind in JUMPERS:
+            self.fail(msg, node, rules=("jumper-signatures",))
+        self.fail(msg, node, rules=("mover-signatures",))
 
     def above_0(self, node: Node, t: Type, label: str, kind: str) -> None:
         """A step or a ticks that is 0 or below is a compile error (Rule slider-and-dial). One whose
@@ -2907,19 +2909,20 @@ class _Prover:
                 given = list(over.items[1:])
             else:
                 given = [self.value_node(v, name) for v in self.copy_values(x, {})]
-                if options and not self.compile_time(over):
-                    t = without_none(self.type_of_node(over))
-                    if not isinstance(t, ListT) or t.length is None:
-                        self.fail(
-                            "a foreach of options runs over a list or a count known when compiling",
-                            over,
-                            rules=("body-let-foreach",),
-                        )
+                t = without_none(self.type_of_node(over))
+                fixed = isinstance(t, ListT) and t.length is not None
+                if not self.compile_time(over) and fixed:
                     # The number of the items is known, and each item only while drawing.
                     given = [
                         Form((Name((".",), x.pos), over, IntLit(k, x.pos)), x.pos)
                         for k in range(t.length)
                     ]
+                elif options and not self.compile_time(over):
+                    self.fail(
+                        "a foreach of options runs over a list or a count known when compiling",
+                        over,
+                        rules=("body-let-foreach",),
+                    )
             for value in given:
                 copy = [_substituted(y, name.decl, value) for y in x.items[3:]]
                 out += self.body_copies(copy, options)
@@ -6463,8 +6466,7 @@ NAMED_KINDS = frozenset(
     toggle select multi-select button play stepper""".split()
 )
 CONTROLS = JUMPERS | {"button", "play", "stepper"}
-# The rule that fixes the arguments of a mover, and that of a jumper.
-CONTROL_RULES = ("mover-signatures", "jumper-signatures")
+
 MOVEMENT_KINDS = ("movement", "movement-group")
 CLIP_KINDS = frozenset({"circle", "rect", "ellipse", "triangle", "polygon", "ring"})
 TOP_LEVEL_HEADS = frozenset(

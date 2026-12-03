@@ -1831,13 +1831,10 @@ class _Lowerer:
             elif label == "doc":
                 data["doc"] = self.known(x.items[1])
             elif kind in SELECTS and holds_options(x):
-                for y in self.prover.option_copies([x]):
-                    # The names that hold the values of a foreach are made for these copies.
-                    for key in _refs(y) & self.prover.values.keys():
-                        self.values.setdefault(key, self.prover.values[key])
+                for y in self.with_copy_values(self.prover.option_copies([x])):
                     (options if _label(y) == "opt" else data["conditions"]).append(y)
             elif holds_guards(x):
-                data["conditions"] += self.prover.body_copies([x])
+                data["conditions"] += self.with_copy_values(self.prover.body_copies([x]))
             else:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
@@ -1923,6 +1920,14 @@ class _Lowerer:
         data["conditions"] = [self.guard(g, env) for g in data["conditions"]]
         data.setdefault("stop-propagation", None)
         obj.data = data
+
+    def with_copy_values(self, copies: list) -> list:
+        """The items that a foreach makes, once the names that hold its values, which are made for
+        these copies, are known."""
+        for y in copies:
+            for key in _refs(y) & self.prover.values.keys():
+                self.values.setdefault(key, self.prover.values[key])
+        return copies
 
     def option(self, node: Form, kind: str, target: tuple) -> dict:
         """An option of a select (Rule mtpc-control-entries)."""
