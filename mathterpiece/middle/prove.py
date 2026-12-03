@@ -1281,7 +1281,7 @@ class _Prover:
                 expected = REAL
             elif label in ("pos", "shift"):
                 expected = POINT
-            elif base is not None and label in SHAPE_ATTRIBUTES.get(base, {}):
+            elif label in SHAPE_ATTRIBUTES.get(base, {}) and label in _merged(base)["named"]:
                 if label in body_sets:
                     # Rule motif-and-variant-types: the variant's shape sets it.
                     self.fail(
@@ -1289,7 +1289,11 @@ class _Prover:
                         x,
                         rules=("motif-and-variant-types",),
                     )
-                expected = signature_type(_merged(base)["named"][label].get("value"))
+                expected = SHAPE_ATTRIBUTES[base][label]
+                if label == "dash" and len(values) > 1:
+                    # (dash L O) also takes the offset.
+                    offset = SHAPE_ATTRIBUTES[base]["dash-offset"]
+                    self.check(values[1], offset, x.items[2], "the argument dash")
             elif base_motif is not None and label in self.template_attrs.get(base_motif, {}):
                 # A variant of a motif takes the parameters of the motif too.
                 expected = self.template_attrs[base_motif][label]
@@ -6627,6 +6631,10 @@ def _shape_attributes() -> dict[str, dict[str, Type]]:
         attrs = {
             label: signature_type(spec["value"]) for label, spec in named.items() if "value" in spec
         }
+        if "dash" in named:
+            # (dash L O) sets two attributes (Rule paint-attributes).
+            lengths, offset = (signature_type(a["type"]) for a in named["dash"]["args"])
+            attrs.update({"dash": lengths, "dash-offset": offset})
         attrs.update({"x": REAL, "y": REAL, "pos": POINT, "name": STRING})
         out[kind] = {k: v for k, v in attrs.items() if not _has_letter(v)}
     return out
