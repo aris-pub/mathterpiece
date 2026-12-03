@@ -1,5 +1,8 @@
 """Conformance tests of the rule clips (docs/spec/scene.md)."""
 
+from mtpc_check import errors
+
+from ..support import raw_mtpc
 from ._shared import (
     CLIP_SHAPES,
     NOT_CLIP_SHAPES,
@@ -40,6 +43,9 @@ class TestClips:
         assert obj(d, "mm")["clip"] == d["names"]["w"]
         assert d["names"]["w"] not in obj(d, "mm")["members"]
         assert obj(d, "w")["kind"] == "circle"
+
+    def test_the_clip_of_a_shape_declared_with_a_motif_fits_the_schema(self):
+        assert errors(raw_mtpc(MOTIF + scene("(m mm (clip (circle w (r 1))))"))) == []
 
     def test_the_clip_of_a_shape_declared_with_a_motif_is_read(self):
         m = accepted(MOTIF + scene("(m mm (clip (rect w (width 4))))") + " (real v w.width)")
