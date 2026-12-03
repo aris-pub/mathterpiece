@@ -3656,7 +3656,10 @@ class _Prover:
             t = ListT(POINT if label == "pos" else REAL)
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             self.shape_attribute(whole.kind, label, key)
-            t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
+            t = SHAPE_ATTRIBUTES[whole.kind].get(label, POINT if label == "shift" else UNKNOWN)
+        elif isinstance(whole, Obj) and whole.kind == "term" and label not in (None, "tex", "name"):
+            self.shape_attribute("term", label, key)
+            t = signature_type(_merged("term")["named"][label]["value"])
         return union(t, NONE) if nullable and t != UNKNOWN else t
 
     def by_name(self, node: Node) -> bool:
@@ -3666,10 +3669,13 @@ class _Prover:
         return id(node) in self.keys_read
 
     def shape_attribute(self, kind: str, label: str, at: Node) -> None:
-        """A shape has no attribute that only other kinds of shape have (Rule form-types)."""
-        if label not in SHAPE_ATTRIBUTES[kind] and any(
-            label in attrs for attrs in SHAPE_ATTRIBUTES.values()
-        ):
+        """A shape or a term has only the attributes of its kind (Rule form-types)."""
+        named = set(_merged(kind)["named"])
+        if kind != "term":
+            # Those that no named argument sets alone (Rules frames, paint-attributes and
+            # shape-signatures).
+            named |= {"shift", "dash-offset"} | ({"value"} if kind == "text" else set())
+        if label not in named and label not in SHAPE_ATTRIBUTES.get(kind, ()):
             self.fail(f"a {kind} has no attribute {label!r}", at, rules=("form-types",))
 
     def with_lag(self, node: Form) -> None:
