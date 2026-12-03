@@ -16,6 +16,7 @@ from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
 from mathterpiece import colors
+from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.resolve import Def, Ref
 from mathterpiece.nodes import (
@@ -96,6 +97,18 @@ def _label(node: Node) -> str | None:
         if len(first.parts) == 1 and isinstance(first.parts[0], str):
             return first.parts[0]
     return None
+
+
+def known_color(text: str, node: Node) -> str:
+    """The color that a text known when compiling names (Rule color-literals)."""
+    color = colors.color_of(text)
+    if color is None:
+        raise CompileError(
+            f"'{text}' is not a color: write a CSS color name or hex digits",
+            node.pos,
+            rules=("color-literals",),
+        )
+    return color
 
 
 def _transparent(v, depth: int):
@@ -220,7 +233,7 @@ class Evaluator:
             return (_real(x), _real(y))
         if label == "color-of":
             v = self.evaluate(items[1], env)
-            return colors.color_of(v) if isinstance(v, str) else None
+            return known_color(v, items[1]) if isinstance(v, str) else None
         if label == "fn":
             params = items[1]
             keys = (

@@ -47,6 +47,20 @@ class TestColorOf:
     def test_known_text_that_names_no_color_is_an_error(self, text):
         compile_error(f"(color k (color-of '{text}'))")
 
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach n {'red' 'zzz'} (color @'c-{n}' (color-of n)))",
+            "(let ((n 'zzz')) (color c (color-of n)))",
+            "(func f () 'zzz') (color|none c (color-of (f)))",
+            "(func f ((string s)) (color-of s)) (color|none c (f 'zzz'))",
+            "(motif m ((string n const@'red')) (circle c (fill (color-of n))))"
+            " (scene s (m a (n 'zzz')))",
+        ],
+    )
+    def test_bad_text_in_every_expression_known_when_compiling_is_an_error(self, src):
+        compile_error(src)
+
     def test_a_string_known_only_while_drawing_is_read_while_drawing(self):
         d = raw_mtpc("(string h 'f00') (color|none k (color-of h))")
         bound = obj(d, "k")["value"]["bound"]
