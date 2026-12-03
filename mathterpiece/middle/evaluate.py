@@ -551,6 +551,10 @@ class Evaluator:
                     return None
                 if n == 1:
                     return [lo]
+                if isinstance(lo, float) or isinstance(hi, float):
+                    # Each item worked out exactly and rounded once (Rule range-function).
+                    a, b = Fraction(lo), Fraction(hi)
+                    return [num.clamp(float(a + (b - a) * k / (n - 1))) for k in range(n)]
                 step = num.div(num.sub(hi, lo), n - 1)
                 return [num.add(lo, num.mul(step, k)) for k in range(n)]
             gap = named.get("gap", [1])[0]

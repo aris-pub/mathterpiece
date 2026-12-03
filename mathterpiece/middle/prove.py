@@ -2741,6 +2741,9 @@ class _Prover:
         elif text in ("range", "repeated", "slice"):
             values = [self.known(x) for x in node.items[1:] if not self.named_arg(x)]
             named = {_label(x): self.known(x.items[1]) for x in node.items[1:] if self.named_arg(x)}
+            if text in ("repeated", "slice"):
+                # The count reads only N, or only FROM and TO: X and XS need not be known.
+                values = [0, *values[1:]]
             if all(v is not NOT_KNOWN for v in values) and all(
                 v is not NOT_KNOWN for v in named.values()
             ):
@@ -3248,6 +3251,15 @@ def _builtin_range(text: str, args: list[Type]):
     if text == "dist":
         return (0.0, num.REAL_LIMIT)
     if text == "count":
+        # At most the number of the items, when that is known (Rule list-functions).
+        first = without_none(args[0]) if args else None
+        if isinstance(first, ListT) and first.length is not None:
+            return (0, first.length)
+        return (0, num.LIMIT)
+    if text == "index":
+        first = without_none(args[0]) if args else None
+        if isinstance(first, ListT) and first.length is not None:
+            return (0, max(first.length - 1, 0))
         return (0, num.LIMIT)
     if text in ("sin", "cos", "sind", "cosd"):
         return (-1.0, 1.0)

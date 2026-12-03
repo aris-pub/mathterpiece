@@ -169,6 +169,18 @@ class _Rewriter:
         for k, part in enumerate(node.parts[1:]):
             if isinstance(part, str):
                 acc = _dot(acc, StrLit(part, node.pos), node.pos)
+            elif isinstance(part, Form) and _head(part) == ":":
+                # N[A:B] is (slice N A B), N[A:] is (slice N A N.length), and N[:B] is
+                # (slice N 0 B) (Rule sugar-rewrites).
+                if is_type and k == 0:
+                    raise CompileError("a type takes no slice", part.pos)
+                lo, hi = part.items[1], part.items[2]
+                lo = IntLit(0, part.pos) if isinstance(lo, NoneLit) else self.node(lo)
+                if isinstance(hi, NoneLit):
+                    hi = _dot(acc, StrLit("length", part.pos), part.pos)
+                else:
+                    hi = self.node(hi)
+                acc = _form(node.pos, "slice", acc, lo, hi)
             elif isinstance(part, Brackets):
                 if not (is_type and k == 0):
                     raise CompileError("an item is chosen by one expression in brackets", part.pos)

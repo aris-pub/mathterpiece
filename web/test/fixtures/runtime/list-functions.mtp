@@ -1,0 +1,13 @@
+; The list functions of docs/spec/builtins.md, each with an argument that is known only while
+; drawing, so the runtime works out each value.
+(list[int] xs {1 2 3 4})
+(int k 1)
+(int|none a (first xs (fn ((int x)) (> x k))))
+(int|none b (index xs k))
+(bool c (has? xs k))
+(list[int] d (joined xs {k}))
+(list[int] e (flattened {xs {k}}))
+(list[int] f (slice xs k 3))
+(list[int] g (repeated k 3))
+(list[int] h xs[-2:])
+(scene s)

@@ -401,7 +401,14 @@
                 "next-seed",
                 "min-by",
                 "max-by",
-                "distinct"
+                "distinct",
+                "first",
+                "index",
+                "has?",
+                "joined",
+                "flattened",
+                "slice",
+                "repeated"
               ]
             }
           },
@@ -831,7 +838,14 @@
                   "next-seed",
                   "min-by",
                   "max-by",
-                  "distinct"
+                  "distinct",
+                  "first",
+                  "index",
+                  "has?",
+                  "joined",
+                  "flattened",
+                  "slice",
+                  "repeated"
                 ]
               }
             ],
@@ -1031,7 +1045,14 @@
                   "next-seed",
                   "min-by",
                   "max-by",
-                  "distinct"
+                  "distinct",
+                  "first",
+                  "index",
+                  "has?",
+                  "joined",
+                  "flattened",
+                  "slice",
+                  "repeated"
                 ]
               }
             ],
