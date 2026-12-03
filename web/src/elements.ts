@@ -26,6 +26,7 @@ import {
   valueAt,
 } from "./jumpers.ts";
 import { Runtime, show } from "./runtime.ts";
+import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
 import { Showings } from "./standins.ts";
 import { DrawMemo, type Look, draw, elementsMade, fitBox, lookBox, shapesOf, viewOf, zoom } from "./svg.ts";
@@ -115,7 +116,7 @@ export class MtpModel extends HTMLElement {
       this.fail(`this runtime reads .mtpc files of spec version ${SPEC_VERSION}, but this file states version ${String(doc.mtpc)}`);
       return;
     }
-    const problem = schemaProblem(doc);
+    const problem = schemaProblem(doc) ?? corruptProblem(doc);
     if (problem) {
       this.fail(problem);
       return;

@@ -112,6 +112,12 @@ function make(schema: Schema): Check {
         typeof v !== "string" || ok([...v].length, limit) ? null : fail(report, keyword, () => ({ limit })),
       );
   }
+  if (typeof s["pattern"] === "string") {
+    const pattern = s["pattern"];
+    // JSON Schema reads a pattern as a regular expression of ECMA-262 with Unicode, as Ajv does.
+    const re = new RegExp(pattern, "u");
+    checks.push((v, report) => (typeof v !== "string" || re.test(v) ? null : fail(report, "pattern", () => ({ pattern }))));
+  }
   for (const [keyword, ok] of [
     ["minItems", (n: number, l: number) => n >= l],
     ["maxItems", (n: number, l: number) => n <= l],
@@ -398,6 +404,8 @@ function explain(e: SchemaError, found: unknown): string {
       return `${shown(found)} must be ${COMPARISONS[String(p["comparison"])] ?? ""} ${String(p["limit"])}`;
     case "uniqueItems":
       return `items ${String(p["j"])} and ${String(p["i"])} of the list are the same`;
+    case "pattern":
+      return `${shown(found)} does not have the form ${String(p["pattern"])}`;
     case "oneOf":
       return p["passingSchemas"]
         ? `${shown(found)} matches more than one of the forms that the schema allows here`
