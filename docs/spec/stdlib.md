@@ -282,7 +282,7 @@ This rule exists to define the shapes of each motif of the file marks, whose sou
 ```{rule} marks-shapes
 | Motif | Its shapes |
 |---|---|
-| `axes` | the x-axis from `left` to `right` and the y-axis from `bottom` to `top`, through `[0 0]`, with a head of kind `'dart'` at the upper end of each when `arrows` is true. A tick at every multiple of `ticks` but 0 along each axis when `ticks` is a number, each with its number beside it when `numbers` is true. Each tick is 8 pixels long, and its number is 8 pixels from the axis |
+| `axes` | the x-axis from `left` to `right` and the y-axis from `bottom` to `top`, through `[0 0]`, with a head of kind `'dart'` at the upper end of each when `arrows` is true. A tick at every multiple of `ticks` but 0 along each axis when `ticks` is a number, each with its number beside it when `numbers` is true. Each tick is 8 pixels long, and its number is 8 pixels from the axis. The parameters `left`, `right`, `bottom`, `top` and `ticks` are const |
 | `grid` | a horizontal line at every multiple of `step` from `bottom` to `top`, and a vertical line at every multiple of `step` from `left` to `right`, with the stroke opacity `stroke-opacity`. The parameters `left`, `right`, `bottom`, `top` and `step` are const |
 | `angle-mark` | an arc of radius `r`, centered at the position of the mark, counterclockwise from the direction `from` to the direction `to`, and `label` 12 pixels outside the middle of the arc. A square with sides of 0.7 × `r` in place of the arc when the angle from `from` to `to` is 90 degrees |
 | `measure` | a line from `from` to `to` with a bar at each end, and `label` 6 pixels above the middle of the line |
