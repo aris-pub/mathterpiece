@@ -35,16 +35,6 @@ from mathterpiece.nodes import (
     StrLit,
 )
 from mathterpiece.parse import ParseError, parse
-from dataclasses import dataclass
-
-
-@dataclass(frozen=True)
-class Slice:
-    """The brackets xs[A:B] of the spec's grammar, which today's parser does not read (mtp-08wd.24)."""
-
-    start: object
-    end: object
-
 ROOT = Path(__file__).parent.parent
 GRAMMAR = ROOT / "docs" / "spec" / "mtp.lark"
 SPEC = ROOT / "docs" / "spec"
@@ -295,9 +285,7 @@ REJECTED = [
 # Sources on which the grammar, which states the decided language, and today's parser differ.
 # Each one names the bead that will change the parser. Once the parser follows the spec on a
 # source, test_known_difference fails, and the entry is removed.
-KNOWN_DIFFERENCES: dict = {
-    "(f xs[1:3] xs[:2] xs[2:] xs[1:-1] {xs[0:2]})": "mtp-08wd.24",
-}
+KNOWN_DIFFERENCES: dict = {}
 
 # For the random sources, which no list could name in advance: the parser as it will be once each
 # bead is done. A step is removed together with the last KNOWN_DIFFERENCES entry of its bead.
@@ -422,7 +410,8 @@ class Reading(Transformer):
         colon = next(i for i, x in enumerate(c) if isinstance(x, Token) and x.type == "COLON")
         start = next((x for x in c[:colon] if not isinstance(x, Token)), None)
         end = next((x for x in c[colon + 1:] if not isinstance(x, Token)), None)
-        return Slice(start, end)
+        # The parser writes N[A:B] as the part (: A B), with none for an end that is left out.
+        return Form((Name((":",)), start or NoneLit(), end or NoneLit()))
 
     def word(self, c):
         return c[0] if len(c) == 1 else Bar(tuple(c))

@@ -6,6 +6,7 @@ color-scheme, light-dark(#rrggbbaa, #rrggbbaa) (mtp-m34w.1).
 """
 
 import math
+from fractions import Fraction
 import re
 
 # The CSS named colors.
@@ -208,12 +209,12 @@ def same(a: object, b: object) -> bool:
     return a == b
 
 
-def _channels(color: str) -> tuple[float, float, float, float]:
+def _channels(color: str) -> tuple[int, int, int, Fraction]:
     rgba = "#00000000" if color == "none" else parse_color(color)
     if rgba is None:
         raise ValueError(f"{color!r} is not a color")
     r, g, b, a = (int(rgba[k : k + 2], 16) for k in (1, 3, 5, 7))
-    return r, g, b, a / 255
+    return r, g, b, Fraction(a, 255)
 
 
 def mix(a: str, b: str, t: float) -> str:
@@ -229,6 +230,8 @@ def mix(a: str, b: str, t: float) -> str:
 
 def _mix(a: str, b: str, t: float) -> str:
     ca, cb = _channels(a), _channels(b)
+    # Worked out exactly, so that each channel is rounded once.
+    t = Fraction(t)
     alpha = ca[3] * (1 - t) + cb[3] * t
     if alpha == 0:
         return "#00000000"
@@ -236,4 +239,4 @@ def _mix(a: str, b: str, t: float) -> str:
         (x * ca[3] * (1 - t) + y * cb[3] * t) / alpha for x, y in zip(ca[:3], cb[:3], strict=True)
     ]
     # Halves up, as browsers round the channels of color-mix() (Rule mixed-color-channels).
-    return "#" + "".join(f"{math.floor(v + 0.5):02x}" for v in [*rgb, alpha * 255])
+    return "#" + "".join(f"{math.floor(v + Fraction(1, 2)):02x}" for v in [*rgb, alpha * 255])
