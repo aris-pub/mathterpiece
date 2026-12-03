@@ -676,7 +676,7 @@ class _Lowerer:
                 raise CompileError(
                     "a foreach over a count known only while drawing needs an upper bound",
                     node.items[2].pos,
-                    rules=("foreach-copies",),
+                    rules=("foreach-bounded-length",),
                 ) from None
             over, bound = int(r[1]), node.items[2]
         items = list(range(over)) if isinstance(over, int) and not isinstance(over, bool) else over

@@ -775,7 +775,7 @@ class _Resolver:
             return Form((head, name, *items), node.pos)
         if len(node.items) < 4:
             raise CompileError(
-                "a func takes a name, parameters and a body", node.pos, rules=("form-template",)
+                "a func takes a name, parameters and a body", node.pos, rules=("functions",)
             )
         head = head if isinstance(head, Name) else self.type_(head, scope)
         name = self.define(node.items[1], scope, kind)

@@ -524,10 +524,7 @@ class _Writers:
                         self.fail(
                             "the to of a movement in an on-view reads its target",
                             use,
-                            rules=(
-                                "on-view-reads-no-target",
-                                "animation-movements",
-                            ),
+                            rules=("on-view-reads-no-target",),
                         )
             head = m.items[0] if isinstance(m, Form) and m.items else None
             if isinstance(head, Ref) and head.decl in self.animations:
@@ -551,7 +548,7 @@ class _Writers:
         source = node.items[1] if len(node.items) > 1 else None
         moves = [x for x in node.items[2:] if isinstance(x, Form) and _label(x) not in ("doc",)]
         if not moves:
-            self.fail(f"an {kind} takes a movement", node, rules=("show-and-hide-movements",))
+            self.fail(f"an {kind} takes a movement", node, rules=("listener-signatures",))
         if not isinstance(source, Ref):
             return
         written = self.writes_of(node, {})
@@ -877,8 +874,5 @@ class _Writers:
                                 "two movements of one group write the same container at the same"
                                 " time",
                                 move,
-                                rules=(
-                                    "movements-at-once",
-                                    "start-order",
-                                ),
+                                rules=("movements-at-once",),
                             )
