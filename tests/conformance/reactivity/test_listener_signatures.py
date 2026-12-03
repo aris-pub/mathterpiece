@@ -7,6 +7,7 @@ from ._shared import (
     canvas,
     compile_error,
     display,
+    mtpc,
     pytest,
     rejected,
     rule,
@@ -144,3 +145,30 @@ class TestTheSourceIsKnownWhenCompiling:
             " (scene s (foreach k n (circle @'c-{k}' (r 1))))"
             " (canvas v s (on-click c-4 (move x (to 1))))"
         )
+
+    @pytest.mark.parametrize("kind", KINDS)
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "(if (= c 1) a b)",
+            "(when true a)",
+            "(cond ((= c 1) a) (else b))",
+            "(or? (when (= c 1) a) b)",
+        ],
+    )
+    def test_an_if_known_when_compiling(self, kind, source):
+        listener = next(
+            o
+            for o in mtpc(TWO + f"(canvas v s ({kind} {source} (move x (to 1)) (<= x 2)))")[
+                "objects"
+            ]
+            if o["kind"] == kind
+        )
+        assert listener["shape"] == 2
+        assert len(listener["conditions"]) == 1
+
+    @pytest.mark.parametrize("guard", ["(if true (<= x 2) (<= x 3))", "(and (<= x 2) (>= x 0))"])
+    def test_an_if_after_the_source_is_not_a_guard(self, guard):
+        compile_error(TWO + f"(canvas v s (on-click a (move x (to 1)) {guard}))")
+        compile_error(TWO + f"(canvas v s (on-click (if true a b) (move x (to 1)) {guard}))")
+        compile_error(TWO + "(canvas v s (on-click a (move x (to 1)) (if true a b)))")

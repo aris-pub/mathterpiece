@@ -12,7 +12,7 @@ from fractions import Fraction
 from mathterpiece.errors import CompileError
 from mathterpiece.middle.evaluate import ObjectValue
 from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
-from mathterpiece.middle.types import POINT, without_none
+from mathterpiece.middle.types import NONE, POINT, UNKNOWN, Obj, Union, subtype, without_none
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -960,8 +960,10 @@ class _Writers:
                 guards += self.body_copies([x])
             elif kind in SELECTS and holds_options(x):
                 guards += [y for y in self.body_copies([x]) if _label(y) != "opt"]
-            elif kind in WRITERS and (
-                isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond")
+            elif (
+                kind in WRITERS
+                and (isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond"))
+                and not self.is_source(x)
             ):
                 # Rule writer-guards: a guard is one comparison (OP A B).
                 self.fail(
@@ -1001,6 +1003,15 @@ class _Writers:
                     self.use_reads_no_target(m, {})
         if kind in ("on-show", "on-hide"):
             self.shows(node, kind)
+
+    def is_source(self, node: Node) -> bool:
+        """Whether an item of a listener is the shape or the term on which the reader acts."""
+        if self.prover is None:
+            return False
+        t = without_none(self.prover.type_of_node(node))
+        return t not in (NONE, UNKNOWN) and subtype(
+            t, Union(frozenset({Obj("shape"), Obj("term")}))
+        )
 
     def is_use(self, node: Node) -> bool:
         head = node.items[0] if isinstance(node, Form) and node.items else None

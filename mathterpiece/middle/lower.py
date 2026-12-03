@@ -1980,6 +1980,13 @@ class _Lowerer:
         known index or under a known name taken out of the group."""
         if e.op == "obj":
             return e.args[0]
+        if e.op == "if" and e.args[0].known:
+            return self.object_of(e.args[1] if e.args[0].value else e.args[2])
+        if e.op == "or?":
+            first = next((x for x in e.args if not x.known or x.value is not None), None)
+            i = self.object_of(first) if first is not None else None
+            # A shape that may be none is not the value of the or? while it is none.
+            return None if i is not None and "exists" in self.model.objects[i].attrs else i
         if e.op == "part" and len(e.args) == 2 and isinstance(e.args[1], Expr) and e.args[1].known:
             whole = self.object_of(e.args[0])
             key = e.args[1].value
