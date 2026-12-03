@@ -203,12 +203,6 @@ includes `none`, and the type of `r` does not include `none`: this is a compile 
 `(/ 1 i)` in the body. The scene compiles with `(r (or? (/ 1 i) 1))`, and the copy for `i` = 0
 has a radius of 1.
 
-:::{admonition} Code differs
-:class: note
-The compiler checks each copy of a `foreach` with the value of its variable, so
-`(r (or? (/ 1 i) 1))` is rejected with "division by zero" at copy 0. mtp-08wd.1.
-:::
-
 A function body is checked once, with each parameter ranging over its declared type
 ({numref}`check-bodies-once`). A call whose arguments are all known when compiling is folded: the
 fold step computes the body with those arguments, and an expression in the body that results in

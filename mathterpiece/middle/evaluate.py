@@ -143,6 +143,9 @@ class Evaluator:
         self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
         self.refuses_none = None
+        # The name of an object by the key of its declaration, for (name obj.name) in the prove
+        # step (Rule names-from-values).
+        self.object_name = None
 
     def evaluate(self, node: Node, env: dict):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -358,6 +361,8 @@ class Evaluator:
                 if label not in whole:
                     raise NotKnown
                 return whole[label]
+            if isinstance(whole, ObjectValue) and label == "name" and self.object_name is not None:
+                return self.object_name(whole.decl)
             raise NotKnown
         k = self.evaluate(key, env)
         if isinstance(whole, (list, tuple)) and isinstance(k, int) and not isinstance(k, bool):

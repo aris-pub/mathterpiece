@@ -1,6 +1,6 @@
 """Conformance tests of the rule canvas-pan-and-zoom (docs/spec/page-interface.md)."""
 
-from ._shared import compile_error, mtpc, pytest, rule
+from ._shared import accepted, compile_error, mtpc, pytest, rule
 
 
 def canvas(d: dict) -> dict:
@@ -22,3 +22,8 @@ class TestCanvasPanAndZoom:
     @pytest.mark.parametrize("zoom", ["(zoom 0 2)", "(zoom -1 2)", "(zoom 3 2)", "(zoom true)"])
     def test_lo_above_0_and_hi_at_least_lo(self, zoom):
         compile_error(f"(scene s) (canvas v {zoom} s)")
+
+    def test_lo_and_hi_are_known_when_compiling(self):
+        source = "(real lo {0}) (real hi (* 2 lo)) (scene s) (canvas v (zoom lo hi) s)"
+        accepted(source.format("const@1"))
+        compile_error(source.format("1"))

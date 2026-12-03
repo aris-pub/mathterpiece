@@ -45,7 +45,7 @@
                 (pos [(+ low[0] (* (rand) (- high[0] low[0])))
                       (- (+ low[1] (* (rand) (- high[1] low[1]))) (* rise (rand 9 13)))])
                 (size (rand 0.55 largest))
-                (hue {red green yellow blue}[(mod i 4)])))))
+                (hue {red green yellow blue red green yellow blue}[i])))))
 
   (int popped-count (count bubbles.members (fn b b.popped)))
   (group captions (defaults (fill soft) (face code) (halign 'middle') (valign 'middle'))

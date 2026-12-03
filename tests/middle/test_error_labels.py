@@ -44,3 +44,9 @@ def test_every_label_is_a_rule_of_the_spec():
             if k.arg == "rules":
                 for name in ast.literal_eval(k.value):
                     assert name in labels, f"{path.name}:{node.lineno}: {name}"
+
+
+def test_no_step_after_the_prove_step_makes_an_error():
+    """Rule step-rejects-or-passes (docs/spec/compiler-runtime.md)."""
+    for path, node in _calls():
+        assert path.name not in ("lower.py", "evaluate.py"), f"{path.name}:{node.lineno}"

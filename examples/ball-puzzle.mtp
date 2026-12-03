@@ -61,7 +61,7 @@
       (circle_ (pos [i j]) (r 0.3))))
   (group pieces
     (foreach i 12
-      (piece @'piece-{i}' (cells shapes[i]) (size shapes[i].length) (paint paints[i]) (pos trays[i])))))
+      (piece @'piece-{i}' (cells shapes[i]) (size (min 5 shapes[i].length)) (paint paints[i]) (pos trays[i])))))
 
 (canvas figure (x -1.5) (y -12) (width 21) (height 17.5)
   doc@'The board, and the pieces waiting below it.'

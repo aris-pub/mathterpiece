@@ -16,9 +16,15 @@ def compile_source(src: str, path: Path | None = None) -> Model:
     return compile_forms(parse(src), path)
 
 
-def compile_forms(forms: tuple, path: Path | None = None) -> Model:
-    """The model of parsed forms, by the steps after parsing."""
+def prove_forms(forms: tuple, path: Path | None = None) -> tuple:
+    """The rewrite and prove steps, which reject a source or pass it on (Rule
+    step-rejects-or-passes)."""
     resolved = resolve(rewrite(forms), path=path)
     p = prover(resolved)
     written = check_writers(resolved, p.values)
-    return lower(resolved, p, written)
+    return resolved, p, written
+
+
+def compile_forms(forms: tuple, path: Path | None = None) -> Model:
+    """The model of parsed forms, by the steps after parsing."""
+    return lower(*prove_forms(forms, path))

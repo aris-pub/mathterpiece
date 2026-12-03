@@ -19,9 +19,10 @@ def _case_blind() -> bool:
 
 
 def rejected_in(folder: Path, files: dict[str, str], main: str) -> None:
-    """Writes the files into the folder, and a later step than the parse step rejects main."""
+    """Writes the files into the folder, and the rewrite or the prove step rejects main (Rule
+    step-rejects-or-passes)."""
     with pytest.raises(CompileError):
-        in_folder(folder, files, main)
+        in_folder(folder, files, main, prove=True)
 
 
 __all__ = [

@@ -17,6 +17,23 @@ class TestConstValue:
         accepted("(real k const@2) (real c const@(* 2 k))")
         compile_error("(real k 2) (real c const@k)")
 
+    def test_x_may_read_a_bound_variable_that_is_known(self):
+        accepted("(real d const@2) (real b (* 2 d)) (real c const@b)")
+        compile_error("(real d 2) (real b (* 2 d)) (real c const@b)")
+
+    def test_x_may_read_the_name_of_a_foreach(self):
+        d = mtpc("(scene s (foreach i 2 (circle @'c{i}' (r const@(+ i 1)))))")
+        assert [obj(d, f"c{i}")["attrs"]["r"]["free"] for i in range(2)] == [1, 2]
+        compile_error("(real a 1) (scene s (foreach x {a 2} (rect_ (x const@x))))")
+
+    def test_x_that_is_not_evaluated_may_read_a_free_variable(self):
+        accepted("(real z 1) (string t const@(type-of z)) (bool u const@(is z real))")
+
+    def test_x_may_not_read_a_parameter_that_is_not_const(self):
+        source = "(motif m ((real k {0})) (rect_ (x const@k)))"
+        accepted(source.format("const@1"))
+        compile_error(source.format("1"))
+
     def test_a_const_attribute(self):
         d = mtpc("(scene s (circle c (r const@2)))")
         assert obj(d, "c")["attrs"]["r"]["free"] == 2
