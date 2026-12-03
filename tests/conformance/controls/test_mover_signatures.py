@@ -23,3 +23,9 @@ class TestTheEffectIsRequired:
     def test_the_labels_of_a_play_may_be_left_out(self):
         accepted(f"{K}(play s (go))")
         accepted(f"{K}(play s (go) (labels 'a'))")
+
+    @pytest.mark.parametrize("kind", MOVERS)
+    @pytest.mark.parametrize("value", ["none", "k", "c", "3", "'x'", "[0 0]", "{}", "{(go)}", "v"])
+    def test_the_effect_is_a_movement(self, kind, value):
+        src = "(scene s (circle c (r 1))) (canvas v s) "
+        refused(f"{K}{src}({kind} b {value})", "mover-signatures")

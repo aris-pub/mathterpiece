@@ -2314,6 +2314,8 @@ class _Prover:
                         x,
                         rules=("contexts", "select-options"),
                     )
+            if kind in CONTROLS and any(_label(y) == "opt" for y in _body_items(x)):
+                self.fail(f"the body of a {kind} holds no options", x, rules=("contexts",))
             if isinstance(x, Form) and self.is_declaration(x):
                 self.item(x)
             elif label in ("let", "foreach"):
@@ -2392,6 +2394,10 @@ class _Prover:
                     self.check(t, self.unless_checked(expected, v), v, f"the argument {label}")
             elif label in named and isinstance(x.items[0], Name):
                 spec = named[label]
+                if kind in CONTROLS and len(x.items) != 2:
+                    self.fail(
+                        f"({label} …) holds one value", x, rules=(CONTROL_RULES[kind in JUMPERS],)
+                    )
                 values = [self.expr(v) for v in x.items[1:]]
                 if kind == "bezier" and label == "controls" and values:
                     # A bezier has one control or two, a number known when compiling (Rule
@@ -2440,6 +2446,14 @@ class _Prover:
                         )
                     # A listener on a shape that may not exist hears nothing while it does not.
                     t = without_none(t)
+                if slot is not None and slot["name"] == "EFFECT":
+                    effect = _strip(t)
+                    if t != UNKNOWN and getattr(effect, "kind", None) not in MOVEMENT_KINDS:
+                        self.fail(
+                            f"the effect of a {kind} is a movement, not {effect}",
+                            x,
+                            rules=("mover-signatures",),
+                        )
                 if slot is not None and slot["name"] != "NAME":
                     expected = signature_type(slot["type"])
                     if not _has_letter(expected) and not (
@@ -2477,10 +2491,9 @@ class _Prover:
         # The first slot is the name.
         needed = [slot["name"] for slot in slots[1:] if slot["mult"] == ""]
         missing += needed[len(given) :]
-        if missing and kind in JUMPERS:
-            self.fail(f"a {kind} takes {missing[0]}", node, rules=("jumper-signatures",))
         if missing:
-            self.fail(f"a {kind} takes {missing[0]}", node, rules=("mover-signatures",))
+            label = CONTROL_RULES[kind in JUMPERS]
+            self.fail(f"a {kind} takes {missing[0]}", node, rules=(label,))
 
     def above_0(self, node: Node, t: Type, label: str, kind: str) -> None:
         """A step or a ticks that is 0 or below is a compile error (Rule slider-and-dial). One whose
@@ -6450,6 +6463,9 @@ NAMED_KINDS = frozenset(
     toggle select multi-select button play stepper""".split()
 )
 CONTROLS = JUMPERS | {"button", "play", "stepper"}
+# The rule that fixes the arguments of a mover, and that of a jumper.
+CONTROL_RULES = ("mover-signatures", "jumper-signatures")
+MOVEMENT_KINDS = ("movement", "movement-group")
 CLIP_KINDS = frozenset({"circle", "rect", "ellipse", "triangle", "polygon", "ring"})
 TOP_LEVEL_HEADS = frozenset(
     """type interface motif variant animation scene formula record font palette parametric
@@ -6640,6 +6656,13 @@ def _nullable_shape(head: Node) -> str | None:
 def _group_kind(form: Form) -> str | None:
     """The kind of the declaration of a collection, also of one written H|none."""
     return _label(form) or _nullable_shape(form.items[0])
+
+
+def _body_items(x: Node) -> list[Node]:
+    """An item of a body, or the items of a let or a foreach in their place, at any depth."""
+    if _label(x) not in ("let", "foreach"):
+        return [x]
+    return [z for y in x.items[2 if _label(x) == "let" else 3 :] for z in _body_items(y)]
 
 
 def _own_attributes(form: Form) -> dict[str, Type]:
