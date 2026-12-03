@@ -47,6 +47,7 @@ __all__ = [
     "free",
     "given",
     "mtpc",
+    "obj",
     "pytest",
     "refused",
     "rule",

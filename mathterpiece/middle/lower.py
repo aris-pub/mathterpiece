@@ -2035,14 +2035,16 @@ class _Lowerer:
             if e is not None and e.op == "read":
                 # A field of a record, which is a variable of its own.
                 return (e.args[0], e.args[1])
-        if _label(node) == "." and _label(node.items[1]) == ".":
+        if _label(node) == ".":
             inner = self.target(node.items[1], env)
-            key = node.items[2]
-            # p.x and p[0] of a position are its x, and p.y and p[1] its y.
-            axis = {"x": "x", "y": "y", 0: "x", 1: "y"}.get(
-                key.value if isinstance(key, (StrLit, IntLit)) else None
-            )
-            if inner[1] == "pos" and axis is not None:
+            try:
+                key = self.known(node.items[2], env)
+            except NotKnown:
+                key = None
+            # p.x and p[0] of a point are its x, and p.y and p[1] its y.
+            axis = {"x": "x", "y": "y", 0: "x", 1: "y", -1: "y", -2: "x"}.get(key)
+            point = inner[1] is None and self.container_type(inner) == old.POINT
+            if axis is not None and (point or inner[1] == "pos"):
                 return (inner[0], axis)
         return (None, None)
 
