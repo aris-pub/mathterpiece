@@ -1843,12 +1843,11 @@ class _Lowerer:
                 written = self.target(target_node) if target_node is not None else (None, None)
                 data["target"] = written
             named = data.pop("named", {})
-            for label in ("from", "to", "step", "ticks"):
-                t = old.Maybe(old.REAL) if label in ("step", "ticks") else old.REAL
+            for label, (t, *default) in CONTROL_ATTRIBUTES.get(kind, {}).items():
                 if label in named:
                     attrs[label] = self.attribute(named[label].items[1], t)
-                elif label in ("step", "ticks"):
-                    attrs[label] = Attribute(t, None)
+                elif default:
+                    attrs[label] = Attribute(t, default[0])
             data["animation"] = None
             if kind == "toggle":
                 # The value of a toggle reads its target, so that the box shows the bool.
@@ -3201,7 +3200,21 @@ FONT_PARTS = ("family", "style", "weight", "size")
 CONTROLS_WITH_TARGET = frozenset(
     "slider range-slider dial number-field text-field toggle select multi-select".split()
 )
-# The controls whose label may be a TeX string.
+_STEP_AND_TICKS = {"step": (old.Maybe(old.REAL), None), "ticks": (old.Maybe(old.REAL), None)}
+_TRACK = {"from": (old.REAL,), "to": (old.REAL,), **_STEP_AND_TICKS}
+# The attributes of each control with a target, beside its label: their types, and the default of
+# each that has one (Rule mtpc-control-entries).
+CONTROL_ATTRIBUTES = {
+    "slider": _TRACK,
+    "range-slider": _TRACK,
+    "dial": _STEP_AND_TICKS,
+    "number-field": {
+        "step": (old.REAL, 1),
+        "buttons": (old.BOOL, True),
+        "typing": (old.BOOL, True),
+    },
+}
+# The controls for which the compiler writes label-tex.
 TEX_LABELS = frozenset("range-slider number-field select multi-select".split())
 
 

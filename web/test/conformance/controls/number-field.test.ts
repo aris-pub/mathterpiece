@@ -1,6 +1,7 @@
 // Conformance tests of the rule number-field (docs/spec/controls.md).
 import { describe, expect, it } from "vitest";
 import type { Type } from "../../../src/doc.ts";
+import { compile } from "../compile.ts";
 import { bool, control, hasInput, input, key, mtpc, num, page, pointer, str, typeInto, valueOf, variable } from "./shared.ts";
 
 type Opts = { step?: number; buttons?: boolean; typing?: boolean; type?: Type; value?: number };
@@ -132,5 +133,39 @@ describe("rule number-field: a number field changes by typing, buttons, arrow ke
     expect(box().value).toBe("5.0");
     expect(outlined()).toBe(true);
     expect(told()).toContain("many");
+  });
+});
+
+describe("rule number-field: a source that the compiler compiles", () => {
+  const compiled = (source: string) => page(`<mtp-number-field model="m" name="f"></mtp-number-field>`, compile(source));
+  const N = "(int n 3 (>= 3) (<= 12)) ";
+
+  it("has buttons, typing and a step of 1 when the source gives none", () => {
+    const model = compiled(`${N}(number-field f n (label 'sides'))`);
+    input("mtp-number-field", "plus").click();
+    expect(valueOf(model, "n")).toBe(4);
+    typeInto(box(), "7");
+    enter(box());
+    expect(valueOf(model, "n")).toBe(7);
+    typeInto(box(), "20");
+    enter(box());
+    expect(valueOf(model, "n")).toBe(12);
+    expect(outlined()).toBe(true);
+  });
+
+  it("has the step that the source gives, also one that reads a variable", () => {
+    const model = compiled(`(real x 0) (real s 0.5 (>= 0.1)) (number-field f x (step s))`);
+    input("mtp-number-field", "plus").click();
+    expect(valueOf(model, "x")).toBe(0.5);
+    model.runtime!.write(model.runtime!.id("s"), null, 2);
+    key(box(), "ArrowUp");
+    expect(valueOf(model, "x")).toBe(2.5);
+  });
+
+  it("has no buttons with (buttons false) and no box with (typing false)", () => {
+    const model = compiled(`${N}(number-field f n (buttons false) (typing false))`);
+    for (const part of ["plus", "minus", "box"]) expect(hasInput("mtp-number-field", part)).toBe(false);
+    key(input("mtp-number-field", "value"), "ArrowUp");
+    expect(valueOf(model, "n")).toBe(4);
   });
 });
