@@ -57,7 +57,7 @@ class TestDocstrings:
     @pytest.mark.parametrize(
         "src",
         [
-            "(motif m () (real k 1 doc@'d' (>= 0)) (circle c (r k)))",
+            "(motif m () (real k const@1 doc@'d' (>= 0)) (circle c (r k)))",
             "(motif m ((real r 1 (>= 0))) (real d (* 2 r) doc@'d') (circle c (r d)))",
         ],
     )

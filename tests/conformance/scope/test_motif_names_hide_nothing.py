@@ -46,7 +46,7 @@ class TestMotifNamesHideNothing:
             "(real c-0 1) (motif m () (circle (name (concat 'c' '-0')) (r 1)))",
             "(foreach i 2 (real @'c-{i}' 1)) (motif m () (circle c-0 (r 1)))",
             "(foreach i 2 (real @'c-{i}' 1)) (motif m () (foreach i 2 (circle @'c-{i}' (r 1))))",
-            "(real c-0 1) (motif m () (foreach i 2 (real @'c-{i}' i)))",
+            "(real c-0 1) (motif m () (foreach i 2 (real @'c-{i}' const@i)))",
         ],
     )
     def test_a_name_built_from_values(self, src):

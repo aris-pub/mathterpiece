@@ -1,6 +1,6 @@
 """Conformance tests of the rule contexts (docs/spec/grammar.md)."""
 
-from ._shared import REJECTION, accepted, in_folder, pytest, rejected, rule
+from ._shared import REJECTION, accepted, compile_error, in_folder, pytest, rejected, rule
 
 
 @rule("contexts")
@@ -43,3 +43,42 @@ class TestContexts:
     )
     def test_items_that_the_body_holds(self, src):
         accepted(src)
+
+
+@rule("contexts")
+class TestAVariableInTheBodyOfAMotif:
+    @pytest.mark.parametrize(
+        "variable",
+        [
+            "(real q 1)",
+            "(real q)",
+            "(real q free@1)",
+            "(real q free@pi)",
+            "(real q (+ 1 2))",
+            "(foreach i 2 (real @'q-{i}' i))",
+            "(real q (g 1))",
+        ],
+    )
+    def test_it_is_not_free(self, variable):
+        before = "(func g ((real x)) (* 2 x)) "
+        compile_error(before + f"(motif m () {variable} (circle c (r 1))) (scene s (m z))")
+
+    @pytest.mark.parametrize(
+        "variable",
+        [
+            "(real q const@1)",
+            "(real q pi)",
+            "(real q (* 2 p))",
+            "(as self) (real q self.p)",
+            "(let ((h p)) (real q h))",
+            "(real q a)",
+            "(real q const@a)",
+            "(real q b)",
+            "(real q (g 1))",
+            "(foreach i 2 (real @'q-{i}' const@i))",
+        ],
+    )
+    def test_it_may_be_bound_or_const(self, variable):
+        before = "(real a 1) (real b const@2) (func g ((real x)) (* pi x)) "
+        src = f"(motif m ((real p 1)) {variable} (circle c (r 1))) (scene s (m z))"
+        accepted(before + src)

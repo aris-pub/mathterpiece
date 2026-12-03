@@ -665,6 +665,7 @@ class _Prover:
         # a motif or a variant is being proved.
         self.scene_names: set[str] = set()
         self.in_motif = False
+        self.motif_params: set[int] = set()
         # While the body of a foreach is proved: the path to each node inside it, and the names
         # that its copies declare.
         self.plan: dict | None = None
@@ -1031,6 +1032,14 @@ class _Prover:
             self.open_scope()
             saved_motif = self.in_motif
             self.in_motif = label != "animation"
+            if self.in_motif:
+                self.motif_params |= {_param_key(p) for p in node.items[2].items}
+                # The name from (as N) stands for the shape, which holds the parameters.
+                self.motif_params |= {
+                    x.items[1].decl
+                    for x in node.items[3:]
+                    if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def)
+                }
             for prm in node.items[2].items:
                 key = _param_key(prm)
                 self.name_scopes[-1][self.decls[key].text] = [(key, {}, None)]
@@ -2550,6 +2559,19 @@ class _Prover:
                 node,
                 rules=("type-values",),
             )
+        if (
+            self.in_motif
+            and not any(_label(c) == "const" for c in conditions)
+            and (
+                not values or _label(values[0]) == "free" or not self.reads_container(values[0])
+            )
+        ):
+            self.fail(
+                "a variable in the body of a motif is never free: write const@X, or make it a"
+                " parameter of the motif",
+                node,
+                rules=("contexts",),
+            )
         bare_list = isinstance(declared, ListT) and declared.item == UNKNOWN
         if bare_list and not values:
             # Rule type-forms: list with no item type takes the type of its value.
@@ -2649,6 +2671,32 @@ class _Prover:
                     ranged = _ranged(base_type, rg.meet(have, want))
                     declared = union(ranged, NONE) if has_none(declared) else ranged
         self.types[name.decl] = declared
+
+    def reads_container(self, node: Node, seen: frozenset = frozenset()) -> bool:
+        """Whether an expression reads a container or a built-in constant, also through the body
+        of a function, a let name or the name of a foreach, so that a variable with it is bound or
+        const (Rule variables)."""
+        for x in _walk_nodes(node):
+            if not isinstance(x, Ref) or x.decl in seen:
+                continue
+            d = self.decls.get(x.decl)
+            inner = None
+            if d is not None and d.kind == "builtin" and x.text in KNOWN_CONSTANTS:
+                return True
+            if x.decl in self.bodies:
+                inner = self.bodies[x.decl][1]
+            elif x.decl in self.let_values:
+                inner = self.let_values[x.decl]
+            elif x.decl in self.foreach_of:
+                inner = self.foreach_of[x.decl].items[2]
+            elif d is not None and d.kind == "binding":
+                if x.decl in self.motif_params:
+                    return True
+            elif _reads_container(x, self.decls):
+                return True
+            if inner is not None and self.reads_container(inner, seen | {x.decl}):
+                return True
+        return False
 
     def function(self, node: Form) -> None:
         head = node.items[0]
