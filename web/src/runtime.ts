@@ -1584,6 +1584,11 @@ export class Runtime {
     return this.functionValue(fid);
   }
 
+  /** The function that an ease or a path holds now. */
+  heldFn(held: { func: number } | Attribute): FnValue {
+    return "func" in held ? this.fn(held.func) : (this.evaluate(held) as FnValue);
+  }
+
   private functionValue(fid: number, around?: Record<string, unknown>): FnValue {
     const params = this.doc.functions[fid]!.params;
     return (args, frame) => this.call(fid, params, args, frame, around);

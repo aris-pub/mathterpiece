@@ -2296,18 +2296,7 @@
                   {
                     "type": "null"
                   },
-                  {
-                    "type": "object",
-                    "required": [
-                      "func"
-                    ],
-                    "properties": {
-                      "func": {
-                        "$ref": "#/$defs/id"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
+                  { "$ref": "#/$defs/functionValue" }
                 ]
               },
               "doc": {
@@ -4629,17 +4618,23 @@
           "minItems": 2,
           "maxItems": 2
         },
+        { "$ref": "#/$defs/functionValue" }
+      ]
+    },
+    "functionValue": {
+      "description": "A function given as an ease or as a path: a function of the file, or a container, free or bound, that holds a function.",
+      "oneOf": [
         {
           "type": "object",
-          "required": [
-            "func"
-          ],
-          "properties": {
-            "func": {
-              "$ref": "#/$defs/id"
-            }
-          },
+          "required": ["func"],
+          "properties": { "func": { "$ref": "#/$defs/id" } },
           "additionalProperties": false
+        },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/attribute" },
+            { "not": { "required": ["start"] } }
+          ]
         }
       ]
     },
@@ -4649,12 +4644,12 @@
       "pattern": "^(#[0-9a-fA-F]{8}|light-dark\\(#[0-9a-fA-F]{8}, #[0-9a-fA-F]{8}\\))$"
     },
     "attribute": {
-      "description": "A free value whose type is a plain name is a value of that type. The compiler writes null for some bools, so null is let through there.",
+      "description": "A free value whose type is a plain name is a value of that type.",
       "allOf": [
         { "$ref": "#/$defs/exactValues" },
         {
           "if": { "required": ["free"], "properties": { "type": { "const": "bool" } } },
-          "then": { "properties": { "free": { "type": ["boolean", "null"] } } }
+          "then": { "properties": { "free": { "type": "boolean" } } }
         },
         {
           "if": { "required": ["free"], "properties": { "type": { "const": "string" } } },

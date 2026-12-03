@@ -34,6 +34,13 @@ class ObjRef:
     id: int
 
 
+@dataclass(frozen=True)
+class BuiltinRef:
+    """A built-in function as a value, written {"builtin": name} (Rule mtpc-values)."""
+
+    name: str
+
+
 @dataclass
 class Attribute:
     """A variable's value or an object's attribute: free (it holds value) or bound (it always

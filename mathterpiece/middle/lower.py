@@ -41,6 +41,7 @@ from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
 from mathterpiece.model import (
     Attribute,
+    BuiltinRef,
     Expr,
     FuncDef,
     Model,
@@ -2013,13 +2014,13 @@ class _Lowerer:
                 if t is not None and not attrs[end].bound and attrs[end].value is not None:
                     # A known end is a value of the type of what the move writes.
                     attrs[end] = Attribute(t, attrs[end].value)
-        path = self.function_id(named["path"].items[1], env) if "path" in named else None
-        if path is not None:
+        path = self.function_value(named["path"].items[1], env) if "path" in named else None
+        if path is not None and not (
+            isinstance(path, Attribute) and path.value == BuiltinRef("lerp")
+        ):
             # A path of null is lerp, so only a path that is another function is written (Rule
             # mtpc-transitions).
-            attrs["path"] = Attribute(
-                old.Prim("path"), None, Expr("func", old.Prim("path"), (path, ()))
-            )
+            attrs["path"] = Attribute(old.Prim("path"), path)
         tr = Obj("transition", None, old.Prim("transition"), attrs=attrs)
         tid = self.add(tr, None)
         return ("move", where, tid, duration, ease)
@@ -2034,23 +2035,10 @@ class _Lowerer:
                     return fallback
         return fallback
 
-    def function_id(self, e: Node, env: dict) -> int | None:
-        """The id in functions of a function that is declared or written with fn, or None for
-        a built-in function."""
-        if isinstance(e, Ref) and e.decl in self.fids:
-            return self.fids[e.decl]
-        if isinstance(e, Ref) and e.decl in self.evaluator.functions:
-            for forms in self.resolved.imported:
-                for f in forms:
-                    if self.is_function(f) and f.items[1].decl == e.decl:
-                        return self.function(f)
-        ex = self.expr(e, env)
-        return ex.args[0] if ex.op == "func" else None
-
-    def ease_of(self, node: Form | None, env: dict):
-        if node is None:
-            return "linear"
-        e = node.items[1]
+    def function_value(self, e: Node, env: dict):
+        """A function given as an ease or as a path, as the model holds it: ("func", id) for a
+        function that reads no name from around it, and otherwise a container, which the runtime
+        evaluates when the movement starts (Rule mtpc-transitions)."""
         if isinstance(e, Ref) and e.decl in self.fids:
             return ("func", self.fids[e.decl])
         if isinstance(e, Ref) and e.decl in self.evaluator.functions:
@@ -2058,6 +2046,21 @@ class _Lowerer:
                 for f in forms:
                     if self.is_function(f) and f.items[1].decl == e.decl:
                         return ("func", self.function(f))
+        ex = self.expr(e, env)
+        while ex.op == "if" and ex.args[0].known:
+            ex = ex.args[1] if ex.args[0].value else ex.args[2]
+        if ex.op == "func" and not ex.args[1]:
+            return ("func", ex.args[0])
+        if ex.op == "builtinfunc":
+            return Attribute(ex.type, BuiltinRef(ex.args[0]))
+        if ex.known:
+            return Attribute(ex.type, ex.value)
+        return Attribute(ex.type, None, ex)
+
+    def ease_of(self, node: Form | None, env: dict):
+        if node is None:
+            return "linear"
+        e = node.items[1]
         if (
             isinstance(e, Form)
             and isinstance(e.items[0], Ref)
@@ -2066,10 +2069,7 @@ class _Lowerer:
             and e.items[0].text == "steps"
         ):
             return ("func", self.steps_ease(e))
-        ex = self.expr(e, env)
-        if ex.op == "func":
-            return ("func", ex.args[0])
-        return "linear"
+        return self.function_value(e, env)
 
     def steps_ease(self, node: Form) -> int:
         """(steps N (at P)) as the function that it is (Rule steps-ease): the number of the N
@@ -2785,7 +2785,12 @@ class _Lowerer:
             self.seed_object(node.decl)
         self.lower_lazy(node.decl)
         i = self.ids.get(node.decl)
+        if i is None and isinstance(self.values.get(node.decl), Closure):
+            return self.closure(self.values[node.decl], t, node)
         if i is None:
+            v = self.values.get(node.decl)
+            if isinstance(v, tuple) and v[:1] == ("builtin",):
+                return Expr("builtinfunc", t, (RUNTIME_NAMES.get(v[1], v[1]),))
             return _lit(t, None)
         obj = self.model.objects[i]
         if obj.kind == "variable":
@@ -2793,6 +2798,20 @@ class _Lowerer:
                 t = obj.value.type
             return Expr("read", t, (i, None, None), frozenset({(i, None)}))
         return Expr("obj", obj.type, (i,))
+
+    def closure(self, f: Closure, t: old.Type, node: Node) -> Expr:
+        """A function known when compiling that a name holds, such as a parameter of an
+        animation, as an entry of functions."""
+        if f.decl in self.fids:
+            return Expr("func", t, (self.fids[f.decl], ()))
+        saved = self.values
+        self.values = {**saved, **f.env}
+        for key in f.params:
+            self.values.pop(key, None)
+        try:
+            return self.function_of(f.params, f.body, t, {}, node)
+        finally:
+            self.values = saved
 
     def part(self, node: Form, t: old.Type, env: dict) -> Expr:
         whole_node, key = node.items[1], node.items[2]
@@ -2946,6 +2965,9 @@ class _Lowerer:
             if isinstance(params_node, Def)
             else [_param_key(p) for p in params_node.items]
         )
+        return self.function_of(keys, node.items[2], t, env, node)
+
+    def function_of(self, keys: list, body_node: Node, t: old.Type, env: dict, node: Node) -> Expr:
         inner = dict(env)
         params = []
         ft = t if isinstance(t, old.FuncT) else None
@@ -2958,7 +2980,7 @@ class _Lowerer:
         # mtpc-frames).
         saved, self.frame = self.frame, "caller"
         try:
-            body = self.expr(node.items[2], inner)
+            body = self.expr(body_node, inner)
         finally:
             self.frame = saved
         fid = len(self.model.functions)

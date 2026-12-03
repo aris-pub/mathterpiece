@@ -157,6 +157,13 @@ describe("the runtime refuses a .mtpc", () => {
     ["with a canvas that shows a variable", "where a shape or a scene must be", (_, at, id) => {
       at("v")["shows"] = [id("k")];
     }],
+    ["with an ease that is a function that it does not hold", "is not in the file", (doc) => {
+      doc["objects"][kindOf(doc, "animation")]["steps"][4] = { func: 9 };
+    }],
+    ["with a path whose function reads a name that is not bound", "is not bound here", (doc) => {
+      const path = { type: { func: ["real"], result: "real" }, bound: ["func", { func: ["real"], result: "real" }, 0, ["zz"]], deps: [] };
+      doc["objects"][kindOf(doc, "transition")]["path"] = path;
+    }],
     ["with a move along an entry that is not a transition", "where a transition must be", (doc) => {
       doc["objects"][kindOf(doc, "animation")]["steps"][2] = kindOf(doc, "animation");
     }],

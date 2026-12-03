@@ -2,10 +2,14 @@
 // and the path (a straight line by default) gives the value there (docs/reference.md,
 // "Transitions and animations").
 import { mix } from "./builtins.ts";
+import type { Attribute } from "./doc.ts";
 import type { FnValue } from "./runtime.ts";
 
 /** An ease as a move carries it (docs/mtpc.md, "Steps"). */
-export type Ease = string | ["step", number] | ["step-ease", number] | { func: number };
+/** A function as an ease or a path holds it: an entry of functions, or a container. */
+export type HeldFn = { func: number } | Attribute;
+
+export type Ease = string | ["step", number] | ["step-ease", number] | HeldFn;
 
 // The straight line a move with no ease takes; every other ease is a step or a function, the
 // usual ones in the standard library's ease file.
@@ -14,7 +18,7 @@ export const EASES: Record<string, (t: number) => number> = {
 };
 
 /** How far along a move is at progress p in [0, 1]. */
-export function applyEase(ease: Ease, p: number, fn: (id: number) => FnValue): number {
+export function applyEase(ease: Ease, p: number, fn: (held: HeldFn) => FnValue): number {
   if (typeof ease === "string") return EASES[ease]!(p);
   if (Array.isArray(ease)) {
     const [kind, n] = ease;
@@ -22,7 +26,7 @@ export function applyEase(ease: Ease, p: number, fn: (id: number) => FnValue): n
     if (kind === "step") return p >= 1 ? 1 : Math.min(Math.floor(p * n) + 1, n) / n;
     return p >= n ? 1 : 0;
   }
-  return Number(fn(ease.func)([p], null));
+  return Number(fn(ease)([p], null));
 }
 
 /** What kind of value is moved, for how it moves when no path is given. */

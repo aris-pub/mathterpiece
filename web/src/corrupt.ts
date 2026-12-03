@@ -295,11 +295,17 @@ class Checks {
     }
     if (o.kind === "transition") {
       for (const key of ["ease", "path"] as const) {
-        const v = o[key] as { func?: number } | null;
-        if (v && typeof v === "object" && "func" in v) this.fnId(v.func, `${at}/${key}/func`);
+        this.held(o[key], `${at}/${key}`, i);
       }
     }
     if (o.kind === "animation") this.step(o.steps!, `${at}/steps`, i);
+  }
+
+  /** A function given as an ease or a path: an entry of functions, or a container. */
+  private held(v: unknown, where: string, id: number): void {
+    if (v === null || typeof v !== "object" || Array.isArray(v)) return;
+    if ("func" in v) this.fnId(v.func, `${where}/func`);
+    else this.containers.push({ id, attr: null, p: v as Attribute, where, names: [] });
   }
 
   private step(s: Step, where: string, animation: number): void {
@@ -308,8 +314,7 @@ class Checks {
         if (!this.standIns.has(animation)) this.target(s[1], `${where}/1`);
         else this.id(s[1][0], `${where}/1/0`);
         this.id(s[2], `${where}/2`, ["transition"]);
-        const ease = s[4] as { func?: number };
-        if (ease && typeof ease === "object" && "func" in ease) this.fnId(ease.func, `${where}/4/func`);
+        this.held(s[4], `${where}/4`, animation);
         return;
       }
       case "loop":

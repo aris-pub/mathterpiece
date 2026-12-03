@@ -455,8 +455,12 @@ This rule exists so that the runtime knows the ends, the duration, the ease and 
 An entry of kind `transition` has these members:
 
     {"from": V | null, "to": V | null, "duration": seconds | null,
-     "ease": "linear" | ["step", n] | ["step-ease", p] | {"func": id} | null,
-     "path": null | {"func": id}}
+     "ease": "linear" | ["step", n] | ["step-ease", p] | F | null,
+     "path": null | F}
+
+`F` is a function: `{"func": id}`, or a container that holds a function, free or bound, such as a
+bound one whose function reads names from around it. The runtime reads the container once, when a
+`move` along the transition starts.
 
 A `transition` never changes. The runtime reads each of its `from` and `to`, V free, started or
 bound, once, when a `move` along it starts. `null` for `from` or `to` is the value of the target when

@@ -201,6 +201,73 @@ def _frames(x):
             yield from _frames(v)
 
 
+class TestEasesAndPaths:
+    """Rule mtpc-transitions: the ease and the path of a movement keep the names that they read."""
+
+    HEAD = """(real k 0) (real n 0.5 (>= 0) (<= 1)) (bool b true) (point p [0 0])
+(func square ((unit t)) (* t t))
+(animation slow ((ease f)) (move k (to 5) (duration 1) (ease f)))
+"""
+
+    def transition(self, rest):
+        d = doc(self.HEAD + rest)
+        return d, next(o for o in d["objects"] if o["kind"] == "transition")
+
+    def ease(self, e):
+        d, tr = self.transition(f"(button go (move k (to 5) (duration 1) (ease {e})))")
+        steps = next(o for o in d["objects"] if o["kind"] == "animation")["steps"]
+        assert steps[4] == tr["ease"]
+        return d, tr["ease"]
+
+    def test_an_fn_that_reads_a_let_name(self):
+        d, ease = self.ease("(let ((c (* 0.5 n))) (fn ((unit t)) (* t c)))")
+        assert ease["bound"][0] == "let"
+        name = ease["bound"][2][0][0]
+        assert ease["bound"][3][0] == "func" and ease["bound"][3][3] == [name]
+        assert ease["deps"] == [[d["names"]["n"], None]]
+
+    def test_a_choice_of_two_functions(self):
+        d, ease = self.ease("(if b square (fn ((unit t)) t))")
+        assert ease["bound"][0] == "if"
+        assert [d["names"]["b"], None] in ease["deps"]
+
+    def test_a_choice_known_when_compiling(self):
+        d, ease = self.ease("(if true square (fn ((unit t)) t))")
+        assert d["functions"][ease["func"]]["body"][2] == "*"
+
+    def test_a_built_in_function(self):
+        assert self.ease("sqrt")[1]["free"] == {"builtin": "sqrt"}
+
+    def test_a_function_that_reads_no_name_from_around_it(self):
+        assert self.ease("(fn ((unit t)) (* t n))")[1] == {"func": 0}
+
+    def test_a_path_that_reads_a_let_name(self):
+        path = "(let ((c (* 0.5 n))) (fn (u v e) (lerp u v (* c e))))"
+        _, tr = self.transition(f"(button go (move p (to [1 2]) (duration 1) (path {path})))")
+        assert tr["path"]["bound"][0] == "let"
+
+    def test_a_path_of_lerp_is_null(self):
+        _, tr = self.transition("(button go (move p (to [1 2]) (duration 1) (path lerp)))")
+        assert tr["path"] is None
+
+    def test_a_function_given_to_an_animation(self):
+        _, tr = self.transition("(button go (slow square))")
+        assert tr["ease"] == {"func": 0}
+
+    def test_a_function_held_by_a_let_around_declarations(self):
+        rest = (
+            "(let ((f (fn ((unit t)) (* t n)))) (button go (move k (to 5) (duration 1) (ease f))))"
+        )
+        assert self.transition(rest)[1]["ease"] == {"func": 0}
+
+    def test_the_ease_of_a_group_and_of_a_canvas(self):
+        e = "(let ((c (* 0.5 n))) (fn ((unit t)) (* t c)))"
+        group = f"(button go (in-order (defaults (ease {e})) (move k (to 5) (duration 1))))"
+        canvas = f"(scene s (circle c (r 1))) (canvas v (toggle-duration 1) (toggle-ease {e}) s)"
+        for rest in (group, canvas):
+            assert self.transition(rest)[1]["ease"]["bound"][0] == "let"
+
+
 class TestFramesAndDeps:
     """Rules mtpc-frames and mtpc-deps."""
 

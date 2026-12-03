@@ -69,7 +69,9 @@ class _Deps:
             # The variables of the body of a motif read in the frame of their shape. The frame
             # around that shape shares fewer frames with any entry, so its deps hold theirs.
             frame = self.around(obj.parent)
-            for attr in (*obj.attrs.values(), *_attributes(obj.data)):
+            # The ease and the path of a movement are containers held as values.
+            held = [a.value for a in obj.attrs.values()]
+            for attr in (*obj.attrs.values(), *_attributes(held), *_attributes(obj.data)):
                 for slot in ("expr", "start"):
                     e = getattr(attr, slot)
                     if e is not None:
