@@ -55,6 +55,7 @@ from mathterpiece.middle.types import (
     Refined,
     Type,
     Union,
+    default_number,
     has_length,
     has_none,
     held,
@@ -431,8 +432,8 @@ def _walk_nodes(node: Node):
 
 def _has_default(t: Type) -> bool:
     """Whether a type has a default value (Rule type-values): an object type has none, and nor
-    does a ratio or a real whose least value is an open end, nor a string whose length is not
-    that of the empty string."""
+    does a number type that 0 is not of and that holds no (>= c) and no (<= c), nor a string whose
+    length is not that of the empty string."""
     if has_none(t):
         return True
     core = without_none(t)
@@ -446,10 +447,7 @@ def _has_default(t: Type) -> bool:
         choices = core.one_of if core.one_of is not None else ("",)
         return any(len(c) == core.length for c in choices)
     if isinstance(core, Refined) and core.one_of is None:
-        k = _number(_strip(core))
-        lo_bad = core.lo is not None and core.lo_open and k in (1, 2) and core.lo >= 0
-        hi_bad = core.hi is not None and core.hi_open and k in (1, 2) and core.hi <= 0
-        return not (lo_bad or hi_bad)
+        return default_number(core) is not None
     return True
 
 

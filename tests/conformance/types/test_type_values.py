@@ -106,3 +106,41 @@ class TestTypeValues:
     )
     def test_a_variable_of_a_type_with_no_default(self, src):
         compile_error(src)
+
+
+@rule("type-values")
+class TestTheDefaultOfANumberTypeThatZeroBreaks:
+    @pytest.mark.parametrize(
+        "conditions, expected",
+        [
+            ("(>= 1)", 1),
+            ("(>= 1) (< 3)", 1),
+            ("(>= 1) (<= 3)", 1),
+            ("(<= -1)", -1),
+            ("(> -3) (<= -1)", -1),
+            ("(> 0) (<= 3)", 3),
+            ("(< 0) (>= -3)", -3),
+            ("(> -1)", 0),
+            ("(>= 0) (< 3)", 0),
+        ],
+    )
+    @pytest.mark.parametrize("t", ["int", "ratio", "real"])
+    def test_the_bound_that_the_type_holds(self, t, conditions, expected):
+        assert accepted(f"({t} v {conditions})").get("v").value.value == expected
+        assert accepted(f"(({t} {conditions}) v)").get("v").value.value == expected
+        call = accepted(f"(func f ((({t} {conditions}) k)) k) ({t} v (f))")
+        assert call.get("v").value.value == expected
+
+    @pytest.mark.parametrize("conditions", ["(> 0)", "(< 0)", "(> 0) (< 3)", "(> 1)", "(< -1)"])
+    @pytest.mark.parametrize("t", ["int", "ratio", "real"])
+    def test_a_type_with_no_default(self, t, conditions):
+        compile_error(f"({t} v {conditions})")
+        compile_error(f"(list[({t} {conditions})] v (length 2))")
+        compile_error(f"(func f ((({t} {conditions}) k)) 1) (int v (f))")
+        accepted(f"({t}|none v {conditions})")
+
+    def test_a_parameter_of_a_motif(self):
+        src = "(motif m (((real (> 0) (<= 3)) k)) (circle_ (r k))) (scene s (m d)) (real v d.k)"
+        m = accepted(src)
+        assert m.get("d").attrs["k"].value == 3
+        compile_error(src.replace("(<= 3)", "(< 3)"))

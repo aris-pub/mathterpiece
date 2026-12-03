@@ -3494,13 +3494,10 @@ def _default_value(t: new.Type):
             return base.one_of[0]
         if _strip(base) == new.STRING:
             return ""
-        lo, hi = base.lo, base.hi
-        core = _strip(base)
-        zero = 0.0 if core == new.REAL else 0
-        if lo is not None and Fraction(lo) > 0 or hi is not None and Fraction(hi) < 0:
-            v = lo if lo is not None and Fraction(lo) > 0 else hi
-            return float(v) if core == new.REAL else _plain(v)
-        return zero
+        v = new.default_number(base)
+        if v is None:
+            return 0
+        return float(v) if _strip(base) == new.REAL else _plain(v)
     core = _strip(base)
     return {
         new.INT: 0,
