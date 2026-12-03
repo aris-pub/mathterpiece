@@ -240,14 +240,6 @@ formula, and the members of a shape whose type is a motif. A palette is a record
 `(palette marks (yellow #'e6c200') (blue #'0072b2'))` at the top level, `marks.yellow` is the
 attribute `yellow` of the record `marks`, and not the color `yellow`.
 
-:::{admonition} Code differs
-:class: note
-A `K` that is not a string literal is read only as the name of a member: with a group `g`,
-`(. g (concat 'shift-' 'x'))` is the error "the group has no member 'shift-x'" (`_Prover.member_by`
-in mathterpiece/middle/prove.py). A member named like an attribute of its group, as
-`(group g (circle shift-x (r 1)))`, compiles. Bead mtp-08wd.49.
-:::
-
 ### A movement group written as a step
 
 This rule exists to specify how the runtime plays a movement group inside another one.

@@ -2727,6 +2727,16 @@ class _Lowerer:
 
     def part(self, node: Form, t: old.Type, env: dict) -> Expr:
         whole_node, key = node.items[1], node.items[2]
+        if not isinstance(key, StrLit):
+            try:
+                known = self.known(key, env)
+            except NotKnown:
+                known = None
+            if isinstance(known, str):
+                # A string known when compiling chooses an attribute or a member by name, as a
+                # string literal does (Rule dot-name-part).
+                key = StrLit(known, key.pos)
+                node = Form((*node.items[:2], key), node.pos)
         if isinstance(whole_node, Ref) and isinstance(key, StrLit):
             self.lower_lazy(whole_node.decl)
             member = self.palette_members.get((whole_node.decl, key.value))

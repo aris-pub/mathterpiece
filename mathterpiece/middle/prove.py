@@ -1363,6 +1363,15 @@ class _Prover:
                     if shape is not None:
                         members[f" {k}"] = shape
                 elif len(x.items) > 1 and isinstance(x.items[1], Def):
+                    if kind != "scene" and x.items[1].text in COLLECTION_ATTRIBUTES[kind]:
+                        # (. g K) would not tell the member from the attribute (Rule
+                        # dot-name-part).
+                        self.fail(
+                            f"the member {x.items[1].text} has the name of an attribute of"
+                            f" its {kind}",
+                            x.items[1],
+                            rules=("dot-name-part",),
+                        )
                     label = _label(x)
                     shape = label if label in SHAPE_ATTRIBUTES else _nullable_shape(x.items[0])
                     if (
@@ -2464,6 +2473,10 @@ class _Prover:
             whole = ListT(value.item, value.length)
         key = node.items[2]
         label = key.value if isinstance(key, StrLit) else None
+        if label is None and isinstance(self.known(key), str):
+            # A string known when compiling chooses an attribute or a member by name, as a
+            # string literal does (Rule dot-name-part).
+            label = self.known(key)
         nullable = has_none(self.expr(node.items[1]))
         if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
             if label != "duration":
@@ -3727,6 +3740,16 @@ MOVING_LISTENERS = frozenset(
 )
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y"})
+# The attributes of a collection: the named arguments of its signature but defaults, its name
+# and its members (Rule collection-signatures).
+_GROUP_ATTRIBUTES = frozenset(
+    "shift-x shift-y rotate scale-x scale-y clip fixed-size doc name members".split()
+)
+COLLECTION_ATTRIBUTES = {
+    "group": _GROUP_ATTRIBUTES,
+    "row": _GROUP_ATTRIBUTES | {"gap", "align"},
+    "column": _GROUP_ATTRIBUTES | {"gap", "align"},
+}
 SPREAD_ATTRIBUTES = frozenset(
     """fill stroke stroke-width opacity fill-opacity stroke-opacity dash line-cap line-join
     drawn pointer-events""".split()
