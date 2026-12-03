@@ -441,7 +441,8 @@ class Reading(Transformer):
         for x in c[1:]:
             if isinstance(x, Token):
                 for part in x.value.split("."):
-                    whole = _dot(whole, Name((part,)))
+                    # The text after a dot is a label (Rule dot-name-part).
+                    whole = _dot(whole, StrLit(part))
             else:
                 whole = _dot(whole, x)
         return whole

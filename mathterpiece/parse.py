@@ -347,7 +347,7 @@ class _Parser:
                 if not part:
                     raise ParseError("expected a name after '.'", part_pos)
                 for name in _name_parts(part, part_pos, after_dot=True):
-                    whole = Form((Name((".",), at), whole, Name((name,), part_pos)), at)
+                    whole = Form((Name((".",), at), whole, StrLit(name, part_pos)), at)
             else:
                 index = self.items_in("brackets")
                 if len(index) != 1:

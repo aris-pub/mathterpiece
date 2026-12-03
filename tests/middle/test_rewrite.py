@@ -61,7 +61,6 @@ class TestDots:
     def test_an_item_needs_one_expression(self):
         error("(f xs[a b])")
 
-    @pytest.mark.xfail(strict=True, reason="mtp-08wd.25: the parser reads the part as a name")
     def test_a_name_string_with_parts(self):
         same("(f @'d-{k}'.pos)", "(f (. (name (concat 'd-' (fmt k))) 'pos'))")
 
