@@ -130,10 +130,12 @@ def prover(resolved: Resolved) -> _Prover:
         # Each file has its own names (Rule names-from-values).
         p.name_scopes = [{}]
         for f in forms:
+            p.listener_places(f)
             p.item(f)
     p.name_scopes = [{}]
     for f in resolved.forms:
         p.top_level(f)
+        p.listener_places(f)
         p.item(f)
     return p
 
@@ -1325,6 +1327,30 @@ class _Prover:
                 node,
                 rules=("contexts",),
             )
+
+    def listener_places(self, node: Node, in_view: bool = False) -> None:
+        """Rule listeners-in-views: a listener is written only in the body of a view."""
+        if not isinstance(node, Form) or not node.items:
+            return
+        label = _label(node)
+        # A listener has no name, so (on-click N) with a name is a parameter of that type.
+        listener = label in LISTENER_HEADS and not (
+            len(node.items) > 1 and isinstance(node.items[1], Def)
+        )
+        if listener and not in_view:
+            self.fail(
+                f"an {label} is written only in the body of a view",
+                node,
+                rules=("listeners-in-views",),
+            )
+        if label in ("canvas", "readout", "display"):
+            start = 2
+        elif in_view and label in ("let", "foreach"):
+            start = 2 if label == "let" else 3
+        else:
+            start = len(node.items)
+        for k, x in enumerate(node.items):
+            self.listener_places(x, k >= start)
 
     def docstring(self, node: Form) -> None:
         """Rule docstrings: one docstring, a plain string literal, after the arguments of a
