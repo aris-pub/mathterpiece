@@ -495,7 +495,9 @@ So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`par
 :::{admonition} Code differs
 :class: note
 The runtime writes a bool as `True` or `False`, a point and a list as a Python tuple such as
-`(1.0, 2.5)`, a ratio as a real, and a complex as `(1+2j)` (web/src/runtime.ts, `show`).
+`(1.0, 2.5)`, a ratio as a real, and a complex as `(1+2j)` (`show` in web/src/runtime.ts). The
+compiler follows the rule when it folds a call, so `f'{b}'` for a bool `b` that is true is
+`'true'` when folded and `'True'` while drawing. Bead mtp-08wd.19.
 :::
 
 ## Eases
@@ -530,21 +532,3 @@ This rule exists to list the built-in constants.
 The value of each constant is the binary64 number nearest to the number in its row.
 ```
 
-:::{admonition} Code differs
-:class: note
-- The compiler names `sorted`, `reversed`, `tint` and `shade` `sort`, `reverse`, `lighten` and
-  `darken` (mathterpiece/builtins.py, line 347, and compiler.py, line 189). It has no `first`,
-  `places`, `unwrap`, `rgb` or `steps`. `(round X K)` rounds to K places instead, and
-  `(step N)` and `(step-ease P)` are eases ({doc}`heads`).
-- The compiler has the built-in functions `to-polar`, `rotate`, `translate`, `scale` and
-  `transform`, which the spec does not have (builtins.py, lines 341 to 345, and compiler.py,
-  line 2634). Bead mtp-1vyc.
-- The inverse functions in degrees evaluate to a `real`, with the range -90 to 90 or 0 to 180
-  (builtins.py, lines 325 to 334), and the arguments of the functions in degrees may only be reals. Bead mtp-dp9y.
-- The range of `(rand lo hi)` and of `(rand-int lo hi)` is the whole number limit unless both
-  bounds are known when compiling (compiler.py, lines 2507 to 2523).
-- `places` with a negative K has the whole number limit as its range when an end of X is 10¹⁵ or
-  more (compiler.py, line 7166).
-
-Beads mtp-qnfd, mtp-6a4r and mtp-08wd.12 make the compiler follow the rules.
-:::
