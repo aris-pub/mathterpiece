@@ -2197,6 +2197,8 @@ class _Prover:
                     expected = union(expected, NONE) if nullable else expected
                     expected = self.unless_checked(expected, x.items[1])
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
+                if kind in ("slider", "dial") and label in ("step", "ticks") and values:
+                    self.above_0(x.items[1], values[0], label, kind)
             else:
                 slot = slots[min(k, len(slots) - 1)] if slots else None
                 if slot is not None and slot["name"] in ("TARGET", "LOW", "HIGH"):
@@ -2228,6 +2230,18 @@ class _Prover:
                         self.check(t, expected, x, f"the argument {slot['name']}")
                 if slot is not None and slot["mult"] not in ("*", "+"):
                     k += 1
+
+    def above_0(self, node: Node, t: Type, label: str, kind: str) -> None:
+        """A step or a ticks that is 0 or below is a compile error (Rule slider-and-dial). One whose
+        value is not known when compiling is refused when none of its values is above 0."""
+        values = [
+            self.evaluate_in(node, self.with_lets(node, env))
+            for env in self.loop_copies(self.loops_read([node]), {})
+        ]
+        values.append(self.known(node))
+        ends = _rng(t)
+        if any(_is_plain_number(v) and v <= 0 for v in values) or ends is not None and ends[1] <= 0:
+            self.fail(f"the {label} of a {kind} is above 0", node, rules=("slider-and-dial",))
 
     def control_target(self, x: Node, slot: dict) -> None:
         t = self.expr(x)
