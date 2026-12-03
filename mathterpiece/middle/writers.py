@@ -915,8 +915,8 @@ class _Writers:
                 if _label(m) == "move" and len(m.items) > 1:
                     targets.append(m.items[1])
         keys = [key for target in targets for key in self.prover.string_keys(target)]
-        if any(holds_guards(x) for x in node.items[1:]):
-            # What a guard names is compared in each copy with what the writer writes there.
+        if len(targets) > 1 or any(holds_guards(x) for x in node.items[1:]):
+            # What a guard names, and what two movements write to, is compared in each copy.
             keys += [key for target in targets for key in self.member_keys(target)]
             keys += [x for use in self.uses(node) for x in use.items[1:]]
         for use in self.uses(node):
@@ -1350,10 +1350,15 @@ class _Writers:
                 self.prover.no_drawn_name(args[whole.decl], "the target of a movement")
             self.free_field(node, stand_in)
             out = []
-            for owner, env in self.owners(whole, args):
+            owners = self.owners(whole, args)
+            for owner, env in owners:
                 out += self.attribute_target(owner, env, part.value, node, stand_in)
             if isinstance(whole, Ref) and whole.decl in self.kinds or self.named_copies(whole):
                 return out
+            if len(owners) == 1:
+                # A member of a group, a shape of the body of a motif or a name of a let.
+                around = self.motifs_around(whole, args)
+                return [(*c, around) for c in out] if around else out
             if (self.is_variable(whole) or self.keys_read(whole)) and part.value in ("x", "y"):
                 # The x or the y of a point variable is a part of that variable, written with the
                 # coordinate that coordinate() gives (Rule target-containers).
@@ -1370,6 +1375,18 @@ class _Writers:
                 rules=("writable-targets",),
             )
         return []
+
+    def motifs_around(self, node: Node, args: dict) -> str:
+        """The shapes declared with a motif through which an expression names a shape. The shapes
+        of a body have one key for every shape that is declared with that motif."""
+        if isinstance(node, Ref) and self.prover is not None:
+            bound = args.get(node.decl, self.prover.let_values.get(node.decl))
+            return self.motifs_around(bound, {}) if bound is not None else ""
+        if _label(node) != "." or len(node.items) != 3:
+            return ""
+        whole = node.items[1]
+        here = [x for x in self.owners(whole, args) if x[0] in self.template_of]
+        return self.motifs_around(whole, args) + (repr(here) if here else "")
 
     def part_of_pos(self, node: Node, args: dict) -> Node:
         """c.pos.x and c.pos[0] of a shape c are c.x, and c.pos.y and c.pos[1] are c.y (Rule
