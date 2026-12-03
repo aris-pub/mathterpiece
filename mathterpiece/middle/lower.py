@@ -1619,9 +1619,11 @@ class _Lowerer:
         b = shift.expr if shift.bound else _lit(old.POINT, shift.value)
         xs = [Expr("part", old.REAL, (b, _lit(old.INT, k)), b.deps) for k in (0, 1)]
         moved = Expr("translate", old.TRANSFORM, tuple(xs), _deps(*xs))
-        return Attribute(
-            old.TRANSFORM, None, Expr("transform", old.TRANSFORM, (a, moved), _deps(a, moved))
-        )
+        e = Expr("transform", old.TRANSFORM, (a, moved), _deps(a, moved))
+        if all(_label(x) == "const" or self.safe_known(x) is not None for x in frame.values()):
+            # The runtime computes each X once, when the page opens (Rule const-value).
+            return Attribute(_const_type(old.TRANSFORM), None, start=e)
+        return Attribute(old.TRANSFORM, None, e)
 
     def translate(self, frame: dict) -> Attribute:
         nodes = [frame.get("shift-x"), frame.get("shift-y")]

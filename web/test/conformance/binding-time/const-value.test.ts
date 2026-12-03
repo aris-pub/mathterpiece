@@ -37,6 +37,14 @@ describe("rule const-value: a const container whose X is not known when compilin
     expect(v("x")).toBe(2);
   });
 
+  it("sets the frame of a canvas once", () => {
+    const [rt, v] = live(`(real k 2) (scene s (circle c (r 1))) (canvas w s (shift-x const@k) (rotate const@(* 45 k)))`);
+    const first = v("w", "transform") as number[];
+    expect(first[4]).toBeCloseTo(2);
+    rt.write(rt.id("k"), null, 5);
+    expect(v("w", "transform")).toEqual(first);
+  });
+
   it("reads a random value once", () => {
     const [rt, v] = live(`(import rand rand shuffled) (rand-seed sd 1)
 (real c const@(rand 0 1)) (list[int] o const@(shuffled (range 0 8))) (real r (rand 0 1))`);
