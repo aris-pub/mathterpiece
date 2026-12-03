@@ -2221,6 +2221,9 @@ class _Prover:
                 n, r = whole.length, _rng(self.expr(key))
                 if n is None or r is None or not rg.inside(r, (-n, n - 1)):
                     t = union(t, NONE)
+            elif label is not None:
+                # A list has the one attribute length (Rule dot-name-part).
+                self.fail(f"a list has no attribute {label!r}", key)
         elif isinstance(whole, Obj) and whole.kind == "record" and whole.key in self.fields:
             if label is not None and label not in self.fields[whole.key]:
                 self.fail(f"the record has no attribute {label!r}", key)

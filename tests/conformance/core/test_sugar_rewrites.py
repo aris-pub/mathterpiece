@@ -57,10 +57,11 @@ class TestSugarRewrites:
         )
         same_meaning(SCENE + "(real v g[0].r)", SCENE + "(real v (. (. g 0) 'r'))")
 
-    def test_a_part_is_rewritten_with_the_name_in_scope(self):
+    def test_a_part_is_a_label_even_with_a_name_in_scope(self):
+        # The text after a dot is a label and not a name (Rule dot-name-part).
         same_meaning(
-            "(list[real] xs {3 4}) (real v (let ((r 1)) xs.r))",
-            "(list[real] xs {3 4}) (real v (let ((r 1)) (. xs r)))",
+            "(scene s (circle p (r 2))) (real v (let ((r 1)) p.r))",
+            "(scene s (circle p (r 2))) (real v (let ((r 1)) (. p 'r')))",
         )
 
     def test_when(self):
