@@ -83,3 +83,47 @@ class TestListenersInViews:
 
     def test_a_parameter_may_have_the_type_of_a_listener(self):
         accepted("(func f ((on-click k)) (type-of k))")
+
+    @pytest.mark.parametrize(
+        "listener",
+        [
+            "(on-view (move none))",
+            "(on-ready (move none))",
+            "(on-pointermove (move none))",
+            "(on-pointermove c (move none))",
+            "(on-click c (move none))",
+            "(on-drag c c.pos)",
+            "(on-release c (move none))",
+            "(on-dragstart c (move none))",
+            "(on-dragend c (move none))",
+            "(on-enter c (move none))",
+            "(on-leave c (move none))",
+            "(on-click g.t (move none))",
+            "(on-show c (at-once (move c.drawn (to 1)) (move c.opacity (to 1))))",
+        ],
+    )
+    @pytest.mark.parametrize("around", ["{}", "(let ((i 2)) {})", "(foreach i 2 {})"])
+    def test_a_display_holds_no_listener_on_a_shape_or_on_another_formula(self, listener, around):
+        before = (
+            "(scene s (circle c (r 1))) (formula f $'\\term{t}{x}') (formula g $'\\term{t}{x}') "
+        )
+        compile_error(f"{before}(display d f {around.format(listener)})")
+
+    @pytest.mark.parametrize("around", ["{}", "(let ((i 2)) {})", "(foreach i 1 {})"])
+    def test_a_display_holds_listeners_on_the_terms_of_its_formula(self, around):
+        listeners = around.format(
+            "(on-click f.t (move none)) (on-enter f.t (move none)) (on-leave f.t (move none))"
+            " (on-drag f.t (move k (to 1) (duration 0))) (on-live (move none))"
+            " (on-quiet (move none))"
+        )
+        accepted(f"(real k 0) (formula f $'\\term{{t}}{{x}}') (display d f {listeners})")
+
+    @pytest.mark.parametrize("listener", ["on-click", "on-enter", "on-leave", "on-drag"])
+    @pytest.mark.parametrize("around", ["{}", "(let ((i 2)) {})", "(let ((u f.t)) {})"])
+    def test_a_canvas_holds_no_listener_on_a_term(self, listener, around):
+        source = "u" if "((u " in around else "f.t"
+        listener = f"({listener} {source} (move k (to 1) (duration 0)))"
+        compile_error(
+            "(real k 0) (scene s (circle c (r 1))) (formula f $'\\term{t}{x}')"
+            f" (canvas v s {around.format(listener)})"
+        )

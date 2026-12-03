@@ -632,6 +632,8 @@ class _Prover:
         self.in_body = 0
         self.evaluator = None
         self.in_page = 0
+        # The view whose body is being proved.
+        self.view: Form | None = None
         # Each attribute that a declaration sets, by the key of the object and the label.
         self.attributes_set: dict[tuple, Node] = {}
         # The members of each collection, and the shapes of the body of each motif, as pairs of a
@@ -1888,7 +1890,7 @@ class _Prover:
 
     def listener_places(self, node: Node, view: str | None = None) -> None:
         """Rule listeners-in-views: a listener is written only in the body of a view, and a readout
-        holds only the listeners on-live and on-quiet. view is the kind of the view whose body
+        or a display holds only some kinds of listener. view is the kind of the view whose body
         holds the node."""
         if not isinstance(node, Form) or not node.items:
             return
@@ -1906,6 +1908,13 @@ class _Prover:
         if listener and view == "readout" and label not in ("on-live", "on-quiet"):
             self.fail(
                 f"a readout holds no {label}: its listeners are on-live and on-quiet",
+                node,
+                rules=("listeners-in-views",),
+            )
+        if listener and view == "display" and label not in DISPLAY_LISTENERS:
+            self.fail(
+                f"a display holds no {label}: its listeners are on-live, on-quiet and those on a"
+                " term of its formula",
                 node,
                 rules=("listeners-in-views",),
             )
@@ -2138,6 +2147,8 @@ class _Prover:
                     )
                 if kind == "readout" and _label(x) == "font":
                     self.readout_font(x)
+        if kind in MOVING_LISTENERS and len(node.items) > 1:
+            self.source_in_view(node)
         if kind in NO_TERM_LISTENERS and len(node.items) > 1:
             source = without_none(self.expr(node.items[1]))
             if isinstance(source, Obj) and source.kind == "term":
@@ -2168,6 +2179,9 @@ class _Prover:
             self.absent += 1
         page = kind in PAGE_KINDS
         self.in_page += page
+        view = self.view
+        if kind in ("canvas", "readout", "display"):
+            self.view = node
         if kind == "formula":
             self.open_scope()
             if len(node.items) > 2 and not isinstance(node.items[2], StrLit):
@@ -2179,11 +2193,38 @@ class _Prover:
             if kind == "scene":
                 self.scene_names |= set(self.name_scopes[0]) - before
             self.in_page -= page
+            self.view = view
             if nullable:
                 self.absent -= 1
             if kind == "formula":
                 self.close_scope()
         self.proved_collections.add(id(node))
+
+    def source_in_view(self, node: Form) -> None:
+        """Rule listeners-in-views: a listener on a shape is in a canvas, and one on a term is in a
+        display of the formula that holds the term."""
+        if self.view is None:
+            return
+        source, view = node.items[1], _label(self.view)
+        t = without_none(self.expr(source))
+        if not isinstance(t, Obj) or t.kind in ("movement", "movement-group"):
+            return
+        if t.kind == "term":
+            allowed, place = view == "display", "a display of its formula"
+            shown = next((x for x in self.view.items[2:] if not isinstance(x, Form)), None)
+            while isinstance(source, Ref) and source.decl in self.let_values:
+                source = self.let_values[source.decl]
+            owner = source.items[1] if _label(source) == "." else None
+            if isinstance(owner, Ref) and isinstance(shown, Ref):
+                allowed = allowed and owner.decl == shown.decl
+        else:
+            allowed, place = view == "canvas", "a canvas"
+        if not allowed:
+            self.fail(
+                f"a listener on a {t.kind} is written only in the body of {place}",
+                node,
+                rules=("listeners-in-views",),
+            )
 
     def readout_font(self, x: Form) -> None:
         if len(x.items) != 2:
@@ -6365,6 +6406,7 @@ MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "
 MOVING_LISTENERS = frozenset(
     "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
 )
+DISPLAY_LISTENERS = frozenset("on-click on-drag on-enter on-leave on-live on-quiet".split())
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 # The attributes of each kind of shape, beside its position, that are points in its frame.
 POINTS_OF = {
