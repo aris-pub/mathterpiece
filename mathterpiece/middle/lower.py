@@ -298,27 +298,11 @@ class _Lowerer:
     def mark_folded(self) -> None:
         """Gives const to each container whose value is known when compiling (Rule mtpc-folded):
         one folded from an expression that reads a container, and one that the body of a variant
-        sets. A container that a writer writes to keeps its type, since the runtime refuses a
-        write to a const container."""
-        written: set = set()
-
-        def add(i: int, attr: str | None) -> None:
-            obj = self.model.objects[i]
-            parts = (attr,)
-            if attr in ("pos", "x", "y"):
-                parts = ("pos", "x", "y", *deps.PLACED_BY.get(obj.kind, ()))
-            written.update((i, part) for part in parts)
-            if attr is not None and attr not in obj.attrs:
-                for m in obj.members:
-                    add(m, attr)
-
-        for i, attr in deps.written(self.model):
-            add(i, attr)
-        for i, obj in enumerate(self.model.objects):
-            for label, attr in obj.attrs.items():
-                key = (i, None if obj.kind == "variable" else label)
+        sets."""
+        for obj in self.model.objects:
+            for attr in obj.attrs.values():
                 known = not attr.bound and attr.start is None
-                if not known or not (attr.folded or attr.fixed) or key in written:
+                if not known or not (attr.folded or attr.fixed):
                     continue
                 if not _is_font(attr.type) and not _is_const(attr.type):
                     attr.type = _const_type(attr.type)
@@ -1454,12 +1438,18 @@ class _Lowerer:
     def reads(self, node: Node) -> bool:
         """Whether an expression reads a variable or a shape, which makes a container bound
         (Rule variables), as the check of the writers counts it."""
-        for x in _walk_nodes(node):
-            if isinstance(x, Ref):
-                d = self.resolved.decls.get(x.decl)
-                if d is not None and d.kind in ("variable", "instance", *WRITER_SHAPES):
-                    return True
-        return False
+        if isinstance(node, Ref):
+            d = self.resolved.decls.get(node.decl)
+            return d is not None and d.kind in ("variable", "instance", *WRITER_SHAPES)
+        if not isinstance(node, Form):
+            return False
+        items = node.items
+        if _label(node) == "if" and len(items) == 4:
+            test = self.known_or_not(items[1])
+            if isinstance(test, bool):
+                # The other branch is not evaluated (Rule known-condition-takes-one-branch).
+                items = (items[1], items[2] if test else items[3])
+        return any(self.reads(x) for x in items)
 
     def frame_attributes(self, i: int, key: int | None, frame: dict) -> dict:
         """The frame attributes of a shape, a group or the scene (Rule frames), and the translate
@@ -2328,7 +2318,7 @@ class _Lowerer:
             if (
                 (label not in given or const)
                 and known
-                and ("a", _key(name), label) not in self.written
+                and ("at", node.pos, label) not in self.written
             ):
                 # A parameter that holds its default, known when compiling, and that no writer
                 # writes to is folded into the body, none included.
@@ -3427,13 +3417,6 @@ def _as_seed(t: old.Type) -> old.Type:
     if isinstance(t, old.Refine):
         return old.Refine(_as_seed(t.base), t.constraints)
     return RAND_SEED
-
-
-def _walk_nodes(node: Node):
-    yield node
-    if isinstance(node, Form):
-        for x in node.items:
-            yield from _walk_nodes(x)
 
 
 def _is_const(t: old.Type) -> bool:

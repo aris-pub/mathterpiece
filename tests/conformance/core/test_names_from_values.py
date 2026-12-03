@@ -199,7 +199,7 @@ class TestTypeOfACopy:
     def test_a_parameter_of_shapes_of_two_motifs(self):
         src = (
             "(motif m1 ((real q 1)) (circle c)) (motif m2 (({t} q)) (circle c))"
-            " (scene s (m1 d-0) (m2 d-1 (q {v})) (foreach k 2 (circle @'e-{{k}}' (x @'d-{{k}}'.q))))"
+            " (scene s (m1 d-0) (m2 d-1 (q {v})) (foreach k 2 (circle_ (x @'d-{{k}}'.q))))"
         )
         accepted(src.format(t="int", v=2))
         compile_error(src.format(t="string", v="'a'"))

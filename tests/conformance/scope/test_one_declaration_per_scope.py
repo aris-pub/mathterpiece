@@ -18,7 +18,7 @@ class TestOneDeclarationPerScope:
             "(motif m ((real c 1)) (circle c (r 1)))",
             "(import math mean mean)",
             "(real v (let ((a 1) (a 2)) a))",
-            "(motif m () (circle c (r 1))) (scene s (m a (clip (rect w (width 1)))) (m b (like a)))",
+            "(motif m () (circle c (r 1))) (scene s (m a (clip (rect w))) (m b (like a)))",
             "(scene s (circle d-0 (r 1)) (foreach k 3 (circle @'d-{k}' (r 2))))",
             "(scene s (foreach k 3 (circle @'d-{k}' (r 2))) (circle d-0 (r 1)))",
             "(scene s (foreach k 3 (circle @'d-{(mod k 2)}' (r 2))))",
