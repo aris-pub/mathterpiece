@@ -62,6 +62,7 @@ from mathterpiece.middle.types import (
     union,
     without_none,
 )
+from mathterpiece.middle.writers import JUMPERS, holds_guards
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -2078,6 +2079,8 @@ class _Prover:
         ]:
             # (text NAME VALUE:string …): the value is required (Rule shape-signatures).
             self.fail("a text takes its value, a string", node, rules=("shape-signatures",))
+        if kind in CONTROLS:
+            self.required_arguments(node, kind, sig)
         start = sig_start
         k = 0
         seen: set = set()
@@ -2230,6 +2233,33 @@ class _Prover:
                         self.check(t, expected, x, f"the argument {slot['name']}")
                 if slot is not None and slot["mult"] not in ("*", "+"):
                     k += 1
+
+    def required_arguments(self, node: Form, kind: str, sig: dict) -> None:
+        """A control has each argument without a default in its signature (Rules jumper-signatures
+        and mover-signatures)."""
+        named, slots = sig["named"], sig["positional"]
+        items = node.items[2:]
+        missing = [
+            f"({label} …)"
+            for label, spec in named.items()
+            if "args" not in spec
+            and "default" not in spec
+            and not any(_label(x) == label and len(x.items) > 1 for x in items)
+        ]
+        given = [
+            x
+            for x in items
+            if not (_label(x) in named or _label(x) in ("doc", "opt") or holds_guards(x))
+        ]
+        # The first slot is the name.
+        needed = [slot["name"] for slot in slots[1:] if slot["mult"] == ""]
+        missing += needed[len(given) :]
+        if any(slot["name"] == "OPTIONS" for slot in slots):
+            missing += [] if any(_label(x) == "opt" for x in items) else ["(opt …)"]
+        if missing and kind in JUMPERS:
+            self.fail(f"a {kind} takes {missing[0]}", node, rules=("jumper-signatures",))
+        if missing:
+            self.fail(f"a {kind} takes {missing[0]}", node, rules=("mover-signatures",))
 
     def above_0(self, node: Node, t: Type, label: str, kind: str) -> None:
         """A step or a ticks that is 0 or below is a compile error (Rule slider-and-dial). One whose
@@ -5987,6 +6017,7 @@ NAMED_KINDS = frozenset(
     """scene formula canvas readout display slider range-slider dial number-field text-field
     toggle select multi-select button play stepper""".split()
 )
+CONTROLS = JUMPERS | {"button", "play", "stepper"}
 CLIP_KINDS = frozenset({"circle", "rect", "ellipse", "triangle", "polygon", "ring"})
 TOP_LEVEL_HEADS = frozenset(
     """type interface motif variant animation scene formula record font palette parametric
