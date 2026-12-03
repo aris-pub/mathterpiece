@@ -2497,7 +2497,7 @@ class _Prover:
     def control_target(self, x: Node, slot: dict, kind: str) -> Type:
         """Checks what a control writes to, and gives the type of the values that the reader
         chooses: that of the target, and for a multi-select that of its items."""
-        t = self.expr(x)
+        t = self.container_type(x)
         self.no_drawn_name(x, f"the {slot['name']} of a writer")
         if slot["name"] == "TARGET":
             if self.is_spread(x) and isinstance(_strip(without_none(t)), ListT):
@@ -2534,6 +2534,26 @@ class _Prover:
         expected = signature_type(slot["type"])
         if not _has_letter(expected):
             self.check(t, expected, x, f"the argument {slot['name']}")
+        return t
+
+    def container_type(self, x: Node) -> Type:
+        """The type of the container that a target names. A target means the container, not a read
+        of it, so a shape or a copy that may be none does not put none in its type (Rule
+        what-a-name-means)."""
+        t = self.expr(x)
+        if not has_none(t):
+            return t
+        seen = self.keys_read.get(id(x))
+        if seen is not None and seen[0] is x:
+            return union(*(self.types.get(k, UNKNOWN) for k in seen[1]))
+        if _label(x) == "." and len(x.items) == 3 and has_none(self.expr(x.items[1])):
+            whole = self.container_type(x.items[1])
+            if whole == POINT:
+                # The x and the y of the position of a shape that may be none.
+                return without_none(t)
+            if isinstance(x.items[2], StrLit):
+                held = self.attribute_of(whole, x.items[2].value)
+                return held if held is not None and not has_none(held) else t
         return t
 
     def variable(self, node: Form) -> None:

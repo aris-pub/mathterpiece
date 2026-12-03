@@ -2000,7 +2000,15 @@ class _Lowerer:
 
     def target(self, node: Node, env: dict | None = None) -> tuple:
         """A written container as [id, attr]: a variable is [id, null]."""
-        node = self.with_known_keys(node, env)
+        node = self.relink(self.with_known_keys(node, env))
+        if _label(node) == "name" and len(node.items) == 2:
+            text = self.known_or_not(node.items[1])
+            if isinstance(text, str):
+                node = self.relink(self.written_name(text, node))
+        if isinstance(node, Ref) and node.decl in self.maybe_absent:
+            # A target means the container, and not a read of it, which may be none (Rule
+            # what-a-name-means).
+            return (self.ids[self.maybe_absent[node.decl]], None)
         if isinstance(node, Ref) and env and isinstance(env.get(node.decl), Expr):
             bound = env[node.decl]
             if bound.op == "read":

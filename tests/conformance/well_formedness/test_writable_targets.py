@@ -1090,3 +1090,92 @@ class TestTermsOfAFormula:
     def test_the_other_parts_of_a_formula(self):
         src = "(formula f $'\\term{a}{x}' (doc 'd') (real q 1))"
         accepted(src + " (real v f.q) (string n f.name) (string t f.doc)")
+
+
+COUNT = "(int n 2 (>= 0) (<= 4)) "
+MAYBE_VARIABLES = "(foreach k n (T @'t-{k}' V))"
+MAYBE_CIRCLES = "(scene s (foreach k n (circle @'c-{k}' (r free@1) (pointer-events free@true)))) "
+
+
+@rule("what-a-name-means")
+class TestTargetsThatMayBeNone:
+    """A target means the container, and not a read of it, which may be none."""
+
+    @pytest.mark.parametrize(
+        "control",
+        [
+            "real 0:(slider q t-3 (from 0) (to 1))",
+            "real 0:(number-field q t-3)",
+            "angle 0:(dial q t-3)",
+            "bool true:(toggle q t-3)",
+            "string 'a':(text-field q t-3)",
+            "string 'a':(select q t-3 (opt 'a') (opt 'b'))",
+            "list[string] {'a'}:(multi-select q t-3 (opt 'a') (opt 'b'))",
+        ],
+    )
+    @pytest.mark.parametrize("name", ["t-3", "@'t-{3}'", "(name 't-3')"])
+    def test_a_variable_of_a_copy(self, control, name):
+        declared, written = control.split(":", 1)
+        t, v = declared.split(" ")
+        copies = MAYBE_VARIABLES.replace("T", t).replace("V", v)
+        d = mtpc(COUNT + copies + written.replace("t-3", name))
+        assert written_to(d) == [[d["names"]["t-3"], None]]
+
+    def test_a_range_slider(self):
+        copies = "(foreach k n (real @'t-{k}' 0) (real @'u-{k}' 1)) "
+        d = mtpc(COUNT + copies + "(range-slider q t-3 u-3 (from 0) (to 1))")
+        (q,) = [o for o in d["objects"] if o["kind"] == "range-slider"]
+        assert q["low"] == [d["names"]["t-3"], None]
+        assert q["high"] == [d["names"]["u-3"], None]
+
+    def test_a_movement(self):
+        d = mtpc(COUNT + MAYBE_VARIABLES.replace("T", "real").replace("V", "0") + button("t-3"))
+        assert written_to(d) == [[d["names"]["t-3"], None]]
+
+    def test_a_control_of_each_copy(self):
+        copies = MAYBE_VARIABLES.replace("T", "bool").replace("V", "true")
+        d = mtpc(COUNT + copies + " (foreach k n (toggle @'q-{k}' @'t-{k}'))")
+        assert written_to(d) == [[d["names"][f"t-{k}"], None] for k in range(4)]
+
+    @pytest.mark.parametrize(
+        ("control", "attr"),
+        [
+            ("(slider q c-3.r (from 0) (to 1))", "r"),
+            ("(slider q s.c-3.r (from 0) (to 1))", "r"),
+            ("(slider q c-3.x (from 0) (to 1))", "x"),
+            ("(slider q c-3.pos.x (from 0) (to 1))", "x"),
+            ("(slider q c-3.pos[1] (from 0) (to 1))", "y"),
+            ("(toggle q c-3.pointer-events)", "pointer-events"),
+        ],
+    )
+    def test_an_attribute_of_a_copy(self, control, attr):
+        d = mtpc(COUNT + MAYBE_CIRCLES + control)
+        assert written_to(d) == [[d["names"]["c-3"], attr]]
+
+    def test_an_attribute_of_a_shape_with_an_exists_when(self):
+        scene = "(bool on true) (scene s (circle|none c (r free@1)) (exists-when c on)) "
+        d = mtpc(scene + "(slider q c.r (from 0) (to 1))")
+        assert written_to(d) == [[d["names"]["c"], "r"]]
+
+    def test_a_shape_declared_with_a_motif(self):
+        motif = "(motif m () (angle w free@1) (circle c (r free@1))) "
+        scene = "(scene s (foreach k n (m @'c-{k}'))) "
+        d = mtpc(COUNT + motif + scene + "(dial q c-3.w) (slider z c-3.c.r (from 0) (to 1))")
+        assert written_to(d) == [[d["names"]["c-3"], "w"], [d["names"]["c-3.c"], "r"]]
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real|none w 1) (slider q w (from 0) (to 1))",
+            "(bool|none w true) (toggle q w)",
+            "(angle|none w 0) (dial q w)",
+            COUNT + MAYBE_CIRCLES + "(text-field q c-3.fill)",
+            COUNT + MAYBE_CIRCLES + "(slider q c-3.pointer-events (from 0) (to 1))",
+            COUNT + MAYBE_CIRCLES + "(dial q c-3.r)",
+            COUNT
+            + MAYBE_VARIABLES.replace("T", "string").replace("V", "'a'")
+            + "(select q t-3 (opt none))",
+        ],
+    )
+    def test_a_container_of_another_type(self, src):
+        compile_error(src)
