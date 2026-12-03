@@ -16,6 +16,7 @@ from fractions import Fraction
 from mathterpiece import builtins as old_builtins
 from mathterpiece import types as old
 from mathterpiece.errors import CompileError
+from mathterpiece.middle import deps
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
 from mathterpiece.middle.evaluate import (
@@ -143,9 +144,6 @@ def _plain(x):
 
 
 def _lit(t: old.Type, v) -> Expr:
-    if v is None and not _holds_none(t):
-        # A value is written with a type that holds it (Rule mtpc-values).
-        t = old.NONE
     return Expr("lit", t, (), frozenset(), None, True, v)
 
 
@@ -288,89 +286,32 @@ class _Lowerer:
         self.prefix = ""
         for f in self.resolved.forms:
             self.item(f, None)
-        self.complete_deps()
+        deps.complete(self)
         self.mark_canvases()
         return self.model
 
-    def complete_deps(self) -> None:
-        """Rule mtpc-deps: the deps of each bound or started container list every container that
-        its expression can read, through the functions that it calls, and through reads whose
-        object is known only while drawing, which may read that attribute of any object."""
-        by_attr: dict[str, set] = {}
-        for i, obj in enumerate(self.model.objects):
-            for label in obj.attrs:
-                by_attr.setdefault(label, set()).add((i, label))
-        memo: dict[int, frozenset] = {}
-
-        def objects_in(e):
-            if isinstance(e, Expr):
-                found = {e.args[0]} if e.op == "obj" else set()
-                for x in e.args:
-                    found |= objects_in(x)
-                return found
-            if isinstance(e, (tuple, list)):
-                found = set()
-                for x in e:
-                    found |= objects_in(x)
-                return found
-            return set()
-
-        def of(e, seen=frozenset()):
-            if not isinstance(e, Expr):
-                if isinstance(e, (tuple, list)):
-                    out = set()
-                    for x in e:
-                        out |= of(x, seen)
-                    return out
-                return set()
-            out = set(e.deps)
-            if e.op == "anchor" and isinstance(e.args[1], Expr) and e.args[1].op == "obj":
-                # A box point reads the box through the frames on the way to the reader.
-                out |= self.moves(e.args[1].args[0], e.args[3])
-            if (
-                e.op == "read"
-                and isinstance(e.args[0], int)
-                and e.args[1] not in (*FRAME, "translate", "transform")
-            ):
-                kind = self.model.objects[e.args[0]].kind
-                if kind in SHAPE_KINDS or kind == "instance":
-                    out |= self.moves(e.args[0], e.args[2])
-            if e.op == "part" and len(e.args) == 2 and isinstance(e.args[1], str):
-                whole = e.args[0]
-                if not (isinstance(whole, Expr) and whole.op == "obj"):
-                    labels = ("x", "y") if e.args[1] == "pos" else (e.args[1],)
-                    for label in labels:
-                        out |= by_attr.get(label, set())
-            if e.op == "anchor" and isinstance(e.args[1], Expr) and e.args[1].op != "obj":
-                # A box point of a shape known only while drawing reads the box of any shape
-                # that the target may be.
-                for i in objects_in(e.args[1]):
-                    out |= self.box_deps(i)
-            if e.op in ("call", "func") and e.args and isinstance(e.args[0], int):
-                out |= function(e.args[0], seen)
-            for x in e.args:
-                out |= of(x, seen)
-            return out
-
-        def function(fid, seen):
-            if fid in memo:
-                return memo[fid]
-            if fid in seen:
-                return set()
-            f = self.model.functions[fid]
-            found = frozenset(of(f.body, seen | {fid}) | set(f.deps))
-            memo[fid] = found
-            return found
-
-        for f in self.model.functions:
-            if f.body is not None:
-                f.deps = frozenset(of(f.body))
-        for obj in self.model.objects:
-            for attr in obj.attrs.values():
-                for slot in ("expr", "start"):
-                    e = getattr(attr, slot, None)
-                    if isinstance(e, Expr):
-                        setattr(attr, slot, dataclasses.replace(e, deps=frozenset(of(e))))
+    def may_be(self, i: int, t: old.Type) -> bool:
+        """Whether entry i, or the namespace that holds it, may be a value of type t."""
+        obj = self.model.objects[i]
+        if obj.kind == "variable" and obj.parent is not None:
+            obj = self.model.objects[obj.parent]
+        while isinstance(t, (old.Maybe, old.Refine)):
+            t = t.inner if isinstance(t, old.Maybe) else t.base
+        if isinstance(t, old.Prim) and t.name in ("namespace", "palette"):
+            return obj.kind == "namespace"
+        if not isinstance(t, old.ShapeT) or t.name == "shape":
+            return True
+        if t.name in old.SHAPES:
+            return obj.kind == t.name or t.name == "group" and obj.kind in ("row", "column")
+        name = obj.of
+        for _ in range(100):
+            if name is None:
+                return False
+            if name == t.name:
+                return True
+            variant = self.model.variants.get(name)
+            name = variant.base if variant is not None else None
+        return False
 
     def mark_canvases(self) -> None:
         """Each control's canvases: those that show a shape that depends on a value that the
@@ -560,9 +501,12 @@ class _Lowerer:
                 try:
                     self.values[pair.items[0].decl] = self.known(pair.items[1])
                 except NotKnown:
-                    # A binding known only while drawing stands for its expression in the
-                    # items of the let.
-                    bound[pair.items[0].decl] = self.expr(pair.items[1], {})
+                    # A binding known only while drawing is held by a variable that the items of
+                    # the let read, and one that names entries stands for its expression.
+                    e = self.expr(pair.items[1], {})
+                    if not _is_object_value(e):
+                        e = self.let_variable(pair.items[0], e, parent)
+                    bound[pair.items[0].decl] = e
                     self.base_env = {**self.base_env, **bound}
             try:
                 for x in node.items[2:]:
@@ -642,6 +586,15 @@ class _Lowerer:
                 return
             for x in node.items[2:]:
                 self.item(x, parent)
+
+    def let_variable(self, name: Def, e: Expr, parent: int | None) -> Expr:
+        """The variable that holds the value of a binding of a let whose body holds
+        declarations, and a read of it (Rule mtpc-variable-entries)."""
+        obj = Obj("variable", None, e.type, attrs={"value": Attribute(e.type, None, e)})
+        obj.data["let"] = f"{name.text}#{name.decl}"
+        obj.parent = parent
+        i = self.add(obj, None)
+        return Expr("read", e.type, (i, None, None), frozenset({(i, None)}), e.range)
 
     def foreach(self, node: Form, parent: int | None, defaults: dict | None = None) -> None:
         """Each copy of a foreach over a list or a count known when compiling, in order (Rule
@@ -1257,7 +1210,13 @@ class _Lowerer:
         f = FuncDef(name.text, (Param(local, old.REAL),), old.COLOR, None, frozenset(), node.pos)
         self.model.functions.append(f)
         self.model.funcs[self.prefix + name.text] = fid
-        f.body = self.expr(body, {key: local})
+        # The body of a function reads in the frame of the expression that calls it (Rule
+        # mtpc-frames).
+        saved, self.frame = self.frame, "caller"
+        try:
+            f.body = self.expr(body, {key: local})
+        finally:
+            self.frame = saved
         f.deps = f.body.deps
 
     def builtin_ref(self, text: str) -> Ref:
@@ -1420,7 +1379,11 @@ class _Lowerer:
         if kind is None:
             return
         j = len(self.model.objects)
-        self.shape(shape, kind, i)
+        saved, self.frame = self.frame, i
+        try:
+            self.shape(shape, kind, i)
+        finally:
+            self.frame = saved
         self.model.objects[i].members.remove(j)
         self.model.objects[i].data["clip"] = j
         self.model.objects[j].data["clips"] = i
@@ -1515,7 +1478,7 @@ class _Lowerer:
             )
 
         def read(label: str, t=old.REAL) -> Expr:
-            return Expr("read", t, (i, label, None), frozenset({(i, label)}))
+            return Expr("read", t, (i, label, self.frame), frozenset({(i, label)}))
 
         if "shift" in written:
             # A writer moves the whole shift, as a drag of a group does: the translate holds it,
@@ -2440,7 +2403,13 @@ class _Lowerer:
                     and isinstance(x.items[1], Def)
                     and self.resolved.decls[x.items[1].decl].kind == "variable"
                 ):
-                    self.body_variable(x, i)
+                    # A variable of the body is held by the shape declared with the motif, so
+                    # it reads in the frame of that shape (Rule mtpc-frames).
+                    saved_frame, self.frame = self.frame, i
+                    try:
+                        self.body_variable(x, i)
+                    finally:
+                        self.frame = saved_frame
                     continue
                 self.item(x, i, defaults)
         finally:
@@ -2678,6 +2647,9 @@ class _Lowerer:
             v = self.known(node, env)
             # A record is not folded: it stays the namespace object whose fields it reads.
             if not _has_closure(v) and not isinstance(v, dict):
+                if v is None and not _holds_none(t):
+                    # A value is written with a type that holds it (Rule mtpc-values).
+                    t = old.NONE
                 return _lit(t, v)
         except NotKnown:
             pass
@@ -2950,7 +2922,13 @@ class _Lowerer:
             inner[key] = local
             pt = ft.params[k] if ft is not None and k < len(ft.params) else old.REAL
             params.append(Param(local, pt))
-        body = self.expr(node.items[2], inner)
+        # The body of a function reads in the frame of the expression that calls it (Rule
+        # mtpc-frames).
+        saved, self.frame = self.frame, "caller"
+        try:
+            body = self.expr(node.items[2], inner)
+        finally:
+            self.frame = saved
         fid = len(self.model.functions)
         f = FuncDef(None, tuple(params), body.type, body, body.deps, node.pos)
         self.model.functions.append(f)
@@ -3472,4 +3450,8 @@ def _object_value(e: Expr):
         return [_object_value(x) for x in e.args]
     if e.op == "if" and e.args[0].known and isinstance(e.args[0].value, bool):
         return _object_value(e.args[1] if e.args[0].value else e.args[2])
+    if e.op == "part" and isinstance(e.args[1], Expr) and e.args[1].known:
+        items, k = _object_value(e.args[0]), e.args[1].value
+        if isinstance(items, list) and isinstance(k, int) and -len(items) <= k < len(items):
+            return items[k]
     raise NotKnown

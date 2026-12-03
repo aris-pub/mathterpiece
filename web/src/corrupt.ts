@@ -45,6 +45,18 @@ function fail(where: string, what: string): never {
 
 const keyOf = (id: number, attr: string | null) => `${id}:${attr ?? ""}`;
 
+/** The frame that every read of an expression has: an id, null for the top level, "caller" in the
+ * body of a function, and undefined where the checks cannot tell it. */
+type Frame = number | null | "caller" | undefined;
+// The attributes of a shape declared with a motif that place it in its collection, which are read
+// in the frame around it, as its arguments are.
+const PLACING = new Set(["x", "y", "translate", "transform", "rotate", "scale-x", "scale-y", "shift-x", "shift-y", "exists"]);
+const COMPONENTS = new Set([
+  "canvas", "readout", "display", "slider", "range-slider", "dial", "number-field", "text-field", "toggle", "select",
+  "multi-select", "button", "play", "stepper", "on-drag", "on-pointermove", "on-click", "on-release", "on-dragstart",
+  "on-dragend", "on-enter", "on-leave", "on-show", "on-hide", "on-view", "on-ready", "on-live", "on-quiet",
+]);
+
 /** A container of the file, with the entry that holds it and where it is written. */
 interface Container {
   id: number;
@@ -467,8 +479,12 @@ class Checks {
     const e = bound ? p.bound : p.start;
     const at = `${where}/${bound ? "bound" : "start"}`;
     const found: Reads = { reads: [], fns: new Set() };
-    this.expr(e, at, new Set(c.names), false, new Set(), found);
-    p.deps.forEach(([id], j) => this.id(id, `${where}/deps/${j}/0`));
+    this.expr(e, at, new Set(c.names), this.frameOf(c), new Set(), found);
+    p.deps.forEach(([id, attr], j) => {
+      this.id(id, `${where}/deps/${j}/0`);
+      if (attr === null) this.id(id, `${where}/deps/${j}/0`, ["variable"]);
+      else if (!this.readable(id, attr)) fail(`${where}/deps/${j}/1`, `the deps hold ${attr} of the entry ${id}, ${a(this.objects[id]!.kind)}, which has no such attribute`);
+    });
     if (bound && this.known(e, new Set())) fail(at, "the expression is known when compiling, so the container must hold its value");
     const deps = new Set(p.deps.map(([id, attr]) => keyOf(id, attr)));
     const depIds = new Set(p.deps.map(([id]) => id));
@@ -541,17 +557,51 @@ class Checks {
     this.type(f.result, `${where}/result`);
     const names = new Set([...f.params.map((p) => p.name), ...this.captured[i]!]);
     const found: Reads = { reads: [], fns: new Set() };
-    this.expr(f.body, `${where}/body`, names, true, new Set(), found);
+    this.expr(f.body, `${where}/body`, names, "caller", new Set(), found);
     this.fnReads[i] = found;
   }
 
-  private frame(frame: unknown, where: string, inFn: boolean): void {
+  private frame(frame: unknown, where: string, want: Frame): void {
     if (frame === "caller") {
-      if (!inFn) fail(where, `the frame is "caller" outside the body of a function`);
-    } else if (frame !== null) this.id(frame, where, FRAMES, "a group or a shape declared with a motif");
+      if (want !== "caller") fail(where, `the frame is "caller" outside the body of a function`);
+      return;
+    }
+    if (want === "caller") fail(where, `the frame is ${String(frame)} in the body of a function, where it is "caller"`);
+    if (frame !== null) this.id(frame, where, FRAMES, "a group or a shape declared with a motif");
+    if (want !== undefined && frame !== want)
+      fail(where, `the frame is ${String(frame)}, and the innermost collection that holds the expression is ${String(want)}`);
   }
 
-  private expr(e: Expr, where: string, names: Set<string>, inFn: boolean, lets: Set<string>, found: Reads): void {
+  /** The innermost group or shape declared with a motif that holds an entry, or null. */
+  private around(id: number): number | null {
+    for (let p = this.parents[id]; p !== null && p !== undefined; p = this.parents[p]!)
+      if (FRAMES.has(this.objects[p]!.kind)) return p;
+    return null;
+  }
+
+  /** The frame of the reads of a container's expression (Rule mtpc-frames). */
+  private frameOf(c: Container): Frame {
+    const o = this.objects[c.id]!;
+    if (COMPONENTS.has(o.kind)) return null;
+    if (c.attr === null || !SHAPES.has(o.kind)) return undefined;
+    // A variable of the body of a motif is held by the shape declared with it.
+    if (o.kind === "instance" && !PLACING.has(c.attr) && !this.params(o.of!).has(c.attr)) return c.id;
+    return this.around(c.id);
+  }
+
+  /** The names of the parameters of a motif or a variant, with those of what it refines. */
+  private params(name: string): Set<string> {
+    const out = new Set<string>();
+    for (let at: string | undefined = name, n = 0; at !== undefined && n < 100; n++) {
+      const d = this.declaredList.find((t) => t.name === at) as { params?: { name: string }[]; base?: Type } | undefined;
+      d?.params?.forEach((p) => out.add(p.name));
+      const base = d?.base;
+      at = base !== undefined && typeof base === "object" && "named" in base ? base.named : undefined;
+    }
+    return out;
+  }
+
+  private expr(e: Expr, where: string, names: Set<string>, inFn: Frame, lets: Set<string>, found: Reads): void {
     const [op, t] = e;
     const type = this.type(t, `${where}/1`);
     const sub = (x: Expr, at: string | number) => this.expr(x, `${where}/${at}`, names, inFn, lets, found);
@@ -623,7 +673,9 @@ class Checks {
   // Cycles ------------------------------------------------------------------------------
 
   /** No bound or started container reads itself, through others or functions. The reads are those
-   * written in the expressions, which are the ones that the runtime makes. */
+   * written in the expressions: the deps also hold each entry that a part known only while drawing
+   * may read, and where the compiler cannot tell which, they hold every entry of its type, so a
+   * cycle through them alone does not make a file corrupt. */
   private cycles(): void {
     const nodes = new Map<string, { c: Container; next: string[] }>();
     for (const c of this.containers) {

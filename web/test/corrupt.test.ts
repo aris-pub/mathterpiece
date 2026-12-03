@@ -109,6 +109,18 @@ describe("the runtime refuses a .mtpc", () => {
     ["with a read in the frame of the caller outside a function", "outside the body of a function", (_, at) => {
       at("m")["value"]["bound"][4][4] = "caller";
     }],
+    ["with a read at the top level in the body of a function", `where it is "caller"`, (doc) => {
+      doc["functions"][0]["body"][3][4][4] = null;
+    }],
+    ["with a read in a frame that is not the innermost collection", "the innermost collection", (_, at) => {
+      at("d")["attrs"]["x"]["bound"][4] = null;
+    }],
+    ["whose deps name the value of a variable as an attribute", "has no such attribute", (_, at, id) => {
+      at("m")["value"]["deps"].push([id("k"), "value"]);
+    }],
+    ["whose deps name an attribute that the entry does not have", "has no such attribute", (_, at, id) => {
+      at("m")["value"]["deps"].push([id("c"), "nope"]);
+    }],
     ["with a read in the frame of an entry that is no collection", "where a group", (_, at, id) => {
       at("d")["attrs"]["x"]["bound"][4] = id("k");
     }],

@@ -153,3 +153,143 @@ class TestFolded:
         value = {o["name"]: o.get("value") for o in d["objects"]}
         assert value["m"]["free"] == 2 and _const(value["m"]["type"])
         assert value["a"]["free"] == 1 and not _const(value["a"]["type"])
+
+
+def _frames(x):
+    """The frame of every read and box point in a part of a document."""
+    if isinstance(x, dict):
+        for v in x.values():
+            yield from _frames(v)
+    elif isinstance(x, list):
+        if len(x) == 5 and x[0] == "read":
+            yield x[4]
+        if len(x) == 6 and x[0] == "anchor":
+            yield x[5]
+        for v in x:
+            yield from _frames(v)
+
+
+class TestFramesAndDeps:
+    """Rules mtpc-frames and mtpc-deps."""
+
+    def test_every_read_in_a_function_is_in_the_frame_of_the_caller(self):
+        d = doc(
+            """(scene s (group g (circle c (r 1)) (circle e (r 2))))
+(func far ((real k)) (+ c.x k))
+(list[real] xs (map {1 2} (fn (k) (+ e.x k))))
+(real y (far 1))"""
+        )
+        assert d["functions"]
+        assert set(_frames(d["functions"])) == {"caller"}
+
+    def test_a_colormap_reads_in_the_frame_of_the_caller(self):
+        d = doc(
+            """(real hue 0.5 (>= 0) (<= 1))
+(colormap heat (0 #'#000000') (hue #'#ff0000'))
+(scene s (circle c (r 1) (fill (heat 0.2))))"""
+        )
+        assert set(_frames(d["functions"])) <= {"caller"}
+
+    def test_the_frame_attributes_of_a_shape_in_a_group(self):
+        d = doc(
+            """(real k 1)
+(scene s (group g (circle c (r 1) (shift-x k))))"""
+        )
+        g, c = d["names"]["g"], d["names"]["c"]
+        assert set(_frames(d["objects"][c]["attrs"])) == {g}
+
+    def test_a_variable_of_the_body_of_a_motif_reads_in_the_frame_of_its_shape(self):
+        d = doc(
+            """(motif dot ((real size 1 (>= 0)))
+  (real twice (* 2 size))
+  (circle c (r twice)))
+(scene s (group g (dot b (size 2))))"""
+        )
+        b = d["names"]["b"]
+        assert set(_frames(d["objects"][b]["attrs"]["twice"])) == {b}
+
+    def test_a_clip_reads_in_the_frame_of_its_collection(self):
+        d = doc(
+            """(real k 1 (>= 0))
+(scene s (group g (clip (rect_ (width k) (height 1))) (circle c (r 1))))"""
+        )
+        g = d["names"]["g"]
+        clip = d["objects"][d["objects"][g]["clip"]]
+        assert set(_frames(clip["attrs"])) == {g}
+
+    def test_a_let_around_declarations_is_a_variable(self):
+        d = doc(
+            """(real k 1)
+(scene s (group g
+  (let ((w (* 2 k)))
+    (group h (circle c (r 1) (x w))))))"""
+        )
+        held = [o for o in d["objects"] if o.get("let")]
+        assert len(held) == 1 and held[0]["name"] is None
+        x = d["objects"][d["names"]["c"]]["attrs"]["x"]
+        assert x["bound"][0] == "read" and x["bound"][2] == d["objects"].index(held[0])
+
+    def test_a_part_of_an_entry_known_only_while_drawing_reads_only_what_it_may_be(self):
+        d = doc(
+            """(int k 0 (>= 0) (<= 1))
+(scene s (group g (circle a (r 1)) (circle b (r 2))) (circle c (r 3)))
+(real w (or? g.members[k].r 0))"""
+        )
+        deps = d["objects"][d["names"]["w"]]["value"]["deps"]
+        n = d["names"]
+        assert [n["c"], "r"] not in deps
+        assert [n["a"], "r"] in deps and [n["b"], "r"] in deps
+
+    def deps(self, src, name, attr=None):
+        d = doc(src)
+        o = d["objects"][d["names"][name]]
+        slot = o["value"] if attr is None else o["attrs"][attr]
+        ids = {i: n for n, i in d["names"].items()}
+        return {(ids.get(i, i), a) for i, a in slot["deps"]}
+
+    CIRCLES = "(scene s (group g (circle a (r 1)) (circle b (r 2))) (circle c (r 3)))\n"
+
+    def test_a_member_chosen_while_drawing(self):
+        src = "(int k 0 (>= 0) (<= 1))\n" + self.CIRCLES + "(real w (or? g[k].r 0))"
+        assert self.deps(src, "w") == {("k", None), ("a", "r"), ("b", "r")}
+
+    def test_a_parameter_is_one_of_its_arguments(self):
+        src = (
+            "(func px ((circle d)) (+ 1 d.x))\n"
+            "(scene s (circle c (r 1)) (circle e (r 1) (x (px c))))"
+        )
+        deps = self.deps(src, "e", "x")
+        assert ("c", "x") in deps and ("e", "x") not in deps
+
+    def test_the_parameter_of_a_function_given_to_map_is_an_item_of_the_list(self):
+        src = self.CIRCLES + "(list[real] rs (map g.members (fn p p.r)))"
+        assert self.deps(src, "rs") == {("a", "r"), ("b", "r")}
+
+    def test_a_position_chosen_while_drawing_depends_on_the_frames_around_it(self):
+        src = "(int k 0 (>= 0) (<= 1))\n" + self.CIRCLES + "(point w (or? g[k].pos [0 0]))"
+        deps = self.deps(src, "w")
+        assert {("a", "x"), ("b", "y"), ("g", "translate"), ("g", "transform")} <= deps
+        assert ("c", "x") not in deps
+
+    def test_the_limit_of_a_guard_lists_what_it_reads_through_a_function(self):
+        src = (
+            "(func px ((circle d)) d.x)\n(real v 0)\n"
+            "(scene s (circle c (r 1)) (circle e (r 1)))\n"
+            "(slider sv v (from 0) (to 9) (<= v (px c)))"
+        )
+        d = doc(src)
+        limit = d["objects"][d["names"]["sv"]]["conditions"][0]["limit"]
+        assert [d["names"]["c"], "x"] in limit["deps"]
+
+    def test_no_dep_is_the_value_of_a_variable_as_an_attribute(self):
+        d = doc(
+            """(motif dot ((real value 1)) (circle c (r 1)))
+(real value 2)
+(func read-value ((dot d)) d.value)
+(scene s (dot b) (text t f'{(read-value b)}'))"""
+        )
+        for o in d["objects"]:
+            for p in (o.get("attrs") or {}).values():
+                for i, attr in p.get("deps", []):
+                    if d["objects"][i]["kind"] == "variable":
+                        assert attr is None
