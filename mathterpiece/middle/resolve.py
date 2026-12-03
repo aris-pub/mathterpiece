@@ -248,10 +248,16 @@ class _Scope:
             or text in ("concat", "fmt")
         ):
             raise CompileError(
-                f"{text!r} is a keyword or a built-in type and names nothing else", pos
+                f"{text!r} is a keyword or a built-in type and names nothing else",
+                pos,
+                rules=("declaration-names",),
             )
         if text in self.names:
-            raise CompileError(f"{text!r} is declared twice in one scope", pos)
+            raise CompileError(
+                f"{text!r} is declared twice in one scope",
+                pos,
+                rules=("one-declaration-per-scope",),
+            )
         key = self.r.new(text, kind, pos)
         self.names[text] = key
         return Def(text, key, pos)
@@ -259,7 +265,11 @@ class _Scope:
     def alias(self, text: str, key: int, pos: Pos) -> Def:
         """A name that an import makes usable, for the declaration of another file."""
         if text in self.names:
-            raise CompileError(f"{text!r} is declared twice in one scope", pos)
+            raise CompileError(
+                f"{text!r} is declared twice in one scope",
+                pos,
+                rules=("one-declaration-per-scope",),
+            )
         self.names[text] = key
         return Def(text, key, pos)
 
@@ -273,20 +283,26 @@ class _Scope:
                     *SHAPE_HEADS,
                     "motif",
                 ):
-                    raise CompileError(f"{text!r} reads itself", pos)
+                    raise CompileError(f"{text!r} reads itself", pos, rules=("self-reference",))
                 return Ref(text, key, pos)
             scope = scope.parent
         if text in BUILTIN_FUNCTIONS or text in CONSTANTS or text in ("concat", "fmt"):
             return Ref(text, self.r.builtin(text), pos)
         if text in RAND_NAMES:
-            raise CompileError(f"{text} comes from the standard library: (import rand {text})", pos)
+            raise CompileError(
+                f"{text} comes from the standard library: (import rand {text})",
+                pos,
+                rules=("name-lookup",),
+            )
         if self.r.built_names:
             # A name built from a string, (name S), is known only once S is: the prove step
             # resolves the names that may be among them (docs/spec/scope.md).
             left = Name((text,), pos)
             self.r.left.append(left)
             return left
-        raise CompileError(f"no declaration of {text!r} comes before this use", pos)
+        raise CompileError(
+            f"no declaration of {text!r} comes before this use", pos, rules=("declare-before-use",)
+        )
 
 
 class _Resolver:
@@ -408,12 +424,14 @@ class _Resolver:
                         raise CompileError(
                             "this random call has no (seed …), and the file has no default seed",
                             node.pos,
+                            rules=("default-seed",),
                         )
                     seed_decl = self.decls[default]
                     if seed_decl.pos is not NOPOS and _before(node.pos, seed_decl.pos):
                         raise CompileError(
                             f"the default seed {seed_decl.text!r} is declared after this call",
                             node.pos,
+                            rules=("declare-before-use",),
                         )
                     seed = Ref(seed_decl.text, default, node.pos)
                     if first.decl == roll:
@@ -607,7 +625,11 @@ class _Resolver:
         if kind in ("motif", "variant"):
             return self.instance(node, scope, kind)
         if kind == "instance":
-            raise CompileError(f"{_text(first)!r} is a shape, not a motif or a variant", node.pos)
+            raise CompileError(
+                f"{_text(first)!r} is a shape, not a motif or a variant",
+                node.pos,
+                rules=("motif-shapes",),
+            )
         if _head(first) == "." and self.kind_of(first.items[1], scope) == "file":
             # A motif or a variant of an imported file, written through the file's name.
             return self.instance(node, scope, "import")
@@ -623,24 +645,29 @@ class _Resolver:
         text = _text(node)
         if text is None:
             raise CompileError(
-                "expected the name of the declaration here", getattr(node, "pos", NOPOS)
+                "expected the name of the declaration here",
+                getattr(node, "pos", NOPOS),
+                rules=("declared-names",),
             )
         target = scope.body
         if getattr(target, "motif", False) and text in target.file.names:
             raise CompileError(
                 f"{text!r} is declared at the top level of the file, so a motif may not declare it",
                 node.pos,
+                rules=("motif-names-hide-nothing",),
             )
         return target.add(text, kind, node.pos)
 
     def let(self, node: Form, scope: _Scope, then) -> Form:
         if len(node.items) < 2 or not isinstance(node.items[1], Form):
-            raise CompileError("a let takes a list of (NAME VALUE)", node.pos)
+            raise CompileError("a let takes a list of (NAME VALUE)", node.pos, rules=("forms",))
         inner = _Scope(scope, self, body=False)
         pairs = []
         for pair in node.items[1].items:
             if not (isinstance(pair, Form) and len(pair.items) == 2 and _text(pair.items[0])):
-                raise CompileError("each binding of a let is (NAME VALUE)", pair.pos)
+                raise CompileError(
+                    "each binding of a let is (NAME VALUE)", pair.pos, rules=("forms",)
+                )
             value = self.expr(pair.items[1], inner)
             pairs.append(
                 Form(
@@ -652,7 +679,9 @@ class _Resolver:
 
     def foreach(self, node: Form, scope: _Scope, then) -> Form:
         if len(node.items) < 3 or not _text(node.items[1]):
-            raise CompileError("a foreach takes a name and a list or a count", node.pos)
+            raise CompileError(
+                "a foreach takes a name and a list or a count", node.pos, rules=("foreach-count",)
+            )
         over = self.expr(node.items[2], scope)
         inner = _Scope(scope, self, body=False)
         name = inner.add(_text(node.items[1]), "binding", node.items[1].pos)
@@ -665,7 +694,7 @@ class _Resolver:
             or not _text(node.items[1])
             or not all(_text(n) for n in node.items[2:])
         ):
-            raise CompileError("import is (import file name…)", node.pos)
+            raise CompileError("import is (import file name…)", node.pos, rules=("import-form",))
         file = _text(node.items[1])
         path = self.find(file, node.pos)
         built = False
@@ -677,7 +706,9 @@ class _Resolver:
         else:
             where = self.path.name if self.path is not None else "the source"
             raise CompileError(
-                f"no {file}.mtp next to {where} or in the standard library", node.items[1].pos
+                f"no {file}.mtp next to {where} or in the standard library",
+                node.items[1].pos,
+                rules=("import-files",),
             )
         names = node.items[2:]
         if not names:
@@ -696,7 +727,9 @@ class _Resolver:
                 # The file may declare this name with (name S): the prove step checks it.
                 out.append(scope.add(text, "import", n.pos))
             else:
-                raise CompileError(f"{file}.mtp has no name {text!r}", n.pos)
+                raise CompileError(
+                    f"{file}.mtp has no name {text!r}", n.pos, rules=("import-declares-names",)
+                )
         return Form((node.items[0], node.items[1], *out), node.pos)
 
     def rand_file(self) -> dict[str, int]:
@@ -711,14 +744,18 @@ class _Resolver:
         """A list of parameters (T N DEFAULT?). The types and defaults are read in the scope
         around the form, so a default never reads another parameter."""
         if not isinstance(node, Form):
-            raise CompileError("expected a list of parameters", getattr(node, "pos", NOPOS))
+            raise CompileError(
+                "expected a list of parameters", getattr(node, "pos", NOPOS), rules=("parameters",)
+            )
         out = []
         for p in node.items:
             if _text(p):
                 out.append(inner.add(_text(p), "binding", p.pos))
                 continue
             if not (isinstance(p, Form) and len(p.items) >= 2 and _text(p.items[1])):
-                raise CompileError("each parameter is (TYPE NAME DEFAULT?)", p.pos)
+                raise CompileError(
+                    "each parameter is (TYPE NAME DEFAULT?)", p.pos, rules=("parameters",)
+                )
             type_ = self.type_(p.items[0], outer)
             default = [self.condition(x, outer) for x in p.items[2:]]
             name = inner.add(_text(p.items[1]), "binding", p.items[1].pos)
@@ -737,7 +774,9 @@ class _Resolver:
             items = [self.named_or_expr(x, scope, {"positions", "doc"}) for x in node.items[2:]]
             return Form((head, name, *items), node.pos)
         if len(node.items) < 4:
-            raise CompileError("a func takes a name, parameters and a body", node.pos)
+            raise CompileError(
+                "a func takes a name, parameters and a body", node.pos, rules=("form-template",)
+            )
         head = head if isinstance(head, Name) else self.type_(head, scope)
         name = self.define(node.items[1], scope, kind)
         if isinstance(name, Def):
@@ -754,7 +793,9 @@ class _Resolver:
     def template(self, node: Form, scope: _Scope, head: str) -> Form:
         """A motif, a variant or an animation: a name, parameters and a body."""
         if len(node.items) < 3:
-            raise CompileError(f"a {head} takes a name, parameters and a body", node.pos)
+            raise CompileError(
+                f"a {head} takes a name, parameters and a body", node.pos, rules=("form-template",)
+            )
         name = self.define(node.items[1], scope, head)
         body = _Scope(scope, self)
         body.motif = head in ("motif", "variant")
@@ -775,7 +816,7 @@ class _Resolver:
 
     def type_decl(self, node: Form, scope: _Scope) -> Form:
         if len(node.items) < 3:
-            raise CompileError("a type takes a name and a type", node.pos)
+            raise CompileError("a type takes a name and a type", node.pos, rules=("type-forms",))
         name = self.define(node.items[1], scope, "type")
         base = self.type_(node.items[2], scope)
         if isinstance(name, Def) and (
@@ -798,7 +839,9 @@ class _Resolver:
         for a in node.items[2:]:
             if not (isinstance(a, Form) and len(a.items) >= 2):
                 raise CompileError(
-                    "each item of an interface is (TYPE ATTRIBUTE CONDITION…)", a.pos
+                    "each item of an interface is (TYPE ATTRIBUTE CONDITION…)",
+                    a.pos,
+                    rules=("interfaces",),
                 )
             out.append(
                 Form(
@@ -999,7 +1042,9 @@ class _Resolver:
         for p in x.items[1:]:
             if not (isinstance(p, Form) and len(p.items) >= 2 and _head(p)):
                 raise CompileError(
-                    "each item of defaults is (ATTRIBUTE VALUE)", getattr(p, "pos", x.pos)
+                    "each item of defaults is (ATTRIBUTE VALUE)",
+                    getattr(p, "pos", x.pos),
+                    rules=("collection-defaults",),
                 )
             pairs.append(Form((p.items[0], *(self.expr(v, scope) for v in p.items[1:])), p.pos))
         return Form((x.items[0], *pairs), x.pos)
@@ -1069,7 +1114,9 @@ class _Resolver:
                 slot = slots[k]
             if slot is None or (k >= len(slots) and slot["mult"] not in ("*", "+")):
                 raise CompileError(
-                    f"{head} takes no item like this one", getattr(x, "pos", node.pos)
+                    f"{head} takes no item like this one",
+                    getattr(x, "pos", node.pos),
+                    rules=("movement-signatures",),
                 )
             if slot["mult"] not in ("*", "+"):
                 k += 1
@@ -1168,7 +1215,7 @@ class _Resolver:
                 ),
                 node.pos,
             )
-        raise CompileError("expected a type", getattr(node, "pos", NOPOS))
+        raise CompileError("expected a type", getattr(node, "pos", NOPOS), rules=("type-notation",))
 
     def condition(self, node: Node, scope: _Scope) -> Node:
         head = _head(node)
@@ -1187,7 +1234,11 @@ class _Resolver:
                 return node
             return scope.lookup(text, node.pos)
         if isinstance(node, Name):
-            raise CompileError("a name with parts is left after the rewrite step", node.pos)
+            raise CompileError(
+                "a name with parts is left after the rewrite step",
+                node.pos,
+                rules=("sugar-rewrites",),
+            )
         if not isinstance(node, Form) or not node.items:
             return node
         head = _head(node)
@@ -1202,7 +1253,11 @@ class _Resolver:
                 if key.value in exported:
                     return Ref(key.value, exported[key.value], node.pos)
                 if whole.decl not in self.built_exports:
-                    raise CompileError(f"{whole.text}.mtp has no name {key.value!r}", key.pos)
+                    raise CompileError(
+                        f"{whole.text}.mtp has no name {key.value!r}",
+                        key.pos,
+                        rules=("import-declares-names",),
+                    )
             return Form((items[0], whole, key), node.pos)
         if head == "let":
             return self.let(node, scope, self.expr)
@@ -1210,7 +1265,9 @@ class _Resolver:
             return self.foreach(node, scope, self.expr)
         if head == "fn":
             if len(items) < 3:
-                raise CompileError("fn takes parameters and a body", node.pos)
+                raise CompileError(
+                    "fn takes parameters and a body", node.pos, rules=("function-types",)
+                )
             inner = _Scope(scope, self)
             params = items[1]
             if _text(params):

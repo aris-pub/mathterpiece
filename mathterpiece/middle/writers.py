@@ -281,6 +281,7 @@ class _Writers:
                     "an exists-when may not read the shape that it decides: whether the shape"
                     " exists would read itself",
                     node,
+                    rules=("no-dependency-cycles",),
                 )
             return
         if len(node.items) > 2 and isinstance(node.items[1], Def):
@@ -418,6 +419,7 @@ class _Writers:
                 self.fail(
                     f"the attribute {c[2]} of a shape reads itself through its other attributes",
                     Form(()),
+                    rules=("no-dependency-cycles",),
                 )
             if seen.get(c) == 1:
                 return
@@ -478,7 +480,11 @@ class _Writers:
                     and self.decls[x.items[0].decl].kind == "builtin"
                 ):
                     if _call(x) not in GUARD_OPS:
-                        self.fail("a guard is a comparison (OP A B), OP one of <, <=, > and >=", x)
+                        self.fail(
+                            "a guard is a comparison (OP A B), OP one of <, <=, > and >=",
+                            x,
+                            rules=("writer-guards",),
+                        )
             elif label in ("move", "with-lag"):
                 targets += self.movement(x, stand_in)
             elif kind in JUMPERS and (isinstance(x, Ref) or label == "."):

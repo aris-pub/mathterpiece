@@ -435,20 +435,30 @@ class _Prover:
                 return ListT(args[0])
             if what == "func" and args:
                 return FuncT(tuple(args[:-1]), args[-1])
-            self.fail("a type in brackets is list[T] or func[P… R]", node)
+            self.fail("a type in brackets is list[T] or func[P… R]", node, rules=("type-forms",))
         if head == "modular":
             # (modular T lo hi), with T int or real and lo below hi (Rule modular-types).
             if len(node.items) != 4:
-                self.fail("a modular type is (modular T lo hi)", node)
+                self.fail("a modular type is (modular T lo hi)", node, rules=("modular-types",))
             base = self.type_(node.items[1])
             if base not in (INT, REAL):
-                self.fail("a modular type is of int or of real", node.items[1])
+                self.fail(
+                    "a modular type is of int or of real", node.items[1], rules=("modular-types",)
+                )
             ends = [self.known(x) for x in node.items[2:4]]
             if not all(_is_plain_number(v) for v in ends):
-                self.fail("the ends of a modular type are numbers known when compiling", node)
+                self.fail(
+                    "the ends of a modular type are numbers known when compiling",
+                    node,
+                    rules=("modular-types",),
+                )
             lo, hi = (Fraction(v) if not isinstance(v, float) else Fraction(v) for v in ends)
             if not lo < hi:
-                self.fail("the lo of a modular type is below its hi", node.items[2])
+                self.fail(
+                    "the lo of a modular type is below its hi",
+                    node.items[2],
+                    rules=("modular-types",),
+                )
             return Modular(base, lo, hi)
         if isinstance(node, Form) and node.items:
             for c in node.items[1:]:
@@ -477,7 +487,7 @@ class _Prover:
                 # A comparison is a condition on int, ratio and real only (Rule constraints).
                 self.fail(f"({head} …) is not a condition on {core}", c, rules=("constraints",))
             if head == "length" and not (isinstance(core, ListT) or core in (STRING, UNKNOWN)):
-                self.fail(f"(length …) is not a condition on {core}", c)
+                self.fail(f"(length …) is not a condition on {core}", c, rules=("constraints",))
             value = (
                 self.known_number(c.items[1]) if isinstance(c, Form) and len(c.items) == 2 else None
             )
@@ -490,7 +500,9 @@ class _Prover:
                 n = self.known(c.items[1])
                 if not isinstance(n, int) or isinstance(n, bool) or n < 0:
                     self.fail(
-                        "the length of (length …) is an int of at least 0, known when compiling", c
+                        "the length of (length …) is an int of at least 0, known when compiling",
+                        c,
+                        rules=("constraints",),
                     )
             if head in (">=", ">") and value is not None:
                 lo, lo_open = value, head == ">"
@@ -505,7 +517,9 @@ class _Prover:
             elif head == "one-of":
                 one_of = tuple(self.known(x) for x in c.items[1:])
                 if any(v is NOT_KNOWN for v in one_of):
-                    self.fail("the choices of one-of are known when compiling", c)
+                    self.fail(
+                        "the choices of one-of are known when compiling", c, rules=("constraints",)
+                    )
         if lo is None and hi is None and one_of is None:
             return t
         return Refined(t, lo, hi, lo_open, hi_open, one_of)
@@ -555,21 +569,29 @@ class _Prover:
                 (x for x in node.items[2:] if _label(x) not in ("positions", "doc")), None
             )
             if colors is None:
-                self.fail("a colormap takes a list of colors", node)
+                self.fail("a colormap takes a list of colors", node, rules=("colormaps",))
             self.check(self.expr(colors), ListT(COLOR), colors, "the colors of a colormap")
             given = next((x for x in node.items[2:] if _label(x) == "positions"), None)
             if given is not None and len(given.items) == 2:
                 self.check(self.expr(given.items[1]), ListT(REAL), given.items[1], "the positions")
                 ps, cs = self.known(given.items[1]), self.known(colors)
                 if not isinstance(ps, list):
-                    self.fail("the positions of a colormap are known when compiling", given)
+                    self.fail(
+                        "the positions of a colormap are known when compiling",
+                        given,
+                        rules=("colormaps",),
+                    )
                 if isinstance(cs, list) and len(ps) != len(cs):
                     # Rule colormaps.
                     self.fail(
                         "a colormap has one position for each color", given, rules=("colormaps",)
                     )
                 if any(Fraction(a) > Fraction(b) for a, b in zip(ps, ps[1:], strict=False)):
-                    self.fail("no position of a colormap is below the one before it", given)
+                    self.fail(
+                        "no position of a colormap is below the one before it",
+                        given,
+                        rules=("colormaps",),
+                    )
             return
         if label == "type" and len(node.items) >= 3 and isinstance(node.items[1], Def):
             self.named_types[node.items[1].decl] = self.refined(
@@ -585,7 +607,11 @@ class _Prover:
             if label == "motif":
                 for x in body:
                     if isinstance(x, Form) and self.declaration_kind(x) in TEMPLATE_KINDS:
-                        self.fail(f"the body of a motif holds no {self.declaration_kind(x)}", x)
+                        self.fail(
+                            f"the body of a motif holds no {self.declaration_kind(x)}",
+                            x,
+                            rules=("contexts",),
+                        )
             self.named_types[node.items[1].decl] = Obj(label, node.items[1].decl)
             self.types[node.items[1].decl] = UNKNOWN
             # The body is checked once, with each parameter of its type (Rule
@@ -963,7 +989,11 @@ class _Prover:
             for f in parts:
                 v = self.known(f.items[1]) if len(f.items) == 2 else NOT_KNOWN
                 if not isinstance(v, bool):
-                    self.fail("fixed-size takes a bool known when compiling", f)
+                    self.fail(
+                        "fixed-size takes a bool known when compiling",
+                        f,
+                        rules=("fixed-size-groups",),
+                    )
                 # A (defaults (fixed-size B)) makes the groups in the collection fixed-size, and
                 # not the collection itself.
                 if v and f is x:
@@ -1408,7 +1438,7 @@ class _Prover:
                 term = _merged("term")["named"]
                 for d in x.items[1:]:
                     if _label(d) not in term:
-                        self.fail(f"{_label(d)} is not an argument of a term", d)
+                        self.fail(f"{_label(d)} is not an argument of a term", d, rules=("terms",))
                     expected = signature_type(term[_label(d)].get("value"))
                     self.check(
                         self.expr(d.items[1]), expected, d.items[1], f"the default {_label(d)}"
@@ -1423,6 +1453,7 @@ class _Prover:
                         "the shape of a clip is a circle, a rect, an ellipse, a triangle, a polygon"
                         " or a ring",
                         shape,
+                        rules=("clips",),
                     )
                 self.item(shape)
                 if (
@@ -1436,7 +1467,11 @@ class _Prover:
 
                 for d in x.items[1:]:
                     if _label(d) not in ANY_DEFAULT:
-                        self.fail(f"{_label(d)} is a default attribute of no kind of shape", d)
+                        self.fail(
+                            f"{_label(d)} is a default attribute of no kind of shape",
+                            d,
+                            rules=("default-attributes",),
+                        )
                     for v in d.items[1:]:
                         self.expr(v)
             elif label in named and isinstance(x.items[0], Name) and "args" in named[label]:
@@ -1446,7 +1481,11 @@ class _Prover:
                 needed = sum(1 for a in arg_specs if a["mult"] in ("", "+"))
                 most = None if any(a["mult"] in ("+", "*") for a in arg_specs) else len(arg_specs)
                 if len(values) < needed or most is not None and len(values) > most:
-                    self.fail(f"({label} …) takes at least {needed} values", x)
+                    self.fail(
+                        f"({label} …) takes at least {needed} values",
+                        x,
+                        rules=("shape-signatures",),
+                    )
                 for k, v in enumerate(values):
                     # The values past the last spec are more of the last one, as LABELS:string+.
                     a = arg_specs[min(k, len(arg_specs) - 1)]
@@ -1462,7 +1501,9 @@ class _Prover:
                     n = without_none(values[0])
                     if not isinstance(n, ListT) or n.length not in (1, 2):
                         self.fail(
-                            "a bezier has one control or two, a number known when compiling", x
+                            "a bezier has one control or two, a number known when compiling",
+                            x,
+                            rules=("shape-signatures",),
                         )
                 expected = signature_type(spec.get("value")) if "value" in spec else UNKNOWN
                 if values and not _has_letter(expected):
@@ -1511,7 +1552,11 @@ class _Prover:
         conditions = [x for x in node.items[2:] if x not in values]
         declared = self.refined(declared, conditions) if conditions else declared
         if not values and not _has_default(declared):
-            self.fail(f"the type {declared} has no default value, so the variable needs one", node)
+            self.fail(
+                f"the type {declared} has no default value, so the variable needs one",
+                node,
+                rules=("type-values",),
+            )
         bare_list = isinstance(declared, ListT) and declared.item == UNKNOWN
         if bare_list and not values:
             # Rule type-forms: list with no item type takes the type of its value.
@@ -1527,7 +1572,11 @@ class _Prover:
                     not isinstance(without_none(value), ListT)
                     or without_none(value).item == UNKNOWN
                 ):
-                    self.fail("list with no item type takes the type of its value", values[0])
+                    self.fail(
+                        "list with no item type takes the type of its value",
+                        values[0],
+                        rules=("variables",),
+                    )
                 declared = value
             if _holds_function(declared):
                 # Rule function-types: no variable holds a function.
@@ -1628,7 +1677,11 @@ class _Prover:
             self.calling.discard(name.decl)
         if _holds_function(result) or declared is not None and _holds_function(declared):
             # Rule function-values: a function is passed and called, and no result holds one.
-            self.fail("the result of a function holds no function", body[0] if body else node)
+            self.fail(
+                "the result of a function holds no function",
+                body[0] if body else node,
+                rules=("function-types",),
+            )
         if declared is not None:
             # A body that may break the conditions of a result type that includes none makes a
             # call none there (Rule unproved-conditions).
@@ -1656,7 +1709,11 @@ class _Prover:
             elif isinstance(p, Form) and len(p.items) >= 2 and isinstance(p.items[1], Def):
                 t = self.type_(p.items[0])
                 if isinstance(t, ListT) and t.item == UNKNOWN:
-                    self.fail("a parameter of type list names the type of its items", p)
+                    self.fail(
+                        "a parameter of type list names the type of its items",
+                        p,
+                        rules=("parameters",),
+                    )
                 conditions = [c for c in p.items[2:] if _label(c) in (">=", ">", "<=", "<")]
                 t = self.refined(t, conditions) if conditions else t
                 if hint is not None and _number(t) in (0, 1, 2):
@@ -1679,7 +1736,11 @@ class _Prover:
                             and x.decl not in self.values
                             for x in _walk_nodes(d)
                         ):
-                            self.fail("the default of a parameter is known when compiling", d)
+                            self.fail(
+                                "the default of a parameter is known when compiling",
+                                d,
+                                rules=("parameters",),
+                            )
         return out
 
     def binder(self, node: Form, then) -> Type:
@@ -2073,7 +2134,9 @@ class _Prover:
             return _ranged(RATIO, (v, v))
         if isinstance(node, RealLit):
             if abs(node.value) > num.REAL_LIMIT:
-                self.fail("a real literal beyond the number limit, 10^150", node)
+                self.fail(
+                    "a real literal beyond the number limit, 10^150", node, rules=("number-limit",)
+                )
             v = num.clamp(node.value)
             return _ranged(REAL, (v, v))
         if isinstance(node, ComplexLit):
@@ -2104,7 +2167,7 @@ class _Prover:
         label = _label(node)
         items = node.items
         if label == "if" and len(items) != 4:
-            self.fail("if takes a condition and two branches", node)
+            self.fail("if takes a condition and two branches", node, rules=("forms",))
         if label == "if" and len(items) == 4:
             taken = self.known(items[1])
             if taken is True or taken is False:
@@ -2113,10 +2176,14 @@ class _Prover:
                 return self.expr(items[2] if taken else items[3])
             test = self.expr(items[1])
             if has_none(_strip(test)):
-                self.fail("the test of an if may be none", items[1])
+                self.fail(
+                    "the test of an if may be none", items[1], rules=("none-never-a-condition",)
+                )
             if not subtype(_strip(test), BOOL):
                 self.fail(
-                    f"the test of an if is of type {_strip(test)}, where bool is expected", items[1]
+                    f"the test of an if is of type {_strip(test)}, where bool is expected",
+                    items[1],
+                    rules=("form-types",),
                 )
             a, b = self.branches(items[1], items[2], items[3])
             if a is None:
@@ -2157,7 +2224,11 @@ class _Prover:
             ts = [self.expr(x) for x in items[1:]]
             for t, x in zip(ts, items[1:], strict=False):
                 if not subtype(_strip(without_none(t)), REAL):
-                    self.fail(f"a coordinate of a point is a real, not {_strip(t)}", x)
+                    self.fail(
+                        f"a coordinate of a point is a real, not {_strip(t)}",
+                        x,
+                        rules=("coordinates",),
+                    )
             return union(POINT, NONE) if any(has_none(t) for t in ts) else POINT
         if label == "fn":
             if self.fn_hint is not None:
@@ -2504,11 +2575,11 @@ class _Prover:
     def movement_member(self, x: Node, what: str = "a member of a movement group") -> Type:
         """A member of a movement group, or the body of an animation, which is a movement."""
         if isinstance(x, Form) and _label(x) in SHAPE_ATTRIBUTES:
-            self.fail(f"{what} is a movement, not a shape", x)
+            self.fail(f"{what} is a movement, not a shape", x, rules=("movement-arguments",))
         t = self.expr(x)
         kind = getattr(_strip(without_none(t)), "kind", None)
         if t != UNKNOWN and kind not in ("movement", "movement-group"):
-            self.fail(f"{what} is a movement, not {_strip(t)}", x)
+            self.fail(f"{what} is a movement, not {_strip(t)}", x, rules=("movement-arguments",))
         return t
 
     def canvas_listeners(self, node: Form) -> None:
@@ -2815,7 +2886,11 @@ class _Prover:
         value = key is None or self.decls.get(key) is not None and self.decls[key].kind == "binding"
         if len(args) > len(t.params) or value and len(args) != len(t.params):
             # A function value has no defaults, so a call of one passes every argument.
-            self.fail(f"the function takes {len(t.params)} arguments, not {len(args)}", node)
+            self.fail(
+                f"the function takes {len(t.params)} arguments, not {len(args)}",
+                node,
+                rules=("parameters",),
+            )
         propagates = False
         for a, p, x in zip(args, t.params, node.items[1:], strict=False):
             if has_none(_strip(a)) and not has_none(_strip(p)):
@@ -2870,7 +2945,7 @@ class _Prover:
         positional = [x for x in node.items[1:] if not self.named_arg(x)]
         arity = ARITY.get(text)
         if arity is not None and not arity[0] <= len(positional) <= arity[1]:
-            self.fail(f"({text} …) takes {_arity_words(arity)}", node)
+            self.fail(f"({text} …) takes {_arity_words(arity)}", node, rules=("built-ins",))
         args = []
         items_type = None
         for x in positional:
@@ -2937,7 +3012,11 @@ class _Prover:
             t = without_none(args[0])
             ends = _modular_ends(t)
             if ends is None and t != UNKNOWN:
-                self.fail(f"unwrap takes a modular number, not {_strip(t)}", node.items[1])
+                self.fail(
+                    f"unwrap takes a modular number, not {_strip(t)}",
+                    node.items[1],
+                    rules=("modular-types",),
+                )
             if ends is None:
                 return self.propagate(UNKNOWN, args)
             while isinstance(t, (Refined, NoRange)):
@@ -2960,7 +3039,11 @@ class _Prover:
                     and a != UNKNOWN
                     or _number(without_none(a)) == 3
                 ):
-                    self.fail(f"{text} compares ints, ratios or reals, not {_strip(a)}", x)
+                    self.fail(
+                        f"{text} compares ints, ratios or reals, not {_strip(a)}",
+                        x,
+                        rules=("operators",),
+                    )
             return self.propagate(BOOL, args)
         if text in ("=", "!="):
             a, b = (_strip(without_none(t)) for t in args[:2])
@@ -2982,7 +3065,7 @@ class _Prover:
         if text == "not":
             for a, x in zip(args, node.items[1:], strict=False):
                 if not subtype(_strip(without_none(a)), BOOL):
-                    self.fail(f"not takes a bool, not {_strip(a)}", x)
+                    self.fail(f"not takes a bool, not {_strip(a)}", x, rules=("operators",))
             return self.propagate(BOOL, args)
         if text in ("none?", "some?"):
             return BOOL
@@ -3184,9 +3267,17 @@ class _Prover:
             lengths = {t.length for t in lists}
             reals = [a for a in args if not isinstance(without_none(a), ListT)]
             if text not in ("+", "-", "*") or None in lengths or len(lengths) > 1:
-                self.fail(f"({text} …) of lists takes lists of one known length", node)
+                self.fail(
+                    f"({text} …) of lists takes lists of one known length",
+                    node,
+                    rules=("operators",),
+                )
             if reals and (text != "*" or len(lists) > 1):
-                self.fail("a call of +, - or * on lists takes lists, or reals and one list", node)
+                self.fail(
+                    "a call of +, - or * on lists takes lists, or reals and one list",
+                    node,
+                    rules=("operators",),
+                )
             item = union(*(_strip(t.item) for t in lists), *(_strip(r) for r in reals))
             return self.propagate(ListT(item, lengths.pop()), args)
         if any(t == POINT for t in stripped):
@@ -3196,12 +3287,22 @@ class _Prover:
             # Adding or subtracting a number evaluates to a value of the modular type (Rule
             # modular-types).
             if text not in ("+", "-"):
-                self.fail(f"({text} …) takes no modular number: (unwrap X) is its number", node)
+                self.fail(
+                    f"({text} …) takes no modular number: (unwrap X) is its number",
+                    node,
+                    rules=("modular-types",),
+                )
             if len(modulars) > 1:
-                self.fail(f"({text} …) takes numbers of one modular type", node)
+                self.fail(
+                    f"({text} …) takes numbers of one modular type", node, rules=("modular-types",)
+                )
             for t, x in zip(stripped, node.items[1:], strict=False):
                 if not isinstance(t, Modular) and _number(t) not in (0, 1, 2):
-                    self.fail(f"({text} …) of a modular number takes numbers, not {t}", x)
+                    self.fail(
+                        f"({text} …) of a modular number takes numbers, not {t}",
+                        x,
+                        rules=("operators",),
+                    )
             result = modulars.pop()
             self.modular_nodes[id(node)] = (node, (result.lo, result.hi))
             return self.propagate(result, args)
@@ -3209,7 +3310,7 @@ class _Prover:
         for t, x in zip(stripped, node.items[1:], strict=False):
             r = _number(t)
             if r is None:
-                self.fail(f"{text} takes numbers, not {t}", x)
+                self.fail(f"{text} takes numbers, not {t}", x, rules=("operators",))
             ranks.append(r)
         top = max(ranks) if ranks else 0
         if text == "/" and top == 0:
@@ -3300,7 +3401,7 @@ class _Prover:
         k = 0
         for _ in args:
             if k >= len(slots):
-                self.fail("too many arguments", node)
+                self.fail("too many arguments", node, rules=("matching",))
             slot = slots[k]
             params.append(signature_type(slot["type"]))
             if slot["mult"] not in ("*", "+"):
@@ -3308,10 +3409,10 @@ class _Prover:
         needed = [s for s in slots[k:] if s["mult"] in ("", "+")]
         if needed and not (len(slots) > 0 and k < len(slots) and slots[k]["mult"] == "+" and args):
             if any(s["mult"] == "" for s in slots[k:]):
-                self.fail("too few arguments", node)
+                self.fail("too few arguments", node, rules=("matching",))
         for label in named:
             if label not in sig["named"]:
-                self.fail(f"no argument ({label} …) here", node)
+                self.fail(f"no argument ({label} …) here", node, rules=("matching",))
         bindings: dict[str, list[Type]] = {}
         propagates = False
         pairs = list(zip(args, params, strict=False))
@@ -3338,9 +3439,13 @@ class _Prover:
                 if not isinstance(u, Union) or u in plain:
                     chosen[letter] = u
                     continue
-                self.fail("the arguments mix types that no one type of the signature holds", node)
+                self.fail(
+                    "the arguments mix types that no one type of the signature holds",
+                    node,
+                    rules=("matching",),
+                )
             if letter == "N" and _number(u) is None:
-                self.fail(f"a number is expected, not {u}", node)
+                self.fail(f"a number is expected, not {u}", node, rules=("matching",))
             chosen[letter] = u
         for a, p in pairs:
             expected = _subst(p, chosen)
@@ -3351,21 +3456,32 @@ class _Prover:
                 expected, FuncT
             ):
                 self.fail(
-                    f"an argument of type {_strip(a)} where {_strip(expected)} is expected", node
+                    f"an argument of type {_strip(a)} where {_strip(expected)} is expected",
+                    node,
+                    rules=("matching",),
                 )
             if not isinstance(expected, FuncT) and not self.meets(a, expected):
-                self.fail(f"an argument may break the conditions of {expected}", node)
+                self.fail(
+                    f"an argument may break the conditions of {expected}",
+                    node,
+                    rules=("constraint-proof",),
+                )
             if isinstance(expected, FuncT) and isinstance(a, FuncT) and a.result != UNKNOWN:
                 # The function's result is of the result type of its parameter in the signature.
                 want = expected.result
                 if not isinstance(want, Letter) and want != UNKNOWN:
                     if has_none(a.result) and not has_none(want):
-                        self.fail("the function passed here may evaluate to none", node)
+                        self.fail(
+                            "the function passed here may evaluate to none",
+                            node,
+                            rules=("none-only-where-allowed",),
+                        )
                     if not subtype(_strip(without_none(a.result)), _strip(want)):
                         self.fail(
                             f"the function passed here evaluates to {_strip(a.result)},"
                             f" where {_strip(want)} is expected",
                             node,
+                            rules=("function-types",),
                         )
         result = _subst(signature_type(sig.get("result")), chosen)
         if _number(without_none(result)) is not None and not isinstance(
