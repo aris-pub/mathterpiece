@@ -1177,6 +1177,11 @@ class _Resolver:
             return Form(
                 (items[0], self.type_(items[1], scope), self.expr(items[2], scope)), node.pos
             )
+        if head == "is" and len(items) == 3 and scope.r.kind_of(items[0], scope) is None:
+            # (is X T) takes a type as its second argument (Rule membership).
+            return Form(
+                (items[0], self.expr(items[1], scope), self.type_(items[2], scope)), node.pos
+            )
         if head == "rec":
             return self.record(node, scope)
         if head in ("move", "with-lag"):

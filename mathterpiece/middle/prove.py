@@ -253,6 +253,26 @@ def _body_declarations(items):
             yield x
 
 
+def _split(t: Type, wanted: Type) -> tuple[Type | None, Type | None]:
+    """The parts of t inside the type wanted and outside it, each None when empty. A member of t
+    that holds wanted, such as shape for circle, is wanted inside and itself outside."""
+    members = list(t.members) if isinstance(t, Union) else [t]
+    inside, outside = [], []
+    for m in members:
+        if subtype(_strip(m), _strip(wanted)):
+            inside.append(m)
+        elif subtype(_strip(wanted), _strip(m)):
+            inside.append(wanted)
+            outside.append(m)
+        elif _number(_strip(m)) is not None and _number(_strip(wanted)) is not None:
+            # A real may hold a value that is an int.
+            inside.append(wanted)
+            outside.append(m)
+        else:
+            outside.append(m)
+    return (union(*inside) if inside else None), (union(*outside) if outside else None)
+
+
 def _walk_nodes(node: Node):
     yield node
     if isinstance(node, Form):
@@ -431,6 +451,10 @@ class _Prover:
                 self.fail("the lo of a modular type is below its hi", node.items[2])
             return Modular(base, lo, hi)
         if isinstance(node, Form) and node.items:
+            for c in node.items[1:]:
+                if _label(c) == "const":
+                    # (const) is not a condition, so a type holds none (Rule constraints).
+                    self.fail("(const) is not a condition, so a type cannot hold it", c)
             return self.refined(self.type_(node.items[0]), node.items[1:])
         return UNKNOWN
 
@@ -1472,6 +1496,10 @@ class _Prover:
         if len(body) > 1:
             # Rule contexts: the body of a func is one expression.
             self.fail("the body of a func is one expression", body[1])
+        if isinstance(name, Def) and body and declared is None:
+            if any(isinstance(x, Ref) and x.decl == name.decl for x in _walk_nodes(body[0])):
+                # Rule function-result-type.
+                self.fail("a function that calls itself must declare its result type", node)
         if isinstance(name, Def) and body:
             keys = [p.items[1].decl if isinstance(p, Form) else p.decl for p in params.items]
             self.bodies[name.decl] = (keys, body[0], declared)
@@ -1580,6 +1608,29 @@ class _Prover:
         """The types of the two branches of an if, each checked with the range of the name of its
         test narrowed to the values for which it runs, and None for a branch that never runs
         (Rule if-narrowing and Rule narrowed-reads)."""
+        if (
+            _label(test) == "is"
+            and len(test.items) == 3
+            and isinstance(test.items[1], Ref)
+            and test.items[1].decl in self.types
+        ):
+            # In the branch taken when (is X T) is true, X has the type T as well as its own,
+            # and in the other, X is known not to be in T (Rule membership).
+            key = test.items[1].decl
+            saved = self.types[key]
+            out = []
+            for part, branch in zip(
+                _split(saved, self.type_(test.items[2])), (then, other), strict=True
+            ):
+                if part is None:
+                    out.append(None)
+                    continue
+                self.types[key] = part
+                try:
+                    out.append(self.expr(branch))
+                finally:
+                    self.types[key] = saved
+            return out[0], out[1]
         found = self.narrowing(test)
         if found is None:
             return self.expr(then), self.expr(other)
@@ -1596,6 +1647,20 @@ class _Prover:
             finally:
                 self.types[key] = saved
         return out[0], out[1]
+
+    def membership(self, node: Form):
+        """(is X T): true when the type of X lies wholly inside T, false when wholly outside it,
+        and otherwise NOT_KNOWN, worked out while drawing (Rule membership)."""
+        t = self.expr(node.items[1])
+        wanted = self.type_(node.items[2])
+        if t == UNKNOWN or wanted == UNKNOWN:
+            return NOT_KNOWN
+        inside, outside = _split(t, wanted)
+        if outside is None:
+            return True
+        if inside is None:
+            return False
+        return NOT_KNOWN
 
     def narrowing(self, test: Node):
         """For a test (OP N c) or (OP c N), the key of N and the parts of its range for which the
@@ -1694,6 +1759,8 @@ class _Prover:
                 return KNOWN_CONSTANTS[node.text]
             return self.values.get(node.decl, NOT_KNOWN)
         label = _label(node) if isinstance(node, Form) else None
+        if label == "is" and len(node.items) == 3:
+            return self.membership(node)
         if label in ("list-of", "point-of"):
             items = [self.known(x) for x in node.items[1:]]
             if any(v is NOT_KNOWN for v in items):
@@ -1739,7 +1806,20 @@ class _Prover:
         left out: those are proved by the ranges."""
         a, e = _strip(actual), _strip(expected)
         if isinstance(without_none(e), Obj) and without_none(e).kind == "interface":
-            # Any value with the attributes that the interface lists, which the runtime reads.
+            # Any value with the attributes that the interface lists, each of a subtype of the
+            # listed type (Rule interfaces). The attributes of a record are checked here, and the
+            # runtime reads those of the other values.
+            got = without_none(a)
+            if isinstance(got, Obj) and got.kind == "record" and got.key in self.fields:
+                fields = self.fields[got.key]
+                for label, listed in self.interfaces.get(without_none(e).key, {}).items():
+                    t = fields.get(label)
+                    if (
+                        t is None
+                        or not subtype(_strip(t), _strip(listed))
+                        or not self.meets(t, listed)
+                    ):
+                        self.fail(f"{what} has no attribute {label} of type {listed}", node)
             return
         if isinstance(without_none(e), Modular) and _number(without_none(a)) in (0, 1, 2):
             # A container of a modular type never refuses a number: it brings it into its
@@ -1956,6 +2036,10 @@ class _Prover:
             finally:
                 self.in_body -= 1
             return FuncT(tuple(ps), body)
+        if label == "is" and len(items) == 3:
+            self.expr(items[1])
+            self.type_(items[2])
+            return BOOL
         if label == "as" and len(items) == 3:
             t = self.type_(items[1])
             self.check(self.expr(items[2]), t, items[2], "the expression of an as")

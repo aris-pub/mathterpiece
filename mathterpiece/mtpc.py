@@ -35,7 +35,7 @@ TARGET_CONTROLS = frozenset(
 OWN_FORM = {
     "lit", "list", "format", "read", "obj", "check", "local", "call", "apply", "func",
     "builtinfunc", "part", "member", "spread", "if", "and", "or", "rand", "anchor", "wrap",
-    "rand-int", "pick", "shuffle",
+    "rand-int", "pick", "shuffle", "is",
 }  # fmt: skip
 
 
@@ -202,6 +202,8 @@ class Writer:
             return ["check", t, self.expr(a[0]), [_constraint(c) for c in a[1]]]
         if op == "wrap":
             return ["wrap", t, self.expr(a[0]), _number(a[1]), _number(a[2])]
+        if op == "is":
+            return ["is", t, self.expr(a[0]), list(a[1])]
         if op == "local":
             return ["local", t, a[0]]
         if op == "let":

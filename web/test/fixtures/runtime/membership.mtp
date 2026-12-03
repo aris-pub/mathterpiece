@@ -1,0 +1,8 @@
+; (is X T) worked out while drawing (docs/spec/types.md, rule membership).
+(func size ((point|circle p)) (if (is p circle) p.r 0))
+(func is-int ((real x)) (is x int))
+(real k 1 (>= 0))
+(scene s (circle c (r k)))
+(real v (size c))
+(real w (size [k 0]))
+(bool i (is-int k))

@@ -477,7 +477,8 @@
                 "pick",
                 "rand-int",
                 "anchor",
-                "wrap"
+                "wrap",
+                "is"
               ]
             }
           ]
@@ -706,6 +707,54 @@
               },
               {
                 "type": "number"
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "const": "is"
+              }
+            ]
+          },
+          "then": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "prefixItems": [
+              {
+                "const": "is"
+              },
+              {
+                "$ref": "#/$defs/type"
+              },
+              {
+                "$ref": "#/$defs/expr"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "enum": ["none", "bool", "int", "number", "string", "string-not-color", "color", "point", "list", "object"]
+                    },
+                    {
+                      "type": "object",
+                      "required": ["kind"],
+                      "properties": {"kind": {"type": "string"}},
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": ["of"],
+                      "properties": {"of": {"type": "string"}},
+                      "additionalProperties": false
+                    }
+                  ]
+                }
               }
             ]
           }

@@ -6,8 +6,8 @@ color-scheme, light-dark(#rrggbbaa, #rrggbbaa) (mtp-m34w.1).
 """
 
 import math
-from fractions import Fraction
 import re
+from fractions import Fraction
 
 # The CSS named colors.
 CSS_COLORS: dict[str, str] = {

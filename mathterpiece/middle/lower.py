@@ -19,7 +19,14 @@ from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
 from mathterpiece.middle.evaluate import CONSTANTS, Closure, Evaluator, NotKnown, TooDeep, wrap
-from mathterpiece.middle.prove import SHAPE_ATTRIBUTES, _label, _Prover, _strip, signature_type
+from mathterpiece.middle.prove import (
+    SHAPE_ATTRIBUTES,
+    _label,
+    _Prover,
+    _split,
+    _strip,
+    signature_type,
+)
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.model import Attribute, Expr, FuncDef, Model, MotifDef, Obj, Param
@@ -671,6 +678,44 @@ class _Lowerer:
             items = tuple(self.with_values(x) for x in node.items)
             return Form(items, node.pos) if items != node.items else node
         return node
+
+    def membership(self, node: Form, env: dict) -> Expr:
+        """(is X T): a bool known when compiling where the type of X lies wholly inside or wholly
+        outside T, and otherwise a test of the value while drawing (Rule membership). The test
+        lists the kinds of value that are in T, among those that X may hold."""
+        t = self.prover.type_of_node(node.items[1])
+        inside, outside = _split(t, self.prover.type_(node.items[2]))
+        if outside is None or inside is None:
+            return _lit(old.BOOL, outside is None)
+        e = self.expr(node.items[1], env)
+        out_members = list(outside.members) if isinstance(outside, new.Union) else [outside]
+        numbers_outside = any(new._number_rank(_strip(m)) is not None for m in out_members)
+        color_outside = any(_strip(m) == new.COLOR for m in out_members)
+        tests = []
+        for m in inside.members if isinstance(inside, new.Union) else [inside]:
+            m = _strip(m)
+            rank = new._number_rank(m)
+            if rank is not None:
+                tests.append("int" if numbers_outside and rank == 0 else "number")
+            elif m == new.NONE:
+                tests.append("none")
+            elif m == new.BOOL:
+                tests.append("bool")
+            elif m == new.COLOR:
+                tests.append("color")
+            elif m == new.STRING:
+                tests.append("string-not-color" if color_outside else "string")
+            elif m == new.POINT:
+                tests.append("point")
+            elif isinstance(m, new.ListT):
+                tests.append("list")
+            elif isinstance(m, new.Obj) and m.kind in ("motif", "variant") and m.key in TYPE_NAMES:
+                tests.append({"of": TYPE_NAMES[m.key]})
+            elif isinstance(m, new.Obj) and m.kind in old.SHAPES:
+                tests.append({"kind": m.kind})
+            else:
+                tests.append("object")
+        return Expr("is", old.BOOL, (e, tuple(tests)), e.deps)
 
     def exists_when_built(self, node: Form) -> None:
         """The exists-when of a shape whose name a copy of a foreach built from a string, which
@@ -2123,18 +2168,19 @@ class _Lowerer:
                 else None
             )
             params.append(Param(label, t, default, self.safe_known(default)))
-            const = isinstance(p, Form) and any(
-                _label(c) == "const" for c in _walk_forms(p.items[0])
-            )
-            source = given[label].items[1] if label in given and const else default
-            value = self.safe_known(source) if source is not None else None
+            source = given[label].items[1] if label in given else default
+            value = None
+            if source is not None and _label(source) != "free":
+                value = self.safe_known(source)
+            # A record or another object is passed as itself, and its attributes are read
+            # while drawing.
             if (
-                (label not in given or const)
-                and value is not None
+                value is not None
+                and not isinstance(value, dict)
                 and ("a", _key(name), label) not in self.written
             ):
-                # A parameter that holds its default, or a const one, known when compiling, and
-                # that no writer writes to is folded into the body.
+                # A parameter whose argument, or default, is known when compiling, and that no
+                # writer writes to, is folded into the body (Rule known-when-compiling).
                 folded[key] = value
             if label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
@@ -2447,6 +2493,8 @@ class _Lowerer:
             return self.part(node, t, env)
         if label in ("free", "as"):
             return self.expr(items[-1], env)
+        if label == "is" and len(items) == 3:
+            return self.membership(node, env)
         if label == "or?":
             parts = [self.expr(x, env) for x in items[1:]]
             return Expr("or?", t, tuple(parts), _deps(*parts))

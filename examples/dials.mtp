@@ -8,7 +8,7 @@
 
 ; The count of ticks decides how many lines are made, so it must be known when compiling.
 (motif gauge ((real value 0) (real lo 0) (real hi 1) (color accent) (real sweep 270)
-              ((real (>= 0)) weight 6) ((int (>= 1) (const)) ticks 10))
+              ((real (>= 0)) weight 6) ((int (>= 1)) ticks 10))
   doc@'A needle over a scale from lo to hi, sweep degrees wide and centered on straight up.'
   (real start (+ 90 (/ sweep 2)))
   ; How far the value is from lo to hi; a range of no size puts the needle at its start.

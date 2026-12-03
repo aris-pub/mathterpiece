@@ -993,6 +993,13 @@ export class Runtime {
         const ref = new Ref(parts[0] as number);
         return () => ref;
       }
+      case "is": {
+        // (is X T) worked out while drawing: whether the value is of one of the kinds listed
+        // (docs/spec/types.md, rule membership).
+        const inner = this.compile(parts[0] as Expr);
+        const tests = parts[1] as unknown[];
+        return (ctx) => tests.some((test) => this.isOf(inner(ctx), test));
+      }
       case "wrap": {
         const inner = this.compile(parts[0] as Expr);
         const [lo, hi] = [parts[1] as number, parts[2] as number];
@@ -1162,6 +1169,38 @@ export class Runtime {
       const n = i as number;
       return n >= -items.length && n < items.length ? items.at(n) : null;
     };
+  }
+
+  private isOf(v: unknown, test: unknown): boolean {
+    const color = (x: unknown) => typeof x === "string" && (/^#[0-9a-f]{8}$/.test(x) || x.startsWith("light-dark("));
+    if (typeof test === "object" && test !== null) {
+      if (!(v instanceof Ref)) return false;
+      const o = this.objects[v.id]!;
+      if ("kind" in test) return o.kind === (test as { kind: string }).kind;
+      return o.kind === "instance" && o.of === (test as { of: string }).of;
+    }
+    switch (test) {
+      case "none":
+        return v === null;
+      case "bool":
+        return typeof v === "boolean";
+      case "number":
+        return typeof v === "number";
+      case "int":
+        return Number.isInteger(v);
+      case "string":
+        return typeof v === "string";
+      case "string-not-color":
+        return typeof v === "string" && !color(v);
+      case "color":
+        return color(v);
+      case "point":
+        return Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number");
+      case "list":
+        return Array.isArray(v);
+      default:
+        return v instanceof Ref;
+    }
   }
 
   private compileBuiltin(t: Type, parts: unknown[]): Compiled {

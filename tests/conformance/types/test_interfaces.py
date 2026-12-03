@@ -21,7 +21,7 @@ class TestInterfaces:
         )
 
     def test_an_attribute_must_be_of_a_subtype_of_the_listed_type(self):
-        src = "(record rec (real r 1)) (func f ((radial o)) o.r) (real v (f rec))"
+        src = "(record disk (real r 1)) (func f ((radial o)) o.r) (real v (f disk))"
         accepted("(interface radial (real r)) " + src)
         compile_error("(interface radial (real r (>= 0))) " + src)
 

@@ -22,7 +22,7 @@
         ((< t 0.85) #'#e89b2a')
         (else gold)))
 
-(motif flower (((int (>= 1) (const)) n 300) (real spin 90) (real spread 0.5) ((real (>= 0)) size 0.17))
+(motif flower (((int (>= 1)) n 300) (real spin 90) (real spread 0.5) ((real (>= 0)) size 0.17))
   doc@'n seeds, seed i at radius spread times (sqrt i), turned i times spin.'
   (foreach i n
     (circle_
