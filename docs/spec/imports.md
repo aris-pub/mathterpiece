@@ -27,11 +27,6 @@ So `(import colors)`, `(import math dot clamp)` and `(import house ink)` are imp
 errors. A name listed twice, as in `(import math dot dot)`, is a compile error by
 {numref}`one-declaration-per-scope`.
 
-:::{admonition} Code differs
-:class: note
-The error for an `Ni` that is not a name of `F.mtp` reads "F.mtp declares no 'Ni'". mtp-ydd4.7.62.
-:::
-
 ## Which file an import reads
 
 This rule exists so that an import finds the same file on every file system.
@@ -47,13 +42,6 @@ So `(import Colors)` finds no file when the only file of that name is colors.mtp
 system that does not tell upper and lower case apart. A source next to a file colors.mtp of its own
 reads that file with `(import colors)`, and never the file colors.mtp of the
 {term}`standard library`.
-
-:::{admonition} Code differs
-:class: note
-`compiler.py:7163` (`_find`) asks the file system whether `F.mtp` exists, so on a Mac, where the
-file system does not tell upper and lower case apart, `(import Colors)` reads colors.mtp and the
-source compiles, while on Linux the same source is a compile error. Bead mtp-ydd4.7.57.
-:::
 
 This rule exists so that a file imported several times is put in once, and its declarations are not declared twice.
 
@@ -88,16 +76,6 @@ The compiler checks every declaration of an imported file, whether the source us
 
 So whether a file to import is correct never depends on the source that imports it.
 
-:::{admonition} Code differs
-:class: note
-- For a form that a file to import may not hold, the error is "F.mtp holds X: a file to import
-  holds only declarations of colors, fonts, functions, motifs, variants, types and const
-  variables" (`compiler.py:799`). The list leaves out namespaces, palettes, colormaps,
-  interfaces, choreos and seeds, which a file to import may hold. Bead mtp-ydd4.7.58.
-- An imported file that the source uses only in part is compiled a second time on its own, to
-  check the declarations that nothing uses (`compiler.py:815-823`) (mtp-08wd.6).
-:::
-
 ## The names that an import makes usable
 
 This rule exists to specify the names under which a source may use what it imports.
@@ -109,13 +87,6 @@ This rule exists to specify the names under which a source may use what it impor
 
 So after `(import lib k)`, a source may use `k` and not `lib.k`, and after `(import lib)`, it may use
 `lib.k` and not `k`.
-
-:::{admonition} Code differs
-:class: note
-`_through` (compiler.py:7280-7290) reads only a name with several name parts, so after
-`(import lib)`, `lib.k` is accepted, and `(. lib 'k')` is a compile error, "unknown name 'lib'"
-(compiler.py:6056) (mtp-ydd4.7.47).
-:::
 
 This rule exists so that a file means the same thing whichever file imports it.
 
@@ -138,8 +109,3 @@ An `(import …)` makes its names usable from its place in the file on.
 So `(scene s (circle c (fill colors.tab10-named.red))) (import colors)` is a compile error, and the same two
 forms in the other order are allowed.
 
-:::{admonition} Code differs
-:class: note
-`compiler.py:745` (`imports`) reads every import of a file before any other form, so an import may
-come after the forms that use its names. Bead mtp-ydd4.7.12 makes such a use an error.
-:::
