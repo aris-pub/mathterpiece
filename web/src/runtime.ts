@@ -827,6 +827,7 @@ export class Runtime {
     }
     for (const [op, choices] of this.constraints(t)) {
       if (op === "one-of" && !(choices as unknown[]).includes(v)) return old;
+      if (op === "length" && (!Array.isArray(v) || v.length !== choices)) return undefined;
       if (op === "const") return undefined;
     }
     return v;
