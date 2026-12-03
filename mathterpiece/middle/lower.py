@@ -1925,6 +1925,7 @@ class _Lowerer:
 
     def target(self, node: Node, env: dict | None = None) -> tuple:
         """A written container as [id, attr]: a variable is [id, null]."""
+        node = self.with_known_keys(node, env)
         if isinstance(node, Ref) and env and isinstance(env.get(node.decl), Expr):
             bound = env[node.decl]
             if bound.op == "read":
@@ -1971,6 +1972,32 @@ class _Lowerer:
             if inner[1] == "pos" and axis is not None:
                 return (inner[0], axis)
         return (None, None)
+
+    def with_known_parts(self, node: Node, env: dict | None) -> Node:
+        """A node with each attribute in it that is a string known here written as that string,
+        such as the name of the shape that a foreach name stands for."""
+        if not isinstance(node, Form):
+            return node
+        if _label(node) == "." and len(node.items) == 3:
+            e = self.expr(node, env or {})
+            return StrLit(e.value, node.pos) if e.known and isinstance(e.value, str) else node
+        return Form(tuple(self.with_known_parts(x, env) for x in node.items), node.pos)
+
+    def with_known_keys(self, node: Node, env: dict | None) -> Node:
+        """A target with the string itself in place of each K that is a string known when
+        compiling (Rule writable-targets)."""
+        if _label(node) != "." or len(node.items) != 3:
+            return node
+        whole, key = self.with_known_keys(node.items[1], env), node.items[2]
+        if not isinstance(key, (StrLit, IntLit)):
+            try:
+                text = self.known(self.with_known_parts(key, env))
+            except NotKnown:
+                text = None
+            key = StrLit(text, key.pos) if isinstance(text, str) else key
+        if whole is node.items[1] and key is node.items[2]:
+            return node
+        return Form((node.items[0], whole, key), node.pos)
 
     def drag_target(self, movement: Node | None, env: dict):
         if movement is None or _label(movement) != "move":
