@@ -403,7 +403,14 @@ export function wrapInto(v: number, lo: number, hi: number): number {
 }
 
 function lerp(a: unknown, b: unknown, t: number): unknown {
-  if (Array.isArray(a)) return a.map((x: number, i) => x + ((b as number[])[i]! - x) * t);
+  // A color that is none is the transparent color (docs/spec/builtins.md, number-functions).
+  if (typeof a === "string" || typeof b === "string") return mix((a ?? "#00000000") as string, (b ?? "#00000000") as string, t);
+  if (Array.isArray(a)) {
+    const bs = b as unknown[];
+    // lerp of two lists of different lengths is none (docs/spec/evaluation.md).
+    check(a.length === bs.length);
+    return a.map((x, i) => lerp(x, bs[i], t));
+  }
   return (a as number) + ((b as number) - (a as number)) * t;
 }
 
@@ -574,9 +581,7 @@ export const BUILTINS: Record<string, Impl> = {
   lerp: (a, b, t) => {
     if (t === null) return null;
     const u = Math.min(Math.max(t as number, 0), 1);
-    // A color that is none is the transparent color (docs/spec/builtins.md, number-functions).
-    if (typeof a === "string" || typeof b === "string") return mix((a ?? "#00000000") as string, (b ?? "#00000000") as string, u);
-    if (a === null || b === null) return null;
+    if ((a === null || b === null) && typeof a !== "string" && typeof b !== "string") return null;
     return clamp(lerp(a, b, u));
   },
   sin: n(Math.sin),

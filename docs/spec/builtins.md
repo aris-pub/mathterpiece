@@ -494,8 +494,10 @@ So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`par
 
 :::{admonition} Code differs
 :class: note
-The runtime writes a bool as `True` or `False`, a point and a list as a Python tuple such as
-`(1.0, 2.5)`, a ratio as a real, and a complex as `(1+2j)` (web/src/runtime.ts, `show`).
+The runtime writes a ratio as a real, because it holds a ratio as a real (bead mtp-ydd4.7.13), and
+writes an int that a value of a type of reals holds as a real, so `(fmt {k 2})` is `'{1.5 2.0}'`
+with `(real k 1.5)`, where the compiler folds `(fmt {1.5 2})` to `'{1.5 2}'` (web/src/runtime.ts,
+`literal`).
 :::
 
 ## Eases
