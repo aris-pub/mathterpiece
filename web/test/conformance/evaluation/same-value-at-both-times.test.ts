@@ -96,10 +96,10 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
     expect(BigInt(v("a") as number)).toBe(2n ** 60n + 1n);
   });
 
-  it.fails("a mixed color (mtp-nk2w: the compiler rounds halves to even)", () => {
+  it("a mixed color", () => {
     const [rt, v] = live(`(real t 0 (>= 0) (<= 1))
-(color folded (mix '#000000' '#050505' 0.5))
-(color drawn (mix '#000000' '#050505' t))`);
+(color folded (mix #'000000' #'050505' 0.5))
+(color drawn (mix #'000000' #'050505' t))`);
     rt.write(rt.id("t"), null, 0.5);
     expect(v("drawn")).toEqual(v("folded"));
   });

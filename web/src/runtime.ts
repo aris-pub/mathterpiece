@@ -76,6 +76,13 @@ const NUMBERS = new Set(["real", "int", "ratio"]);
 // What the arithmetic built-ins give for two plain numbers, as builtins.ts does: a result is
 // clamped to the number limit, and a NaN, which has no value to clamp, is none.
 const limit = (x: number) => (Number.isNaN(x) ? null : x > LIMIT ? LIMIT : x < -LIMIT ? -LIMIT : x);
+/** Each number of a written point, list or complex clamped to the number limit (Rule number-limit). */
+function withinLimit(v: unknown): unknown {
+  if (typeof v === "number") return Math.min(Math.max(v, -LIMIT), LIMIT);
+  if (v instanceof Complex) return new Complex(withinLimit(v.re) as number, withinLimit(v.im) as number);
+  if (Array.isArray(v)) return v.map(withinLimit);
+  return v;
+}
 const FAST: Record<string, (a: number, b: number) => number | boolean | null> = {
   "+": (a, b) => limit(a + b),
   "-": (a, b) => limit(a - b),
@@ -771,7 +778,7 @@ export class Runtime {
   private constrain(t: Type, value: unknown, old: unknown): unknown {
     if (value === null) return value;
     const base = this.core(t);
-    let v = value;
+    let v: unknown = value;
     if (typeof v === "number") {
       v = Math.min(Math.max(v, -LIMIT), LIMIT);
       // Rounded first, so an int that wraps never rounds up out of its interval.
@@ -784,6 +791,8 @@ export class Runtime {
         if ((op === ">" && (v as number) <= lim) || (op === "<" && (v as number) >= lim)) return undefined;
       }
       if (base === "int") v = roundHalfAway(v as number);
+    } else {
+      v = withinLimit(v);
     }
     for (const [op, choices] of this.constraints(t)) {
       if (op === "one-of" && !(choices as unknown[]).includes(v)) return old;
@@ -1103,6 +1112,8 @@ export class Runtime {
             return xs.length ? xs[Math.floor(u * xs.length)] : null;
           }
           const [lo, hi] = vs.length ? (vs as number[]) : [0, 1];
+          // Rule operations-that-give-none.
+          if (lo! > hi!) return null;
           if (op === "rand-int") return lo! + Math.floor(u * (hi! - lo! + 1));
           return lo! + u * (hi! - lo!);
         };
