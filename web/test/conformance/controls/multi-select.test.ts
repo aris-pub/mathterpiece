@@ -1,5 +1,6 @@
 // Conformance tests of the rule multi-select (docs/spec/controls.md).
 import { describe, expect, it } from "vitest";
+import { compile } from "../compile.ts";
 import { control, input, mtpc, page, str, valueOf, variable } from "./shared.ts";
 
 const OPTIONS = ["circle", "ellipse", "parabola", "hyperbola"].map((v) => ({ value: str(v) }));
@@ -41,5 +42,37 @@ describe("rule multi-select: choosing an option adds it to the list, and choosin
     multi(["line", "parabola"]);
     expect(pressed()).toEqual([false, false, true, false]);
     expect(document.querySelector("mtp-multi-select .mtp-error")).toBe(null);
+  });
+});
+
+describe("rule multi-select: a source that the compiler compiles", () => {
+  const compiled = (source: string) => page(`<mtp-multi-select model="m" name="shown"></mtp-multi-select>`, compile(source));
+
+  it("adds an option and removes it again, in the order of the source", () => {
+    const model = compiled(
+      "(list[string] curves {'line' 'parabola'}) (multi-select shown curves (kind 'buttons') (opt 'circle') (opt 'ellipse' 'oval') (opt 'parabola'))",
+    );
+    expect([1, 2, 3].map((i) => option(i).textContent)).toEqual(["circle", "oval", "parabola"]);
+    option(2).click();
+    expect(valueOf(model, "curves")).toEqual(["ellipse", "parabola", "line"]);
+    option(3).click();
+    expect(valueOf(model, "curves")).toEqual(["ellipse", "line"]);
+  });
+
+  it("writes to a list of reals the int and the ratio of an option as reals", () => {
+    const model = compiled("(list[real] curves {}) (multi-select shown curves (kind 'checkbox') (opt 1) (opt 1/2))");
+    option(2).click();
+    option(1).click();
+    expect(valueOf(model, "curves")).toEqual([1, 0.5]);
+    option(2).click();
+    expect(valueOf(model, "curves")).toEqual([1]);
+  });
+
+  it("is a menu with no kind", () => {
+    const model = compiled("(list[int] curves {}) (multi-select shown curves (foreach i 3 (opt i)))");
+    input("mtp-multi-select", "menu").click();
+    option(3).click();
+    option(1).click();
+    expect(valueOf(model, "curves")).toEqual([0, 2]);
   });
 });

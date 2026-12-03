@@ -1898,6 +1898,8 @@ class _Lowerer:
         value = node.items[1]
         t = self.type_of(value)
         held = self.container_type(target)
+        if kind == "multi-select" and isinstance(held, old.ListT):
+            held = _without_conditions(held.item)
         if held is not None and _without_conditions(t) not in (old.INT, old.RATIO, old.REAL):
             # A number is shown as it is written, also where the target holds another kind of
             # number. Every other value, such as {} or none, has the type of its target.

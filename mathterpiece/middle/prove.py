@@ -2310,7 +2310,13 @@ class _Prover:
                     x,
                     rules=("jumper-signatures",),
                 )
-            if kind == "multi-select" and isinstance(_strip(t), ListT):
+            if kind == "multi-select" and t != UNKNOWN:
+                if not isinstance(_strip(t), ListT):
+                    self.fail(
+                        f"the target of a multi-select is a list, not of type {t}",
+                        x,
+                        rules=("jumper-signatures",),
+                    )
                 return _strip(t).item
             return t
         expected = signature_type(slot["type"])
