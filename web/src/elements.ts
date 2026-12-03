@@ -1902,7 +1902,11 @@ export class MtpToggle extends MtpPart {
     const target = obj.target!;
     const input = document.createElement("input");
     input.type = "checkbox";
-    const members = rt.objects[target[0]]!.kind === "group" ? rt.objects[target[0]]!.members! : null;
+    // Each shape at any depth of a group that the toggle writes (Rule spreads).
+    const members =
+      rt.objects[target[0]]!.kind === "group"
+        ? rt.holders(target[0], target[1]).filter((m) => rt.has(m, target[1]!))
+        : null;
     input.dataset.mtpInput = "box";
     this.show = () => {
       input.disabled = !usable(rt, id);

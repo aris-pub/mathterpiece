@@ -61,3 +61,66 @@ class TestTheTypes:
     )
     def test_a_listener_type_in_every_list_of_parameters(self, src):
         accepted(src)
+
+
+ROW = "(scene s (KIND g (circle a (r 1)) (circle b (r 2)))) "
+
+
+@rule("the-types")
+class TestARowAndAColumnAreGroups:
+    @pytest.mark.parametrize("kind", ["group", "row", "column"])
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real v g)",
+            "(real v (+ g 1))",
+            "(real v g.nope)",
+            "(func f ((circle q)) 1) (real v (f g))",
+            "(func f ((real q)) 1) (real v (f g))",
+            "(string v g.shift-x)",
+            "(real v g.r)",
+        ],
+    )
+    def test_what_is_an_error_for_a_group(self, kind, src):
+        compile_error(ROW.replace("KIND", kind) + src)
+
+    @pytest.mark.parametrize("kind", ["group", "row", "column"])
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(func f ((group q)) 1) (real v (f g))",
+            "(func f ((shape q)) 1) (real v (f g))",
+            "(func f ((group q)) q.shift-x) (real v (f g))",
+            "(real v g.shift-x)",
+            "(list[real] v g.r)",
+            "(real v g.a.r)",
+            "(real v g[1].r)",
+            "(int v g.members.length)",
+            "(bool v (is g group))",
+        ],
+    )
+    def test_what_is_allowed_for_a_group(self, kind, src):
+        accepted(ROW.replace("KIND", kind) + src)
+
+    @pytest.mark.parametrize("kind", ["row", "column"])
+    def test_the_gap_of_a_row_and_a_column(self, kind):
+        accepted(ROW.replace("KIND", kind) + "(real v g.gap)")
+        compile_error(ROW.replace("KIND", kind) + "(color v g.gap)")
+
+    @pytest.mark.parametrize("kind", ["group", "row", "column"])
+    def test_built_names_and_members_of_a_group(self, kind):
+        src = (
+            "(scene s (foreach k 2 (KIND @'g-{k}' (circle_ (r 1))))"
+            " (group h (KIND j (circle_ (r 1)))))"
+        ).replace("KIND", kind)
+        accepted(
+            src + " (func f ((group q)) 1) (real v (f g-1)) (real w (f h.j)) (real u (f h[0]))"
+        )
+        for read in ("g-1", "h.j", "h[0]"):
+            compile_error(src + f" (real v {read})")
+
+    @pytest.mark.parametrize("kind", ["group", "row", "column"])
+    def test_a_foreach_over_a_group(self, kind):
+        src = ROW.replace("KIND", kind)
+        compile_error(src + "(foreach m g (readout @'r-{m.name}' m.r))")
+        accepted(src + "(foreach m g.members (readout @'r-{m.name}' m.r))")

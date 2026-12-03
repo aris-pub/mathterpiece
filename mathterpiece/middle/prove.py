@@ -105,6 +105,17 @@ OBJECT_TYPE_NAMES = frozenset(
     formula term record font movement movement-group page-object component view control listener
     writer jumper mover canvas readout display slider button play stepper toggle""".split()
 ) | frozenset(LISTENER_KINDS)
+# Each kind of declaration of a group, whose type is group (Rule the-types).
+GROUP_KINDS = ("group", "row", "column")
+
+
+def _object_type(kind: str | None, other: Type = UNKNOWN) -> Type:
+    """The type of an object declared with a form, or other when the form declares no object."""
+    if kind in GROUP_KINDS:
+        return Obj("group")
+    return Obj(kind) if kind in OBJECT_TYPE_NAMES else other
+
+
 CONSTANTS = {"pi": REAL, "tau": REAL, "euler": REAL}
 LETTERS = frozenset({"T", "U", "A", "N"})
 ARITHMETIC = frozenset({"+", "-", "*", "/", "^", "mod"})
@@ -1429,12 +1440,7 @@ class _Prover:
             return ListT(union(*(m.type for m in members)) if members else Obj("shape"), count)
         if label in ("name", "background", "length"):
             return UNKNOWN
-        # A group has no position of its own: its x, y and pos are spreads over its members, and
-        # its shift is where its frame moves it (Rule drag-group-shift).
-        own = {
-            k: v for k, v in SHAPE_ATTRIBUTES.get("group", {}).items() if k not in ("x", "y", "pos")
-        }
-        own["shift"] = POINT
+        own = _own_attributes(form)
         if kind != "scene" and label in own:
             return own[label]
         if kind == "scene" and label in ("doc", "name"):
@@ -1444,14 +1450,75 @@ class _Prover:
             return UNKNOWN
         if kind == "scene":
             self.fail(f"the scene has no attribute {label!r}", key, rules=("spreads",))
-        types = [self.attribute_of(m.type, label) for m in members]
-        if all(t is None for t in types):
+        t = self.spread_type(members, exact, label)
+        if t is None:
             self.fail(
                 f"no member of the collection has the attribute {label!r}", key, rules=("spreads",)
             )
+        return t
+
+    def spread_type(self, members: list, exact: bool, label: str) -> Type | None:
+        """The type of a spread over some members, or None when no shape among them, at any depth,
+        has the attribute (Rule spreads)."""
+        if any(m.name is None and m.built for m in members):
+            return UNKNOWN
+        types = [self.member_attribute(m, label) for m in members]
+        if all(t is None for t in types):
+            return None
         # A member that has no A, or that is none, gives none (Rule spreads).
         item = _union_of([NONE if t is None else t for t in types])
+        count = len(members) if exact else None
         return ListT(union(item, NONE) if any(has_none(m.type) for m in members) else item, count)
+
+    def member_attribute(self, m: _Member, label: str) -> Type | None:
+        """The type of an attribute of a member of a collection, or None when it has none. The
+        attribute of a group, and of a shape declared with a motif, may be a spread too."""
+        t = _strip(without_none(m.type))
+        if t == Obj("group"):
+            own = _own_attributes(m.form)
+            if label in own:
+                return own[label]
+            return self.spread_type(*self.members(m.form, m.env), label)
+        found = self.attribute_of(m.type, label)
+        if found is None and label in SPREAD_ATTRIBUTES:
+            body = self.motif_members(t)
+            return None if body is None else self.spread_type(*body, label)
+        return found
+
+    def motif_members(self, t: Type) -> tuple[list, bool] | None:
+        """The shapes of the body of a motif, or of the motif of a variant, as the members of a
+        collection are given, and None for another type."""
+        while isinstance(t, Obj) and t.kind == "variant" and self.variant_base(t) != t:
+            t = _strip(self.variant_base(t))
+        if not isinstance(t, Obj) or t.kind != "motif" or t.key not in self.templates:
+            return None
+        out: list[_Member] = []
+        return out, self.add_members(self.templates[t.key].items[3:], {}, False, out)
+
+    def written_types(self, members: list, label: str) -> list[Type]:
+        """The types of the attribute on each shape, at any depth, to which a write to a spread
+        writes (Rule spreads)."""
+        out = []
+        for m in members:
+            t = _strip(without_none(m.type))
+            if t == Obj("group") and label not in _own_attributes(m.form):
+                out += self.written_types(self.members(m.form, m.env)[0], label)
+            elif (found := self.attribute_of(m.type, label)) is not None:
+                out.append(found)
+            elif label in SPREAD_ATTRIBUTES and (body := self.motif_members(t)) is not None:
+                out += self.written_types(body[0], label)
+        return out
+
+    def written_type(self, node: Form, t: Type) -> Type:
+        """The type of the value that a write to a spread of type t writes."""
+        label = node.items[2].value
+        types: list[Type] = []
+        for form, env in self.collections_of(node.items[1]):
+            types += self.written_types(self.members(form, env)[0], label)
+        if not types:
+            body = self.motif_members(_strip(without_none(self.expr(node.items[1]))))
+            types = self.written_types(body[0], label) if body is not None else []
+        return _union_of(types) if types else _strip(t).item
 
     def attribute_of(self, t: Type, label: str) -> Type | None:
         """The type of an attribute of a member of a collection, or None when the member has no
@@ -1496,7 +1563,7 @@ class _Prover:
                     here = v in (k, k - len(members)) if exact and type(v) is int else True
                     if isinstance(v, str):
                         here = m.name == v
-                    if here and _label(m.form) == "group":
+                    if here and _group_kind(m.form) in GROUP_KINDS:
                         out.append((m.form, m.env))
             return out
         return []
@@ -1564,7 +1631,7 @@ class _Prover:
         shape = _nullable_shape(head)
         kind = shape or _label(x)
         if kind in SHAPE_ATTRIBUTES:
-            t = Obj(kind) if kind in OBJECT_TYPE_NAMES else Obj("shape")
+            t = _object_type(kind, Obj("shape"))
             return t if shape is None else union(t, NONE)
         template = head
         if _label(head) == "type-union":
@@ -1643,7 +1710,7 @@ class _Prover:
                 # A variant of a motif is a subtype of the motif's type.
                 return Obj("motif", body.items[0].decl)
             if _label(body) is not None:
-                return Obj(_label(body))
+                return _object_type(_label(body), Obj(_label(body)))
         return t
 
     def is_spread(self, node: Node) -> bool:
@@ -1658,7 +1725,8 @@ class _Prover:
         ):
             # A write to a spread writes to each member (Rule spreads).
             names = {m.name for form, env in found for m in self.members(form, env)[0]}
-            return label not in names and label not in SHAPE_ATTRIBUTES.get("group", {})
+            own = {a for form, env in found for a in SHAPE_ATTRIBUTES[_group_kind(form)]}
+            return label not in names and label not in own
         return (
             isinstance(whole, Obj)
             and whole.kind == "motif"
@@ -2087,7 +2155,7 @@ class _Prover:
                 self.fail("a source has one scene (Rule the-scene)", node, rules=("the-scene",))
             self.scenes += 1
         if len(node.items) > 1 and isinstance(node.items[1], Def):
-            t = Obj(kind) if kind in OBJECT_TYPE_NAMES else UNKNOWN
+            t = _object_type(kind)
             self.types[node.items[1].decl] = union(t, NONE) if absent else t
             if nullable:
                 self.nullable_shapes.add(node.items[1].decl)
@@ -2434,7 +2502,7 @@ class _Prover:
         if slot["name"] == "TARGET":
             if self.is_spread(x) and isinstance(_strip(without_none(t)), ListT):
                 # A control that writes to a spread writes to each member (Rule spreads).
-                t = _strip(without_none(t)).item
+                t = self.written_type(x, without_none(t))
         if slot["type"] == "modular":
             # Every modular type is meant, and no type is the union of them all.
             if t != UNKNOWN and not isinstance(_strip(t), Modular):
@@ -2851,14 +2919,14 @@ class _Prover:
             t = Obj(_label(self.templates[template.decl]), template.decl)
             t = union(t, NONE) if template is not head else t
         elif shape is not None:
-            kind, t = shape, union(Obj(shape), NONE)
+            kind, t = shape, union(_object_type(shape), NONE)
         elif label in NAMING_HEADS:
-            kind, t = label, Obj(label) if label in OBJECT_TYPE_NAMES else UNKNOWN
+            kind, t = label, _object_type(label)
         elif self.is_type_node(head):
             kind, t = "variable", self.type_(head)
         else:
             kind = label or "instance"
-            t = Obj(label) if label in OBJECT_TYPE_NAMES else UNKNOWN
+            t = _object_type(label)
         key = self.new_key("(name …)", kind, node.pos)
         self.types[key] = t
         self.built_keys[id(node)] = (node, key)
@@ -3883,7 +3951,8 @@ class _Prover:
         parts = self.parts_of.get(owner)
         if not parts or not isinstance(whole, Obj) or whole.kind not in COLLECTION_ATTRIBUTES:
             return None
-        if label in COLLECTION_ATTRIBUTES[whole.kind] or any(name == label for name, _ in parts):
+        own = COLLECTION_ATTRIBUTES[self.kind_of.get(owner, whole.kind)]
+        if label in own or any(name == label for name, _ in parts):
             return None
         return None if all(self.member_lacks(k, label) for _, k in parts) else [k for _, k in parts]
 
@@ -4751,8 +4820,7 @@ class _Prover:
         for x in items[1:]:
             self.expr(x)
         # A declaration has the type of what it declares (Rule form-types).
-        kind = "group" if label in ("row", "column") else label
-        return Obj(kind) if label in SHAPE_ATTRIBUTES else UNKNOWN
+        return _object_type(label) if label in SHAPE_ATTRIBUTES else UNKNOWN
 
     def dot(self, node: Form) -> Type:
         """The type of (. X K) (Rule form-types)."""
@@ -4976,7 +5044,14 @@ class _Prover:
             elif label in SPREAD_ATTRIBUTES:
                 # An attribute that a collection may set is read on each shape of the body
                 # (Rule motif-shapes): a list.
-                t = ListT(SHAPE_ATTRIBUTES["circle"].get(label, UNKNOWN))
+                body = self.motif_members(whole)
+                t = UNKNOWN if body is None else self.spread_type(*body, label)
+                if t is None:
+                    self.fail(
+                        f"no shape of the motif has the attribute {label!r}",
+                        key,
+                        rules=("spreads",),
+                    )
             else:
                 self.fail(
                     f"{label} is no attribute of a shape declared with a motif",
@@ -5236,7 +5311,7 @@ class _Prover:
                 )
         if self.is_spread(node.items[1]) and isinstance(_strip(target), ListT):
             # A write to a spread writes the value to each shape of the body (Rule spreads).
-            target = _strip(target).item
+            target = self.written_type(node.items[1], target)
         to_none = isinstance(node.items[1], NoneLit)
         duration = next(
             (x.items[1] for x in node.items[2:] if _label(x) == "duration" and len(x.items) == 2),
@@ -6514,6 +6589,19 @@ def _nullable_shape(head: Node) -> str | None:
             if isinstance(t, Name) and len(t.parts) == 1 and t.parts[0] in SHAPE_ATTRIBUTES:
                 return t.parts[0]
     return None
+
+
+def _group_kind(form: Form) -> str | None:
+    """The kind of the declaration of a collection, also of one written H|none."""
+    return _label(form) or _nullable_shape(form.items[0])
+
+
+def _own_attributes(form: Form) -> dict[str, Type]:
+    """The attributes that a group has itself. A group has no position of its own: its x, y and pos
+    are spreads over its members, and its shift is where its frame moves it (Rule
+    drag-group-shift)."""
+    own = SHAPE_ATTRIBUTES.get(_group_kind(form), {}).items()
+    return {k: v for k, v in own if k not in ("x", "y", "pos")} | {"shift": POINT}
 
 
 def _has_letter(t: Type) -> bool:

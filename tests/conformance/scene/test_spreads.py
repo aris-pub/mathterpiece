@@ -1,6 +1,6 @@
 """Conformance tests of the rule spreads (docs/spec/scene.md)."""
 
-from ._shared import accepted, compile_error, mtpc, obj, rule, scene, value, writes
+from ._shared import accepted, compile_error, mtpc, obj, pytest, rule, scene, value, writes
 
 TWO = scene("(group g (circle a (r 1)) (circle b (r 2)))")
 
@@ -100,3 +100,87 @@ class TestSpreadsOverCopies:
         ids = [d["names"]["d-0"], d["names"]["d-1"]]
         reads = [["read", "int", i, "face", None] for i in ids]
         assert obj(d, "v")["value"]["bound"] == ["list", {"list": "int"}, *reads]
+
+
+ONLY_GROUPS = [
+    "(group h (group k (circle b (r 2))))",
+    "(column h (row k (circle b (r 2))))",
+    "(group h (row k (circle b (r 2))) (column m (circle c (r 3))))",
+    "(group h (group k (group m (circle b (r 2)))))",
+    "(group h (group k (rect a) (circle b (r 2))))",
+]
+
+
+@rule("spreads")
+class TestGroupsInGroups:
+    def test_a_read_of_a_group_in_a_group_is_a_list_in_a_list(self):
+        accepted(NESTED + " (list[real|list[real]] v h.r)")
+        compile_error(NESTED + " (list[real|none] v h.r)")
+        src = scene("(group h (group k (circle b (r 2))))")
+        accepted(src + " (list[list[real]] v h.r)")
+        accepted(src + " (real v h.r[0][0])")
+
+    def test_the_value_of_the_read(self):
+        src = NESTED.replace("(r 1)", "(r const@1)").replace("(r 2)", "(r const@2)")
+        assert value(src + " (list[real|list[real]] v const@h.r)", "v") == [1, [2]]
+        assert value(src + " (real|list[real] v const@h.r[0])", "v") == 1
+
+    def test_the_read_in_the_mtpc(self):
+        d = mtpc(NESTED + " (list[real|list[real]] v h.r)")
+        bound = obj(d, "v")["value"]["bound"]
+        a, b = d["names"]["a"], d["names"]["b"]
+        assert bound[0] == "list"
+        assert bound[2][0] == "read" and bound[2][2:4] == [a, "r"]
+        assert bound[3][0] == "list"
+        assert bound[3][2][0] == "read" and bound[3][2][2:4] == [b, "r"]
+        deps = obj(d, "v")["value"]["deps"]
+        assert [a, "r"] in deps and [b, "r"] in deps
+
+    def test_a_group_with_no_such_shape_gives_none_in_the_mtpc(self):
+        src = scene("(group h (circle a (r 1)) (group k (rect b)))")
+        bound = obj(mtpc(src + " (list v h.r)"), "v")["value"]["bound"]
+        assert bound[3][0] == "lit" and bound[3][2] is None
+
+    @pytest.mark.parametrize("group", ONLY_GROUPS)
+    def test_a_group_with_the_attribute_only_in_its_groups(self, group):
+        accepted(scene(group) + " (list v h.r)")
+        accepted(scene(group) + writes("h.r", "3", "h"))
+        accepted(scene(group) + writes("h.fill", "#'ff0000'", "h"))
+
+    @pytest.mark.parametrize("group", ONLY_GROUPS)
+    def test_no_shape_at_any_depth_has_the_attribute(self, group):
+        compile_error(scene(group) + " (list v h.x1)")
+        compile_error(scene(group) + " (list v h.nope)")
+        compile_error(scene(group) + writes("h.x1", "3", "h"))
+
+    @pytest.mark.parametrize("group", ONLY_GROUPS)
+    def test_the_value_written_has_the_type_of_the_attribute_of_the_shapes(self, group):
+        compile_error(scene(group) + writes("h.r", "'a'", "h"))
+        compile_error(scene(group) + writes("h.fill", "3", "h"))
+
+    @pytest.mark.parametrize("group", ONLY_GROUPS)
+    def test_every_shape_that_is_written_must_be_free(self, group):
+        bound = "(real q 4) " + scene(group).replace("(r 2)", "(r (* 2 q))")
+        compile_error(bound + writes("h.r", "3", "h"))
+
+    def test_the_position_of_a_group_in_a_group(self):
+        src = scene("(group h (group k (circle b (r 2) (x 1))))")
+        accepted(src + " (list[list[real]] v h.x) (list[list[point]] w h.pos)")
+
+    def test_a_motif_in_a_group(self):
+        src = "(motif gg () (group u (circle f (r 1) (fill #'ff0000')))) "
+        src += scene("(group h (gg a) (group k (gg b)))")
+        accepted(src + writes("h.fill", "#'00ff00'", "h"))
+        accepted(src + " (list v h.fill)")
+        compile_error(src + writes("h.r", "3", "h"))
+        compile_error(src + " (list v h.x1)")
+
+    def test_a_motif_whose_body_lacks_the_attribute(self):
+        src = "(motif gg () (line f (x1 0) (y1 0) (x2 1) (y2 1))) " + scene("(group h (gg a))")
+        compile_error(src + writes("h.fill", "#'00ff00'", "h"))
+        compile_error(src + " (list v h.fill)")
+
+    def test_a_copy_with_groups(self):
+        src = scene("(group h (foreach k 2 (group @'g-{k}' (circle_ (r (+ k 1))))))")
+        accepted(src + " (list[list[real]] v h.r)")
+        accepted(src + writes("h.r", "3", "h"))

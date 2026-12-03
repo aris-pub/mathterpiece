@@ -547,8 +547,7 @@ class _Lowerer:
         attr = obj.attrs.get(key)
         own = key in COLLECTION_ATTRIBUTES["group"] or self.member_named(i, key) is not None
         if obj.kind == "group" and attr is None and not own:
-            members = [self.model.objects[m] for m in obj.members]
-            lack = [m.kind not in ("group", "instance") and key not in m.attrs for m in members]
+            lack = [not self.has(m, key) for m in obj.members]
             if all(lack):
                 raise NotKnown
             # A spread, with none for a member of a kind that has no such attribute (Rule spreads).
@@ -3047,20 +3046,10 @@ class _Lowerer:
                         for c in ("x", "y")
                     ]
                     return Expr("list", old.POINT, tuple(parts), _deps(*parts))
-                if obj.kind == "instance" and label not in obj.attrs:
+                if obj.kind == "instance" and label not in obj.attrs and self.has(i, label):
                     # An attribute that a collection may set, read on each shape of the body
                     # (Rule spreads).
-                    parts = [
-                        Expr(
-                            "read",
-                            t.item if isinstance(t, old.ListT) else t,
-                            (m, label, None),
-                            frozenset({(m, label)}),
-                        )
-                        for m in obj.members
-                        if label in self.model.objects[m].attrs
-                    ]
-                    return Expr("list", t, tuple(parts), _deps(*parts))
+                    return self.spread(i, label, t)
                 if obj.kind in ("group", "row", "column") and label == "shift":
                     # The shift of a group, which the runtime holds as its translate.
                     return Expr("read", t, (i, "translate", None), frozenset({(i, "translate")}))
@@ -3075,30 +3064,7 @@ class _Lowerer:
                     and label not in obj.attrs
                     and label not in ("members", "name")
                 ):
-                    # A spread: the attribute of each member, or none for a member that has no
-                    # such attribute (Rule spreads).
-                    parts = []
-                    for m in obj.members:
-                        attrs = self.model.objects[m].attrs
-                        if label in attrs:
-                            parts.append(
-                                Expr(
-                                    "read",
-                                    t.item if isinstance(t, old.ListT) else t,
-                                    (m, label, None),
-                                    frozenset({(m, label)}),
-                                )
-                            )
-                        elif label == "pos" and "x" in attrs and "y" in attrs:
-                            # A shape holds its position as x and y.
-                            xy = [
-                                Expr("read", old.REAL, (m, c, None), frozenset({(m, c)}))
-                                for c in ("x", "y")
-                            ]
-                            parts.append(Expr("list", old.POINT, tuple(xy), _deps(*xy)))
-                        else:
-                            parts.append(_lit(old.NONE if hasattr(old, "NONE") else t, None))
-                    return Expr("list", t, tuple(parts), _deps(*parts))
+                    return self.spread(i, label, t)
                 if label == "members" and obj.kind in ("scene", "group", "row", "column"):
                     # The members of a container are known when compiling (Rule members).
                     parts = [Expr("obj", self.model.objects[m].type, (m,)) for m in obj.members]
@@ -3207,6 +3173,42 @@ class _Lowerer:
         out = Expr(op, t, tuple(parts), _deps(*parts))
         ends = self.modular_ends(node) if name in ("+", "-") else None
         return self.wrapped(out, ends) if ends is not None else out
+
+    def has(self, i: int, label: str) -> bool:
+        """Whether a shape has an attribute, of its own or as a spread (Rule spreads)."""
+        obj = self.model.objects[i]
+        if label in obj.attrs:
+            return True
+        if obj.kind in COLLECTION_ATTRIBUTES or obj.kind == "instance" and label in ANY_DEFAULT:
+            return any(self.has(m, label) for m in obj.members)
+        return label == "pos" and "x" in obj.attrs and "y" in obj.attrs
+
+    def spread(self, i: int, label: str, t: old.Type) -> Expr:
+        """The attribute of each member, or none for a member that has no such attribute. That of
+        a group among them is a spread too (Rule spreads)."""
+        item = t.item if isinstance(t, old.ListT) else t
+        inner = item.inner if isinstance(item, old.Maybe) else item
+        nested = inner if isinstance(inner, old.ListT) else old.ListT(inner)
+        groups = any(
+            self.model.objects[m].members and self.has(m, label)
+            for m in self.model.objects[i].members
+        )
+        parts = []
+        for m in self.model.objects[i].members:
+            attrs = self.model.objects[m].attrs
+            if label in attrs:
+                # Beside a group, the item type is not the type of the attribute of a shape.
+                one = attrs[label].type if groups else item
+                parts.append(Expr("read", one, (m, label, None), frozenset({(m, label)})))
+            elif not self.has(m, label):
+                parts.append(_lit(old.NONE if hasattr(old, "NONE") else t, None))
+            elif self.model.objects[m].members:
+                parts.append(self.spread(m, label, nested))
+            else:
+                # A shape holds its position as x and y.
+                xy = [Expr("read", old.REAL, (m, c, None), frozenset({(m, c)})) for c in ("x", "y")]
+                parts.append(Expr("list", old.POINT, tuple(xy), _deps(*xy)))
+        return Expr("list", t, tuple(parts), _deps(*parts))
 
     def fixed_position(self, i: int, label: str, t: old.Type) -> Expr | None:
         """The position, x or y of a member of a fixed-size group, read in an expression written

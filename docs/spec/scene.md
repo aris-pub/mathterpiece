@@ -379,14 +379,17 @@ This rule exists to define what reading and writing an attribute of a collection
 ```{rule} spreads
 For a collection `g` and an attribute `A` that `g` does not have, `g.A` is a spread. A read of
 `g.A` evaluates to the list of the `A` of each member of `g`, in order, with `none` for a member that has
-no `A`, and `g.A` is a compile error when no member of `g` has `A`. A write of a value to `g.A` writes that value to the `A` of each shape in `g`, at any depth,
-that is not a collection and has an `A`. The type of a spread is stated in {numref}`form-types`, and when a spread
-may be written to in {numref}`writable-targets`.
+no `A`. `g.A` is a compile error when no member of `g` has `A`, which is applied recursively to any
+member of `g` that is itself a group. A write of a value to `g.A` writes that value to the `A` of each
+shape member of `g` and of each group member of `g`, recursively. The type of a spread is stated in
+{numref}`form-types`, and when a spread may be written to in {numref}`writable-targets`.
 ```
 
 So with `(group g (circle a (r 1)) (circle b (r 2)))`, `g.r` is `{1 2}`, and a movement of `g.r` to
 3 writes 3 to `a.r` and to `b.r`. With `(group h (circle a (r 1)) (group k (circle b (r 2))))`,
-`h.r` is `{1 {2}}`, and a write of 3 to `h.r` writes 3 to `a.r` and to `b.r`.
+`h.r` is `{1 {2}}`, and a write of 3 to `h.r` writes 3 to `a.r` and to `b.r`. With
+`(column p (row q (circle c (r 2))))`, `p.r` is `{{2}}`, and `p.width` is a compile error, since no
+shape in `q` has a width.
 
 ## Defaults on a group and on a shape declared with a motif
 

@@ -380,6 +380,16 @@ class Checks {
     return attr === "pos" || (FROM_POINTS.has(o.kind) && (attr === "x" || attr === "y"));
   }
 
+  /** Whether a member of a spread has the attribute, or holds a shape that has it, at any depth. */
+  private takes(id: number, attr: string): boolean {
+    const o = this.objects[id]!;
+    if (this.slot(id, attr) !== undefined) return true;
+    if ((o.kind === "group" || o.kind === "instance") && (attr !== "pos" || o.kind === "group"))
+      return (o.members ?? []).some((m) => this.takes(m, attr));
+    if (FROM_POINTS.has(o.kind)) return attr === "x" || attr === "y" || attr === "pos";
+    return attr === "pos" && SHAPES.has(o.kind);
+  }
+
   /** The containers that a write to a target writes, as the runtime works them out. */
   private written(id: number, attr: string | null, where: string): Attribute[] {
     const o = this.objects[id]!;
@@ -389,7 +399,7 @@ class Checks {
     }
     const has = this.slot(id, attr) !== undefined;
     if (!has && (o.kind === "group" || o.kind === "instance") && (attr !== "pos" || o.kind === "group"))
-      return (o.members ?? []).flatMap((m) => this.written(m, attr, where));
+      return (o.members ?? []).filter((m) => this.takes(m, attr)).flatMap((m) => this.written(m, attr, where));
     if (!has && FROM_POINTS.has(o.kind) && (attr === "x" || attr === "y")) return this.written(id, "pos", where);
     if (!has && attr === "pos" && SHAPES.has(o.kind)) {
       const parts = PLACED_BY[o.kind] ?? ["x", "y"];
@@ -403,7 +413,9 @@ class Checks {
   private target(t: [number, string | null], where: string): void {
     const [id, attr] = t;
     this.id(id, `${where}/0`);
-    for (const s of this.written(id, attr, where)) {
+    const written = this.written(id, attr, where);
+    if (!written.length) fail(where, `the target is ${attr} of the entry ${id}, and no shape in it has that attribute`);
+    for (const s of written) {
       const what = `the target ${attr === null ? `variable ${id}` : `${attr} of the entry ${id}`}`;
       if ("bound" in s) fail(where, `${what} is bound, so nothing may write to it`);
       if (s.fixed) fail(where, `${what} is fixed by its variant, so nothing may write to it`);

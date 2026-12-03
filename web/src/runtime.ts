@@ -435,7 +435,7 @@ export class Runtime {
     throw new Error(`no variable or attribute ${key(id, attr)}`);
   }
 
-  private has(id: number, attr: string | null): boolean {
+  has(id: number, attr: string | null): boolean {
     return this.slots[id]!.has(attr);
   }
 
@@ -633,7 +633,7 @@ export class Runtime {
     const attr = target.slice(at + 1) || null;
     const o = this.objects[id]!;
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
-      if (attr !== "pos" || o.kind === "group") return (o.members ?? []).flatMap((m) => this.reached(`${m}:${attr}`));
+      if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.reached(`${m}:${attr}`));
     }
     const held = PLACED_BY[o.kind];
     if (held && attr !== null) {
@@ -644,12 +644,28 @@ export class Runtime {
     return attr === "pos" ? [`${id}:x`, `${id}:y`] : [target];
   }
 
+  /** The members that a write to a spread reaches: those that have the attribute, or hold a shape
+   * that has it, at any depth (docs/spec/scene.md, rule spreads). */
+  private membersWith(o: Obj, attr: string): number[] {
+    return (o.members ?? []).filter((m) => this.takes(m, attr));
+  }
+
+  private takes(id: number, attr: string): boolean {
+    if (this.has(id, attr)) return true;
+    const o = this.objects[id]!;
+    if (o.kind === "group" || o.kind === "instance") {
+      if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).length > 0;
+    }
+    if (fromPoints(o.kind)) return attr === "x" || attr === "y" || attr === "pos";
+    return attr === "pos" && this.has(id, "x") && this.has(id, "y");
+  }
+
   /** The objects a read or a write of a target is each of: a group's or an instance's attribute
    * that is not its own is each member's, at any depth, as writeInto writes it. */
   holders(id: number, attr: string | null): number[] {
     const o = this.objects[id]!;
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
-      if (attr !== "pos" || o.kind === "group") return (o.members ?? []).flatMap((m) => this.holders(m, attr));
+      if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.holders(m, attr));
     }
     return [id];
   }
@@ -672,7 +688,7 @@ export class Runtime {
   slotsOf(id: number, attr: string | null): string[] {
     const o = this.objects[id]!;
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
-      if (attr !== "pos" || o.kind === "group") return (o.members ?? []).flatMap((m) => this.slotsOf(m, attr));
+      if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.slotsOf(m, attr));
     }
     if (fromPoints(o.kind) && (attr === "x" || attr === "y") && !this.has(id, attr)) return this.slotsOf(id, "pos");
     if (attr === "pos" && !this.has(id, "pos")) {
@@ -689,7 +705,7 @@ export class Runtime {
     // A group's or an instance's attribute that is not its own is each member's (mtp-4cw5).
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
       if (attr !== "pos" || o.kind === "group") {
-        for (const m of o.members ?? []) this.writeInto(m, attr, value, changed);
+        for (const m of this.membersWith(o, attr)) this.writeInto(m, attr, value, changed);
         return;
       }
     }
