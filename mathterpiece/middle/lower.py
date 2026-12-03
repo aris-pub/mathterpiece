@@ -2228,7 +2228,7 @@ class _Lowerer:
                 tex_arg = [
                     a
                     for a in (forms[decl].items[2:] if decl in forms else ())
-                    if not _label(a) or _label(a) in ("fmt", "concat")
+                    if _label(a) not in named and _label(a) != "doc"
                 ]
                 if tex_arg:
                     texts.append((attrs, tex_arg[0]))

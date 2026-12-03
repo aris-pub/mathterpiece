@@ -417,3 +417,24 @@ class TestMovementSteps:
         steps = self.steps("(in-order (move m (from 2) (to 12)) (wait 1))")
         assert [s[0] for s in steps[1:]] == ["in-order", "wait"]
         assert [s[0] for s in steps[1][1:]] == ["move", "move"]
+
+
+class TestTermTex:
+    """Rule terms: TEX is the attribute tex of the term, whatever expression gives it."""
+
+    def tex(self, given, before=""):
+        d = doc(f"{before}\n(formula f $'a \\term{{rel}}{{=}} b' (term rel {given}))")
+        return next(o for o in d["objects"] if o["kind"] == "term")["attrs"].get("tex")
+
+    def test_an_if(self):
+        assert self.tex("(if (< q 0.5) '=' '<')", "(real q 1)")["bound"][0] == "if"
+
+    def test_a_cond_before_an_attribute(self):
+        tex = self.tex("(cond ((< q 0.5) '=') (else '<')) (fill #'red')", "(real q 1)")
+        assert tex["bound"][0] == "if"
+
+    def test_a_call_of_a_declared_function(self):
+        assert self.tex("(g q)", "(real q 1)\n(func g ((real x)) (if (< x 0) '=' '<'))")
+
+    def test_a_part_of_a_list(self):
+        assert self.tex("ss[k]", "(int k 0 (>= 0) (<= 1))\n(list[string] ss const@{'=' '<'})")
