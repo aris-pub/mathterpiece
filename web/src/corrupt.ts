@@ -378,6 +378,20 @@ class Checks {
     return found;
   }
 
+  /** Whether none is a value of a type: a union with none, or none itself, through names and
+   * conditions. */
+  private holdsNone(t: Type): boolean {
+    for (let at: Type | undefined = t, n = 0; at !== undefined && n < 100; n++) {
+      if (typeof at === "number") at = this.table[at];
+      else if (typeof at === "string") return at === "none";
+      else if ("union" in at) return true;
+      else if ("refine" in at) at = at.refine;
+      else if ("named" in at) at = this.declared.get(at.named)?.type;
+      else return false;
+    }
+    return false;
+  }
+
   /** A type with its names, its conditions and a union with none taken off, or null when a name
    * is not one of the file. */
   private core(t: Type): Type | null {
@@ -394,9 +408,10 @@ class Checks {
 
   /** A value written with its type: of the kind of the type, and inside its conditions. */
   private value(t: Type, v: unknown, where: string): void {
-    // A value of none is let through for every type: the compiler writes null for some values of
-    // types that do not hold none, such as the font of a readout that has none.
-    if (v === null) return;
+    if (v === null) {
+      if (!this.holdsNone(t)) fail(where, "the value is none, and its type does not hold none");
+      return;
+    }
     this.refs(v, where);
     const core = this.core(t);
     const is: Record<string, (x: unknown) => boolean> = {

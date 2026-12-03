@@ -78,3 +78,46 @@ class TestDeclaredTypes:
             assert d["objects"][d["names"][seed]]["value"]["type"] == "rand-seed"
             read = d["objects"][d["names"]["a"]]["value"]["bound"][3]
             assert read[:3] == ["read", "rand-seed", d["names"][seed]]
+
+
+def _holds_none(t, declared):
+    while isinstance(t, dict) and ("refine" in t or "named" in t):
+        t = t["refine"] if "refine" in t else declared[t["named"]]
+    return t == "none" or isinstance(t, dict) and "union" in t
+
+
+def _nones(x, declared, where=""):
+    """Each place where null is written with a type that does not hold none."""
+    if isinstance(x, dict):
+        if "free" in x and x["free"] is None and not _holds_none(x["type"], declared):
+            yield where
+        for k, v in x.items():
+            yield from _nones(v, declared, f"{where}/{k}")
+    elif isinstance(x, list):
+        if len(x) == 3 and x[0] == "lit" and x[2] is None and not _holds_none(x[1], declared):
+            yield where
+        for k, v in enumerate(x):
+            yield from _nones(v, declared, f"{where}/{k}")
+
+
+class TestNoneOnlyInTypesThatHoldIt:
+    """Rules mtpc-values and mtpc-types: null is written only with a type that holds none."""
+
+    def nones(self, src):
+        d = doc(src)
+        declared = {t["name"]: t.get("type") for t in d["types"]}
+        return list(_nones(d["objects"], declared)) + list(_nones(d["functions"], declared))
+
+    def test_a_readout_with_no_font(self):
+        assert self.nones("(real x 1)\n(readout r f'{x}')") == []
+
+    def test_the_duration_of_an_animation_with_no_end(self):
+        src = """(real x 3)
+(animation forever () (in-order (rounds none) (move x (to 4) (duration 1))))
+(real|none d forever.duration)
+(bool known (some? forever.duration))
+(real|none sum (+ x forever.duration))"""
+        assert self.nones(src) == []
+        value = {o["name"]: o.get("value") for o in doc(src)["objects"]}
+        assert value["d"]["free"] is None
+        assert value["known"]["free"] is False

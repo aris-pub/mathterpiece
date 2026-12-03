@@ -167,6 +167,12 @@ describe("the runtime refuses a .mtpc", () => {
     ["with a type declared twice", "declared twice", (doc) => {
       doc["types"].push({ name: "t", kind: "type", type: "real" }, { name: "t", kind: "type", type: "int" });
     }],
+    ["with a free value of none in a type that does not hold none", "does not hold none", (_, at) => {
+      at("k")["value"]["free"] = null;
+    }],
+    ["with a literal none in a type that does not hold none", "does not hold none", (_, at) => {
+      at("m")["value"]["bound"][3] = ["lit", "real", null];
+    }],
     ["with a named type that the file does not declare", "is not a type of the file", (_, at) => {
       at("k")["value"]["type"] = { named: "shape" };
     }],

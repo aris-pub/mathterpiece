@@ -132,7 +132,16 @@ def _plain(x):
 
 
 def _lit(t: old.Type, v) -> Expr:
+    if v is None and not _holds_none(t):
+        # A value is written with a type that holds it (Rule mtpc-values).
+        t = old.NONE
     return Expr("lit", t, (), frozenset(), None, True, v)
+
+
+def _holds_none(t: old.Type) -> bool:
+    while isinstance(t, old.Refine):
+        t = t.base
+    return isinstance(t, old.Maybe) or t == old.NONE
 
 
 def _deps(*es: Expr) -> frozenset:
@@ -1645,7 +1654,9 @@ class _Lowerer:
                 obj.data["fit"] = True
         if kind == "readout":
             attrs.setdefault("value", Attribute(old.STRING, ""))
-            attrs["font"] = Attribute(old.FONT, None)
+            # The compiler reads no (font …) of a readout, so its font is none, and its type holds
+            # none (Rule mtpc-values).
+            attrs["font"] = Attribute(old.Maybe(old.FONT), None)
         for x in listeners:
             self.view_item(x, i)
 

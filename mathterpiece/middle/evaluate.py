@@ -178,6 +178,10 @@ class Evaluator:
                     node.decl,
                     self.captured.get(node.decl),
                 )
+            if node.decl in self.animations:
+                # The name of an animation is a use of it with no arguments, whose duration is
+                # known when compiling (Rule movement-duration).
+                return self.evaluate(Form((node,), node.pos), env)
             raise NotKnown
         if not isinstance(node, Form) or not node.items:
             raise NotKnown
