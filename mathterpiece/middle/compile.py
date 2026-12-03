@@ -21,7 +21,7 @@ def prove_forms(forms: tuple, path: Path | None = None) -> tuple:
     step-rejects-or-passes)."""
     resolved = resolve(rewrite(forms), path=path)
     p = prover(resolved)
-    written = check_writers(resolved, p.values, p.body_copies)
+    written = check_writers(p.writers_source(resolved), p.values, p.body_copies)
     return resolved, p, written
 
 

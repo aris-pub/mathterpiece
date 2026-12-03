@@ -1870,6 +1870,11 @@ class _Lowerer:
                 return (bound.args[0], bound.args[1])
         if self.object_id(node, env) is not None:
             return (self.object_id(node, env), None)
+        if isinstance(node, Name) or _label(node) == "name":
+            # A name built from values (Rule names-from-values).
+            e = self.expr(node, env or {})
+            if e.op == "read":
+                return (e.args[0], e.args[1])
         if (
             _label(node) == "."
             and isinstance(node.items[1], Ref)

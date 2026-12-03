@@ -9,6 +9,7 @@ accepted everywhere, so that it never rejects a source for a form that it does n
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import math
 import re
@@ -447,6 +448,10 @@ class _Prover:
         self.same_strings: list[list] = [[]]
         # The keys of the declarations that each name known only in the prove step refers to.
         self.keys_read: dict[int, tuple] = {}
+        # For each name built from values, the node written out for each copy of the foreach forms
+        # around it, and the key of each declaration that one form makes under several names.
+        self.spelled: dict[int, tuple] = {}
+        self.copy_keys: dict[tuple, int] = {}
         self.name_params: set[int] = set()
         # The type of each name that the expand step writes for a (name S), with the name.
         self.name_types: dict[int, tuple] = {}
@@ -1464,9 +1469,7 @@ class _Prover:
 
     def is_declaration(self, node: Form) -> bool:
         return len(node.items) > 1 and (
-            isinstance(node.items[1], Def)
-            or _label(node.items[1]) == "name"
-            or self.left_pair(node)
+            isinstance(node.items[1], Def) or self.declares_built_name(node) or self.left_pair(node)
         )
 
     def decls_kind(self, node: Node) -> str | None:
@@ -2229,6 +2232,9 @@ class _Prover:
             for _, params, text, _ in found or ():
                 self.check_new_name(text, params, node.items[1])
                 entries.append((text, params))
+                self.spell(
+                    node.items[1], {}, Def(text, self.copy_key(key, text), node.items[1].pos)
+                )
         else:
             key = seen[1]
         name = Def("(name …)", key, node.items[1].pos)
@@ -2237,6 +2243,76 @@ class _Prover:
             self.name_scopes[-1].setdefault(text, []).append((key, params, None))
             if key in self.values:
                 self.text_values[(key, text)] = self.values[key]
+
+    def copy_key(self, key: int, text: str) -> int:
+        """The key of the one declaration named text, among those that one form declares under
+        names built from values."""
+        if key >= 0:
+            return key
+        if (key, text) not in self.copy_keys:
+            d = self.decls[key]
+            self.copy_keys[(key, text)] = copy = self.new_key(text, d.kind, d.pos)
+            self.types[copy] = self.types.get(key, UNKNOWN)
+        return self.copy_keys[(key, text)]
+
+    def spell(self, at: Node, index: dict, written: Node) -> None:
+        """Notes what a name built from values is written out as in one copy."""
+        _, copies = self.spelled.setdefault(id(at), (at, {}))
+        copies.setdefault(frozenset(index.items()), set()).add(written)
+
+    def written_out(self, node: Node, index: dict, values: dict) -> Node:
+        """The node with each name built from values written out, and the body of each foreach
+        that holds one repeated for each of its copies, with only the branch taken of each if whose
+        test is known in the copy (Rule forms-evaluate-some-parts). A name with several spellings
+        in one copy, as one that reads a parameter of a motif, stays as it is."""
+        if id(node) in self.spelled:
+            found = self.spelled[id(node)][1].get(frozenset(index.items()), ())
+            return next(iter(found)) if len(found) == 1 else node
+        if not isinstance(node, Form):
+            return node
+        items = node.items
+        if _label(node) == "foreach":
+            held = index.items()
+            numbers = {
+                k
+                for x in _walk_nodes(node)
+                for copy in self.spelled.get(id(x), (x, ()))[1]
+                if held <= copy
+                for f, k in copy
+                if f == id(node)
+            }
+            if numbers:
+                out = [self.written_out(x, index, values) for x in items[:3]]
+                each = self.copy_values(node, values)
+                for k in sorted(numbers):
+                    v = each[k]
+                    inner = values if v is NOT_KNOWN else {**values, items[1].decl: v}
+                    out += [self.written_out(x, {**index, id(node): k}, inner) for x in items[3:]]
+                return Form(tuple(out), node.pos)
+        if index and _label(node) == "if" and len(items) == 4:
+            test = self.evaluate_in(items[1], self.with_lets(items[1], values))
+            if isinstance(test, bool):
+                return self.written_out(items[2 if test else 3], index, values)
+        out = [self.written_out(x, index, values) for x in items]
+        if all(a is b for a, b in zip(out, items, strict=True)):
+            return node
+        return Form(tuple(out), node.pos)
+
+    def writers_source(self, resolved: Resolved) -> Resolved:
+        """The source with names built from values written out, so that the checks of the writers
+        see each container by its own name (Rule names-from-values)."""
+        if not self.spelled:
+            return resolved
+        for (key, text), copy in self.copy_keys.items():
+            if (key, text) in self.text_values:
+                self.values[copy] = self.text_values[(key, text)]
+        return dataclasses.replace(
+            resolved,
+            forms=tuple(self.written_out(f, {}, {}) for f in resolved.forms),
+            imported=tuple(
+                tuple(self.written_out(f, {}, {}) for f in fs) for fs in resolved.imported
+            ),
+        )
 
     def declare_name(self, name: Def) -> None:
         """Adds a declared name to the names of its scope, which may not hold it already as a
@@ -2382,6 +2458,8 @@ class _Prover:
                 self.plan["names"].setdefault(text, []).append(
                     (key, params, _place(steps, index, end=True))
                 )
+                at = node.items[1]
+                self.spell(at, index, Def(text, self.copy_key(key, text), at.pos))
                 v = self.copy_value(node, env)
                 if v is not NOT_KNOWN:
                     self.text_values[(key, text)] = v
@@ -2641,6 +2719,11 @@ class _Prover:
                 rules=("names-from-values",),
             )
         self.keys_read.setdefault(id(at), (at, set()))[1].update(keys)
+        for k in keys:
+            written: Node = Ref(first, self.copy_key(k, first), at.pos)
+            for part in rest:
+                written = Form((Name((".",), at.pos), written, StrLit(part, at.pos)), at.pos)
+            self.spell(at, index, written)
         if not rest:
             return union(*(self.types.get(k, UNKNOWN) for k in keys))
         types = []

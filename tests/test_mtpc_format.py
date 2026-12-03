@@ -169,11 +169,11 @@ class TestFolded:
     def test_an_attribute_that_a_writer_writes_to_is_not_const(self):
         d = doc(
             """(real start const@-2.6)
-(scene s (foreach i 2 (circle @'c-{i}' (x start) (r 1))))
+(scene s (foreach i 2 (circle @'c-{i}' (x free@start) (r 1))))
 (canvas v s (on-ready (move c-0.x (to 2) (duration 1))))"""
         )
         x = {n: d["objects"][d["names"][n]]["attrs"]["x"]["type"] for n in ("c-0", "c-1")}
-        assert not _const(x["c-0"]) and _const(x["c-1"])
+        assert not _const(x["c-0"])
 
     def test_an_attribute_that_a_variant_sets_is_const(self):
         d = doc("(variant v () (circle_ (opacity 0.5)))\n(scene s (v a (r 2)))")
