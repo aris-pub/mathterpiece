@@ -336,6 +336,19 @@ class _Resolver:
         self.last_scope = scope
         return out
 
+    def seed_through_file(self, node: Node) -> bool:
+        """Whether node reads a seed through the name of an imported file, as rand.seed."""
+        if not (
+            isinstance(node, Form)
+            and _head(node) == "."
+            and len(node.items) == 3
+            and isinstance(node.items[1], Ref)
+            and isinstance(node.items[2], StrLit)
+        ):
+            return False
+        names = self.exports.get(node.items[1].decl, {})
+        return names.get(node.items[2].value) in self.seeds
+
     def with_default_seeds(self, forms: tuple, scope: _Scope) -> tuple:
         """Each call of a random function with no (seed …), and each (dice-roll) with no argument,
         given the default seed of the file (Rule default-seed)."""
@@ -358,6 +371,10 @@ class _Resolver:
             default = rand["seed"]
 
         def fix(node):
+            if self.seed_through_file(node):
+                # rand.seed: the file rand has no .mtp file, so its seed is referred to directly.
+                key = self.exports[node.items[1].decl][node.items[2].value]
+                return Ref(node.items[2].value, key, node.pos)
             if isinstance(node, Form) and node.items:
                 items = tuple(fix(x) for x in node.items)
                 first = items[0]
@@ -379,6 +396,7 @@ class _Resolver:
                 if given is not None and not (
                     isinstance(given, Ref)
                     and (given.decl in self.seeds or given.decl in self.seed_params)
+                    or self.seed_through_file(given)
                 ):
                     raise CompileError(
                         "a seed is a free variable of type rand-seed (Rule seed-variable)",
