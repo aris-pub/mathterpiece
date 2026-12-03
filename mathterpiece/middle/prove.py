@@ -3082,6 +3082,33 @@ class _Prover:
             )
         return list(dict.fromkeys(self.with_keys(node, env) for env in envs))
 
+    def named_copies(self, node: Form) -> list[Node]:
+        """A movement whose target is named by a string that names things of several types, once
+        for each string, with the string in place, since the value that it writes is of the type
+        of the target in the same copy. Empty for any other movement."""
+        root = node.items[1]
+        while _label(root) == "." and len(root.items) == 3:
+            root = root.items[1]
+        if _label(root) != "name" or len(root.items) != 2 or isinstance(root.items[1], StrLit):
+            return []
+        seen = self.keys_read.get(id(root), (None, ()))[1]
+        if len({_strip(without_none(self.types.get(k, UNKNOWN))) for k in seen}) < 2:
+            return []
+        envs = self.key_envs([root.items[1]]) or []
+        return list(dict.fromkeys(self.with_names(node, env) for env in envs))
+
+    def with_names(self, node: Node, env: dict) -> Node:
+        """A node with the string itself in place of the S of each (name S), when it is known."""
+        if not isinstance(node, Form):
+            return node
+        items = tuple(self.with_names(x, env) for x in node.items)
+        if _label(node) == "name" and len(items) == 2:
+            text = self.text_in(node.items[1], env)
+            if isinstance(text, str):
+                items = (items[0], StrLit(text, node.items[1].pos))
+        same = all(a is b for a, b in zip(items, node.items, strict=True))
+        return node if same else Form(items, node.pos)
+
     def key_argument(self, node: Node) -> None:
         """The value of a parameter that chooses what a movement writes to is known when
         compiling (Rule writable-targets)."""
@@ -4885,6 +4912,11 @@ class _Prover:
             return
         target = self.expr(node.items[1])
         self.no_drawn_name(node.items[1], "the target of a movement")
+        copies = self.named_copies(node)
+        if copies:
+            for m in copies:
+                self.move(m)
+            return
         if _label(node.items[1]) == ".":
             whole = _strip(without_none(self.expr(node.items[1].items[1])))
             if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):

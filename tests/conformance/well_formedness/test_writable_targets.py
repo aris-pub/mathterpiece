@@ -1024,3 +1024,45 @@ class TestWritersNamedByAShape:
     def test_the_name_of_a_button(self):
         d = mtpc(self.SHAPES + "(foreach p {a e} (button @'w-{p.name}' (move p.r (to 1))))")
         assert {"w-a", "w-e"} <= set(d["names"])
+
+
+@rule("expected-types")
+class TestTheTypeOfEachCopyOfATarget:
+    """The expected type of a written value is the type of the target in the same copy."""
+
+    TWO = "(T q V) (color z #'red') "
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}' (to X))))",
+            "(button b (at-once (foreach k {'q' 'z'} (move @'{k}' (to X)))))",
+            "(animation an (((string (one-of 'q' 'z')) k)) (move @'{k}' (to X)))",
+        ],
+    )
+    def test_a_variable(self, src):
+        mixed = self.TWO.replace("T q V", "real q 1") + src
+        same = self.TWO.replace("T q V", "color q #'blue'") + src
+        refused_alone(mixed.replace("X", "1"), "form-types")
+        refused_alone(mixed.replace("X", "#'blue'"), "form-types")
+        accepted(mixed.replace("X", "@'{k}'"))
+        accepted(same.replace("X", "#'blue'"))
+        refused_alone(same.replace("X", "1"), "form-types")
+
+    def test_an_attribute(self):
+        src = (
+            "(scene s (line q (to [1 1])) (arc z (r 1) (from 0) (to 90)))"
+            " (foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}'.from (to X))))"
+        )
+        refused_alone(src.replace("X", "0"), "form-types")
+        refused_alone(src.replace("X", "[0 0]"), "form-types")
+        accepted(src.replace("X", "@'{k}'.from"))
+
+    def test_an_int_and_a_real(self):
+        src = "(int q 1) (real z 1) (foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}' (to X))))"
+        accepted(src.replace("X", "2"))
+        refused_alone(src.replace("X", "1.5"), "form-types")
+
+    def test_one_variable_of_a_union_type(self):
+        src = "(real|color q 1) (real|color z 1) "
+        accepted(src + "(foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}' (to 1))))")
