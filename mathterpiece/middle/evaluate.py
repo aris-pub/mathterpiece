@@ -58,6 +58,11 @@ class Closure:
     # For a result type that includes none, its comparisons (lo, hi, lo_open, hi_open): a result
     # that breaks them is none (Rule unproved-conditions).
     result: tuple | None = None
+    # For a declared function, its declaration and the values that it captured there. Each read
+    # makes a new Closure, so two Closures with the same of both are the same object (Rule
+    # identity).
+    decl: int | None = None
+    origin: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -170,6 +175,8 @@ class Evaluator:
                     {**self.captured.get(node.decl, {}), **env},
                     self.defaults.get(node.decl, {}),
                     self.results.get(node.decl),
+                    node.decl,
+                    self.captured.get(node.decl),
                 )
             raise NotKnown
         if not isinstance(node, Form) or not node.items:
@@ -714,6 +721,8 @@ def _equal(a, b) -> bool:
         return colors.same(a, b)
     if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
         return len(a) == len(b) and all(_equal(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, Closure) and isinstance(b, Closure) and a.decl is not None:
+        return a.decl == b.decl and a.origin is b.origin
     if isinstance(a, Closure) or isinstance(b, Closure):
         return a is b
     return a == b
