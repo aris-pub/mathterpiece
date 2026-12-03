@@ -64,3 +64,56 @@ class TestLengthOfAString:
         f = "(func f (((string (length 2)) s)) s) "
         accepted(f + "(string v (f 'ab'))")
         compile_error(f + "(string v (f 'abc'))")
+
+
+POS = "(type pos2 real (>= 0)) "
+SIDE = "(type side string (one-of 'a' 'bb')) "
+
+
+@rule("constraints")
+class TestConditionsOnATypeThatHasConditions:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            POS + "((pos2 (<= 5)) a {})",
+            POS + "(pos2 a {} (<= 5))",
+            POS + "(pos2|none a {} (<= 5))",
+            "(type pos2 real|none (>= 0)) (pos2 a {} (<= 5))",
+            "(real a {} (>= 0) (<= 5) (>= -3) (<= 8))",
+            "(nonneg a {} (<= 5))",
+            POS + "(func f ((pos2 x (<= 5))) x) (real v (f {}))",
+            POS + "(func f (((pos2 (<= 5)) x)) x) (real v (f {}))",
+        ],
+    )
+    def test_a_comparison_added_to_a_comparison(self, src):
+        accepted(src.format("3"))
+        compile_error(src.format("-1"))
+        compile_error(src.format("6"))
+
+    def test_the_condition_that_holds_fewer_values(self):
+        accepted("(real a 1 (>= 0) (>= 1))")
+        compile_error("(real a 1 (> 1) (>= 1))")
+        compile_error("(real a 1 (>= 1) (> 1))")
+        compile_error("(real a 1 (<= 1) (< 1))")
+        compile_error("(real a 1 (>= 2) (>= 0))")
+
+    def test_conditions_that_no_value_meets(self):
+        compile_error("(real a 1 (>= 2) (<= 0))")
+        compile_error("(list[int] xs {1 2} (length 2) (length 3))")
+        compile_error("(string s 'ab' (length 2) (length 3))")
+        compile_error("((list[int] (length 2)) xs {1 2} (length 3))")
+        compile_error("(string s 'a' (one-of 'a') (one-of 'b'))")
+
+    def test_choices(self):
+        accepted(SIDE + "(side s 'bb' (length 2))")
+        compile_error(SIDE + "(side s 'a' (length 2))")
+        compile_error(SIDE + "(side s 'cc' (length 2))")
+        accepted(SIDE + "(side s 'bb' (one-of 'bb' 'c'))")
+        compile_error(SIDE + "(side s 'a' (one-of 'bb' 'c'))")
+        compile_error(SIDE + "(side s 'c' (one-of 'bb' 'c'))")
+        accepted("(real s 1 (one-of 1 3) (<= 2))")
+        compile_error("(real s 3 (one-of 1 3) (<= 2))")
+
+    def test_the_type_in_the_mtpc_holds_each_condition(self):
+        d = mtpc(POS + "((pos2 (<= 5)) a 1)")
+        assert obj(d, "a")["type"] == {"refine": "real", "constraints": [[">=", 0], ["<=", 5]]}

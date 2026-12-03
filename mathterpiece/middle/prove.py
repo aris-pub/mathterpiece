@@ -313,6 +313,13 @@ def _has_default(t: Type) -> bool:
     return True
 
 
+def _common(choices: tuple, others: tuple) -> tuple:
+    """The choices that are among the others too."""
+    from mathterpiece.middle.evaluate import _equal
+
+    return tuple(v for v in choices if any(_equal(v, w) for w in others))
+
+
 def _is_plain_number(v) -> bool:
     return isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
 
@@ -529,10 +536,15 @@ class _Prover:
         return UNKNOWN
 
     def refined(self, t: Type, conditions) -> Type:
-        lo = hi = None
-        lo_open = hi_open = False
-        one_of = length = None
-        core = _strip(without_none(t))
+        # ((T C) D) is (T C D), so the conditions that T has already hold too (Rule
+        # what-a-type-is).
+        of = without_none(t)
+        core = _strip(of)
+        have = of if isinstance(of, Refined) else Refined(of)
+        of = have.base
+        lo, hi, lo_open, hi_open = have.lo, have.hi, have.lo_open, have.hi_open
+        one_of, length = have.one_of, have.length
+        empty = False
         for c in conditions:
             head = _label(c)
             if (
@@ -561,28 +573,49 @@ class _Prover:
                         rules=("constraints",),
                     )
             if head in (">=", ">") and value is not None:
-                lo, lo_open = value, head == ">"
+                if lo is None or value > lo:
+                    lo, lo_open = value, head == ">"
+                elif value == lo:
+                    lo_open = lo_open or head == ">"
             elif head in ("<=", "<") and value is not None:
-                hi, hi_open = value, head == "<"
+                if hi is None or value < hi:
+                    hi, hi_open = value, head == "<"
+                elif value == hi:
+                    hi_open = hi_open or head == "<"
             elif head == "length" and len(c.items) == 2 and isinstance(core, ListT):
                 n = self.known(c.items[1])
                 if isinstance(n, int) and not isinstance(n, bool):
                     # A container whose declared type holds (length n) has the known length n
                     # (Rule known-lengths).
-                    t = ListT(core.item, n)
+                    empty = empty or of.length not in (None, n)
+                    of = ListT(core.item, n)
             elif head == "length" and len(c.items) == 2 and core == STRING:
                 n = self.known(c.items[1])
                 if isinstance(n, int) and not isinstance(n, bool):
+                    empty = empty or length not in (None, n)
                     length = n
             elif head == "one-of":
-                one_of = tuple(self.known(x) for x in c.items[1:])
-                if any(v is NOT_KNOWN for v in one_of):
+                choices = tuple(self.known(x) for x in c.items[1:])
+                if any(v is NOT_KNOWN for v in choices):
                     self.fail(
                         "the choices of one-of are known when compiling", c, rules=("constraints",)
                     )
-        if lo is None and hi is None and one_of is None and length is None:
-            return t
-        return Refined(t, lo, hi, lo_open, hi_open, one_of, length)
+                one_of = choices if one_of is None else _common(one_of, choices)
+        if one_of is not None:
+            # The values of a choice type are the choices that meet its other conditions (Rule
+            # choice-types).
+            rest = Refined(of, lo, hi, lo_open, hi_open, None, length)
+            one_of = tuple(v for v in one_of if self.meets(of, rest, v))
+        if empty:
+            one_of = ()
+        out: Type = Refined(of, lo, hi, lo_open, hi_open, one_of, length)
+        if out == Refined(of):
+            out = of
+        if not has_none(t) or t == NONE:
+            return out
+        if isinstance(out, Refined):
+            return Refined(union(of, NONE), lo, hi, lo_open, hi_open, one_of, length)
+        return union(out, NONE)
 
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
