@@ -73,6 +73,7 @@ def check(resolved: Resolved, prover=None) -> set:
     w = _Writers(resolved.decls)
     if prover is not None:
         w.prover = prover
+        w.fields = {k for fields in prover.field_keys.values() for k in fields.values()}
         w.values = prover.values
         w.body_copies = prover.body_copies
     for forms in (*resolved.imported, resolved.forms):
@@ -205,6 +206,8 @@ class _Writers:
         self.values: dict = {}
         self.body_copies = list
         self.animations: dict[int, Form] = {}
+        # The keys of the fields of the records.
+        self.fields: set[int] = set()
         # The animations used in an on-show or an on-hide.
         self.in_stand_ins: set[int] = set()
         self.functions: dict[int, Form] = {}
@@ -1198,7 +1201,10 @@ class _Writers:
                         part,
                         rules=("writable-targets",),
                     )
-                return self.target(whole, at, stand_in) if isinstance(whole, Ref) else []
+                if isinstance(whole, Ref):
+                    return self.target(whole, at, stand_in)
+                self.free_field(whole, stand_in)
+                return []
             if (
                 _label(whole) == "."
                 and len(whole.items) == 3
@@ -1215,6 +1221,7 @@ class _Writers:
                 )
             if isinstance(whole, Ref) and whole.decl in args and self.prover is not None:
                 self.prover.no_drawn_name(args[whole.decl], "the target of a movement")
+            self.free_field(node, stand_in)
             out = []
             for owner, env in self.owners(whole, args):
                 out += self.attribute_target(owner, env, part.value, node, stand_in)
@@ -1236,6 +1243,15 @@ class _Writers:
                 rules=("writable-targets",),
             )
         return []
+
+    def free_field(self, node: Form, stand_in: bool) -> None:
+        """A field of a record is a variable, and so is free, bound or const. The target may also
+        be a part of the field, such as its x."""
+        field = self.prover.with_fields(node) if self.prover is not None else node
+        while _label(field) == "." and len(field.items) == 3:
+            field = field.items[1]
+        if isinstance(field, Ref) and field.decl in self.fields:
+            self.free(("v", field.decl), repr(field.text), node, stand_in)
 
     def free(
         self, container: tuple, what: str, node: Node, stand_in: bool, env: dict | None = None

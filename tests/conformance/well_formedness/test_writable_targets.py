@@ -976,3 +976,31 @@ class TestOnShowAndOnHideOfAConstAttribute:
         )
         accepted(src.replace("R", "1"))
         refused_alone(src.replace("R", "const@1"), "writable-targets")
+
+
+@rule("writable-targets")
+class TestFieldsOfARecord:
+    RECORD = "(real w 1) (record rr (real m V) (real n 1) (record in (real z V))) "
+
+    @pytest.mark.parametrize("target", ["rr.m", "rr.in.z", "(. rr 'm')", "(. rr (concat 'm' ''))"])
+    @pytest.mark.parametrize(
+        "writer", ["(button b (move W (to 1)))", "(slider sl W (from 0) (to 1))"]
+    )
+    def test_a_field(self, target, writer):
+        src = self.RECORD + writer.replace("W", target)
+        accepted(src.replace("V", "1"))
+        refused_alone(src.replace("V", "const@1"), "writable-targets")
+        refused_alone(src.replace("V", "(* 2 w)"), "writable-targets")
+
+    def test_another_field_of_a_record_with_a_const_field(self):
+        accepted(self.RECORD.replace("V", "const@1") + button("rr.n"))
+
+    def test_the_x_of_a_point(self):
+        src = "(record rr (point p V)) " + button("rr.p.x")
+        accepted(src.replace("V", "[0 0]"))
+        refused_alone(src.replace("V", "const@[0 0]"), "writable-targets")
+
+    def test_an_item_of_a_list(self):
+        src = "(record rr (list[real] xs (length 2) V)) " + button("rr.xs[0]")
+        accepted(src.replace("V", "{1 2}"))
+        refused_alone(src.replace("V", "const@{1 2}"), "writable-targets")
