@@ -151,6 +151,13 @@ BOX_POINTS = frozenset(
 )
 
 
+# The attributes of a shape that its box leaves out (Rule shape-box).
+BOX_LEAVES_OUT = frozenset(
+    """fill stroke stroke-width opacity fill-opacity stroke-opacity dash dash-offset line-cap
+    line-join drawn pointer-events head-start head-end head-size pos name""".split()
+)
+
+
 def _walk(node: Node):
     yield node
     if isinstance(node, Form):
@@ -1605,22 +1612,118 @@ class _Writers:
                 todo.extend(self.read_by(self.expressions[shared][0]))
         return out
 
-    def read_by(self, node: Node) -> set:
-        """What an expression reads directly, as pairs of a container and a coordinate, so that
-        a limit may read the y of a point whose x the guard limits."""
+    def read_by(self, node: Node, bound: dict | None = None, calls: tuple = ()) -> set:
+        """What an expression reads directly, or through the functions that it calls (Rule
+        dependencies), as pairs of a container and a coordinate, so that a limit may read the y of
+        a point whose x the guard limits. bound holds the values that each parameter of the
+        functions in calls may have."""
+        bound = bound or {}
+        given = next((n for n in _walk(node) if isinstance(n, Ref) and n.decl in bound), None)
+        if given is not None and (node is given or _label(node) == "."):
+            return set().union(
+                *(
+                    self.read_by(_replaced(node, {given.decl: x}), bound, calls)
+                    for x in bound[given.decl]
+                )
+            )
+        if self.calls_function(node):
+            return self.read_by_call(node, bound, calls)
         if _label(node) == "." and len(node.items) == 3:
             whole, key = node.items[1], node.items[2]
             variables = [("v", whole.decl)] if self.is_variable(whole) else []
             variables += [c for c in self.copy_containers(whole) if c[0] == "v"]
             if variables:
-                return {(c, self.coordinate(node, c)) for c in variables} | self.read_by(key)
+                found = {(c, self.coordinate(node, c)) for c in variables}
+                return found | self.read_by(key, bound, calls)
             found = self.stands_for(node, any_member=True)
-            return (found or {(c, None) for c in self.containers_read(node)}) | self.read_by(key)
+            found = found or {(c, None) for c in self.containers_read(node)}
+            if self.calls_function(whole) or _label(whole) in ("if", "or?", "let"):
+                found |= self.read_by(whole, bound, calls)
+            return found | self.read_by(key, bound, calls)
         out = {(c, None) for c in self.copy_containers(node)}
         if isinstance(node, Ref):
             out |= {(c, None) for c in self.containers_read(node)}
         for x in node.items if isinstance(node, Form) else ():
-            out |= self.read_by(x)
+            out |= self.read_by(x, bound, calls)
+        return out
+
+    def calls_function(self, node: Node) -> bool:
+        """Whether a node is a call of a built-in function or of one declared with func."""
+        if _call(node) is None:
+            return False
+        d = self.decls.get(node.items[0].decl)
+        return node.items[0].decl in self.functions or d is not None and d.kind == "builtin"
+
+    def read_by_call(self, node: Form, bound: dict, calls: tuple) -> set:
+        head, args = node.items[0], list(node.items[1:])
+        out = set().union(*(self.read_by(x, bound, calls) for x in args if _label(x) != "fn"))
+        if head.decl in self.functions:
+            return out | self.read_by_function(head, [[x] for x in args], bound, calls)
+        if head.text in BOX_POINTS and args:
+            return out | self.read_by_box(args[0], bound)
+        # A function that a built-in function calls may be given each item of each list.
+        items = [y for x in args for y in self.items_of(x, bound)]
+        for x in args:
+            if _label(x) == "fn" or isinstance(x, Ref) and x.decl in self.functions:
+                out |= self.read_by_function(x, None, {**bound, None: items}, calls)
+        return out
+
+    def read_by_function(self, f: Node, args: list | None, bound: dict, calls: tuple) -> set:
+        """What the body of a function reads. args holds the values that each parameter may have,
+        and is None when each may have every value of bound[None]."""
+        if isinstance(f, Ref):
+            if f.decl in calls:
+                return set()
+            calls = (*calls, f.decl)
+            form = self.functions[f.decl]
+            params, body = form.items[2], form.items[3:]
+        else:
+            params, body = f.items[1], f.items[2:]
+        inner = dict(bound)
+        for k, prm in enumerate(params.items if isinstance(params, Form) else (params,)):
+            if args is None:
+                values = bound[None]
+            elif k < len(args):
+                values = args[k]
+            else:
+                values = list(prm.items[2:3]) if isinstance(prm, Form) else []
+            key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
+            if values and not any(isinstance(n, Ref) and n.decl == key for n in values):
+                inner[key] = values
+        return set().union(*(self.read_by(x, inner, calls) for x in body if _label(x) != "doc"))
+
+    def items_of(self, node: Node, bound: dict) -> list:
+        """The shapes that the items of a list may be, as far as the prove step tells."""
+        if isinstance(node, Ref) and node.decl in bound:
+            return [y for x in bound[node.decl] for y in self.items_of(x, {})]
+        if isinstance(node, Ref) and self.prover is not None:
+            if node.decl in self.prover.let_values:
+                return self.items_of(self.prover.let_values[node.decl], bound)
+            held = self.expressions.get(("v", node.decl))
+            return self.items_of(held[0], bound) if held is not None else []
+        if _label(node) == "list-of":
+            return list(node.items[1:])
+        if _label(node) == "." and node.items[2] == StrLit("members") and self.prover is not None:
+            whole = _replaced(node.items[1], {k: v[0] for k, v in bound.items() if v})
+            count = sum(len(self.members(f, e)) for f, e in self.prover.collections_of(whole))
+            return [Form((node.items[0], whole, IntLit(k)), node.pos) for k in range(count)]
+        if _label(node) == "fn" or not isinstance(node, Form) or _label(node) == ".":
+            return []
+        return [y for x in node.items[1:] for y in self.items_of(x, bound)]
+
+    def read_by_box(self, node: Node, bound: dict) -> set:
+        """What the box of a shape depends on: its geometry and its frame (Rule shape-box)."""
+        from mathterpiece.middle.prove import SHAPE_ATTRIBUTES
+
+        values = bound.get(node.decl, [node]) if isinstance(node, Ref) else [node]
+        owners = [x for each in values for x in self.owners(each, {})]
+        out = set()
+        for owner, env in owners:
+            kind = self.kinds[owner]
+            if kind in ("group", "row", "column"):
+                owners += self.members(self.nodes[owner], env)
+            labels = set(SHAPE_ATTRIBUTES.get(kind, {"x": None, "y": None})) - BOX_LEAVES_OUT
+            out |= {(_of_copy(("a", owner, label), env), None) for label in labels}
         return out
 
     def no_font_target(self, node: Node) -> None:

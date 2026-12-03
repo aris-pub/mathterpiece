@@ -259,3 +259,59 @@ class TestLimits:
     )
     def test_a_limit_that_reads_the_target_through_a_bound_container(self, src):
         compile_error(src)
+
+    LIMITS = (
+        "(real k 1) (real j 1) (scene s (group g (circle a (r 1)) (circle e (r 1)))"
+        " (circle z (r 1))) (func reads-k ((real x)) (+ x k)) (func reads-j ((real x)) (+ x j))"
+        " (func radius ((circle q)) q.r) (func through ((real x)) (reads-k x))"
+        " (func topmost ((circle q)) (. (top q) 'y')) (real bound-k (reads-k 2))"
+    )
+
+    @pytest.mark.parametrize(
+        "target, limit",
+        [
+            ("k", "(reads-k 2)"),
+            ("k", "(through 2)"),
+            ("k", "bound-k"),
+            ("k", "(sum (map {1 2} reads-k))"),
+            ("k", "(sum (map {1 2} (fn ((real x)) (+ x k))))"),
+            ("z.r", "(radius z)"),
+            ("z.r", "(sum (map {a z} radius))"),
+            ("a.r", "(sum (map g.members (fn ((circle q)) q.r)))"),
+            ("a.r", "(sum (map g.members radius))"),
+            ("a.r", "(radius g[0])"),
+            ("z.y", "(. (top z) 'y')"),
+            ("z.r", "(. (top z) 'y')"),
+            ("z.y", "(topmost z)"),
+            ("a.y", "(. (top g) 'y')"),
+        ],
+    )
+    def test_a_limit_that_reads_the_target_through_a_function(self, target, limit):
+        guard = f"(slider w {target} (from 0) (to 1) (<= {target} {limit}))"
+        compile_error(f"{self.LIMITS} {guard}")
+
+    @pytest.mark.parametrize(
+        "target, limit",
+        [
+            ("k", "(reads-j 2)"),
+            ("k", "(sum (map {1 2} reads-j))"),
+            ("z.r", "(radius a)"),
+            ("z.r", "(sum (map g.members radius))"),
+            ("a.x", "(sum (map g.members radius))"),
+            ("a.r", "(radius g[1])"),
+            ("a.opacity", "(. (top a) 'y')"),
+            ("a.y", "(topmost z)"),
+            ("z.y", "(. (top g) 'y')"),
+        ],
+    )
+    def test_a_limit_that_reads_other_containers_through_a_function(self, target, limit):
+        guard = f"(slider w {target} (from 0) (to 1) (<= {target} {limit}))"
+        accepted(f"{self.LIMITS} {guard}")
+
+    def test_a_limit_that_calls_a_function_that_calls_itself(self):
+        src = (
+            "(real k 1) (func[int] f ((int n)) (if (< n 1) 0 (+ READ (f (- n 1)))))"
+            " (slider w k (from 0) (to 1) (<= k (f 2)))"
+        )
+        accepted(src.replace("READ", "1"))
+        compile_error(src.replace("READ", "(round k)"))
