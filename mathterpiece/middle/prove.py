@@ -4368,7 +4368,23 @@ class _Prover:
         meet them (Rule unproved-conditions)."""
         if not has_none(expected) or self.known(node) not in (NOT_KNOWN, None):
             return expected
+        if self.breaks_in_a_copy(expected, node):
+            return expected
         return _without_conditions(expected)
+
+    def breaks_in_a_copy(self, expected: Type, node: Node) -> bool:
+        """Whether the value of a node is known in some copy of the foreach forms around it, and
+        breaks the conditions there, as it would with the copies written by hand (Rule
+        unproved-conditions)."""
+        loops = self.loops_read([node])
+        if not loops:
+            return False
+        t = self.type_of_node(node)
+        for values in self.loop_copies(loops, {}):
+            v = self.evaluate_in(node, self.with_lets(node, values))
+            if v is not NOT_KNOWN and v is not None and not self.meets(t, expected, v):
+                return True
+        return False
 
     @staticmethod
     def meets(actual: Type, expected: Type, value=None) -> bool:

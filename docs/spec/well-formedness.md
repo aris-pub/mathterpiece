@@ -280,6 +280,7 @@ compiler does the following:
 | The value | Then |
 |---|---|
 | a value known in the prove step | a compile error |
+| a value known in a copy of a `foreach`, which breaks C there | a compile error, as with the copies written by hand |
 | the value of a bound or const container | when the type of the container includes `none`, the container is `none` where its value breaks C, and the .mtpc holds a `check` for it ({numref}`prover-finds-ranges`). Otherwise a compile error |
 | an argument of a call, or of `(M …)` or `(A …)` for a motif `M` or an animation `A` | a compile error |
 | the body of a function declared with a result type R | when R includes `none`, a call evaluates to `none` where the value of the body breaks C, and the .mtpc holds a `check` for it. Otherwise a compile error |

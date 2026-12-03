@@ -139,3 +139,36 @@ class TestUnprovedConditions:
 
     def test_a_value_that_a_writer_writes(self):
         accepted("(real a 1) (real k 0 (>= 0)) (button b (move k (to a) (duration 0)))")
+
+
+@rule("unproved-conditions")
+class TestAStartingValueInACopyOfAForeach:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach i 3 (real|none @'x-{i}' i (<= 1)))",
+            "(foreach i 3 (real|none @'x-{i}' (* 1 i) (<= 1)))",
+            "(foreach i 3 (real|none @'x-{i}' const@i (<= 1)))",
+            "(foreach i {0 5 2} (real|none @'x-{i}' i (<= 2)))",
+            "(foreach i 3 (string|none @'x-{i}' (fmt i) (one-of '0' '1')))",
+            "(foreach i 2 (foreach j 2 (real|none @'x-{i}-{j}' (+ i j) (<= 1))))",
+            "(foreach i 3 (let ((k (* 2 i))) (real|none @'x-{i}' k (<= 2))))",
+            "(int n 2 (>= 0) (<= 3)) (foreach i n (real|none @'x-{i}' i (<= 1)))",
+        ],
+    )
+    def test_a_copy_that_breaks_the_condition(self, src):
+        compile_error(src)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach i 2 (real|none @'x-{i}' i (<= 1)))",
+            "(foreach i 3 (real|none @'x-{i}' (mod i 2) (<= 1)))",
+            "(foreach i {0 2 1} (real|none @'x-{i}' i (<= 2)))",
+            "(foreach i 2 (string|none @'x-{i}' (fmt i) (one-of '0' '1')))",
+            "(foreach i 2 (foreach j 2 (real|none @'x-{i}-{j}' (+ i j) (<= 2))))",
+            "(real q 2) (foreach i 3 (real|none @'x-{i}' (* q i) (<= 1)))",
+        ],
+    )
+    def test_no_copy_that_breaks_the_condition(self, src):
+        accepted(src)
