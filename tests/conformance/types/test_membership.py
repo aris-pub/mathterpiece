@@ -99,6 +99,52 @@ class TestConditions:
         assert written_tests("(bool v (is u int))") == ["int"]
 
 
+VALUES = [
+    ("(is 2.0 int)", True),
+    ("(is 2.5 int)", False),
+    ("(is (* 2 1.5) int)", True),
+    ("(is b int)", True),
+    ("(is h int)", False),
+    ("(is b (int (<= 1)))", False),
+    ("(is 2.5 ratio)", True),
+    ("(is 4/2 int)", True),
+    ("(is 1/2 int)", False),
+    ("(is {1.0 2.0} list[int])", True),
+    ("(is {1.0 2.5} list[int])", False),
+    ("(is n real)", False),
+    ("(is n none)", True),
+    ("(is m real)", True),
+    ("(is m none)", False),
+    ("(is t string)", True),
+    ("(is t real)", False),
+    ("(g 3)", True),
+    ("(gr 3)", True),
+    ("(gr 2.5)", False),
+]
+CONSTS = (
+    "(real b const@2) (real h const@2.5) (real|none n const@none) (real|none m const@1)"
+    " (real|string t const@'a') (func g ((int x)) (is x int)) (func gr ((real x)) (is x int)) "
+)
+
+
+@rule("membership")
+class TestAKnownValue:
+    @pytest.mark.parametrize("test, expected", VALUES)
+    def test_it_is_worked_out_when_compiling(self, test, expected):
+        assert value(CONSTS + f"(bool v {test})", "v") is expected
+
+    def test_in_each_copy_of_a_foreach(self):
+        d = mtpc("(foreach k {1.0 1.5} (bool @'v-{(* 2 k)}-{k}' (is k int)))")
+        values = [o["value"]["free"] for o in d["objects"] if o["name"].startswith("v-")]
+        assert values == [True, False]
+
+    def test_a_count_may_use_it(self):
+        accepted("(foreach i (if (is 2.0 int) 2 1) (real @'v-{i}' i)) (real w v-1)")
+
+    def test_a_value_known_only_while_drawing_is_tested_while_drawing(self):
+        assert written_tests("(real z 2) (bool v (is z int))") == ["int"]
+
+
 NARROW = "(func need (((real (>= 2)) x)) x) (func only-a (((string (one-of 'a')) s)) s) " + DECLARED
 
 

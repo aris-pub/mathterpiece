@@ -40,6 +40,7 @@ from mathterpiece.middle.prove import (
     _Prover,
     _split,
     _strip,
+    _value_is,
     _verdict,
     _walk_nodes,
     signature_type,
@@ -231,6 +232,7 @@ class _Lowerer:
         self.evaluator.refuses_none = self.prover.refuses_none
         self.evaluator.color_lists = self.prover.color_lists
         self.evaluator.type_at = self.prover.type_of_node
+        self.evaluator.value_is = self.prover.value_is
         self.evaluator.attribute = self.attribute_value
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
@@ -812,6 +814,9 @@ class _Lowerer:
         inside, outside = _split(t, wanted, e.value if e.known else None)
         if outside is None or inside is None:
             return _lit(old.BOOL, outside is None)
+        told = _value_is(e.value, t, wanted) if e.known else None
+        if told is not None:
+            return _lit(old.BOOL, told)
         out_members = list(outside.members) if isinstance(outside, new.Union) else [outside]
         numbers_outside = any(new._number_rank(_strip(m)) is not None for m in out_members)
         color_outside = any(_strip(m) == new.COLOR for m in out_members)

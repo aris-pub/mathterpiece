@@ -200,6 +200,8 @@ class Evaluator:
         self.attribute = None
         # The type of an expression, or None when it is not known.
         self.type_at = None
+        # (is X T) for a value of X, or None when the value does not tell.
+        self.value_is = None
 
     def evaluate(self, node: Node, env: dict):
         v = self.value_of(node, env)
@@ -253,6 +255,12 @@ class Evaluator:
             raise NotKnown
         label = _label(node)
         items = node.items
+        if label == "is" and len(items) == 3 and self.value_is is not None:
+            v = self.evaluate(items[1], env)
+            told = None if holds_object(v) else self.value_is(node, v)
+            if told is None:
+                raise NotKnown
+            return told
         if label == "if":
             test = self.evaluate(items[1], env)
             if test is None:

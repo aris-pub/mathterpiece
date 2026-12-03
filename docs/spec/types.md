@@ -35,13 +35,14 @@ This rule exists to specify when `(is X T)` is worked out by the compiler and wh
 
 ```{rule} membership
 `(is X T)` is `true` when the value of X is in the type T, and `false` otherwise. It is known when
-compiling where the type of X lies wholly inside or wholly outside T, and is otherwise worked out while
-drawing. In the branch of an `if` that runs when it is true, X has the type T as well as its own, and in
-the other, X is known not to be in T.
+compiling where X is known when compiling, and where the type of X lies wholly inside or wholly outside
+T, and is otherwise worked out while drawing. A real that is a whole number is in `int`. In the branch
+of an `if` that runs when it is true, X has the type T as well as its own, and in the other, X is known
+not to be in T.
 ```
 
 So in `(func size ((point|circle p)) (if (is p circle) p.r 0))`, `p.r` is read only when `p` is a
-circle, and `(is 3 real)` is `true` when compiling.
+circle, and `(is 3 real)` and `(is 2.0 int)` are `true` when compiling, and `(is 2.5 int)` is `false`.
 
 ## The types
 

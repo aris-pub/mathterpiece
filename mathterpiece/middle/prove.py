@@ -424,6 +424,52 @@ def _split(t: Type, wanted: Type, v=None) -> tuple[Type | None, Type | None]:
     return (union(*inside) if inside else None), (union(*outside) if outside else None)
 
 
+def _value_in(v, w: Type, colors: bool) -> bool | None:
+    """Whether a known value is in a type that is not a union, None when the value does not tell.
+    colors is whether the value may be a color as well as a string, which the runtime tells apart by
+    the text."""
+    b = _strip(w)
+    number = isinstance(v, (int, float, Fraction)) and not isinstance(v, bool)
+    if b == NONE or v is None:
+        return b == NONE and v is None
+    if b == BOOL or isinstance(v, bool):
+        base = b == BOOL and isinstance(v, bool)
+    elif isinstance(b, ListT) or isinstance(v, list):
+        if not isinstance(b, ListT) or not isinstance(v, list):
+            return False
+        whole = w if isinstance(w, ListT) else b
+        if whole.length is not None and len(v) != whole.length:
+            return False
+        items = [_value_decides(x, whole.item, colors) for x in v]
+        base = False if False in items else None if None in items else True
+    elif _number(b) is not None and number:
+        base = v == int(v) if _number(b) == 0 else True
+    elif b in (STRING, COLOR) and isinstance(v, str):
+        is_color = bool(re.fullmatch(r"#[0-9a-f]{8}", v)) or v.startswith("light-dark(")
+        base = (b == COLOR) == is_color if colors else True
+    elif b == POINT and isinstance(v, tuple):
+        base = True
+    elif number or isinstance(v, (str, tuple)):
+        base = False
+    else:
+        return None
+    if base and isinstance(w, Refined):
+        return _meets_all(w, v)
+    return base
+
+
+def _value_decides(v, wanted: Type, colors: bool) -> bool | None:
+    found = [_value_in(v, w, colors) for w in _members(wanted)]
+    return True if True in found else None if None in found else False
+
+
+def _value_is(v, t: Type, wanted: Type) -> bool | None:
+    """(is X T) for a known value v of type t, None when it is worked out while drawing (Rule
+    membership)."""
+    kinds = [_strip(m) for m in _members(t)]
+    return _value_decides(v, wanted, STRING in kinds and COLOR in kinds)
+
+
 def _walk_nodes(node: Node):
     yield node
     if isinstance(node, Form):
@@ -3963,7 +4009,8 @@ class _Prover:
 
     def membership(self, node: Form):
         """(is X T): true when the type of X lies wholly inside T, false when wholly outside it,
-        and otherwise NOT_KNOWN, worked out while drawing (Rule membership)."""
+        told by the value of X when that is known, and otherwise NOT_KNOWN, worked out while drawing
+        (Rule membership)."""
         t = self.expr(node.items[1])
         wanted = self.type_(node.items[2])
         if t == UNKNOWN or wanted == UNKNOWN:
@@ -3974,7 +4021,15 @@ class _Prover:
             return True
         if inside is None:
             return False
-        return NOT_KNOWN
+        told = None if v is NOT_KNOWN else _value_is(v, t, wanted)
+        return NOT_KNOWN if told is None else told
+
+    def value_is(self, node: Form, v) -> bool | None:
+        """(is X T) for a value of X that the evaluator found."""
+        t, wanted = self.type_of_node(node.items[1]), self.type_(node.items[2])
+        if t == UNKNOWN or wanted == UNKNOWN:
+            return None
+        return _value_is(v, t, wanted)
 
     def narrowing(self, test: Node):
         """For a test (OP N c) or (OP c N), the key of N and the parts of its range for which the
@@ -4105,6 +4160,7 @@ class _Prover:
             self.evaluator.attribute = self.attribute_value
             self.evaluator.color_lists = self.color_lists
             self.evaluator.type_at = self.type_seen
+            self.evaluator.value_is = self.value_is
         self.evaluator.animations = {
             k: t for k, t in self.templates.items() if _label(t) == "animation"
         }
