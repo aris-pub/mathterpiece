@@ -274,20 +274,3 @@ For example, take this `foreach`:
 Each circle has half the radius of the one before it, which `prev` names. The prover checks the
 body once, for k from 1 to 4, so `prev` names one of `d-0` to `d-3`, each a circle that comes
 before.
-
-:::{admonition} Code differs
-:class: note
-The compiler checks a name built from values only while it writes the copies, and not for every
-value of `S`:
-
-- A `let` that binds such a name reads `none`. The example above compiles, and the `r` of `d-1` to
-  `d-4` in the .mtpc reads the attribute `r` of `none`. Written in place of `prev`, the name works.
-- The type is not checked: when `d-0` is a rect, `@'d-{(- k 1)}'.r` compiles, and reads an `r`
-  that a rect does not have.
-- A copy may declare a name that a declaration before it has, so `(circle @'d-{k}' …)` with `k`
-  from 0 makes a second `d-0`.
-- A name that names nothing is rejected by `_Lowerer._expr` (mathterpiece/middle/lower.py), in the
-  expand step, and not by the prover.
-
-Bead mtp-08wd.51.
-:::

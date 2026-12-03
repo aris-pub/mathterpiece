@@ -16,7 +16,6 @@ from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
 from mathterpiece import colors
-from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.resolve import Def, Ref
 from mathterpiece.nodes import (
@@ -43,6 +42,16 @@ CONSTANTS = {"pi": math.pi, "tau": math.tau, "euler": math.e}
 
 class NotKnown(Exception):
     """The expression's value is known only while drawing."""
+
+
+class BadColor(Exception):
+    """A text known when compiling names no color. The prove step makes it a compile error (Rule
+    color-literals)."""
+
+    def __init__(self, text: str, node: Node):
+        super().__init__(text)
+        self.text = text
+        self.node = node
 
 
 class TooDeep(Exception):
@@ -103,11 +112,7 @@ def known_color(text: str, node: Node) -> str:
     """The color that a text known when compiling names (Rule color-literals)."""
     color = colors.color_of(text)
     if color is None:
-        raise CompileError(
-            f"'{text}' is not a color: write a CSS color name or hex digits",
-            node.pos,
-            rules=("color-literals",),
-        )
+        raise BadColor(text, node)
     return color
 
 
@@ -167,6 +172,9 @@ class Evaluator:
         self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
         self.refuses_none = None
+        # The name of an object by the key of its declaration, for (name obj.name) in the prove
+        # step (Rule names-from-values).
+        self.object_name = None
 
     def evaluate(self, node: Node, env: dict):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
@@ -390,6 +398,8 @@ class Evaluator:
                 if label not in whole:
                     raise NotKnown
                 return whole[label]
+            if isinstance(whole, ObjectValue) and label == "name" and self.object_name is not None:
+                return self.object_name(whole.decl)
             raise NotKnown
         k = self.evaluate(key, env)
         if isinstance(whole, (list, tuple)) and isinstance(k, int) and not isinstance(k, bool):

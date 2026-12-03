@@ -1,6 +1,6 @@
 """Conformance tests of the rule foreach-bounded-length (docs/spec/core.md)."""
 
-from ._shared import compile_error, mtpc, rule
+from ._shared import accepted, compile_error, mtpc, rule
 
 
 @rule("foreach-bounded-length")
@@ -19,3 +19,8 @@ class TestForeachBoundedLength:
 
     def test_with_no_upper_bound_it_is_an_error(self):
         compile_error("(int n 3 (>= 0)) (scene s (foreach k n (circle @'c-{k}' (r 1))))")
+
+    def test_a_list_with_no_upper_bound_of_its_length_is_an_error(self):
+        compile_error("(list[real] xs free@{1 2}) (scene s (foreach x xs (circle_ (r 1))))")
+        compile_error("(bool b true) (scene s (foreach x (if b {1 2} {3}) (circle_ (r 1))))")
+        accepted("(list[real] xs free@{1 2} (length 2)) (scene s (foreach x xs (circle_ (r 1))))")

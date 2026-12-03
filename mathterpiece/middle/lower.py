@@ -21,6 +21,7 @@ from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
 from mathterpiece.middle.evaluate import (
     CONSTANTS,
+    BadColor,
     Closure,
     Evaluator,
     NotKnown,
@@ -29,7 +30,7 @@ from mathterpiece.middle.evaluate import (
     wrap,
 )
 from mathterpiece.middle.prove import (
-    COLLECTION_ATTRIBUTES,
+    NOT_KNOWN,
     SHAPE_ATTRIBUTES,
     _label,
     _Prover,
@@ -210,8 +211,6 @@ class _Lowerer:
         # The names of the file rand by their keys, and the site of the next random call.
         self.rand_names = {k: t for t, k in resolved.rand.items()}
         self.lazy: dict[int, tuple] = {}
-        # The names that (name S) builds in the copies of a foreach, as read.
-        self.built_uses: set[int] = set()
         self.palette_members: dict[tuple, int] = {}
         # The file that declares each name of an imported file, for the names through the file.
         self.file_of: dict[int, str] = {}
@@ -233,7 +232,6 @@ class _Lowerer:
         self.animations: dict[int, Form] = {}
         self.evaluator.animations = self.animations
         self.evaluator.font_value = self.font_value
-        self.left_names = {id(n) for n in resolved.left}
         self.frame: int | str | None = None
         self.steps_fids: dict[tuple, int] = {}
         for forms in (*resolved.imported, resolved.forms):
@@ -263,7 +261,7 @@ class _Lowerer:
 
     def type_name(self, node: Node) -> str:
         """The name of the type of an expression, without its conditions, as type-of writes it."""
-        t = _strip(self.prover.expr(node))
+        t = _strip(self.prover.type_of_node(node))
         if isinstance(t, new.Union):
             rest = sorted(str(m) for m in t.members if m != new.NONE)
             return "|".join(rest + (["none"] if new.NONE in t.members else []))
@@ -489,14 +487,18 @@ class _Lowerer:
                     raise NotKnown
         try:
             v = self.evaluator.evaluate(node, self.values)
-        except TooDeep:
-            # Rule call-depth-limit.
-            raise CompileError(
-                "a call known when compiling goes deeper than 256 calls",
-                node.pos,
-                rules=("call-depth-limit",),
-            ) from None
-        except (NotKnown, RecursionError, TypeError, ValueError, ZeroDivisionError):
+        except (
+            NotKnown,
+            TooDeep,
+            BadColor,
+            RecursionError,
+            TypeError,
+            ValueError,
+            ZeroDivisionError,
+        ):
+            # A call that reads the name of a foreach or a parameter of a motif is not known in
+            # the prove step, so it is no compile error when it goes deeper than the call depth
+            # limit (Rule call-depth-limit): the runtime computes it.
             raise NotKnown from None
         if holds_object(v):
             # The .mtpc refers to an object by its id, which lowering writes from the expression.
@@ -569,7 +571,6 @@ class _Lowerer:
             self.writer(node, label, None)
             return
         kind = _shape_kind(node)
-        self.member_name(node, parent)
         if label == "scene":
             self.scene(node)
             return
@@ -622,21 +623,6 @@ class _Lowerer:
             for x in node.items[2:]:
                 self.item(x, parent)
 
-    def member_name(self, node: Form, parent: int | None) -> None:
-        """A member whose name is built from a string does not have the name of an attribute of
-        its group (Rule dot-name-part). The prove step checks the other names."""
-        name = node.items[1] if len(node.items) > 1 else None
-        if parent is None or not isinstance(name, Def) or name.decl not in self.built.values():
-            return
-        group = self.model.objects[parent]
-        kind = "row" if "layout" in group.data else "group"
-        if group.kind == "group" and name.text in COLLECTION_ATTRIBUTES[kind]:
-            raise CompileError(
-                f"the member {name.text} has the name of an attribute of its {kind}",
-                node.pos,
-                rules=("dot-name-part",),
-            )
-
     def let_variable(self, name: Def, e: Expr, parent: int | None) -> Expr:
         """The variable that holds the value of a binding of a let whose body holds
         declarations, and a read of it (Rule mtpc-variable-entries)."""
@@ -669,7 +655,7 @@ class _Lowerer:
                     finally:
                         self.base_env = saved
                 return
-            whole = new.without_none(self.prover.expr(node.items[2]))
+            whole = new.without_none(self.prover.type_of_node(node.items[2]))
             if isinstance(whole, new.ListT) and whole.length is not None:
                 # A list of a known length whose items are known only while drawing: one copy
                 # for each item, which reads the item (Rule foreach-copies).
@@ -693,14 +679,6 @@ class _Lowerer:
             r = self.prover_range(node.items[2])
             if r is None:
                 return
-            if r[1] > 100_000:
-                from mathterpiece.errors import CompileError
-
-                raise CompileError(
-                    "a foreach over a count known only while drawing needs an upper bound",
-                    node.items[2].pos,
-                    rules=("foreach-bounded-length",),
-                ) from None
             over, bound = int(r[1]), node.items[2]
         items = list(range(over)) if isinstance(over, int) and not isinstance(over, bool) else over
         if not isinstance(items, list):
@@ -719,18 +697,12 @@ class _Lowerer:
         upper bound of the length, copy k none while k is not below the length (Rule
         foreach-bounded-length). An item of a range whose start and gap are known is known in
         each copy, and any other item is read while drawing."""
-        from mathterpiece.errors import CompileError
-
         name: Def = node.items[1]
         listed = node.items[2]
-        bound, start, gap = self.length_bound(listed)
-        if bound is None or bound > 100_000:
-            raise CompileError(
-                "a foreach over a list whose length is known only while drawing needs an upper"
-                " bound",
-                listed.pos,
-                rules=("foreach-bounded-length",),
-            )
+        bound, start, gap = self.prover.list_bound(listed, self.known_or_not)
+        if bound is None:
+            # The prove step has proved a bound for each foreach that needs one.
+            return
         count = Form((Name((".",), listed.pos), listed, StrLit("length", listed.pos)), listed.pos)
         for k in range(bound):
             first = len(self.model.objects)
@@ -748,29 +720,19 @@ class _Lowerer:
             self.exists_below(first, k, count, parent)
         self.values.pop(name.decl, None)
 
-    def length_bound(self, listed: Node) -> tuple:
-        """The upper bound of the length of a list that the prover proves, and for a range whose
-        start and gap are known, that start and gap; None for what is not known."""
-        if not (
-            isinstance(listed, Form)
-            and isinstance(listed.items[0], Ref)
-            and listed.items[0].text == "range"
-        ):
-            return None, None, None
-        given = [x for x in listed.items[1:] if not _named(x)]
-        named = {_label(x): x.items[1] for x in listed.items[1:] if _named(x)}
-        if len(given) != 2:
-            return None, None, None
-        if "num" in named:
-            r = self.prover_range(named["num"])
-            return (int(r[1]) if r is not None and r[1] < num.LIMIT else None), None, None
-        gap = self.safe_known(named["gap"]) if "gap" in named else 1
-        lo, hi = self.prover_range(given[0]), self.prover_range(given[1])
-        if not isinstance(gap, (int, float)) or gap == 0 or lo is None or hi is None:
-            return None, None, None
-        span = hi[1] - lo[0] if gap > 0 else hi[0] - lo[1]
-        bound = max(0, math.ceil(span / gap))
-        return bound, self.safe_known(given[0]), gap
+    def known_or_not(self, node: Node):
+        try:
+            return self.known(node)
+        except NotKnown:
+            return NOT_KNOWN
+
+    def object_named(self, text: str) -> int | None:
+        """The object that a name built from values names: one of the shape declared with the
+        motif whose body is written out, or one of the scopes around the motif (Rule scopes)."""
+        for prefix in dict.fromkeys((self.prefix, "")):
+            if prefix + text in self.model.names:
+                return self.model.names[prefix + text]
+        return None
 
     def with_values(self, node: Node) -> Node:
         """The node with each name of a let or a foreach whose number is known here written as
@@ -865,16 +827,19 @@ class _Lowerer:
             obj.attrs["exists"] = here
             obj.type = old.Maybe(obj.type) if not isinstance(obj.type, old.Maybe) else obj.type
 
+    def written_name(self, text: str, node: Form) -> Name:
+        """The name that a (name S) spells, with the type that the prove step found for it."""
+        built = Name((text,), node.pos)
+        self.prover.name_types[id(built)] = (built, self.prover.type_of_node(node))
+        return built
+
     def instantiate(self, node: Node) -> Node:
         """A copy of a form of a foreach, with each (name S) known for this copy written as the
         name that S spells (Rule names-from-values)."""
         if isinstance(node, Form) and node.items:
             if _label(node) == "name" and len(node.items) == 2:
                 try:
-                    text = self.known(node.items[1])
-                    built = Name((text,), node.pos)
-                    self.built_uses.add(id(built))
-                    return built
+                    return self.written_name(self.known(node.items[1]), node)
                 except NotKnown:
                     return node
             items = [self.instantiate(x) for x in node.items]
@@ -889,15 +854,13 @@ class _Lowerer:
             if (
                 len(items) > 1
                 and isinstance(items[1], Name)
-                and _label(node.items[1]) == "name"
-                and _label(node) != "."
-                and not str(_label(node)).startswith("on-")
-                and _label(node) != "exists-when"
+                and self.prover.declares_built_name(node)
             ):
-                # A listener takes no name, so there (name S) is the source that S names.
                 # (name S) where a declaration's name goes declares the name that S spells, as a
                 # declaration of its own in each copy.
                 items[1] = self.built_name(items[1].parts[0], node)
+            if all(a is b for a, b in zip(items, node.items, strict=True)):
+                return node
             return Form(tuple(items), node.pos)
         return node
 
@@ -913,6 +876,9 @@ class _Lowerer:
         )
         self.resolved.decls[key] = Decl(key, text, kind, form.pos)
         self.built[text] = key
+        proved = self.prover.built_keys.get(id(form))
+        if proved is not None:
+            self.prover.types[key] = self.prover.types.get(proved[1], new.UNKNOWN)
         return Def(text, key, form.pos)
 
     def variable(self, node: Form, parent: int | None) -> None:
@@ -921,7 +887,7 @@ class _Lowerer:
         if isinstance(declared, new.ListT) and declared.item == new.UNKNOWN:
             # list with no item type takes the type of its value (Rule type-forms).
             values = [x for x in node.items[2:] if not _condition(x)]
-            have = new.without_none(self.prover.expr(values[0])) if values else None
+            have = new.without_none(self.prover.type_of_node(values[0])) if values else None
             if isinstance(have, new.ListT):
                 declared = new.ListT(_strip_ranges(have.item))
         named = self.named_type(node.items[0], declared)
@@ -975,12 +941,6 @@ class _Lowerer:
                     self.values[name.decl] = attr.value
             elif attr.bound and self.prover.modular_ends(values[0]) != ends:
                 attr.expr = self.wrapped(attr.expr, ends)
-        if const and attr.bound:
-            raise CompileError(
-                "const@X takes an X that is known when compiling",
-                values[0].pos,
-                rules=("const-value",),
-            )
         if (
             values
             and not const
@@ -1013,10 +973,7 @@ class _Lowerer:
             return self.prover.modular_ends(x)
         ends = self.prover.modular_ends(x)
         if ends is None and _label(x) in ("+", "-"):
-            try:
-                ends = _modular_ends(self.prover.expr(x))
-            except CompileError:
-                return None
+            ends = _modular_ends(self.prover.type_of_node(x))
         return ends
 
     def checked(self, e: Expr, node: Node, declared: new.Type) -> Expr:
@@ -1026,7 +983,7 @@ class _Lowerer:
         target = new.without_none(declared)
         if not new.has_none(declared) or not isinstance(target, new.Refined):
             return e
-        if self.prover.meets(self.prover.expr(node), target):
+        if self.prover.meets(self.prover.type_of_node(node), target):
             return e
         constraints = []
         if target.lo is not None:
@@ -1478,11 +1435,9 @@ class _Lowerer:
             try:
                 return Attribute(_const_type(t), self.known(node.items[1]))
             except NotKnown:
-                raise CompileError(
-                    "const@X takes an X that is known when compiling",
-                    node.pos,
-                    rules=("const-value",),
-                ) from None
+                # The prove step has shown that X is known when compiling: only a value that the
+                # evaluator does not compute reaches here, and the runtime computes it.
+                node = node.items[1]
         starting = _label(node) == "free"
         if starting:
             node = node.items[1]
@@ -1649,17 +1604,7 @@ class _Lowerer:
             elif label == "pan" and kind == "canvas":
                 attrs["pan"] = self.attribute(x.items[1], old.BOOL)
             elif label == "zoom" and kind == "canvas":
-                try:
-                    lo, hi = (float(self.known(v)) for v in x.items[1:])
-                except (NotKnown, TypeError, ValueError):
-                    lo = hi = None
-                if lo is None or len(x.items) != 3 or not 0 < lo <= hi:
-                    raise CompileError(
-                        "a canvas zooms with (zoom LO HI), two numbers known when compiling with"
-                        " 0 < LO <= HI",
-                        x.pos,
-                        rules=("canvas-pan-and-zoom",),
-                    )
+                lo, hi = (float(self.known(v)) for v in x.items[1:3])
                 const = old.Refine(old.REAL, (("const",),))
                 attrs["zoom-min"] = Attribute(const, lo)
                 attrs["zoom-max"] = Attribute(const, hi)
@@ -2394,13 +2339,7 @@ class _Lowerer:
                 # A parameter that holds its default, known when compiling, and that no writer
                 # writes to is folded into the body, none included.
                 folded[key] = value
-            if const and not known and source is not None:
-                raise CompileError(
-                    f"the parameter {label} is const, so its argument is known when compiling",
-                    source.pos,
-                    rules=("const-value",),
-                )
-            if const:
+            if const and known:
                 # A const parameter fills a const attribute (Rule const-value).
                 attrs[label] = Attribute(_const_type(t), value)
             elif label in given:
@@ -2654,20 +2593,6 @@ class _Lowerer:
         return self._expr_checked(node, env)
 
     def _expr_checked(self, node: Node, env: dict) -> Expr:
-        if (
-            isinstance(node, Name)
-            and len(node.parts) == 1
-            and isinstance(node.parts[0], str)
-            and id(node) not in self.built_uses
-            and id(node) in self.left_names
-        ):
-            # The resolve step leaves a name that it does not know in a file that builds names
-            # from strings, and no copy of a foreach built it (docs/spec/scope.md).
-            raise CompileError(
-                f"no declaration of {node.parts[0]!r} comes before this use",
-                node.pos,
-                rules=("declare-before-use",),
-            )
         e = self._expr(node, env)
         if e.range is None and not e.known:
             r = self.prover_range(node)
@@ -2684,19 +2609,6 @@ class _Lowerer:
             return None
 
     def _expr(self, node: Node, env: dict) -> Expr:
-        if (
-            isinstance(node, Name)
-            and id(node) in self.built_uses
-            and self.prefix + node.parts[0] not in self.model.names
-        ):
-            from mathterpiece.errors import CompileError
-
-            # Rule names-from-values: (name S) names a declaration that comes before it.
-            raise CompileError(
-                f"no declaration of {node.parts[0]!r} comes before this use",
-                node.pos,
-                rules=("declare-before-use",),
-            )
         if self.base_env:
             env = {**self.base_env, **env}
         t = self.type_of(node)
@@ -2712,30 +2624,32 @@ class _Lowerer:
             pass
         if isinstance(node, Ref):
             return self.ref(node, t, env)
-        if (
-            isinstance(node, Name)
-            and len(node.parts) == 1
-            and self.prefix + node.parts[0] in self.model.names
-        ):
+        i = None
+        if isinstance(node, Name) and len(node.parts) == 1:
             # A name built from a string, which the expand step finds by its text.
-            i = self.model.names[self.prefix + node.parts[0]]
+            i = self.object_named(node.parts[0])
+        if i is not None:
             obj = self.model.objects[i]
             if obj.kind == "variable":
                 return Expr("read", obj.value.type, (i, None, None), frozenset({(i, None)}))
             return Expr("obj", obj.type, (i,))
-        if isinstance(node, Name) and id(node) in self.built_uses:
-            from mathterpiece.errors import CompileError
-
-            # Rule names-from-values: (name S) names a declaration that comes before it.
-            raise CompileError(
-                f"no declaration of {node.parts[0]!r} comes before this use",
-                node.pos,
-                rules=("declare-before-use",),
-            )
         if not isinstance(node, Form) or not node.items:
             return _lit(t, None)
         label = _label(node)
         items = node.items
+        if label == "name" and len(items) == 2:
+            # (name S) that no copy of a foreach wrote out: S is known when compiling, and
+            # (name obj.name) is obj (Rule names-from-values).
+            saved = self.evaluator.object_name
+            self.evaluator.object_name = self.prover.object_name
+            try:
+                text = self.known(items[1])
+            except NotKnown:
+                text = None
+            finally:
+                self.evaluator.object_name = saved
+            if isinstance(text, str):
+                return self.expr(self.written_name(text, node), env)
         if label == "if":
             parts = [self.expr(x, env) for x in items[1:4]]
             return Expr("if", t, tuple(parts), _deps(*parts))
@@ -2752,13 +2666,21 @@ class _Lowerer:
         if label == "let":
             inner = dict(env)
             bound = []
+            saved = dict(self.values)
             for pair in items[1].items:
                 key = pair.items[0].decl
                 local = f"{pair.items[0].text}#{key}"
                 e = self.expr(pair.items[1], inner)
                 inner[key] = local
                 bound.append((local, e))
+                # The string of a (name S) in the body may read it.
+                value = self.safe_known(pair.items[1])
+                if value is not None:
+                    self.values[key] = value
             body = self.expr(items[2], inner)
+            for pair in items[1].items:
+                self.values.pop(pair.items[0].decl, None)
+            self.values.update(saved)
             return Expr("let", t, (tuple(bound), body), _deps(body, *(e for _, e in bound)))
         if label == "fn":
             return self.fn(node, t, env)
