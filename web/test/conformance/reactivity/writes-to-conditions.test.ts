@@ -83,3 +83,29 @@ describe("rule writes-to-conditions: a number written to a ratio or an int", () 
     expect(v("shown")).toBe("2/3");
   });
 });
+
+describe("rule writes-to-conditions: a string written to a string of a fixed length", () => {
+  it.each([
+    ["ab", "cd", "cd"],
+    ["ab", "cde", "ab"],
+    ["ab", "", "ab"],
+    ["ab", "é\u{1f600}", "é\u{1f600}"],
+    ["", "a", ""],
+  ])("a string that holds %j holds, after a write of %j, %j", (held, written, after) => {
+    const [rt, v] = live(`(string x '${held}' (length ${[...held].length}))`);
+    rt.write(rt.id("x"), null, written);
+    expect(v("x")).toBe(after);
+  });
+
+  it("is written by a movement", () => {
+    const [rt, v] = live("(string n 'ab' (length 2)) (button b (jump n 'cd'))");
+    new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
+    expect(v("n")).toBe("cd");
+  });
+
+  it("is written in a list of strings, each of a fixed length", () => {
+    const [rt, v] = live("(list[(string (length 2))] n {'ab' 'cd'} (length 2))");
+    rt.write(rt.id("n"), null, ["ef", "gh"]);
+    expect(v("n")).toEqual(["ef", "gh"]);
+  });
+});

@@ -871,7 +871,7 @@ export class Runtime {
         if (choice === undefined) return old;
         v = choice;
       }
-      if (op === "length" && (!Array.isArray(v) || v.length !== choices)) return undefined;
+      if (op === "length" && !holds(op, v, choices)) return undefined;
     }
     return v;
   }
