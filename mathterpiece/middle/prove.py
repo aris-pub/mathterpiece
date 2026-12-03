@@ -1743,8 +1743,10 @@ class _Prover:
                 rules=("contexts",),
             )
 
-    def listener_places(self, node: Node, in_view: bool = False) -> None:
-        """Rule listeners-in-views: a listener is written only in the body of a view."""
+    def listener_places(self, node: Node, view: str | None = None) -> None:
+        """Rule listeners-in-views: a listener is written only in the body of a view, and a readout
+        holds only the listeners on-live and on-quiet. view is the kind of the view whose body
+        holds the node."""
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
@@ -1752,20 +1754,26 @@ class _Prover:
         listener = label in LISTENER_HEADS and not (
             len(node.items) > 1 and isinstance(node.items[1], Def)
         )
-        if listener and not in_view:
+        if listener and view is None:
             self.fail(
                 f"an {label} is written only in the body of a view",
                 node,
                 rules=("listeners-in-views",),
             )
+        if listener and view == "readout" and label not in ("on-live", "on-quiet"):
+            self.fail(
+                f"a readout holds no {label}: its listeners are on-live and on-quiet",
+                node,
+                rules=("listeners-in-views",),
+            )
         if label in ("canvas", "readout", "display"):
-            start = 2
-        elif in_view and label in ("let", "foreach"):
+            start, view = 2, label
+        elif view is not None and label in ("let", "foreach"):
             start = 2 if label == "let" else 3
         else:
             start = len(node.items)
         for k, x in enumerate(node.items):
-            self.listener_places(x, k >= start)
+            self.listener_places(x, view if k >= start else None)
 
     def docstring(self, node: Form) -> None:
         """Rule docstrings: one docstring, a plain string literal, after the arguments of a
