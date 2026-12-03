@@ -50,5 +50,5 @@ class TestAngleConversions:
 
     @pytest.mark.parametrize("f, expected", [("to-rad", math.pi / 2), ("to-turn", 0.25)])
     def test_to_rad_and_to_turn_take_an_angle(self, f, expected):
-        assert value(f"(angle a 450 (const)) (real v ({f} a))", "v") == expected
+        assert value(f"(angle a const@450) (real v ({f} a))", "v") == expected
         accepted(f"(angle a 30) (real v ({f} a))")

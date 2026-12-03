@@ -16,17 +16,17 @@ class TestMotifNamesHideNothing:
         compile_error(src)
 
     def test_a_member_named_like_a_name_imported_by_name_is_an_error(self, tmp_path):
-        lib = {"lib.mtp": "(real ink 3 (const))\n"}
+        lib = {"lib.mtp": "(real ink const@3)\n"}
         with pytest.raises(CompileError):
             in_folder(tmp_path, lib, "(import lib ink)\n(motif m () (circle ink (r 1)))\n")
 
     def test_a_motif_in_an_imported_file(self, tmp_path):
-        lib = {"lib.mtp": "(real ink 3 (const))\n(motif m () (circle ink (r 1)))\n"}
+        lib = {"lib.mtp": "(real ink const@3)\n(motif m () (circle ink (r 1)))\n"}
         with pytest.raises(CompileError):
             in_folder(tmp_path, lib, "(import lib)\n")
 
     def test_a_file_imported_whole_gives_only_its_own_name(self, tmp_path):
-        lib = {"lib.mtp": "(real ink 3 (const))\n"}
+        lib = {"lib.mtp": "(real ink const@3)\n"}
         in_folder(tmp_path, lib, "(import lib)\n(motif m () (circle ink (r 1)))\n")
 
     def test_two_motifs_and_the_scene_may_each_have_a_member_c(self):
@@ -36,5 +36,5 @@ class TestMotifNamesHideNothing:
         )
 
     def test_a_let_name_in_the_body_hides_a_top_level_name(self):
-        src = "(real k 3 (const)) (motif m () (let ((k 1)) (circle c (r k)))) (scene s (m d))"
+        src = "(real k const@3) (motif m () (let ((k 1)) (circle c (r k)))) (scene s (m d))"
         assert free(mtpc(src), "d.c", "r") == 1

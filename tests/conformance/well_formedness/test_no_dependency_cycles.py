@@ -32,7 +32,7 @@ class TestNoDependencyCycles:
     @given(st.integers(1, 12))
     def test_a_chain_of_bound_variables(self, n):
         chain = " ".join(f"(real a{i} (+ a{i - 1} 1))" for i in range(1, n + 1))
-        assert value(f"(real a0 1 (const)) {chain}", f"a{n}") == n + 1
+        assert value(f"(real a0 const@1) {chain}", f"a{n}") == n + 1
 
     def test_a_cycle_through_two_shapes(self):
         rejected("(scene s (circle a (r b.r)) (circle b (r a.r)))")

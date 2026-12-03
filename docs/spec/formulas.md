@@ -67,6 +67,6 @@ compile error.
 :::{admonition} Code differs
 :class: note
 The compiler rejects a formula string that is not a literal, even when it is known when compiling:
-`(int n 2 (const)) (formula f f'x^{n}')` is the error "a formula's LaTeX is known when compiling".
+`(int n const@2) (formula f f'x^{n}')` is the error "a formula's LaTeX is known when compiling".
 Bead mtp-33l1 makes the compiler follow the rule.
 :::

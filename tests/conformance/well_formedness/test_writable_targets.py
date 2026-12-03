@@ -35,7 +35,7 @@ class TestFreeContainers:
         "src",
         [
             "(real a 0) (real k (* 2 a)) " + button("k"),
-            "(real k 0 (const)) " + button("k"),
+            "(real k const@0) " + button("k"),
             "(real a 1 (>= 0)) (scene s (circle c (r (* 2 a)))) " + button("c.r"),
         ],
     )
@@ -105,7 +105,7 @@ class TestTargetsThatStandForSeveralContainers:
 class TestItemsAndMembersByIndex:
     @pytest.mark.parametrize("index", ["0", "-1", "i"])
     def test_an_item_of_a_list_chosen_by_a_known_index(self, index):
-        accepted("(list[real] xs {1 2 3}) (int i 1 (const)) " + button(f"xs[{index}]", "5"))
+        accepted("(list[real] xs {1 2 3}) (int i const@1) " + button(f"xs[{index}]", "5"))
 
     def test_an_item_of_a_list_chosen_while_drawing(self):
         compile_error("(list[real] xs {1 2 3}) (int i 0) " + button("xs[i]", "5"))

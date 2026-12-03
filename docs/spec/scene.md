@@ -532,7 +532,8 @@ This rule exists to define the shape that `(M …)` declares for a motif `M`, an
 `(M N (P X)… ARGS…)` declares an `M`: a shape of type `M` whose attributes are its parameters, the
 shapes and variables of the body of `M` ({doc}`data-model`), `x` and `y`, of type `real` and default
 0, and the frame. Each parameter `P` holds its argument X, or its default when the form has none,
-and is free, bound or const as a variable whose value is X ({numref}`variables`). The `x` and the `y`
+and is free, bound or const as a variable whose value is X ({numref}`variables`), and const when the
+parameter is const ({numref}`const-value`). The `x` and the `y`
 of an `M` place the origin of its body, and its frame applies after them ({numref}`frames`). `ARGS…`
 may hold a `(defaults …)` ({numref}`collection-defaults`) and a `(clip …)` ({numref}`clips`). A read or
 a write of an attribute of an `M` that a collection may set ({numref}`default-attributes`) is a spread

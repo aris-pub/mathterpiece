@@ -14,19 +14,19 @@ class TestImportFileHolds:
             "(colormap cm {#'red' #'blue'})\n"
             "(motif m () (circle_ (r 1)))\n"
             "(variant sq ((real side 1 (>= 0))) (rect_ (width side) (height side)))\n"
-            "(record n (real a 1 (const)))\n"
+            "(record n (real a const@1))\n"
             "(palette pal (ink #'navy'))\n"
             "(font fo (size 12))\n"
             "(rand-seed sd 1)\n"
-            "(real k 2 (const))\n"
-            "(let ((a 2)) (real j a (const)))\n"
-            "(foreach i 2 (real @'k-{i}' i (const)))\n"
+            "(real k const@2)\n"
+            "(let ((a 2)) (real j const@a))\n"
+            "(foreach i 2 (real @'k-{i}' const@i))\n"
         }
         m = in_folder(tmp_path, lib, "(import lib)\n(real v lib.j)\n")
         assert m.get("v").value.value == 2
 
     def test_a_bound_variable(self, tmp_path):
-        lib = {"lib.mtp": "(real k 2 (const))\n(real j (* 2 k))\n"}
+        lib = {"lib.mtp": "(real k const@2)\n(real j (* 2 k))\n"}
         in_folder(tmp_path, lib, "(import lib)\n")
 
     @pytest.mark.parametrize(
@@ -34,7 +34,7 @@ class TestImportFileHolds:
         [
             "(real k 1)\n",
             "(scene s (circle c (r 1)))\n",
-            "(real k 0 (const))\n(slider sl k (from 0) (to 1))\n",
+            "(real k const@0)\n(slider sl k (from 0) (to 1))\n",
             "(formula fo $'x')\n",
             "(color ink #'navy')\n",
         ],

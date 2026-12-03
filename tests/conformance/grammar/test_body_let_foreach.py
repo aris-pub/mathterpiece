@@ -37,7 +37,7 @@ class TestBodyLetForeach:
     def test_a_motif_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(let ((k 2)) (motif m ((real w k (>= 0))) (circle c (r (+ k w)))))"
-            " (real k 5 (const)) (scene s (m a))"
+            " (real k const@5) (scene s (m a))"
         )
         assert m.get("a.c").attrs["r"].value == 4
 
@@ -49,7 +49,7 @@ class TestBodyLetForeach:
         assert m.get("b.c").attrs["r"].value == 1
 
     def test_a_function_in_a_let_keeps_its_values_where_it_is_called(self):
-        src = "(let ((k 2)) (func f ((real x)) (* k x))) (real k 5 (const)) (real v (f 1))"
+        src = "(let ((k 2)) (func f ((real x)) (* k x))) (real k const@5) (real v (f 1))"
         assert value(src, "v") == 2
 
     def test_a_function_in_a_let_called_on_a_free_variable(self):
@@ -81,7 +81,7 @@ class TestBodyLetForeach:
     def test_an_animation_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(real a 0) (let ((k 2)) (animation go ((real d k)) (move a (to k) (duration d))))"
-            " (real k 5 (const)) (real v (let ((m (go))) m.duration))"
+            " (real k const@5) (real v (let ((m (go))) m.duration))"
         )
         assert m.get("v").value.value == 2
 
@@ -101,7 +101,7 @@ class TestBodyLetForeach:
     def test_a_variant_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(let ((k 2)) (variant big ((real w k (>= 0))) (circle_ (r (+ k w)))))"
-            " (real k 5 (const)) (scene s (big b))"
+            " (real k const@5) (scene s (big b))"
         )
         assert m.get("b").attrs["r"].value == 4
 
@@ -124,15 +124,15 @@ class TestBodyLetForeach:
         assert {"v-0", "v-1", "v-2"} <= set(d["names"])
 
     def test_a_let_at_the_top_level_of_a_file_to_import(self, tmp_path):
-        lib = {"lib.mtp": "(let ((k 2)) (real v k (const)))\n"}
+        lib = {"lib.mtp": "(let ((k 2)) (real v const@k))\n"}
         in_folder(tmp_path, lib, "(import lib)\n(real w lib.v)\n")
 
     def test_a_foreach_at_the_top_level_of_a_file_to_import(self, tmp_path):
-        lib = {"lib.mtp": "(foreach i 3 (real @'v{i}' i (const)))\n"}
+        lib = {"lib.mtp": "(foreach i 3 (real @'v{i}' const@i))\n"}
         in_folder(tmp_path, lib, "(import lib)\n(real w lib.v2)\n")
 
     def test_a_let_in_a_foreach_in_a_file_to_import(self, tmp_path):
-        lib = {"lib.mtp": "(foreach i 3 (let ((k (* 2 i))) (real @'v{i}' k (const))))\n"}
+        lib = {"lib.mtp": "(foreach i 3 (let ((k (* 2 i))) (real @'v{i}' const@k)))\n"}
         in_folder(tmp_path, lib, "(import lib)\n(real w lib.v2)\n")
 
     @pytest.mark.parametrize(

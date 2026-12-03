@@ -88,7 +88,7 @@ mtp-ydd4.7.59.
 | `>=`, `>`, `<=`, `<` with one number | core | a clause | {doc}`types` |
 | `length` | core | a clause | {doc}`types` |
 | `one-of` | core | a clause | {doc}`types` |
-| `const` | core | a clause | {numref}`variables` |
+| `const` | core | a special form | {doc}`binding-time` |
 
 ## Type notation
 

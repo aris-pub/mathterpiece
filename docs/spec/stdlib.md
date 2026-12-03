@@ -26,28 +26,28 @@ This rule exists to list the colors of the default look of mtp, each with a valu
 The file `style` holds exactly these declarations:
 
 ```mtp
-(color red (light-dark #'ac2e2b' #'f26b6c') (const))
-(color orange (light-dark #'c0522b' #'f79a41') (const))
-(color yellow (light-dark #'d57a01' #'ffd31b') (const))
-(color green (light-dark #'71a05b' #'98df96') (const))
-(color teal (light-dark #'158c7f' #'39cbb5') (const))
-(color blue (light-dark #'0561b3' #'6aa2ce') (const))
-(color purple (light-dark #'8b3be2' #'a37cff') (const))
-(color pink (light-dark #'e54393' #'c16291') (const))
+(color red const@(light-dark #'ac2e2b' #'f26b6c'))
+(color orange const@(light-dark #'c0522b' #'f79a41'))
+(color yellow const@(light-dark #'d57a01' #'ffd31b'))
+(color green const@(light-dark #'71a05b' #'98df96'))
+(color teal const@(light-dark #'158c7f' #'39cbb5'))
+(color blue const@(light-dark #'0561b3' #'6aa2ce'))
+(color purple const@(light-dark #'8b3be2' #'a37cff'))
+(color pink const@(light-dark #'e54393' #'c16291'))
 
-(color gray-0 (light-dark #'ffffff' #'13181b') (const))
-(color gray-50 (light-dark #'fcfefe' #'1c242a') (const))
-(color gray-100 (light-dark #'edf0f2' #'2a3740') (const))
-(color gray-200 (light-dark #'dae1e5' #'38454f') (const))
-(color gray-300 (light-dark #'c2ccd3' #'475662') (const))
-(color gray-400 (light-dark #'b3bfc7' #'566877') (const))
-(color gray-500 (light-dark #'a9b7c1' #'67798a') (const))
-(color gray-600 (light-dark #'8b9fad' #'7a8a99') (const))
-(color gray-700 (light-dark #'5f7186' #'8c9ba8') (const))
-(color gray-800 (light-dark #'51636f' #'a0acb7') (const))
-(color gray-900 (light-dark #'3c4952' #'b5bfc8') (const))
-(color gray-950 (light-dark #'13181b' #'ced6dc') (const))
-(color gray-1000 (light-dark #'000000' #'e8edf0') (const))
+(color gray-0 const@(light-dark #'ffffff' #'13181b'))
+(color gray-50 const@(light-dark #'fcfefe' #'1c242a'))
+(color gray-100 const@(light-dark #'edf0f2' #'2a3740'))
+(color gray-200 const@(light-dark #'dae1e5' #'38454f'))
+(color gray-300 const@(light-dark #'c2ccd3' #'475662'))
+(color gray-400 const@(light-dark #'b3bfc7' #'566877'))
+(color gray-500 const@(light-dark #'a9b7c1' #'67798a'))
+(color gray-600 const@(light-dark #'8b9fad' #'7a8a99'))
+(color gray-700 const@(light-dark #'5f7186' #'8c9ba8'))
+(color gray-800 const@(light-dark #'51636f' #'a0acb7'))
+(color gray-900 const@(light-dark #'3c4952' #'b5bfc8'))
+(color gray-950 const@(light-dark #'13181b' #'ced6dc'))
+(color gray-1000 const@(light-dark #'000000' #'e8edf0'))
 
 (color paper gray-0 doc@'The page.')
 (color ink gray-900 doc@'Text and lines.')
@@ -447,7 +447,7 @@ This rule exists to list the functions that evaluate to an int written in subscr
 The file `strings` holds exactly these declarations:
 
 ```mtp
-(list[string] subscript-digits {'₀' '₁' '₂' '₃' '₄' '₅' '₆' '₇' '₈' '₉'} (const))
+(list[string] subscript-digits const@{'₀' '₁' '₂' '₃' '₄' '₅' '₆' '₇' '₈' '₉'})
 
 (func[string] subscript ((int n))
   doc@'n written in subscript digits, as the index in C₁₂, with a minus sign before a negative n.'
@@ -455,7 +455,7 @@ The file `strings` holds exactly these declarations:
         ((< n 10) (or? subscript-digits[n] ''))
         (else (concat (subscript (floor (/ n 10))) (subscript (mod n 10))))))
 
-(list[string] superscript-digits {'⁰' '¹' '²' '³' '⁴' '⁵' '⁶' '⁷' '⁸' '⁹'} (const))
+(list[string] superscript-digits const@{'⁰' '¹' '²' '³' '⁴' '⁵' '⁶' '⁷' '⁸' '⁹'})
 
 (func[string] superscript ((int n))
   doc@'n written in superscript digits, as the power in x², with a minus sign before a negative n.'

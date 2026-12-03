@@ -9,10 +9,10 @@
 (import house paper ink soft yellow variable code)
 (import eases cubic-in-out)
 
-(real radius 4 (const))
+(real radius const@4)
 
 ; Where the text below the flake starts, in its own canvas, so zooming the flake leaves it be.
-(point code-at [(- -0.9 radius) (- -0.4 radius)] (const))
+(point code-at const@[(- -0.9 radius) (- -0.4 radius)])
 
 ; Point j, from 0 to 4, of one step from a to b: a, a third of the way, the raised point, two
 ; thirds of the way, b. The raised point stands h of its full height off the side, and is to
@@ -69,7 +69,7 @@
 
 ; The flake's canvas scales about the origin and then shifts by (1 - s) times the tip, which
 ; together magnify by s about the tip.
-(point tip (corner 0) (const))
+(point tip const@(corner 0))
 (canvas figure (zoom 1 10) (x -5.5) (y -5) (width 11) (height 10)
     (scale-x (^ 3 zoom-power)) (scale-y (^ 3 zoom-power))
     (shift (* (- 1 (^ 3 zoom-power)) tip))

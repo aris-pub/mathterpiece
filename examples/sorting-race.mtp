@@ -12,7 +12,7 @@
 (import house paper soft red green yellow)
 (import rand)
 
-(int n 16 (const))
+(int n const@16)
 
 ; A state: four numbers, then the n bars.
 (func[list[real]] fresh ((real a) (real b) (list[real] bars))
@@ -58,7 +58,7 @@
 ; The heights 1 to n, shuffled from the seed: a new seed deals new bars.
 (list[real] deal (rand.shuffled (map (range 0 n) (fn k (+ k 1.0)))))
 ; How many comparisons each sort has made so far. Neither needs more than n (n - 1) / 2 + n.
-(int most (+ (floor (/ (* n (- n 1)) 2)) n) (const))
+(int most const@(+ (floor (/ (* n (- n 1)) 2)) n))
 (int taken 0 (>= 0))
 ; Each sort's state: its first state, on the bars dealt, stepped taken times.
 (list[real] bubble (reduce (range 0 taken) (fresh 0 n deal) (fn ((list[real] s) (int k)) (bubble-step s))))

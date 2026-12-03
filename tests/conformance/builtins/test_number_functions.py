@@ -199,7 +199,7 @@ class TestPlaces:
 @rule("number-functions")
 class TestUnwrap:
     def test_its_value(self):
-        assert value("((modular real 0 360) h 400 (const)) (real v (unwrap h))", "v") == 40
+        assert value("((modular real 0 360) h const@400) (real v (unwrap h))", "v") == 40
 
     def test_its_type_is_the_type_of_the_modular_type(self):
         has_type("((modular int 0 12) h 5)", "(unwrap h)", "int")
@@ -238,7 +238,7 @@ class TestLerp:
         assert value("(color v (lerp #'000000' #'ffffff' 2))", "v") == "#ffffffff"
 
     def test_a_color_that_is_none_is_the_transparent_color(self):
-        src = "(color|none c none (const)) (color v (lerp c #'ffffff' 0.5))"
+        src = "(color|none c const@none) (color v (lerp c #'ffffff' 0.5))"
         assert value(src, "v") == "#ffffff80"
 
     def test_its_type(self):

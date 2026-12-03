@@ -6,19 +6,19 @@ from ._shared import free, is_bound, mtpc, obj, rule, value
 @rule("known-when-compiling")
 class TestKnownWhenCompiling:
     def test_a_const_container(self):
-        assert value("(real c (* 2 3) (const)) (real v (+ c 1))", "v") == 7
+        assert value("(real c const@(* 2 3)) (real v (+ c 1))", "v") == 7
 
     def test_a_bound_container_whose_expression_is_known(self):
-        assert value("(real c 3 (const)) (real d (* 2 c)) (real v (+ d 1))", "v") == 7
+        assert value("(real c const@3) (real d (* 2 c)) (real v (+ d 1))", "v") == 7
 
     def test_a_function_and_a_parameter_whose_argument_is_known(self):
-        assert value("(real c 3 (const)) (func f ((real x)) (* 2 x)) (real v (f c))", "v") == 6
+        assert value("(real c const@3) (func f ((real x)) (* 2 x)) (real v (f c))", "v") == 6
 
     def test_a_built_in_function(self):
-        assert value("(real c 3 (const)) (real v (max c 5))", "v") == 5
+        assert value("(real c const@3) (real v (max c 5))", "v") == 5
 
     def test_a_let_name_whose_value_is_known(self):
-        assert value("(real c 3 (const)) (real v (let ((k (* 2 c))) (+ k 1)))", "v") == 7
+        assert value("(real c const@3) (real v (let ((k (* 2 c))) (+ k 1)))", "v") == 7
 
     def test_a_foreach_name_is_known_in_each_copy(self):
         d = mtpc("(real a 1 (>= 0)) (scene s (foreach i 2 (circle @'c-{i}' (r (if (= i 0) 1 a)))))")

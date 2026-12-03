@@ -6,10 +6,10 @@ from ._shared import accepted, compile_error, pytest, rule, value
 @rule("equality-operands")
 class TestEqualityOperands:
     def test_a_point_and_a_list_of_ints(self):
-        compile_error("(point p [1 2] (const)) (list[int] xs {1 2} (const)) (bool v (= p xs))")
+        compile_error("(point p const@[1 2]) (list[int] xs const@{1 2}) (bool v (= p xs))")
 
     def test_a_literal_list_takes_the_type_of_the_other_side(self):
-        assert value("(point p [1 2] (const)) (bool v (= p [1 2]))", "v") is True
+        assert value("(point p const@[1 2]) (bool v (= p [1 2]))", "v") is True
 
     def test_two_types_that_do_not_fit(self):
         compile_error("(bool v (= 1 'a'))")

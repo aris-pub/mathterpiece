@@ -195,20 +195,20 @@ class TestImports:
 
     def test_an_imported_name_refers_to_the_declaration_in_its_file(self, tmp_path):
         r = self.files(
-            tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import lib k) (real v (* 2 k))"
+            tmp_path, {"lib.mtp": "(real k const@3)"}, "(import lib k) (real v (* 2 k))"
         )
         assert r.decls[[x for x in refs(r.forms[1]) if x.text == "k"][0].decl].kind == "variable"
 
     def test_a_file_imported_whole_is_read_through_its_name(self, tmp_path):
-        r = self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import lib) (real v lib.k)")
+        r = self.files(tmp_path, {"lib.mtp": "(real k const@3)"}, "(import lib) (real v lib.k)")
         k = [x for x in refs(r.forms[1]) if isinstance(x, Ref)][0]
         assert (k.text, r.decls[k.decl].kind) == ("k", "variable")
 
     def test_a_name_that_the_file_does_not_have(self, tmp_path):
         with pytest.raises(CompileError, match="has no name"):
-            self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import lib j)")
+            self.files(tmp_path, {"lib.mtp": "(real k const@3)"}, "(import lib j)")
         with pytest.raises(CompileError, match="has no name"):
-            self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import lib) (real v lib.j)")
+            self.files(tmp_path, {"lib.mtp": "(real k const@3)"}, "(import lib) (real v lib.j)")
 
     def test_a_file_that_no_folder_holds(self, tmp_path):
         with pytest.raises(CompileError, match="no nothing.mtp"):
@@ -216,10 +216,10 @@ class TestImports:
 
     def test_the_name_must_match_its_case(self, tmp_path):
         with pytest.raises(CompileError):
-            self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(import Lib)")
+            self.files(tmp_path, {"lib.mtp": "(real k const@3)"}, "(import Lib)")
 
     def test_a_file_next_to_the_source_comes_before_the_library(self, tmp_path):
-        r = self.files(tmp_path, {"math.mtp": "(real mine 1 (const))"}, "(import math mine)")
+        r = self.files(tmp_path, {"math.mtp": "(real mine const@1)"}, "(import math mine)")
         assert r.forms[0].items[2].text == "mine"
 
     def test_the_standard_library(self, tmp_path):
@@ -231,7 +231,7 @@ class TestImports:
         assert r.decls[[x for x in refs(r.forms[1]) if x.text == "rand-int"][0].decl].kind == "func"
 
     def test_a_file_imported_twice_is_read_once(self, tmp_path):
-        files = {"a.mtp": "(import c k)", "b.mtp": "(import c k)", "c.mtp": "(real k 1 (const))"}
+        files = {"a.mtp": "(import c k)", "b.mtp": "(import c k)", "c.mtp": "(real k const@1)"}
         r = self.files(tmp_path, files, "(import a k) (import b)")
         assert r.forms[0].items[2].decl == [d for d in r.decls.values() if d.text == "k"][0].key
 
@@ -241,10 +241,10 @@ class TestImports:
 
     def test_an_imported_file_uses_only_its_own_names(self, tmp_path):
         with pytest.raises(CompileError):
-            self.files(tmp_path, {"lib.mtp": "(real v (* 2 k) (const))"}, "(real k 1) (import lib)")
+            self.files(tmp_path, {"lib.mtp": "(real v const@(* 2 k))"}, "(real k 1) (import lib)")
 
     def test_a_file_imported_whole_is_not_a_name_of_the_importing_file(self, tmp_path):
-        files = {"house.mtp": "(import colors)", "colors.mtp": "(real k 1 (const))"}
+        files = {"house.mtp": "(import colors)", "colors.mtp": "(real k const@1)"}
         with pytest.raises(CompileError, match="has no name"):
             self.files(tmp_path, files, "(import house colors)")
 
@@ -255,7 +255,7 @@ class TestImports:
 
     def test_an_import_makes_its_names_usable_from_its_place_on(self, tmp_path):
         with pytest.raises(CompileError):
-            self.files(tmp_path, {"lib.mtp": "(real k 3 (const))"}, "(real v lib.k) (import lib)")
+            self.files(tmp_path, {"lib.mtp": "(real k const@3)"}, "(real v lib.k) (import lib)")
 
 
 def _labels(form):

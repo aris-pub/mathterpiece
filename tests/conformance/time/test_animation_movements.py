@@ -40,7 +40,7 @@ class TestAnimationMovements:
         accepted(button("(grow (* 2 a))", "(real a 1) " + GROW))
 
     def test_an_argument_known_only_while_drawing_in_a_duration(self):
-        accepted(button("(slow (* 2 a))", "(real a 1 (const)) " + SLOW))
+        accepted(button("(slow (* 2 a))", "(real a const@1) " + SLOW))
         compile_error(button("(slow (* 2 a))", "(real a 1) " + SLOW))
 
     def test_a_use_written_as_a_member_of_a_group_is_one_member(self):

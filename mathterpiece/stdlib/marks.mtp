@@ -15,8 +15,8 @@
     (line_ (from [0 bottom]) (to [0 top]))))
 
 ; A foreach makes one line per count, so the bounds and the step are known when compiling.
-(motif grid ((real left -10 (const)) (real right 10 (const)) (real bottom -10 (const))
-             (real top 10 (const)) (real step 1 (const) (> 0)) (color|none stroke none)
+(motif grid ((real left const@-10) (real right const@10) (real bottom const@-10)
+             (real top const@10) (real step const@1 (> 0)) (color|none stroke none)
              (real stroke-opacity 0.25 (>= 0) (<= 1)))
   doc@'A line at every step from left to right, and from bottom to top, counting from 0.'
   (group lines (defaults (stroke (or? stroke ink)) (stroke-width 1) (stroke-opacity stroke-opacity))

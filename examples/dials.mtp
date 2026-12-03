@@ -8,7 +8,7 @@
 
 ; The count of ticks decides how many lines are made, so it must be known when compiling.
 (motif gauge ((real value 0) (real lo 0) (real hi 1) (color accent) (real sweep 270)
-              ((real (>= 0)) weight 6) ((int (>= 1)) ticks 10))
+              ((real (>= 0)) weight 6) ((int (>= 1)) ticks const@10))
   doc@'A needle over a scale from lo to hi, sweep degrees wide and centered on straight up.'
   (real start (+ 90 (/ sweep 2)))
   ; How far the value is from lo to hi; a range of no size puts the needle at its start.
@@ -40,16 +40,15 @@
 
 ; How each dial's declaration starts, in the order the dials are placed.
 (list[string] heads
-    {'(gauge (lo 0) (hi 120)' '(gauge (lo -20) (hi 40)' '(gauge (lo 0) (hi 6)' '(thin-gauge'
-     '(bold-gauge' '(half-gauge'}
-    (const))
+    const@{'(gauge (lo 0) (hi 120)' '(gauge (lo -20) (hi 40)' '(gauge (lo 0) (hi 6)' '(thin-gauge'
+           '(bold-gauge' '(half-gauge'})
 ; A dial's value as it reads, to a tenth when its range is under 10.
 (func[string] reading ((gauge d)) (if (< (- d.hi d.lo) 10) f'{d.value:.1f}' f'{d.value:.0f}'))
 
 ; The space between two dials, along a row and down the column; the column has room under each
 ; dial for its reading and its declaration.
-(real between 1.6 (const))
-(real under 1.7 (const))
+(real between const@1.6)
+(real under const@1.7)
 
 ; The angle of p in degrees, taken within half a turn of near: a drag carried past a full turn
 ; goes on turning instead of jumping back.

@@ -6,12 +6,12 @@ from ._shared import in_folder, rejected_in, rule
 @rule("import-file-name")
 class TestImportFileName:
     def test_the_name_matches_case_included(self, tmp_path):
-        rejected_in(tmp_path, {"lib.mtp": "(real k 3 (const))\n"}, "(import Lib)\n")
+        rejected_in(tmp_path, {"lib.mtp": "(real k const@3)\n"}, "(import Lib)\n")
 
     def test_no_folder_holds_the_file(self, tmp_path):
         rejected_in(tmp_path, {}, "(import nosuchfile)\n")
 
     def test_a_file_next_to_the_source_comes_before_the_standard_library(self, tmp_path):
-        colors = {"colors.mtp": "(real k 3 (const))\n"}
+        colors = {"colors.mtp": "(real k const@3)\n"}
         m = in_folder(tmp_path, colors, "(import colors)\n(real v colors.k)\n")
         assert m.get("v").value.value == 3

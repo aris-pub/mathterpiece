@@ -34,7 +34,7 @@
 
   ; The bubbles' centers fall anywhere in water, which is not drawn. The caption sits under it,
   ; far enough down to clear the largest bubble.
-  (real largest 1.25 (const))
+  (real largest const@1.25)
   (rect water (pos [0 0.4]) (width 12.8) (height 6) (fill none) (stroke none))
   (let ((low (bottom-left water)) (high (top-right water)))
     (group bubbles

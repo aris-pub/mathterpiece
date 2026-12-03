@@ -17,7 +17,7 @@ class TestFixedSizeGroups:
         assert not obj(d, "g").get("fixed-size", False)
 
     def test_fixed_size_known_when_compiling(self):
-        d = mtpc("(bool b true (const)) " + scene("(group g (fixed-size b) (circle c))"))
+        d = mtpc("(bool b const@true) " + scene("(group g (fixed-size b) (circle c))"))
         assert obj(d, "g")["fixed-size"] is True
         accepted(scene("(group g (fixed-size (= 1 1)) (circle c))"))
 

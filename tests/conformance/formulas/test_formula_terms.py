@@ -57,9 +57,9 @@ class TestFormulaTerms:
         "src",
         [
             "(let ((t $'\\term{a}{x}')) (formula f t (term a (fill #'red'))))",
-            "(string t $'\\term{a}{x}' (const)) (formula f t (term a (fill #'red')))",
+            "(string t const@$'\\term{a}{x}') (formula f t (term a (fill #'red')))",
             "(formula f (concat $'\\term{a}{x}' 'y') (term a (fill #'red')))",
-            "(int n 2 (const)) (formula f f'x^{n}')",
+            "(int n const@2) (formula f f'x^{n}')",
         ],
     )
     def test_a_string_known_when_compiling(self, src):

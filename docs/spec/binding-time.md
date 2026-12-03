@@ -31,7 +31,7 @@ only while drawing ({numref}`random-never-folded`).
 
 ```mtp
 (real a 1)              ; free: known only while drawing
-(real c 3 (const))      ; const: known when compiling
+(real c const@3)        ; const: known when compiling
 (real d (* 2 c))        ; bound to an expression known when compiling: known when compiling, and folded to 6
 (real e (* 2 a))        ; bound to an expression that reads a free variable: known only while drawing
 ```
@@ -54,9 +54,26 @@ once, in the fold step when X is known when compiling and otherwise when the pag
 update when X changes, and the container is free either way.
 ```
 
-So with `(real c 3 (const))`, `(real r free@(* 2 c))` starts at 6, and a slider may write to it.
+So with `(real c const@3)`, `(real r free@(* 2 c))` starts at 6, and a slider may write to it.
 `(list[int] order free@(shuffled (range 16)))` starts in an order that is drawn when the page opens,
 and keeps it until a writer writes to `order`.
+
+This rule exists so that an author can make any container const, a parameter included, and so that the
+compiler can check that its value is known.
+
+```{rule} const-value
+`(const X)`, written `const@X`, is the value of a const container: X is known when compiling, and the
+container holds the value of X and is never written to. Like `(free X)`, it is written only as the
+value of a variable or of an attribute of a record, as a named argument, or as the default of a
+parameter. A parameter whose default is `(const D)` is const: each argument of it is known when
+compiling, and the container that it fills, the name of a function's parameter or the attribute of a
+shape declared with a motif or a variant, is const. Anything else is a compile error.
+```
+
+So `(circle c (r const@2))` has a const `r`, `(motif gauge (((int (>= 1)) ticks const@10)) …)` declares
+a const parameter, so `(gauge g (ticks 20))` has a const `ticks` that a `foreach` in the body of
+`gauge` may count with, and with a free `k`, `(gauge g (ticks k))` and `(real c const@k)` are compile
+errors.
 
 ## What may read what
 

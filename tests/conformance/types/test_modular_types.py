@@ -16,7 +16,7 @@ def wrapped(v: int, lo: int, hi: int) -> int:
 @rule("modular-types")
 class TestModularTypes:
     def test_a_modular_type_brings_a_value_in(self):
-        m = accepted("((modular real 0 360) theta 400 (const))")
+        m = accepted("((modular real 0 360) theta const@400)")
         assert m.get("theta").value.value == 40
 
     def test_a_modular_type_takes_no_comparison(self):
@@ -28,6 +28,6 @@ class TestModularTypes:
     @given(INTS, st.integers(1, 100), INTS, INTS)
     def test_a_received_number_and_a_sum_wrap(self, lo, width, v, n):
         hi = lo + width
-        m = accepted(f"((modular int {lo} {hi}) h {v} (const)) (int u (unwrap (+ h {n})))")
+        m = accepted(f"((modular int {lo} {hi}) h const@{v}) (int u (unwrap (+ h {n})))")
         assert m.get("h").value.value == wrapped(v, lo, hi)
         assert m.get("u").value.value == wrapped(wrapped(v, lo, hi) + n, lo, hi)

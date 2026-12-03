@@ -199,7 +199,7 @@ class _Writers:
         return out
 
     def status_of(self, value: Node, conditions) -> str:
-        if any(_label(c) == "const" for c in conditions):
+        if any(_label(c) == "const" for c in conditions) or _label(value) == "const":
             return "const"
         if _label(value) == "free" or isinstance(value, LITERALS):
             return "free"

@@ -100,7 +100,7 @@ that evaluates to `none` for known arguments in such a part is a {term}`compile 
 ({numref}`none-for-known-arguments`):
 
 ```mtp
-(real x 0 (const))
+(real x const@0)
 (real a (if (= x 0) 0 (/ 1 x)))              ; compiles, and a is 0
 (real b (cond ((= x 0) 0) (else (/ 1 x))))   ; compiles, and b is 0
 (bool c (and (> x 0) (> (/ 1 x) 2)))         ; compiles, and c is false

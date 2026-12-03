@@ -21,14 +21,14 @@
 ; Point i's x, and the depths of the points, of each pair's root, of each half's and of the
 ; whole cluster's.
 (func px ((int i)) (+ 70 (* 30 i)))
-(real top -50 (const))
-(real level1 -78 (const))
-(real level2 -106 (const))
-(real level3 -162 (const))
-(real axis 40 (const))
+(real top const@-50)
+(real level1 const@-78)
+(real level2 const@-106)
+(real level3 const@-162)
+(real axis const@40)
 ; The middles of the four pairs, and of the two halves.
-(list mid {85 145 205 265} (const))
-(list half {115 235} (const))
+(list mid const@{85 145 205 265})
+(list half const@{115 235})
 
 (motif bracket ((real left 0) (real right 0) (real from 0) (real to 0))
   doc@'Down from two clusters at left and right, and across at the depth where they merge.'

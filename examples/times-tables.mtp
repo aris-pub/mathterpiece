@@ -6,8 +6,8 @@
 (import house paper ink soft red variable code)
 (import eases cubic-in-out)
 
-(int n 200 (const))
-(real radius 7.4 (const))
+(int n const@200)
+(real radius const@7.4)
 
 ; Point k of the n around the circle, counted from the left, counterclockwise. k need not be
 ; whole, and past n it goes around again, so (spot (* m k)) is point m k, mod n.

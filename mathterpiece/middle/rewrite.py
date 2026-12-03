@@ -25,6 +25,11 @@ from mathterpiece.nodes import (
 
 # The built-in types of Rule the-types (docs/spec/types.md), and the two type heads of
 # Rule type-forms.
+# The built-in types whose values a variable holds, and not the heads of objects.
+VALUE_TYPES = frozenset(
+    """int ratio real complex unit nonneg angle bool string color point none func list ease curve
+    colormap rand-seed""".split()
+)
 BUILTIN_TYPES = frozenset(
     """int ratio real complex unit nonneg angle bool string color point none func list ease curve
     colormap
@@ -46,7 +51,16 @@ DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "s
 
 def rewrite(forms: tuple[Node, ...]) -> tuple[Node, ...]:
     """The core forms that the forms of a source mean."""
-    return _Rewriter(forms).top(forms)
+    r = _Rewriter(forms)
+    for form in forms:
+        for node in _walk(form):
+            if _head(node) == "const" and len(node.items) == 1:
+                raise CompileError(
+                    "const is not a condition: write const@X at the value",
+                    node.pos,
+                    rules=("const-value",),
+                )
+    return r.top(tuple(r.const_variables(f) for f in forms))
 
 
 def _head(node: Node) -> str | None:
@@ -100,6 +114,33 @@ class _Rewriter:
                         self.types.add(declared)
                 if isinstance(node, Name):
                     self.used.update(p for p in node.parts if isinstance(p, str))
+
+    def const_variables(self, node: Node) -> Node:
+        """Each variable written (T N const@X …) as (T N X … (const)), the form in which the later
+        steps read a const variable (Rule const-value)."""
+        if not isinstance(node, Form):
+            return node
+        items = tuple(self.const_variables(x) for x in node.items)
+        k = 3 if _head(node) == "var" else 2
+        if (
+            len(items) > k
+            and _head(items[k]) == "const"
+            and len(items[k].items) == 2
+            and (isinstance(items[1], Name) or _head(items[1]) == "name")
+            and self.is_type(items[0])
+        ):
+            mark = Form((_name("const", items[k].pos),), items[k].pos)
+            items = (*items[:k], items[k].items[1], *items[k + 1 :], mark)
+        return Form(items, node.pos) if items != node.items else node
+
+    def is_type(self, head: Node) -> bool:
+        """Whether the head of a form is a type, so that the form declares a variable."""
+        if isinstance(head, (Form, Bar)):
+            return True
+        if isinstance(head, Name) and isinstance(head.parts[0], str):
+            text = head.parts[0]
+            return text in VALUE_TYPES or text == "var" or text in self.types - BUILTIN_TYPES
+        return False
 
     def unused_name(self, pos: Pos) -> Name:
         """A name that the source does not use, for the binding of a pointer (Rule

@@ -94,7 +94,7 @@ class TestSlice:
         assert value(src, "v") == xs[a:b]
 
     def test_the_last_items_of_a_list(self):
-        src = "(list[int] xs {5 6 7 8} (const)) (list[int] v (slice xs -2 xs.length))"
+        src = "(list[int] xs const@{5 6 7 8}) (list[int] v (slice xs -2 xs.length))"
         assert value(src, "v") == [7, 8]
 
     def test_its_type(self):

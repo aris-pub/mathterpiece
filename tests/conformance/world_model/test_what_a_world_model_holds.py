@@ -3,7 +3,7 @@
 from ._shared import mtpc, rule
 
 LIB = (
-    "(real a 1 (const))\n(real b 2 (const))\n(motif dot () (circle c))\n"
+    "(real a const@1)\n(real b const@2)\n(motif dot () (circle c))\n"
     "(type small (real (>= 0)))\n(type big (real (>= 10)))\n"
 )
 

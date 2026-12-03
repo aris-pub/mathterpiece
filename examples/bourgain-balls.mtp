@@ -60,9 +60,9 @@
   (real r (* share h))
 
   ; The bar runs from 40 to 560 and stands for [0, δ/2].
-  (real bar-left 40 (const))
-  (real bar-width 520 (const))
-  (real bar-y -338 (const))
+  (real bar-left const@40)
+  (real bar-width const@520)
+  (real bar-y const@-338)
 
   (circle x (pos x-at) (r 6.5) (fill green))
   (circle y (pos y-at) (r 6.5) (fill red))
@@ -109,7 +109,7 @@
       (text_ 'y' (pos (top-right y 2.5)))))
 
   (list[color] segment-colors {s1 s2 s3 s4 s5})
-  (list[string] tick-names {'0' 'ρ₁' 'ρ₂' 'ρ₃' 'ρ₄' 'ρ₅'} (const))
+  (list[string] tick-names const@{'0' 'ρ₁' 'ρ₂' 'ρ₃' 'ρ₄' 'ρ₅'})
 
   ; Segment j covers [ρⱼ₋₁, ρⱼ], filled up to r. Past k the ρⱼ all equal δ/2, so those
   ; segments are empty. A rect's position is its center.

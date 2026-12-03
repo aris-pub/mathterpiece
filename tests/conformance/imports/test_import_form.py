@@ -27,4 +27,4 @@ class TestImportForm:
         compile_error(src)
 
     def test_a_name_that_the_file_does_not_have(self, tmp_path):
-        rejected_in(tmp_path, {"lib.mtp": "(real k 3 (const))\n"}, "(import lib j)\n")
+        rejected_in(tmp_path, {"lib.mtp": "(real k const@3)\n"}, "(import lib j)\n")

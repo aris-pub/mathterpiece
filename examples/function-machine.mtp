@@ -16,10 +16,10 @@
 (part|none focus none)
 
 ; The plot window.
-(real left -6 (const))
-(real right 6 (const))
-(real bottom -6 (const))
-(real top 6 (const))
+(real left const@-6)
+(real right const@6)
+(real bottom const@-6)
+(real top const@6)
 
 (func[real] f ((real x)) (+ (* a x x) (* b x) c))
 ; A curve through 241 points of g from left to right.

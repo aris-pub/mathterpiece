@@ -14,14 +14,14 @@
         (else (+ (* 7.5625 (- t (/ 2.625 2.75)) (- t (/ 2.625 2.75))) 0.984375))))
 
 ; Where the lanes start and finish, and how far apart they are: every position below follows.
-(real start -2.6 (const))
-(real finish 7 (const))
-(real lane-gap 1.2 (const))
+(real start const@-2.6)
+(real finish const@7)
+(real lane-gap const@1.2)
 ; How far the lane edges run past the start and finish lines.
-(real overhang 0.6 (const))
+(real overhang const@0.6)
 ; Lane i's middle, from the top lane down.
 (func lane ((int i)) (- 3 (* lane-gap i)))
-(list[string] ease-names {'linear' 'cubic-in' 'cubic-out' 'cubic-in-out' '(step 5)' 'bounce'} (const))
+(list[string] ease-names const@{'linear' 'cubic-in' 'cubic-out' 'cubic-in-out' '(step 5)' 'bounce'})
 
 (scene track (background paper)
 

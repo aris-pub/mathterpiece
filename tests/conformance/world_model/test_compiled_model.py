@@ -3,7 +3,7 @@
 from ._shared import containers, mtpc, obj, rule
 
 SOURCE = (
-    "(real a 1 (>= 0)) (real b (* 2 a)) (real c free@(* 3 a)) (real k 4 (const))"
+    "(real a 1 (>= 0)) (real b (* 2 a)) (real c free@(* 3 a)) (real k const@4)"
     " (motif dot (((real (>= 0)) size 1)) (circle q (r size)))"
     " (scene s (group g (circle p (r a)) (rect r (width k))) (foreach i 2 (circle @'f-{i}'))"
     " (dot d (size b)))"

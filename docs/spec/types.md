@@ -196,8 +196,8 @@ have a condition: an intersection with an interface limits it instead.
 | `(one-of v1 … vk)` | the numbers, `bool`, `string`, `color`, `point`, `list[T]` | the values v1 to vk | one value or more |
 ```
 
-`(const)` is not a condition: a variable or an attribute is free, bound or const
-({numref}`variables`).
+A condition is a property of a type, and whether a container is free, bound or const is not: a
+variable or an attribute is const when its value is written `const@X` ({numref}`const-value`).
 
 :::{admonition} Code differs
 :class: note
@@ -460,7 +460,8 @@ This rule exists so that the type of every parameter and the value of every defa
 ```{rule} parameters
 A parameter `(T N DEFAULT?)` of a function, a motif, a variant or an animation has the type T, written
 with its conditions. Its default, if any, is of type T and known when compiling. A parameter left out
-holds its default, or the default value of T ({numref}`type-values`). A call of a `func` may leave out only
+holds its default, or the default value of T ({numref}`type-values`). A parameter whose default is
+written `const@D` is const ({numref}`const-value`). A call of a `func` may leave out only
 its last arguments, and a call of a function value passes all of them. A parameter
 of `fn` may be a bare name where a function type is expected, and then has that type's parameter type.
 ```

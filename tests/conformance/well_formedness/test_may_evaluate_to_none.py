@@ -63,7 +63,7 @@ class TestMayEvaluateToNone:
 
     def test_an_expression_that_is_folded(self):
         assert value("(real v (/ 1 2))", "v") == 0.5
-        assert value("(real k 2 (const)) (real v (/ 1 k))", "v") == 0.5
+        assert value("(real k const@2) (real v (/ 1 k))", "v") == 0.5
 
     def test_a_circle_whose_radius_is_the_inverse_of_a_variable_at_least_1(self):
         accepted(

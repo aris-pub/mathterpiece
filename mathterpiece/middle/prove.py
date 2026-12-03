@@ -381,6 +381,8 @@ class _Prover:
         # worked out again, so that a function that calls itself takes its result type.
         self.bodies: dict[int, tuple] = {}
         self.calling: set[int] = set()
+        # The parameters whose default is written const@D (Rule const-value).
+        self.const_params: set[int] = set()
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
@@ -850,6 +852,33 @@ class _Prover:
                 self.fail(f"{label} is not a parameter of the {kind}", x, rules=("motif-shapes",))
             if values:
                 self.check(values[0], expected, x.items[1], f"the argument {label}")
+            if values and label in self.const_param_labels(template):
+                self.known_argument(x.items[1], label)
+
+    def const_param_labels(self, template: Form) -> set:
+        """The labels of the const parameters of a motif, a variant or the motif that a variant
+        is of."""
+        out = {
+            self.decls[_param_key(prm)].text
+            for prm in template.items[2].items
+            if _param_key(prm) in self.const_params
+        }
+        body = next((x for x in template.items[3:] if _label(x) not in ("as", "doc")), None)
+        head = body.items[0] if isinstance(body, Form) and body.items else None
+        if _label(template) == "variant" and isinstance(head, Ref) and head.decl in self.templates:
+            out |= self.const_param_labels(self.templates[head.decl])
+        return out
+
+    def known_argument(self, arg: Node, label: str) -> None:
+        """Each argument of a const parameter is known when compiling (Rule const-value). The
+        prove step refuses one that reads a container known only while drawing, and lowering
+        refuses any other that it cannot evaluate."""
+        if self.read_while_drawing(arg):
+            self.fail(
+                f"the parameter {label} is const, so its argument is known when compiling",
+                arg,
+                rules=("const-value",),
+            )
 
     def member_by(self, decl: int, key: Node) -> Type:
         """A member of a group by an index or by a name known only while drawing: none unless the
@@ -1726,6 +1755,9 @@ class _Prover:
                     t = NoRange(t)
                 self.types[p.items[1].decl] = t
                 out.append(t)
+                if any(_label(d) == "const" for d in p.items[2:]):
+                    # A parameter whose default is const@D is const (Rule const-value).
+                    self.const_params.add(p.items[1].decl)
                 for d in p.items[2:]:
                     if d not in conditions:
                         self.check(self.expr(d), t, d, "the default of a parameter")
@@ -1940,6 +1972,10 @@ class _Prover:
             return num.clamp(num.ratio(node.value))
         if isinstance(node, (BoolLit, StrLit)):
             return node.value
+        if isinstance(node, ColorLit):
+            return node.value
+        if isinstance(node, NoneLit):
+            return None
         if isinstance(node, Ref):
             decl = self.decls.get(node.decl)
             if decl is not None and decl.kind == "builtin" and node.text in KNOWN_CONSTANTS:
@@ -2247,6 +2283,9 @@ class _Prover:
             finally:
                 self.in_body -= 1
             return FuncT(tuple(ps), body)
+        if label == "const" and len(items) == 2:
+            # Lowering checks that X is known, since only it evaluates calls of functions.
+            return self.expr(items[1])
         if label == "is" and len(items) == 3:
             self.expr(items[1])
             self.type_(items[2])
@@ -2897,6 +2936,10 @@ class _Prover:
                 propagates = True
                 a = without_none(a)
             self.check(a, p, x, "an argument")
+        if key in self.bodies:
+            for k, x in zip(self.bodies[key][0], node.items[1:], strict=False):
+                if k in self.const_params:
+                    self.known_argument(x, self.decls[k].text)
         result = t.result
         if (
             key in self.bodies

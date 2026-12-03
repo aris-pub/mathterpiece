@@ -5,7 +5,7 @@ from ._shared import compile_error, rule, value
 
 @rule("known-condition-takes-one-branch")
 class TestKnownConditionTakesOneBranch:
-    X = "(real x 0 (const))\n"
+    X = "(real x const@0)\n"
 
     def test_if(self):
         assert value(self.X + "(real a (if (= x 0) 0 (/ 1 x)))", "a") == 0

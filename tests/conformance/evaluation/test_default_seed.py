@@ -21,8 +21,8 @@ class TestDefaultSeed:
         assert (m.id("rand.seed"), None) in m.get("v").value.deps
 
     def test_a_const_variable_of_type_rand_seed_is_not_a_seed(self):
-        compile_error(RAND + "(rand-seed s 3 (const)) (real v (rand))")
-        m = accepted(RAND + "(rand-seed s 3 (const)) (rand-seed t 4) (real v (rand))")
+        compile_error(RAND + "(rand-seed s const@3) (real v (rand))")
+        m = accepted(RAND + "(rand-seed s const@3) (rand-seed t 4) (real v (rand))")
         assert (m.id("t"), None) in m.get("v").value.deps
 
     def test_a_seed_declared_after_the_use(self):

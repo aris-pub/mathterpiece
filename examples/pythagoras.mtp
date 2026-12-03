@@ -27,7 +27,7 @@
 (list starts {[0 0] [side 0] [side side] [0 side]})
 (list ends {[0 side-a] [side 0] [side-a side] [side-a side-a]})
 ; When each slides, in thirds of the move: the second never moves.
-(list[int] slots {0 0 1 2} (const))
+(list[int] slots const@{0 0 1 2})
 
 ; From p to q, u of the way.
 (func[point] toward ((point p) (point q) (real u)) (+ p (* u (- q p))))

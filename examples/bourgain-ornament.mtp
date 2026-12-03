@@ -9,10 +9,10 @@
 (color ink (light-dark #'#6b7280' #'#9aa1ad'))
 
 ; The base's circumradius, and the tetrahedron's height.
-(real radius 10.2 (const))
-(real height (* radius (sqrt 2)) (const))
+(real radius const@10.2)
+(real height const@(* radius (sqrt 2)))
 ; How far it is tilted toward the viewer, in degrees.
-(real pitch -20.05 (const))
+(real pitch const@-20.05)
 
 ; Corner k before turning: the apex on top, then the base's three corners.
 (func base-x ((int k)) (if (= k 0) 0 (* radius (cosd (* 120 (- k 1))))))
@@ -34,15 +34,15 @@
      0))
 
 ; Each face, as its corners in the order that runs one way round from outside.
-(list[int] face-a {0 0 0 1} (const))
-(list[int] face-b {1 2 3 3} (const))
-(list[int] face-c {2 3 1 2} (const))
+(list[int] face-a const@{0 0 0 1})
+(list[int] face-b const@{1 2 3 3})
+(list[int] face-c const@{2 3 1 2})
 
 ; Each edge, as its ends and the two faces it borders.
-(list[int] edge-from {0 0 0 1 2 3} (const))
-(list[int] edge-to {1 2 3 2 3 1} (const))
-(list[int] edge-face {0 0 1 0 1 2} (const))
-(list[int] edge-other-face {2 1 2 3 3 3} (const))
+(list[int] edge-from const@{0 0 0 1 2 3})
+(list[int] edge-to const@{1 2 3 2 3 1})
+(list[int] edge-face const@{0 0 1 0 1 2})
+(list[int] edge-other-face const@{2 1 2 3 3 3})
 
 (scene ornament
   ((modular real 0 360) yaw 0)

@@ -35,8 +35,8 @@ class TestAKnownValue:
         meets(probe("real", f"({op} {c})") + f"(real v (probe {x}))", OPS[op](x, x, c))
 
     def test_a_known_number_by_name(self):
-        accepted(probe("real", "(>= 0)") + "(real a 2 (const)) (real v (probe a))")
-        compile_error(probe("real", "(>= 0)") + "(real a -2 (const)) (real v (probe a))")
+        accepted(probe("real", "(>= 0)") + "(real a const@2) (real v (probe a))")
+        compile_error(probe("real", "(>= 0)") + "(real a const@-2) (real v (probe a))")
 
     def test_a_known_string_meets_a_choice(self):
         accepted(SIDE + "(string v (f 'l'))")

@@ -14,8 +14,8 @@
 ; The four panels sit on a two by two grid: cell (col, level) is the center of one, level 0 on top.
 (func[point] cell ((int col) (int level)) [(* 8 (- col 0.5)) (- 2.6 (* 4.6 level))])
 ; Half the length of the two lines, and where a caption sits from its panel's center.
-(real half 2.5 (const))
-(point under [0 -1.9] (const))
+(real half const@2.5)
+(point under const@[0 -1.9])
 
 (type cap string (one-of 'butt' 'round' 'square'))
 (type join string (one-of 'miter' 'round' 'bevel'))

@@ -27,7 +27,7 @@ class TestPointFunctions:
         assert value(f"(point v {expr})", "v") == expected
 
     def test_polar_takes_an_angle(self):
-        assert value("(angle a 450 (const)) (point v (polar 2 a))", "v") == (0.0, 2.0)
+        assert value("(angle a const@450) (point v (polar 2 a))", "v") == (0.0, 2.0)
 
     @pytest.mark.parametrize(
         "expr, expected",

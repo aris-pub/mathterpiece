@@ -23,7 +23,7 @@ TESTS = st.sampled_from(["a", "b", "c"])
 
 
 def known(bools) -> str:
-    return " ".join(f"(bool k{i} {str(b).lower()} (const))" for i, b in enumerate(bools))
+    return " ".join(f"(bool k{i} const@{str(b).lower()})" for i, b in enumerate(bools))
 
 
 def and_rewrite(args) -> str:
@@ -165,7 +165,7 @@ class TestSugarRewrites:
 
     def test_pos_of_a_random_point_is_an_error(self):
         compile_error(
-            RAND + "(rand-seed sd 1) (list[point] corners {[0 0] [1 1]} (const))"
+            RAND + "(rand-seed sd 1) (list[point] corners const@{[0 0] [1 1]})"
             " (scene s (circle c (pos (or? corners[(rand-int 0 1)] [0 0])) (r 1)))"
         )
 

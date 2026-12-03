@@ -29,10 +29,10 @@
 ; The height of the rail the lower corners slide along. Each family of lines is cut off at a
 ; window that ends 1 under the rail, above the captions, so lines that run far past the
 ; triangle, as altitudes and the Euler line do when it is obtuse, do not cross them.
-(real rail-y -3 (const))
-(list[point] window {[-8 6.5] [8 6.5] [8 (- rail-y 1)] [-8 (- rail-y 1)]} (const))
+(real rail-y const@-3)
+(list[point] window const@{[-8 6.5] [8 6.5] [8 (- rail-y 1)] [-8 (- rail-y 1)]})
 ; The gap between a point and its name.
-(real gap 0.1 (const))
+(real gap const@0.1)
 
 (scene plane (background paper)
 

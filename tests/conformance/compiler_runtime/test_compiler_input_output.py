@@ -16,7 +16,7 @@ class TestCompilerInputOutput:
         assert not any(f.suffix == ".mtpc" for f in tmp_path.iterdir())
 
     def test_the_compiler_reads_the_files_that_the_source_imports(self, tmp_path):
-        (tmp_path / "house.mtp").write_text("(color ink #'red' (const))")
+        (tmp_path / "house.mtp").write_text("(color ink const@#'red')")
         src = tmp_path / "fig.mtp"
         src.write_text("(import house ink)\n(scene s (circle c (fill ink)))\n(canvas v s)\n")
         assert run("compile", str(src)) == 0

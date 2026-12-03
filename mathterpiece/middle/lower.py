@@ -118,6 +118,13 @@ def old_type(t: new.Type) -> old.Type:
     return old.REAL
 
 
+def _const_type(t: old.Type) -> old.Type:
+    """t with the condition const, which the .mtpc writes on a const container."""
+    if isinstance(t, old.Refine):
+        return old.Refine(t.base, (*t.constraints, ("const",)), t.name)
+    return old.Refine(t, (("const",),))
+
+
 def _plain(x):
     if isinstance(x, Fraction) and x.denominator == 1:
         return int(x)
@@ -940,6 +947,12 @@ class _Lowerer:
                     self.values[name.decl] = attr.value
             elif attr.bound and self.prover.modular_ends(values[0]) != ends:
                 attr.expr = self.wrapped(attr.expr, ends)
+        if const and attr.bound:
+            raise CompileError(
+                "const@X takes an X that is known when compiling",
+                values[0].pos,
+                rules=("const-value",),
+            )
         if const and not attr.bound and isinstance(attr.type, old.Refine):
             attr.type = old.Refine(attr.type.base, (*attr.type.constraints, ("const",)))
         elif const and not attr.bound:
@@ -1408,6 +1421,15 @@ class _Lowerer:
             return None
 
     def attribute(self, node: Node, t: old.Type) -> Attribute:
+        if _label(node) == "const" and len(node.items) == 2:
+            try:
+                return Attribute(_const_type(t), self.known(node.items[1]))
+            except NotKnown:
+                raise CompileError(
+                    "const@X takes an X that is known when compiling",
+                    node.pos,
+                    rules=("const-value",),
+                ) from None
         starting = _label(node) == "free"
         if starting:
             node = node.items[1]
@@ -2273,16 +2295,31 @@ class _Lowerer:
                 else None
             )
             params.append(Param(label, t, default, self.safe_known(default)))
-            value = self.safe_known(default) if default is not None else None
+            const = key in self.prover.const_params
+            source = given[label].items[1] if label in given and const else default
+            known = source is not None
+            try:
+                value = self.known(source) if known else None
+            except NotKnown:
+                known, value = False, None
             if (
-                label not in given
-                and value is not None
+                (label not in given or const)
+                and known
                 and ("a", _key(name), label) not in self.written
             ):
                 # A parameter that holds its default, known when compiling, and that no writer
-                # writes to is folded into the body.
+                # writes to is folded into the body, none included.
                 folded[key] = value
-            if label in given:
+            if const and not known and source is not None:
+                raise CompileError(
+                    f"the parameter {label} is const, so its argument is known when compiling",
+                    source.pos,
+                    rules=("const-value",),
+                )
+            if const:
+                # A const parameter fills a const attribute (Rule const-value).
+                attrs[label] = Attribute(_const_type(t), value)
+            elif label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
             elif default is not None:
                 attrs[label] = Attribute(t, self.safe_known(default))
@@ -2602,7 +2639,7 @@ class _Lowerer:
             return self.fn(node, t, env)
         if label == ".":
             return self.part(node, t, env)
-        if label in ("free", "as"):
+        if label in ("free", "as", "const"):
             return self.expr(items[-1], env)
         if label == "is" and len(items) == 3:
             return self.membership(node, env)

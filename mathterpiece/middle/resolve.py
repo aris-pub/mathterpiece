@@ -468,7 +468,7 @@ class _Resolver:
         try:
             forms = parse(real.read_text(encoding="utf-8"), stem)
         except ParseError as e:
-            raise CompileError(f"{path.name}: {e.msg}", e.pos, rules=("import-same-file",)) from e
+            raise CompileError(f"{path.name}: {e.msg}", e.pos, rules=("import-files",)) from e
         from mathterpiece.middle.rewrite import rewrite
 
         forms = rewrite(forms)
@@ -477,7 +477,7 @@ class _Resolver:
                 raise CompileError(
                     f"{path.name} holds a form that a file to import may not hold",
                     f.pos,
-                    rules=("import-same-file",),
+                    rules=("import-file-holds",),
                 )
         self.imported.append(self.file(forms, real))
         self.stems.append(stem)
@@ -1294,6 +1294,7 @@ class _Resolver:
             "if",
             "name",
             "free",
+            "const",
             "list-of",
             "point-of",
             "color-of",
