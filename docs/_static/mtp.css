@@ -298,6 +298,8 @@ html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .na { color: var(--mtp-
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .nf { color: var(--mtp-src-call); }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .nb { color: var(--mtp-sig-type); }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .ne { color: var(--mtp-src-free); font-weight: 700; }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .no { color: var(--mtp-sig-head); font-weight: 700; }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .ss { color: var(--mtp-src-fname); }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.m, .mi, .mf) { color: var(--mtp-sig-number); }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.s, .kc) { color: var(--mtp-sig-string); }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .sd { color: var(--mtp-src-doc); }

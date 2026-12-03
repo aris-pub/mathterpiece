@@ -57,7 +57,7 @@ KEYWORDS = (
     "on-show on-hide on-view on-ready on-live on-quiet "
     "func colormap type interface motif variant animation "
     "import let foreach exists-when term doc "
-    ". name if when cond and or or? fn rec type-of as free list-of color-of point-of collect "
+    ". name if when cond and or or? fn rec type-of as free const list-of color-of point-of collect "
     "move wait jump with-lag lag at-once in-order"
 ).split()
 
@@ -66,7 +66,7 @@ FORBIDDEN_TODAY = {
     "scene", "animation", "move", "in-order", "at-once", "when", "doc", "free",
 }  # fmt: skip
 
-NOT_KEYWORDS = "x r size gap step fill duration like defaults loop const length wrap".split()
+NOT_KEYWORDS = "x r size gap step fill duration like defaults loop length wrap".split()
 
 LITERAL_WORDS = ("true", "false", "none")
 

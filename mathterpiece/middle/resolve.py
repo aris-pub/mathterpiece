@@ -121,8 +121,8 @@ KEYWORDS = frozenset(
     stepper toggle on-drag on-click on-release on-dragstart on-dragend on-enter on-leave
     on-pointermove on-show on-hide on-view on-ready on-live on-quiet func colormap type interface
     motif variant animation import let foreach exists-when term doc . name if when cond and or or?
-    fn rec type-of as free list-of color-of point-of collect move wait jump with-lag lag at-once
-    in-order""".split()
+    fn rec type-of as free const list-of color-of point-of collect move wait jump with-lag lag
+    at-once in-order""".split()
 )
 OPERATORS = frozenset("+ - * / ^ < <= > >= = != not mod".split())
 CONSTANTS = frozenset({"pi", "tau", "euler"})

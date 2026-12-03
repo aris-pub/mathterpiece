@@ -43,48 +43,41 @@ from sphinx.application import Sphinx
 from sphinx.domains.std import ProductionList
 from sphinx.util.docutils import SphinxDirective
 
-from mathterpiece import builtins, compiler, types
+from mathterpiece import builtins, types
+from mathterpiece.middle.resolve import BUILTIN_FUNCTIONS, KEYWORDS
+from mathterpiece.middle.rewrite import BUILTIN_TYPES
 from mathterpiece.build import BRAIID, BuildError, compiled, runtime
 
 # The lexer takes its words from the compiler, so it stays in step with the language.
+VIEWS = ("canvas", "readout", "display")
 DECLARING = {
     *types.PRIMS,
     *types.SHAPES,
-    *compiler.LAYOUTS,
-    *compiler.COMPONENTS,
-    "list",
-    "func",
+    *BUILTIN_TYPES,
+    "row",
+    "column",
+    "dial",
+    "range-slider",
+    "number-field",
+    "text-field",
+    "select",
+    "multi-select",
     "motif",
     "variant",
     "type",
     "interface",
-    "namespace",
-    "record",
-    "movement",
     "palette",
     "parametric",
-    "formula",
-    "term",
-    "colormap",
-    "choreo",
+    "animation",
     "import",
-    "rand-seed",
+    "var",
 }
-SPECIAL = {
-    *compiler.SPECIAL,
-    *(compiler.RESERVED - {"true", "false", "none", "self"}),
-    "foreach",
-    "exists-when",
-    "defaults",
-    "like",
-    "wait",
-    "loop",
-}
+SPECIAL = {*(KEYWORDS - DECLARING), "defaults", "like", "modular", "is", "else"}
 BUILTIN = {
     *builtins.BUILTINS,
     *builtins.SPECIAL_BUILTINS,
     *builtins.PRIMITIVES,
-    *compiler.COLLECTION,
+    *BUILTIN_FUNCTIONS,
 }
 CONSTANT = {*builtins.CONSTANTS, "true", "false", "none", "self"}
 # A name part as docs/spec/lexical.md defines it (rule name-characters), and the _ that may end
@@ -208,16 +201,18 @@ EL_HEADS = _elisp_list("mtp-mode--heads")
 EL_NAMED = _elisp_list("mtp-mode--named-heads")
 EL_ARGUMENTS = _elisp_list("mtp-mode--arguments")
 EL_TYPES = _elisp_list("mtp-mode--types")
-EL_FUNCTION_HEADS = {"func", "motif", "variant", "type", "choreo"}
+EL_FUNCTION_HEADS = {"func", "motif", "variant", "type", "animation"}
 EL_CONSTANTS = {"none", "true", "false", "self"}
 
 _MTP_TOKEN = re.compile(
     r"""(?P<ws>\s+)
       | (?P<comment>;[^\n]*)
       | (?P<doc>doc@)(?P<docstr>'(?:\\.|[^'\\])*')
-      | (?P<tex>tex)(?P<texstr>'(?:\\.|[^'\\])*')
+      | (?P<tex>\$)(?P<texstr>'(?:\\.|[^'\\])*')
       | (?P<free>free@)
-      | (?P<string>[f@#$]?'(?:\\.|[^'\\])*')
+      | (?P<const>const@)
+      | (?P<namestr>@'(?:\\.|[^'\\])*')
+      | (?P<string>[f#]?'(?:\\.|[^'\\])*')
       | (?P<number>[-+]?[0-9]+(?:/[0-9]+|(?:\.[0-9]*)?(?:e[-+]?[0-9]+)?i?)(?![\w-]))
       | (?P<open>\()
       | (?P<close>\))
@@ -290,6 +285,15 @@ class MtpLexer(Lexer):
                 yield pos, Name.Exception, value
                 after_open = False
                 continue
+            if kind == "const":
+                yield pos, Name.Constant, value
+                after_open = False
+                continue
+            if kind == "namestr":
+                yield pos, String.Symbol, value
+                after_open = False
+                declare = None
+                continue
             if kind == "string":
                 yield pos, String, value
                 after_open = False
@@ -318,7 +322,9 @@ class MtpLexer(Lexer):
                     continue
                 if base == "free":
                     yield pos, Name.Exception, value
-                elif base == "const" or base in EL_ARGUMENTS:
+                elif base == "const":
+                    yield pos, Name.Constant, value
+                elif base in EL_ARGUMENTS:
                     yield pos, Name.Attribute, value
                 elif len(stack) >= 2 and stack[-2]:
                     yield pos, Name.Variable, value
@@ -503,7 +509,7 @@ class MtpExample(SphinxDirective):
         placeable = {
             o["name"]: o["kind"]
             for o in model["objects"]
-            if o.get("name") and o["kind"] in compiler.VIEWS + PLACED_CONTROLS
+            if o.get("name") and o["kind"] in VIEWS + PLACED_CONTROLS
         }
         wanted = self.options.get("show", "").split() or list(placeable)
         unknown = [n for n in wanted if n not in placeable]

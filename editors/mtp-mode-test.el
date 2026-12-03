@@ -15,7 +15,7 @@
     (get-text-property (match-beginning 0) 'face)))
 
 (ert-deftest mtp-mode-highlights-keyword-arguments ()
-  (let ((src "(canvas view (x -8) (y -8) (width 16) (height 16) (pan false)\n  pond\n  (on-view (animation (move rise (to 0) (duration 0.8) (ease 'ease-out')))))"))
+  (let ((src "(animation rise-up () (move rise (to 0)))\n(canvas view (x -8) (y -8) (width 16) (height 16) (pan false)\n  pond\n  (on-view (move rise (to 0) (duration 0.8) (ease ease-out))))"))
     (dolist (word '("x" "pan" "to 0" "duration" "ease"))
       (should (eq (mtp-mode-test--face-at src word) 'mtp-mode-keyword-face)))
     (should (eq (mtp-mode-test--face-at src "canvas") 'mtp-mode-form-head-face))
@@ -27,12 +27,12 @@
       (should (eq (mtp-mode-test--face-at src (string-trim-left word "(")) 'mtp-mode-keyword-face)))))
 
 (ert-deftest mtp-mode-highlights-the-views-a-control-is-in ()
-  (let ((src "(slider sl (move k (from 0) (to 1)) (in view-1))\n(button b (animation (in-order (wait 1))))"))
+  (let ((src "(slider sl k (from 0) (to 1) (in view-1))\n(button b (in-order (wait 1)))"))
     (should (eq (mtp-mode-test--face-at src "in ") 'mtp-mode-keyword-face))
     (should (eq (mtp-mode-test--face-at src "in-order") 'mtp-mode-form-head-face))))
 
 (ert-deftest mtp-mode-highlights-quiet-mode-listeners ()
-  (let ((src "(canvas view s\n  (on-live (animation (move k (to 1))))\n  (on-quiet (animation (move k (to 0)))))"))
+  (let ((src "(canvas view s\n  (on-live (move k (to 1)))\n  (on-quiet (move k (to 0))))"))
     (should (eq (mtp-mode-test--face-at src "on-live") 'mtp-mode-form-head-face))
     (should (eq (mtp-mode-test--face-at src "on-quiet") 'mtp-mode-form-head-face))))
 
@@ -88,20 +88,41 @@
               . "(motif m\n    ((real v))\n  (circle c))")
              ("(list[real] xs\n[1 2])"
               . "(list[real] xs\n    [1 2])")
-             ("(play p\n(animation\n(in-order a b)))"
-              . "(play p\n    (animation\n      (in-order a b)))")))
+             ("(animation go\n((real d 1))\n(move k (to d)))"
+              . "(animation go\n    ((real d 1))\n  (move k (to d)))")))
     (should (equal (mtp-mode-test--indent (car pair)) (cdr pair)))))
 
 (ert-deftest mtp-mode-sets-a-name-string-apart ()
-  (let ((src "(scene s (circle #'dot-{k}' (fill 'red')))"))
+  (let ((src "(scene s (circle @'dot-{k}' (fill #'red')))"))
     (should (eq (mtp-mode-test--face-at src "dot") 'mtp-mode-name-string-face))
     (should (eq (mtp-mode-test--face-at src "red") 'mtp-mode-string-face))))
 
 (ert-deftest mtp-mode-reads-a-tex-string ()
-  (let ((src "(formula f tex'\\frac{(a}{b} f\\'(x) \\\\' (term t (fill 'red')))"))
-    (should (eq (mtp-mode-test--face-at src "tex") 'mtp-mode-keyword-face))
+  (let ((src "(formula f $'\\frac{(a}{b} f\\'(x) \\\\' (term t (fill #'red')))"))
+    (should (eq (mtp-mode-test--face-at src "$") 'mtp-mode-keyword-face))
     (should (eq (mtp-mode-test--face-at src "frac") 'mtp-mode-string-face))
     (should (eq (mtp-mode-test--face-at src "red") 'mtp-mode-string-face))))
+
+(ert-deftest mtp-mode-highlights-the-heads-of-the-spec ()
+  (let ((src "(record r (real k 1))\n(movement t k (to 1))\n(button b (with-lag (jump k 0) (wait 1)))\n(scene s (bezier c (from [0 0]) (to [1 1])))\n(real v (choreo 1))"))
+    (dolist (word '("record" "movement" "with-lag" "jump" "wait" "bezier"))
+      (should (eq (mtp-mode-test--face-at src word) 'mtp-mode-form-head-face)))
+    (should (eq (mtp-mode-test--face-at src "choreo") 'mtp-mode-call-face))))
+
+(ert-deftest mtp-mode-highlights-const-at-the-value ()
+  (let ((src "(real c const@3)\n(real r free@(* 2 c))"))
+    (should (eq (mtp-mode-test--face-at src "const") 'mtp-mode-const-face))
+    (should (eq (mtp-mode-test--face-at src "free") 'mtp-mode-free-face))))
+
+(ert-deftest mtp-mode-highlights-rounds-and-lag ()
+  (let ((src "(button b (in-order (rounds 2) (lag 1) (move k (to 1))))"))
+    (dolist (word '("rounds" "lag"))
+      (should (eq (mtp-mode-test--face-at src word) 'mtp-mode-keyword-face)))))
+
+(ert-deftest mtp-mode-highlights-the-built-in-types-in-brackets ()
+  (let ((src "(func[nonneg] f ((list[unit] xs)) 1)"))
+    (should (eq (mtp-mode-test--face-at src "nonneg") 'mtp-mode-type-face))
+    (should (eq (mtp-mode-test--face-at src "unit") 'mtp-mode-type-face))))
 
 ;;; mtp-mode-test.el ends here
 
@@ -156,5 +177,5 @@
 (ert-deftest mtp-mode-reapplies-its-faces-when-loaded-again ()
   ;; defface leaves a face that exists as it is, so a reloaded mode kept old weights.
   (face-spec-set 'mtp-mode-form-head-face '((t :weight light)) 'face-defface-spec)
-  (load (locate-library "mtp-mode") nil t)
+  (load (symbol-file (quote mtp-mode) (quote defun)) nil t)
   (should (eq (face-attribute 'mtp-mode-form-head-face :weight) 'bold)))
