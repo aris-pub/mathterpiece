@@ -9,6 +9,7 @@ whose value is known only while drawing."""
 from __future__ import annotations
 
 import math
+import re
 import sys
 from dataclasses import dataclass, field
 from decimal import Decimal, localcontext
@@ -142,6 +143,19 @@ def _transparent(v, depth: int):
     if depth == 0:
         return "#00000000" if v is None else v
     return [_transparent(x, depth - 1) for x in v] if isinstance(v, list) else v
+
+
+def _channel(color: str, label: str) -> float:
+    """A channel of a color. It is not known where the light value and the dark value of the color
+    have different channels (Rule light-and-dark-values)."""
+    values = [colors.light(color), colors.dark(color)]
+    if not all(re.fullmatch("#[0-9a-f]{8}", c) for c in values):
+        raise NotKnown
+    k = 1 + 2 * "rgba".index(label)
+    light, dark = (int(c[k : k + 2], 16) for c in values)
+    if light != dark:
+        raise NotKnown
+    return light / 255
 
 
 def _is_number(v) -> bool:
@@ -452,6 +466,10 @@ class Evaluator:
                 return whole.real if label == "re" else whole.imag
             if isinstance(whole, list) and label == "length":
                 return len(whole)
+            if isinstance(whole, str) and label == "length":
+                return len(whole)
+            if isinstance(whole, str) and label in ("r", "g", "b", "a"):
+                return _channel(whole, label)
             if isinstance(whole, dict):
                 if label not in whole:
                     raise NotKnown
