@@ -17,6 +17,11 @@ describe("a fixed-size group", () => {
     expect(rt.read(rt.id("follower"), "pos", null)).toEqual([3, -1]);
   });
 
+  it("puts each of its members at its shift, for an expression outside it", () => {
+    const rt = load("fixed-size");
+    expect(rt.read(rt.id("at-note"), "pos", null)).toEqual([1, 2]);
+  });
+
   it("has a box of no size at its position, whatever its members", () => {
     const rt = load("fixed-size");
     expect(rt.box(rt.id("grip"), null)).toEqual([1, 2, 1, 2]);

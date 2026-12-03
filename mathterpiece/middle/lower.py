@@ -194,6 +194,7 @@ class _Lowerer:
                         self.exists_conditions[x.items[1].decl] = x.items[2]
         self.animations: dict[int, Form] = {}
         self.evaluator.animations = self.animations
+        self.evaluator.font_value = self.font_value
         self.left_names = {id(n) for n in resolved.left}
         self.frame: int | str | None = None
         self.steps_fids: dict[tuple, int] = {}
@@ -971,6 +972,17 @@ class _Lowerer:
         f.deps = f.body.deps
         return fid
 
+    def font_value(self, node: Form, part_value) -> dict:
+        """The value of (font_ …): each part given, or its default (Rule font-parts)."""
+        named = _merged("font")["named"]
+        given = {_label(x): x for x in node.items[2:] if _label(x)}
+        return {
+            part: part_value(given[part].items[1])
+            if part in given
+            else self.default(named[part], "font", part)
+            for part in FONT_PARTS
+        }
+
     def font(self, node: Form, parent: int | None) -> None:
         """A font: a record of its family, style, weight and size (Rule font-parts)."""
         named = _merged("font")["named"]
@@ -1312,8 +1324,11 @@ class _Lowerer:
             node = node.items[1]
         try:
             v = self.known(node)
-            if isinstance(v, dict):
-                # A record stays the namespace object whose fields it reads.
+            core = t
+            while isinstance(core, (old.Maybe, old.Refine)):
+                core = core.inner if isinstance(core, old.Maybe) else core.base
+            if isinstance(v, dict) and core != old.FONT:
+                # A record stays the namespace object whose fields it reads. A font is a value.
                 raise NotKnown
             return Attribute(t, v)
         except NotKnown:
@@ -2551,6 +2566,8 @@ class _Lowerer:
             if member is not None:
                 return Expr("read", t, (member, None, None), frozenset({(member, None)}))
         i = self.object_id(whole_node, env) if isinstance(key, StrLit) else None
+        if i is not None and (fixed := self.fixed_position(i, key.value, t)) is not None:
+            return fixed
         if i is not None:
             obj = self.model.objects[i]
             member = self.member_named(i, key.value)
@@ -2641,6 +2658,10 @@ class _Lowerer:
         if isinstance(key, StrLit):
             if key.value == "name" and whole.op == "obj":
                 return _lit(t, self.model.objects[whole.args[0]].name)
+            if whole.op == "obj" and (
+                fixed := self.fixed_position(whole.args[0], key.value, t)
+            ) is not None:
+                return fixed
             if whole.op == "obj" and key.value not in ("name",):
                 member = self.member_named(whole.args[0], key.value)
                 if member is not None:
@@ -2718,6 +2739,31 @@ class _Lowerer:
         out = Expr(op, t, tuple(parts), _deps(*parts))
         ends = self.modular_ends(node) if name in ("+", "-") else None
         return self.wrapped(out, ends) if ends is not None else out
+
+    def fixed_position(self, i: int, label: str, t: old.Type) -> Expr | None:
+        """The position, x or y of a member of a fixed-size group, read in an expression written
+        outside the group: the position of the group, at its shift (Rule fixed-size-positions).
+        None for any other read."""
+        if label not in ("pos", "x", "y"):
+            return None
+        inside = set()
+        j = self.frame if isinstance(self.frame, int) else None
+        while j is not None:
+            inside.add(j)
+            j = self.model.objects[j].parent
+        group = None
+        j = self.model.objects[i].parent
+        while j is not None:
+            if self.model.objects[j].data.get("fixed-size") and j not in inside:
+                group = j
+            j = self.model.objects[j].parent
+        if group is None:
+            return None
+        deps = frozenset({(group, "shift-x"), (group, "shift-y")})
+        pos = Expr("read", old.POINT, (group, "pos", None), deps)
+        if label == "pos":
+            return pos
+        return Expr("part", t, (pos, _lit(old.INT, 0 if label == "x" else 1)), deps)
 
     def anchor(self, side: str, args: list, t: old.Type, env: dict) -> Expr:
         """A point on the box of a shape (Rule box-points), which the runtime works out from the

@@ -109,6 +109,8 @@ class Evaluator:
         self.modular = None
         # The declared animations by the keys of their names, whose uses are movements.
         self.animations: dict = {}
+        # The value of (font_ …), given its node and a function that evaluates a part.
+        self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
         self.refuses_none = None
 
@@ -182,6 +184,12 @@ class Evaluator:
             return Closure(keys, items[2], dict(env))
         if label == "as":
             return self.evaluate(items[2], env)
+        if label == "font" and len(items) > 1 and isinstance(items[1], NoneLit):
+            # A font with no name is a value: its parts, each given or its default (Rule
+            # font-parts).
+            if self.font_value is None:
+                raise NotKnown
+            return self.font_value(node, lambda x: self.evaluate(x, env))
         if label == "type-of":
             if self.type_name is None:
                 raise NotKnown
