@@ -128,10 +128,10 @@ def prover(resolved: Resolved) -> _Prover:
     p.left_ids = {id(n) for n in resolved.left}
     for forms in resolved.imported:
         # Each file has its own names (Rule names-from-values).
-        p.name_scopes = [{}]
+        p.name_scopes, p.scene_names = [{}], set()
         for f in forms:
             p.item(f)
-    p.name_scopes = [{}]
+    p.name_scopes, p.scene_names = [{}], set()
     for f in resolved.forms:
         p.top_level(f)
         p.item(f)
@@ -427,6 +427,10 @@ class _Prover:
         # the declaration, the values of the parameters for which it is declared, and its place
         # among the copies of the foreach being proved, or None for a name declared before them.
         self.name_scopes: list[dict[str, list]] = [{}]
+        # The names among those of the top level that the scene declares, and whether the body of
+        # a motif or a variant is being proved.
+        self.scene_names: set[str] = set()
+        self.in_motif = False
         # While the body of a foreach is proved: the path to each node inside it, and the names
         # that its copies declare.
         self.plan: dict | None = None
@@ -746,6 +750,8 @@ class _Prover:
             saved_plan = self.plan
             self.plan = None
             self.open_scope()
+            saved_motif = self.in_motif
+            self.in_motif = label != "animation"
             for prm in node.items[2].items:
                 key = _param_key(prm)
                 self.name_scopes[-1][self.decls[key].text] = [(key, {}, None)]
@@ -778,6 +784,7 @@ class _Prover:
             finally:
                 self.animation_params = saved_params
                 self.plan = saved_plan
+                self.in_motif = saved_motif
                 self.close_scope()
             if label in ("motif", "variant"):
                 # The attributes of a shape declared with the template: its parameters, and the
@@ -1606,9 +1613,12 @@ class _Prover:
             self.open_scope()
             if len(node.items) > 2 and not isinstance(node.items[2], StrLit):
                 self.formula_terms(node.items[2])
+        before = set(self.name_scopes[0])
         try:
             self.object_items(node, kind, nullable, sig_start=start)
         finally:
+            if kind == "scene":
+                self.scene_names |= set(self.name_scopes[0]) - before
             self.in_page -= page
             if nullable:
                 self.absent -= 1
@@ -2235,6 +2245,7 @@ class _Prover:
         d = self.decls.get(name.decl)
         if d is None or d.kind == "binding":
             return
+        self.hides_nothing(name.text, name)
         scope = self.name_scopes[-1]
         if any(k < 0 for k, _, _ in scope.get(name.text, ())):
             self.fail(
@@ -2252,10 +2263,22 @@ class _Prover:
         self.name_scopes.pop()
         self.same_strings.pop()
 
+    def hides_nothing(self, text: str, at: Node) -> None:
+        """A shape or a variable in the body of a motif does not take a name declared at the top
+        level before it (Rule motif-names-hide-nothing)."""
+        top = self.name_scopes[0]
+        if self.in_motif and text in top and text not in self.scene_names:
+            self.fail(
+                f"{text!r} is declared at the top level of the file, so a motif may not declare it",
+                at,
+                rules=("motif-names-hide-nothing",),
+            )
+
     def check_new_name(self, text: str, params: dict, at: Node) -> None:
         """A name built from values is not declared twice in one scope (Rule
         one-declaration-per-scope), and is no attribute of the collection that its shape is in
         (Rule dot-name-part)."""
+        self.hides_nothing(text, at)
         kind = self.collection_of.get(id(at), (None, None))[1]
         if kind is not None and text in COLLECTION_ATTRIBUTES[kind]:
             self.fail(
