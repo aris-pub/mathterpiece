@@ -13,7 +13,7 @@ class TestImportFileHolds:
             "(func f ((pos x)) x)\n"
             "(colormap cm {#'red' #'blue'})\n"
             "(motif m () (circle_ (r 1)))\n"
-            "(variant sq ((real side 1)) (rect_ (width side) (height side)))\n"
+            "(variant sq ((real side 1 (>= 0))) (rect_ (width side) (height side)))\n"
             "(record n (real a 1 (const)))\n"
             "(palette pal (ink #'navy'))\n"
             "(font fo (size 12))\n"

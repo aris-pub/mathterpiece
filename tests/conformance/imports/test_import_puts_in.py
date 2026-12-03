@@ -20,10 +20,12 @@ class TestImportPutsIn:
         m = in_folder(tmp_path, lib, "(import lib twice)\n(real v (twice 2))\n")
         assert m.get("v").value.value == 4
 
-    def test_import_of_names_also_gives_the_qualified_names(self, tmp_path):
+    def test_import_of_names_gives_no_qualified_name(self, tmp_path):
+        # Rule default-seed: (import rand rand-int) makes only the name rand-int usable.
         lib = {"lib.mtp": "(real k 3 (const))\n"}
-        m = in_folder(tmp_path, lib, "(import lib k)\n(real v k)\n(real w lib.k)\n")
-        assert m.get("w").value.value == 3
+        m = in_folder(tmp_path, lib, "(import lib k)\n(real v k)\n")
+        assert m.get("v").value.value == 3
+        rejected_in(tmp_path, lib, "(import lib k)\n(real w lib.k)\n")
 
     def test_import_of_a_whole_file_gives_no_name_on_its_own(self, tmp_path):
         rejected_in(tmp_path, {"lib.mtp": "(real k 3 (const))\n"}, "(import lib)\n(real v k)\n")
