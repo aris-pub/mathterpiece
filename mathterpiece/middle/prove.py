@@ -24,6 +24,7 @@ from mathterpiece.middle.types import (
     COLOR,
     COMPLEX,
     INT,
+    LISTENER_KINDS,
     NONE,
     NONNEG,
     NUMBERS,
@@ -87,7 +88,7 @@ OBJECT_TYPE_NAMES = frozenset(
     """shape circle rect ellipse line triangle polyline polygon bezier arc ring text group scene
     formula term record font movement movement-group page-object component view control listener
     writer jumper mover canvas readout display slider button play stepper toggle""".split()
-)
+) | frozenset(LISTENER_KINDS)
 CONSTANTS = {"pi": REAL, "tau": REAL, "euler": REAL}
 LETTERS = frozenset({"T", "U", "A", "N"})
 ARITHMETIC = frozenset({"+", "-", "*", "/", "^", "mod"})

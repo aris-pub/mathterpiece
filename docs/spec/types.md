@@ -97,9 +97,6 @@ drawn, since it holds values from several boxes: the points and most shapes.
 
 :::{admonition} Code differs
 :class: note
-- The listener heads, such as `on-click`, are not types that a source can write:
-  `(func f ((on-click r)) 1)` is the error "no declaration of 'on-click' comes before this use".
-  Bead mtp-08wd.53.
 - `(curve b)` in a scene compiles, to the same shape as `(bezier b)`, so `curve` still names a
   shape. Bead mtp-qnws.
 :::

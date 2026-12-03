@@ -38,7 +38,13 @@ BUILTIN_TYPES = frozenset(
     scene formula term record font movement movement-group page-object component view control
     listener writer jumper mover canvas readout display slider button play stepper toggle instant
     positioned zero-duration""".split()
+) | frozenset(
+    # Each listener head is the type of the listeners of that kind (Rule the-types).
+    """on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave
+    on-view on-ready on-live on-quiet on-show on-hide""".split()
 )
+# The heads that declare parameters, each with the index of its list of parameters.
+PARAMETERS_AT = {"func": 2, "motif": 2, "variant": 2, "animation": 2, "fn": 1}
 # The declarations whose name is the name of a type.
 TYPE_DECLARATIONS = frozenset({"motif", "variant", "animation", "interface", "type"})
 # The named arguments of with-lag (docs/spec/time.md): the other items of a movement group are
@@ -62,6 +68,14 @@ def rewrite(forms: tuple[Node, ...]) -> tuple[Node, ...]:
                     rules=("const-value",),
                 )
     return r.top(tuple(r.const_variables(f) for f in forms))
+
+
+def _plain_head(node: Node) -> str | None:
+    """The first part of the name at the head of a form, as func in func[real]."""
+    if isinstance(node, Form) and node.items and isinstance(node.items[0], Name):
+        first = node.items[0].parts[0]
+        return first if isinstance(first, str) else None
+    return None
 
 
 def _head(node: Node) -> str | None:
@@ -208,8 +222,23 @@ class _Rewriter:
             if not node.items:
                 return node
             first = self.node(node.items[0])
+            at = PARAMETERS_AT.get(head if head else _plain_head(node))
+            if at is not None and len(node.items) > at and isinstance(node.items[at], Form):
+                # A parameter such as (on-pointermove r) names a type and is not the sugar of a
+                # listener (Rule the-types).
+                params = node.items[at]
+                before = self.items(node.items[1:at], head)
+                after = self.items(node.items[at + 1 :], head)
+                written = Form(tuple(self.param(p) for p in params.items), params.pos)
+                return Form((first, *before, written, *after), node.pos)
             return Form((first, *self.items(node.items[1:], head)), node.pos)
         return node
+
+    def param(self, node: Node) -> Node:
+        """A parameter (T N DEFAULT?), rewritten with no sugar of its own head."""
+        if not isinstance(node, Form) or not node.items:
+            return self.node(node)
+        return Form((self.node(node.items[0]), *(self.node(x) for x in node.items[1:])), node.pos)
 
     def name(self, node: Name) -> Node:
         first = node.parts[0]

@@ -130,6 +130,8 @@ ANGLE = Modular(REAL, Fraction(0), Fraction(360))
 SHAPE_KINDS = (
     "circle rect ellipse line triangle polyline polygon bezier arc ring text group".split()
 )
+LISTENER_KINDS = """on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter
+    on-leave on-view on-ready on-live on-quiet on-show on-hide""".split()
 OBJECT_PARENTS: dict[str, tuple[str, ...]] = {
     **{k: ("shape",) for k in SHAPE_KINDS},
     "shape": (),
@@ -159,6 +161,7 @@ OBJECT_PARENTS: dict[str, tuple[str, ...]] = {
     "button": ("mover",),
     "play": ("mover",),
     "stepper": ("mover",),
+    **{k: ("listener",) for k in LISTENER_KINDS},
 }
 
 
