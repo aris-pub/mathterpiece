@@ -3,6 +3,7 @@
 from ._shared import (
     accepted,
     compile_error,
+    mtpc,
     pytest,
     rule,
 )
@@ -298,3 +299,86 @@ class TestCopiesOfAForeach:
         accepted(src + button("g[0].x"))
         compile_error(src + button("c-1.x"))
         compile_error(src + button("g[1].x"))
+
+
+# Two variables and two circles whose names are built from values.
+REALS = "(real a 1) (foreach i 2 (real @'v-{{i}}' {0})) "
+CIRCLES = "(real a 1 (>= 0)) (scene s (foreach i 2 (circle @'c-{{i}}' (r {0})))) "
+
+
+def written_to(d: dict) -> list:
+    """The containers that the sliders and the movements of a document write to."""
+    out = [o["target"] for o in d["objects"] if o.get("target")]
+    out += [o["steps"][1] for o in d["objects"] if o.get("steps")]
+    return out
+
+
+@rule("writable-targets")
+class TestNamesBuiltFromValues:
+    def test_a_movement_in_the_foreach_that_declares_the_variable(self):
+        d = mtpc("(foreach i 2 (real @'v-{i}' 0) (button @'b-{i}' (move @'v-{i}' (to 1))))")
+        assert written_to(d) == [[d["names"]["v-0"], None], [d["names"]["v-1"], None]]
+
+    @pytest.mark.parametrize("target", ["@'v-{1}'", "(name 'v-1')", "v-1"])
+    @pytest.mark.parametrize(
+        "writer", ["(button b (move {0} (to 1)))", "(slider sl {0} (from 0) (to 1))"]
+    )
+    def test_a_writer_outside_the_foreach(self, target, writer):
+        d = mtpc(REALS.format(0) + writer.format(target))
+        assert written_to(d) == [[d["names"]["v-1"], None]]
+
+    @pytest.mark.parametrize("target", ["@'c-{1}'.r", "(. (name 'c-1') 'r')", "c-1.r"])
+    @pytest.mark.parametrize(
+        "writer", ["(button b (move {0} (to 1)))", "(slider sl {0} (from 0) (to 1))"]
+    )
+    def test_an_attribute_of_a_shape(self, target, writer):
+        d = mtpc(CIRCLES.format(1) + writer.format(target))
+        assert written_to(d) == [[d["names"]["c-1"], "r"]]
+
+    @pytest.mark.parametrize("value", ["(* 2 a)", "const@0"])
+    @pytest.mark.parametrize("target", ["@'v-{1}'", "v-1"])
+    @pytest.mark.parametrize(
+        "writer", ["(button b (move {0} (to 1)))", "(slider sl {0} (from 0) (to 1))"]
+    )
+    def test_a_variable_that_is_not_free(self, value, target, writer):
+        compile_error(REALS.format(value) + writer.format(target))
+
+    @pytest.mark.parametrize("value", ["(* 2 a)", "const@1"])
+    @pytest.mark.parametrize("target", ["@'c-{1}'.r", "c-1.r"])
+    @pytest.mark.parametrize(
+        "writer", ["(button b (move {0} (to 1)))", "(slider sl {0} (from 0) (to 1))"]
+    )
+    def test_an_attribute_that_is_not_free(self, value, target, writer):
+        compile_error(CIRCLES.format(value) + writer.format(target))
+
+    @pytest.mark.parametrize("k, ok", [(0, True), (1, False)])
+    def test_each_copy_is_free_or_bound_on_its_own(self, k, ok):
+        src = (
+            "(scene s (foreach i 2 (circle @'c-{i}' (r (if (= i 0) 1 (* 2 @'c-{(- i 1)}'.r))))))"
+            f" (button b (move @'c-{{{k}}}'.r (to 1)))"
+        )
+        accepted(src) if ok else compile_error(src)
+
+    def test_the_guards_of_a_writer(self):
+        src = "(slider s @'v-{{0}}' (from 0) (to 1) (<= @'v-{{{0}}}' {1}))"
+        accepted(REALS.format(0) + src.format(0, "@'v-{1}'"))
+        compile_error(REALS.format(0) + src.format(1, 1))
+        compile_error(REALS.format(0) + src.format(0, "(+ 1 @'v-{0}')"))
+
+    @pytest.mark.parametrize("read", ["c-{}.r", "@'c-{{{}}}'.r"])
+    def test_the_attributes_of_two_copies_are_two_containers(self, read):
+        src = CIRCLES.format(1)
+        one, two = read.format(0), read.format(1)
+        slider = "(slider sl W (from 0) (to 2) (<= A 1))".replace("W", one)
+        accepted(src + slider.replace("A", one))
+        compile_error(src + slider.replace("A", two))
+        moves = "(button b (at-once (move {} (to 2)) (move {} (to 3))))"
+        accepted(src + moves.format(one, two))
+        compile_error(src + moves.format(one, one))
+
+    @pytest.mark.parametrize("k", [0, 1])
+    def test_two_movements_at_once(self, k):
+        src = REALS.format(0) + (
+            "(button b (at-once (move @'v-{0}' (to 1)) (move @'v-{%d}' (to 2))))" % k
+        )
+        compile_error(src) if k == 0 else accepted(src)

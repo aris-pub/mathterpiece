@@ -38,3 +38,31 @@ class TestMotifNamesHideNothing:
     def test_a_let_name_in_the_body_hides_a_top_level_name(self):
         src = "(real k const@3) (motif m () (let ((k 1)) (circle c (r k)))) (scene s (m d))"
         assert free(mtpc(src), "d.c", "r") == 1
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real c-0 1) (motif m () (foreach i 2 (circle @'c-{i}' (r 1))))",
+            "(real c-0 1) (motif m () (circle (name (concat 'c' '-0')) (r 1)))",
+            "(foreach i 2 (real @'c-{i}' 1)) (motif m () (circle c-0 (r 1)))",
+            "(foreach i 2 (real @'c-{i}' 1)) (motif m () (foreach i 2 (circle @'c-{i}' (r 1))))",
+            "(real c-0 1) (motif m () (foreach i 2 (real @'c-{i}' i)))",
+        ],
+    )
+    def test_a_name_built_from_values(self, src):
+        compile_error(src)
+        accepted(src.replace("c-", "d-", 1))
+
+    def test_a_name_declared_after_the_motif(self):
+        accepted("(motif m () (foreach i 2 (circle @'c-{i}' (r 1)))) (real c-0 1)")
+
+    @pytest.mark.parametrize(
+        "member", ["(circle c-0 (r 1))", "(foreach i 2 (circle @'c-{i}' (r 1)))"]
+    )
+    @pytest.mark.parametrize("shape", ["(circle c-0 (r 1))", "(group g (circle c-0 (r 1)))"])
+    def test_a_shape_of_the_scene_is_not_declared_at_the_top_level(self, shape, member):
+        accepted(f"(scene s {shape}) (motif m () {member})")
+        accepted(f"(scene s (foreach i 2 (circle @'c-{{i}}' (r 1)))) (motif m () {member})")
+
+    def test_a_variable_of_the_scene_is_not_declared_at_the_top_level(self):
+        accepted("(scene s (real v const@1) (circle c (r v))) (motif m () (circle v (r 1)))")

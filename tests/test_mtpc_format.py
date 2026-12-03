@@ -2,7 +2,7 @@
 
 import json
 
-from helpers import doc
+from helpers import doc, error
 
 
 def _types(x):
@@ -403,3 +403,109 @@ class TestFramesAndDeps:
                 for i, attr in p.get("deps", []):
                     if d["objects"][i]["kind"] == "variable":
                         assert attr is None
+
+
+class TestMovementSteps:
+    """Rule movement-steps: the members of one round of the effect."""
+
+    def steps(self, effect):
+        d = doc(f"(int m 1)\n(play film {effect})")
+        animation = d["objects"][d["objects"][d["names"]["film"]]["animation"]]
+        return animation["steps"]
+
+    def test_a_jump_and_a_move_of_one_target_are_two_steps(self):
+        steps = self.steps("(in-order (jump m 2) (move m (to 12) (duration 30)))")
+        assert steps[0] == "in-order"
+        assert [s[0] for s in steps[1:]] == ["move", "move"]
+        assert [s[3] for s in steps[1:]] == [0, 30]
+
+    def test_a_move_with_a_from_has_the_steps_of_its_in_order(self):
+        sugar = self.steps("(move m (from 2) (to 12) (duration 30))")
+        core = self.steps("(in-order (jump m 2) (move m (to 12) (duration 30)))")
+        assert sugar == core
+
+    def test_a_movement_with_a_from_inside_a_step_is_an_in_order_of_that_step(self):
+        steps = self.steps("(in-order (move m (from 2) (to 12)) (wait 1))")
+        assert [s[0] for s in steps[1:]] == ["in-order", "wait"]
+        assert [s[0] for s in steps[1][1:]] == ["move", "move"]
+
+
+class TestTermTex:
+    """Rule terms: TEX is the attribute tex of the term, whatever expression gives it."""
+
+    def tex(self, given, before=""):
+        d = doc(f"{before}\n(formula f $'a \\term{{rel}}{{=}} b' (term rel {given}))")
+        return next(o for o in d["objects"] if o["kind"] == "term")["attrs"].get("tex")
+
+    def test_an_if(self):
+        assert self.tex("(if (< q 0.5) '=' '<')", "(real q 1)")["bound"][0] == "if"
+
+    def test_a_cond_before_an_attribute(self):
+        tex = self.tex("(cond ((< q 0.5) '=') (else '<')) (fill #'red')", "(real q 1)")
+        assert tex["bound"][0] == "if"
+
+    def test_a_call_of_a_declared_function(self):
+        assert self.tex("(g q)", "(real q 1)\n(func g ((real x)) (if (< x 0) '=' '<'))")
+
+    def test_a_part_of_a_list(self):
+        assert self.tex("ss[k]", "(int k 0 (>= 0) (<= 1))\n(list[string] ss const@{'=' '<'})")
+
+
+class TestReadoutFont:
+    """Rule mtpc-view-entries: a readout has the attribute font, which (font F) sets."""
+
+    def font(self, given):
+        d = doc(f"(font f (family 'serif')) (bool b true) (readout r 'a' (font {given}))")
+        return next(o for o in d["objects"] if o["kind"] == "readout")["attrs"]["font"]
+
+    def test_a_font(self):
+        assert self.font("f") == {
+            "type": "font",
+            "bound": ["read", "font", 0, None, None],
+            "deps": [[0, None]],
+        }
+
+    def test_a_font_with_no_name(self):
+        assert self.font("(font_ (family 'mono'))")["free"]["family"] == "mono"
+
+    def test_an_if_of_fonts(self):
+        assert self.font("(if b f (font_))")["bound"][0] == "if"
+
+    def test_a_value_that_is_no_font(self):
+        error("(readout r 'a' (font 3))", "font")
+
+
+class TestTypeOfShapesOfTwoKinds:
+    """Rule mtpc-types: a value that may be a shape of several kinds has the interface shape."""
+
+    SRC = "(bool t true) (scene s (circle c (r 1)) (rect w (width 1) (height 1)))"
+
+    def test_an_if_between_a_circle_and_a_rect(self):
+        d = doc(self.SRC + " (real q (. (if t c w) 'x'))")
+        q = d["objects"][d["names"]["q"]]["value"]["bound"]
+        assert q[0] == "part"
+        assert q[2][:2] == ["if", {"interface": "shape"}]
+
+    def test_a_list_of_a_circle_and_a_rect(self):
+        d = doc(self.SRC + " (int i 0 (>= 0) (<= 1)) (real q (. (. {c w} i) 'x'))")
+        assert '{"list": {"interface": "shape"}}' in json.dumps(d["objects"])
+
+    def test_one_that_may_be_none(self):
+        d = doc(self.SRC + " (real|none q (. (cond (t c) ((not t) w) (else none)) 'x'))")
+        assert '{"union": [{"interface": "shape"}, "none"]}' in json.dumps(d["objects"])
+
+    def test_an_if_between_shapes_of_two_motifs(self):
+        d = doc(
+            "(bool t true) (motif m () (circle c (r 1))) (motif n () (circle c (r 1)))"
+            " (scene s (m a) (n b)) (real q (. (if t a b) 'x'))"
+        )
+        q = d["objects"][d["names"]["q"]]["value"]["bound"]
+        assert q[2][:2] == ["if", {"interface": "shape"}]
+
+    def test_an_if_between_a_bezier_and_a_line(self):
+        d = doc(
+            "(bool t true) (scene s (bezier c (from [0 0]) (to [1 1]) (controls {[0 1]}))"
+            " (line l (from [0 0]) (to [1 1]))) (real q (. (if t c l) 'x'))"
+        )
+        q = d["objects"][d["names"]["q"]]["value"]["bound"]
+        assert q[2][:2] == ["if", {"interface": "shape"}]

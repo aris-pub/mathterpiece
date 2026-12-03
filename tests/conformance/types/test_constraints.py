@@ -33,6 +33,11 @@ class TestConstraints:
     def test_any_other_condition_is_an_error(self, src):
         compile_error(src)
 
+    @pytest.mark.parametrize("c", ["a", "(* 1 2)", "(+ a 0)"])
+    def test_a_number_known_when_compiling(self, c):
+        accepted(f"(real a const@2) (real k 2 (>= {c}))")
+        compile_error(f"(real a const@2) (real k 1 (>= {c}))")
+
     @pytest.mark.parametrize("src", ["((real (const)) k 1)", "((real (wrap 0 360)) k 1)"])
     def test_const_and_wrap_are_not_conditions(self, src):
         compile_error(src)

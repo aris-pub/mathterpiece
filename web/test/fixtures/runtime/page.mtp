@@ -31,6 +31,8 @@
 (toggle slide on)
 (toggle all lamps.lit)
 (readout r f'k = {k:.1f}')
+(font serif (family 'Georgia') (style 'italic') (weight 700))
+(readout styled f'k = {k:.1f}' (font serif))
 (canvas v (pan true) (zoom 1 10) (x -10) (y -10) (width 20) (height 20) s
   (on-drag dot dot.pos)
   (on-drag orbit (as pointer) (move k (to (let ((q (or? (unwrap pointer.arg) 0))) q))))

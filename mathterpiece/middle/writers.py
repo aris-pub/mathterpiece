@@ -73,6 +73,7 @@ def check(resolved: Resolved, prover=None) -> set:
     if prover is not None:
         w.prover = prover
         w.values = prover.values
+        w.body_copies = prover.body_copies
     for forms in (*resolved.imported, resolved.forms):
         for f in forms:
             w.collect(f)
@@ -83,6 +84,14 @@ def check(resolved: Resolved, prover=None) -> set:
         for f in forms:
             w.writers(f)
     return w.written
+
+
+def holds_guards(x: Node) -> bool:
+    """Whether an item of a control or a listener is a guard, or a let or a foreach of guards."""
+    if _label(x) in ("let", "foreach"):
+        body = x.items[2 if _label(x) == "let" else 3 :]
+        return bool(body) and all(holds_guards(y) for y in body)
+    return _call(x) in GUARD_OPS and len(x.items) == 3
 
 
 def _label(node: Node) -> str | None:
@@ -158,6 +167,11 @@ def _named(items, label: str):
     return next((x for x in items if _label(x) == label and len(x.items) == 2), None)
 
 
+def _of_copy(container: tuple, env: dict) -> tuple:
+    """A container of a copy of a foreach, with the values of the foreach names of the copy."""
+    return (*container, repr(sorted(env.items(), key=repr))) if env else container
+
+
 def _same_container(first: set, second: set) -> bool:
     """Whether two sets of writes share a container. The x and the y of a point are two
     containers (Rule target-containers)."""
@@ -178,6 +192,7 @@ class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
         self.values: dict = {}
+        self.body_copies = list
         self.animations: dict[int, Form] = {}
         # The animations used in an on-show or an on-hide.
         self.in_stand_ins: set[int] = set()
@@ -328,6 +343,27 @@ class _Writers:
         copies = self.prover.copies_read[id(node)][1]
         values = self.prover.copy_values_of
         return [(k, values.get((k, text), {})) for k, text in copies if k in self.kinds]
+
+    def copy_containers(self, node: Node) -> list:
+        """The containers of the copies of a foreach that a name built from values names, or the
+        attribute of such a copy. The copies share the key of their declaration, so each container
+        also holds which copy it belongs to."""
+        if self.prover is None:
+            return []
+        if _label(node) == "." and len(node.items) == 3 and isinstance(node.items[2], StrLit):
+            if isinstance(node.items[1], Ref):
+                return []
+            part = node.items[2].value
+            return [
+                _of_copy(("a", owner, label), env)
+                for owner, env in self.named_copies(node.items[1])
+                for label in (("x", "y") if part == "pos" else (part,))
+            ]
+        return [
+            ("v", k, text)
+            for k, text in (self.prover.copies_read[id(node)][1] if self.keys_read(node) else ())
+            if k in self.decls and self.decls[k].kind == "variable"
+        ]
 
     def bound_to(self, key: int) -> Node | None:
         """The value of a let name, or the list of a foreach whose name is known only while
@@ -754,8 +790,8 @@ class _Writers:
             label = _label(x)
             if isinstance(x, (Def, NoneLit)):
                 continue
-            if _call(x) in GUARD_OPS and len(x.items) == 3:
-                guards.append(x)
+            if holds_guards(x):
+                guards += self.body_copies([x])
             elif kind in WRITERS and (
                 isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond")
             ):
@@ -781,7 +817,7 @@ class _Writers:
                         )
             elif label in ("move", "with-lag"):
                 targets += self.movement(x, stand_in)
-            elif kind in JUMPERS and (isinstance(x, Ref) or label == "."):
+            elif kind in JUMPERS and (isinstance(x, Ref) or label == "." or self.keys_read(x)):
                 targets += self.target(x, node, stand_in)
         for g in guards:
             self.guard(g, targets)
@@ -1011,6 +1047,10 @@ class _Writers:
         for key in self.keys_read(node):
             if self.decls[key].kind == "variable":
                 self.free(("v", key), "this variable", node, stand_in)
+        copies = self.copy_containers(node) if _label(node) != "." else []
+        if copies:
+            self.written.update(("v", key) for _, key, _ in copies)
+            return copies
         if isinstance(node, Ref):
             d = self.decls.get(node.decl)
             container = ("v", node.decl)
@@ -1060,7 +1100,7 @@ class _Writers:
             out = []
             for owner, env in self.owners(whole, args):
                 out += self.attribute_target(owner, env, part.value, node, stand_in)
-            if isinstance(whole, Ref) and whole.decl in self.kinds:
+            if isinstance(whole, Ref) and whole.decl in self.kinds or self.named_copies(whole):
                 return out
             if self.is_variable(whole) and part.value in ("x", "y"):
                 # The x or the y of a point variable is a part of that variable, written with the
@@ -1116,11 +1156,10 @@ class _Writers:
                 name = isinstance(self.nodes[one].items[1], Def) and self.nodes[one].items[1].text
                 what = f"the {each} of {name!r}" if name else f"the {each} of this shape"
                 self.free(container, what, node, stand_in, values)
-                out.append(container)
+                out.append(_of_copy(container, values))
                 self.written.add(("at", self.nodes[one].pos, each))
-        out = list(dict.fromkeys(out))
-        self.written.update(out)
-        return out
+                self.written.add(container)
+        return list(dict.fromkeys(out))
 
     def shapes_in(self, form: Form, env: dict) -> list:
         """The shapes in a group, at any depth, that are not collections."""
@@ -1199,6 +1238,8 @@ class _Writers:
         """Rule writer-guards: (OP A B), A a container that the writer writes to, and B a limit
         that does not depend on A."""
         a, b = g.items[1], g.items[2]
+        if self.prover is not None:
+            self.prover.no_drawn_name(a, "the container that a guard limits")
         written = set(self.target_ids(a))
         if not written or not written & set(targets):
             self.fail(
@@ -1228,6 +1269,9 @@ class _Writers:
             )
 
     def target_ids(self, node: Node) -> list:
+        copies = self.copy_containers(node)
+        if copies:
+            return copies
         if isinstance(node, Ref):
             return [("v", node.decl)]
         if _label(node) == "." and len(node.items) == 3 and _label(node.items[1]) == ".":
@@ -1257,13 +1301,15 @@ class _Writers:
     def depends(self, node: Node) -> set:
         """The containers that an expression reads, directly or through bound containers."""
         out, todo = set(), list(self.containers_read(node))
+        todo += [c for n in _walk(node) for c in self.copy_containers(n)]
         while todo:
             c = todo.pop()
             if c in out:
                 continue
             out.add(c)
-            if self.status.get(c) == "bound":
-                todo.extend(self.reads.get(c, ()))
+            shared = c[: 2 if c[0] == "v" else 3]
+            if self.status.get(shared) == "bound":
+                todo.extend(self.reads.get(shared, ()))
         return out
 
     def at_once(self, placed: list) -> None:

@@ -150,11 +150,11 @@ def prover(resolved: Resolved) -> _Prover:
     p.left_ids = {id(n) for n in resolved.left}
     for forms in resolved.imported:
         # Each file has its own names (Rule names-from-values).
-        p.name_scopes = [{}]
+        p.name_scopes, p.scene_names = [{}], set()
         for f in forms:
             p.listener_places(f)
             p.item(f)
-    p.name_scopes = [{}]
+    p.name_scopes, p.scene_names = [{}], set()
     for f in resolved.forms:
         p.top_level(f)
         p.listener_places(f)
@@ -581,6 +581,10 @@ class _Prover:
         # the declaration, the values of the parameters for which it is declared, and its place
         # among the copies of the foreach being proved, or None for a name declared before them.
         self.name_scopes: list[dict[str, list]] = [{}]
+        # The names among those of the top level that the scene declares, and whether the body of
+        # a motif or a variant is being proved.
+        self.scene_names: set[str] = set()
+        self.in_motif = False
         # While the body of a foreach is proved: the path to each node inside it, and the names
         # that its copies declare.
         self.plan: dict | None = None
@@ -691,7 +695,7 @@ class _Prover:
                         c,
                         rules=("constraints",),
                     )
-            return self.refined(self.type_(node.items[0]), node.items[1:])
+            return self.refined(self.type_(node.items[0]), self.body_copies(node.items[1:]))
         return UNKNOWN
 
     def refined(self, t: Type, conditions) -> Type:
@@ -787,7 +791,10 @@ class _Prover:
         if _label(node) == "-" and len(node.items) == 2:
             v = self.known_number(node.items[1])
             return -v if v is not None else None
-        return None
+        v = self.known(node)
+        if not _is_plain_number(v):
+            return None
+        return v if isinstance(v, float) else Fraction(v)
 
     # Items of bodies.
 
@@ -912,7 +919,7 @@ class _Prover:
             return
         if label == "type" and len(node.items) >= 3 and isinstance(node.items[1], Def):
             self.named_types[node.items[1].decl] = self.refined(
-                self.type_(node.items[2]), node.items[3:]
+                self.type_(node.items[2]), self.body_copies(node.items[3:])
             )
             return
         if label in ("motif", "variant", "animation") and isinstance(node.items[1], Def):
@@ -938,6 +945,8 @@ class _Prover:
             saved_plan = self.plan
             self.plan = None
             self.open_scope()
+            saved_motif = self.in_motif
+            self.in_motif = label != "animation"
             for prm in node.items[2].items:
                 key = _param_key(prm)
                 self.name_scopes[-1][self.decls[key].text] = [(key, {}, None)]
@@ -970,6 +979,7 @@ class _Prover:
             finally:
                 self.animation_params = saved_params
                 self.plan = saved_plan
+                self.in_motif = saved_motif
                 built = {
                     text: [k for k, _, _ in entries if k < 0]
                     for text, entries in self.name_scopes[-1].items()
@@ -1023,7 +1033,7 @@ class _Prover:
                     and isinstance(x.items[1], (Def, Name))
                 ):
                     text = x.items[1].text if isinstance(x.items[1], Def) else x.items[1].parts[0]
-                    conditions = [c for c in x.items[2:] if _is_condition(c)]
+                    conditions = self.body_copies(c for c in x.items[2:] if _is_condition(c))
                     t = self.type_(x.items[0])
                     attrs[text] = self.refined(t, conditions) if conditions else t
             self.interfaces[key] = attrs
@@ -1857,10 +1867,7 @@ class _Prover:
 
     def is_declaration(self, node: Form) -> bool:
         return len(node.items) > 1 and (
-            isinstance(node.items[1], Def)
-            or _label(node.items[1]) == "name"
-            and _label(node) not in (".", "exists-when")
-            or self.left_pair(node)
+            isinstance(node.items[1], Def) or self.declares_built_name(node) or self.left_pair(node)
         )
 
     def decls_kind(self, node: Node) -> str | None:
@@ -1947,6 +1954,8 @@ class _Prover:
                         x,
                         rules=("live-model-access",),
                     )
+                if kind == "readout" and _label(x) == "font":
+                    self.readout_font(x)
         if kind in NO_TERM_LISTENERS and len(node.items) > 1:
             source = without_none(self.expr(node.items[1]))
             if isinstance(source, Obj) and source.kind == "term":
@@ -1977,15 +1986,27 @@ class _Prover:
             self.open_scope()
             if len(node.items) > 2 and not isinstance(node.items[2], StrLit):
                 self.formula_terms(node.items[2])
+        before = set(self.name_scopes[0])
         try:
             self.object_items(node, kind, nullable, sig_start=start)
         finally:
+            if kind == "scene":
+                self.scene_names |= set(self.name_scopes[0]) - before
             self.in_page -= page
             if nullable:
                 self.absent -= 1
             if kind == "formula":
                 self.close_scope()
         self.proved_collections.add(id(node))
+
+    def readout_font(self, x: Form) -> None:
+        if len(x.items) != 2:
+            self.fail("(font F) of a readout takes one font", x, rules=("form-types",))
+        self.in_page += 1
+        try:
+            self.check(self.expr(x.items[1]), Obj("font"), x.items[1], "the font of a readout")
+        finally:
+            self.in_page -= 1
 
     def formula_terms(self, string: Node) -> None:
         """The terms of a formula whose string is not written as a literal, which the rewrite
@@ -2125,8 +2146,9 @@ class _Prover:
                     # The values past the last spec are more of the last one, as LABELS:string+.
                     a = arg_specs[min(k, len(arg_specs) - 1)]
                     expected = signature_type(a["type"])
-                    expected = union(_strip(expected), NONE) if nullable else expected
-                    self.check(self.expr(v), expected, v, f"the argument {label}")
+                    t = self.expr(v)
+                    expected = union(expected, NONE) if nullable else expected
+                    self.check(t, self.unless_checked(expected, v), v, f"the argument {label}")
             elif label in named and isinstance(x.items[0], Name):
                 spec = named[label]
                 values = [self.expr(v) for v in x.items[1:]]
@@ -2144,7 +2166,8 @@ class _Prover:
                 if values and not _has_letter(expected):
                     # An attribute of a shape declared H|none may break its conditions: the
                     # shape is then none (Rule none-only-where-allowed).
-                    expected = union(_strip(expected), NONE) if nullable else expected
+                    expected = union(expected, NONE) if nullable else expected
+                    expected = self.unless_checked(expected, x.items[1])
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
             else:
                 t = self.expr(x)
@@ -2186,7 +2209,7 @@ class _Prover:
         declared = self.type_(node.items[0])
         name = node.items[1]
         values = [x for x in node.items[2:] if not _is_condition(x)]
-        conditions = [x for x in node.items[2:] if x not in values]
+        conditions = self.body_copies(x for x in node.items[2:] if x not in values)
         declared = self.refined(declared, conditions) if conditions else declared
         if not values and not _has_default(declared):
             self.fail(
@@ -2253,9 +2276,7 @@ class _Prover:
                     if isinstance(declared, ListT) and isinstance(v, list):
                         # A list known when compiling has the known length of its value.
                         declared = ListT(declared.item, len(v))
-            # A bound container whose type includes none is none where its value breaks its
-            # conditions (Rule unproved-conditions), so only a known value must meet them.
-            expected = declared if literal or not has_none(declared) else _strip(declared)
+            expected = self.unless_checked(declared, values[0])
             if has_none(value) and not has_none(expected) and value != NONE:
                 # A variable whose name is built from a string has no plain name here.
                 shown = getattr(name, "text", "this variable")
@@ -2361,8 +2382,10 @@ class _Prover:
         if declared is not None:
             # A body that may break the conditions of a result type that includes none makes a
             # call none there (Rule unproved-conditions).
-            expected = _strip(declared) if has_none(declared) else declared
+            expected = self.unless_checked(declared, body[0]) if body else declared
             self.check(result, expected, body[0] if body else node, "the body of a function")
+            if isinstance(name, Def) and has_none(declared):
+                self.the_evaluator().results[name.decl] = without_none(declared)
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 
@@ -2476,6 +2499,41 @@ class _Prover:
             result = then(x)
         return result
 
+    def body_copies(self, items) -> list[Node]:
+        """The conditions or the guards of a body, with each let and foreach replaced by its items
+        (Rule body-let-foreach): once for each value of a foreach, with that value in place of its
+        name."""
+        out: list[Node] = []
+        for x in items:
+            label = _label(x)
+            if label not in ("let", "foreach"):
+                out.append(x)
+                continue
+            self.binder(x, lambda y: UNKNOWN)
+            if label == "let":
+                body = x.items[2:]
+                for pair in x.items[1].items:
+                    body = [_substituted(y, pair.items[0].decl, pair.items[1]) for y in body]
+                out += self.body_copies(body)
+                continue
+            name, over = x.items[1], x.items[2]
+            if _label(over) == "list-of":
+                given = list(over.items[1:])
+            else:
+                given = [self.value_node(v, name) for v in self.copy_values(x, {})]
+            for value in given:
+                out += self.body_copies(_substituted(y, name.decl, value) for y in x.items[3:])
+        return out
+
+    def value_node(self, value, name: Def) -> Ref:
+        """A name that holds the value of a copy of a foreach."""
+        key = max(self.decls) + 1
+        self.decls[key] = self.decls[name.decl]
+        self.types[key] = self.types.get(name.decl, UNKNOWN)
+        if value is not NOT_KNOWN:
+            self.values[key] = value
+        return Ref(name.text, key, name.pos)
+
     # Names built from values (Rule names-from-values).
 
     def declares_built_name(self, node: Node) -> bool:
@@ -2564,6 +2622,7 @@ class _Prover:
         d = self.decls.get(name.decl)
         if d is None or d.kind == "binding":
             return
+        self.hides_nothing(name.text, name)
         scope = self.name_scopes[-1]
         if any(k < 0 for k, _, _ in scope.get(name.text, ())):
             self.fail(
@@ -2581,10 +2640,22 @@ class _Prover:
         self.name_scopes.pop()
         self.same_strings.pop()
 
+    def hides_nothing(self, text: str, at: Node) -> None:
+        """A shape or a variable in the body of a motif does not take a name declared at the top
+        level before it (Rule motif-names-hide-nothing)."""
+        top = self.name_scopes[0]
+        if self.in_motif and text in top and text not in self.scene_names:
+            self.fail(
+                f"{text!r} is declared at the top level of the file, so a motif may not declare it",
+                at,
+                rules=("motif-names-hide-nothing",),
+            )
+
     def check_new_name(self, text: str, params: dict, at: Node) -> None:
         """A name built from values is not declared twice in one scope (Rule
         one-declaration-per-scope), and is no attribute of the collection that its shape is in
         (Rule dot-name-part)."""
+        self.hides_nothing(text, at)
         kind = self.collection_of.get(id(at), (None, None))[1]
         if kind is not None and text in COLLECTION_ATTRIBUTES[kind]:
             self.fail(
@@ -2626,6 +2697,19 @@ class _Prover:
             label = _label(node)
             if self.declares_built_name(node):
                 found.append((node, steps))
+            elif (
+                len(node.items) > 1
+                and isinstance(node.items[1], Def)
+                and label not in ("let", "foreach", "fn", "as")
+            ):
+                # Each copy declares the name in the scope around the foreach.
+                chain = [x for x, _ in steps if x is not None]
+                if any(len(self.copy_values(g, {})) > 1 for g in chain):
+                    self.fail(
+                        "each copy of the foreach declares the same name",
+                        node.items[1],
+                        rules=("one-declaration-per-scope",),
+                    )
             if label in ("motif", "variant", "animation", "func", "fn"):
                 return
             if label == "let" and len(node.items) > 1:
@@ -3493,6 +3577,14 @@ class _Prover:
                 rules=("form-types",),
             )
 
+    def unless_checked(self, expected: Type, node: Node) -> Type:
+        """The type that a value must have where expected is declared. Where it includes none, a
+        value known only while drawing is none where it breaks the conditions, so it need not
+        meet them (Rule unproved-conditions)."""
+        if not has_none(expected) or self.known(node) not in (NOT_KNOWN, None):
+            return expected
+        return _without_conditions(expected)
+
     @staticmethod
     def meets(actual: Type, expected: Type, value=None) -> bool:
         """Whether the prover counts the value as meeting the conditions of the expected type
@@ -3728,7 +3820,8 @@ class _Prover:
                 ranged = _ranged(without_none(item), rg.hull(*rs))
                 item = union(ranged, NONE) if has_none(item) else ranged
             elif _number(without_none(item)) is not None:
-                item = NoRange(without_none(item))
+                free = NoRange(without_none(item))
+                item = union(free, NONE) if has_none(item) else free
             return ListT(item, len(ts))
         if label == "point-of":
             ts = [self.expr(x) for x in items[1:]]
@@ -3819,7 +3912,7 @@ class _Prover:
                 # The first of its arguments that is not none: each argument without none, and
                 # the last as it is (Rule range-rules).
                 ts = [self.expr(x) for x in items[1:]]
-                parts = [without_none(t) for t in ts[:-1]] + [ts[-1]]
+                parts = [without_none(t) for t in ts[:-1] if t != NONE] + [ts[-1]]
                 if UNKNOWN in parts:
                     return UNKNOWN
                 rs = [_rng(without_none(t)) for t in parts]
@@ -3985,12 +4078,18 @@ class _Prover:
         """The type of the part of a value of one type that the K of (. X K) chooses, with its
         label when K chooses by a string."""
         key = node.items[2]
+        use = node.items[1]
+        template = self.templates.get(use.decl) if isinstance(use, Ref) else None
+        if template is not None and _label(template) == "animation":
+            # The name of an animation is a use of it with no arguments, a movement (Rule
+            # animation-movements).
+            use, whole = Form((use,), use.pos), Obj("movement")
         if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
             if label != "duration":
                 self.fail(f"a movement has no attribute {label!r}", key, rules=("form-types",))
             # The const duration of a movement, none when it never ends (Rule
             # movement-duration).
-            v = self.known(node.items[1])
+            v = self.known(use)
             if isinstance(v, tuple) and v[:1] == ("movement",):
                 d = v[1]
                 return NONE if d is None else _ranged(REAL, (d, d))
@@ -4123,14 +4222,20 @@ class _Prover:
             t = ListT(POINT if label == "pos" else REAL)
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             self.shape_attribute(whole.kind, label, key)
-            t = SHAPE_ATTRIBUTES[whole.kind].get(label, UNKNOWN)
+            t = SHAPE_ATTRIBUTES[whole.kind].get(label, POINT if label == "shift" else UNKNOWN)
+        elif isinstance(whole, Obj) and whole.kind == "term" and label not in (None, "tex", "name"):
+            self.shape_attribute("term", label, key)
+            t = signature_type(_merged("term")["named"][label]["value"])
         return t
 
     def shape_attribute(self, kind: str, label: str, at: Node) -> None:
-        """A shape has no attribute that only other kinds of shape have (Rule form-types)."""
-        if label not in SHAPE_ATTRIBUTES[kind] and any(
-            label in attrs for attrs in SHAPE_ATTRIBUTES.values()
-        ):
+        """A shape or a term has only the attributes of its kind (Rule form-types)."""
+        named = set(_merged(kind)["named"])
+        if kind != "term":
+            # Those that no named argument sets alone (Rules frames, paint-attributes and
+            # shape-signatures).
+            named |= {"shift", "dash-offset"} | ({"value"} if kind == "text" else set())
+        if label not in named and label not in SHAPE_ATTRIBUTES.get(kind, ()):
             self.fail(f"a {kind} has no attribute {label!r}", at, rules=("form-types",))
 
     def with_lag(self, node: Form) -> None:
@@ -4869,6 +4974,17 @@ class _Prover:
         stripped = [_strip(without_none(a)) for a in args]
         if any(t == UNKNOWN for t in stripped):
             return self.propagate(UNKNOWN, args)
+        if NONE in stripped:
+            # A call with an argument that is none evaluates to none, whatever the other arguments
+            # are (Rule none-only-where-allowed).
+            for t, x in zip(stripped, node.items[1:], strict=False):
+                if (
+                    t not in (NONE, POINT)
+                    and _number(t) is None
+                    and not isinstance(t, (ListT, Modular))
+                ):
+                    self.fail(f"{text} takes numbers, not {t}", x, rules=("operators",))
+            return NONE
         if any(isinstance(t, ListT) for t in stripped):
             # Lists of numbers of one known length, item by item, or one list times reals (Rule
             # operators).
@@ -5597,12 +5713,36 @@ def _shape_attributes() -> dict[str, dict[str, Type]]:
     return out
 
 
+def _without_conditions(t: Type) -> Type:
+    """The type without its conditions, and with those of its items, which no check holds."""
+    if isinstance(t, Refined):
+        return _without_conditions(t.base)
+    if isinstance(t, ListT):
+        return ListT(t.item)
+    if isinstance(t, Union):
+        return union(*(_without_conditions(m) for m in t.members))
+    return t
+
+
+def _substituted(node: Node, key: int, value: Node) -> Node:
+    """A node with a value in place of each read of a name."""
+    if isinstance(node, Ref):
+        return value if node.decl == key else node
+    if isinstance(node, Form):
+        return Form(tuple(_substituted(x, key, value) for x in node.items), node.pos)
+    return node
+
+
 def _is_condition(x: Node) -> bool:
     """A condition or a doc among the items of a variable: (>= c) and the others take one value,
     while a comparison such as (< a b) is a call."""
     label = _label(x)
     if label in (">=", ">", "<=", "<", "length"):
         return len(x.items) == 2
+    if label in ("let", "foreach"):
+        # A let or a foreach that holds conditions is replaced by them (Rule body-let-foreach).
+        body = x.items[2 if label == "let" else 3 :]
+        return bool(body) and all(_is_condition(y) for y in body)
     return label in ("one-of", "const", "doc")
 
 

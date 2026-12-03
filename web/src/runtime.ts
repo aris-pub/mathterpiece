@@ -68,8 +68,9 @@ const fromPoints = (kind: string) => CORNERS[kind] !== undefined || THROUGH_POIN
 const isPoint = (p: unknown): p is number[] => Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number";
 // The attributes a write of such a shape's x, y or pos writes.
 const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], curve: ["from", "to", "controls"] };
-// Attributes that are points in their shape's frame, which a read converts.
-const POINT_ATTRS = new Set(["from", "to", "a", "b", "c"]);
+// The attributes of each kind that are points in their shape's frame, which a read converts. The from
+// and the to of an arc and of a ring are angles.
+const POINT_ATTRS: Record<string, string[]> = { ...CORNERS, curve: ["from", "to"] };
 // The built-ins that decide something with none themselves; every other one gives none when an
 // argument is none (type-system.md 5.c).
 const NONE_AWARE = new Set(["or?", "none?", "some?", "somes", "=", "!=", "lerp"]);
@@ -1458,6 +1459,15 @@ export class Runtime {
     }
   }
 
+  /** How many lists hold the colors of a type, 0 for a color, and null for a type of no colors. */
+  private colorDepth(t: Type): number | null {
+    const core = this.core(t);
+    if (core === "color") return 0;
+    if (typeof core !== "object" || !("list" in core)) return null;
+    const inner = this.colorDepth(core.list);
+    return inner === null ? null : inner + 1;
+  }
+
   private compileBuiltin(t: Type, parts: unknown[]): Compiled {
     const name = parts[0] as string;
     if (name in COMPARE && parts.length === 3 && (parts.slice(1) as Expr[]).every((x) => this.isExact(x[1]))) {
@@ -1471,6 +1481,13 @@ export class Runtime {
       };
     }
     const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
+    const depth = name === "lerp" ? this.colorDepth(t) : null;
+    if (depth !== null) {
+      for (const k of [0, 1]) {
+        const f = args[k]!;
+        args[k] = (ctx) => transparent(f(ctx), depth);
+      }
+    }
     if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) {
       const f = LISTS.has(name) ? this.compileList(name, args) : this.compileCollection(name, args);
       // A list of reals joined with one of ints, say, has items of both, each held as a real.
@@ -1798,7 +1815,7 @@ export class Runtime {
     if (o["fixed-size"] && attr === "pos") return this.exists(id) ? this.attrOf(id, "pos", frame) : null;
     const v = this.value(id, attr);
     if (attr === null || !SHAPES.has(o.kind) || v === null) return v;
-    const isPoint = attr === "pos" || POINT_ATTRS.has(attr);
+    const isPoint = attr === "pos" || Boolean(POINT_ATTRS[o.kind]?.includes(attr));
     const isCoord = attr === "x" || attr === "y";
     if (!isPoint && !isCoord) return v;
     const m = this.frameOf(id, frame);
@@ -2069,6 +2086,13 @@ function keyOf(a: unknown, depth: number): string | null {
     k += part;
   }
   return `${k}],`;
+}
+
+/** A color, or a list of colors held in depth lists, with the transparent color for each color that
+ * is none (docs/spec/builtins.md, rule number-functions). A list that is none stays none. */
+function transparent(v: unknown, depth: number): unknown {
+  if (depth === 0) return v ?? "#00000000";
+  return Array.isArray(v) ? v.map((x) => transparent(x, depth - 1)) : v;
 }
 
 /** Whether a value meets one condition of a check: a comparison, (length n) on a string or a

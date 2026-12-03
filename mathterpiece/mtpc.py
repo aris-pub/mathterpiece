@@ -329,8 +329,10 @@ class Writer:
             if o.of is not None:
                 d["of"] = o.of
         elif kind == "transition":
-            for end in ("from", "to"):
-                d[end] = attrs.get(end)
+            # A move with a from is a jump and then a move (Rule sugar-rewrites), so no move that
+            # the compiler writes has a from of its own.
+            d["from"] = None
+            d["to"] = attrs.get("to")
             d["duration"] = _number(o.attrs["duration"].value) if "duration" in o.attrs else None
             d["ease"] = self.ease(o.attrs["ease"].value) if "ease" in o.attrs else None
             d["path"] = self.ease(o.attrs["path"].value) if "path" in o.attrs else None

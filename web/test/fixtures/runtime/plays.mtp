@@ -10,6 +10,8 @@
 (play froms (buttons true)
   (in-order (move j (from 5) (to 6) (duration 1))
     (move k (to 1) (duration 1))))
+; Its first step is a jump and its second a move, so state 0 has j at 5 and state 1 too.
+(play jumped (buttons true) (in-order (jump j 5) (move j (to 6) (duration 1))))
 ; The same tour with a rest of a second between its steps (mtp-wfrs).
 (play rested (buttons true) (rest 1)
   (in-order (move k (to 2) (duration 1))

@@ -1,5 +1,6 @@
 """Conformance tests of the rule movement-duration (docs/spec/time.md)."""
 
+import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -51,6 +52,26 @@ class TestMovementDuration:
     def test_a_group_whose_round_never_ends_has_none(self):
         endless = f"(at-once (rounds 2) (in-order (rounds none) {A}) {B})"
         assert duration(endless, "real|none") is None
+
+    @pytest.mark.parametrize("read", ["forever", "(forever)"])
+    @pytest.mark.parametrize("e", ["{}.duration", "(+ 1 {}.duration)", "(+ k {}.duration)"])
+    def test_the_duration_of_an_animation_that_never_ends(self, read, e):
+        e = e.format("X") if read == "forever" else f"(let ((m X)) {e.format('m')})"
+        src = f"{K}(animation forever () (in-order (rounds none) {A})) (button b (forever)) "
+        src += f"(real|none d {e.replace('X', read)})"
+        accepted(src)
+        compile_error(src.replace("real|none d", "real d"))
+
+    def test_a_default_for_the_duration_of_an_animation_that_never_ends(self):
+        src = f"{K}(animation forever () (in-order (rounds none) {A})) (button b (forever)) "
+        assert value(src + "(real d (or? forever.duration 10))", "d") == 10
+        accepted(src + "(real d (or? forever.duration k))")
+
+    @pytest.mark.parametrize("read", ["grow", "(grow)"])
+    def test_the_duration_of_a_use_of_an_animation(self, read):
+        e = f"(let ((m {read})) m.duration)"
+        assert value(f"{K}(animation grow () {A}) (real d {e})", "d") == 1
+        assert value(f"{K}(animation grow () {A}) (real d grow.duration)", "d") == 1
 
     def test_duration_is_const(self):
         grow = f"{K}(movement grow k (to 1) (duration 3)) "

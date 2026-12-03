@@ -288,8 +288,9 @@ export class Player {
 
   /**
    * Writes the values of state j of a play or a stepper (the author, 2026-11-13): for state 0,
-   * the from of each move of the first step that gives one; for state j from 1, each value the
-   * steps 1 to j move, at the last to written for it, read now.
+   * the value of each jump in the first step after which another move of the same target starts
+   * at the same instant, which is what a move with a from is (Rule sugar-rewrites); for state j
+   * from 1, each value the steps 1 to j move, at the last to written for it, read now.
    */
   setState(j: number): void {
     this.rt.jump(() => {
@@ -318,13 +319,17 @@ export class Player {
     const rt = this.rt;
     const out = new Map<string, [Move, unknown]>();
     const order = [...this.moves].sort((a, b) => a.top - b.top || a.start - b.start || a.stage - b.stage);
-    for (const m of order) {
+    const target = (m: Move) => `${m.id}:${m.attr ?? ""}`;
+    order.forEach((m, i) => {
       const tr = rt.objects[m.transition]!;
-      const k = `${m.id}:${m.attr ?? ""}`;
+      const k = target(m);
+      if (j === 0 && m.top === 0 && m.duration === 0 && tr.to && !out.has(k)) {
+        const next = order.slice(i + 1).find((n) => target(n) === k);
+        if (next && Math.abs(next.start - m.start) <= eps(m.start)) out.set(k, [m, rt.evaluate(tr.to)]);
+      }
       // A move with no to ends where it started, so it fixes no value of its own.
-      if (j === 0 && m.top === 0 && tr.from && !out.has(k)) out.set(k, [m, rt.evaluate(tr.from)]);
       if (j > 0 && m.top < j && tr.to) out.set(k, [m, rt.evaluate(tr.to)]);
-    }
+    });
     return [...out.values()];
   }
 

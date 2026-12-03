@@ -29,7 +29,7 @@ import { Runtime, show } from "./runtime.ts";
 import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
 import { Showings } from "./standins.ts";
-import { DrawMemo, type Look, draw, elementsMade, fitBox, lookBox, shapesOf, viewOf, zoom } from "./svg.ts";
+import { DrawMemo, type Look, draw, elementsMade, fitBox, fontCss, lookBox, shapesOf, viewOf, zoom } from "./svg.ts";
 import { type Ease, applyEase } from "./transitions.ts";
 
 export { SPEC_VERSION };
@@ -972,10 +972,7 @@ export class MtpReadout extends MtpPart {
     this.present(text);
     this.say = () => {
       text.data = String(rt.value(readout, "value"));
-      const font = rt.objects[readout]!.attrs?.font ? (rt.value(readout, "font") as Record<string, unknown>) : null;
-      for (const part of ["family", "style", "weight"]) {
-        if (font?.[part] !== null && font?.[part] !== undefined) this.style.setProperty(`font-${part}`, String(font[part]));
-      }
+      for (const [part, css] of Object.entries(fontCss(rt, readout))) this.style.setProperty(`font-${part}`, css);
     };
     this.say();
   }

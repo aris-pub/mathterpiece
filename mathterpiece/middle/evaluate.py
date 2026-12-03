@@ -18,7 +18,7 @@ from mathterpiece import builtins as old_builtins
 from mathterpiece import colors
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.resolve import Def, Ref
-from mathterpiece.middle.types import held
+from mathterpiece.middle.types import ListT, Refined, Type, held
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -59,6 +59,25 @@ class TooDeep(Exception):
     """A call goes beyond the call depth limit."""
 
 
+def _meets(v, t: Type) -> bool:
+    """Whether a value meets the conditions of a type (Rule constraints)."""
+    if isinstance(t, ListT):
+        return t.length is None or not isinstance(v, list) or len(v) == t.length
+    if not isinstance(t, Refined):
+        return True
+    if t.length is not None and isinstance(v, str) and len(v) != t.length:
+        return False
+    if t.one_of is not None and not any(_equal(v, c) for c in t.one_of):
+        return False
+    if _is_number(v) and not isinstance(v, complex):
+        x = Fraction(v)
+        if t.lo is not None and (x < t.lo or t.lo_open and x == t.lo):
+            return False
+        if t.hi is not None and (x > t.hi or t.hi_open and x == t.hi):
+            return False
+    return True
+
+
 @dataclass
 class Closure:
     params: list[int]
@@ -66,9 +85,9 @@ class Closure:
     env: dict
     # The default of each parameter that has one, by its key.
     defaults: dict = field(default_factory=dict)
-    # For a result type that includes none, its comparisons (lo, hi, lo_open, hi_open): a result
-    # that breaks them is none (Rule unproved-conditions).
-    result: tuple | None = None
+    # For a result type that includes none, that type without none: a result that breaks its
+    # conditions is none (Rule unproved-conditions).
+    result: Type | None = None
     # For a declared function, its declaration and the values that it captured there. Each read
     # makes a new Closure, so two Closures with the same of both are the same object (Rule
     # identity).
@@ -160,7 +179,7 @@ class Evaluator:
         # in that copy.
         self.captured: dict[int, dict] = {}
         self.defaults: dict[int, dict] = {}
-        self.results: dict[int, tuple] = {}
+        self.results: dict[int, Type] = {}
         # For an expression node or the key of a parameter, the ends lo and hi of its modular
         # type, or None.
         self.modular = None
@@ -447,16 +466,8 @@ class Evaluator:
                 v = self.evaluate(fn.body, env)
             finally:
                 self.depth -= 1
-            if fn.result is not None and _is_number(v) and not isinstance(v, complex):
-                lo, hi, lo_open, hi_open = fn.result
-                x = Fraction(v)
-                if (
-                    lo is not None
-                    and (x < lo or lo_open and x == lo)
-                    or hi is not None
-                    and (x > hi or hi_open and x == hi)
-                ):
-                    return None
+            if fn.result is not None and v is not None and not _meets(v, fn.result):
+                return None
             return v
         if isinstance(fn, tuple) and fn and fn[0] == "builtin":
             return self.builtin(fn[1], args, named)

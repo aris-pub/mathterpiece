@@ -36,6 +36,66 @@ class TestUnprovedConditions:
     @pytest.mark.parametrize(
         "src",
         [
+            "(real|none v (* 2 3) (<= 3))",
+            "(string|none v (concat 'a' 'b') (one-of 'a'))",
+            "(list[int]|none v (range 0 3) (length 2))",
+            "(scene s (circle|none c (r (- 1 2))))",
+        ],
+    )
+    def test_a_known_value_where_the_type_includes_none(self, src):
+        compile_error(src)
+
+    @pytest.mark.parametrize(
+        "src, conditions",
+        [
+            ("(real q 1) (real|none v (* q 1) (one-of 1 2))", [["one-of", [1, 2]]]),
+            ("(string q 'a') (string|none v q (one-of 'a' 'b'))", [["one-of", ["a", "b"]]]),
+            (
+                "(real|none q 1) (string|none v (if (= q 1) 'a' 'z') (one-of 'a' 'b'))",
+                [["one-of", ["a", "b"]]],
+            ),
+            (
+                "(list[real] q {1 2}) (list[real]|none v (map q (fn x (* 2 x))) (length 2))",
+                [["length", 2]],
+            ),
+        ],
+    )
+    def test_the_check_of_a_bound_variable(self, src, conditions):
+        bound = obj(mtpc(src), "v")["value"]["bound"]
+        assert bound[0] == "check"
+        assert bound[3] == conditions
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real q 1) (real v (* q 1) (one-of 1 2))",
+            "(list[real] q {1 2}) (list[real] v (map q (fn x (* 2 x))) (length 2))",
+        ],
+    )
+    def test_a_bound_variable_whose_type_has_no_none(self, src):
+        compile_error(src)
+
+    def test_an_attribute_whose_type_includes_none(self):
+        d = mtpc("(string q 'dart') (scene s (line l (from [0 0]) (to [1 1]) (head-start q)))")
+        assert obj(d, "l")["attrs"]["head-start"]["bound"][0] == "check"
+
+    def test_the_choices_and_the_length_of_a_result(self):
+        f = "(func[(string|none (one-of 'a' 'b'))] f ((string x)) x) "
+        assert value(f + "(string|none v (f 'z'))", "v") is None
+        assert value(f + "(string|none v (f 'a'))", "v") == "a"
+        (g,) = mtpc(f + "(string q 'a') (string|none v (f q))")["functions"]
+        assert g["body"][0] == "check"
+        f = "(func[(list[real]|none (length 2))] f ((list[real] x)) x) "
+        assert value(f + "(list[real]|none v (f {1 2 3}))", "v") is None
+        (g,) = mtpc(f + "(list[real] q {1}) (list[real]|none v (f q))")["functions"]
+        assert g["body"][0] == "check"
+
+    def test_a_call_that_is_none_in_the_prove_step(self):
+        accepted(H + "(real|none v (h -1) (>= 0))")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
             "(real a 1) (func g (((real (>= 0)) x)) (* 2 x)) (real v (g a))",
             "(real a 1) (motif m ((real w 1 (>= 0))) (circle c (r w))) (scene s (m p (w a)))",
         ],

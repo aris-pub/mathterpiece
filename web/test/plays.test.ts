@@ -190,6 +190,24 @@ describe("a play", () => {
       expect(v("j")).toBeCloseTo(5.5);
     });
 
+    it("has a step for a jump and one for the move after it (Rule movement-steps)", () => {
+      const [, , v] = page(`<mtp-play model="m" name="jumped"></mtp-play>`);
+      const element = document.querySelector("mtp-play")!;
+      expect(element.querySelectorAll('[data-mtp-input^="bar-"]').length).toBe(2);
+      input(element, "button").click();
+      expect(v("j")).toBe(5);
+      expect(v("jumped", "step")).toBe(2);
+      pass(0.1);
+      pass(0.5);
+      expect(v("j")).toBeCloseTo(5.5);
+      pass(1);
+      expect(v("j")).toBe(6);
+      expect(v("jumped", "playing")).toBe(false);
+      // At the last step, a press plays again from state 0.
+      input(element, "button").click();
+      expect(v("j")).toBe(5);
+    });
+
     it("plays across a rest between steps, and stays at the step before during it", () => {
       const [, , v] = page(`<mtp-play model="m" name="rested"></mtp-play>`);
       input(document.querySelector("mtp-play")!, "button").click();

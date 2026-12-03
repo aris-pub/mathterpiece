@@ -360,6 +360,9 @@ class _Resolver:
         # Whether a declaration so far takes its name from a string, by (name S) or as a term of a
         # formula whose string is not known before the fold step.
         self.built_names = False
+        # The keys of the names that the scene declares, and whether its body is being resolved.
+        self.in_scene: set[int] = set()
+        self.scene = False
         self.left: list = []
 
     def file(self, forms: tuple[Node, ...], path: Path | None) -> tuple:
@@ -600,6 +603,13 @@ class _Resolver:
             return self.expr(node, scope)
         head = _head(node)
         first = node.items[0]
+        if head == "scene" and not self.scene:
+            self.scene, before = True, set(scope.file.names.values())
+            try:
+                return self.item(node, scope)
+            finally:
+                self.scene = False
+                self.in_scene |= set(scope.file.names.values()) - before
         if head == "import":
             return self.import_(node, scope)
         if head == "let":
@@ -672,7 +682,9 @@ class _Resolver:
                 rules=("declared-names",),
             )
         target = scope.body
-        if getattr(target, "motif", False) and text in target.file.names:
+        # A shape of the scene is not declared at the top level.
+        top = {t for t, key in target.file.names.items() if key not in self.in_scene}
+        if getattr(target, "motif", False) and text in top:
             raise CompileError(
                 f"{text!r} is declared at the top level of the file, so a motif may not declare it",
                 node.pos,

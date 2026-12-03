@@ -766,13 +766,8 @@ function text(rt: Runtime, i: number, unitsPerPx: number): Drawn {
   if (anchor === "middle" || anchor === "end") el.attrs["text-anchor"] = anchor as string;
   const baseline = { top: "hanging", middle: "central", bottom: "text-after-edge" }[rt.value(i, "valign") as string];
   if (baseline) el.attrs["dominant-baseline"] = baseline;
-  const font = rt.value(i, "font") as Record<string, unknown>;
   el.attrs["font-size"] = fontSize(rt, i, unitsPerPx);
-  const variable = tokenOf(rt, i, "font");
-  for (const part of ["family", "style", "weight"]) {
-    const css = variable === null ? font[part] : fontPartCss(rt, rt.id(variable), part);
-    if (css !== null && css !== undefined) el.style[`font-${part}`] = String(css);
-  }
+  for (const [part, css] of Object.entries(fontCss(rt, i))) el.style[`font-${part}`] = css;
   return el;
 }
 
@@ -814,6 +809,19 @@ function fontPartCss(rt: Runtime, id: number, part: string): string {
   const own = (rt.value(id, null) as Record<string, unknown>)[part];
   const fallback = link !== undefined ? fontPartCss(rt, link, part) : own === null ? null : String(own);
   return `var(${cssVariable(o.name!)}-${part}${fallback === null ? "" : `, ${fallback}`})`;
+}
+
+/** The family, the style and the weight of the font of a text or a readout, each as CSS, when it
+ * has one (docs/spec/page-interface.md, rule page-custom-properties). */
+export function fontCss(rt: Runtime, i: number): Record<string, string> {
+  const font = rt.value(i, "font") as Record<string, unknown> | null;
+  const variable = tokenOf(rt, i, "font");
+  const out: Record<string, string> = {};
+  for (const part of ["family", "style", "weight"]) {
+    const css = variable === null ? font?.[part] : fontPartCss(rt, rt.id(variable), part);
+    if (css !== null && css !== undefined) out[part] = String(css);
+  }
+  return out;
 }
 
 // The name of the token variable an attribute reads directly, if it does.

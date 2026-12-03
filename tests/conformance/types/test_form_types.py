@@ -93,3 +93,25 @@ class TestAnAttributeOfAUnion:
         accepted(SHAPES + "(real" + read)
         compile_error(SHAPES + "(int" + read)
         compile_error(SHAPES + "(string v (. (if t c w) 'x'))")
+
+
+@rule("form-types")
+class TestAttributesOfAKind:
+    @pytest.mark.parametrize("read", ["c.foo", "(. c 'foo')", "c.width", "c.length", "c.members"])
+    def test_an_attribute_that_the_kind_of_a_shape_does_not_have(self, read):
+        compile_error(f"(scene s (circle c (r 1))) (real v {read})")
+
+    def test_an_attribute_that_the_kind_of_a_parameter_does_not_have(self):
+        compile_error("(func f ((circle z)) z.foo) (scene s (circle c (r 1))) (real v (f c))")
+
+    def test_an_attribute_that_a_term_does_not_have(self):
+        compile_error("(formula f $'\\term{a}{x}' (term a)) (real v f.a.foo)")
+        accepted("(formula f $'\\term{a}{x}' (term a)) (real v f.a.opacity)")
+
+    def test_the_attributes_of_every_kind_of_shape(self):
+        kinds = "(circle c (r 1))", "(line c (from [0 0]) (to [1 1]))", "(text c 'a')"
+        for shape in kinds:
+            accepted(
+                f"(scene s {shape}) (real x c.x) (point p c.pos) (point q c.shift)"
+                " (real r c.rotate) (color|none w c.stroke)"
+            )

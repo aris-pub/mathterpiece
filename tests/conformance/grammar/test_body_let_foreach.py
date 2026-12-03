@@ -204,5 +204,50 @@ class TestBodyLetForeach:
     def test_a_foreach_in_a_body_that_holds_expressions(self, src):
         accepted(src)
 
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(int n N (foreach k 3 (>= k)))",
+            "(int n N (let ((k 2)) (>= k)))",
+            "(int n N (foreach k 2 (foreach j 2 (>= (+ k j)))))",
+            "(int n N (foreach k 2 (let ((j k)) (>= (+ k j)))))",
+            "(type t real (foreach k {0 2} (>= k))) (t n N)",
+            "((real (foreach k {0 2} (>= k))) n N)",
+            "(func f (((real (foreach k {0 2} (>= k))) x)) x) (real v (f N))",
+            "(record p (real x N (>= N))) (interface i (real x (foreach k {0 2} (>= k))))"
+            " (func f ((i q)) q.x) (real v (f p))",
+        ],
+    )
+    def test_the_conditions_in_a_foreach_or_a_let_count(self, src):
+        accepted(src.replace("N", "2"))
+        compile_error(src.replace("N", "1"))
+
+    def test_the_type_of_a_variable_holds_the_conditions_in_a_foreach(self):
+        d = mtpc("(int n 2 (foreach k {2} (>= k)) (let ((m 5)) (<= m)))")
+        assert d["objects"][0]["type"]["constraints"] == [[">=", 2], ["<=", 5]]
+
+    @pytest.mark.parametrize(
+        "body", ["(foreach i {0 2} (>= k i))", "(foreach i {0 2} (let ((j i)) (>= k j)))"]
+    )
+    def test_the_guards_in_a_foreach_count(self, body):
+        d = mtpc(f"(real k 1) (slider sl k (from 0) (to 1) {body})")
+        (slider,) = [o for o in d["objects"] if o["kind"] == "slider"]
+        assert [c["limit"]["free"] for c in slider["conditions"]] == [0, 2]
+        assert all(c["target"] == [0, None] and c["op"] == ">=" for c in slider["conditions"])
+
+    def test_a_guard_in_a_foreach_over_shapes(self):
+        d = mtpc(
+            "(scene s (circle a (r 1)) (circle b (r 1))) (button go (at-once (jump a.r 2)"
+            " (jump b.r 2)) (foreach c {a b} (<= c.r 5)))"
+        )
+        (button,) = [o for o in d["objects"] if o["kind"] == "button"]
+        assert [c["target"] for c in button["conditions"]] == [
+            [d["names"]["a"], "r"],
+            [d["names"]["b"], "r"],
+        ]
+
+    def test_a_guard_in_a_foreach_that_limits_nothing_is_an_error(self):
+        compile_error("(real k 1) (real j 1) (slider sl k (from 0) (to 1) (foreach i 2 (>= j i)))")
+
     def test_an_exists_when_names_a_shape_declared_before_it(self):
         compile_error("(scene s (group g (exists-when c true) (circle|none c (r 1))))")

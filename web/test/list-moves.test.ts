@@ -85,4 +85,12 @@ describe("lerp of two lists", () => {
     expect(v("lc")).toEqual(["#800080ff"]);
     expect(v("ld")).toBeNull();
   });
+
+  it("uses the transparent color for each color that is none (Rule number-functions)", () => {
+    const rt = load("list-moves");
+    const v = (name: string) => rt.value(rt.id(name), null);
+    expect(v("lnn")).toEqual(["#00000000", "#ff0000ff"]);
+    expect(v("lnn")).toEqual(v("fnn"));
+    expect(v("nn")).toBe("#00000000");
+  });
 });

@@ -32,6 +32,7 @@ from mathterpiece.middle.evaluate import (
 from mathterpiece.middle.prove import (
     NOT_KNOWN,
     SHAPE_ATTRIBUTES,
+    _is_condition,
     _label,
     _members,
     _Prover,
@@ -43,6 +44,7 @@ from mathterpiece.middle.prove import (
 from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
+from mathterpiece.middle.writers import holds_guards
 from mathterpiece.model import (
     Attribute,
     BuiltinRef,
@@ -118,10 +120,10 @@ def old_type(t: new.Type) -> old.Type:
     if isinstance(t, new.Union):
         if new.NONE in t.members:
             return old.Maybe(old_type(new.without_none(t)))
-        kinds = {m.kind for m in t.members if isinstance(m, new.Obj)}
-        if len(kinds) == len(t.members) or kinds & {"motif", "variant"}:
-            if all(new._obj_above(k, "shape") for k in kinds):
-                return old.ShapeT("shape")
+        shapes = {*SHAPE_ATTRIBUTES, "shape", "motif", "variant"}
+        if all(isinstance(m, new.Obj) and m.kind in shapes for m in t.members):
+            # A shape of one of several kinds (Rule mtpc-types).
+            return old.ShapeT("shape")
         return old_type(sorted(t.members, key=str)[0])
     if isinstance(t, new.Modular):
         return old.Refine(old_type(t.base), (("wrap", _plain(t.lo), _plain(t.hi)),))
@@ -896,13 +898,13 @@ class _Lowerer:
         declared = self.declared_type(node)
         if isinstance(declared, new.ListT) and declared.item == new.UNKNOWN:
             # list with no item type takes the type of its value (Rule type-forms).
-            values = [x for x in node.items[2:] if not _condition(x)]
+            values = [x for x in node.items[2:] if not _is_condition(x)]
             have = new.without_none(self.prover.type_of_node(values[0])) if values else None
             if isinstance(have, new.ListT):
                 declared = new.ListT(_strip_ranges(have.item))
         named = self.named_type(node.items[0], declared)
-        values = [x for x in node.items[2:] if not _condition(x)]
-        conditions = [x for x in node.items[2:] if _condition(x)]
+        values = [x for x in node.items[2:] if not _is_condition(x)]
+        conditions = [x for x in node.items[2:] if _is_condition(x)]
         attr = Attribute(named or old_type(declared))
         if _label(node) == "rand-seed":
             # The prove step reads rand-seed as int, and the .mtpc writes it as its own type, so
@@ -984,17 +986,12 @@ class _Lowerer:
         includes none, held in a check that makes it none where it breaks them (Rule
         unproved-conditions)."""
         target = new.without_none(declared)
-        if not new.has_none(declared) or not isinstance(target, new.Refined):
+        if not new.has_none(declared) or not isinstance(target, (new.Refined, new.ListT)):
             return e
         if self.prover.meets(self.prover.type_of_node(node), target):
             return e
-        constraints = []
-        if target.lo is not None:
-            constraints.append((">" if target.lo_open else ">=", _plain(target.lo)))
-        if target.hi is not None:
-            constraints.append(("<" if target.hi_open else "<=", _plain(target.hi)))
-        if target.length is not None:
-            constraints.append(("length", target.length))
+        kept = old_type(target)
+        constraints = kept.constraints if isinstance(kept, old.Refine) else ()
         if not constraints:
             return e
         t = old_type(_strip_ranges(declared))
@@ -1002,7 +999,8 @@ class _Lowerer:
 
     def declared_type(self, node: Form) -> new.Type:
         t = self.prover.type_(node.items[0])
-        conditions = [x for x in node.items[2:] if _condition(x) and _label(x) != "doc"]
+        conditions = [x for x in node.items[2:] if _is_condition(x) and _label(x) != "doc"]
+        conditions = self.prover.body_copies(conditions)
         return self.prover.refined(t, conditions) if conditions else t
 
     def function(self, node: Form) -> int:
@@ -1048,14 +1046,7 @@ class _Lowerer:
             # A body that may break the conditions of a result type that includes none is none
             # there (Rule unproved-conditions).
             f.body = self.checked(f.body, body, declared)
-            target = new.without_none(declared)
-            if isinstance(target, new.Refined):
-                self.evaluator.results[name.decl] = (
-                    target.lo,
-                    target.hi,
-                    target.lo_open,
-                    target.hi_open,
-                )
+            self.evaluator.results[name.decl] = new.without_none(declared)
         f.deps = f.body.deps
         return fid
 
@@ -1314,12 +1305,15 @@ class _Lowerer:
                 given[label] = defaults[label]
             if label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
-                if _nullable(node) and attrs[label].expr is not None and "value" in spec:
-                    # An attribute of a shape declared H|none that may break its conditions makes
-                    # the shape none there (Rule unproved-conditions).
+                if attrs[label].expr is not None and "value" in spec:
+                    # An attribute that may break its conditions is none there when its type
+                    # includes none, and makes a shape declared H|none none (Rule
+                    # unproved-conditions).
                     sig_t = signature_type(spec["value"])
+                    if _nullable(node):
+                        sig_t = new.union(sig_t, new.NONE)
                     attrs[label].expr = self.checked(
-                        attrs[label].expr, given[label].items[1], new.union(sig_t, new.NONE)
+                        attrs[label].expr, given[label].items[1], sig_t
                     )
             else:
                 attrs[label] = Attribute(t, self.default(spec, kind, label))
@@ -1614,7 +1608,9 @@ class _Lowerer:
                 attrs["zoom"] = Attribute(old.BOOL, lo != hi)
             elif label in ("toggle-duration", "toggle-ease") and kind == "canvas":
                 toggle[label] = x
-            elif label in ("doc", "label", "kind", "font"):
+            elif label == "font" and kind == "readout":
+                attrs["font"] = self.attribute(x.items[1], old.FONT)
+            elif label in ("doc", "label", "kind"):
                 continue
             elif kind == "readout" and "value" not in attrs:
                 attrs["value"] = self.attribute(x, old.STRING)
@@ -1647,9 +1643,9 @@ class _Lowerer:
                 obj.data["fit"] = True
         if kind == "readout":
             attrs.setdefault("value", Attribute(old.STRING, ""))
-            # The compiler reads no (font …) of a readout, so its font is none, and its type holds
-            # none (Rule mtpc-values).
-            attrs["font"] = Attribute(old.Maybe(old.FONT), None)
+            # The font of a readout with no (font …) is none, and its type holds none (Rule
+            # mtpc-values).
+            attrs.setdefault("font", Attribute(old.Maybe(old.FONT), None))
         for x in listeners:
             self.view_item(x, i)
 
@@ -1742,8 +1738,8 @@ class _Lowerer:
                 data.setdefault("named", {})[label] = x
             elif label == "doc":
                 data["doc"] = self.known(x.items[1])
-            elif _is_guard(x):
-                data["conditions"].append(x)
+            elif holds_guards(x):
+                data["conditions"] += self.prover.body_copies([x])
             else:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
@@ -1879,6 +1875,11 @@ class _Lowerer:
                 return (bound.args[0], bound.args[1])
         if self.object_id(node, env) is not None:
             return (self.object_id(node, env), None)
+        if isinstance(node, Name) or _label(node) == "name":
+            # A name built from values (Rule names-from-values).
+            e = self.expr(node, env or {})
+            if e.op == "read":
+                return (e.args[0], e.args[1])
         if (
             _label(node) == "."
             and isinstance(node.items[1], Ref)
@@ -1977,13 +1978,12 @@ class _Lowerer:
             "ease": Attribute(old.Prim("ease"), ease),
         }
         where = self.target(target, env)
-        for end in ("to", "from"):
-            if end in named:
-                attrs[end] = self.attribute_in(named[end].items[1], env)
-                t = self.container_type(where)
-                if t is not None and not attrs[end].bound and attrs[end].value is not None:
-                    # A known end is a value of the type of what the move writes.
-                    attrs[end] = Attribute(t, attrs[end].value)
+        if "to" in named:
+            attrs["to"] = self.attribute_in(named["to"].items[1], env)
+            t = self.container_type(where)
+            if t is not None and not attrs["to"].bound and attrs["to"].value is not None:
+                # A known end is a value of the type of what the move writes.
+                attrs["to"] = Attribute(t, attrs["to"].value)
         path = self.function_value(named["path"].items[1], env) if "path" in named else None
         if path is not None and not (
             isinstance(path, Attribute) and path.value == BuiltinRef("lerp")
@@ -2100,22 +2100,6 @@ class _Lowerer:
                 members.append(x)
         if "lag" in inner_defaults:
             lag = self.number_of(inner_defaults["lag"], None, lag)
-        if (
-            lag >= 1
-            and rounds == 1
-            and len(members) == 2
-            and not any(isinstance(m, tuple) for m in members)
-            and _is_from_pair(*members)
-        ):
-            # (move V (from F) …), which the rewrite step wrote as a jump of V to F and then the
-            # move: the .mtpc has it as one move with a from, from which the runtime works out
-            # the state that a play starts in.
-            jump, move = members
-            start = next(x for x in jump.items[2:] if _label(x) == "to")
-            merged = Form(
-                (*move.items, Form((Name(("from",)), start.items[1]), start.pos)), move.pos
-            )
-            return self.move_step(merged, env, inner_defaults)
         steps = []
         for m in members:
             if isinstance(m, tuple):
@@ -2252,7 +2236,7 @@ class _Lowerer:
                 tex_arg = [
                     a
                     for a in (forms[decl].items[2:] if decl in forms else ())
-                    if not _label(a) or _label(a) in ("fmt", "concat")
+                    if _label(a) not in named and _label(a) != "doc"
                 ]
                 if tex_arg:
                     texts.append((attrs, tex_arg[0]))
@@ -2321,7 +2305,7 @@ class _Lowerer:
             t = old_type(_strip_ranges(self.prover.types.get(key, new.UNKNOWN)))
             default = (
                 p.items[2]
-                if isinstance(p, Form) and len(p.items) > 2 and not _condition(p.items[2])
+                if isinstance(p, Form) and len(p.items) > 2 and not _is_condition(p.items[2])
                 else None
             )
             params.append(Param(label, t, default, self.safe_known(default)))
@@ -2473,7 +2457,7 @@ class _Lowerer:
         """A variable of a motif's body, which is an attribute of each shape of the motif."""
         name: Def = node.items[1]
         declared = self.declared_type(node)
-        values = [x for x in node.items[2:] if not _condition(x)]
+        values = [x for x in node.items[2:] if not _is_condition(x)]
         t = old_type(_strip_ranges(declared))
         attr = self.attribute(values[0], t) if values else Attribute(t, _default_value(declared))
         attr.doc = _doc(node)
@@ -3118,36 +3102,11 @@ CONTROLS_WITH_TARGET = frozenset(
 )
 
 
-def _is_guard(x: Node) -> bool:
-    return (
-        isinstance(x, Form)
-        and len(x.items) == 3
-        and isinstance(x.items[0], Ref)
-        and x.items[0].text in ("<", "<=", ">", ">=")
-    )
-
-
 def _is_dice_roll(x: Node, lowerer) -> bool:
     return (
         isinstance(x, Form)
         and isinstance(x.items[0], Ref)
         and lowerer.rand_names.get(x.items[0].decl) == "dice-roll"
-    )
-
-
-def _is_from_pair(first: Node, second: Node) -> bool:
-    """Whether two movements are the jump and the move that a move with a from is written as."""
-    if _label(first) != "move" or _label(second) != "move":
-        return False
-    if len(first.items) < 2 or len(second.items) < 2 or first.items[1] != second.items[1]:
-        return False
-    named = {_label(x): x for x in first.items[2:]}
-    duration = named.get("duration")
-    return (
-        set(named) == {"to", "duration"}
-        and isinstance(duration.items[1], IntLit)
-        and duration.items[1].value == 0
-        and not any(_label(x) == "from" for x in second.items[2:])
     )
 
 
@@ -3245,7 +3204,7 @@ def _param_defaults(params) -> dict:
     """The default of each parameter that has one, by the parameter's key."""
     out = {}
     for p in params:
-        if isinstance(p, Form) and len(p.items) > 2 and not _condition(p.items[2]):
+        if isinstance(p, Form) and len(p.items) > 2 and not _is_condition(p.items[2]):
             out[_param_key(p)] = p.items[2]
     return out
 
@@ -3321,13 +3280,6 @@ def _named(x: Node) -> bool:
             "foreach",
         )
     )
-
-
-def _condition(x: Node) -> bool:
-    label = _label(x)
-    if label in (">=", ">", "<=", "<", "length"):
-        return len(x.items) == 2
-    return label in ("one-of", "const", "doc")
 
 
 def _reads(node: Node) -> bool:

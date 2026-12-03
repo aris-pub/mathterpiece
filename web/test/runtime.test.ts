@@ -97,6 +97,14 @@ describe("writes", () => {
 });
 
 describe("reads and frames", () => {
+  it("converts only the attributes that are points (Rule mtpc-frames)", () => {
+    const rt = load("frames");
+    expect(rt.value(rt.id("sweep"), null)).toBe(60);
+    expect(rt.value(rt.id("width"), null)).toBe(3);
+    expect(rt.value(rt.id("end"), null)).toEqual([3, 1]);
+    expect((rt.objects[rt.id("sweep")]!.value as { deps: unknown }).deps).toEqual([[rt.id("r"), "to"]]);
+  });
+
   it("converts a position through the transforms not shared with the reader", () => {
     const rt = load("frames");
     // q sits in g, so it reads p.x in g's frame; read from outside, g's translate counts.
