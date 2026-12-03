@@ -25,7 +25,7 @@ import {
   toggledList,
   valueAt,
 } from "./jumpers.ts";
-import { Runtime, show } from "./runtime.ts";
+import { Runtime, literal, show } from "./runtime.ts";
 import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
 import { Showings } from "./standins.ts";
@@ -2624,7 +2624,7 @@ function choicesOf(rt: Runtime, obj: Obj): Choice[] {
   return (obj.options ?? []).map((o) => {
     const value = () => rt.evaluate(o.value);
     const label = o.label;
-    const shown = label ? () => String(rt.evaluate(label)) : () => show(value(), rt.core(o.value.type), "");
+    const shown = label ? () => String(rt.evaluate(label)) : () => literal(value(), o.value.type, (t) => rt.core(t));
     return { value, text: () => textPart(shown, Boolean(label && o["label-tex"])) };
   });
 }
