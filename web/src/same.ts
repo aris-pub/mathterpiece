@@ -1,3 +1,5 @@
+import { isBig, toReal } from "./exact.ts";
+
 // Whether two values are the same for reading a play's or a stepper's step from the scene, and a
 // canvas's rest (the author, 2026-11-12 and 2026-11-13): reals within about a millionth of their
 // size, points and lists when each of their numbers is, and bools, strings and choices exactly. A
@@ -7,6 +9,7 @@ const TOLERANCE = 1e-6;
 const FLOOR = 1e-12;
 
 export function same(a: unknown, b: unknown): boolean {
+  if (isBig(a) || isBig(b)) return same(toReal(a), toReal(b));
   if (typeof a === "number" && typeof b === "number") {
     const d = Math.abs(a - b);
     return a === b || d <= FLOOR || d <= TOLERANCE * Math.max(Math.abs(a), Math.abs(b));

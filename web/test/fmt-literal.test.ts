@@ -36,7 +36,7 @@ describe("fmt with no format", () => {
   });
 
   // The runtime holds a ratio as a real until exact ratios land (bead mtp-ydd4.7.13).
-  it.fails("writes a ratio as N/D", () => {
+  it("writes a ratio as N/D", () => {
     expect([v("d"), v("fd")]).toEqual(["1/2", "1/2"]);
   });
 

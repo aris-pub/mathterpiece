@@ -249,17 +249,6 @@ drawing:
 | `complex` | two binary64 numbers |
 ```
 
-:::{admonition} Code differs
-:class: note
-The runtime divides the two numbers of a ratio when it loads the .mtpc (`Runtime.decode` in
-web/src/runtime.ts), and computes ints and ratios as binary64 numbers (web/src/builtins.ts). The
-compiler computes them exactly, with Python's `Fraction` and ints (mathterpiece/middle/numbers.py).
-So while drawing, `(= (+ (/ n 10) 1/5) 3/10)` is false when n is 1, and the readout of the
-example below holds False when a slider writes 1 to n. `(+ (^ 2 60) 1)` is folded to
-1152921504606846977, and the runtime reads that value from the .mtpc as 1152921504606846976.
-Bead mtp-ydd4.7.13.
-:::
-
 ```{mtp-example}
 ; for n = 1 the sum is exactly 3/10, when folded and while drawing
 (int n 1 (>= 0) (<= 10))
@@ -638,14 +627,14 @@ The compiler and the runtime differ in these places, which the rules above do no
 
 | Where | When compiling | While drawing | Bead |
 |---|---|---|---|
-| ratios, and ints beyond 2⁵³ | exact | binary64 | mtp-ydd4.7.13 |
-| the functions on reals other than `+`, `-`, `*`, `/`, `sqrt` and `sum` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
+| the functions on reals other than `+`, `-`, `*`, `/`, `sqrt`, `sum`, `exp` and `log` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
 | `mod` of reals | exact | `a - b × ⌊a / b⌋`, so `(mod 5.5 0.1)` is 0 and not 0.0999999999999997 | mtp-ydd4.7.38 |
 
 So values of the functions in the second row are wrong in the last bits, which breaks
 {numref}`correctly-rounded-reals`. The compiler and the runtime differ for `sind` on 120 of 2,881
-angles from -360 to 360 degrees, a quarter of a degree apart, and for `sin`, `cos`, `tan`, `exp`,
-`log`, `atan`, `asin` and `acos` in the last bits on 4 to 40 percent of 1,031 values from -8 to 8.
+angles from -360 to 360 degrees, a quarter of a degree apart, and for `sin`, `cos`, `tan`,
+`atan`, `asin` and `acos` in the last bits on 4 to 40 percent of 1,031 values from -8 to 8. `exp` and `log` are worked out to 60 decimal
+digits at both times and then rounded to the nearest binary64 number.
 :::
 
 ## The number limit

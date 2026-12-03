@@ -397,6 +397,8 @@ function explain(e: SchemaError, found: unknown): string {
       return `the string must have at least ${count(p["limit"], "character")}`;
     case "maxLength":
       return `the string must have at most ${count(p["limit"], "character")}`;
+    case "pattern":
+      return `${shown(found)} is not written in the form that the schema allows here`;
     case "minimum":
     case "maximum":
     case "exclusiveMinimum":
