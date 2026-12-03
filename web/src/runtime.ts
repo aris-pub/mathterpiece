@@ -68,8 +68,9 @@ const fromPoints = (kind: string) => CORNERS[kind] !== undefined || THROUGH_POIN
 const isPoint = (p: unknown): p is number[] => Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number";
 // The attributes a write of such a shape's x, y or pos writes.
 const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], curve: ["from", "to", "controls"] };
-// Attributes that are points in their shape's frame, which a read converts.
-const POINT_ATTRS = new Set(["from", "to", "a", "b", "c"]);
+// The attributes of each kind that are points in their shape's frame, which a read converts. The from
+// and the to of an arc and of a ring are angles.
+const POINT_ATTRS: Record<string, string[]> = { ...CORNERS, curve: ["from", "to"] };
 // The built-ins that decide something with none themselves; every other one gives none when an
 // argument is none (type-system.md 5.c).
 const NONE_AWARE = new Set(["or?", "none?", "some?", "somes", "=", "!=", "lerp"]);
@@ -1768,7 +1769,7 @@ export class Runtime {
     if (o["fixed-size"] && attr === "pos") return this.exists(id) ? this.attrOf(id, "pos", frame) : null;
     const v = this.value(id, attr);
     if (attr === null || !SHAPES.has(o.kind) || v === null) return v;
-    const isPoint = attr === "pos" || POINT_ATTRS.has(attr);
+    const isPoint = attr === "pos" || Boolean(POINT_ATTRS[o.kind]?.includes(attr));
     const isCoord = attr === "x" || attr === "y";
     if (!isPoint && !isCoord) return v;
     const m = this.frameOf(id, frame);

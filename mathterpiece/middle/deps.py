@@ -14,8 +14,9 @@ import dataclasses
 from mathterpiece import types as old
 from mathterpiece.model import Attribute, Expr, ObjRef
 
-# The attributes that hold positions, which a read converts through frames (Rule mtpc-frames).
-POSITIONS = frozenset("pos x y from to a b c points controls".split())
+# The attributes of every kind that hold positions, which a read converts through frames (Rule
+# mtpc-frames), as those of PLACED_BY do.
+POSITIONS = frozenset({"pos", "x", "y"})
 # The attributes that place a shape that has no x and y of its own (Rule mtpc-shape-attributes).
 PLACED_BY = {
     "line": ("from", "to"),
@@ -175,7 +176,8 @@ class _Deps:
         else:
             # A spread, or a part of a shape of a motif.
             return set().union(*(self.attribute(m, label, frame) for m in obj.members))
-        return out | self.low.moves(i, frame) if label in POSITIONS else out
+        placed = label in POSITIONS or label in PLACED_BY.get(obj.kind, ())
+        return out | self.low.moves(i, frame) if placed else out
 
     # The entries that an expression may be, or None where they are not known.
 

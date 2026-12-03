@@ -1,4 +1,11 @@
+(motif wide ((real a 3 (>= 0))) (rect_ (width a) (height 1)))
 (scene s
+  (group h (shift [2 0]) (arc r (r 1) (from 10) (to 60)) (line l (from [0 0]) (to [1 1])) (wide w))
   (group g (shift [5 0]) (circle p (x 1)) (circle q (x p.x)))
   (real outside p.x))
 (real inside q.x)
+; An angle of an arc and a parameter named like a corner are no points, so a read in another frame
+; keeps them as they are.
+(real sweep h.r.to)
+(real width h.w.a)
+(point end h.l.to)
