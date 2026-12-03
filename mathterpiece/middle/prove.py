@@ -2297,6 +2297,19 @@ class _Prover:
             label = _label(node)
             if self.declares_built_name(node):
                 found.append((node, steps))
+            elif (
+                len(node.items) > 1
+                and isinstance(node.items[1], Def)
+                and label not in ("let", "foreach", "fn", "as")
+            ):
+                # Each copy declares the name in the scope around the foreach.
+                chain = [x for x, _ in steps if x is not None]
+                if any(len(self.copy_values(g, {})) > 1 for g in chain):
+                    self.fail(
+                        "each copy of the foreach declares the same name",
+                        node.items[1],
+                        rules=("one-declaration-per-scope",),
+                    )
             if label in ("motif", "variant", "animation", "func", "fn"):
                 return
             if label == "let" and len(node.items) > 1 and isinstance(node.items[1], Form):

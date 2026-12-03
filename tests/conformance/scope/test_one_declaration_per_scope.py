@@ -43,3 +43,27 @@ class TestOneDeclarationPerScope:
     )
     def test_the_copies_may_declare_a_name_of_another_scope(self, src):
         accepted(src)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(scene s (foreach k {} (circle c (r 1))))",
+            "(scene s (foreach k {} (group g (circle_ (r 1)))))",
+            "(scene s (foreach k {} (group_ (circle c (r 1)))))",
+            "(scene s (foreach k {} (let ((j k)) (circle c (r 1)))))",
+            "(scene s (foreach k {} (foreach j 1 (circle c (r 1)))))",
+            "(foreach k {} (real v k))",
+            "(real k 1) (foreach j {} (slider sl k (from 0) (to 1)))",
+            "(motif m () (foreach k {} (circle c (r 1)))) (scene s (m a))",
+        ],
+    )
+    def test_a_plain_name_in_the_copies_of_a_foreach(self, src):
+        accepted(src.replace("{}", "1"))
+        accepted(src.replace("{}", "{0}"))
+        compile_error(src.replace("{}", "2"))
+        compile_error(src.replace("{}", "{0 1}"))
+
+    def test_a_plain_name_in_copies_counted_while_drawing(self):
+        src = "(int n 1 (>= 0) (<= N)) (scene s (foreach k n (circle|none c (r 1))))"
+        accepted(src.replace("N", "1"))
+        compile_error(src.replace("N", "2"))
