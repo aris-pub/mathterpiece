@@ -92,7 +92,9 @@ class TestRangesOfReads:
         expr_range_is("(list[(real (>= 0) (<= 1))] xs {0.5 1})", "(. xs 0)", 0, 1)
 
     def test_a_modular_type(self):
-        expr_range_is("((modular int 0 4) m 1)", "m", 0, 4, "int")
+        # A modular type is a subtype only of itself, so the range is read through unwrap
+        # (Rule modular-types).
+        expr_range_is("((modular int 0 4) m 1)", "(unwrap m)", 0, 4, "int")
 
 
 @rule("range-rules")

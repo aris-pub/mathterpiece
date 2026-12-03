@@ -2119,6 +2119,14 @@ class _Prover:
                             return NONE
                         return _ranged(base, (ends[0], ends[1]))
                     return _ranged(base, rg.whole(0 if base == INT else 2))
+                if decl.text == "choice":
+                    # (choice xs) is none for an empty list, so it may be none unless the length
+                    # of xs is known and above 0 (Rule none-without-ranges).
+                    given = [x for x in items[1:] if not self.named_arg(x)]
+                    xs = without_none(self.type_of_node(given[0])) if given else None
+                    if isinstance(xs, ListT) and (xs.length or 0) > 0:
+                        return without_none(result)
+                    return union(result, NONE)
                 return result
             template = self.templates.get(fn.decl)
             if template is not None and _label(template) == "animation":
