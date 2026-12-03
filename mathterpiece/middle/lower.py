@@ -2504,7 +2504,9 @@ class _Lowerer:
             # The resolve step leaves a name that it does not know in a file that builds names
             # from strings, and no copy of a foreach built it (docs/spec/scope.md).
             raise CompileError(
-                f"no declaration of {node.parts[0]!r} comes before this use", node.pos
+                f"no declaration of {node.parts[0]!r} comes before this use",
+                node.pos,
+                rules=("declare-before-use",),
             )
         e = self._expr(node, env)
         if e.range is None and not e.known:
@@ -2531,7 +2533,9 @@ class _Lowerer:
 
             # Rule names-from-values: (name S) names a declaration that comes before it.
             raise CompileError(
-                f"no declaration of {node.parts[0]!r} comes before this use", node.pos
+                f"no declaration of {node.parts[0]!r} comes before this use",
+                node.pos,
+                rules=("declare-before-use",),
             )
         if self.base_env:
             env = {**self.base_env, **env}
@@ -2561,7 +2565,9 @@ class _Lowerer:
 
             # Rule names-from-values: (name S) names a declaration that comes before it.
             raise CompileError(
-                f"no declaration of {node.parts[0]!r} comes before this use", node.pos
+                f"no declaration of {node.parts[0]!r} comes before this use",
+                node.pos,
+                rules=("declare-before-use",),
             )
         if not isinstance(node, Form) or not node.items:
             return _lit(t, None)
@@ -2753,9 +2759,10 @@ class _Lowerer:
         if isinstance(key, StrLit):
             if key.value == "name" and whole.op == "obj":
                 return _lit(t, self.model.objects[whole.args[0]].name)
-            if whole.op == "obj" and (
-                fixed := self.fixed_position(whole.args[0], key.value, t)
-            ) is not None:
+            if (
+                whole.op == "obj"
+                and (fixed := self.fixed_position(whole.args[0], key.value, t)) is not None
+            ):
                 return fixed
             if whole.op == "obj" and key.value not in ("name",):
                 member = self.member_named(whole.args[0], key.value)
