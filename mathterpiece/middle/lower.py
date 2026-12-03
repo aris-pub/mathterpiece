@@ -1868,7 +1868,7 @@ class _Lowerer:
                     data["labels"] = [self.known(x) for x in named["labels"].items[1:]]
                 if "rest" in named:
                     data["rest"] = self.known(named["rest"].items[1])
-        attrs.setdefault("label", Attribute(old.STRING, obj.name or ""))
+        attrs.setdefault("label", Attribute(old.STRING, ""))
         if kind not in COMPONENTS:
             obj.attrs = {}
         data["conditions"] = [self.guard(g, env) for g in data["conditions"]]

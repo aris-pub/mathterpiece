@@ -6,7 +6,7 @@ from mathterpiece.errors import CompileError
 from mathterpiece.middle.compile import prove_forms
 from mathterpiece.parse import parse
 
-from ..support import accepted, compile_error, mtpc, obj
+from ..support import accepted, compile_error, free, mtpc
 
 rule = pytest.mark.rule
 
@@ -20,4 +20,4 @@ def refused(src: str, label: str) -> None:
     assert label in e.value.rules
 
 
-__all__ = ["pytest", "accepted", "compile_error", "mtpc", "obj", "refused", "rule"]
+__all__ = ["pytest", "accepted", "compile_error", "free", "mtpc", "refused", "rule"]

@@ -317,7 +317,7 @@
     (in-order (in-order (one-density) (wait 8))
       (in-order (floor-rises) (wait 8))
       (in-order (all-densities) (to-explore-from-all)))
-  (buttons true) (labels 'One density' 'The floor rises with n' 'All densities')
+  (label 'tour') (buttons true) (labels 'One density' 'The floor rises with n' 'All densities')
   doc@'Plays the tour: one density, the floor rising with n, then all densities.')
 
 (button explore (to-explore) (label 'Explore')
