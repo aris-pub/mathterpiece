@@ -2,6 +2,7 @@
 // on-release, on-dragstart and on-dragend. As in the DOM, an event on a shape goes up the scene tree and plays
 // every listener of its kind whose (active bool) holds, on the shape and on each container,
 // until a listener with (stop-propagation true) stops it at its shape.
+import { apply, invert } from "./builtins.ts";
 import type { Obj } from "./doc.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -22,6 +23,14 @@ export class Listeners {
   find(hit: number, view?: number): Obj[] {
     return bubble(this.rt, hit, (i) => (this.byShape.get(i) ?? []).filter((l) => heardIn(l, view, this.rt)));
   }
+}
+
+/** The names that the movement of a listener on a shape reads, with the pointer at a point of the
+ * scene: pointer is that point in the frame of the collection that holds the shape (Rule
+ * pointer-binding). pixel is how many units of the scene one pixel is on the canvas, for a shape in
+ * a fixed-size group. */
+export function pointerNames(rt: Runtime, listener: Obj, scene: [number, number], pixel: number): Record<string, unknown> {
+  return { pointer: apply(invert(rt.toScene(rt.parent(listener.shape!), pixel)), scene) };
 }
 
 /** Whether a listener on a shape or a term hears the pointer in a view: only in the one view in its

@@ -135,10 +135,11 @@ moves a marker to the point where the reader clicked.
   compiler has no interface `instant`. Beads mtp-rk1i and mtp-idcs.
 - The compiler takes the movement of a listener as `(animation …)`, a `(move …)` or a use of a
   choreo, anywhere among its arguments, and a listener with no movement compiles
-  (`compiler.py:4006`, `animated`). An `on-pointermove` takes a target, not a movement. No listener
-  takes `(as …)`: the move of an `on-drag` reads the name `pointer`, which is the position of the
-  shape at the press plus the motion of the pointer since (`compiler.py:4276`, `drag.ts:140`).
-  Bead mtp-ydd4.7.100.
+  (`compiler.py:4006`, `animated`). The compiler writes only the target of the movement of an
+  `on-pointermove`, so the runtime writes the position of the pointer, whatever the `to` is
+  (`_Lowerer.writer` in mathterpiece/middle/lower.py, `Pointer.write` in web/src/pointer.ts). In an
+  `on-drag`, the value of the name is the position of the shape at the press plus the motion of the
+  pointer since (`moveTo` in web/src/drag.ts). Bead mtp-ydd4.7.100.
 :::
 
 This rule exists so that each event of the pointer happens on the shape that the reader sees under the pointer, and on the collections that hold that shape.

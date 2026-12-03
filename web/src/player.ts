@@ -92,6 +92,8 @@ export class Player {
     private clamps: Clamp[] = [],
     rest = 0,
     private into: Stage | null = null,
+    // The names that the moves read: pointer, in the animation of a listener (Rule pointer-binding).
+    private names: Record<string, unknown> = {},
   ) {
     let root = rt.objects[animation]!.steps!;
     let body = root[0] === "loop" ? root[2] : root;
@@ -353,10 +355,10 @@ export class Player {
     const into = this.into;
     const here = into ? into.value(m.id, m.attr) : rt.value(this.holder(m), m.attr);
     into?.starts(m.id, m.attr);
-    m.from = tr.from ? rt.evaluate(tr.from) : here;
-    m.to = tr.to ? rt.evaluate(tr.to) : into ? into.rest(m.id, m.attr) : here;
-    if (typeof m.ease === "object" && !Array.isArray(m.ease)) m.easeFn = rt.heldFn(m.ease);
-    m.pathFn = tr.path ? rt.heldFn(tr.path as HeldFn) : null;
+    m.from = tr.from ? rt.evaluate(tr.from, this.names) : here;
+    m.to = tr.to ? rt.evaluate(tr.to, this.names) : into ? into.rest(m.id, m.attr) : here;
+    if (typeof m.ease === "object" && !Array.isArray(m.ease)) m.easeFn = rt.heldFn(m.ease, this.names);
+    m.pathFn = tr.path ? rt.heldFn(tr.path as HeldFn, this.names) : null;
   }
 
   private write(m: Move, p: number): void {
