@@ -186,6 +186,7 @@ class _Lowerer:
                     ):
                         self.exists_conditions[x.items[1].decl] = x.items[2]
         self.animations: dict[int, Form] = {}
+        self.evaluator.animations = self.animations
         self.left_names = {id(n) for n in resolved.left}
         self.frame: int | str | None = None
         self.steps_fids: dict[tuple, int] = {}
@@ -461,6 +462,7 @@ class _Lowerer:
         return i
 
     def known(self, node: Node, env: dict | None = None):
+        node = self.relink(node)
         for key in _refs(node) & self.lazy.keys():
             self.lower_lazy(key)
         if env:
@@ -558,6 +560,14 @@ class _Lowerer:
             self.motifs[node.items[1].decl] = node
             self.captured[node.items[1].decl] = dict(self.values)
             return
+        if label == "animation" and len(node.items) > 3 and isinstance(node.items[1], Def):
+            # An animation of a copy of a foreach or of the body of a let, under the name built
+            # for it.
+            params = {_param_key(x) for x in node.items[2].items}
+            saved = {k: self.values.pop(k) for k in params if k in self.values}
+            self.animations[node.items[1].decl] = self.with_values(node)
+            self.values.update(saved)
+            return
         if label in ("motif", "variant", "animation", "type", "interface", "import", "doc"):
             return
         if len(node.items) > 1 and isinstance(node.items[1], Def):
@@ -572,6 +582,14 @@ class _Lowerer:
                 self.writer(node, label, None)
                 return
             if label == "movement":
+                # A movement of a copy of a foreach or of the body of a let, under the name
+                # built for it, whose duration is known when compiling.
+                move = Form((Name(("move",), node.pos), *node.items[2:]), node.pos)
+                self.movements[node.items[1].decl] = move
+                try:
+                    self.values[node.items[1].decl] = self.known(move)
+                except NotKnown:
+                    pass
                 return
             for x in node.items[2:]:
                 self.item(x, parent)
@@ -639,6 +657,20 @@ class _Lowerer:
             if bound is not None:
                 self.exists_below(first, k, bound, parent)
         self.values.pop(name.decl, None)
+
+    def with_values(self, node: Node) -> Node:
+        """The node with each name of a let or a foreach whose number is known here written as
+        that number, so that it keeps the value of its copy where it is used later."""
+        if isinstance(node, Ref):
+            d = self.resolved.decls.get(node.decl)
+            v = self.values.get(node.decl)
+            if d is not None and d.kind == "binding" and type(v) in (int, float):
+                return IntLit(v, node.pos) if isinstance(v, int) else RealLit(v, node.pos)
+            return node
+        if isinstance(node, Form):
+            items = tuple(self.with_values(x) for x in node.items)
+            return Form(items, node.pos) if items != node.items else node
+        return node
 
     def exists_when_built(self, node: Form) -> None:
         """The exists-when of a shape whose name a copy of a foreach built from a string, which

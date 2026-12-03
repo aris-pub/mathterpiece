@@ -11,7 +11,7 @@ from ._shared import K, effect, moves, mtpc, rule
 class TestStartTimesFixed:
     def test_every_duration_is_a_number(self):
         d = mtpc(
-            K + "(scene s (circle c (x k) (r 1))) (canvas v s (on-drag c c.x))"
+            K + "(scene s (circle c (x 0) (r 1))) (canvas v s (on-drag c c.x))"
             " (play p (in-order (move k (to 1) (duration 1)) (move j (to 1) (duration 1))))"
         )
         assert [step[3] for step in moves(effect(d, "p"))] == [1, 1]

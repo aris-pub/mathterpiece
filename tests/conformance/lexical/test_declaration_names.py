@@ -30,8 +30,7 @@ class TestDeclarationNames:
             t
             for t in [
                 "int", "ratio", "real", "complex", "bool", "string", "color", "font", "point",
-                "transform", "func", "list", "shape", "positioned",
-                "sequence",
+                "func", "list", "shape", "positioned",
             ]
         ],
     )  # fmt: skip

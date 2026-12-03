@@ -107,6 +107,8 @@ class Evaluator:
         # For an expression node or the key of a parameter, the ends lo and hi of its modular
         # type, or None.
         self.modular = None
+        # The declared animations by the keys of their names, whose uses are movements.
+        self.animations: dict = {}
         # For the key of a parameter, whether its type leaves none out.
         self.refuses_none = None
 
@@ -196,6 +198,23 @@ class Evaluator:
             return self.part(self.evaluate(items[1], env), items[2], env)
         if label in ("rec",):
             raise NotKnown
+        head = items[0]
+        if isinstance(head, Ref) and head.decl in self.animations:
+            # A use of an animation is its body with each parameter replaced by its argument
+            # (Rule animation-movements).
+            template = self.animations[head.decl]
+            inner = dict(env)
+            given = [x for x in items[1:] if _label(x) is None or _label(x) in SPECIAL_FORMS]
+            for k, prm in enumerate(template.items[2].items):
+                key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
+                if k < len(given):
+                    inner[key] = self.evaluate(given[k], env)
+                elif isinstance(prm, Form) and len(prm.items) > 2:
+                    inner[key] = self.evaluate(prm.items[2], env)
+            body = [x for x in template.items[3:] if _label(x) not in ("doc", "as")]
+            if not body:
+                raise NotKnown
+            return self.evaluate(body[0], inner)
         fn = self.evaluate(items[0], env)
         named = {}
         args = []

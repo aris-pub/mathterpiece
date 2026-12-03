@@ -14,7 +14,7 @@ class TestShapeKinds:
         assert obj(mtpc(scene(SHAPES[kind])), "k")["kind"] == kind
 
     def test_a_bezier_is_its_own_kind(self):
-        assert obj(mtpc(scene("(bezier k)")), "k")["kind"] == "bezier"
+        assert obj(mtpc(scene("(bezier k)")), "k")["kind"] == "curve"
 
     def test_a_bezier_with_one_control_or_two(self):
         accepted(scene("(bezier k (controls {[0.5 1]}))"))

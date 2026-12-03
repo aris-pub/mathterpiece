@@ -64,35 +64,33 @@ class TestBodyLetForeach:
         assert value("(foreach i 3 (func @'f{i}' ((real x)) (* i x))) (real v (f2 3))", "v") == 6
 
     def test_an_animation_in_a_let_reads_its_names(self):
-        m = accepted("(real a 0) (let ((k 2)) (animation an () (move a (to k) (duration k))))")
-        assert m.get("an").attrs["duration"].value == 2
+        src = "(real a 0) (let ((k 2)) (animation an () (move a (to k) (duration k))))"
+        assert value(src + " (real v (let ((m (an))) m.duration))", "v") == 2
 
     def test_an_animation_in_a_foreach_reads_its_names(self):
-        m = accepted(
-            "(real a 0) (foreach i {1 2} (animation @'an{i}' () (move a (to i) (duration i))))"
-        )
-        assert m.get("an2").attrs["duration"].value == 2
+        src = "(real a 0) (foreach i {1 2} (animation @'an{i}' () (move a (to i) (duration i))))"
+        assert value(src + " (real v (let ((m (an2))) m.duration))", "v") == 2
 
     def test_a_movement_in_a_let_reads_its_names(self):
         accepted("(real a 0) (let ((k 2)) (movement t a (to k) (duration k)))")
 
     def test_a_movement_in_a_foreach_reads_its_names(self):
-        d = mtpc("(real a 0) (foreach i 2 (movement @'t{i}' a (to i) (duration 1)))")
-        assert {"t0", "t1"} <= set(d["names"])
+        src = "(real a 0) (foreach i 2 (movement @'t{i}' a (to i) (duration (+ i 1))))"
+        assert value(src + " (real v t1.duration)", "v") == 2
 
     def test_an_animation_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(real a 0) (let ((k 2)) (animation go ((real d k)) (move a (to k) (duration d))))"
-            " (real k 5 (const)) (animation an () (go))"
+            " (real k 5 (const)) (real v (let ((m (go))) m.duration))"
         )
-        assert m.get("an").attrs["duration"].value == 2
+        assert m.get("v").value.value == 2
 
     def test_an_animation_in_a_foreach_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(real a 0) (foreach i {1 2} (animation @'go{i}' () (move a (to i) (duration i))))"
-            " (animation an () (go2))"
+            " (real v (let ((m (go2))) m.duration))"
         )
-        assert m.get("an").attrs["duration"].value == 2
+        assert m.get("v").value.value == 2
 
     def test_a_type_in_a_foreach_reads_its_names(self):
         accepted("(foreach i 2 (type @'t{i}' real (>= 0))) (t1 v 1)")

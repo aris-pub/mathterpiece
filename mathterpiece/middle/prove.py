@@ -1659,6 +1659,9 @@ class _Prover:
             self.evaluator = Evaluator(self.decls, {})
             self.evaluator.modular = self.modular_ends
             self.evaluator.refuses_none = self.refuses_none
+        self.evaluator.animations = {
+            k: t for k, t in self.templates.items() if _label(t) == "animation"
+        }
         try:
             return self.evaluator.evaluate(node, self.values)
         except TooDeep:

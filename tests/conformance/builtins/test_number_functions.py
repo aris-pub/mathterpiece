@@ -238,7 +238,7 @@ class TestLerp:
         assert value("(color v (lerp #'000000' #'ffffff' 2))", "v") == "#ffffffff"
 
     def test_a_color_that_is_none_is_the_transparent_color(self):
-        src = "(color|none c none) (color v (lerp c #'ffffff' 0.5))"
+        src = "(color|none c none (const)) (color v (lerp c #'ffffff' 0.5))"
         assert value(src, "v") == "#ffffff80"
 
     def test_its_type(self):
