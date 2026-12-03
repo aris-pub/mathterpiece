@@ -1029,13 +1029,13 @@ describe("quiet mode", () => {
 
   it("a readout keeps its text beside its switch, and goes live on its own", () => {
     const [, , v] = open();
-    expect(view("says").textContent).toBe("k is 0");
+    expect(view("says").textContent).toBe("k is 0.0");
     toggler("says")!.click();
     expect(view("left").dataset.mtpMode).toBe("quiet");
     expect(folded("t")).toBe(false);
     pass(0.1);
     expect(v("said")).toBe(1);
-    expect(view("says").textContent).toBe("k is 0");
+    expect(view("says").textContent).toBe("k is 0.0");
     expect(toggler("says")).not.toBeNull();
   });
 

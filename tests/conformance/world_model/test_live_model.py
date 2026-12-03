@@ -4,7 +4,6 @@ The runtime builds the live model, so these tests check what the compiled model 
 value with which each free container starts, from which the runtime takes the first current
 value of each container."""
 
-from ..support import held
 from ._shared import mtpc, obj, rule
 
 SOURCE = (
@@ -17,9 +16,9 @@ SOURCE = (
 class TestLiveModel:
     def test_each_free_container_starts_with_the_value_of_the_source(self):
         d = mtpc(SOURCE)
-        assert held(obj(d, "a")["value"]["free"]) == 1
-        assert held(obj(d, "t")["value"]["free"]) == "x"
-        assert held(obj(d, "on")["value"]["free"]) is False
-        assert held(obj(d, "p")["value"]["free"]) == [1, 2]
-        assert held(obj(d, "c")["attrs"]["r"]["free"]) == 2
-        assert held(obj(d, "l")["attrs"]["to"]["free"]) == [3, 4]
+        assert obj(d, "a")["value"]["free"] == 1
+        assert obj(d, "t")["value"]["free"] == "x"
+        assert obj(d, "on")["value"]["free"] is False
+        assert obj(d, "p")["value"]["free"] == [1, 2]
+        assert obj(d, "c")["attrs"]["r"]["free"] == 2
+        assert obj(d, "l")["attrs"]["to"]["free"] == [3, 4]

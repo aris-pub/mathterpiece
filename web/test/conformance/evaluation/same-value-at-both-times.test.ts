@@ -96,9 +96,8 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
     expect(BigInt(v("a") as number)).toBe(2n ** 60n + 1n);
   });
 
-  // An int where a real is expected stays an int (docs/spec/types.md, rule conversions), so fmt
-  // shows the int 2 as 2. V is 2, written as 2 in the folded value, and known only while drawing in
-  // the drawn one.
+  // A value of type real is a real (docs/spec/evaluation.md, rule number-types). V is the real 2 from
+  // the int 2, known when compiling in the folded value and only while drawing in the drawn one.
   it.each([
     "(let ((a V)) (fmt (map {1 2.5} (fn ((real b)) (* a b)))))",
     "(let ((a V)) (concat 'x' (or? (first (map {1} (fn ((real b)) (fmt a))) (fn s true)) 'none')))",
@@ -135,7 +134,7 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
     "(fmt (cmul V))",
     "(fmt (csub V))",
     "(let ((a V) (f (fn ((real b)) (+ a b)))) (fmt {(f 1) (f 1.5)}))",
-  ])("an int held by a type of reals: %s", (e) => {
+  ])("a real that was an int: %s", (e) => {
     const [, v] = live(`(real k 1)
 (func[complex] cmul ((complex z)) (* z 1+2i))
 (func[complex] csub ((complex z)) (- z))
@@ -143,21 +142,65 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
 (func[string] app ((func[real real] f) (real x)) (fmt (f x)))
 (func[complex] cadd ((complex z)) (+ z 1))
 (func[real] fact ((real x)) (if (> x 0) (* x (fact (- x 1))) 1))
-(string folded ${e.replaceAll("V", "2")})
-(string drawn ${e.replaceAll("V", "(if (> k 0) 2 1.5)")})`);
+(func[real] own ((real x)) x)
+(string|none folded ${e.replaceAll("V", "(own 2)")})
+(string|none drawn ${e.replaceAll("V", "(own (if (> k 0) 2 1.5))")})`);
     expect(v("drawn")).toBe(v("folded"));
   });
 
-  it("an int read from shapes, and an int picked at random", () => {
-    const [, v] = live(`(import rand choice shuffled)
-(rand-seed s 7)
-(real k 1)
-(scene sc (group g (circle c1 (r 2)) (circle c2 (r 2.0))))
-(string one (fmt c1.r))
-(string all (fmt g.r))
-(string|none pick (fmt (choice {(if (> k 0) 2 1.5) 2})))
-(string mixed (fmt (sorted (shuffled {(if (> k 0) 2 1.5) 3.0 4}) (fn ((real x)) x))))`);
-    expect([v("one"), v("all"), v("pick"), v("mixed")]).toEqual(["2", "{2 2.0}", "2", "{2 3.0 4}"]);
+  // Each is an int or a ratio that goes where a real is declared.
+  const KINDS: [string, string][] = [
+    ["(shown N)", "2.0"],
+    ["(shown Q)", "0.5"],
+    ["(fmt (real-of N))", "2.0"],
+    ["(fmt (real-of Q))", "0.5"],
+    ["(fmt (maybe N))", "2.0"],
+    ["(fmt {1.5 N})", "{1.5 2.0}"],
+    ["(fmt {1.5 Q})", "{1.5 0.5}"],
+    ["(listed {N 3})", "{2.0 3.0}"],
+    ["(listed {Q 1/3})", "{0.5 0.3333333333333333}"],
+    ["(nested {{N} {Q}})", "{{2.0} {0.5}}"],
+    ["(fmt (reals {Q N}))", "{0.5 2.0}"],
+    ["(fmt (joined {Q} {1.5}))", "{0.5 1.5}"],
+    ["(fmt (map {N 3} (fn x (+ x 0.5))))", "{2.5 3.5}"],
+    ["(fmt (map {N Q} real-of))", "{2.0 0.5}"],
+    ["(fmt (or? (maybe N) 3))", "2.0"],
+    ["(fmt (max {Q 1/3} 0.1))", "0.5"],
+    ["(fmt (complex-of N))", "2.0+0.0i"],
+    ["(fmt (let ((a N)) (real-of a)))", "2.0"],
+    ["(fmt (/ (real-of 1) N))", "0.5"],
+    ["(fmt (^ (real-of N) 3))", "8.0"],
+    ["(fmt N)", "2"],
+    ["(fmt Q)", "1/2"],
+    ["(fmt {N Q})", "{2 1/2}"],
+  ];
+  it.each(KINDS)("an int or a ratio: %s", (e, text) => {
+    const [, v] = live(`(int n 2)
+(ratio q 1/2)
+(func[string] shown ((real x)) (fmt x))
+(func[real] real-of ((real x)) x)
+(func[real|none] maybe ((real|none x)) x)
+(func[string] listed ((list[real] xs)) (fmt xs))
+(func[string] nested ((list[list[real]] xs)) (fmt xs))
+(func[list[real]] reals ((list[real] xs)) xs)
+(func[complex] complex-of ((complex z)) z)
+(string|none folded ${e.replaceAll("N", "2").replaceAll("Q", "1/2")})
+(string|none drawn ${e.replaceAll("N", "n").replaceAll("Q", "q")})`);
+    expect([v("folded"), v("drawn")]).toEqual([text, text]);
+  });
+
+  it("an int in a variable, an attribute and a list of reals", () => {
+    const [rt, v] = live(`(real x 2) (real y const@2) (real z) (real|none u 2) (list[real] xs {1 1/2}) (real w (>= 1))
+(scene s (circle c (r 3)))
+(int n 4)
+(real b n)
+(bool on true)
+(string i1 (fmt (if on n 1.5))) (string i2 (fmt (if on {1/2 n} {1.5})))
+(string a (fmt {x y z w})) (string|none au (fmt u)) (string axs (fmt xs)) (string ar (fmt c.r)) (string ab (fmt b)) (string ay (fmt y))`);
+    expect([v("a"), v("au"), v("axs"), v("ar"), v("ab"), v("ay")]).toEqual(["{2.0 2.0 0.0 1.0}", "2.0", "{1.0 0.5}", "3.0", "4.0", "2.0"]);
+    expect([v("i1"), v("i2")]).toEqual(["4.0", "{0.5 4.0}"]);
+    rt.write(rt.id("x"), null, 5);
+    expect(v("a")).toBe("{5.0 2.0 0.0 1.0}");
   });
 
   it("a ratio shown in a string", () => {

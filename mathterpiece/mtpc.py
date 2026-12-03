@@ -148,11 +148,12 @@ class Writer:
         if t == RATIO:
             f = Fraction(v)
             return [_int(f.numerator), _int(f.denominator)]
+        if t == COMPLEX:
+            c = complex(v)
+            return [_number(c.real), _number(c.imag)]
         if t == INT and isinstance(v, int) and not isinstance(v, bool):
             return _int(v)
-        if t in (REAL, COMPLEX):
-            return _held(v)
-        if t == INT:
+        if t in (INT, REAL):
             return _number(v)
         if t in (POINT, TRANSFORM):
             return [_number(x) for x in v]
@@ -525,24 +526,6 @@ def _number(v):
         v = v.numerator if v.denominator == 1 else float(v)
     if isinstance(v, float) and v.is_integer() and abs(v) < 2**53:
         return int(v)
-    return v
-
-
-def _held(v):
-    """A value of type real or complex, written so that the runtime holds the same kind of number
-    as the compiler (Rule conversions: an int stays an int where a real is expected): an int as an
-    int, a ratio as {"ratio": [N, D]}, a real that is a whole number as {"real": x}, any other real
-    as a number, and a complex as [re, im] (docs/spec/compiled-format.md, rule mtpc-values)."""
-    if isinstance(v, complex):
-        return [_number(v.real), _number(v.imag)]
-    if isinstance(v, int) and not isinstance(v, bool):
-        return _int(v)
-    if isinstance(v, Fraction):
-        if v.denominator == 1:
-            return _int(v.numerator)
-        return {"ratio": [_int(v.numerator), _int(v.denominator)]}
-    if isinstance(v, float) and v.is_integer():
-        return {"real": v}
     return v
 
 

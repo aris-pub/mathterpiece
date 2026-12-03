@@ -1,6 +1,5 @@
 """Conformance tests of the rule compiled-model (docs/spec/world-model.md)."""
 
-from ..support import held
 from ._shared import containers, mtpc, obj, rule
 
 SOURCE = (
@@ -25,8 +24,8 @@ class TestCompiledModel:
 
     def test_a_free_container_holds_its_value(self):
         d = mtpc(SOURCE)
-        assert held(obj(d, "a")["value"]["free"]) == 1
-        assert held(obj(d, "r")["attrs"]["width"]["free"]) == 4
+        assert obj(d, "a")["value"]["free"] == 1
+        assert obj(d, "r")["attrs"]["width"]["free"] == 4
 
     def test_a_bound_container_holds_its_expression(self):
         d = mtpc(SOURCE)

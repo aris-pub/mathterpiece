@@ -181,6 +181,7 @@ class _Lowerer:
         self.evaluator.defaults = defaults
         self.evaluator.modular = self.modular_ends
         self.evaluator.refuses_none = self.prover.refuses_none
+        self.evaluator.type_at = self.prover.type_of_node
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
@@ -912,7 +913,7 @@ class _Lowerer:
             if starting:
                 value = value.items[1]
             try:
-                attr.value = self.known(value)
+                attr.value = new.held(self.known(value), declared)
                 # A free variable holds its value until a writer writes another, so only a const
                 # variable, and a bound one whose inputs are all known, has a known value (Rule
                 # variables).
@@ -924,8 +925,8 @@ class _Lowerer:
                     attr.start = e
                 elif e.known:
                     # Known only once the objects are written out, as the members of a group are.
-                    attr.value = e.value
-                    self.values[name.decl] = e.value
+                    attr.value = new.held(e.value, declared)
+                    self.values[name.decl] = attr.value
                 else:
                     attr.expr = self.checked(e, value, declared)
         else:

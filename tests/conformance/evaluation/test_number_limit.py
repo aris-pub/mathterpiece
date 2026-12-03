@@ -3,7 +3,7 @@
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ..support import examples, held
+from ..support import examples
 from ._shared import (
     REAL_LIMIT,
     Fraction,
@@ -92,7 +92,7 @@ class TestNumberLimit:
         assert value("(real k (* 1e100 1e100))", "k") == 1e150
 
     def test_a_free_starting_value_is_clamped(self):
-        assert held(obj(mtpc("(real k free@(* 1e100 1e100))"), "k")["value"]["free"]) == 1e150
+        assert obj(mtpc("(real k free@(* 1e100 1e100))"), "k")["value"]["free"] == 1e150
 
     def test_a_product_past_the_largest_binary64_number_is_clamped_once(self):
         # The product of the first three is past the largest binary64 number, and the exact

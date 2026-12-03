@@ -6,7 +6,6 @@ test checks that compiling fails, and the kind of the error (a syntax error of t
 a compile error of a later step), and never the wording of the error."""
 
 import json
-from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -81,7 +80,7 @@ def raw_mtpc(src: str, path: Path | None = None) -> dict:
 
 def same_meaning(written: str, rewrite: str, path: Path | None = None) -> None:
     """The two sources give the same .mtpc, read as JSON."""
-    assert held(mtpc(written, path)) == held(mtpc(rewrite, path))
+    assert mtpc(written, path) == mtpc(rewrite, path)
 
 
 def value(src: str, name: str, path: Path | None = None):
@@ -101,27 +100,11 @@ def obj(d: dict, name: str) -> dict:
 
 
 def free(d: dict, name: str, attr: str | None = None):
-    """The free value of a variable, or of an attribute of an object, in a .mtpc, with each number
-    read as a number (see held)."""
+    """The free value of a variable, or of an attribute of an object, in a .mtpc."""
     o = obj(d, name)
     slot = o["value"] if attr is None else o["attrs"][attr]
     assert "free" in slot, f"{name} {attr or ''} is bound"
-    return held(slot["free"])
-
-
-def held(v):
-    """A value as the .mtpc writes it, with a real that is a whole number, {"real": x}, read as x,
-    and a ratio in a value of type real, {"ratio": [n, d]}, read as n/d (Rule mtpc-values)."""
-    if isinstance(v, dict) and set(v) == {"real"}:
-        return v["real"]
-    if isinstance(v, dict) and set(v) == {"ratio"}:
-        n, d = v["ratio"]
-        return Fraction(int(n), int(d))
-    if isinstance(v, list):
-        return [held(x) for x in v]
-    if isinstance(v, dict):
-        return {k: held(x) for k, x in v.items()}
-    return v
+    return slot["free"]
 
 
 def in_folder(folder: Path, files: dict[str, str], main: str) -> Model:

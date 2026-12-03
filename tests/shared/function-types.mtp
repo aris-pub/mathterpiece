@@ -1,7 +1,7 @@
 ; Names bound in function bodies are shown with their own types.
 ; expect t1 "3"
 ; expect t2 "3"
-; expect t3 "4"
+; expect t3 "4.0"
 ; expect t4 "2"
 (real a 3)
 (motif counter ((int i 2)) (circle c))
