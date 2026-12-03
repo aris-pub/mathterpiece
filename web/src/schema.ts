@@ -112,6 +112,10 @@ function make(schema: Schema): Check {
         typeof v !== "string" || ok([...v].length, limit) ? null : fail(report, keyword, () => ({ limit })),
       );
   }
+  if (typeof s["pattern"] === "string") {
+    const pattern = new RegExp(s["pattern"], "u");
+    checks.push((v, report) => (typeof v !== "string" || pattern.test(v) ? null : fail(report, "pattern")));
+  }
   for (const [keyword, ok] of [
     ["minItems", (n: number, l: number) => n >= l],
     ["maxItems", (n: number, l: number) => n <= l],
@@ -391,6 +395,8 @@ function explain(e: SchemaError, found: unknown): string {
       return `the string must have at least ${count(p["limit"], "character")}`;
     case "maxLength":
       return `the string must have at most ${count(p["limit"], "character")}`;
+    case "pattern":
+      return `${shown(found)} is not written in the form that the schema allows here`;
     case "minimum":
     case "maximum":
     case "exclusiveMinimum":

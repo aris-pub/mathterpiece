@@ -147,10 +147,12 @@ class Writer:
             t = t.inner if isinstance(t, Maybe) else t.base
         if t == RATIO:
             f = Fraction(v)
-            return [f.numerator, f.denominator]
+            return [_int(f.numerator), _int(f.denominator)]
         if t == COMPLEX:
             c = complex(v)
             return [_number(c.real), _number(c.imag)]
+        if t == INT and isinstance(v, int) and not isinstance(v, bool):
+            return _int(v)
         if t in (INT, REAL):
             return _number(v)
         if t in (POINT, TRANSFORM):
@@ -525,6 +527,13 @@ def _number(v):
     if isinstance(v, float) and v.is_integer() and abs(v) < 2**53:
         return int(v)
     return v
+
+
+def _int(n: int) -> int | str:
+    """An int as a JSON number when its absolute value is below 2^53, and otherwise as a string of
+    its digits, since a reader of JSON may read a number as a binary64 number, which holds every
+    int below 2^53 but not every int above (docs/spec/compiled-format.md, rule mtpc-values)."""
+    return n if abs(n) < 2**53 else str(n)
 
 
 def _constraint(c: tuple) -> list:

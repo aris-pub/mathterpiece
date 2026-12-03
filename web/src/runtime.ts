@@ -23,6 +23,8 @@ import {
 import type { Clamp, Doc, Expr, Obj, Attribute, Type } from "./doc.ts";
 import { isBound, isStart } from "./doc.ts";
 import { cssVariable } from "./css.ts";
+import * as exact from "./exact.ts";
+import { isBig, toExact, toReal, type Exact } from "./exact.ts";
 import { format, pyStr } from "./format.ts";
 import { shuffle, unit } from "./random.ts";
 
@@ -91,6 +93,14 @@ const FAST: Record<string, (a: number, b: number) => number | boolean | null> = 
   ">=": (a, b) => a >= b,
   "=": (a, b) => a === b,
   "!=": (a, b) => a !== b,
+};
+const COMPARE: Record<string, (c: number) => boolean> = {
+  "<": (c) => c < 0,
+  "<=": (c) => c <= 0,
+  ">": (c) => c > 0,
+  ">=": (c) => c >= 0,
+  "=": (c) => c === 0,
+  "!=": (c) => c !== 0,
 };
 const LISTS = new Set(["first", "index", "has?", "joined", "flattened", "slice", "repeated"]);
 const COLLECTIONS = new Set(["map", "where", "sort", "reverse", "reduce", "sum", "count", "any", "all", "min-by", "max-by", "distinct"]);
@@ -195,6 +205,7 @@ export class Runtime {
   private boxes = new Map<number, number[] | null>();
   private css_ = new Map<string, CompiledCss | null>();
   private made = new WeakMap<Expr, Compiled>();
+  private madeExact = new WeakMap<Expr, Compiled>();
   private pure: boolean[] | null = null;
   // What each function that follows only from its arguments gave, by its arguments.
   private memos: Map<string, unknown>[] = [];
@@ -232,7 +243,7 @@ export class Runtime {
       for (const m of o.members ?? []) this.parents[m] = i;
       if (o.clip !== undefined) this.parents[o.clip] = i;
     });
-    this.functions = doc.functions.map((f) => this.compile(f.body));
+    this.functions = doc.functions.map((f) => this.compileKept(f.body));
     doc.objects.forEach((o, i) => {
       if (o.value) this.load(i, null, o.value);
       for (const [attr, p] of Object.entries(o.attrs ?? {})) this.load(i, attr, p);
@@ -274,7 +285,12 @@ export class Runtime {
   }
 
   private resolve(t: Type): Type {
-    while (typeof t === "object" && "named" in t && this.named.has(t.named)) t = this.named.get(t.named)!;
+    while (typeof t === "object" && "named" in t && this.named.has(t.named)) {
+      const next = this.named.get(t.named)!;
+      // The compiler writes a variant as a type whose type is its own name.
+      if (typeof next === "object" && "named" in next && next.named === t.named) break;
+      t = next;
+    }
     return t;
   }
 
@@ -314,11 +330,11 @@ export class Runtime {
     this.byKey.set(k, s);
     if (isStart(p)) {
       s.state = START;
-      s.fn = this.compile(p.start);
+      s.fn = this.compileFor(p.type, p.start);
       this.starts.push(s);
     } else if (isBound(p)) {
       s.state = BOUND;
-      s.fn = this.compile(p.bound);
+      s.fn = this.compileFor(p.type, p.bound);
       for (const [d, a] of p.deps) {
         const dk = key(d, a);
         if (!this.dependents.has(dk)) this.dependents.set(dk, new Set());
@@ -772,7 +788,18 @@ export class Runtime {
     if (value === null) return value;
     const base = this.core(t);
     let v = value;
-    if (typeof v === "number") {
+    if (isBig(v)) {
+      // An int or a ratio, such as a select or a jump writes, brought into its type exactly.
+      let x = exact.add([v, 0]);
+      if (base === "int") x = exact.round(x);
+      for (const [op, limit, top] of this.constraints(t)) {
+        if (op === "wrap") x = exact.wrap(x, limit as number, top as number);
+        const c = op === "wrap" || op === "one-of" || op === "const" || op === "length" ? 0 : exact.compare(x, limit as number);
+        if ((op === ">=" && c < 0) || (op === "<=" && c > 0)) x = toExact(limit) as Exact;
+        if ((op === ">" && c <= 0) || (op === "<" && c >= 0)) return undefined;
+      }
+      v = x;
+    } else if (typeof v === "number") {
       v = Math.min(Math.max(v, -LIMIT), LIMIT);
       // Rounded first, so an int that wraps never rounds up out of its interval.
       if (base === "int") v = roundHalfAway(v as number);
@@ -921,18 +948,19 @@ export class Runtime {
   /** The value of a condition, a limit or a when, which belong to no attribute. */
   evaluate(p: Attribute, locals: Record<string, unknown> = {}): unknown {
     const ctx = { ...TOP, locals };
-    if (isStart(p)) return this.compiled(p.start)(ctx);
+    if (isStart(p)) return this.compiled(p.type, p.start)(ctx);
     if (!isBound(p)) return this.decode(p.type, p.free);
     this.evaluations++;
-    return this.compiled(p.bound)(ctx);
+    return this.compiled(p.type, p.bound)(ctx);
   }
 
   // Conditions, actives and canvas items are evaluated again and again, so each is made once.
-  private compiled(e: Expr): Compiled {
-    let f = this.made.get(e);
+  private compiled(t: Type, e: Expr): Compiled {
+    const made = this.isExact(t) ? this.madeExact : this.made;
+    let f = made.get(e);
     if (!f) {
-      f = this.compile(e);
-      this.made.set(e, f);
+      f = this.compileFor(t, e);
+      made.set(e, f);
     }
     return f;
   }
@@ -943,10 +971,8 @@ export class Runtime {
   decode(t: Type, v: unknown): unknown {
     if (v === null || v === undefined) return null;
     const c = this.core(t);
-    if (c === "ratio") {
-      const [num, den] = v as [number, number];
-      return num / den;
-    }
+    if (c === "int") return exact.readInt(v);
+    if (c === "ratio") return exact.readRatio(v);
     if (c === "complex") {
       const [re, im] = v as [number, number];
       return new Complex(re, im);
@@ -963,8 +989,157 @@ export class Runtime {
 
   // Expressions -------------------------------------------------------------------------
 
-  /** An expression as one function, made once, when the file loads. */
+  /** Whether the values of a type are ints or ratios, which are held exactly (docs/spec/evaluation.md,
+   * rule number-types). */
+  isExact(t: Type): boolean {
+    const c = this.core(t);
+    return c === "int" || c === "ratio";
+  }
+
+  /** Whether the values of a type are lists, at any depth, of ints or ratios. */
+  private isExactList(t: Type): boolean {
+    const c = this.core(t);
+    return typeof c === "object" && "list" in c && (this.isExact(c.list) || this.isExactList(c.list));
+  }
+
+  /**
+   * An expression as one function, made once, when the file loads. An int or a ratio is given as
+   * the nearest real, as code that reads numbers needs it. compileExact gives it exactly.
+   */
   compile(e: Expr): Compiled {
+    if (!this.isExact(e[1])) return this.compileRaw(e);
+    const f = this.compileExact(e);
+    return (ctx) => {
+      const v = f(ctx);
+      return typeof v === "number" || v === null ? v : toReal(v);
+    };
+  }
+
+  /** An expression whose value goes in a container or a parameter of type t: exact when t holds
+   * ints or ratios. */
+  private compileFor(t: Type, e: Expr): Compiled {
+    return this.isExact(t) && this.isExact(e[1]) ? this.compileExact(e) : this.compile(e);
+  }
+
+  /** An expression with an int or a ratio kept exact, as a variable or the body of a function
+   * keeps it. */
+  private compileKept(e: Expr): Compiled {
+    return this.isExact(e[1]) ? this.compileExact(e) : this.compile(e);
+  }
+
+  /**
+   * An expression of type int or ratio that gives its value exactly: an int beyond 2^53 as a
+   * bigint and a ratio as a Ratio, as the compiler folds it (docs/spec/evaluation.md, rule
+   * same-value-at-both-times).
+   */
+  compileExact(e: Expr): Compiled {
+    const [op, t] = e;
+    const parts = e.slice(2);
+    switch (op) {
+      case "lit": {
+        const v = this.decode(t, parts[0]);
+        return () => v;
+      }
+      case "if": {
+        const c = this.compile(parts[0] as Expr);
+        const [a, b] = (parts.slice(1) as Expr[]).map((p) => this.compileExact(p)) as [Compiled, Compiled];
+        return (ctx) => (c(ctx) ? a(ctx) : b(ctx));
+      }
+      case "cond": {
+        const clauses = (parts[0] as [Expr, Expr][]).map(([c, v]) => [this.compile(c), this.compileExact(v)] as const);
+        const otherwise = this.compileExact(parts[1] as Expr);
+        return (ctx) => {
+          for (const [c, v] of clauses) if (c(ctx)) return v(ctx);
+          return otherwise(ctx);
+        };
+      }
+      case "let":
+        return this.compileLet(parts, this.compileExact(parts[1] as Expr));
+      case "check": {
+        const inner = this.compileExact(parts[0] as Expr);
+        const cs = parts[1] as [string, number][];
+        return (ctx) => {
+          const v = inner(ctx) as Exact | null;
+          return v === null || cs.every(([o, lim]) => holds(o, exact.compare(v, lim), 0)) ? v : null;
+        };
+      }
+      case "wrap": {
+        const inner = this.compileExact(parts[0] as Expr);
+        const [lo, hi] = [parts[1] as number, parts[2] as number];
+        return (ctx) => {
+          const v = inner(ctx) as Exact | null;
+          return v === null ? null : exact.wrap(v, lo, hi);
+        };
+      }
+      case "builtin": {
+        const f = this.compileExactBuiltin(parts);
+        if (f) return f;
+      }
+    }
+    const raw = this.compileRaw(e);
+    return (ctx) => toExact(raw(ctx));
+  }
+
+  /** A call of an arithmetic built-in on ints and ratios, worked out exactly, and null for any other
+   * call. */
+  private compileExactBuiltin(parts: unknown[]): Compiled | null {
+    const name = parts[0] as string;
+    const exprs = parts.slice(1) as Expr[];
+    if (exprs.length === 0) return null;
+    const scalars = exprs.every((x) => this.isExact(x[1]));
+    if (name === "sum" || ((name === "min" || name === "max") && !scalars)) {
+      if (!exprs.every((x) => this.isExact(x[1]) || this.isExactList(x[1]))) return null;
+      const args = exprs.map((x) => this.compileKept(x));
+      return (ctx) => {
+        const vs = args.map((f) => f(ctx));
+        if (vs.includes(null)) return null;
+        const items = vs.flatMap((v) => (Array.isArray(v) ? v : [v])).map(toExact) as Exact[];
+        if (name === "sum") return items.length === 0 ? 0 : exact.add(items);
+        return extremeOf(name, items);
+      };
+    }
+    const ops: Record<string, (xs: Exact[]) => Exact | null> = {
+      "+": (xs) => (xs.length === 1 ? xs[0]! : exact.add(xs)),
+      "-": exact.subtract,
+      "*": (xs) => (xs.length === 1 ? xs[0]! : exact.multiply(xs)),
+      "/": ([a, b]) => exact.divide(a!, b!),
+      mod: ([a, b]) => exact.mod(a!, b!),
+      "^": ([a, b]) => exact.power(a!, b as number | bigint),
+      abs: ([a]) => exact.abs(a!),
+      sign: ([a]) => exact.sign(a!),
+      floor: ([a]) => exact.floor(a!),
+      ceil: ([a]) => exact.ceil(a!),
+      unwrap: ([a]) => a!,
+      min: (xs) => extremeOf("min", xs),
+      max: (xs) => extremeOf("max", xs),
+    };
+    if (exprs.length === 1) ops["round"] = ([a]) => exact.round(a!);
+    const op = ops[name];
+    if (!op || !scalars) return null;
+    const args = exprs.map((x) => this.compileExact(x));
+    return (ctx) => {
+      const vs = args.map((f) => f(ctx)) as (Exact | null)[];
+      if (vs.includes(null)) return null;
+      try {
+        return op(vs as Exact[]);
+      } catch (err) {
+        if (err instanceof exact.NotDefined) return null;
+        throw err;
+      }
+    };
+  }
+
+  /** A let: each binding worked out in order, then the body. */
+  private compileLet(parts: unknown[], body: Compiled): Compiled {
+    const bindings = (parts[0] as [string, Expr][]).map(([n, x]) => [n, this.compileKept(x)] as const);
+    return (ctx) => {
+      const inner = { locals: { ...ctx.locals }, frame: ctx.frame };
+      for (const [n, f] of bindings) inner.locals[n] = f(inner);
+      return body(inner);
+    };
+  }
+
+  private compileRaw(e: Expr): Compiled {
     const [op, t] = e;
     const parts = e.slice(2);
     switch (op) {
@@ -973,7 +1148,8 @@ export class Runtime {
         return () => v;
       }
       case "list": {
-        const items = (parts as Expr[]).map((p) => this.compile(p));
+        // The items of a list of ints or ratios are kept exact.
+        const items = (parts as Expr[]).map((p) => (this.isExactList(t) ? this.compileKept(p) : this.compile(p)));
         // A point with a coordinate that is none is none (type-system.md, "Where it comes from").
         if (this.core(t) === "point") {
           return (ctx) => {
@@ -1022,13 +1198,15 @@ export class Runtime {
       }
       case "call": {
         const fid = parts[0] as number;
-        const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
         const params = this.doc.functions[fid]!.params;
+        const args = (parts.slice(1) as Expr[]).map((p, i) => this.compileFor(params[i]?.type ?? "real", p));
         return (ctx) => this.call(fid, params, args.map((f) => f(ctx)), ctx.frame);
       }
       case "apply": {
         const f = this.compile(parts[0] as Expr);
-        const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
+        const fn = this.core((parts[0] as Expr)[1]);
+        const params = typeof fn === "object" && "func" in fn ? fn.func : [];
+        const args = (parts.slice(1) as Expr[]).map((p, i) => this.compileFor(params[i] ?? "real", p));
         return (ctx) => (f(ctx) as FnValue)(args.map((a) => a(ctx)), ctx.frame);
       }
       case "func": {
@@ -1076,15 +1254,8 @@ export class Runtime {
           return !stop;
         };
       }
-      case "let": {
-        const bindings = (parts[0] as [string, Expr][]).map(([n, x]) => [n, this.compile(x)] as const);
-        const body = this.compile(parts[1] as Expr);
-        return (ctx) => {
-          const inner = { locals: { ...ctx.locals }, frame: ctx.frame };
-          for (const [n, f] of bindings) inner.locals[n] = f(inner);
-          return body(inner);
-        };
-      }
+      case "let":
+        return this.compileLet(parts, this.compile(parts[1] as Expr));
       case "rand":
       case "rand-int":
       case "pick":
@@ -1128,7 +1299,7 @@ export class Runtime {
     const pieces = parts.map((p) => {
       if (typeof p === "string") return () => p;
       const [e, spec] = p as [Expr, string];
-      const f = this.compile(e);
+      const f = this.compileKept(e);
       const t = this.core(e[1]);
       return (ctx: Ctx) => {
         const v = f(ctx);
@@ -1185,9 +1356,9 @@ export class Runtime {
       case "bool":
         return typeof v === "boolean";
       case "number":
-        return typeof v === "number";
+        return typeof v === "number" || isBig(v);
       case "int":
-        return Number.isInteger(v);
+        return Number.isInteger(v) || typeof v === "bigint";
       case "string":
         return typeof v === "string";
       case "string-not-color":
@@ -1205,6 +1376,16 @@ export class Runtime {
 
   private compileBuiltin(t: Type, parts: unknown[]): Compiled {
     const name = parts[0] as string;
+    if (name in COMPARE && parts.length === 3 && (parts.slice(1) as Expr[]).every((x) => this.isExact(x[1]))) {
+      // Two ints or ratios are compared exactly (docs/spec/evaluation.md, rule equality-by-content).
+      const [fa, fb] = (parts.slice(1) as Expr[]).map((x) => this.compileExact(x)) as [Compiled, Compiled];
+      const holds = COMPARE[name]!;
+      return (ctx) => {
+        const [a, b] = [fa(ctx), fb(ctx)] as [Exact | null, Exact | null];
+        if (a === null || b === null) return name === "=" ? a === b : name === "!=" ? a !== b : null;
+        return holds(exact.compare(a, b));
+      };
+    }
     const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
     if (COLLECTIONS.has(name) || name === "somes") return this.compileCollection(name, args);
     if (LISTS.has(name)) return this.compileList(name, args);
@@ -1779,6 +1960,7 @@ function argsKey(args: unknown[]): string | null {
 
 function keyOf(a: unknown, depth: number): string | null {
   if (typeof a === "number") return Object.is(a, -0) ? "-0," : `${a},`;
+  if (isBig(a)) return `${a.toString()}n,`;
   if (typeof a === "string") return `${JSON.stringify(a)},`;
   if (typeof a === "boolean") return a ? "t," : "f,";
   if (a === null) return "n,";
@@ -1794,6 +1976,14 @@ function keyOf(a: unknown, depth: number): string | null {
 
 function holds(op: string, v: number, lim: number): boolean {
   return op === ">=" ? v >= lim : op === ">" ? v > lim : op === "<=" ? v <= lim : v < lim;
+}
+
+/** The first smallest or the first largest of several ints and ratios, and none for none. */
+function extremeOf(name: string, xs: Exact[]): Exact | null {
+  if (xs.length === 0) return null;
+  let best = xs[0]!;
+  for (const x of xs) if (exact.compare(x, best) === (name === "min" ? -1 : 1)) best = x;
+  return best;
 }
 
 function acceptsNone(t: Type): boolean {
@@ -1816,7 +2006,10 @@ function builtinValue(name: string): FnValue {
 /** A value shown in a string: by its format spec, or as Python shows it with none. */
 export function show(v: unknown, t: Type, spec: string): string {
   const kind = typeof t === "string" ? t : "real";
-  if (spec) return format(v, spec, kind === "string" || typeof v === "string" ? "str" : kind);
+  // A ratio, and an int beyond 2^53, is shown with every digit, as the compiler shows it, unless a
+  // format spec rounds it.
+  if (spec) return format(typeof v === "bigint" && kind === "int" ? v : toReal(v), spec, kind === "string" || typeof v === "string" ? "str" : kind);
+  if (isBig(v) || (kind === "ratio" && typeof v === "number")) return exact.text(v as Exact);
   if (typeof v === "number") return kind === "int" ? String(Math.round(v)) : pyStr(v);
   if (typeof v === "boolean") return v ? "True" : "False";
   if (Array.isArray(v)) return `(${v.map((x) => pyStr(Number(x))).join(", ")})`;

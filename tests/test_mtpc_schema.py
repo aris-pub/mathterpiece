@@ -136,3 +136,36 @@ def test_the_jumpers_of_the_controls_page():
     assert errors(doc(k, wrong)) != []
     empty = control("select", target=[0, None], attrs=label, options=[], **{"as": "menu"})
     assert errors(doc(k, empty)) != []
+
+
+def test_an_int_and_a_ratio():
+    # An int beyond 2^53 is written as its digits, and each part of a ratio as an int.
+    def lit(t, v):
+        return {"type": t, "bound": ["lit", t, v], "deps": []}
+
+    for t, v in (
+        ("int", 3),
+        ("int", 2**53 - 1),
+        ("int", "9007199254740992"),
+        ("int", "-1152921504606846977"),
+        ("ratio", [1, 3]),
+        ("ratio", ["-1152921504606846977", 3]),
+        ("ratio", [1, "1152921504606846977"]),
+    ):
+        assert errors(doc(variable({"type": t, "free": v}))) == [], (t, v)
+        assert errors(doc(variable(lit(t, v)))) == [], (t, v)
+    for t, v in (
+        ("int", 1.5),
+        ("int", 2**53),
+        ("int", "12"),
+        ("int", "1e20"),
+        ("int", "01152921504606846977"),
+        ("int", [1, 2]),
+        ("ratio", 0.5),
+        ("ratio", [1, 0]),
+        ("ratio", [1, -3]),
+        ("ratio", [1.5, 2]),
+        ("ratio", [1, 2, 3]),
+    ):
+        assert errors(doc(variable({"type": t, "free": v}))) != [], (t, v)
+        assert errors(doc(variable(lit(t, v)))) != [], (t, v)

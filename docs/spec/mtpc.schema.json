@@ -63,6 +63,96 @@
       "type": "integer",
       "minimum": 0
     },
+    "int": {
+      "description": "An int: a number when its absolute value is below 2^53, and otherwise a string of its digits.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "string",
+          "pattern": "^-?[1-9][0-9]{15,150}$"
+        }
+      ]
+    },
+    "positiveInt": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{15,150}$"
+        }
+      ]
+    },
+    "ratio": {
+      "description": "A ratio: its numerator and its denominator, in lowest terms.",
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/int"
+        },
+        {
+          "$ref": "#/$defs/positiveInt"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "exactValues": {
+      "description": "A free value or a default of a container or a parameter whose type is int or ratio, written as the name of the type.",
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "int"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "free": {
+                "$ref": "#/$defs/int"
+              },
+              "default": {
+                "$ref": "#/$defs/int"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "ratio"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "free": {
+                "$ref": "#/$defs/ratio"
+              },
+              "default": {
+                "$ref": "#/$defs/ratio"
+              }
+            }
+          }
+        }
+      ]
+    },
     "in": {
       "description": "For a control, the views it belongs to. Left out for a control whose source gives none.",
       "type": "array",
@@ -193,7 +283,8 @@
           "$ref": "#/$defs/value"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "$ref": "#/$defs/exactValues"
     },
     "declaredType": {
       "oneOf": [
@@ -507,6 +598,50 @@
             ],
             "minItems": 3,
             "maxItems": 3
+          }
+        },
+        {
+          "if": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "const": "lit"
+              },
+              {
+                "const": "int"
+              }
+            ]
+          },
+          "then": {
+            "prefixItems": [
+              true,
+              true,
+              {
+                "$ref": "#/$defs/int"
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "const": "lit"
+              },
+              {
+                "const": "ratio"
+              }
+            ]
+          },
+          "then": {
+            "prefixItems": [
+              true,
+              true,
+              {
+                "$ref": "#/$defs/ratio"
+              }
+            ]
           }
         },
         {
@@ -4454,6 +4589,7 @@
       ]
     },
     "attribute": {
+      "$ref": "#/$defs/exactValues",
       "oneOf": [
         {
           "type": "object",

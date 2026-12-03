@@ -285,17 +285,6 @@ drawing:
 | `complex` | two binary64 numbers |
 ```
 
-:::{admonition} Code differs
-:class: note
-The runtime divides the two numbers of a ratio when it loads the .mtpc (web/src/runtime.ts, lines
-934 to 937), and computes ints and ratios as binary64 numbers (web/src/builtins.ts). The compiler
-computes them exactly, with Python's `Fraction` and ints (mathterpiece/compiler.py, `_fold`, line
-7913). So while drawing, `(= (+ (/ n 10) 1/5) 3/10)` is false when n is 1, and the readout of the
-example below holds False when a slider writes 1 to n. `(+ (^ 2 60) 1)` is folded to
-1152921504606846977, and the runtime reads that value from the .mtpc as 1152921504606846976.
-mtp-ydd4.7.13.
-:::
-
 ```{mtp-example}
 ; for n = 1 the sum is exactly 3/10, when folded and while drawing
 (int n 1 (>= 0) (<= 10))
@@ -712,10 +701,9 @@ The compiler and the runtime differ in these places, which the rules above do no
 
 | Where | When compiling | While drawing | Bead |
 |---|---|---|---|
-| ratios, and ints beyond 2⁵³ | exact | binary64 | mtp-ydd4.7.13 |
 | `round` of 10²⁸ or more | the compiler stops | rounds | mtp-6yga |
 | the channels of a mixed color | halves to even | halves up | mtp-nk2w |
-| the functions on reals other than `+`, `-`, `*`, `/` and `sqrt` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
+| the functions on reals other than `+`, `-`, `*`, `/`, `sqrt`, `exp` and `log` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
 | `sum` of reals | adds the items one at a time | adds the items one at a time | mtp-ydd4.7.38 |
 | recursion | folded up to a depth of about 80 | computed up to the stack of the browser | mtp-ydd4.7.15 |
 | `mod` of reals | Python's `%`, which is exact | `a - b × ⌊a / b⌋`, so `(mod 5.5 0.1)` is 0 and not 0.0999999999999997 | mtp-ydd4.7.38 |
@@ -725,8 +713,9 @@ The exact value of `(cosd (+ 1e15 90))` is the cosine of 10 degrees, 0.98481…,
 each time is wrong in the fourth digit. Other values are wrong in the last bits, which breaks
 {numref}`correctly-rounded-reals`: `(sind 30)` is 0.49999999999999994 when folded and while drawing. The compiler and
 the runtime differ for `sind` on 776 of 2,885 angles from -360 to 360 degrees, a quarter of a degree
-apart, and for `sin`, `cos`, `tan`, `exp`, `log`, `atan`, `asin`, `acos` and `dist` in the last bit
-on 1 to 41 percent of 1,031 values from -8 to 8. Formatting with a format spec, `round` and `sqrt`
+apart, and for `sin`, `cos`, `tan`, `atan`, `asin`, `acos` and `dist` in the last bit
+on 1 to 41 percent of 1,031 values from -8 to 8. `exp` and `log` are worked out to 60 decimal
+digits at both times and then rounded to the nearest binary64 number. Formatting with a format spec, `round` and `sqrt`
 gave the same result when folded and while drawing for every value tried.
 :::
 
