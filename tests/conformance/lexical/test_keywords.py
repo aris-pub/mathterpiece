@@ -24,7 +24,7 @@ class TestKeywords:
 
     @pytest.mark.parametrize(
         "word",
-        [w if w == "const" else w for w in NOT_KEYWORDS],
+        NOT_KEYWORDS,
     )
     def test_the_heads_of_optional_arguments_and_constraints_are_not_keywords(self, word):
         accepted(f"(real {word} 1)")

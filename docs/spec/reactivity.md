@@ -42,12 +42,6 @@ container as it was.
 So `p`, declared `(real p 0.5 (>= 0) (<= 1))`, holds exactly 1 after a slider writes 1.4 to it. The
 values that a writer may write are defined in {numref}`written-values`.
 
-:::{admonition} Code differs
-:class: note
-`constrain` (web/src/runtime.ts, line 761) clamps a write to the number limit only when the value is
-a single number. mtp-ydd4.7.18.
-:::
-
 This rule exists so that a writer can keep its writes within limits that hold for that writer alone, while other writers may write past them.
 
 ```{rule} guard-limits

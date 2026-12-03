@@ -81,7 +81,7 @@ describe("rule random-values: each random function from the seed and its site", 
     expect(v("a")).toBe(u(hash(7, 0x9e3779b9), 0, 0));
   });
 
-  it.fails("rand-int with lo above hi gives none (mtp-y7vp: rand and rand-int do not check lo and hi)", () => {
+  it("rand-int with lo above hi gives none", () => {
     const [rt, v] = live(`(import rand rand-int) (rand-seed s 7) (int lo 1 (>= 0) (<= 10)) (int|none c (rand-int lo 3))`);
     rt.write(rt.id("lo"), null, 10);
     expect(v("c")).toBe(null);

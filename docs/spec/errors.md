@@ -214,7 +214,7 @@ message about another problem, or with a message whose words this spec does not 
   attribute of the group (mtp-g3xb), a variable with no name (mtp-1s8z), a keyword or a built-in
   type as a name (`compiler.py:99`, mtp-ydd4.7.35), a variant parameter that its shape does not read
   (mtp-ydd4.7.61), a function that evaluates to a function (mtp-ydd4.7.43), a recursive function with
-  no result type (mtp-127y), `rand-int` with known bounds and `lo` above `hi` (mtp-y7vp), `=` on
+  no result type (mtp-127y), `=` on
   functions (mtp-08wd.4), a call deeper than the call depth limit (mtp-ydd4.7.15), an item of a list
   that may break a condition of its item type, a limit of a guard that reads the target through a
   bound container (mtp-ydd4.7.44), `pointer-events` on a group (mtp-327t), the target `g.x` of an

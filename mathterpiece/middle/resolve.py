@@ -121,8 +121,8 @@ KEYWORDS = frozenset(
     stepper toggle on-drag on-click on-release on-dragstart on-dragend on-enter on-leave
     on-pointermove on-show on-hide on-view on-ready on-live on-quiet func colormap type interface
     motif variant animation import let foreach exists-when term doc . name if when cond and or or?
-    fn rec type-of as free list-of color-of point-of collect move wait jump with-lag lag at-once
-    in-order""".split()
+    fn rec type-of as free const list-of color-of point-of collect move wait jump with-lag lag
+    at-once in-order""".split()
 )
 OPERATORS = frozenset("+ - * / ^ < <= > >= = != not mod".split())
 CONSTANTS = frozenset({"pi", "tau", "euler"})
@@ -775,7 +775,7 @@ class _Resolver:
             return Form((head, name, *items), node.pos)
         if len(node.items) < 4:
             raise CompileError(
-                "a func takes a name, parameters and a body", node.pos, rules=("form-template",)
+                "a func takes a name, parameters and a body", node.pos, rules=("functions",)
             )
         head = head if isinstance(head, Name) else self.type_(head, scope)
         name = self.define(node.items[1], scope, kind)

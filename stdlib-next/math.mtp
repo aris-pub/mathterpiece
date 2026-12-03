@@ -7,12 +7,12 @@
   (min hi (max lo x)))
 
 (func smoothstep ((real a) (real b) (real x))
-  doc@'0 up to a, 1 from b on, and a smooth S between, flat at both ends; none when a is b.'
+  doc@'0 up to a, 1 from b on, and a smooth S between, flat at both ends. none when a is b.'
   (let ((t (clamped (/ (- x a) (- b a)) 0 1)))
     (* t t (- 3 (* 2 t)))))
 
 (func mean ((list[real] xs))
-  doc@'The mean of a list\'s items; none for an empty list.'
+  doc@'The mean of the items of a list, and none for an empty list.'
   (/ (sum xs) xs.length))
 
 (func sigmoid ((real x))
@@ -29,9 +29,9 @@ gives d. none when a is b.'
   (max 1 (reduce (range 1 (+ n 1)) 1 (fn ((int p) (int k)) (* p k)))))
 
 (func[int] binomial (((int (>= 0)) n) ((int (>= 0)) k))
-  doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!); 0 when k is above n.'
+  doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!), and 0 when k is above n.'
   (if (> k n) 0 (floor (/ (factorial n) (* (factorial k) (factorial (max 0 (- n k))))))))
 
 (func[int] gcd ((int a) (int b))
-  doc@'The greatest common divisor of a and b, by Euclid\'s algorithm; (gcd 0 0) is 0.'
+  doc@'The greatest common divisor of a and b, by Euclid\'s algorithm. (gcd 0 0) is 0.'
   (if (= b 0) (abs a) (gcd (abs b) (mod a (max 1 (abs b))))))

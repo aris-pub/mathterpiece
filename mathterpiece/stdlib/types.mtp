@@ -1,3 +1,0 @@
-; Types that other files share: (import types unit), or (import types) and types.unit.
-
-(type unit real doc@'A number from 0 to 1, such as how far along a move is.' (>= 0) (<= 1))

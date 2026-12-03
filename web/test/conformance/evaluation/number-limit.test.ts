@@ -18,7 +18,7 @@ describe("rule number-limit: a write beyond the limit is clamped to it", () => {
     );
   });
 
-  it.fails("each number of a point (mtp-ydd4.7.18: constrain clamps only a single number, so [1.0000000000000002e150 0] stays as written)", () => {
+  it("each number of a point", () => {
     const [rt, v] = live(`(point p [0 0])`);
     fc.assert(
       fc.property(NUMBERS, NUMBERS, (x, y) => {

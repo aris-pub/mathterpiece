@@ -16,7 +16,7 @@ FILES = sorted(
     [
         *ROOT.glob("examples/*.mtp"),
         *ROOT.glob("tests/shared/*.mtp"),
-        *ROOT.glob("mathterpiece/stdlib/*.mtp"),
+        *ROOT.glob("stdlib-next/*.mtp"),
     ]
 )
 
@@ -44,8 +44,8 @@ def test_a_forms_positional_arguments_and_keywords_go_4_in_and_its_body_2():
             "(group g\n    (defaults (fill red)\n        (stroke blue))\n  (circle c))\n",
         ),
         (
-            "(canvas view\n(toggle-duration 2)\n(zoom true)\n(when on s)\nt\n(pan true))\n",
-            "(canvas view\n    (toggle-duration 2)\n    (zoom true)\n  (when on s)\n  t\n"
+            "(canvas view\n(shift [1 2])\n(zoom 1 10)\n(when on s)\nt\n(pan true))\n",
+            "(canvas view\n    (shift [1 2])\n    (zoom 1 10)\n  (when on s)\n  t\n"
             "    (pan true))\n",
         ),
         (
@@ -70,7 +70,10 @@ def test_a_forms_positional_arguments_and_keywords_go_4_in_and_its_body_2():
             "(readout r v\n    (font f)\n  (on-live\n      (animation a)))\n",
         ),
         ("(real v 1\n(>= 0))\n", "(real v 1\n    (>= 0))\n"),
-        ("(slider s\n(label 'v')\n(active true))\n", "(slider s\n    (label 'v')\n    (active true))\n"),
+        (
+            "(slider s\n(label 'v')\n(active true))\n",
+            "(slider s\n    (label 'v')\n    (active true))\n",
+        ),
         ("(if a\nb\nc)\n", "(if a\n    b\n  c)\n"),
         ("(foreach i 2\n(circle_))\n", "(foreach i 2\n  (circle_))\n"),
         (
@@ -84,11 +87,9 @@ def test_keyword_arguments_go_4_in_in_fmt_and_emacs(src, want, tmp_path):
     assert _emacs(src, tmp_path) == want
 
 
-def test_the_members_of_a_namespace(tmp_path):
-    src = "(namespace theme\n(color ink #'navy')\n(namespace accents\n(color warm #'red')))\n"
-    want = (
-        "(namespace theme\n  (color ink #'navy')\n  (namespace accents\n    (color warm #'red')))\n"
-    )
+def test_the_members_of_a_record(tmp_path):
+    src = "(record theme\n(color ink #'navy')\n(record accents\n(color warm #'red')))\n"
+    want = "(record theme\n  (color ink #'navy')\n  (record accents\n    (color warm #'red')))\n"
     assert layout(src) == want
     if shutil.which("emacs") is not None:
         assert _emacs(src, tmp_path) == want
@@ -98,10 +99,9 @@ def test_a_form_with_no_name_has_one_positional_fewer():
     assert layout("(scene s\n(circle_\n(r 1)))\n") == "(scene s\n  (circle_\n      (r 1)))\n"
 
 
-def test_a_form_with_a_list_where_its_name_would_be():
-    # As an animation written inside a control: (animation (in-order …)) has no name.
-    src = "(play p\n(animation\n(in-order a b)))\n"
-    assert layout(src) == "(play p\n    (animation\n      (in-order a b)))\n"
+def test_a_movement_group_inside_a_control():
+    src = "(play p\n(in-order\n(move a (to 1))))\n"
+    assert layout(src) == "(play p\n    (in-order\n      (move a (to 1))))\n"
 
 
 def test_a_call_lines_up_with_its_first_argument():
@@ -211,27 +211,7 @@ def test_free_is_written_free_at_where_it_means_the_same(src, want):
 
 
 # These files hold a list in braces over several lines, which the Emacs mode indents as a call.
-BRACES_OVER_LINES = {
-    ROOT / "examples" / f"{name}.mtp"
-    for name in ("ball-puzzle", "colormaps", "dials", "placement", "three-body")
-} | {ROOT / "mathterpiece" / "stdlib" / f"{name}.mtp" for name in ("colors", "marks")}
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        pytest.param(
-            p,
-            marks=pytest.mark.xfail(
-                reason="mtp-bpy1: the Emacs mode does not indent a list in braces", strict=True
-            ),
-        )
-        if p in BRACES_OVER_LINES
-        else p
-        for p in FILES
-    ],
-    ids=lambda p: p.stem,
-)
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
 def test_every_file_is_indented_as_emacs_indents_it(path, tmp_path):
     emacs = [line.rstrip() for line in _emacs(path.read_text(), tmp_path).split("\n")]
     ours = [line.rstrip() for line in layout(path.read_text()).split("\n")]
@@ -280,10 +260,6 @@ def test_a_list_in_braces_lines_up_under_its_first_item(src, want):
     assert layout(src) == want
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="editors/mtp-mode.el still gives a slider two leading items: mtp-bpy1",
-)
 def test_the_table_is_the_emacs_modes():
     el = (ROOT / "editors/mtp-mode.el").read_text()
     pairs = dict(re.findall(r'\("([a-z-]+)" \. (\d+)\)', el))

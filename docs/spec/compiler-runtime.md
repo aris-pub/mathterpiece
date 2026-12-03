@@ -253,10 +253,13 @@ each component of its model, with both versions when they differ.
 
 :::{admonition} Code differs
 :class: note
-The runtime checks the version and the schema (web/src/elements.ts, web/src/schema.ts), but it
-does not look for corrupt files. A corrupt .mtpc either makes the `Runtime` constructor throw, so
-that the model fails to load with that message, or throws later, when a component draws, or draws
-something wrong with no error. mtp-ydd4.7.27.
+The runtime refuses a corrupt .mtpc only when one of its checks finds the problem
+(web/src/corrupt.ts), and some corrupt files pass them. The checks do not test that the type of each
+expression is the type that the prover worked out, that a bound value lies in the range that the
+compiler proved, that every attribute of a shape is written, that each type written `{"named": N}`
+is in `types`, or that the frame of a read is the innermost collection around it. The check of `deps`
+does not follow a part of an entry chosen while drawing, a call of a function value, or the frame of
+a read. The check of folding misses an expression that holds an `obj` or a `part`. mtp-ydd4.7.27.
 :::
 
 This rule exists because a reader cannot fix an error.

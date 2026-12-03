@@ -15,7 +15,7 @@ class TestParserSugar:
     def test_name_string(self):
         n = form(name("name"), interp(("dot-", name("k"))))
         assert items("(f @'dot-{k}')") == (n,)
-        assert items("(f @'dot-{k}'.a.b)") == (dot(dot(n, name("a")), name("b")),)
+        assert items("(f @'dot-{k}'.a.b)") == (dot(dot(n, StrLit("a")), StrLit("b")),)
         assert items("(f @'dot-{k}'[i])") == (dot(n, name("i")),)
 
     def test_brackets_after_a_list(self):

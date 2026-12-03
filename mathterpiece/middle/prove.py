@@ -902,10 +902,7 @@ class _Prover:
                 self.fail(
                     f"the group has no member {v}",
                     key,
-                    rules=(
-                        "none-without-ranges",
-                        "none-for-known-arguments",
-                    ),
+                    rules=("none-for-known-arguments",),
                 )
             r = _rng(kt)
             inside = r is not None and rg.inside(r, (-n, n - 1))
@@ -915,10 +912,7 @@ class _Prover:
                 self.fail(
                     f"the group has no member {v!r}",
                     key,
-                    rules=(
-                        "none-without-ranges",
-                        "none-for-known-arguments",
-                    ),
+                    rules=("none-for-known-arguments",),
                 )
             choices = kt.one_of if isinstance(kt, Refined) else None
             if choices is not None and all(c in names for c in choices):
@@ -1303,7 +1297,7 @@ class _Prover:
                         "a fixed-size group holds no fixed-size group, at any depth (Rule"
                         " fixed-size-groups)",
                         x,
-                        rules=("expected-types",),
+                        rules=("fixed-size-groups",),
                     )
         if kind in ("row", "column") and self.holds_text(node):
             self.fail(
@@ -1592,7 +1586,7 @@ class _Prover:
             self.fail(
                 "list with no item type takes the type of its value, and has none",
                 node,
-                rules=("type-forms",),
+                rules=("variables",),
             )
         if values:
             value = self.expr(values[0])
@@ -1808,10 +1802,7 @@ class _Prover:
                 self.fail(
                     f"a foreach runs over an int or a list, not a {_strip(over)}",
                     node.items[2],
-                    rules=(
-                        "foreach-count",
-                        "foreach-copies",
-                    ),
+                    rules=("foreach-count",),
                 )
         result = UNKNOWN
         for x in node.items[2 if label == "let" else 3 :]:
@@ -2396,7 +2387,7 @@ class _Prover:
                     self.fail(
                         f"the animation takes {needed} arguments or more",
                         node,
-                        rules=("sugar-rewrites",),
+                        rules=("parameters",),
                     )
                 for x, prm in zip(given, template.items[2].items, strict=False):
                     expected = self.types.get(_param_key(prm), UNKNOWN)
@@ -2634,12 +2625,7 @@ class _Prover:
                     self.fail(
                         "a canvas has one on-view",
                         x,
-                        rules=(
-                            "one-on-view",
-                            "one-show-and-hide-per-shape",
-                            "view-listener-signatures",
-                            "on-view-movement",
-                        ),
+                        rules=("one-on-view",),
                     )
                 seen.add("on-view")
             if kind in ("on-show", "on-hide") and len(x.items) > 1:
@@ -2649,12 +2635,7 @@ class _Prover:
                     self.fail(
                         f"a canvas has one {kind} for each shape",
                         x,
-                        rules=(
-                            "one-on-view",
-                            "one-show-and-hide-per-shape",
-                            "view-listener-signatures",
-                            "on-view-movement",
-                        ),
+                        rules=("one-show-and-hide-per-shape",),
                     )
                 seen.add(key)
             if kind in ("on-view", "on-ready"):
@@ -2663,12 +2644,7 @@ class _Prover:
                     self.fail(
                         f"an {kind} takes a movement",
                         x,
-                        rules=(
-                            "one-on-view",
-                            "one-show-and-hide-per-shape",
-                            "view-listener-signatures",
-                            "on-view-movement",
-                        ),
+                        rules=("view-listener-signatures",),
                     )
                 if kind == "on-view":
                     v = self.known(movements[0])
@@ -2677,12 +2653,7 @@ class _Prover:
                             "the movement of an on-view ends, since the canvas is ready when it"
                             " does: play a loop from an on-ready",
                             movements[0],
-                            rules=(
-                                "one-on-view",
-                                "one-show-and-hide-per-shape",
-                                "view-listener-signatures",
-                                "on-view-movement",
-                            ),
+                            rules=("on-view-movement",),
                         )
 
     def listener_movement(self, node: Form, kind: str) -> None:
@@ -2696,10 +2667,7 @@ class _Prover:
             self.fail(
                 f"an {kind} takes a movement",
                 node,
-                rules=(
-                    "listener-signatures",
-                    "pointer-binding",
-                ),
+                rules=("listener-signatures",),
             )
         if kind in ("on-drag", "on-pointermove"):
             v = self.known(movements[0])
@@ -2707,10 +2675,7 @@ class _Prover:
                 self.fail(
                     f"the movement of an {kind} is an instant, of duration 0",
                     movements[0],
-                    rules=(
-                        "listener-signatures",
-                        "pointer-binding",
-                    ),
+                    rules=("listener-signatures",),
                 )
 
     def is_movement_node(self, x: Node) -> bool:
@@ -2883,10 +2848,7 @@ class _Prover:
                         f"the {_label(x)} of a movement is known when compiling, and an argument"
                         " that it reads is not",
                         node,
-                        rules=(
-                            "known-durations",
-                            "animation-movements",
-                        ),
+                        rules=("known-durations",),
                     )
                 saved = dict(self.values)
                 self.values.update({k: v for k, v in values.items() if v is not NOT_KNOWN})
@@ -2898,10 +2860,7 @@ class _Prover:
                     self.fail(
                         f"the {_label(x)} of a movement is a number of at least 0",
                         node,
-                        rules=(
-                            "known-durations",
-                            "animation-movements",
-                        ),
+                        rules=("known-durations",),
                     )
 
     def read_while_drawing(self, node: Node) -> bool:
@@ -3250,7 +3209,7 @@ class _Prover:
                 self.fail(
                     f"({text} …) evaluates to none for these arguments",
                     node,
-                    rules=("prover-proves",),
+                    rules=("none-for-known-arguments",),
                 )
             if hit:
                 return union(result, NONE)
@@ -3397,7 +3356,9 @@ class _Prover:
         if may_be_none and self.known(node) is None:
             # Every argument is known, and the call evaluates to none (Rule prover-proves, item 2).
             self.fail(
-                f"({text} …) evaluates to none for these arguments", node, rules=("prover-proves",)
+                f"({text} …) evaluates to none for these arguments",
+                node,
+                rules=("none-for-known-arguments",),
             )
         return union(self.propagate(out, args), NONE) if may_be_none else self.propagate(out, args)
 
