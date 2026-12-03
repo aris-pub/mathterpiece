@@ -776,10 +776,11 @@ describe("the pointer over a shape", () => {
     expect(shape(rt, "through").hasAttribute("pointer-events")).toBe(false);
   });
 
-  it("on-pointermove writes a translate in its container's frame", () => {
+  it("on-pointermove without a source writes the point in the frame of the scene", () => {
     const [, , v] = open();
     at(svg(), "pointermove", 4, -2);
-    expect(v("h", "translate")).toEqual([2, 1]);
+    // The group around h has a scale of 2, and no part of that is undone (Rule pointer-binding).
+    expect(v("h", "translate")).toEqual([4, 2]);
   });
 });
 

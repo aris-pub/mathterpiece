@@ -1877,7 +1877,7 @@ class _Lowerer:
         if kind in ("on-drag", "on-pointermove"):
             target, to = self.drag_target(movement, env)
             data["target"] = target
-            if to is not None and kind == "on-drag":
+            if to is not None:
                 data["map"] = to
         elif kind in CONTROLS_WITH_TARGET:
             if kind == "range-slider":

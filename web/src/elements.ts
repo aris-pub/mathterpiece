@@ -724,7 +724,7 @@ export class MtpCanvas extends MtpPart {
     // it stays entered until the reader presses elsewhere, here or anywhere on the page.
     const follow = (event: PointerEvent, hit: number | null) => {
       play(event, pointer.onto(hit));
-      pointer.move(toScene(event), (_targets, l, write) => scheduler.instant(l, { ...howOf(l, true), held: true }, write));
+      pointer.move(toScene(event), unitsPerPx(), (_targets, l, write) => scheduler.instant(l, { ...howOf(l, true), held: true }, write));
     };
     const deselect = () => {
       if (selection === null) return;

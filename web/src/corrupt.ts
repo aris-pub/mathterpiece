@@ -72,8 +72,8 @@ interface Container {
   attr: string | null;
   p: Attribute;
   where: string;
-  // The names that its expression may read without binding them: pointer, in the map of an on-drag
-  // and in the animation of a listener that the pointer triggers on a shape.
+  // The names that its expression may read without binding them: pointer, in the map of an on-drag or
+  // an on-pointermove and in the animation of a listener that the pointer triggers on a shape.
   names: string[];
 }
 

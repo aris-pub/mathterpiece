@@ -126,6 +126,45 @@ describe("rule pointer-binding", () => {
     expect([p.v("k"), p.v("m")]).toEqual([1, 5]);
   });
 
+  it("an on-pointermove writes the to of its movement", () => {
+    const p = page(
+      source(
+        "(on-pointermove c (as at) (move k (to (* 2 at.x)) (duration 0)))" +
+          " (on-pointermove d (move m (to 7) (duration 0)))",
+      ),
+    );
+    p.send("c", "pointermove", 3, -1);
+    expect([p.v("k"), p.v("m")]).toEqual([2, 0]);
+    p.send("d", "pointermove", 9, -1);
+    expect([p.v("k"), p.v("m")]).toEqual([2, 7]);
+  });
+
+  it("the point of an on-pointermove is measured as the position of its source is", () => {
+    const p = page(source("(on-pointermove c (as at) (move q (to at) (duration 0)))"));
+    p.send("c", "pointermove", 3, -1);
+    expect(p.v("q")).toEqual([1, 1]);
+  });
+
+  it("the point of an on-pointermove without a source is in the frame of the scene", () => {
+    const p = page(source("(on-pointermove (as at) (move c.pos (to [(+ at.x 1) at.y]) (duration 0)))"));
+    p.send(null, "pointermove", 3, -1);
+    expect([p.at("c", "x"), p.at("c", "y")]).toEqual([4, 1]);
+    const q = page(source("(on-pointermove c.pos (<= c.x 2))"));
+    q.send(null, "pointermove", 3, -1);
+    expect([q.at("c", "x"), q.at("c", "y")]).toEqual([2, 1]);
+  });
+
+  it("the guards of an on-pointermove limit the number that it writes", () => {
+    const p = page(source("(on-pointermove c (as at) (move k (to (* 10 at.x)) (duration 0)) (<= k 5))"));
+    p.send("c", "pointermove", 3, -1);
+    expect(p.v("k")).toBe(5);
+  });
+
+  it("the loader takes an on-pointermove whose movement reads the name", () => {
+    const doc = compile(source("(on-pointermove c (as at) (move k (to at.x) (duration 0)))"));
+    expect(schemaProblem(doc) ?? corruptProblem(doc)).toBe(null);
+  });
+
   it("the name keeps its value while the movement runs", () => {
     const p = page(
       source("(on-click c (as at) (in-order (move k (to at.x) (duration 1)) (move m (to at.x) (duration 1))))"),
