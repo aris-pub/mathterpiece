@@ -126,18 +126,6 @@ container does not lie inside its conditions, the type of the container includes
 So `(circle c (r (- 1 2)))` is a compile error in the prove step, since the range of `(- 1 2)` is
 -1 alone, and so is `(/ 1 0)`, since its divisor is 0 alone ({numref}`none-for-known-arguments`).
 
-:::{admonition} Code differs
-:class: note
-Today the rewrite, prove, expand and fold steps are not separate, and expanding comes before
-proving. `_Compiler.run` in mathterpiece/compiler.py, line 586, loops once over the top-level forms,
-and rewrites, expands, checks and {term}`folds <folding>` each form in turn.
-`foreach` copies are made one at a time by `_Compiler.expand` (line 828), and the body of a motif is
-compiled again for each shape of the motif by `_Compiler.instance` (line 4674), so each copy and each such
-shape is checked on its own. `_Compiler.call` (lines 1962 to 1973) folds a call and then checks its
-constraint against the folded value. The new middle of the compiler (mtp-08wd) follows these rules.
-Bead mtp-08wd.1 changes the compiler to use this order of steps and to check each body once.
-:::
-
 ## Running the compiler
 
 This rule exists to fix what the compiler reads and what it produces.
@@ -398,7 +386,7 @@ For example, an error may carry the label `declare-before-use`.
 
 :::{admonition} Code differs
 :class: note
-An error carries no label of a rule. `CompileError` (mathterpiece/compiler.py, line 402) and
-`ParseError` (mathterpiece/parse.py, line 39) hold only a message and a position. Bug
-mtp-ydd4.7.53.
+A compile error carries the labels of the rules that it reports (`CompileError.rules`,
+mathterpiece/errors.py), but a syntax error carries no label: `ParseError` (mathterpiece/parse.py)
+holds only a message and a position. Bug mtp-ydd4.7.53.
 :::

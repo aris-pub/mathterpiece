@@ -97,29 +97,15 @@ drawn, since it holds values from several boxes: the points and most shapes.
 
 :::{admonition} Code differs
 :class: note
-- `unit` is not a built-in type: the file types of the standard library declares it, and a source
-  imports it with `(import types unit)`. Bead mtp-vc5g makes it a built-in type and removes that
-  file.
-- `ease` is not a type, and the file of eases of the standard library is named ease.mtp. Bead
-  mtp-6kta makes `ease` a built-in type and renames the file eases.mtp.
-- The compiler has the type `transform`, which the spec does not have: a shape's frame is a set of
-  its attributes ({doc}`data-model`). Bead mtp-1vyc.
-- `record`, `formula`, `term`, `component`, `view`, `control`, `listener`, `func` and the
-  component types are not types that a source can write: `(func f ((canvas c)) 1)` is the error
-  "unknown type 'canvas'". `shape` is an interface, the type of a parameter only. `movement` and the
-  animation types are named `transition` and `animation`. Bead mtp-rk1i.
-- The shape `bezier` is named `curve`, and `curve` is not a type. Bead mtp-qnws renames the shape
-  and makes `curve` a built-in type.
+- The listener heads, such as `on-click`, are not types that a source can write:
+  `(func f ((on-click r)) 1)` is the error "no declaration of 'on-click' comes before this use".
+  Bead mtp-08wd.53.
+- `(curve b)` in a scene compiles, to the same shape as `(bezier b)`, so `curve` still names a
+  shape. Bead mtp-qnws.
 :::
 
 Which of these are primitives and which are objects is defined in {doc}`data-model`. A free
 variable of type `rand-seed` is a {term}`seed` ({numref}`seed-variable`).
-
-:::{admonition} Code differs
-:class: note
-The compiler puts the constraint `(>= 0)` on `rand-seed` (`types.py:143`, `RAND_SEED`), so an
-{term}`int` below 0 does not belong to it. Bead mtp-ydd4.7.30.
-:::
 
 This rule exists so that the compiler can tell, from where an expression is written, whether it stands for a type or for a value.
 
@@ -201,8 +187,8 @@ variable or an attribute is const when its value is written `const@X` ({numref}`
 
 :::{admonition} Code differs
 :class: note
-The compiler reads `(const)` and `(wrap lo hi)` as constraints, takes `(one-of …)` only on strings,
-and `(length n)` only on lists. Bead mtp-rk1i.
+The compiler accepts `(length n)` on a string but does not check it: `(string a 'abc' (length 2))`
+compiles, and the .mtpc gives `a` the type `string`. Bead mtp-08wd.54.
 :::
 
 ## Modular types
@@ -220,12 +206,6 @@ is the number of X as an ordinary T.
 So `((modular real 0 360) theta 400)` holds 40, `(+ theta 330)` is 10, and `(< theta 90)` is a compile
 error. With `(type hour (modular int 0 12))` and `(func[hour] later ((hour h) (int n)) (+ h n))`,
 `(later 9 5)` is 2, and `(real a (unwrap theta))` holds `theta` as an ordinary real.
-
-:::{admonition} Code differs
-:class: note
-The compiler has no modular types. It has the constraint `(wrap lo hi)` on `int`, `ratio` and
-`real`, whose arithmetic evaluates to an ordinary number, so `(+ theta 30)` may be 380. Bead mtp-rk1i.
-:::
 
 ## Default values
 
@@ -362,12 +342,6 @@ among the choices to a `side` has no effect ({numref}`writes-to-conditions`). Th
 of a text, the caps and joins of a stroke, the heads of a line and the style of a font are choice
 types ({doc}`scene`).
 
-:::{admonition} Code differs
-:class: note
-The compiler checks the choices only of a value known when compiling (`compiler.py:5823`,
-`checked`), so `(string q 'up')` followed by `(side s q)` compiles. Bead mtp-ydd4.7.42.
-:::
-
 ## Interfaces
 
 This rule exists so that a function or a motif can accept every value that has some attributes, whatever its type.
@@ -388,13 +362,6 @@ So `(func label-at ((positioned o) (string s)) …)` may be called with points, 
 shapes, which are objects. `(func f ((positioned o)) o.r)` is a compile error, since `positioned`
 lists no `r`. A record whose `r` is a plain `real` is not a subtype of
 `(interface radial (real r (>= 0)))`, since `real` is not a subtype of `(real (>= 0))`.
-
-:::{admonition} Code differs
-:class: note
-The compiler joins a type only with `none`: `(func f ((point|circle p)) 1)` is the error "a type can
-be broadened only by none for now". An interface is the type of a parameter only, and a variable
-declared with one is a compile error. Bead mtp-mo3r.
-:::
 
 ```{mtp-example}
 ; the circle c and the dot d both have a real r, so both are subtypes of radial, and either may be passed to area
@@ -431,7 +398,10 @@ read `q`. A square is a rect with one parameter:
 
 :::{admonition} Code differs
 :class: note
-The compiler accepts a variant parameter that no attribute of its shape reads. mtp-ydd4.7.61.
+The compiler accepts a variant parameter that no attribute of its shape reads, as `q` in
+`(variant bar ((real p 0 (>= 0)) (real q 1)) (rect_ (width 0.8) (height (* 5 p))))`, and a
+parameter named like an attribute of the shape's type, as `width` in
+`(variant bar ((real width 1 (>= 0))) (rect_ (width width) (height 1)))`. Bead mtp-ydd4.7.61.
 :::
 
 ## Functions
@@ -447,13 +417,6 @@ evaluate to one, nor to a value that holds one.
 So `(list[func[real real]] fs {sind cosd})` and `(func g () sind)` are compile errors, while a
 parameter may be a function, as in `(func twice ((func[real real] f) (real x)) (f (f x)))`. A list of functions is a value that holds a
 function.
-
-:::{admonition} Code differs
-:class: note
-The compiler refuses a variable whose type is a function type (`compiler.py:1484`,
-`variable_here`), but accepts `(list fs {sind cosd})`, a variable of type `list[func[real real]]`,
-and `(func g () sind)`, whose result is a function. Bead mtp-ydd4.7.43.
-:::
 
 This rule exists so that the type of every parameter and the value of every default are known before the compiler checks a body.
 

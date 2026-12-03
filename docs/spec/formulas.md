@@ -45,12 +45,6 @@ So with `\term{v}{}` in the string of a formula `f` and `(real q 1)` in its body
 `(term v f'{(* 2 q):.2f}')` shows the value of `2q`, typeset again when `q` changes, and
 `(move f.v.background (to #'yellow') (duration 0.2))` fades a box in behind it.
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts the string of a `(term …)` form anywhere among its items, after its named
-arguments too (compiler.py:5338). Bead mtp-ydd4.7.105.
-:::
-
 This rule exists so that a formula can set an attribute once for all its terms.
 
 ```{rule} formula-defaults
@@ -66,7 +60,8 @@ compile error.
 
 :::{admonition} Code differs
 :class: note
-The compiler rejects a formula string that is not a literal, even when it is known when compiling:
-`(int n const@2) (formula f f'x^{n}')` is the error "a formula's LaTeX is known when compiling".
-Bead mtp-33l1 makes the compiler follow the rule.
+The compiler rejects a formula string known when compiling that is an interpolated string with a
+term in it: with `(real m const@2)`, `(formula f f'x^{m} + \\term{a}{y}')` is the error "the
+string of a formula is a string known when compiling" (`_Prover.object` in
+mathterpiece/middle/prove.py). `(formula f f'x^{m} + y')` compiles. Bead mtp-33l1.
 :::

@@ -114,15 +114,6 @@ which copy k reads copy k - 1 through `(name …)`, as in `(if (= k 0) 1 (* 2 (.
 f'd-{(- k 1)}') x)))`. {numref}`names-from-values` defines how the prover checks such a name when
 the body is checked once.
 
-:::{admonition} Code differs
-:class: note
-`cond`, `and` and `or` are compiled whole: every part is compiled, even a part that would not be
-evaluated (mathterpiece/compiler.py, lines 6519 to 6531 for `and` and `or`, and 6608 to 6662
-for `cond`). So `b` and `c` in the example above are rejected with "division by zero". `cond`
-stops at the first test that is known to be true only while a call is folded (line 6614).
-mtp-08wd.2.
-:::
-
 ## How none propagates
 
 This rule exists so that the runtime never stops because a value is `none`: each call that uses the value is `none` too, up to an `or?` that replaces it with a default.
@@ -146,19 +137,6 @@ So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`,
 is 5. `{1 (f 0)}` is a list of two items, and its item 1 is `none`. `(map {1 0} f)` is
 `{1 none}`, and `(reversed {1 (f 0)})` is `{none 1}`. A call of `h` with `none` is `none`, with
 `(func h ((real x)) 5)`, and a call of `g` with `none` is 5, with `(func g ((real|none x)) (or? x 5))`.
-
-:::{admonition} Code differs
-:class: note
-- `_Compiler.call` (mathterpiece/compiler.py, lines 1962 to 1973) folds the body with an argument
-  that is `none`, also for a parameter whose type does not include `none`. So a call of `h` with
-  `none` results in 5, with `(func h ((real x)) 5)`. Bug mtp-ydd4.7.50.
-- `(reversed {1 (f 0)})`, with `(f 0)` known to be `none`, stops the compiler with a Python
-  `TypeError`, since `_Compiler.collection` uses the smallest and the largest known item to compute
-  the range of the items (line 2679). Bug mtp-ydd4.7.51.
-- A built-in function of {numref}`list-functions` with a list whose type includes `none` is a compile error, "the
-  collection given to map may be none" (`collection_items`, line 2820), so
-  `(map (if (= 1 2) {1} none) (fn ((int x)) x))` is rejected. Bug mtp-ydd4.7.52.
-:::
 
 This rule exists because the runtime cannot choose a branch, decide whether a writer is active, or combine the items of a list, when the test, the `(active …)` or an item is `none`.
 
@@ -204,20 +182,6 @@ and for no other arguments.
 | `g[k]` | a member that the group does not have |
 | a bound variable or attribute with a {term}`condition` | a value that breaks the condition ({doc}`types`) |
 ```
-
-:::{admonition} Code differs
-:class: note
-- A folded call whose body results in `none` by this rule is a compile error for `min` and `max` of an
-  empty list, `range` with more than 1,000,000 items, and `xs[i]` outside -n to n - 1.
-  `(f (as list[real] {}))` is rejected with `(func f ((list[real] x)) (min x))`, for example, and so
-  is `(f 3)` with `(func f ((int x)) (. {1 2 3} x))`. `min` and `max` of a known empty list
-  (mathterpiece/compiler.py, line 2435) and a known position outside a list (line 6369) raise the
-  error directly, and not through `known_or_none` (line 2217), which returns `none` while a call is
-  folded. `range` results in `none` there, but the type of the body of `f` does not include `none`, so
-  `fold_call` raises the error again (lines 2527 to 2529). Bug mtp-ydd4.7.48.
-- `choice` always has a type that includes `none` (mathterpiece/compiler.py, line 2281), so
-  `(rand-seed sd 1) (real v (choice {1 2}))` is rejected with "v may be none". Bug mtp-ydd4.7.49.
-:::
 
 So no expression results in an infinity or NaN: a real is always finite ({numref}`number-types`).
 The functions of the {term}`standard library` are written in mtp, and result in `none` where the
@@ -287,13 +251,13 @@ drawing:
 
 :::{admonition} Code differs
 :class: note
-The runtime divides the two numbers of a ratio when it loads the .mtpc (web/src/runtime.ts, lines
-934 to 937), and computes ints and ratios as binary64 numbers (web/src/builtins.ts). The compiler
-computes them exactly, with Python's `Fraction` and ints (mathterpiece/compiler.py, `_fold`, line
-7913). So while drawing, `(= (+ (/ n 10) 1/5) 3/10)` is false when n is 1, and the readout of the
+The runtime divides the two numbers of a ratio when it loads the .mtpc (`Runtime.decode` in
+web/src/runtime.ts), and computes ints and ratios as binary64 numbers (web/src/builtins.ts). The
+compiler computes them exactly, with Python's `Fraction` and ints (mathterpiece/middle/numbers.py).
+So while drawing, `(= (+ (/ n 10) 1/5) 3/10)` is false when n is 1, and the readout of the
 example below holds False when a slider writes 1 to n. `(+ (^ 2 60) 1)` is folded to
 1152921504606846977, and the runtime reads that value from the .mtpc as 1152921504606846976.
-mtp-ydd4.7.13.
+Bead mtp-ydd4.7.13.
 :::
 
 ```{mtp-example}
@@ -344,13 +308,6 @@ converts back to the same real, and not by its exact binary value.
 
 So `(round 2.5)` is 3, `(round -2.5)` is -3, and `(places 2.675 2)` is 2.68, although the binary64
 number nearest to 2.675 is below 2.675.
-
-:::{admonition} Code differs
-:class: note
-`_round` quantizes a `Decimal` in the default context, whose precision is 28 digits, so
-`(int r (round 1e28))` raises `decimal.InvalidOperation`, which is not a compile error and has no
-position. Bug mtp-6yga.
-:::
 
 This rule exists so that a call of `mix` evaluates to the same color when folded as the color that a browser computes for CSS `color-mix()`.
 
@@ -448,16 +405,6 @@ are 0 for the `r` of `c`, 1 and 2 for the outer and the inner call in its `x`, 3
 copies of the `foreach`, 5 for the `k` of `d`, and 6 for the `rand` in the body of `dot`, where
 `dot` is a motif whose body holds one `rand`.
 
-:::{admonition} Code differs
-:class: note
-The compiler counts the sites in the order in which it compiles the calls (`_Compiler.random`,
-mathterpiece/compiler.py, line 2255). It compiles the attributes within a shape in the order of
-the shape's table of attributes (`SHAPE_ATTRS`, line 268), with `pos` last, and not in the order in
-which they are written. So it assigns the sites 0 and 1 to the `x` of `c` in the example above,
-and the site 2 to the `r` of `c`. It also reads every `import` before any other form (line 745). Bead
-mtp-ydd4.7.39 makes the compiler follow the rule.
-:::
-
 This rule exists because a call in the body of a function has one site, which every call of the function would share.
 
 ```{rule} random-not-in-function
@@ -529,15 +476,6 @@ A roll is a write of `(next-seed s)` to a seed `s`, such as the write by the mov
 (button roll (dice-roll dots) (label 'Roll'))
 ```
 
-:::{admonition} Code differs
-:class: note
-The compiler names `dice-roll` `roll-dice`, `choice` `pick` and `shuffled` `shuffle`, as the live example
-above does, and writes a control's movement as `(animation …)`.
-
-The type `rand-seed` is an int of at least 0 (`RAND_SEED`, mathterpiece/types.py, line 143), so a
-seed that is below 0 is a compile error. mtp-ydd4.7.30.
-:::
-
 ## Equality
 
 `(!= a b)` is true exactly when `(= a b)` is false, for any two expressions `a` and `b`.
@@ -580,9 +518,12 @@ same attributes are not equal, since they are two objects.
 
 :::{admonition} Code differs
 :class: note
-`equal` (web/src/builtins.ts, line 258) compares functions with `===` while drawing, and the runtime makes a new
-JavaScript function for each read of a function (web/src/runtime.ts, `functionValue` and
-`builtinValue`), so `(= f f)` is false. mtp-08wd.4.
+The compiler folds `(= g g)` to false for a function `g` declared with `func`: `Evaluator`
+(mathterpiece/middle/evaluate.py) makes a new `Closure` for each read of `g`, and `_equal` compares
+two closures by identity. While drawing, `equal` (web/src/builtins.ts) compares functions with
+`===`, and the runtime makes a new JavaScript function for each read of a function
+(`Runtime.functionValue` in web/src/runtime.ts, and `builtinValue`), so `(= f f)` is false. Bead
+mtp-08wd.4.
 :::
 
 ### Matching
@@ -649,18 +590,11 @@ The spec sets no limit on the time that a computation takes.
 
 :::{admonition} Code differs
 :class: note
-- **When compiling.** A call with known arguments is folded by compiling its body again with those
-  arguments. The compiler catches the `RecursionError` when the nesting is too deep for Python, at a
-  depth of about 80, and leaves the call to the runtime (mathterpiece/compiler.py, `fold_call`,
-  line 2530). The compiler does the same when it works out the range of a call (line 2013). So
-  `(down 80)` above is folded, while `(down 81)` is not, and `(down 256)` compiles.
-- **While drawing.** There is no limit on the depth of calls (web/src/runtime.ts, `call`, line
-  1282). Each call uses the JavaScript call stack, and a call that is too deep throws `RangeError:
-  Maximum call stack size exceeded`, which is drawn in place of the {term}`view` or the control
-  (web/src/elements.ts, `guard`, line 324). This happens past a depth of about 1740 in Node 26,
-  and the depth depends on the browser. This breaks {numref}`no-errors-after-loading`.
-
-mtp-ydd4.7.15.
+While drawing, there is no limit on the depth of calls (`Runtime.call` in web/src/runtime.ts). Each
+call uses the JavaScript call stack, and a call that is too deep throws `RangeError: Maximum call
+stack size exceeded`, which is drawn in place of the {term}`view` or the control (`guard` in
+web/src/elements.ts). This happens past a depth of about 1740 in Node 26, and the depth depends on
+the browser. This breaks {numref}`no-errors-after-loading`. Bead mtp-ydd4.7.15.
 :::
 
 (folding-and-drawing)=
@@ -705,20 +639,13 @@ The compiler and the runtime differ in these places, which the rules above do no
 | Where | When compiling | While drawing | Bead |
 |---|---|---|---|
 | ratios, and ints beyond 2⁵³ | exact | binary64 | mtp-ydd4.7.13 |
-| `round` of 10²⁸ or more | the compiler stops | rounds | mtp-6yga |
-| the functions on reals other than `+`, `-`, `*`, `/` and `sqrt` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
-| `sum` of reals | adds the items one at a time | adds the items one at a time | mtp-ydd4.7.38 |
-| recursion | folded up to a depth of about 80 | computed up to the stack of the browser | mtp-ydd4.7.15 |
-| `mod` of reals | Python's `%`, which is exact | `a - b × ⌊a / b⌋`, so `(mod 5.5 0.1)` is 0 and not 0.0999999999999997 | mtp-ydd4.7.38 |
-| the functions in degrees, for large angles | converted to radians first, so `(cosd (+ 1e15 90))` is 0.98478… | `(x × π) / 180` first, so it is 0.98512… | mtp-ydd4.7.38 |
+| the functions on reals other than `+`, `-`, `*`, `/`, `sqrt` and `sum` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
+| `mod` of reals | exact | `a - b × ⌊a / b⌋`, so `(mod 5.5 0.1)` is 0 and not 0.0999999999999997 | mtp-ydd4.7.38 |
 
-The exact value of `(cosd (+ 1e15 90))` is the cosine of 10 degrees, 0.98481…, so the value at
-each time is wrong in the fourth digit. Other values are wrong in the last bits, which breaks
-{numref}`correctly-rounded-reals`: `(sind 30)` is 0.49999999999999994 when folded and while drawing. The compiler and
-the runtime differ for `sind` on 776 of 2,885 angles from -360 to 360 degrees, a quarter of a degree
-apart, and for `sin`, `cos`, `tan`, `exp`, `log`, `atan`, `asin`, `acos` and `dist` in the last bit
-on 1 to 41 percent of 1,031 values from -8 to 8. Formatting with a format spec, `round` and `sqrt`
-gave the same result when folded and while drawing for every value tried.
+So values of the functions in the second row are wrong in the last bits, which breaks
+{numref}`correctly-rounded-reals`. The compiler and the runtime differ for `sind` on 120 of 2,881
+angles from -360 to 360 degrees, a quarter of a degree apart, and for `sin`, `cos`, `tan`, `exp`,
+`log`, `atan`, `asin` and `acos` in the last bits on 4 to 40 percent of 1,031 values from -8 to 8.
 :::
 
 ## The number limit
