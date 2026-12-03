@@ -1,5 +1,5 @@
 ; up to six dice, all made from one motif, rolled at random
-(import rand rand-int roll-dice)
+(import rand rand-int dice-roll)
 (int n 3 (>= 1) (<= 6))
 (list[list[point]] pips const@{{[0 0]} {[-1 1] [1 -1]} {[-1 1] [0 0] [1 -1]}
   {[-1 1] [1 1] [-1 -1] [1 -1]} {[-1 1] [1 1] [0 0] [-1 -1] [1 -1]}
@@ -15,10 +15,12 @@
 (scene table
   (group dice (foreach k n
     (die @'die-{k}' (face (rand-int 1 6))
-         (translate [(* 2.4 (- k (/ (- n 1) 2))) 0])))))
+         (shift [(* 2.4 (- k (/ (- n 1) 2))) 0])))))
 
 ; what it does
 (canvas v (x -7.4) (y -1.4) (width 14.8) (height 2.8) table)
-(slider count (animation (move n (from 1) (to 6) (duration 0))) (label 'dice'))
-(button roll (animation (roll-dice)) (label 'roll'))
-(readout total f'{(sum (somes dice.face))}')
+(slider count n (from 1) (to 6) (ticks 1) (label 'dice'))
+(button roll (dice-roll) (label 'roll'))
+(int rolled (sum (somes
+  {die-0.face die-1.face die-2.face die-3.face die-4.face die-5.face})))
+(readout total f'{rolled}')
