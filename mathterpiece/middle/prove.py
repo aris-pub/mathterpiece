@@ -48,6 +48,7 @@ from mathterpiece.middle.types import (
     Union,
     has_length,
     has_none,
+    held,
     subtype,
     union,
     without_none,
@@ -1868,6 +1869,7 @@ class _Prover:
 
                     v = wrap(v, *ends)
                 if v is not NOT_KNOWN:
+                    v = held(v, declared)
                     self.values[name.decl] = v
                     if isinstance(declared, ListT) and isinstance(v, list):
                         # A list known when compiling has the known length of its value.
@@ -2864,6 +2866,7 @@ class _Prover:
             self.evaluator.refuses_none = self.refuses_none
             self.evaluator.object_name = self.object_name
             self.evaluator.color_lists = self.color_lists
+            self.evaluator.type_at = self.type_seen
         self.evaluator.animations = {
             k: t for k, t in self.templates.items() if _label(t) == "animation"
         }
@@ -3087,6 +3090,11 @@ class _Prover:
         while isinstance(t, ListT):
             t, depth = without_none(t.item), depth + 1
         return depth if _strip(t) == COLOR else None
+
+    def type_seen(self, node: Node) -> Type | None:
+        """The type of a node that the prove step has found already, or None."""
+        seen = self.node_types.get(id(node))
+        return seen[1] if seen is not None and seen[0] is node else None
 
     def type_of_node(self, node: Node) -> Type:
         """The type of a node as the prove step found it, or proved now for a node it never saw."""

@@ -205,6 +205,7 @@ class _Lowerer:
         self.evaluator.modular = self.modular_ends
         self.evaluator.refuses_none = self.prover.refuses_none
         self.evaluator.color_lists = self.prover.color_lists
+        self.evaluator.type_at = self.prover.type_of_node
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
@@ -905,7 +906,7 @@ class _Lowerer:
             if starting:
                 value = value.items[1]
             try:
-                attr.value = self.known(value)
+                attr.value = new.held(self.known(value), declared)
                 # A free variable holds its value until a writer writes another, so only a const
                 # variable, and a bound one whose inputs are all known, has a known value (Rule
                 # variables).
@@ -919,19 +920,12 @@ class _Lowerer:
                     # Known only once the objects are written out, as the members of a group are.
                     attr.value = _object_value(e)
                     if e.known:
-                        self.values[name.decl] = e.value
+                        attr.value = new.held(attr.value, declared)
+                        self.values[name.decl] = attr.value
                 else:
                     attr.expr = self.checked(e, value, declared)
         else:
             attr.value = _default_value(declared)
-        if (
-            not attr.bound
-            and isinstance(attr.value, int)
-            and not isinstance(attr.value, bool)
-            and _strip_ranges(new.without_none(declared)) == new.REAL
-        ):
-            # A real variable holds a real, even when its value is a whole number.
-            attr.value = num.to_real(attr.value)
         ends = _modular_ends(declared)
         if ends is not None:
             # Rule modular-types: the variable brings the number that it holds into its interval.

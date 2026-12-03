@@ -216,6 +216,10 @@ export class Runtime {
   private pure: boolean[] | null = null;
   // What each function that follows only from its arguments gave, by its arguments.
   private memos: Map<string, unknown>[] = [];
+  // The last value of each function of the file, with what it captured. = compares functions by
+  // identity (docs/spec/evaluation.md, rule identity), so two reads of one function with the same
+  // captured values give the same JavaScript function.
+  private fnValues: ({ around: Record<string, unknown> | undefined; f: FnValue } | undefined)[] = [];
   // The rows and columns whose members are being measured, so are not moved to their places.
   private unplaced = new Set<number>();
   private dependents = new Map<string, Set<string>>();
@@ -250,7 +254,7 @@ export class Runtime {
       for (const m of o.members ?? []) this.parents[m] = i;
       if (o.clip !== undefined) this.parents[o.clip] = i;
     });
-    this.functions = doc.functions.map((f) => this.compileKept(f.body));
+    this.functions = doc.functions.map((f) => this.compileFor(f.result ?? f.body[1], f.body));
     doc.objects.forEach((o, i) => {
       if (o.value) this.load(i, null, o.value);
       for (const [attr, p] of Object.entries(o.attrs ?? {})) this.load(i, attr, p);
@@ -790,6 +794,9 @@ export class Runtime {
   private constrain(t: Type, value: unknown, old: unknown): unknown {
     if (value === null) return value;
     const base = this.core(t);
+    // A real holds a real whatever the writer writes (docs/spec/evaluation.md, rule number-types).
+    if (base === "complex") value = asComplex(value);
+    else if (this.holdsReals(t)) value = asReals(value);
     let v: unknown = value;
     if (isBig(v)) {
       // An int or a ratio, such as a select or a jump writes, brought into its type exactly.
@@ -819,6 +826,7 @@ export class Runtime {
     }
     for (const [op, choices] of this.constraints(t)) {
       if (op === "one-of" && !(choices as unknown[]).includes(v)) return old;
+      if (op === "length" && (!Array.isArray(v) || v.length !== choices)) return undefined;
       if (op === "const") return undefined;
     }
     return v;
@@ -1020,10 +1028,26 @@ export class Runtime {
     };
   }
 
-  /** An expression whose value goes in a container or a parameter of type t: exact when t holds
-   * ints or ratios. */
+  /** An expression whose value goes where a type t is expected: exact when t holds ints or ratios,
+   * and with each int and ratio as a real when t holds reals (docs/spec/evaluation.md, rule
+   * number-types). */
   private compileFor(t: Type, e: Expr): Compiled {
-    return this.isExact(t) && this.isExact(e[1]) ? this.compileExact(e) : this.compile(e);
+    if (this.isExact(t) && this.isExact(e[1])) return this.compileExact(e);
+    const f = this.compile(e);
+    if (this.core(t) === "complex" && this.core(e[1]) !== "complex") return (ctx) => asComplex(f(ctx));
+    return this.holdsReals(t) && this.isExactList(e[1]) ? (ctx) => asReals(f(ctx)) : f;
+  }
+
+  /** Whether the values of a type are reals, or lists of them at any depth. */
+  private holdsReals(t: Type): boolean {
+    const c = this.core(t);
+    return c === "real" || (typeof c === "object" && "list" in c && this.holdsReals(c.list));
+  }
+
+  /** The item type of a list type, and any other type itself. */
+  private itemType(t: Type): Type {
+    const c = this.core(t);
+    return typeof c === "object" && "list" in c ? c.list : t;
   }
 
   /** An expression with an int or a ratio kept exact, as a variable or the body of a function
@@ -1156,10 +1180,11 @@ export class Runtime {
         return () => v;
       }
       case "list": {
-        // The items of a list of ints or ratios are kept exact.
-        const items = (parts as Expr[]).map((p) => (this.isExactList(t) ? this.compileKept(p) : this.compile(p)));
+        // Each item is held by the item type, so an int in a list of reals is a real.
+        const point = this.core(t) === "point";
+        const items = (parts as Expr[]).map((p) => (point ? this.compile(p) : this.compileFor(this.itemType(t), p)));
         // A point with a coordinate that is none is none (type-system.md, "Where it comes from").
-        if (this.core(t) === "point") {
+        if (point) {
           return (ctx) => {
             const xy = items.map((f) => f(ctx));
             return xy.includes(null) ? null : xy;
@@ -1214,7 +1239,7 @@ export class Runtime {
         const f = this.compile(parts[0] as Expr);
         const fn = this.core((parts[0] as Expr)[1]);
         const params = typeof fn === "object" && "func" in fn ? fn.func : [];
-        const args = (parts.slice(1) as Expr[]).map((p, i) => this.compileFor(params[i] ?? "real", p));
+        const args = (parts.slice(1) as Expr[]).map((p, i) => this.compileFor(params[i] ?? p[1], p));
         return (ctx) => (f(ctx) as FnValue)(args.map((a) => a(ctx)), ctx.frame);
       }
       case "func": {
@@ -1242,12 +1267,13 @@ export class Runtime {
         };
       }
       case "if": {
-        const [c, a, b] = (parts as Expr[]).map((p) => this.compile(p)) as [Compiled, Compiled, Compiled];
+        const c = this.compile(parts[0] as Expr);
+        const [a, b] = (parts.slice(1) as Expr[]).map((p) => this.compileFor(t, p)) as [Compiled, Compiled];
         return (ctx) => (c(ctx) ? a(ctx) : b(ctx));
       }
       case "cond": {
-        const clauses = (parts[0] as [Expr, Expr][]).map(([c, v]) => [this.compile(c), this.compile(v)]);
-        const otherwise = this.compile(parts[1] as Expr);
+        const clauses = (parts[0] as [Expr, Expr][]).map(([c, v]) => [this.compile(c), this.compileFor(t, v)]);
+        const otherwise = this.compileFor(t, parts[1] as Expr);
         return (ctx) => {
           for (const [c, v] of clauses) if (c!(ctx)) return v!(ctx);
           return otherwise(ctx);
@@ -1263,7 +1289,7 @@ export class Runtime {
         };
       }
       case "let":
-        return this.compileLet(parts, this.compile(parts[1] as Expr));
+        return this.compileLet(parts, this.compileFor(t, parts[1] as Expr));
       case "rand":
       case "rand-int":
       case "pick":
@@ -1399,10 +1425,14 @@ export class Runtime {
       };
     }
     const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
-    if (COLLECTIONS.has(name) || name === "somes") return this.compileCollection(name, args);
-    if (LISTS.has(name)) return this.compileList(name, args);
+    if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) {
+      const f = LISTS.has(name) ? this.compileList(name, args) : this.compileCollection(name, args);
+      // A list of reals joined with one of ints, say, has items of both, each held as a real.
+      const mixed = this.holdsReals(t) && (parts.slice(1) as Expr[]).some((p) => this.isExactList(p[1]));
+      return mixed ? (ctx) => asReals(f(ctx)) : f;
+    }
     if (name === "or?") {
-      const [x, d] = args as [Compiled, Compiled];
+      const [x, d] = (parts.slice(1) as Expr[]).map((p) => this.compileFor(t, p)) as [Compiled, Compiled];
       return (ctx) => {
         const v = x(ctx);
         return v === null ? d(ctx) : v;
@@ -1593,8 +1623,12 @@ export class Runtime {
   }
 
   private functionValue(fid: number, around?: Record<string, unknown>): FnValue {
+    const last = this.fnValues[fid];
+    if (last && sameAround(last.around, around)) return last.f;
     const params = this.doc.functions[fid]!.params;
-    return (args, frame) => this.call(fid, params, args, frame, around);
+    const f: FnValue = (args, frame) => this.call(fid, params, args, frame, around);
+    this.fnValues[fid] = { around, f };
+    return f;
   }
 
   // around holds the names a function value took from where it was made; a function with none
@@ -2012,7 +2046,33 @@ function acceptsNone(t: Type): boolean {
   return typeof t === "object" && "union" in t;
 }
 
+function sameAround(a?: Record<string, unknown>, b?: Record<string, unknown>): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  for (const n in b) if (a[n] !== b[n]) return false;
+  return true;
+}
+
+// One function value for each built-in function, as = compares functions by identity.
+const builtinValues = new Map<string, FnValue>();
+
+/** A value of a type of reals: each int and ratio that it holds as a real. */
+function asReals(v: unknown): unknown {
+  if (Array.isArray(v)) return v.some((x) => isBig(x) || Array.isArray(x)) ? v.map(asReals) : v;
+  return toReal(v);
+}
+
+/** A value of type complex: a number as a complex. */
+function asComplex(v: unknown): unknown {
+  return typeof v === "number" || isBig(v) ? new Complex(toReal(v) as number, 0) : v;
+}
+
 function builtinValue(name: string): FnValue {
+  let f = builtinValues.get(name);
+  if (!f) builtinValues.set(name, (f = makeBuiltinValue(name)));
+  return f;
+}
+
+function makeBuiltinValue(name: string): FnValue {
   const impl = BUILTINS[name]!;
   return (args) => {
     if (args.some((a) => a === null)) return null;

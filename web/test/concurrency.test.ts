@@ -423,6 +423,68 @@ describe("a slider", () => {
   });
 });
 
+// docs/spec/controls.md, rule slider-and-dial: a slider or a dial with no (priority …) has the
+// priority 700 while the reader holds its thumb, and 500 at every other moment.
+describe("a held thumb with no priority", () => {
+  const at = (x: number, y: number, type: string, el: Element) =>
+    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0 }));
+  const box = (el: Element, width: number, height: number) => {
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+  };
+  /** Holds the slider's thumb, which stands at k, and moves it to 5. */
+  const holdSlider = () => {
+    const track = document.querySelector("mtp-slider .mtp-track")!;
+    box(track, 116, 24);
+    at(8, 0, "pointerdown", track);
+    at(58, 0, "pointermove", window as unknown as Element);
+  };
+  /** Holds the dial's thumb and turns it to 90 degrees, a quarter of its ring. */
+  const holdDial = () => {
+    box(document.querySelector("mtp-dial svg")!, 100, 100);
+    at(50, 0, "pointerdown", document.querySelector("mtp-dial .mtp-ring-hit")!);
+    at(100, 50, "pointermove", window as unknown as Element);
+  };
+  const release = () => at(0, 0, "pointerup", window as unknown as Element);
+
+  it("on a slider, rejects a writer of priority 650 and gives way to one of 750", () => {
+    const [, , v] = page(`<mtp-slider model="m" name="sl"></mtp-slider>` + buttons("mid", "high"));
+    holdSlider();
+    expect(v("k")).toBe(5);
+    press("mid");
+    pass(1.5);
+    expect(v("k")).toBe(5);
+    press("high");
+    pass(1.5);
+    expect(v("k")).toBe(0);
+    release();
+  });
+
+  it("on a slider that is let go, has the priority 500", () => {
+    const [, , v] = page(`<mtp-slider model="m" name="sl"></mtp-slider>` + buttons("mid"));
+    holdSlider();
+    release();
+    const thumb = document.querySelector("mtp-slider [aria-valuenow]")!;
+    thumb.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
+    expect(v("k")).toBe(10);
+    press("mid");
+    pass(1.5);
+    expect(v("k")).toBe(0);
+  });
+
+  it("on a dial, rejects a writer of priority 650 and gives way to one of 750", () => {
+    const [, , v] = page(`<mtp-dial model="m" name="dl"></mtp-dial>` + buttons("turn-mid", "turn-high"));
+    holdDial();
+    expect(v("a")).toBe(90);
+    press("turn-mid");
+    pass(1.5);
+    expect(v("a")).toBe(90);
+    press("turn-high");
+    pass(1.5);
+    expect(v("a")).toBe(300);
+    release();
+  });
+});
+
 describe("an on-pointermove, a gesture", () => {
   it("holds the lock on its target during each write, which takes no time", () => {
     const [, rt, v] = page(`<mtp-canvas model="m" name="pm"></mtp-canvas>` + buttons("leap"));

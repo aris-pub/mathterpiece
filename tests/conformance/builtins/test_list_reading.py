@@ -27,7 +27,7 @@ class TestSum:
         ],
     )
     def test_its_value_and_its_type(self, expr, expected, t):
-        assert value(f"(complex v {expr})", "v") == expected
+        assert value(f"({t} v {expr})", "v") == expected
         assert kind(expr) == t
 
     def test_its_range_is_the_range_of_its_type(self):

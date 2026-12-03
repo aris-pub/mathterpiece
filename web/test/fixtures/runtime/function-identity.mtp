@@ -1,0 +1,12 @@
+; = on functions while drawing: each if is known only while drawing, so the runtime compares the
+; functions (docs/spec/evaluation.md, rules equality-by-content and identity).
+(func[real] g ((real x)) x)
+(real k 1)
+(func[real] h ((real x)) (+ x k))
+(bool a (= g (if (> k 0) g h)))
+(bool b (= h (if (> k 0) h g)))
+(bool c (= sind (if (> k 0) sind cosd)))
+(bool e (= g (if (> k 0) h g)))
+(bool f (!= g (if (> k 0) g h)))
+(slider s k (from 0) (to 3))
+(scene sc)

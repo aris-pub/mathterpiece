@@ -18,6 +18,7 @@ from mathterpiece import builtins as old_builtins
 from mathterpiece import colors
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.resolve import Def, Ref
+from mathterpiece.middle.types import held
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -175,8 +176,19 @@ class Evaluator:
         # The name of an object by the key of its declaration, for (name obj.name) in the prove
         # step (Rule names-from-values).
         self.object_name = None
+        # The type of an expression, or None when it is not known.
+        self.type_at = None
 
     def evaluate(self, node: Node, env: dict):
+        v = self.value_of(node, env)
+        if self.type_at is None or not isinstance(node, (Ref, Form)):
+            return v
+        if isinstance(v, (int, float, Fraction, list)) and not isinstance(v, bool):
+            t = self.type_at(node)
+            return v if t is None else held(v, t)
+        return v
+
+    def value_of(self, node: Node, env: dict):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
             return num.clamp(node.value)
         if isinstance(node, RatioLit):

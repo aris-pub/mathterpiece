@@ -47,6 +47,21 @@ describe("a move of a list", () => {
     expect(shorter.v("zs")).toEqual([5]);
   });
 
+  // docs/spec/well-formedness.md, rule written-values, and docs/spec/reactivity.md, rule
+  // writes-to-conditions.
+  it("writes no list whose length breaks the (length n) of its target", () => {
+    const { p, v } = setup("wrong");
+    p.seek(0);
+    expect(v("ws")).toEqual([1, 2]);
+    p.seek(1);
+    expect(v("ws")).toEqual([1, 2]);
+    const rt = load("list-moves");
+    rt.write(rt.id("ws"), null, [4, 5, 6]);
+    expect(rt.value(rt.id("ws"), null)).toEqual([1, 2]);
+    rt.write(rt.id("ws"), null, [4, 5]);
+    expect(rt.value(rt.id("ws"), null)).toEqual([4, 5]);
+  });
+
   it("works out the same value with valueAt", () => {
     const grow = setup("grow");
     expect(grow.p.valueAt(0.5)).toEqual([1, 2]);

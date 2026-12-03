@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 
+from mathterpiece.middle import numbers as num
+
 # The number types, each a subset of the next (Rule number-types).
 NUMBERS = ("int", "ratio", "real", "complex")
 
@@ -182,6 +184,27 @@ def union(*types: Type) -> Type:
             continue
         kept = [k for k in kept if not subtype(k, t)] + [t]
     return kept[0] if len(kept) == 1 else Union(frozenset(kept))
+
+
+def held(v, t: Type):
+    """A value as a value of the type t is held (Rule number-types): an int or a ratio that goes
+    where a real is expected is held as the nearest real, also in a list and in a union, and a
+    number that goes where a complex is expected as a complex."""
+    if isinstance(v, bool) or not isinstance(v, (int, Fraction, float, list)):
+        return v
+    for m in t.members if isinstance(t, Union) else (t,):
+        while isinstance(m, (Refined, NoRange, Modular)):
+            m = m.base
+        if isinstance(m, Union):
+            v = held(v, m)
+        elif isinstance(v, list):
+            if isinstance(m, ListT):
+                v = [held(x, m.item) for x in v]
+        elif m == REAL and not isinstance(v, complex):
+            v = num.to_real(v)
+        elif m == COMPLEX and not isinstance(v, complex):
+            v = complex(num.to_real(v), 0.0)
+    return v
 
 
 def has_none(t: Type) -> bool:

@@ -35,14 +35,13 @@ describe("fmt with no format", () => {
     rt.write(k, null, 1.5);
   });
 
-  // The runtime holds a ratio as a real until exact ratios land (bead mtp-ydd4.7.13).
   it("writes a ratio as N/D", () => {
     expect([v("d"), v("fd")]).toEqual(["1/2", "1/2"]);
   });
 
-  // The compiler keeps the int 2 of {1.5 2} an int and writes it as 2, while the runtime holds
-  // every item of a list[real] as a real. Waiting for the author.
-  it.fails("writes an int item of a list of reals as an int", () => {
-    expect([v("c"), v("fc")]).toEqual(["{1.5 2}", "{1.5 2}"]);
+  // {1.5 2} has the type list[real] (docs/spec/types.md, rule form-types), so each item is a real
+  // (docs/spec/evaluation.md, rule number-types).
+  it("writes each item of a list of reals as a real", () => {
+    expect([v("c"), v("fc")]).toEqual(["{1.5 2.0}", "{1.5 2.0}"]);
   });
 });

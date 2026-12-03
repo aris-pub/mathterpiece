@@ -111,13 +111,6 @@ What a guard does to a write is defined in {doc}`reactivity`. A writer that writ
 shape writes to its `x` and its `y` ({numref}`writable-targets`), so its guards may limit either,
 as in `(on-drag c c.pos (<= c.x 5) (>= c.y 0))`, and `c.pos.x` and `c.pos[0]` are the same as `c.x`.
 
-:::{admonition} Code differs
-:class: note
-The runtime does not refuse a list of the wrong length: `Runtime.constrain` (web/src/runtime.ts)
-brings only a single number into its conditions, and `one-of`, so a list that breaks `(length n)`
-is written. Bead mtp-08wd.59.
-:::
-
 ## The prover
 
 This rule exists to fix exactly what the prover proves, so that every conforming compiler accepts and rejects the same sources.

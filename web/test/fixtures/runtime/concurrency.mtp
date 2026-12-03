@@ -55,3 +55,11 @@
 (button tr-y (move tr.y (to 5) (duration 1)) (priority 900))
 ; A play moving what the canvas w drags, for a grab that changes nothing (the author, 2026-11-12).
 (play roll (move d.x (to 8) (duration 2)))
+; Writers of a priority between that of the reader, 500, and that of a held thumb, 700, and
+; above it (docs/spec/controls.md, rule slider-and-dial).
+(button mid (move k (to 0) (duration 1)) (priority 650))
+(button high (move k (to 0) (duration 1)) (priority 750))
+((modular real 0 360) a 0)
+(dial dl a)
+(button turn-mid (move a (to 300) (duration 1)) (priority 650))
+(button turn-high (move a (to 300) (duration 1)) (priority 750))
