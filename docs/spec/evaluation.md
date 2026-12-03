@@ -501,16 +501,6 @@ difference is 0. `(= (+ 0.1 0.2) 0.3)` is false, since `=` on reals is exact: th
 0.30000000000000004. `(= ink #'000080')` is true with `(color ink #'navy')`. Two circles with the
 same attributes are not equal, since they are two objects.
 
-:::{admonition} Code differs
-:class: note
-The compiler folds `(= g g)` to false for a function `g` declared with `func`: `Evaluator`
-(mathterpiece/middle/evaluate.py) makes a new `Closure` for each read of `g`, and `_equal` compares
-two closures by identity. While drawing, `equal` (web/src/builtins.ts) compares functions with
-`===`, and the runtime makes a new JavaScript function for each read of a function
-(`Runtime.functionValue` in web/src/runtime.ts, and `builtinValue`), so `(= f f)` is false. Bead
-mtp-08wd.4.
-:::
-
 ### Matching
 
 This rule exists so that the runtime can recognize a value that a play or a stepper reached, even after small errors of rounding.

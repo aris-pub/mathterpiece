@@ -216,6 +216,10 @@ export class Runtime {
   private pure: boolean[] | null = null;
   // What each function that follows only from its arguments gave, by its arguments.
   private memos: Map<string, unknown>[] = [];
+  // The last value of each function of the file, with what it captured. = compares functions by
+  // identity (docs/spec/evaluation.md, rule identity), so two reads of one function with the same
+  // captured values give the same JavaScript function.
+  private fnValues: ({ around?: Record<string, unknown>; f: FnValue } | undefined)[] = [];
   // The rows and columns whose members are being measured, so are not moved to their places.
   private unplaced = new Set<number>();
   private dependents = new Map<string, Set<string>>();
@@ -1589,8 +1593,12 @@ export class Runtime {
   }
 
   private functionValue(fid: number, around?: Record<string, unknown>): FnValue {
+    const last = this.fnValues[fid];
+    if (last && sameAround(last.around, around)) return last.f;
     const params = this.doc.functions[fid]!.params;
-    return (args, frame) => this.call(fid, params, args, frame, around);
+    const f: FnValue = (args, frame) => this.call(fid, params, args, frame, around);
+    this.fnValues[fid] = { around, f };
+    return f;
   }
 
   // around holds the names a function value took from where it was made; a function with none
@@ -2003,7 +2011,22 @@ function acceptsNone(t: Type): boolean {
   return typeof t === "object" && "union" in t;
 }
 
+function sameAround(a?: Record<string, unknown>, b?: Record<string, unknown>): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  for (const n in b) if (a[n] !== b[n]) return false;
+  return true;
+}
+
+// One function value for each built-in function, as = compares functions by identity.
+const builtinValues = new Map<string, FnValue>();
+
 function builtinValue(name: string): FnValue {
+  let f = builtinValues.get(name);
+  if (!f) builtinValues.set(name, (f = makeBuiltinValue(name)));
+  return f;
+}
+
+function makeBuiltinValue(name: string): FnValue {
   const impl = BUILTINS[name]!;
   return (args) => {
     if (args.some((a) => a === null)) return null;
