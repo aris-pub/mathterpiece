@@ -1,7 +1,7 @@
 ; the logo, twice its size, drawn by mtp: mtp in the middle and the brackets near its corners.
 ; In a loop, t and p fade out while the m moves to the center and the brackets close in on it
 ; with a full turn, ending as in the logo; then the same moves run back.
-(import ease cubic-in-out)
+(import eases cubic-in-out)
 ; the top-left bracket of the exported logo, traced from its paths, in logo units, around the
 ; center of its outer corner; the bottom-right bracket is the same, turned half a turn
 (list[point] bracket
@@ -24,22 +24,23 @@
 (color ink (light-dark #'#51636f' #'#ced6dc'))
 (scene b
   ; m ends where tp starts, at a, so the two touch at any size: text is sized in pixels
-  (text m 'm' (font logo) (pos [a -34]) (halign 'end') (fill ink))
-  (text rest 'tp' (font logo) (pos [a -34]) (halign 'start') (fill ink) (opacity tp))
-  (group brackets (transform (rotate phi))
+  (text m 'm' (face logo) (pos [a -34]) (halign 'end') (fill ink))
+  (text rest 'tp' (face logo) (pos [a -34]) (halign 'start') (fill ink) (opacity tp))
+  (group brackets (rotate phi)
                   (defaults (fill #'#ad71f2') (stroke none) (opacity o))
     (polygon_ (points (map bracket (fn p (+ [(- cx) cy] (* 2 p))))))
     (polygon_ (points (map bracket (fn p (- [cr (- cy)] (* 2 p))))))))
-(animation cycle (loop)
-  (wait 1.2)
-  (at-once (defaults (duration 1.8) (ease cubic-in-out))
-    (move tp (to 0)) (move a (to 61.8)) (move cx (to 115.4)) (move cr (to 110))
-    (move cy (to 56.4))
-    (move phi (to 360)) (move o (to 1)))
-  (wait 1.6)
-  (at-once (defaults (duration 1.8) (ease cubic-in-out))
-    (move tp (to 1)) (move a (to -4.5)) (move cx (to 145)) (move cr (to 145))
-    (move cy (to 145))
-    (move phi (to 0)) (move o (to 0.35))))
+(animation cycle ()
+  (in-order (rounds none)
+    (wait 1.2)
+    (at-once (defaults (duration 1.8) (ease cubic-in-out))
+      (move tp (to 0)) (move a (to 61.8)) (move cx (to 115.4)) (move cr (to 110))
+      (move cy (to 56.4))
+      (move phi (to 360)) (move o (to 1)))
+    (wait 1.6)
+    (at-once (defaults (duration 1.8) (ease cubic-in-out))
+      (move tp (to 1)) (move a (to -4.5)) (move cx (to 145)) (move cr (to 145))
+      (move cy (to 145))
+      (move phi (to 0)) (move o (to 0.35)))))
 (canvas v (x -210) (y -210) (width 420) (height 420) b
-  (on-ready (animation cycle)))
+  (on-ready (cycle)))
