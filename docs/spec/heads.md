@@ -316,12 +316,6 @@ The compiler shows a label written `(label $'…')` as typeset LaTeX, and any ot
 text, so the spelling of a string changes its meaning. Bead mtp-z8x5 makes the compiler follow the rule.
 :::
 
-:::{admonition} Code differs
-:class: note
-A canvas without `(zoom …)` zooms from 1 to 10 times, `(zoom B)` turns zooming on or off, and a
-canvas without `(pan …)` pans (compiler.py:3790-3815, 4386-4391). Bead mtp-ff0r makes the compiler
-follow the rule.
-:::
 
 ## Bodies
 

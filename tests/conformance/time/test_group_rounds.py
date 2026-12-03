@@ -27,6 +27,10 @@ class TestGroupRounds:
         steps = effect(mtpc(button(f"(in-order (rounds {n}) {ROUND})")))
         assert steps[:2] == ["loop", n]
 
+    def test_two_movements_of_different_rounds_never_run_at_the_same_time(self):
+        # The jump of the first round, at second 1, comes before the move of the second round.
+        accepted(button("(in-order (rounds 2) (move k (to 1) (duration 1)) (jump k 0))"))
+
     def test_rounds_without_end_of_a_round_of_0_seconds(self):
         accepted(button(f"(in-order (rounds none) {ROUND})"))
         compile_error(button(f"(in-order (rounds none) {INSTANT})"))

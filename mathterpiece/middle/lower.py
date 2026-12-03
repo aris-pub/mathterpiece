@@ -1573,6 +1573,7 @@ class _Lowerer:
                         "a canvas zooms with (zoom LO HI), two numbers known when compiling with"
                         " 0 < LO <= HI",
                         x.pos,
+                        rules=("canvas-pan-and-zoom",),
                     )
                 const = old.Refine(old.REAL, (("const",),))
                 attrs["zoom-min"] = Attribute(const, lo)

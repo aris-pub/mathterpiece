@@ -7,8 +7,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent.parent
 MIDDLE = ROOT / "mathterpiece" / "middle"
-# The bounds of (zoom LO HI) are in no rule of the spec yet.
-NO_RULE_YET = ("a canvas zooms with (zoom LO HI)",)
 
 
 def _calls():
@@ -32,7 +30,7 @@ def test_every_error_carries_a_label():
     missing = []
     for path, node in _calls():
         message = ast.unparse(node.args[0])
-        if message == "msg" or any(m in message for m in NO_RULE_YET):
+        if message == "msg":
             continue
         if not any(k.arg == "rules" for k in node.keywords):
             missing.append(f"{path.name}:{node.lineno}")

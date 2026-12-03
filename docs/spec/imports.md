@@ -103,9 +103,12 @@ So whether a file to import is correct never depends on the source that imports 
 This rule exists to specify the names under which a source may use what it imports.
 
 ```{rule} import-puts-in
-`(import F)` makes each name `N` of `F.mtp` usable as the {term}`qualified name` `F.N`, and
-`(import F N1 N2…)` also makes each `Ni` usable on its own.
+`(import F)` makes each name `N` of `F.mtp` usable as the {term}`qualified name` `F.N`.
+`(import F N1 N2…)` makes each `Ni` usable on its own, and makes no qualified name usable.
 ```
+
+So after `(import lib k)`, a source may use `k` and not `lib.k`, and after `(import lib)`, it may use
+`lib.k` and not `k`.
 
 :::{admonition} Code differs
 :class: note

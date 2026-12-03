@@ -284,3 +284,19 @@ The runtime works the box out as follows.
   counted by its position.
 - **Copies.** A text has the same size on screen in every copy, so the runtime can draw different
   boxes in two copies of one canvas that hold a text and have different widths on screen.
+
+## Panning and zooming a canvas
+
+This rule exists so that the reader moves or scales the view of a canvas only where the author
+allows it, and only by amounts that mean something.
+
+```{rule} canvas-pan-and-zoom
+A canvas with `(pan true)` lets the reader pan it, and a canvas with `(pan false)` or no `pan` does
+not. A canvas with `(zoom LO HI)` lets the reader zoom it from LO to HI times the size at which the
+runtime first draws it, where LO and HI are numbers known when compiling, LO above 0 and HI at least LO, and
+anything else is a compile error. A canvas with no `zoom` is `(zoom 1 1)`, and the reader cannot zoom
+it.
+```
+
+So `(canvas v (pan true) (zoom 1 10) s)` pans and zooms up to 10 times, `(canvas v s)` does neither,
+and `(canvas v (zoom 0 2) s)` is a compile error.
