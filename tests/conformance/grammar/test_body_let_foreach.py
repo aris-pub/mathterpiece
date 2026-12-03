@@ -175,6 +175,8 @@ class TestBodyLetForeach:
             "(func f () (foreach i 2 i)) (real v (f))",
             "(func f () (let ((k 1)) (foreach i 2 k)))",
             "(real v (foreach i 2 i))",
+            "(real v (+ 1 (let ((k 1)) (foreach i 2 k))))",
+            "(real v (let ((k 1)) (foreach i 2 k)))",
             "(list[int] v {(foreach i 2 i)})",
             "(real v (+ 1 (foreach i 2 i)))",
             "(scene s (circle c (r (foreach i 2 i))))",
@@ -191,6 +193,12 @@ class TestBodyLetForeach:
             "(real k 0) (button b (in-order (foreach i 2 (move k (to i) (duration 1)))))",
             "(scene s (circle c (r 1)) (circle d (r 1))) (canvas v (foreach x {c d} x))",
             "(scene s (circle c (r 1))) (canvas v s (let ((k 2)) (foreach x {c} x)))",
+            "(real k 1) (slider sl k (from 0) (to 1) (foreach i {0} (>= k i)))",
+            "(real k 1) (button b (move k (to 2) (duration 1)) (foreach i {0} (>= k i)))",
+            "(scene s (circle c (r 1)))"
+            " (canvas v s (on-click c (move c.r (to 2) (duration 0)) (foreach i {0} (>= c.r i))))",
+            "(real k 1 (foreach i {0} (>= i)))",
+            "(type t real (foreach i {0} (>= i))) (t k 1)",
         ],
     )
     def test_a_foreach_in_a_body_that_holds_expressions(self, src):
