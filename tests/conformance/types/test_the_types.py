@@ -17,10 +17,14 @@ class TestTheTypes:
         accepted("(unit k 0.5)")
 
     def test_ease_is_a_built_in_type(self):
-        accepted("(ease e (fn ((unit t)) t))")
+        # An ease is a function, so it is the type of a parameter, and no variable holds one
+        # (Rule function-types).
+        accepted("(func at-half ((ease e)) (e 0.5)) (real v (at-half (fn ((unit t)) t)))")
 
     def test_bezier_is_a_shape_type(self):
         accepted("(scene s (bezier b (from [0 0]) (to [1 1])))")
 
     def test_curve_is_a_built_in_type(self):
-        accepted("(curve c (fn ((real t)) [t t]))")
+        # A curve is a function, so it is the type of a parameter, and no variable holds one
+        # (Rule function-types).
+        accepted("(func start ((curve c)) (c 0)) (point v (start (fn ((real t)) [t t])))")
