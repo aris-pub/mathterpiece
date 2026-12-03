@@ -18,3 +18,12 @@ class TestSeedVariable:
 
     def test_with_several_seeds_a_random_function_names_one(self):
         compile_error(RAND + "(rand-seed a 1) (rand-seed b 2) (real v (rand))")
+
+    def test_a_bound_variable_is_not_a_seed(self):
+        compile_error(RAND + "(rand-seed s 1) (rand-seed t s) (real v (rand (seed t)))")
+        compile_error(
+            RAND + "(int k 1) (rand-seed s 1) (rand-seed t (+ k 1)) (real v (rand (seed t)))"
+        )
+
+    def test_a_variable_that_starts_at_the_value_of_another_is_a_seed(self):
+        accepted(RAND + "(rand-seed s 1) (rand-seed t free@s) (real v (rand (seed t)))")

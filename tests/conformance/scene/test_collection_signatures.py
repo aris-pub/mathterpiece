@@ -64,6 +64,11 @@ class TestCollectionSignatures:
         compile_error(scene("(group g (fill #'ff0000') (circle c))"))
         compile_error(scene("(group g (x 1) (circle c))"))
 
+    @pytest.mark.parametrize("head", ["group", "row", "column"])
+    def test_defaults_holds_at_least_one_item(self, head):
+        accepted(scene(f"({head} g (defaults (fill #'ff0000')) (circle c))"))
+        compile_error(scene(f"({head} g (defaults) (circle c))"))
+
     def test_a_group_takes_no_pointer_events(self):
         compile_error(scene("(group g (pointer-events false) (circle c))"))
 
@@ -86,3 +91,59 @@ class TestCollectionSignatures:
 
     def test_a_variable_is_not_a_member_of_a_group(self):
         compile_error(scene("(group g (real k 1) (circle c))"))
+
+
+def read_of(d: dict, name: str) -> list:
+    """The expression of a bound variable of a .mtpc."""
+    return obj(d, name)["value"]["bound"]
+
+
+@rule("collection-signatures")
+class TestTheAttributesOfACollection:
+    """gap, align, fixed-size and clip belong to the collection, not to its members."""
+
+    @pytest.mark.parametrize("head", ["row", "column"])
+    def test_a_read_of_gap_and_align(self, head):
+        align = "top" if head == "row" else "left"
+        d = mtpc(
+            scene(f"({head} w (gap 2) (align '{align}') (circle c) (circle e))")
+            + " (real v w.gap) (string u w.align)"
+        )
+        w = d["names"]["w"]
+        assert obj(d, "w")["attrs"]["gap"]["free"] == 2
+        assert obj(d, "w")["attrs"]["align"]["free"] == align
+        assert read_of(d, "v") == ["read", "real", w, "gap", None]
+        assert read_of(d, "u")[2:4] == [w, "align"]
+
+    def test_the_places_of_the_members_follow_the_gap_and_the_align(self):
+        d = mtpc(scene("(row w (gap 2) (circle c) (circle e))"))
+        layout = obj(d, "w")["layout"]
+        w = d["names"]["w"]
+        assert [w, "gap"] in layout["gap"]["deps"]
+        assert [w, "align"] in layout["align"]["deps"]
+
+    @pytest.mark.parametrize("attr, to", [("gap", "5"), ("align", "'bottom'")])
+    def test_a_move_of_gap_and_align_writes_an_attribute_of_the_row(self, attr, to):
+        d = mtpc(
+            scene("(row w (gap 2) (circle c) (circle e))")
+            + f" (button b (move w.{attr} (to {to}) (duration 0)))"
+        )
+        steps = d["objects"][obj(d, "b")["animation"]]["steps"]
+        assert steps[1] == [d["names"]["w"], attr]
+        assert attr in obj(d, "w")["attrs"]
+
+    @pytest.mark.parametrize("given, fixed", [("(fixed-size true)", True), ("", False)])
+    def test_a_read_of_fixed_size(self, given, fixed):
+        src = scene(f"(group g {given} (circle c) (circle e))")
+        assert value(src + " (bool v g.fixed-size)", "v") is fixed
+
+    def test_a_read_of_clip(self):
+        d = mtpc(
+            scene("(group g (clip (rect cr (width 3))) (circle c) (circle e))")
+            + " (real|none v g.clip.width)"
+        )
+        assert read_of(d, "v") == ["read", "real", d["names"]["cr"], "width", None]
+
+    def test_a_read_of_no_clip(self):
+        src = scene("(group g (circle c) (circle e))")
+        assert value(src + " (shape|none v g.clip)", "v") is None

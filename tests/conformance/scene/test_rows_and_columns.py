@@ -7,8 +7,19 @@ from ._shared import accepted, compile_error, mtpc, obj, pytest, rule, scene
 
 
 def _layout(src: str) -> dict:
-    layout = obj(mtpc(src), "g")["layout"]
-    return {k: v["free"] if isinstance(v, dict) else v for k, v in layout.items()}
+    """The layout of the row g, with a gap or an align that reads an attribute of g replaced by
+    the value of that attribute, since gap and align are attributes of g (Rule
+    collection-signatures)."""
+    d = mtpc(src)
+    g = obj(d, "g")
+
+    def free(v: dict):
+        read = v.get("bound")
+        if read is not None and read[0] == "read" and read[2] == d["names"]["g"]:
+            return g["attrs"][read[3]]["free"]
+        return v["free"]
+
+    return {k: free(v) if isinstance(v, dict) else v for k, v in g["layout"].items()}
 
 
 @rule("rows-and-columns")

@@ -436,6 +436,13 @@ class _Rewriter:
         added = _form(pos, "lag", IntLit(lag, pos))
         defaults = [a for a in args if _head(a) == "defaults"]
         if defaults:
+            if len(defaults[0].items) < 2:
+                # The lag added below would hide that the (defaults) as written is empty.
+                raise CompileError(
+                    "the defaults of a movement group hold at least one item",
+                    defaults[0].pos,
+                    rules=("with-lag-signature",),
+                )
             if any(_head(d) == "lag" for d in defaults[0].items[1:]):
                 raise CompileError(
                     f"the defaults of {_head(form)} set no lag: write a with-lag instead",

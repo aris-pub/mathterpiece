@@ -138,6 +138,10 @@ BUILTIN_FUNCTIONS = (
 )
 # The names of the file rand, which Rule name-lookup names in its message.
 RAND_NAMES = frozenset({"rand", "rand-int", "choice", "shuffled", "next-seed", "seed", "dice-roll"})
+# The kinds of declaration whose names hold no value that a writer may change.
+NOT_CONTAINERS = frozenset(
+    """builtin binding func colormap type interface motif variant animation""".split()
+)
 SHAPE_HEADS = frozenset(
     """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
     column""".split()
@@ -953,12 +957,24 @@ class _Resolver:
             const = any(_head(c) == "const" for c in node.items[3:])
             if seed_type:
                 self.seed_typed.add(name.decl)
-            if seed_type and not const:
-                self.seeds.add(name.decl)
         rest = [self.condition(x, scope) for x in node.items[2:]]
         if isinstance(name, Def):
             self.open.discard(name.decl)
+            value = rest[0] if rest else None
+            if seed_type and not const and (_head(value) == "free" or not self.reads(value)):
+                # A variable whose expression reads another variable is bound, so it is no seed
+                # (Rule variables, Rule seed-variable).
+                self.seeds.add(name.decl)
         return Form((type_, name, *rest), node.pos)
+
+    def reads(self, node: Node | None) -> bool:
+        """Whether a resolved expression reads a variable or an object."""
+        if isinstance(node, Ref):
+            decl = self.decls.get(node.decl)
+            return decl is not None and decl.kind not in NOT_CONTAINERS
+        if isinstance(node, Form):
+            return any(self.reads(x) for x in node.items)
+        return False
 
     def instance(self, node: Form, scope: _Scope, kind: str, head_node: Node | None = None) -> Form:
         """(M N ARG…) for a motif or a variant M: its arguments are named, by its parameters and
