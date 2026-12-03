@@ -139,6 +139,18 @@ class TestTheDefaultOfANumberTypeThatZeroBreaks:
         compile_error(f"(func f ((({t} {conditions}) k)) 1) (int v (f))")
         accepted(f"({t}|none v {conditions})")
 
+    @pytest.mark.parametrize(
+        "conditions", ["(>= 2) (<= 0)", "(<= -1) (>= 3)", "(>= 2) (< 2)", "(> 0) (<= -1)"]
+    )
+    @pytest.mark.parametrize("t", ["int", "ratio", "real"])
+    def test_a_bound_that_breaks_another_condition(self, t, conditions):
+        compile_error(f"({t} v {conditions})")
+        compile_error(f"(list[({t} {conditions})] v (length 2))")
+        compile_error(f"(func f ((({t} {conditions}) k)) 1) (int v (f))")
+        compile_error(f"(motif m ((({t} {conditions}) k)) (circle c (r 1))) (scene s (m a))")
+        compile_error(f"(record p ({t} v {conditions}))")
+        accepted(f"({t}|none v {conditions})")
+
     def test_a_parameter_of_a_motif(self):
         src = "(motif m (((real (> 0) (<= 3)) k)) (circle_ (r k))) (scene s (m d)) (real v d.k)"
         m = accepted(src)
