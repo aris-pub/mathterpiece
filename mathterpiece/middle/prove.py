@@ -3266,7 +3266,8 @@ class _Prover:
                 ranged = _ranged(without_none(item), rg.hull(*rs))
                 item = union(ranged, NONE) if has_none(item) else ranged
             elif _number(without_none(item)) is not None:
-                item = NoRange(without_none(item))
+                free = NoRange(without_none(item))
+                item = union(free, NONE) if has_none(item) else free
             return ListT(item, len(ts))
         if label == "point-of":
             ts = [self.expr(x) for x in items[1:]]

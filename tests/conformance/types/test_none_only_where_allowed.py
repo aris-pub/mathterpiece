@@ -25,3 +25,9 @@ class TestNoneOnlyWhereAllowed:
     @pytest.mark.parametrize("src", [NONE + "(real v r)", "(bool|none c none) (real v (if c 1 2))"])
     def test_nowhere_else(self, src):
         compile_error(src)
+
+    @pytest.mark.parametrize("items", ["1 none", "k none", "k (* 2 k) none"])
+    def test_an_item_that_is_none_in_a_list(self, items):
+        src = "(real k 1) (list[real|none] v {" + items + "})"
+        accepted(src)
+        compile_error(src.replace("real|none", "real"))
