@@ -4473,6 +4473,11 @@ class _Prover:
                         self.check(self.expr(x), expected, x, "an argument of an animation")
                 self.use_durations(template, given, node)
                 return Obj("movement")
+            if template is not None and _label(template) in ("motif", "variant"):
+                # A declaration has the type of what it declares (Rule form-types).
+                for x in items[1:]:
+                    self.expr(x)
+                return Obj(_label(template), fn.decl)
             t = self.types.get(fn.decl, UNKNOWN)
             args = [
                 self.expr(x)
@@ -4494,7 +4499,9 @@ class _Prover:
             return UNKNOWN
         for x in items[1:]:
             self.expr(x)
-        return UNKNOWN
+        # A declaration has the type of what it declares (Rule form-types).
+        kind = "group" if label in ("row", "column") else label
+        return Obj(kind) if label in SHAPE_ATTRIBUTES else UNKNOWN
 
     def dot(self, node: Form) -> Type:
         """The type of (. X K) (Rule form-types)."""
@@ -4540,7 +4547,7 @@ class _Prover:
         """Whether a string K of (. X K) always chooses an attribute of X, by the type of X."""
         if isinstance(whole, Obj):
             return whole.kind not in ("group", "row", "column", "scene", "formula")
-        return whole in (POINT, COMPLEX)
+        return isinstance(whole, ListT) or whole in PRIMITIVE_PARTS
 
     def arguments(self, node: Node) -> frozenset:
         """The parameters that a node reads, whose arguments are known at each use or call."""
@@ -4555,12 +4562,10 @@ class _Prover:
         )
 
     def lacks(self, t: Type, label: str) -> bool:
-        """Whether a type of a union has no attribute with this label."""
-        if t == POINT:
-            return label not in ("x", "y", "mod", "arg")
-        if t == COMPLEX:
-            return label not in ("re", "im", "mod", "arg")
-        if _number(t) is not None or t in (BOOL, COLOR):
+        """Whether a type has no attribute with this label."""
+        if t in PRIMITIVE_PARTS:
+            return label not in PRIMITIVE_PARTS[t]
+        if _number(t) is not None:
             return True
         if not isinstance(t, Obj) or t.kind in ("group", "row", "column"):
             # The attributes of a collection depend on its members.
@@ -4613,6 +4618,21 @@ class _Prover:
             t = union(ANGLE, NONE)
         elif whole == COMPLEX and label in ("re", "im"):
             t = REAL
+        elif label is not None and not isinstance(whole, Obj) and self.lacks(whole, label):
+            self.fail(f"a {whole} has no attribute {label!r}", key, rules=("form-types",))
+        elif whole == Obj("shape") and label is not None:
+            if label not in SHAPE_LABELS:
+                # K may choose an attribute of a union only when every type in it has it.
+                self.fail(
+                    f"not every shape has the attribute {label!r}", key, rules=("form-types",)
+                )
+        elif isinstance(whole, Obj) and whole.kind == "variant" and label is not None:
+            params = self.param_labels(self.templates[whole.key])
+            base = self.variant_base(whole)
+            if label in params:
+                t = self.template_attrs[whole.key].get(label, UNKNOWN)
+            elif base != whole:
+                t = self.part_of(node, base, base, label)
         elif isinstance(whole, ListT):
             if label == "length":
                 # A known length is the range of the length (Rule known-lengths).
@@ -6035,6 +6055,18 @@ COLLECTION_ATTRIBUTES = {
     "row": _GROUP_ATTRIBUTES | {"gap", "align"},
     "column": _GROUP_ATTRIBUTES | {"gap", "align"},
 }
+# The attributes of the primitives (docs/spec/data-model.md). A number and a bool have none.
+PRIMITIVE_PARTS = {
+    POINT: ("x", "y", "mod", "arg"),
+    COMPLEX: ("re", "im", "mod", "arg"),
+    COLOR: ("r", "g", "b", "a"),
+    STRING: ("length",),
+    BOOL: (),
+}
+# The attributes of a shape of any kind.
+SHAPE_LABELS = frozenset(
+    {*_merged("shape")["named"], "x", "y", "pos", "name", "doc", "shift", "translate", "transform"}
+)
 # The attributes that every shape has beside those of its signature.
 EVERY_SHAPE = FRAME_LABELS | {"name", "doc", "shift", "translate", "transform"}
 SPREAD_ATTRIBUTES = frozenset(

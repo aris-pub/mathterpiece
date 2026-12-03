@@ -84,7 +84,7 @@ THINGS = (
 class TestAnAttributeIsChosenWhenCompiling:
     """A K that chooses an attribute is known when compiling."""
 
-    @pytest.mark.parametrize("whole", ["a", "p", "rr", "c", "(. g 0)"])
+    @pytest.mark.parametrize("whole", ["a", "p", "rr", "c", "(. g 0)", "#'red'", "'ab'", "{1 2}"])
     @pytest.mark.parametrize("key", ["k", "(concat k '')", "(if true k 'x')"])
     def test_a_string_known_only_while_drawing(self, whole, key):
         compile_error(THINGS + f"(real|none v (. {whole} {key}))")

@@ -115,3 +115,70 @@ class TestAttributesOfAKind:
                 f"(scene s {shape}) (real x c.x) (point p c.pos) (point q c.shift)"
                 " (real r c.rotate) (color|none w c.stroke)"
             )
+
+
+@rule("form-types")
+class TestPartsThatAValueDoesNotHave:
+    @pytest.mark.parametrize("x", ["[1 2]", "3", "2.5", "1/2", "1i", "true", "'ab'", "#'red'"])
+    def test_a_primitive(self, x):
+        compile_error(f"(real|none v (. {x} 'width'))")
+        compile_error(f"(real|none v (let ((p {x})) p.width))")
+
+    def test_a_point_and_a_complex(self):
+        accepted("(real|none v (. [1 2] 'x')) (real|none w (. [1 2] 'mod'))")
+        accepted("(real|none v (. 1i 're')) (angle|none w (. 1i 'arg'))")
+        compile_error("(point p [1 2]) (real v p.r)")
+        compile_error("(point p [1 2]) (real v p.re)")
+
+    def test_a_color_and_a_string(self):
+        accepted("(color c #'red') (real v c.g) (real w c.a)")
+        accepted("(string s 'ab') (int n s.length)")
+        compile_error("(color c #'red') (real v c.x)")
+        compile_error("(string s 'ab') (int n s.size)")
+
+    def test_a_shape_of_any_kind(self):
+        src = "(func f ((shape p)) p.A) (scene s (rect w)) (T v (f w))"
+        for label, t in (("x", "real"), ("opacity", "real"), ("name", "string"), ("pos", "point")):
+            accepted(src.replace("A", label).replace("T", t))
+        for label in ("r", "width", "qq"):
+            compile_error(src.replace("A", label).replace("T", "real"))
+        compile_error("(animation an ((shape p)) (move p.r (to 2)))")
+
+
+@rule("form-types")
+class TestAShapeWrittenAsAValue:
+    @pytest.mark.parametrize("x", ["(m 1)", "(m_)", "(v_)", "(circle_ (r 1))"])
+    def test_its_type_is_the_type_of_what_it_declares(self, x):
+        src = "(motif m () (circle_ (r 1))) (variant v ((real k 1)) (circle_ (x k))) "
+        compile_error(src + f"(real q {x})")
+
+
+@rule("form-types")
+class TestAttributesOfAVariant:
+    SRC = "(variant v ((int face 1)) (circle_ (x face))) (scene s (v d0)) "
+
+    def test_a_parameter(self):
+        accepted(self.SRC + "(int q d0.face)")
+        compile_error(self.SRC + "(string q d0.face)")
+
+    @pytest.mark.parametrize("label, t", [("r", "real"), ("x", "real"), ("pos", "point")])
+    def test_an_attribute_of_its_shape(self, label, t):
+        accepted(self.SRC + f"({t} q d0.{label})")
+        compile_error(self.SRC + f"(string q d0.{label})")
+
+    def test_an_attribute_that_it_does_not_have(self):
+        compile_error(self.SRC + "(real q d0.width)")
+
+    def test_a_variant_of_a_motif(self):
+        src = (
+            "(motif m ((real k 1)) (circle c (r 1))) (variant v ((int face 1)) (m_ (x face)))"
+            " (scene s (v d0)) "
+        )
+        accepted(src + "(real a d0.k) (real b d0.c.r) (int c d0.face) (real d d0.x)")
+        compile_error(src + "(string a d0.k)")
+        compile_error(src + "(string a d0.face)")
+
+    def test_a_movement(self):
+        src = self.SRC + "(button b (move d0.face (to X)))"
+        accepted(src.replace("X", "2"))
+        compile_error(src.replace("X", "'a'"))
