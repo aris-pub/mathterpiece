@@ -3,7 +3,7 @@
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ..support import examples
+from ..support import examples, mtpc
 from ._shared import (
     FREE,
     RAND,
@@ -244,3 +244,76 @@ class TestSugarRewrites:
             "(real k 0) (real j 1) (animation pulse ((real t 1)) (move k (to t) (duration 1)))"
             " (button b (pulse (* 2 j)))"
         )
+
+
+THREE = "(scene s (foreach k 3 (circle @'c-{k}' (r 1)))) "
+
+
+@rule("sugar-rewrites")
+class TestADragOfAShapeNamedByAString:
+    @pytest.mark.parametrize("part", ["pos", "x", "y", "shift", "shift-x", "shift-y"])
+    @pytest.mark.parametrize(
+        "drag",
+        [
+            "(on-drag @'c-{k}' @'c-{k}'.PART)",
+            "(on-drag (name f'c-{k}') (. (name f'c-{k}') 'PART'))",
+            "(let ((c @'c-{k}')) (on-drag c c.PART))",
+        ],
+    )
+    def test_a_part_of_the_shape(self, drag, part):
+        p = {"x": "p.x", "shift-x": "p.x", "y": "p.y", "shift-y": "p.y"}.get(part, "p")
+        target = f"@'c-{{k}}'.{part}"
+        long = f"(on-drag @'c-{{k}}' (as p) (move {target} (to {p}) (duration 0)))"
+        short, written = (
+            mtpc(THREE + f"(canvas v s (foreach k 3 {x}))")
+            for x in (drag.replace("PART", part), long)
+        )
+        drags = [o for o in short["objects"] if o["kind"] == "on-drag"]
+        assert drags == [o for o in written["objects"] if o["kind"] == "on-drag"]
+        assert [o["shape"] for o in drags] == [short["names"][f"c-{k}"] for k in range(3)]
+
+    def test_with_a_guard(self):
+        drag = "(on-drag @'c-{k}' @'c-{k}'.pos (<= @'c-{k}'.x 1))"
+        d = mtpc(THREE + f"(canvas v s (foreach k 3 {drag}))")
+        (_, one, _) = [o for o in d["objects"] if o["kind"] == "on-drag"]
+        assert [g["target"] for g in one["conditions"]] == [[d["names"]["c-1"], "x"]]
+
+    @pytest.mark.parametrize(
+        "target", ["@'c-{k}'.r", "c-0.pos", "@'c-{(+ k 0)}'.pos", "(. @'c-{k}' 0)"]
+    )
+    def test_any_other_target(self, target):
+        compile_error(THREE + f"(canvas v s (foreach k 3 (on-drag @'c-{{k}}' {target})))")
+
+    def test_a_name_known_only_while_drawing(self):
+        n = "(int n 0 (>= 0) (<= 2)) "
+        compile_error(n + THREE + "(canvas v s (on-drag @'c-{n}' @'c-{n}'.pos))")
+        compile_error(n + THREE + "(canvas v s (let ((c @'c-{n}')) (on-drag c c.pos)))")
+
+
+@rule("names-from-values")
+class TestANameBuiltInALetOfAForeach:
+    """The string of a name is known in each copy of the foreach around the let."""
+
+    @pytest.mark.parametrize("let", ["((c @'c-{k}'))", "((j k) (c @'c-{j}'))"])
+    def test_what_a_writer_writes_to(self, let):
+        button = "(button @'b-{k}' (move c.r (to 2)))"
+        d = mtpc(THREE + f"(foreach k 3 (let {let} {button}))")
+        moves = [o["steps"][1] for o in d["objects"] if o["kind"] == "animation"]
+        assert moves == [[d["names"][f"c-{k}"], "r"] for k in range(3)]
+
+    def test_a_bound_attribute_is_not_written(self):
+        scene = "(real w 1) (scene s (foreach k 3 (circle @'c-{k}' (r w)))) "
+        button = "(button @'b-{k}' (move c.r (to 2)))"
+        compile_error(scene + f"(foreach k 3 (let ((c @'c-{{k}}')) {button}))")
+
+    def test_the_value_of_a_let_name_in_the_copy_before_is_not_read(self):
+        button = "(button @'b-{k}' (move @'c-{j}'.r (to 2)))"
+        d = mtpc(THREE + f"(foreach k 3 (let ((j k)) {button}))")
+        moves = [o["steps"][1] for o in d["objects"] if o["kind"] == "animation"]
+        assert moves == [[d["names"][f"c-{k}"], "r"] for k in range(3)]
+        shape = "(circle @'d-{k}' (r @'c-{j}'.r))"
+        d = mtpc(f"{THREE[:-2]} (foreach k 3 (let ((j k)) {shape})))")
+        reads = [next(o for o in d["objects"] if o["name"] == f"d-{k}") for k in range(3)]
+        assert [o["attrs"]["r"]["deps"] for o in reads] == [
+            [[d["names"][f"c-{k}"], "r"]] for k in range(3)
+        ]

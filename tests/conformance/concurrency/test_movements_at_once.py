@@ -8,6 +8,7 @@ from ._shared import (
     SCENE,
     accepted,
     compile_error,
+    pytest,
     rule,
 )
 
@@ -118,3 +119,67 @@ class TestMovementsAtOnce:
         compile_error(
             button(f"(at-once {endless} (in-order (wait 5) (move k (to 2) (duration 1))))")
         )
+
+
+X = "(real x 1) (real y 1) "
+CIRCLES = "(scene s (group g (circle a (r 1)) (circle c (r 1)))) "
+REALS = "(foreach k 2 (real @'t-{k}' 0)) "
+
+
+@rule("movements-at-once")
+class TestTheCopiesOfAForeach:
+    """Each copy of the body of a foreach is a member of the movement group around it."""
+
+    @pytest.mark.parametrize(
+        "effect",
+        [
+            "(at-once (foreach i 2 (move x (to i))))",
+            "(at-once (foreach i 2 (let ((j i)) (move x (to j)))))",
+            "(at-once (foreach i 2 (foreach j 2 (move x (to j)))))",
+            "(at-once (foreach i 1 (foreach j 2 (move x (to j)))))",
+            "(at-once (foreach i 2 (in-order (move x (to i)) (wait 1))))",
+            "(at-once (foreach i 1 (move x (to i)) (move x (to 2))))",
+            "(at-once (move x (to 3)) (foreach i 1 (move x (to i))))",
+            "(at-once (foreach i {1 2} (move y (to i)) (move y (to 3))))",
+            "(with-lag (defaults (lag 0.5) (duration 1)) (foreach i 2 (move x (to i))))",
+            "(in-order (wait 1) (at-once (foreach i 2 (move x (to i)))))",
+        ],
+    )
+    def test_two_copies_that_write_one_container(self, effect):
+        compile_error(X + f"(button b {effect})")
+
+    def test_a_spread(self):
+        compile_error(CIRCLES + "(button b (at-once (foreach i 2 (move g.r (to 2)))))")
+
+    def test_a_count_known_only_while_drawing(self):
+        n = "(int n 1 (>= 0) (<= {})) " + X
+        effect = "(button b (at-once (foreach i n (move x (to i)))))"
+        compile_error(n.replace("{}", "2") + effect)
+        accepted(n.replace("{}", "1") + effect)
+
+    @pytest.mark.parametrize(
+        "effect",
+        [
+            "(in-order (foreach i 2 (move x (to i))))",
+            "(at-once (foreach i 1 (move x (to i))))",
+            "(at-once (foreach i 0 (move x (to i))) (move x (to 1)))",
+            "(at-once (foreach i 1 (move x (to i)) (move y (to i))))",
+            "(at-once (foreach i 2 (in-order (wait i) (move x (to 1)))))",
+            "(with-lag (defaults (lag 1) (duration 1)) (foreach i 3 (move x (to i))))",
+        ],
+    )
+    def test_copies_that_do_not_write_at_once(self, effect):
+        accepted(X + f"(button b {effect})")
+
+    @pytest.mark.parametrize(
+        "effect",
+        [
+            "(at-once (foreach p g.members (move p.r (to 2))))",
+            "(at-once (foreach i 2 (move g[i].r (to 2))))",
+            "(at-once (foreach k {'a' 'c'} (move @'{k}'.r (to 2))))",
+            "(at-once (foreach i 2 (let ((p g[i])) (move p.r (to 2)))))",
+            "(at-once (foreach i 2 (move @'t-{i}' (to 2))))",
+        ],
+    )
+    def test_a_container_of_each_copy(self, effect):
+        accepted(CIRCLES + REALS + f"(button b {effect})")

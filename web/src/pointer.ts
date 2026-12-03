@@ -5,7 +5,7 @@
 // one under it, so a group is entered from any of its members and left only when the pointer is
 // off all of them.
 import { apply, compose, invert } from "./builtins.ts";
-import { bubble, heardIn, holds } from "./click.ts";
+import { bubble, heardIn, holds, pointerNames } from "./click.ts";
 import type { Obj } from "./doc.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -61,19 +61,19 @@ export class Pointer {
     return [...left.flatMap((i) => this.active(this.leaves, i)), ...entered.flatMap((i) => this.active(this.enters, i))];
   }
 
-  /** Writes the pointer's position, a point in scene coordinates, for the on-pointermove
-   * listeners the move reaches: as in the DOM, those up the scene tree from the shape under the
-   * pointer and then the canvas's, until one stops it. Each gives act what it writes, as
-   * "id:attr", and its write, which act makes only when the concurrency rules allow it
-   * (docs/reference.md, "Concurrency"). */
-  move(scene: Point, act: (targets: string[], listener: Obj, write: () => void) => void): void {
+  /** Writes the to of each on-pointermove listener that the move of the pointer reaches, with the
+   * pointer at a point of the scene. pixel is how many units of the scene one pixel is. As in the
+   * DOM, the move reaches those up the scene tree from the shape under the pointer and then the
+   * canvas's, until one stops it. Each gives act what it writes, as "id:attr", and its write, which
+   * act makes only when the concurrency rules allow it (docs/reference.md, "Concurrency"). */
+  move(scene: Point, pixel: number, act: (targets: string[], listener: Obj, write: () => void) => void): void {
     const rt = this.rt;
     const onShapes = bubble(rt, this.over[0] ?? null, (i) => this.moves.filter((l) => l.shape === i && this.heard(l)));
     const stopped = onShapes.some((l) => holds(rt, l["stop-propagation"], false));
     const onCanvas = stopped ? [] : this.moves.filter((l) => l.view === this.canvas && holds(rt, l.active));
     rt.together(() => {
       for (const l of [...onShapes, ...onCanvas]) {
-        act([`${l.target![0]}:${l.target![1] ?? ""}`], l, () => this.write(l, scene));
+        act([`${l.target![0]}:${l.target![1] ?? ""}`], l, () => this.write(l, scene, pixel));
       }
     });
   }
@@ -90,9 +90,21 @@ export class Pointer {
     return this.heard(l) && holds(this.rt, l.active);
   }
 
-  private write(l: Obj, scene: Point): boolean {
+  private write(l: Obj, scene: Point, pixel: number): boolean {
     const rt = this.rt;
     const [id, attr] = l.target!;
+    if (l.map) {
+      // Without a source, the point is in the frame of the scene (Rule pointer-binding).
+      const names = typeof l.shape === "number" ? pointerNames(rt, l, scene, pixel) : { pointer: scene };
+      const value = rt.evaluate(l.map, names);
+      if (attr === "pos") {
+        const [x, y] = value as Point;
+        const wx = rt.write(id, "x", this.clamped(l, "x", x));
+        return rt.write(id, "y", this.clamped(l, "y", y)) || wx;
+      }
+      return rt.write(id, attr, typeof value === "number" ? this.clamped(l, attr, value) : value);
+    }
+    // A file of an older compiler holds no map: its listeners write the position of the pointer.
     if (rt.objects[id]!.kind === "variable") return rt.write(id, attr, scene);
     // A translate moves its shape within its container's frame.
     if (attr === "translate") return rt.write(id, attr, apply(invert(rt.toScene(rt.parent(id))), scene));
@@ -101,11 +113,14 @@ export class Pointer {
     // pointer; each is limited by its own conditions.
     const m = compose(rt.local(id), rt.toScene(rt.parent(id)));
     const [x, y] = apply(invert(m), scene) as Point;
-    const clamped = (a: string, v: number) => {
-      for (const c of l.conditions ?? []) if (c.target[0] === id && c.target[1] === a) v = rt.clamp(c, v);
-      return v;
-    };
-    const wx = rt.write(id, "x", clamped("x", x));
-    return rt.write(id, "y", clamped("y", y)) || wx;
+    const wx = rt.write(id, "x", this.clamped(l, "x", x));
+    return rt.write(id, "y", this.clamped(l, "y", y)) || wx;
+  }
+
+  private clamped(l: Obj, attr: string | null, v: number): number {
+    for (const c of l.conditions ?? []) {
+      if (c.target[0] === l.target![0] && c.target[1] === attr) v = this.rt.clamp(c, v);
+    }
+    return v;
   }
 }

@@ -2,7 +2,7 @@
 
 Which point the runtime binds to the name is checked with the runtime."""
 
-from ._shared import accepted, canvas, compile_error, display, pytest, rule
+from ._shared import accepted, canvas, compile_error, display, mtpc, pytest, rule
 
 DRAG = "(on-drag c (as ptr) (move k (to ptr.x) (duration 0)))"
 
@@ -42,3 +42,28 @@ class TestPointerBinding:
     def test_as_takes_a_name(self):
         accepted(canvas(DRAG))
         compile_error(canvas("(on-drag c (as 3) (move k (to 1) (duration 0)))"))
+
+
+@rule("pointer-binding")
+class TestTheToOfAnOnPointermove:
+    """The .mtpc holds the to of the movement, which reads the position of the pointer."""
+
+    def listener(self, src: str) -> dict:
+        d = mtpc(canvas(src))
+        (found,) = [o for o in d["objects"] if o["kind"] == "on-pointermove"]
+        return found
+
+    @pytest.mark.parametrize("source", ["c", ""])
+    def test_a_part_of_the_pointer(self, source):
+        move = self.listener(f"(on-pointermove {source} (as q) (move k (to q.x) (duration 0)))")
+        assert move["map"]["bound"][0] == "part"
+        assert move["map"]["bound"][2] == ["local", "point", "pointer"]
+
+    def test_the_pointer_itself(self):
+        written = {"type": "point", "bound": ["local", "point", "pointer"], "deps": []}
+        for src in ("c (as at) (move q (to at) (duration 0))", "q"):
+            assert self.listener(f"(on-pointermove {src})")["map"] == written
+
+    def test_a_known_value(self):
+        move = self.listener("(on-pointermove c (move k (to 3) (duration 0)))")
+        assert move["map"]["free"] == 3

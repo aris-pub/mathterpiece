@@ -586,6 +586,8 @@ class _Lowerer:
         if label == "let":
             saved = self.base_env
             bound = {}
+            keys = [pair.items[0].decl for pair in node.items[1].items]
+            before = {k: self.values[k] for k in keys if k in self.values}
             for pair in node.items[1].items:
                 try:
                     self.values[pair.items[0].decl] = self.known(pair.items[1])
@@ -602,6 +604,11 @@ class _Lowerer:
                     self.item(x, parent, defaults)
             finally:
                 self.base_env = saved
+                # The next copy of a foreach around the let builds its names before it reaches the
+                # let, so it must not find the values of this copy.
+                for k in keys:
+                    self.values.pop(k, None)
+                self.values.update(before)
             return
         if label == "foreach":
             self.foreach(node, parent, defaults)
@@ -1874,7 +1881,7 @@ class _Lowerer:
         if kind in ("on-drag", "on-pointermove"):
             target, to = self.drag_target(movement, env)
             data["target"] = target
-            if to is not None and kind == "on-drag":
+            if to is not None:
                 data["map"] = to
         elif kind in CONTROLS_WITH_TARGET:
             if kind == "range-slider":
@@ -1984,6 +1991,13 @@ class _Lowerer:
         known index or under a known name taken out of the group."""
         if e.op == "obj":
             return e.args[0]
+        if e.op == "if" and e.args[0].known:
+            return self.object_of(e.args[1] if e.args[0].value else e.args[2])
+        if e.op == "or?":
+            first = next((x for x in e.args if not x.known or x.value is not None), None)
+            i = self.object_of(first) if first is not None else None
+            # A shape that may be none is not the value of the or? while it is none.
+            return None if i is not None and "exists" in self.model.objects[i].attrs else i
         if e.op == "part" and len(e.args) == 2 and isinstance(e.args[1], Expr) and e.args[1].known:
             whole = self.object_of(e.args[0])
             key = e.args[1].value
@@ -1997,7 +2011,15 @@ class _Lowerer:
 
     def target(self, node: Node, env: dict | None = None) -> tuple:
         """A written container as [id, attr]: a variable is [id, null]."""
-        node = self.with_known_keys(node, env)
+        node = self.relink(self.with_known_keys(node, env))
+        if _label(node) == "name" and len(node.items) == 2:
+            text = self.known_or_not(node.items[1])
+            if isinstance(text, str):
+                node = self.relink(self.written_name(text, node))
+        if isinstance(node, Ref) and node.decl in self.maybe_absent:
+            # A target means the container, and not a read of it, which may be none (Rule
+            # what-a-name-means).
+            return (self.ids[self.maybe_absent[node.decl]], None)
         if isinstance(node, Ref) and env and isinstance(env.get(node.decl), Expr):
             bound = env[node.decl]
             if bound.op == "read":
