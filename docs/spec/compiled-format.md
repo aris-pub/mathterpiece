@@ -438,7 +438,8 @@ An entry of kind `animation` has `"steps"`, one step, which is one of these:
     ["loop", n | null, step]
 
 A `move` has its own `duration` and `ease`, which the compiler works out from the `transition` and
-from the nearest default around the movement. Several steps written one after another are one
+from the nearest default around the movement. A `(move …)` with a `from` is an `in-order` of two
+`move`s, as in {numref}`sugar-rewrites`. Several steps written one after another are one
 `in-order`. A `(move …)` with a target, or the name of a `transition`, is a `move`, and a
 `(move none …)` is a `wait`. The movement of a slider is an animation of one `move`, of duration 1.
 An animation with `(loop n)` or `(loop)` has a `loop` around its body, with n the number of rounds,

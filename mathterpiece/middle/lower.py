@@ -1968,13 +1968,12 @@ class _Lowerer:
             "ease": Attribute(old.Prim("ease"), ease),
         }
         where = self.target(target, env)
-        for end in ("to", "from"):
-            if end in named:
-                attrs[end] = self.attribute_in(named[end].items[1], env)
-                t = self.container_type(where)
-                if t is not None and not attrs[end].bound and attrs[end].value is not None:
-                    # A known end is a value of the type of what the move writes.
-                    attrs[end] = Attribute(t, attrs[end].value)
+        if "to" in named:
+            attrs["to"] = self.attribute_in(named["to"].items[1], env)
+            t = self.container_type(where)
+            if t is not None and not attrs["to"].bound and attrs["to"].value is not None:
+                # A known end is a value of the type of what the move writes.
+                attrs["to"] = Attribute(t, attrs["to"].value)
         path = self.function_value(named["path"].items[1], env) if "path" in named else None
         if path is not None and not (
             isinstance(path, Attribute) and path.value == BuiltinRef("lerp")
@@ -2093,22 +2092,6 @@ class _Lowerer:
                 members.append(x)
         if "lag" in inner_defaults:
             lag = self.number_of(inner_defaults["lag"], None, lag)
-        if (
-            lag >= 1
-            and rounds == 1
-            and len(members) == 2
-            and not any(isinstance(m, tuple) for m in members)
-            and _is_from_pair(*members)
-        ):
-            # (move V (from F) …), which the rewrite step wrote as a jump of V to F and then the
-            # move: the .mtpc has it as one move with a from, from which the runtime works out
-            # the state that a play starts in.
-            jump, move = members
-            start = next(x for x in jump.items[2:] if _label(x) == "to")
-            merged = Form(
-                (*move.items, Form((Name(("from",)), start.items[1]), start.pos)), move.pos
-            )
-            return self.move_step(merged, env, inner_defaults)
         steps = []
         for m in members:
             if isinstance(m, tuple):
@@ -3066,22 +3049,6 @@ def _is_dice_roll(x: Node, lowerer) -> bool:
         isinstance(x, Form)
         and isinstance(x.items[0], Ref)
         and lowerer.rand_names.get(x.items[0].decl) == "dice-roll"
-    )
-
-
-def _is_from_pair(first: Node, second: Node) -> bool:
-    """Whether two movements are the jump and the move that a move with a from is written as."""
-    if _label(first) != "move" or _label(second) != "move":
-        return False
-    if len(first.items) < 2 or len(second.items) < 2 or first.items[1] != second.items[1]:
-        return False
-    named = {_label(x): x for x in first.items[2:]}
-    duration = named.get("duration")
-    return (
-        set(named) == {"to", "duration"}
-        and isinstance(duration.items[1], IntLit)
-        and duration.items[1].value == 0
-        and not any(_label(x) == "from" for x in second.items[2:])
     )
 
 

@@ -392,3 +392,28 @@ class TestFramesAndDeps:
                 for i, attr in p.get("deps", []):
                     if d["objects"][i]["kind"] == "variable":
                         assert attr is None
+
+
+class TestMovementSteps:
+    """Rule movement-steps: the members of one round of the effect."""
+
+    def steps(self, effect):
+        d = doc(f"(int m 1)\n(play film {effect})")
+        animation = d["objects"][d["objects"][d["names"]["film"]]["animation"]]
+        return animation["steps"]
+
+    def test_a_jump_and_a_move_of_one_target_are_two_steps(self):
+        steps = self.steps("(in-order (jump m 2) (move m (to 12) (duration 30)))")
+        assert steps[0] == "in-order"
+        assert [s[0] for s in steps[1:]] == ["move", "move"]
+        assert [s[3] for s in steps[1:]] == [0, 30]
+
+    def test_a_move_with_a_from_has_the_steps_of_its_in_order(self):
+        sugar = self.steps("(move m (from 2) (to 12) (duration 30))")
+        core = self.steps("(in-order (jump m 2) (move m (to 12) (duration 30)))")
+        assert sugar == core
+
+    def test_a_movement_with_a_from_inside_a_step_is_an_in_order_of_that_step(self):
+        steps = self.steps("(in-order (move m (from 2) (to 12)) (wait 1))")
+        assert [s[0] for s in steps[1:]] == ["in-order", "wait"]
+        assert [s[0] for s in steps[1][1:]] == ["move", "move"]
