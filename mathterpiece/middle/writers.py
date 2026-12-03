@@ -973,11 +973,7 @@ class _Writers:
                 for x in m.items[2:]:
                     if _label(x) != "to" or len(x.items) != 2:
                         continue
-                    reads = set(self.depends(x.items[1]))
-                    for r in _walk(x.items[1]):
-                        if isinstance(r, Ref) and r.decl in given:
-                            reads |= set(self.depends(given[r.decl]))
-                    if written & reads:
+                    if written & self.depends(_replaced(x.items[1], given)):
                         self.fail(
                             "the to of a movement in an on-view reads its target",
                             use,
