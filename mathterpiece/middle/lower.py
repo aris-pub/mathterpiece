@@ -1917,7 +1917,8 @@ class _Lowerer:
             whole = self.object_of(e.args[0])
             key = e.args[1].value
             members = self.model.objects[whole].members if whole is not None else ()
-            if isinstance(key, int) and not isinstance(key, bool) and 0 <= key < len(members):
+            n = len(members)
+            if isinstance(key, int) and not isinstance(key, bool) and -n <= key < n:
                 return members[key]
             if isinstance(key, str):
                 return next((m for m in members if self.model.objects[m].name == key), None)

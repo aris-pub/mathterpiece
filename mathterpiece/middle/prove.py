@@ -4230,7 +4230,9 @@ class _Prover:
             # A test that is not known in the prove step proves both branches, so the if has
             # the types of both (Rule known-condition-takes-one-branch).
             return union(a, b)
-        if label in ("let", "foreach"):
+        if label == "foreach":
+            return self.movement_copies(node, self.expr)
+        if label == "let":
             return self.binder(node, self.expr)
         if label == "name" and len(items) == 2:
             return self.built_reference(node)
@@ -4724,9 +4726,19 @@ class _Prover:
             elif label == "doc":
                 continue
             elif label == "foreach":
-                self.binder(x, self.movement_member)
+                self.movement_copies(x, self.movement_member)
             else:
                 self.movement_member(x)
+
+    def movement_copies(self, node: Form, then) -> Type:
+        """A foreach in a movement group. A name built from its name is known in each copy."""
+        if self.plan is not None:
+            return self.binder(node, then)
+        self.plan_copies(node)
+        try:
+            return self.binder(node, then)
+        finally:
+            self.end_copies()
 
     def movement_member(self, x: Node, what: str = "a member of a movement group") -> Type:
         """A member of a movement group, or the body of an animation, which is a movement."""

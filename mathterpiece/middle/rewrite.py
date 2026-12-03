@@ -279,8 +279,8 @@ class _Rewriter:
     def pos(self, form: Form) -> list[Node]:
         """(pos P) as (x …) (y …)."""
         p = form.items[1]
-        free = _head(p) == "free" and len(p.items) == 2
-        if free:
+        mark = _head(p) if _head(p) in ("free", "const") and len(p.items) == 2 else None
+        if mark:
             p = p.items[1]
         if isinstance(p, PointLit) and len(p.items) == 2:
             x, y = p.items
@@ -294,8 +294,8 @@ class _Rewriter:
                         rules=("sugar-rewrites",),
                     )
             x, y = _dot(p, IntLit(0, p.pos), p.pos), _dot(p, IntLit(1, p.pos), p.pos)
-        if free:
-            x, y = _form(form.pos, "free", x), _form(form.pos, "free", y)
+        if mark:
+            x, y = _form(form.pos, mark, x), _form(form.pos, mark, y)
         return [_form(form.pos, "x", x), _form(form.pos, "y", y)]
 
     def wait(self, form: Form) -> Form:

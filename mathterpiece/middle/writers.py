@@ -168,9 +168,19 @@ def _named(items, label: str):
     return next((x for x in items if _label(x) == label and len(x.items) == 2), None)
 
 
+def _param(prm: Node) -> int:
+    """The key of a parameter."""
+    return prm.decl if isinstance(prm, Def) else prm.items[1].decl
+
+
 def _of_copy(container: tuple, env: dict) -> tuple:
     """A container of a copy of a foreach, with the values of the foreach names of the copy."""
     return (*container, repr(sorted(env.items(), key=repr))) if env else container
+
+
+def _group_of(member: Node) -> Form:
+    """A movement group with one member."""
+    return Form((Name(("with-lag",), member.pos), member), member.pos)
 
 
 def _same_container(first: set, second: set) -> bool:
@@ -214,6 +224,8 @@ class _Writers:
         self.nodes: dict = {}
         self.template_of: dict = {}
         self.templates: dict[int, Form] = {}
+        # The defaults that a shape declared with a motif gives to the shapes of its body.
+        self.body_defaults: dict = {}
         # The defaults that the collections around each shape give it.
         self.inherited: dict = {}
         # The parameters of the motifs and the variants.
@@ -425,6 +437,13 @@ class _Writers:
                     return self.status[("v", x.items[1].decl)]
         return "free"
 
+    def const_labels(self, key: int) -> set:
+        """The labels of the const parameters of a motif or a variant."""
+        template = self.templates.get(key)
+        if template is None or self.prover is None:
+            return set()
+        return self.prover.const_param_labels(template)
+
     def calls_random(self, node: Node) -> bool:
         for n in _walk(node):
             if isinstance(n, Ref) and n.text in RAND_NAMES:
@@ -505,6 +524,8 @@ class _Writers:
             own = next((x for x in node.items[2:] if _label(x) == "defaults"), None)
             if own is not None:
                 defaults = {**defaults, **{_label(d): d.items[1] for d in own.items[1:]}}
+            if kind == "instance":
+                self.body_defaults[key] = defaults
             for x in node.items[2:]:
                 for y in _shapes_in(x):
                     self.children.setdefault(key, []).append(y)
@@ -521,6 +542,9 @@ class _Writers:
                 ):
                     container = ("a", key, label)
                     self.status[container] = self.status_of(x.items[1], ())
+                    if kind == "instance" and label in self.const_labels(head.decl):
+                        # Each argument of a const parameter is const (Rule const-value).
+                        self.status[container] = "const"
                     self.expressions[container] = (x.items[1], ())
                     self.reads[container] = self.containers_read(x.items[1])
                 else:
@@ -633,13 +657,27 @@ class _Writers:
                         rules=("self-reference",),
                     )
 
-    def known_index(self, node: Node):
-        """An index known when compiling: a literal, or a variable whose value the prove step
-        knows, as a const one."""
-        if isinstance(node, Ref) and node.decl in self.values:
-            v = self.values[node.decl]
-            return v if isinstance(v, int) and not isinstance(v, bool) else None
-        return _known(node)
+    def index_known(self, node: Node) -> bool:
+        """Whether an index is known when compiling, in each copy and for each argument of an
+        animation, which is checked at each use."""
+        if self.prover is None:
+            return _known(node) is not None
+        return self.prover.compile_time(node, frozenset(self.prover.animation_params))
+
+    def drawn_whole(self, node: Node) -> bool:
+        """Whether the X of a target (. X K) is an if that chooses its object while drawing, so
+        that the target is no one container."""
+        if self.prover is None:
+            return False
+        if isinstance(node, Ref) and node.decl in self.prover.let_values:
+            return self.drawn_whole(self.prover.let_values[node.decl])
+        if _label(node) == "if" and len(node.items) == 4:
+            return not self.prover.compile_time(
+                node.items[1], frozenset(self.prover.animation_params)
+            ) or any(self.drawn_whole(x) for x in node.items[2:])
+        if _label(node) in (".", "as") and len(node.items) == 3:
+            return self.drawn_whole(node.items[1 if _label(node) == "." else 2])
+        return False
 
     def writes_of(self, node: Node, args: dict) -> set:
         """The containers that the moves of a movement write to, through the bodies of the
@@ -1053,6 +1091,10 @@ class _Writers:
                 known = False
                 if self.is_use(m):
                     self.use_targets(m, {}, stand_in)
+                elif _label(m) in ("foreach", "let"):
+                    # A target with the name of the foreach stands for a container of each copy.
+                    for x in m.items[2 if _label(m) == "let" else 3 :]:
+                        self.timeline(_group_of(x), {}, stand_in, out)
                 continue
             # The defaults of a group apply to its members only (Rule movement-defaults).
             result = self.timeline(m, inner if _label(m) == "move" else {}, stand_in, out)
@@ -1142,12 +1184,14 @@ class _Writers:
         if _label(node) == "." and len(node.items) == 3:
             whole, part = node.items[1], node.items[2]
             self.no_font_target(node)
+            if self.drawn_whole(whole):
+                self.fail(
+                    "the object whose attribute is written to is known when compiling",
+                    whole,
+                    rules=("writable-targets",),
+                )
             if not isinstance(part, StrLit):
-                if self.known_index(part) is None and not (
-                    isinstance(part, Form)
-                    and _label(part) == "-"
-                    and self.known_index(part.items[1]) is not None
-                ):
+                if not self.index_known(part):
                     self.fail(
                         "an item of a list or a member of a group that is written to is chosen"
                         " by an index known when compiling",
@@ -1161,7 +1205,7 @@ class _Writers:
                 and isinstance(whole.items[1], Ref)
                 and self.kinds.get(whole.items[1].decl) in ("group", "row", "column")
                 and not isinstance(whole.items[2], StrLit)
-                and self.known_index(whole.items[2]) is None
+                and not self.index_known(whole.items[2])
             ):
                 self.fail(
                     "a member of a group that is written to is chosen by an index known when"
@@ -1197,7 +1241,7 @@ class _Writers:
         self, container: tuple, what: str, node: Node, stand_in: bool, env: dict | None = None
     ) -> None:
         status = self.status_at(container, env)
-        if status != "free" and not stand_in:
+        if status == "const" or status == "bound" and not stand_in:
             self.fail(
                 f"{what} is {status}, and only a free container may be written to",
                 node,
@@ -1223,6 +1267,8 @@ class _Writers:
             # A write to a spread writes to that attribute of each shape in the group, which must
             # be free (Rules spreads and writable-targets).
             owners += self.shapes_in(self.nodes[owner], env)
+        for one, values in owners:
+            self.body_targets(one, values, label, node, stand_in)
         out = []
         for one, values in owners:
             for each in labels:
@@ -1234,6 +1280,40 @@ class _Writers:
                 self.written.add(("at", self.nodes[one].pos, each))
                 self.written.add(container)
         return list(dict.fromkeys(out))
+
+    def body_targets(self, owner, env: dict, label: str, node: Form, stand_in: bool) -> None:
+        """Rules motif-shapes and writable-targets: a write to an attribute that a collection may
+        set writes to it on each shape of the body of a motif, so it must be free on each."""
+        from mathterpiece.middle.lower import ANY_DEFAULT, default_attributes
+
+        template = self.templates.get(self.template_of.get(owner))
+        if template is None or _label(template) != "motif" or label not in ANY_DEFAULT:
+            return
+        if any(self.decls[_param(prm)].text == label for prm in template.items[2].items):
+            return
+        if self.prover is None:
+            return
+        body: list = []
+        self.prover.add_members(template.items[3:], {}, False, body)
+        todo = [(self.key_of(m.form), m.env) for m in body]
+        for key, values in todo:
+            kind = self.kinds.get(key)
+            if kind in ("group", "row", "column"):
+                todo += self.members(self.nodes[key], values)
+            elif kind == "instance":
+                self.body_targets(key, values, label, node, stand_in)
+            elif kind is not None and label in default_attributes(kind):
+                what = f"the {label} of a shape of the motif"
+                self.free(("a", key, label), what, node, stand_in, values)
+                given = self.body_defaults.get(owner, {}).get(label)
+                if given is not None and ("a", key, label) not in self.status:
+                    if self.status_of(given, (), env) != "free":
+                        self.fail(
+                            f"the defaults of the shape set its {label}, and only a free container"
+                            " may be written to",
+                            node,
+                            rules=("writable-targets",),
+                        )
 
     def shapes_in(self, form: Form, env: dict) -> list:
         """The shapes in a group, at any depth, that are not collections."""
