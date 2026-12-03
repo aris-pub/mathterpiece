@@ -1,12 +1,42 @@
 """Conformance tests of the rule known-when-compiling (docs/spec/binding-time.md)."""
 
-from ._shared import free, is_bound, mtpc, obj, rule, value
+from mathterpiece.errors import CompileError
+
+from ._shared import accepted, free, is_bound, mtpc, obj, pytest, rule, value
 
 
 @rule("known-when-compiling")
 class TestKnownWhenCompiling:
     def test_a_const_container(self):
         assert value("(real c const@(* 2 3)) (real v (+ c 1))", "v") == 7
+
+    def test_a_const_container_whose_x_is_not_known(self):
+        src = "((int (>= 0) (<= 5)) k 1) ((int (>= 0) (<= 5)) c const@k) (real m 0) "
+        assert is_bound(src + "(real v (+ c 1))", "v")
+        accepted(src + "(scene s (foreach i c (circle_ (r 1))))")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(int n {0}) (scene s (foreach i n (circle_ (r 1))))",
+            "(button b (move m (to 1) (duration {0})))",
+            "(button b (move m (to 1) (duration 1) (lag {0})))",
+            "(button b (in-order (rounds {0}) (move m (to 1) (duration 1))))",
+            "(list[real] xs {{1 2}} (length {0}))",
+            "(real x 1 (>= {0}))",
+            "(list[real] xs {{1 2}}) (button b (move xs[{0}] (to 1) (duration 0)))",
+            "(func f ((int x const@1)) x) (int v (f {0}))",
+            "(motif g ((int ticks const@1)) (circle_ (r 1))) (scene s (g h (ticks {0})))",
+        ],
+    )
+    def test_it_is_refused_where_a_known_value_is_needed(self, src):
+        before = "(real m 0) (int k 2) (int c const@k) "
+        rules = []
+        for name in ("k", "c"):
+            with pytest.raises(CompileError) as e:
+                accepted(before + src.format(name))
+            rules.append(e.value.rules)
+        assert rules[0] == rules[1] != ()
 
     def test_a_bound_container_whose_expression_is_known(self):
         assert value("(real c const@3) (real d (* 2 c)) (real v (+ d 1))", "v") == 7

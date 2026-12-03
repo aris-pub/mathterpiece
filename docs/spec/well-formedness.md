@@ -17,9 +17,9 @@ proves, and the {term}`ranges <range>` that it uses to prove it.
 This rule exists because the runtime computes a bound container from the containers that it reads, and a cycle leaves that computation no place to start.
 
 ```{rule} no-dependency-cycles
-The value of every bound container is computed from the values that its expression reads
-({doc}`reactivity`). These reads make no cycle: no bound container reads itself, directly or through
-other bound containers. Whether a shape declared with `H|none` exists is a bound container that reads
+The value of every bound or const container is computed from the values that its expression reads
+({doc}`reactivity`). These reads make no cycle: no bound or const container reads itself, directly or
+through other bound or const containers. Whether a shape declared with `H|none` exists is a bound container that reads
 its `exists-when` ({numref}`exists-when`), and every read of that shape, or of an attribute of it, also
 reads that container.
 ```
@@ -61,7 +61,7 @@ that reads its own shape or a member that reads the `shift` of its group, is lim
 The {term}`controls <control>` and the {term}`listeners <listener>` are the writers
 ({doc}`concurrency`). A writer writes to its target and to the targets of its movements.
 
-This rule exists because the runtime keeps a bound or const container equal to its expression, so a write to one would have no effect.
+This rule exists because the runtime keeps a bound container equal to its expression, so a write to one would have no effect, and because a const container rejects every attempted write.
 
 ```{rule} writable-targets
 The target of a writer or of a movement is a free container ({numref}`variables`), written as a
@@ -181,7 +181,7 @@ ends, and is clamped once. The range of each expression is the following:
 | a number known in the prove step | from the number to the number |
 | the range of a type | the ends set by its comparisons: c for a `(>= c)` and a `(<= c)`, and for a `(> c)` and a `(< c)` the nearest value past c that the type holds, which is the next int for an int, the next binary64 number for a real, and c for a ratio. From lo to hi for a modular type `(modular T lo hi)`, and the end of the {term}`number limit` for a side with no bound ({numref}`number-limit`) |
 | a read of a free container | the range of its type |
-| a read of a bound container | the range of its expression, and the range of the conditions of its declared type, each side with no bound left out. For a list, the same holds for the range of its items |
+| a read of a bound or const container | the range of its expression, and the range of the conditions of its declared type, each side with no bound left out. For a list, the same holds for the range of its items |
 | a parameter, in its body | the range of its type ({numref}`check-bodies-once`), and for a parameter of an `fn` passed to a {term}`built-in` function, the range that {doc}`builtins` lists for it |
 | a `let` name | the range of its value |
 | the name of a `foreach` over a count X | from 0 to the upper end of the range of X, minus 1 |
@@ -280,7 +280,7 @@ compiler does the following:
 | The value | Then |
 |---|---|
 | a value known in the prove step | a compile error |
-| the value of a bound container | when the type of the container includes `none`, the container is `none` where its value breaks C, and the .mtpc holds a `check` for it ({numref}`prover-finds-ranges`). Otherwise a compile error |
+| the value of a bound or const container | when the type of the container includes `none`, the container is `none` where its value breaks C, and the .mtpc holds a `check` for it ({numref}`prover-finds-ranges`). Otherwise a compile error |
 | an argument of a call, or of `(M …)` or `(A …)` for a motif `M` or an animation `A` | a compile error |
 | the body of a function declared with a result type R | when R includes `none`, a call evaluates to `none` where the value of the body breaks C, and the .mtpc holds a `check` for it. Otherwise a compile error |
 | an item of a list `{X…}`, where the expected type is a list type and C is a condition of its item type | a compile error |

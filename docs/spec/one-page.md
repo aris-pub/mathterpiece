@@ -100,7 +100,7 @@ these:
 |---|---|---|
 | free | `(real a 1)` | 1 when the page opens, until a writer writes a new value |
 | bound | `(real b (* 2 a))` | the value of its expression at all times, so `b` updates when `a` changes |
-| const | `(real c const@3)` | 3, always. A writer of `c` is a compile error |
+| const | `(real c const@3)` | the value that its expression has when the page opens, so 3. A writer of `c` is a compile error |
 
 A {term}`type` is a set of values, known when compiling, such as `real`, `(real (>= 0))`,
 `circle` or `real|none` ({doc}`types`).

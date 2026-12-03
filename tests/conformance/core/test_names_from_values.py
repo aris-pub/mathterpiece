@@ -326,7 +326,13 @@ class TestStringKnownOnlyWhileDrawing:
         accepted(src + "(real v (if (= n 0) @'c-{n}'.r 0))")
 
     def test_it_is_known_only_while_drawing(self):
-        compile_error(DRAWN + "(string v const@(. (name f'c-{n}') 'name'))")
+        d = mtpc(DRAWN + "(string v (. (name f'c-{n}') 'name'))")
+        assert "bound" in obj(d, "v")["value"]
+        compile_error(
+            "(func f ((string x const@'a')) x) "
+            + DRAWN
+            + "(string v (f (. (name f'c-{n}') 'name')))"
+        )
 
     def test_the_name_of_a_declaration_is_known_when_compiling(self):
         compile_error("(int n 1 (>= 0) (<= 2)) (scene s (circle @'c-{n}' (r 1)))")

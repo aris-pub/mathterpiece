@@ -101,8 +101,8 @@ to stand out.")
 
 (mtp-mode--defface mtp-mode-const-face
   '((t :foreground "#204a87" :weight bold :slant normal))
-  "Face for const@ in const@3, and for const in (const 3): the value is const, known when
-compiling and never written to, so it is drawn to stand out as free@ is.")
+  "Face for const@ in const@3, and for const in (const 3): the value is const, computed
+once, and the container rejects every attempted write, so it is drawn to stand out as free@ is.")
 
 (mtp-mode--defface mtp-mode-name-string-face
   '((t :foreground "#a40000" :slant normal))

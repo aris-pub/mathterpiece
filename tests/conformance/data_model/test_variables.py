@@ -41,6 +41,32 @@ class TestVariables:
     @pytest.mark.parametrize(
         "src",
         [
+            "(real k 1) (real c const@k) (real a (+ c 1))",
+            "(real k 1) (real c const@k) (real b (* 2 c)) (real a (+ b 1))",
+            "(real k 1) (real c const@k) (func f ((real x)) (* 2 x)) (real a (f c))",
+            "(import rand rand) (rand-seed sd 1) (real c const@(rand 0 1)) (real a (+ c 1))",
+            "(scene s (circle c (x 1) (r 2))) (real k const@c.r) (real a (+ k pi))",
+            "((real (>= 0)) k 1) (scene s (circle c (r const@k))) (real a (+ c.r 1))",
+            "((real (>= 0)) k 1) (variant dot () (circle_ (r const@k))) (scene s (dot d))"
+            " (real a (+ d.r 1))",
+            "(real k 1) (motif m () (real w const@k) (circle c (r 1))) (scene s (m d))"
+            " (real a (+ d.w 1))",
+        ],
+    )
+    def test_a_variable_that_reads_a_const_one_that_is_not_known_is_bound(self, src):
+        assert accepted(src).get("a").value.bound
+        rejected(src + " (slider sl a (from 0) (to 9))", "bound")
+
+    def test_a_const_variable_that_is_not_known_rejects_every_write(self):
+        rejected("(real k 1) (real a const@k) (slider sl a (from 0) (to 9))", "const")
+
+    def test_an_attribute_that_reads_such_a_variable_through_a_let_is_bound(self):
+        src = "((real (>= 0)) k 1) (real c const@k) (scene s (let ((j c)) (circle d (r j))))"
+        rejected(src + " (button b (move d.r (to 2) (duration 0)))", "bound")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
             "(real c const@3) (real k 1) (real a (* k c))",
             "(real k 1) (func g ((real x)) (* k x)) (real c const@3) (real a (g c))",
         ],

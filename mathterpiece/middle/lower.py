@@ -981,6 +981,9 @@ class _Lowerer:
                 e = self.expr(value, {})
                 if starting:
                     attr.start = e
+                elif const and not e.known and not _is_object_value(e):
+                    # The runtime computes X once, when the page opens (Rule const-value).
+                    attr.start = self.checked(e, value, declared)
                 elif e.known or _is_object_value(e):
                     # Known only once the objects are written out, as the members of a group are.
                     attr.value = _object_value(e)
@@ -1000,6 +1003,8 @@ class _Lowerer:
                     self.values[name.decl] = attr.value
             elif attr.bound and self.prover.modular_ends(values[0]) != ends:
                 attr.expr = self.wrapped(attr.expr, ends)
+            elif const and attr.start is not None and self.prover.modular_ends(value) != ends:
+                attr.start = self.wrapped(attr.start, ends)
         if (
             values
             and not const
@@ -1181,7 +1186,7 @@ class _Lowerer:
                     attr = self.model.objects[i].attrs["value"]
                     const = any(_label(c) == "const" for c in x.items[2:])
                     reads = len(x.items) > 2 and any(k in self.ids for k in _refs(x.items[2]))
-                    if not attr.bound and (const or reads):
+                    if not attr.bound and attr.start is None and (const or reads):
                         # A const field, and a bound one whose expression is known, are known
                         # when compiling. A writer may change a free one (Rule
                         # known-when-compiling).
@@ -1477,12 +1482,15 @@ class _Lowerer:
 
     def attribute(self, node: Node, t: old.Type) -> Attribute:
         if _label(node) == "const" and len(node.items) == 2:
+            held = _const_type(t)
             try:
-                return Attribute(_const_type(t), self.known(node.items[1]))
+                return Attribute(held, self.known(node.items[1]))
             except NotKnown:
-                # The prove step has shown that X is known when compiling: only a value that the
-                # evaluator does not compute reaches here, and the runtime computes it.
-                node = node.items[1]
+                e = self.expr(node.items[1], {})
+                if e.known or _is_object_value(e):
+                    return Attribute(held, _object_value(e))
+                # The runtime computes X once, when the page opens (Rule const-value).
+                return Attribute(held, None, start=e)
         starting = _label(node) == "free"
         if starting:
             node = node.items[1]
@@ -1548,6 +1556,9 @@ class _Lowerer:
         def read(label: str, t=old.REAL) -> Expr:
             return Expr("read", t, (i, label, self.frame), frozenset({(i, label)}))
 
+        def drawn(label: str) -> bool:
+            return out[label].bound or out[label].start is not None or label in written
+
         if "shift" in written:
             # A writer moves the whole shift, as a drag of a group does: the translate holds it,
             # and shift-x and shift-y read it.
@@ -1557,7 +1568,7 @@ class _Lowerer:
                 out[label] = Attribute(
                     old.REAL, None, dataclasses.replace(part, deps=frozenset({(i, "translate")}))
                 )
-        elif any(out[label].bound or label in written for label in ("shift-x", "shift-y")):
+        elif any(drawn(label) for label in ("shift-x", "shift-y")):
             xy = (read("shift-x"), read("shift-y"))
             out["translate"] = Attribute(old.POINT, None, Expr("list", old.POINT, xy, _deps(*xy)))
         else:
@@ -1565,7 +1576,7 @@ class _Lowerer:
                 old.POINT, (float(out["shift-x"].value), float(out["shift-y"].value))
             )
         turns = ("rotate", "scale-x", "scale-y")
-        if any(out[label].bound or label in written for label in turns):
+        if any(drawn(label) for label in turns):
             r, sx, sy = (read(label) for label in turns)
             scale = Expr("scale", old.TRANSFORM, (sx, sy), _deps(sx, sy))
             rotate = Expr("rotate", old.TRANSFORM, (r,), r.deps)
@@ -1618,9 +1629,11 @@ class _Lowerer:
         b = shift.expr if shift.bound else _lit(old.POINT, shift.value)
         xs = [Expr("part", old.REAL, (b, _lit(old.INT, k)), b.deps) for k in (0, 1)]
         moved = Expr("translate", old.TRANSFORM, tuple(xs), _deps(*xs))
-        return Attribute(
-            old.TRANSFORM, None, Expr("transform", old.TRANSFORM, (a, moved), _deps(a, moved))
-        )
+        e = Expr("transform", old.TRANSFORM, (a, moved), _deps(a, moved))
+        if all(_label(x) == "const" or self.safe_known(x) is not None for x in frame.values()):
+            # The runtime computes each X once, when the page opens (Rule const-value).
+            return Attribute(_const_type(old.TRANSFORM), None, start=e)
+        return Attribute(old.TRANSFORM, None, e)
 
     def translate(self, frame: dict) -> Attribute:
         nodes = [frame.get("shift-x"), frame.get("shift-y")]
@@ -2596,6 +2609,8 @@ class _Lowerer:
         declared = self.declared_type(node)
         values = [x for x in node.items[2:] if not _is_condition(x)]
         t = old_type(_strip_ranges(declared))
+        if values and any(_label(c) == "const" for c in node.items[2:]):
+            values[0] = Form((Name(("const",), node.pos), values[0]), node.pos)
         attr = self.attribute(values[0], t) if values else Attribute(t, _default_value(declared))
         attr.doc = _doc(node)
         obj = self.model.objects[instance]

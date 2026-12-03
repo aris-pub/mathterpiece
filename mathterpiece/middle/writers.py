@@ -280,8 +280,18 @@ class _Writers:
             return "free"
         # A known value that reads only const containers is const (Rule variables). A random call
         # is never known when compiling.
-        const = all(r == CONSTANT or self.status_at(r) == "const" for r in reads)
+        const = all(self.known_const(r) for r in reads)
         return "const" if const and not self.calls_random(value) else "bound"
+
+    def known_const(self, container) -> bool:
+        """Whether a container is a built-in constant, or const with a value known when compiling
+        (Rule known-when-compiling)."""
+        if container == CONSTANT:
+            return True
+        if self.status_at(container) != "const":
+            return False
+        value = self.const_expression(container)
+        return value is None or self.prover is None or self.prover.compile_time(value)
 
     def all_reads(self, node: Node, seen: set) -> set:
         """The containers that an expression reads, through the functions that it calls too, and
@@ -304,7 +314,7 @@ class _Writers:
             elif n.decl not in seen and (bound := self.bound_to(n.decl)) is not None:
                 seen.add(n.decl)
                 inner = self.all_reads(bound, seen)
-                if any(r != CONSTANT and self.status_at(r) != "const" for r in inner):
+                if not all(self.known_const(r) for r in inner):
                     out |= inner
             d = self.decls.get(n.decl)
             if d is not None and d.kind == "builtin" and n.text in CONSTANTS:
@@ -406,6 +416,27 @@ class _Writers:
             return self.status_in(self.template_of[owner], label)
         given = self.inherited.get(owner, {}).get(label)
         return self.status_of(given, ()) if given is not None else "free"
+
+    def const_expression(self, container: tuple) -> Node | None:
+        """X for a const container whose value the source writes."""
+        if container in self.expressions:
+            return self.expressions[container][0]
+        if container[0] != "a":
+            return None
+        _, owner, label = container
+        if owner not in self.template_of:
+            return self.inherited.get(owner, {}).get(label)
+        template = self.templates.get(self.template_of[owner])
+        for x in _walk(Form(tuple(template.items[3:]))) if template is not None else ():
+            if not isinstance(x, Form) or len(x.items) < 2:
+                continue
+            if _label(template) == "variant" and _label(x) == label:
+                return x.items[1]
+            if isinstance(x.items[1], Def) and x.items[1].text == label:
+                held = self.expressions.get(("v", x.items[1].decl))
+                if held is not None:
+                    return held[0]
+        return None
 
     def status_in(self, key: int, label: str) -> str:
         """The status of an attribute that a shape declared with a motif or a variant does not

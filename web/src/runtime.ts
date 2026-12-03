@@ -816,6 +816,7 @@ export class Runtime {
    * ±10^150. undefined means the write is skipped.
    */
   private constrain(t: Type, value: unknown, old: unknown): unknown {
+    if (this.constraints(t).some(([op]) => op === "const")) return undefined;
     if (value === null) return value;
     const base = this.core(t);
     // A real holds a real whatever the writer writes (docs/spec/evaluation.md, rule number-types).
@@ -828,7 +829,7 @@ export class Runtime {
       if (base === "int") x = exact.round(x);
       for (const [op, limit, top] of this.constraints(t)) {
         if (op === "wrap") x = exact.wrap(x, limit as number, top as number);
-        const c = op === "wrap" || op === "one-of" || op === "const" || op === "length" ? 0 : exact.compare(x, limit as number);
+        const c = op === "wrap" || op === "one-of" || op === "length" ? 0 : exact.compare(x, limit as number);
         if ((op === ">=" && c < 0) || (op === "<=" && c > 0)) x = toExact(limit) as Exact;
         if ((op === ">" && c <= 0) || (op === "<" && c >= 0)) return undefined;
       }
@@ -855,7 +856,6 @@ export class Runtime {
         v = choice;
       }
       if (op === "length" && (!Array.isArray(v) || v.length !== choices)) return undefined;
-      if (op === "const") return undefined;
     }
     return v;
   }

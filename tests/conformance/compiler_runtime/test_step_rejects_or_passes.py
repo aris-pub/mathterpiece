@@ -23,11 +23,13 @@ class TestStepRejectsOrPasses:
     @pytest.mark.parametrize(
         "src",
         [
-            "(real k 2) (real c const@k)",
-            "(real k 2) (scene s (circle c (r const@(+ 1 (* k k)))))",
-            "(real a 2) (func[real] f ((real x)) (* a x)) (real c const@(f 2))",
-            "(record p (real a 2)) (real c const@p.a)",
-            "(real z 1) (list[real] xs const@(map {1 2} (fn x (* x z))))",
+            "(real k 2) (real c const@k) (real x 1 (>= c))",
+            "(real k 2) (scene s (circle c (r (+ 1 const@k))))",
+            "(func g ((real x const@1)) x) (real a 2) (func[real] f ((real x)) (* a x))"
+            " (real c (g (f 2)))",
+            "(func g ((real x const@1)) x) (record p (real a 2)) (real c (g p.a))",
+            "(func g ((list[real] x const@{1})) x) (real z 1)"
+            " (list[real] xs (g (map {1 2} (fn x (* x z)))))",
             "(motif dot ((real k const@1)) (circle_ (r 1))) (real a 1) (scene s (dot d (k a)))",
             "(scene s) (real lo 1) (canvas v (zoom lo 2) s)",
             "(func[int] f ((int m)) (if (<= m 0) 0 (+ 1 (f (- m 1))))) (int v (f 256))",

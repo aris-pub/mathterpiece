@@ -88,8 +88,8 @@ any number of such texts.
 | `(move V (from F) ARGS…)` | `(in-order (jump V F) (move V ARGS…))` | A `(move …)` has no `from` of its own: it starts from the current value of `V` |
 | `(palette N (M C)…)` | `(record N (color M C)…)` | Each item is `(M C)` |
 | `(parametric N XS F ARGS…)` | `(polyline N (points (map XS F)) ARGS…)`: the polyline through the points of the curve `F` at the values of `XS`, in order | `F` is a `curve` ({numref}`the-types`), and `XS` a list of reals |
-| `(pos [X Y])`, `(pos free@[X Y])` | `(x X) (y Y)`, `(x free@X) (y free@Y)` | |
-| `(pos P)`, `(pos free@P)` | `(x (. P 0)) (y (. P 1))`, `(x free@(. P 0)) (y free@(. P 1))` | `P` is not written `[X Y]`, and holds no call of `rand`, `rand-int`, `choice` or `shuffled` |
+| `(pos [X Y])`, `(pos free@[X Y])`, `(pos const@[X Y])` | `(x X) (y Y)`, `(x free@X) (y free@Y)`, `(x const@X) (y const@Y)` | |
+| `(pos P)`, `(pos free@P)`, `(pos const@P)` | `(x (. P 0)) (y (. P 1))`, `(x free@(. P 0)) (y free@(. P 1))`, `(x const@(. P 0)) (y const@(. P 1))` | `P` is not written `[X Y]`, and holds no call of `rand`, `rand-int`, `choice` or `shuffled` |
 | `(foreach ((N1 S1) (N2 S2) MORE…) ITEMS…)`, `(foreach ((N S)) ITEMS…)` | `(foreach N1 S1 (foreach ((N2 S2) MORE…) ITEMS…))`, `(foreach N S ITEMS…)` | The names are all different |
 | `(wait T)`, in a movement group | `(move none (duration T))` | |
 | `(animation N (P…) A B MORE…)` | `(animation N (P…) (in-order A B MORE…))` | |

@@ -156,12 +156,19 @@ no message in this spec yet.
 | {numref}`equality-operands` | prove | neither side of `=` or `!=` has a type that is a subtype of the type of the other, and neither side is `none` | "expected T, got U" |
 | {numref}`call-depth-limit` | prove | a call known in the prove step would go deeper than the {term}`call depth limit` when folded | |
 
+## Binding time and access
+
+| Rule | Step | The source is rejected when | Message |
+|---|---|---|---|
+| {numref}`const-value` | prove | an argument of a const parameter, or its default, is not known when compiling | "the parameter N is const, so its argument is known when compiling" |
+| {numref}`const-value` | rewrite | `free@X` or `const@X` is anywhere but at the value of a variable or of an attribute of a record, at a named argument or at the default of a parameter | "free@X and const@X are written only as the value of a variable or of an attribute of a record, as a named argument, or as the default of a parameter" |
+
 ## Well-formedness
 
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
 | {numref}`check-bodies-once` | prove | the body of a function, a `foreach`, a motif or an animation is safe for only some of the values of its parameters or variables | "this value may be none: give it a default with (or? value default)" |
-| {numref}`no-dependency-cycles` | prove | a bound container reads itself, directly or through other bound containers | |
+| {numref}`no-dependency-cycles` | prove | a bound or const container reads itself, directly or through other bound or const containers | |
 | {numref}`self-reference` | prove | a variable, a `let` name or a parameter reads itself | "unknown name 'N'" |
 | {numref}`self-reference` | prove | a shape in a group reads the whole group in its own form, or the count or the list of a `foreach` in the group reads the group | |
 | {numref}`self-reference` | prove | the `clip` or the `(defaults …)` of a collection reads the collection | "N cannot read its own attributes in its own declaration: give the value a name with (let ((name value)) …) around N, and read that name instead" |

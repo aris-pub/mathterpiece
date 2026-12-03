@@ -252,8 +252,8 @@ every item of a list is a list of known length m, the list has `(length m)` in i
 - `(list-of X…)` with n items: n
 - a list known when compiling: its length
 - a container, a parameter or a declared result whose declared type holds `(length n)`: n
-- a bound container, an `if` or a call of a `func` whose expression, branches or body have the same
-  known length: that length
+- a bound or const container, an `if` or a call of a `func` whose expression, branches or body have
+  the same known length: that length
 - a spread `g.A` of a group, and `g.members`: the number of members
 - a call of a {term}`built-in` function: the length that {doc}`builtins` states
 ```
