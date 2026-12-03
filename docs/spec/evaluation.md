@@ -243,10 +243,10 @@ has a radius of 1.
 :class: note
 - The compiler checks each copy of a `foreach` with the value of its variable, so
   `(r (or? (/ 1 i) 1))` is rejected with "division by zero" at copy 0. mtp-08wd.1.
-- Neither `rand` nor `rand-int` checks that `lo` is at most `hi`. `(rand-int 10 3)` evaluates to an
-  int from 4 to 10 while drawing, by the formula of {numref}`random-values`. The compiler sets the
-  {term}`range` of the result from `lo` to `hi` (mathterpiece/compiler.py, lines 2262 and 2273), here
-  from 10 to 3, so it accepts `((int (>= 3) (<= 5)) b (rand-int 5 3))`. Bug mtp-y7vp.
+- When `lo` or `hi` of a call of `rand` or `rand-int` is not known in the prove step, the type of
+  the call does not include `none`, even when the ranges of `lo` and `hi` let `lo` be above `hi`
+  (mathterpiece/middle/prove.py, line 2375). So with `(int lo 1 (>= 0) (<= 10))`,
+  `(int c (rand-int lo 3))` compiles, and `c` is `none` while drawing when `lo` is 10. Bug mtp-y7vp.
 :::
 
 A function body is checked once, with each parameter ranging over its declared type
@@ -360,14 +360,6 @@ browsers round the channels of CSS `color-mix()`.
 ```
 
 So `(mix #'000000' #'050505' 0.5)` is `#030303ff`, since each channel of the exact mix is 2.5.
-
-:::{admonition} Code differs
-:class: note
-The compiler rounds halves to even (Python's `round`, mathterpiece/colors.py, line 237), and the
-runtime rounds halves up (`Math.round`, web/src/builtins.ts, line 389). So
-`(mix '#000000' '#050505' 0.5)` is `#020202ff` when folded and `#030303ff` while drawing. Bug
-mtp-nk2w.
-:::
 
 ### Colormaps
 
@@ -714,7 +706,6 @@ The compiler and the runtime differ in these places, which the rules above do no
 |---|---|---|---|
 | ratios, and ints beyond 2⁵³ | exact | binary64 | mtp-ydd4.7.13 |
 | `round` of 10²⁸ or more | the compiler stops | rounds | mtp-6yga |
-| the channels of a mixed color | halves to even | halves up | mtp-nk2w |
 | the functions on reals other than `+`, `-`, `*`, `/` and `sqrt` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
 | `sum` of reals | adds the items one at a time | adds the items one at a time | mtp-ydd4.7.38 |
 | recursion | folded up to a depth of about 80 | computed up to the stack of the browser | mtp-ydd4.7.15 |
