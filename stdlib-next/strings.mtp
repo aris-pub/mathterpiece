@@ -5,7 +5,7 @@
 (list[string] subscript-digits const@{'₀' '₁' '₂' '₃' '₄' '₅' '₆' '₇' '₈' '₉'})
 
 (func[string] subscript ((int n))
-  doc@'n written in subscript digits, as the index in C₁₂; a minus sign before a negative n.'
+  doc@'n written in subscript digits, as the index in C₁₂, with a minus sign before a negative n.'
   (cond ((< n 0) (concat '₋' (subscript (- n))))
         ((< n 10) (or? subscript-digits[n] ''))
         (else (concat (subscript (floor (/ n 10))) (subscript (mod n 10))))))
@@ -13,7 +13,7 @@
 (list[string] superscript-digits const@{'⁰' '¹' '²' '³' '⁴' '⁵' '⁶' '⁷' '⁸' '⁹'})
 
 (func[string] superscript ((int n))
-  doc@'n written in superscript digits, as the power in x²; a minus sign before a negative n.'
+  doc@'n written in superscript digits, as the power in x², with a minus sign before a negative n.'
   (cond ((< n 0) (concat '⁻' (superscript (- n))))
         ((< n 10) (or? superscript-digits[n] ''))
         (else (concat (superscript (floor (/ n 10))) (superscript (mod n 10))))))

@@ -501,13 +501,6 @@ The file `animations` holds exactly these declarations:
 So `(button show (fade-in c))`, after `(import animations fade-in)`, is a button whose press starts
 a movement that raises the opacity of the shape `c` from 0 to 1 over 0.4 seconds.
 
-:::{admonition} Code differs
-:class: note
-The compiler reads the files of mathterpiece/stdlib: colors, ease, fonts, marks, math, rand and
-types, which differ from the files above. It has no files style, eases, geometry, text and
-animations. Beads mtp-6kta, mtp-vc5g and mtp-08wd.12.
-:::
-
 (stdlib-rand)=
 ### The file rand
 

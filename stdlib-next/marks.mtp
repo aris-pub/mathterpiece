@@ -68,8 +68,8 @@
     (text_ label (pos [0 6]) (fill (or? stroke ink)) (halign 'middle') (valign 'bottom'))))
 
 (func tick-gap ((real span))
-  doc@'A round spacing for the ticks of an axis span long: 1, 2 or 5 times a power of ten, so
-that the axis has about five ticks.'
+  doc@'A round spacing for the ticks of an axis span long: 1, 2 or 5 times a power of ten,
+giving about five ticks.'
   (let ((raw (/ span 5))
         (p (^ 10 (floor (or? (log raw 10) 0)))))
     (first {p (* 2 p) (* 5 p) (* 10 p)} (fn ((real s)) (>= s raw)))))

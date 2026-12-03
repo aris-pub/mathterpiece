@@ -17,7 +17,7 @@
   (- (* a.x b.y) (* a.y b.x)))
 
 (func normalized ((point p))
-  doc@'The point in the same direction as p at distance 1; none for [0 0].'
+  doc@'The point in the same direction as p at distance 1, and none for [0 0].'
   (* p (/ 1 p.mod)))
 
 (func midpoint ((point a) (point b))
@@ -25,7 +25,7 @@
   (* (+ a b) 0.5))
 
 (func line-meet ((segment a) (segment b))
-  doc@'Where the lines through a and b meet; none when they are parallel.'
+  doc@'Where the lines through a and b meet, and none when they are parallel.'
   (let ((r (- a.to a.from))
         (s (- b.to b.from)))
     ; Parallel lines make the cross product 0, and dividing by 0 gives none.
@@ -55,7 +55,7 @@ none when they do not meet or share a center.'
     (somes {(+ m (* h u)) (- m (* h u))})))
 
 (func projection ((point p) (segment a))
-  doc@'The point of the line through a nearest to p; none when a has no length.'
+  doc@'The point of the line through a nearest to p, and none when a has no length.'
   (let ((d (- a.to a.from)))
     (+ a.from (* (/ (dot (- p a.from) d) (dot d d)) d))))
 
@@ -68,7 +68,7 @@ none when they do not meet or share a center.'
          (point to (+ vertex (* (min u.mod v.mod) w))))))
 
 (func circumcenter ((point p) (point q) (point r))
-  doc@'The center of the circle through p, q and r; none when the three lie on one line.'
+  doc@'The center of the circle through p, q and r, and none when the three lie on one line.'
   (let ((d (* 2 (+ (* p.x (- q.y r.y)) (* q.x (- r.y p.y)) (* r.x (- p.y q.y)))))
         (sp (dot p p)) (sq (dot q q)) (sr (dot r r)))
     ; Three points on one line make d 0, and dividing by 0 gives none.
