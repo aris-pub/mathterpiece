@@ -559,6 +559,14 @@ class _Rewriter:
         if len(form.items) < 3:
             return form
         shape, target = form.items[1], form.items[2]
+        if (
+            _head(target) == "."
+            and len(target.items) == 3
+            and target.items[1] == shape
+            and isinstance(target.items[2], StrLit)
+            and target.items[2].value in DRAG_PARTS
+        ):
+            return self.short_drag(form, target.items[2].value)
         if not isinstance(target, Name):
             return form
         parts = target.parts
@@ -574,9 +582,12 @@ class _Rewriter:
                 target.pos,
                 rules=("sugar-rewrites",),
             )
-        pos = form.pos
+        return self.short_drag(form, parts[-1])
+
+    def short_drag(self, form: Form, label: str) -> Form:
+        shape, target, pos = form.items[1], form.items[2], form.pos
         p = self.unused_name(pos)
-        part = DRAG_PARTS[parts[-1]]
+        part = DRAG_PARTS[label]
         to = p if part is None else _dot(p, StrLit(part, pos), pos)
         move = self.instant_move(target, to, pos)
         return Form((form.items[0], shape, _form(pos, "as", p), move, *form.items[3:]), pos)

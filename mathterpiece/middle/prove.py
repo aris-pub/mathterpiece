@@ -3082,7 +3082,11 @@ class _Prover:
                 step = (node, t) if label == "foreach" and t >= 3 else (None, t)
                 walk(x, (*steps, step))
 
+        # The value of a let is proved here before the copies are known, so a name in it that each
+        # copy knows is not yet told apart from one known only while drawing.
+        finished, self.finished = self.finished, True
         walk(f, ())
+        self.finished = finished
         self.plan = {"paths": paths, "names": {}}
         self.same_strings.append([])
         for node, steps in found:
