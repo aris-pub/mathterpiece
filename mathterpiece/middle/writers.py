@@ -118,6 +118,11 @@ def _shapes_in(x: Node):
         yield x.items[1].decl
 
 
+BOX_POINTS = frozenset(
+    "box-point top bottom left right top-left top-right bottom-left bottom-right".split()
+)
+
+
 def _walk(node: Node):
     yield node
     if isinstance(node, Form):
@@ -190,9 +195,30 @@ class _Writers:
         # A value that reads no container is known, and so free with that starting value.
         return "bound" if self.containers_read(value) else "free"
 
+    def box_reads(self, body: list, key: int, what: str) -> None:
+        """Rule no-dependency-cycles: the box of a collection, or of a shape declared with a
+        motif, is worked out from the shapes in it, so no shape in it reads that box."""
+        for x in body:
+            for n in _walk(x):
+                if (
+                    isinstance(n, Form)
+                    and len(n.items) > 1
+                    and isinstance(n.items[0], Ref)
+                    and n.items[0].text in BOX_POINTS
+                    and self.decls.get(n.items[0].decl) is not None
+                    and self.decls[n.items[0].decl].kind == "builtin"
+                    and isinstance(n.items[1], Ref)
+                    and n.items[1].decl == key
+                ):
+                    self.fail(f"a shape in {what} reads the box of {what}, which holds it", n)
+
     def collect(self, node: Node) -> None:
         if not isinstance(node, Form) or not node.items:
             return
+        if _label(node) == "motif" and len(node.items) > 3:
+            for x in node.items[3:]:
+                if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def):
+                    self.box_reads(node.items[3:], x.items[1].decl, "a motif")
         if _label(node) == "animation" and len(node.items) > 2 and isinstance(node.items[1], Def):
             self.animations[node.items[1].decl] = node
         kind = _head_kind(node)
@@ -213,6 +239,7 @@ class _Writers:
                     self.children.setdefault(key, []).append(y)
             if kind in ("group", "row", "column"):
                 self.group_reads(node, key)
+                self.box_reads(node.items[2:], key, "a collection")
             for x in node.items[2:]:
                 label = _label(x)
                 if (

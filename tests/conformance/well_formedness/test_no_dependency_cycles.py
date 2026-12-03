@@ -57,13 +57,13 @@ class TestNoDependencyCycles:
 
     def test_a_text_in_a_motif_reads_the_position_of_the_motif(self):
         accepted(
-            "(motif dot ((real size 1)) (as self) (circle c (r size))"
+            "(motif dot (((real (>= 0)) size 1)) (as self) (circle c (r size))"
             " (text_ self.name (x self.x) (y (+ self.y 1))))"
             " (scene s (dot d1))"
         )
 
     def test_a_shape_in_a_motif_that_reads_the_box_of_the_motif(self):
         compile_error(
-            "(motif dot ((real size 1)) (as self) (circle c (r size))"
+            "(motif dot (((real (>= 0)) size 1)) (as self) (circle c (r size))"
             " (text_ self.name (pos (top self 0.2)))) (scene s (dot d1))"
         )
