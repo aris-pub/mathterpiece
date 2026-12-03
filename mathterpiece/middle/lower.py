@@ -28,6 +28,7 @@ from mathterpiece.middle.evaluate import (
     wrap,
 )
 from mathterpiece.middle.prove import (
+    COLLECTION_ATTRIBUTES,
     SHAPE_ATTRIBUTES,
     _label,
     _Prover,
@@ -574,6 +575,7 @@ class _Lowerer:
             self.writer(node, label, None)
             return
         kind = _shape_kind(node)
+        self.member_name(node, parent)
         if label == "scene":
             self.scene(node)
             return
@@ -625,6 +627,21 @@ class _Lowerer:
                 return
             for x in node.items[2:]:
                 self.item(x, parent)
+
+    def member_name(self, node: Form, parent: int | None) -> None:
+        """A member whose name is built from a string does not have the name of an attribute of
+        its group (Rule dot-name-part). The prove step checks the other names."""
+        name = node.items[1] if len(node.items) > 1 else None
+        if parent is None or not isinstance(name, Def) or name.decl not in self.built.values():
+            return
+        group = self.model.objects[parent]
+        kind = "row" if "layout" in group.data else "group"
+        if group.kind == "group" and name.text in COLLECTION_ATTRIBUTES[kind]:
+            raise CompileError(
+                f"the member {name.text} has the name of an attribute of its {kind}",
+                node.pos,
+                rules=("dot-name-part",),
+            )
 
     def foreach(self, node: Form, parent: int | None, defaults: dict | None = None) -> None:
         """Each copy of a foreach over a list or a count known when compiling, in order (Rule

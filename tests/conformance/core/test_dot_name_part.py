@@ -57,10 +57,17 @@ class TestDotPart:
             "(scene s (group g (circle name (r 1))))",
             "(scene s (row g (circle gap (r 1))))",
             "(scene s (column g (circle align (r 1))))",
+            "(scene s (group g (circle|none rotate (r 1))))",
+            "(scene s (group g (foreach a {'x'} (circle @'shift-{a}' (r 1)))))",
+            "(scene s (row g (foreach a {'g'} (circle @'{a}ap' (r 1)))))",
+            "(motif m () (circle c)) (scene s (group g (foreach a {'x'} (m @'shift-{a}'))))",
         ],
     )
     def test_a_member_named_like_an_attribute_of_its_group(self, src):
         compile_error(src)
+
+    def test_a_clip_is_not_a_member(self):
+        accepted("(scene s (group g (clip (rect rotate (width 1) (height 1))) (circle c)))")
 
     def test_a_member_named_like_an_attribute_of_another_kind_of_collection(self):
         # gap is an attribute of a row and of a column, and not of a group.
