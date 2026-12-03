@@ -193,8 +193,8 @@ list's items under its first item."
          (base (car (split-string (if unnamed (substring head 0 -1) head) "|")))
          (count (cdr (assoc base mtp-mode--indent))))
     (cond
-     ;; A list is data, not a call: its items line up under its first one.
-     ((eq (char-after start) ?\[)
+     ;; A list or a point is data, not a call: its items line up under its first one.
+     ((memq (char-after start) '(?\[ ?{))
       (1+ (save-excursion (goto-char start) (current-column))))
      ;; A docstring reads with the body, whatever form it documents.
      ((save-excursion (goto-char indent-point) (skip-chars-forward " \t") (looking-at "doc@"))
@@ -357,9 +357,11 @@ calls.")
     (modify-syntax-entry ?' "\"" table)
     ;; | joins a type and none, as in line|none: part of a name, not a quote.
     (modify-syntax-entry ?| "_" table)
-    ;; [ ] make lists and index them.
+    ;; [ ] make points and index lists, and { } make lists.
     (modify-syntax-entry ?\[ "(]" table)
     (modify-syntax-entry ?\] ")[" table)
+    (modify-syntax-entry ?{ "(}" table)
+    (modify-syntax-entry ?} "){" table)
     table)
   "Syntax table for mtp-mode.")
 

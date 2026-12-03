@@ -29,7 +29,6 @@ from pygments.token import (
     Comment,
     Error,
     Keyword,
-    Literal,
     Name,
     Number,
     Operator,
@@ -44,9 +43,9 @@ from sphinx.domains.std import ProductionList
 from sphinx.util.docutils import SphinxDirective
 
 from mathterpiece import builtins, types
+from mathterpiece.build import BRAIID, BuildError, compiled, runtime
 from mathterpiece.middle.resolve import BUILTIN_FUNCTIONS, KEYWORDS
 from mathterpiece.middle.rewrite import BUILTIN_TYPES
-from mathterpiece.build import BRAIID, BuildError, compiled, runtime
 
 # The lexer takes its words from the compiler, so it stays in step with the language.
 VIEWS = ("canvas", "readout", "display")
