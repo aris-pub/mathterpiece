@@ -587,6 +587,8 @@ class _Lowerer:
         if label == "let":
             saved = self.base_env
             bound = {}
+            keys = [pair.items[0].decl for pair in node.items[1].items]
+            before = {k: self.values[k] for k in keys if k in self.values}
             for pair in node.items[1].items:
                 try:
                     self.values[pair.items[0].decl] = self.known(pair.items[1])
@@ -603,6 +605,11 @@ class _Lowerer:
                     self.item(x, parent, defaults)
             finally:
                 self.base_env = saved
+                # The next copy of a foreach around the let builds its names before it reaches the
+                # let, so it must not find the values of this copy.
+                for k in keys:
+                    self.values.pop(k, None)
+                self.values.update(before)
             return
         if label == "foreach":
             self.foreach(node, parent, defaults)
