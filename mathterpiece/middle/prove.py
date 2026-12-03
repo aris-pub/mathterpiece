@@ -722,7 +722,7 @@ class _Prover:
                 phase = 1
             elif self.body_item(x, kind):
                 phase = 2
-            elif phase >= 1 and kind in ("formula",):
+            elif phase >= 1 and kind in ("formula", "term"):
                 self.fail("the positional arguments come before the named arguments", x)
 
     def instance(self, node: Form, key: int, nullable: bool) -> None:
