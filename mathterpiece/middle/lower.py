@@ -2168,19 +2168,14 @@ class _Lowerer:
                 else None
             )
             params.append(Param(label, t, default, self.safe_known(default)))
-            source = given[label].items[1] if label in given else default
-            value = None
-            if source is not None and _label(source) != "free":
-                value = self.safe_known(source)
-            # A record or another object is passed as itself, and its attributes are read
-            # while drawing.
+            value = self.safe_known(default) if default is not None else None
             if (
-                value is not None
-                and not isinstance(value, dict)
+                label not in given
+                and value is not None
                 and ("a", _key(name), label) not in self.written
             ):
-                # A parameter whose argument, or default, is known when compiling, and that no
-                # writer writes to, is folded into the body (Rule known-when-compiling).
+                # A parameter that holds its default, known when compiling, and that no writer
+                # writes to is folded into the body.
                 folded[key] = value
             if label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
