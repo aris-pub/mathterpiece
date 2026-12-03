@@ -53,8 +53,10 @@
       "description": "Each structured type the file uses, written once; see mtpc.md.",
       "type": "array",
       "items": {
-        "$ref": "#/$defs/typeEntry"
-      }
+        "$ref": "#/$defs/typeEntry",
+        "type": "object"
+      },
+      "uniqueItems": true
     }
   },
   "additionalProperties": false,
@@ -506,7 +508,34 @@
               }
             ],
             "minItems": 3,
-            "maxItems": 3
+            "maxItems": 3,
+            "description": "A literal whose type is a plain name holds a value of that type.",
+            "allOf": [
+              {
+                "if": { "type": "array", "prefixItems": [true, { "const": "bool" }] },
+                "then": { "prefixItems": [true, true, { "type": "boolean" }] }
+              },
+              {
+                "if": { "type": "array", "prefixItems": [true, { "const": "string" }] },
+                "then": { "prefixItems": [true, true, { "type": "string" }] }
+              },
+              {
+                "if": { "type": "array", "prefixItems": [true, { "const": "color" }] },
+                "then": { "prefixItems": [true, true, { "$ref": "#/$defs/color" }] }
+              },
+              {
+                "if": { "type": "array", "prefixItems": [true, { "const": "none" }] },
+                "then": { "prefixItems": [true, true, { "type": "null" }] }
+              },
+              {
+                "if": { "type": "array", "prefixItems": [true, { "enum": ["point", "complex"] }] },
+                "then": { "prefixItems": [true, true, { "type": "array", "minItems": 2, "maxItems": 2 }] }
+              },
+              {
+                "if": { "type": "array", "prefixItems": [true, { "const": "transform" }] },
+                "then": { "prefixItems": [true, true, { "type": "array", "minItems": 6, "maxItems": 6 }] }
+              }
+            ]
           }
         },
         {
@@ -550,7 +579,12 @@
                 "const": "format"
               },
               {
-                "$ref": "#/$defs/type"
+                "description": "string, or string|none when a part may be none.",
+                "anyOf": [
+                  { "type": "integer", "minimum": 0 },
+                  { "const": "string" },
+                  { "const": { "union": ["string", "none"] } }
+                ]
               }
             ],
             "minItems": 2,
@@ -665,7 +699,11 @@
                 "const": "check"
               },
               {
-                "$ref": "#/$defs/type"
+                "description": "A type that holds none, since the value is none when it breaks a condition.",
+                "anyOf": [
+                  { "type": "integer", "minimum": 0 },
+                  { "$ref": "#/$defs/typeEntry", "type": "object", "required": ["union"] }
+                ]
               },
               {
                 "$ref": "#/$defs/expr"
@@ -1303,7 +1341,9 @@
                   "type": "array",
                   "prefixItems": [
                     {
-                      "$ref": "#/$defs/name"
+                      "$ref": "#/$defs/name",
+                      "description": "Each let name ends in # and a number.",
+                      "pattern": "#[0-9]+$"
                     },
                     {
                       "$ref": "#/$defs/expr"
@@ -1741,7 +1781,10 @@
                 "type": "string"
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "A variable that holds the value of a let binding has no name.",
+            "if": { "required": ["let"] },
+            "then": { "properties": { "name": { "type": "null" } } }
           }
         },
         {
@@ -2522,7 +2565,10 @@
                 "type": "string"
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Only a play has labels and a rest.",
+            "if": { "properties": { "kind": { "const": "play" } } },
+            "else": { "not": { "anyOf": [{ "required": ["labels"] }, { "required": ["rest"] }] } }
           }
         },
         {
@@ -3263,7 +3309,10 @@
                       "const": true
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "description": "Only an option with a label has label-tex.",
+                  "if": { "required": ["label-tex"] },
+                  "then": { "required": ["label"] }
                 }
               }
             },
@@ -3391,7 +3440,10 @@
                       "const": true
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "description": "Only an option with a label has label-tex.",
+                  "if": { "required": ["label-tex"] },
+                  "then": { "required": ["label"] }
                 }
               }
             },
@@ -3627,12 +3679,15 @@
                 "required": [
                   "in"
                 ]
-              }
+              },
+              "description": "Exactly one of shape and view is not null.",
+              "properties": { "view": { "$ref": "#/$defs/id" } }
             },
             "else": {
               "required": [
                 "in"
-              ]
+              ],
+              "properties": { "view": { "type": "null" } }
             }
           }
         },
@@ -4453,7 +4508,39 @@
         }
       ]
     },
+    "color": {
+      "description": "A color: #rrggbbaa, or the same on a light page and a dark page in light-dark().",
+      "type": "string",
+      "pattern": "^(#[0-9a-fA-F]{8}|light-dark\\(#[0-9a-fA-F]{8}, #[0-9a-fA-F]{8}\\))$"
+    },
     "attribute": {
+      "description": "A free value whose type is a plain name is a value of that type. The compiler writes null for some bools, so null is let through there.",
+      "allOf": [
+        {
+          "if": { "required": ["free"], "properties": { "type": { "const": "bool" } } },
+          "then": { "properties": { "free": { "type": ["boolean", "null"] } } }
+        },
+        {
+          "if": { "required": ["free"], "properties": { "type": { "const": "string" } } },
+          "then": { "properties": { "free": { "type": "string" } } }
+        },
+        {
+          "if": { "required": ["free"], "properties": { "type": { "const": "color" } } },
+          "then": { "properties": { "free": { "$ref": "#/$defs/color" } } }
+        },
+        {
+          "if": { "required": ["free"], "properties": { "type": { "const": "none" } } },
+          "then": { "properties": { "free": { "type": "null" } } }
+        },
+        {
+          "if": { "required": ["free"], "properties": { "type": { "enum": ["point", "complex"] } } },
+          "then": { "properties": { "free": { "type": "array", "minItems": 2, "maxItems": 2 } } }
+        },
+        {
+          "if": { "required": ["free"], "properties": { "type": { "const": "transform" } } },
+          "then": { "properties": { "free": { "type": "array", "minItems": 6, "maxItems": 6 } } }
+        }
+      ],
       "oneOf": [
         {
           "type": "object",
@@ -4716,7 +4803,7 @@
                   "const": "sequence"
                 },
                 "of": {
-                  "$ref": "#/$defs/type"
+                  "$ref": "#/$defs/typeEntry"
                 }
               },
               "additionalProperties": false
@@ -4730,7 +4817,7 @@
           ],
           "properties": {
             "list": {
-              "$ref": "#/$defs/type"
+              "$ref": "#/$defs/typeEntry"
             }
           },
           "additionalProperties": false
@@ -4745,11 +4832,11 @@
             "func": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/type"
+                "$ref": "#/$defs/typeEntry"
               }
             },
             "result": {
-              "$ref": "#/$defs/type"
+              "$ref": "#/$defs/typeEntry"
             }
           },
           "additionalProperties": false
@@ -4764,7 +4851,7 @@
               "type": "array",
               "prefixItems": [
                 {
-                  "$ref": "#/$defs/type"
+                  "$ref": "#/$defs/typeEntry"
                 },
                 {
                   "const": "none"
@@ -4784,7 +4871,7 @@
           ],
           "properties": {
             "refine": {
-              "$ref": "#/$defs/type"
+              "$ref": "#/$defs/typeEntry"
             },
             "constraints": {
               "type": "array",

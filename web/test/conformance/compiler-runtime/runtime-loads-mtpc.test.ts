@@ -77,12 +77,37 @@ describe("rule runtime-loads-mtpc: the runtime refuses what it cannot run", () =
     }
   });
 
-  it.fails("refuses a corrupt .mtpc (mtp-ydd4.7.27: a corrupt file loads)", () => {
+  it("refuses a corrupt .mtpc", () => {
     const doc = compile(FIGURE);
     // The radius reads an object that the file does not hold.
-    const c = doc.objects[doc.names["c"]!] as unknown as { attrs: Record<string, { bound: unknown[] }> };
+    const at = doc.names["c"]!;
+    const c = doc.objects[at] as unknown as { attrs: Record<string, { bound: unknown[] }> };
     c.attrs["r"]!.bound = ["read", "real", 999, null, null];
+    let model: MtpModel | null = null;
+    expect(() => {
+      model = page(`<mtp-canvas model="m" name="v"></mtp-canvas><mtp-readout model="m" name="r"></mtp-readout>`, doc);
+    }).not.toThrow();
+    expect(model!.runtime).toBeFalsy();
+    expect(document.querySelector("mtp-canvas circle")).toBe(null);
+    for (const error of [errorIn("mtp-canvas")!, errorIn("mtp-readout")!]) {
+      expect(error).toContain("corrupt");
+      expect(error).toContain(`/objects/${at}/attrs/r/bound`);
+    }
+  });
+
+  it("refuses a corrupt .mtpc before it runs any part of it", () => {
+    // The starting value of j reads a variable that the file does not hold. The runtime reads
+    // starting values when it builds the live model, so a file that it builds would throw.
+    const doc = compile(`(real k 1 (>= 0) (<= 10))
+(real j free@(* 2 k))
+(readout r f'j = {j:.1f}')
+`);
+    const j = doc.objects[doc.names["j"]!] as unknown as { value: { start: unknown[]; deps: unknown[] } };
+    expect(j.value.start).toBeTruthy();
+    j.value.start = ["read", "real", 999, null, null];
+    j.value.deps = [[999, null]];
     const model = page(`<mtp-readout model="m" name="r"></mtp-readout>`, doc);
     expect(model.runtime).toBeFalsy();
+    expect(errorIn("mtp-readout")).toContain("corrupt");
   });
 });

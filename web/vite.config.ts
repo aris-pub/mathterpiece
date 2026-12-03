@@ -20,6 +20,7 @@ const KEYWORDS: Record<string, "schema" | "list" | "map" | "data"> = {
   exclusiveMaximum: "data",
   minLength: "data",
   maxLength: "data",
+  pattern: "data",
   minItems: "data",
   maxItems: "data",
   uniqueItems: "data",
