@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from fractions import Fraction
 
+from mathterpiece import colors
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
@@ -2326,6 +2327,12 @@ class _Prover:
                 # A color when S is known when compiling, and color|none otherwise (Rule
                 # form-types).
                 v = self.known(items[1])
+                if isinstance(v, str) and colors.color_of(v) is None:
+                    self.fail(
+                        f"'{v}' is not a color: write a CSS color name or hex digits",
+                        items[1],
+                        rules=("color-literals",),
+                    )
                 return COLOR if isinstance(v, str) else union(COLOR, NONE)
             if label == "move":
                 self.move(node)

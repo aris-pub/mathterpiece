@@ -162,6 +162,19 @@ CSS_COLORS: dict[str, str] = {
 }
 
 HEX_RE = re.compile(r"#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})")
+HEX_TEXT_RE = re.compile(r"#?([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})")
+
+
+def color_of(text: str) -> str | None:
+    """The color that a string names, as #rrggbbaa: a CSS color name, transparent, or 3, 4, 6 or
+    8 hex digits, with or without #, in either case. None for any other text (Rule
+    color-literals)."""
+    if m := HEX_TEXT_RE.fullmatch(text):
+        return parse_color(f"#{m[1]}")
+    # parse_color would also take a name with spaces around it, or with a # before it.
+    if text.isascii() and text.isalpha():
+        return parse_color(text)
+    return None
 
 
 def parse_color(text: str) -> str | None:

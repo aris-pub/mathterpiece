@@ -2649,6 +2649,10 @@ class _Lowerer:
         if label == "point-of":
             parts = [self.expr(x, env) for x in items[1:3]]
             return Expr("list", t, tuple(parts), _deps(*parts))
+        if label == "color-of":
+            # Written as a call of a built-in, as or? is (Rule mtpc-expressions).
+            part = self.expr(items[1], env)
+            return Expr("color-of", t, (part,), part.deps)
         if label == "let":
             inner = dict(env)
             bound = []

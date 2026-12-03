@@ -3,6 +3,7 @@
 // the compiler has already proved where that may happen and typed the result to allow it. Every
 // result is clamped to the number limit (Rule number-limit, docs/spec/evaluation.md), so a result
 // past the largest binary64 number is not none.
+import { colorOf } from "./color-names.ts";
 import { compare, exactOf, isBig, nearest, type Exact } from "./exact.ts";
 import { exp, log } from "./exp-log.ts";
 import { nextSeed } from "./random.ts";
@@ -513,6 +514,7 @@ export function pointsMean(points: number[][]): number[] {
 
 export const BUILTINS: Record<string, Impl> = {
   "next-seed": (s) => nextSeed(s as number),
+  "color-of": (s) => colorOf(s as string),
   "points-mean": (ps) => pointsMean(ps as number[][]),
   range: (start, stop, by, step) => range(start as number, stop as number, by as string, step as number),
   "+": (...xs) => clamp(xs.length === 1 ? xs[0] : xs.length > 2 && allFinite(xs) ? exactSum(xs) : xs.reduce(add)),

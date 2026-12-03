@@ -209,7 +209,7 @@ class Evaluator:
             return (_real(x), _real(y))
         if label == "color-of":
             v = self.evaluate(items[1], env)
-            return colors.parse_color(v) if isinstance(v, str) else None
+            return colors.color_of(v) if isinstance(v, str) else None
         if label == "fn":
             params = items[1]
             keys = (
