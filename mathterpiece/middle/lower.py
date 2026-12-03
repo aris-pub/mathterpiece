@@ -230,7 +230,6 @@ class _Lowerer:
         self.evaluator.defaults = defaults
         self.evaluator.modular = self.modular_ends
         self.evaluator.refuses_none = self.prover.refuses_none
-        self.evaluator.color_lists = self.prover.color_lists
         self.evaluator.type_at = self.prover.type_of_node
         self.evaluator.value_is = self.prover.value_is
         self.evaluator.attribute = self.attribute_value

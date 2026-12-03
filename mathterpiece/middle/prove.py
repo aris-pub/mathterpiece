@@ -4238,7 +4238,6 @@ class _Prover:
             self.evaluator.refuses_none = self.refuses_none
             self.evaluator.object_name = self.object_name
             self.evaluator.attribute = self.attribute_value
-            self.evaluator.color_lists = self.color_lists
             self.evaluator.type_at = self.type_seen
             self.evaluator.value_is = self.value_is
         self.evaluator.animations = {
@@ -4478,17 +4477,6 @@ class _Prover:
         # type, so that its id names no other node later.
         self.node_types[id(node)] = (node, t)
         return t
-
-    def color_lists(self, node: Node) -> int | None:
-        """How many lists hold the colors of a lerp, 0 for two colors, or None when the call is
-        not of colors, or when the prove step has not found its type."""
-        seen = self.node_types.get(id(node))
-        if seen is None or seen[0] is not node:
-            return None
-        t, depth = without_none(seen[1]), 0
-        while isinstance(t, ListT):
-            t, depth = without_none(t.item), depth + 1
-        return depth if _strip(t) == COLOR else None
 
     def type_seen(self, node: Node) -> Type | None:
         """The type of a node that the prove step has found already, or None."""
@@ -5595,13 +5583,6 @@ class _Prover:
                     node,
                     rules=("none-never-a-condition",),
                 )
-        if (
-            text == "lerp"
-            and len(args) == 3
-            and COLOR in (_strip(without_none(a)) for a in args[:2])
-        ):
-            # A color that is none is the transparent color (Rule number-functions).
-            return union(COLOR, NONE) if has_none(args[2]) else COLOR
         if text == "mod" and any(_number(_strip(without_none(a))) == 3 for a in args):
             # mod takes ints, ratios and reals (Rule operators).
             self.fail("mod takes no complex number", node, rules=("operators",))

@@ -377,8 +377,9 @@ export function wrapInto(v: number, lo: number, hi: number): number {
 }
 
 function lerp(a: unknown, b: unknown, t: number): unknown {
-  // A color that is none is the transparent color (docs/spec/builtins.md, number-functions).
-  if (typeof a === "string" || typeof b === "string") return mix((a ?? "#00000000") as string, (b ?? "#00000000") as string, t);
+  // An item of a list that is none (docs/spec/evaluation.md, none-propagates).
+  if (a === null || b === null) return null;
+  if (typeof a === "string") return mix(a, b as string, t);
   if (Array.isArray(a)) {
     const bs = b as unknown[];
     // lerp of two lists of different lengths is none (docs/spec/evaluation.md).
@@ -552,9 +553,7 @@ export const BUILTINS: Record<string, Impl> = {
   min: (...xs) => extreme(Math.min, xs),
   max: (...xs) => extreme(Math.max, xs),
   lerp: (a, b, t) => {
-    if (t === null) return null;
     const u = Math.min(Math.max(t as number, 0), 1);
-    if ((a === null || b === null) && typeof a !== "string" && typeof b !== "string") return null;
     return clamp(lerp(a, b, u));
   },
   sin: n(Math.sin),

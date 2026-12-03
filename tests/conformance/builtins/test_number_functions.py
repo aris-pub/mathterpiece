@@ -237,28 +237,30 @@ class TestLerp:
         assert value("(color v (lerp #'000000' #'ffffff' 0.5))", "v") == "#808080ff"
         assert value("(color v (lerp #'000000' #'ffffff' 2))", "v") == "#ffffffff"
 
-    def test_a_color_that_is_none_is_the_transparent_color(self):
-        src = "(color|none c const@none) (color v (lerp c #'ffffff' 0.5))"
-        assert value(src, "v") == "#ffffff80"
+    def test_a_color_that_is_none_gives_none(self):
+        consts = "(color|none a const@none) (color|none b const@none) "
+        for call in ("(lerp a #'ffffff' 0.5)", "(lerp #'ffffff' a 0.5)", "(lerp a b 0.5)"):
+            assert value(consts + f"(color|none v {call})", "v") is None
+        for call in ("(lerp none #'red' 0.5)", "(lerp none none 0.5)", "(lerp none #'red' 1)"):
+            assert value(f"(color|none v {call})", "v") is None
 
-    def test_two_colors_that_are_none_are_the_transparent_color(self):
-        src = "(color|none a const@none) (color|none b const@none) (color v (lerp a b 0.5))"
-        assert value(src, "v") == "#00000000"
+    def test_the_type_includes_none_when_a_color_may_be_none(self):
+        free = "(color|none a none) (color b #'red') "
+        accepted(free + "(color|none v (lerp a b 0.5))")
+        compile_error(free + "(color v (lerp a b 0.5))")
+        compile_error(free + "(color v (lerp b a 0.5))")
+        accepted(free + "(color v (lerp b b 0.5))")
 
     @pytest.mark.parametrize(
         "t, a, b, expected",
         [
-            ("list[color|none]", "{none}", "{none}", ["#00000000"]),
-            (
-                "list[color|none]",
-                "{none #'red'}",
-                "{none none}",
-                ["#00000000", "#ff000080"],
-            ),
-            ("list[list[color|none]]", "{{none}}", "{{none}}", [["#00000000"]]),
+            ("list[color|none]", "{none}", "{none}", [None]),
+            ("list[color|none]", "{none #'red'}", "{none none}", [None, None]),
+            ("list[color|none]", "{#'red' #'red'}", "{#'red' none}", ["#ff0000ff", None]),
+            ("list[list[color|none]]", "{{none}}", "{{none}}", [[None]]),
         ],
     )
-    def test_items_that_are_none_are_the_transparent_color(self, t, a, b, expected):
+    def test_items_that_are_none_give_none(self, t, a, b, expected):
         src = f"({t} a const@{a}) ({t} b const@{b}) ({t} v (lerp a b 0.5))"
         assert value(src, "v") == expected
 
@@ -275,7 +277,7 @@ class TestLerp:
 
     def test_items_that_are_none_in_the_body_of_a_function(self):
         src = "(func f ((list[color|none] a)) (lerp a a 0.5)) (list[color|none] v (f {none}))"
-        assert value(src, "v") == ["#00000000"]
+        assert value(src, "v") == [None]
 
     def test_its_type(self):
         assert kind("(lerp 1 3 0.5)") == "real"

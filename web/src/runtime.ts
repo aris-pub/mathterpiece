@@ -73,7 +73,7 @@ const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], 
 const POINT_ATTRS: Record<string, string[]> = { ...CORNERS, curve: ["from", "to"] };
 // The built-ins that decide something with none themselves; every other one gives none when an
 // argument is none (type-system.md 5.c).
-const NONE_AWARE = new Set(["or?", "none?", "some?", "somes", "=", "!=", "lerp"]);
+const NONE_AWARE = new Set(["or?", "none?", "some?", "somes", "=", "!="]);
 // The types whose values are plain numbers.
 const NUMBERS = new Set(["real", "int", "ratio"]);
 // What the arithmetic built-ins give for two plain numbers, as builtins.ts does: a result is
@@ -1476,15 +1476,6 @@ export class Runtime {
     }
   }
 
-  /** How many lists hold the colors of a type, 0 for a color, and null for a type of no colors. */
-  private colorDepth(t: Type): number | null {
-    const core = this.core(t);
-    if (core === "color") return 0;
-    if (typeof core !== "object" || !("list" in core)) return null;
-    const inner = this.colorDepth(core.list);
-    return inner === null ? null : inner + 1;
-  }
-
   private compileBuiltin(t: Type, parts: unknown[]): Compiled {
     const name = parts[0] as string;
     if (name in COMPARE && parts.length === 3 && (parts.slice(1) as Expr[]).every((x) => this.isExact(x[1]))) {
@@ -1498,13 +1489,6 @@ export class Runtime {
       };
     }
     const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
-    const depth = name === "lerp" ? this.colorDepth(t) : null;
-    if (depth !== null) {
-      for (const k of [0, 1]) {
-        const f = args[k]!;
-        args[k] = (ctx) => transparent(f(ctx), depth);
-      }
-    }
     if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) {
       const f = LISTS.has(name) ? this.compileList(name, args) : this.compileCollection(name, args);
       // A list of reals joined with one of ints, say, has items of both, each held as a real.
@@ -2103,13 +2087,6 @@ function keyOf(a: unknown, depth: number): string | null {
     k += part;
   }
   return `${k}],`;
-}
-
-/** A color, or a list of colors held in depth lists, with the transparent color for each color that
- * is none (docs/spec/builtins.md, rule number-functions). A list that is none stays none. */
-function transparent(v: unknown, depth: number): unknown {
-  if (depth === 0) return v ?? "#00000000";
-  return Array.isArray(v) ? v.map((x) => transparent(x, depth - 1)) : v;
 }
 
 /** Whether a value meets one condition of a check: a comparison, (length n) on a string or a

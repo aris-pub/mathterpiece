@@ -142,7 +142,7 @@ This rule exists to list the built-in functions on numbers.
 | `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | the ends of X, each rounded in the same way |
 | `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
 | `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | from lo to hi |
-| `(lerp A B T)` | A + (B - A) × T for two numbers or two points, `(mix A B T)` ({numref}`color-functions`) for two colors, and for two lists of one length the list of the `lerp` of the items at each index, U being a type that `lerp` takes, with T clamped to the range 0 to 1 and a color that is `none` taken as the transparent color | its type |
+| `(lerp A B T)` | A + (B - A) × T for two numbers or two points, `(mix A B T)` ({numref}`color-functions`) for two colors, and for two lists of one length the list of the `lerp` of the items at each index, U being a type that `lerp` takes, with T clamped to the range 0 to 1 | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1 to 1, and the range of
