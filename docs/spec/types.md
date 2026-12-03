@@ -462,7 +462,7 @@ The type of each expression that is written where a type is expected must be a s
 | Expression | Its type |
 |---|---|
 | a literal | `int`, `ratio`, `real` or `complex` for a number, by how it is written ({numref}`number-literals`), `string` for a string literal or a {term}`TeX string`, `bool` for `true` and `false`, and `none` for `none` |
-| a name | the type of what it refers to ({numref}`name-lookup`). For a variable declared `list` with no item type, and for a `let` name, the type of its value. For the name of a `foreach`: `int` over a count, the item type over a list, and the union of the types of the members over a group |
+| a name | the type of what it refers to ({numref}`name-lookup`). For a variable declared `list` with no item type, and for a `let` name, the type of its value. For the name of a `foreach`: `int` over a count, and the item type over a list |
 | `(. X K)` | the type of the attribute or the member that K chooses ({numref}`dot-name-part`). An item of a list: the item type. A coordinate of a point: `real`. A member of a group chosen while drawing: the union of the types of the members. When the type of X is a union, K may choose an attribute only when every type in the union has it, and the type is the union of their types of that attribute. Each with `none` added as {numref}`may-evaluate-to-none` states |
 | `(list-of X…)` | a list of the union of the types of its items. With no items, or only `none` items, a compile error, unless `list[T]` is expected, and the type is then `list[T]` |
 | `(color-of S)` | `color` when S is known when compiling, `color\|none` otherwise ({numref}`color-literals`) |
