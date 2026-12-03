@@ -4,7 +4,7 @@ docs/spec/mtpc.schema.json checks. The same model always gives the same bytes.""
 import json
 from fractions import Fraction
 
-from mathterpiece.model import Attribute, Expr, FuncDef, Model, Obj, Param
+from mathterpiece.model import Attribute, BuiltinRef, Expr, FuncDef, Model, Obj, ObjRef, Param
 from mathterpiece.types import (
     BOOL,
     COLOR,
@@ -28,6 +28,7 @@ from mathterpiece.types import (
 )
 
 SPEC_VERSION = 1
+RAND_SEED = Prim("rand-seed")
 TARGET_CONTROLS = frozenset(
     "slider range-slider dial number-field text-field select multi-select".split()
 )
@@ -115,6 +116,8 @@ class Writer:
         if isinstance(t, Prim):
             return t.name
         if isinstance(t, ShapeT):
+            if t.name == "shape":
+                return {"interface": "shape"}
             return {"shape": t.name} if t.name in SHAPES else {"named": t.name}
         if isinstance(t, ComponentT):
             return {"component": t.name}
@@ -143,6 +146,10 @@ class Writer:
         """A value as plain JSON, read by its type (mtpc.md, "Values")."""
         if v is None:
             return None
+        if isinstance(v, ObjRef):
+            return {"ref": v.id}
+        if isinstance(v, BuiltinRef):
+            return {"builtin": v.name}
         while isinstance(t, (Maybe, Refine)):
             t = t.inner if isinstance(t, Maybe) else t.base
         if t == RATIO:
@@ -151,7 +158,7 @@ class Writer:
         if t == COMPLEX:
             c = complex(v)
             return [_number(c.real), _number(c.imag)]
-        if t == INT and isinstance(v, int) and not isinstance(v, bool):
+        if t in (INT, RAND_SEED) and isinstance(v, int) and not isinstance(v, bool):
             return _int(v)
         if t in (INT, REAL):
             return _number(v)
@@ -301,10 +308,10 @@ class Writer:
             for end in ("from", "to"):
                 d[end] = attrs.get(end)
             d["duration"] = _number(o.attrs["duration"].value) if "duration" in o.attrs else None
-            d["ease"] = _ease(_ease_of(o.attrs["ease"])) if "ease" in o.attrs else None
-            d["path"] = _path(o.attrs.get("path"))
+            d["ease"] = self.ease(o.attrs["ease"].value) if "ease" in o.attrs else None
+            d["path"] = self.ease(o.attrs["path"].value) if "path" in o.attrs else None
         elif kind == "animation":
-            d["steps"] = _step(o.data["steps"])
+            d["steps"] = self.step(o.data["steps"])
         elif kind == "canvas":
             d["shows"] = [s if isinstance(s, int) else self.attribute(s) for s in o.data["shows"]]
             d["transition"] = o.data["transition"]
@@ -388,6 +395,26 @@ class Writer:
         if o.data.get("in") is not None:
             d["in"] = list(o.data["in"])
         return d
+
+    def ease(self, e) -> object:
+        """An ease or a path."""
+        if isinstance(e, str):
+            return e
+        if isinstance(e, Attribute):
+            return self.attribute(e)
+        if e[0] == "func":
+            return {"func": e[1]}
+        return [e[0], _number(e[1])]
+
+    def step(self, step: tuple) -> list:
+        if step[0] == "move":
+            _, (i, attr), tid, duration, ease = step
+            return ["move", [i, attr], tid, _number(duration), self.ease(ease)]
+        if step[0] == "wait":
+            return ["wait", _number(step[1])]
+        if step[0] == "loop":
+            return ["loop", step[1], self.step(step[2])]
+        return [step[0], *(self.step(s) for s in step[1:])]
 
     def stop(self, o: Obj):
         stop = o.data["stop-propagation"]
@@ -548,33 +575,3 @@ def _constraint(c: tuple) -> list:
 
 def _deps(deps) -> list:
     return [list(d) for d in sorted(deps, key=lambda d: (d[0], d[1] or ""))]
-
-
-def _ease_of(attribute: Attribute):
-    return ("func", attribute.expr.args[0]) if attribute.expr is not None else attribute.value
-
-
-def _ease(e) -> object:
-    if isinstance(e, str):
-        return e
-    if e[0] == "func":
-        return {"func": e[1]}
-    return [e[0], _number(e[1])]
-
-
-def _path(attribute: Attribute | None) -> object:
-    if attribute is None:
-        return None
-    assert attribute.expr is not None
-    return {"func": attribute.expr.args[0]}
-
-
-def _step(step: tuple) -> list:
-    if step[0] == "move":
-        _, (i, attr), tid, duration, ease = step
-        return ["move", [i, attr], tid, _number(duration), _ease(ease)]
-    if step[0] == "wait":
-        return ["wait", _number(step[1])]
-    if step[0] == "loop":
-        return ["loop", step[1], _step(step[2])]
-    return [step[0], *(_step(s) for s in step[1:])]

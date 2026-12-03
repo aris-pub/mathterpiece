@@ -292,13 +292,9 @@ export class Runtime {
   }
 
   private resolve(t: Type): Type {
-    while (typeof t === "object" && "named" in t && this.named.has(t.named)) {
-      const next = this.named.get(t.named)!;
-      // The compiler writes a variant as a type whose type is its own name.
-      if (typeof next === "object" && "named" in next && next.named === t.named) break;
-      t = next;
-    }
-    return t;
+    while (typeof t === "object" && "named" in t && this.named.has(t.named)) t = this.named.get(t.named)!;
+    // A seed is read as an int (Rule mtpc-values).
+    return t === "rand-seed" ? "int" : t;
   }
 
   /** A type with its name, broadening and narrowing taken off: what its values are. */
@@ -1589,6 +1585,11 @@ export class Runtime {
   /** A function of the file, by id, as a value. */
   fn(fid: number): FnValue {
     return this.functionValue(fid);
+  }
+
+  /** The function that an ease or a path holds now. */
+  heldFn(held: { func: number } | Attribute): FnValue {
+    return "func" in held ? this.fn(held.func) : (this.evaluate(held) as FnValue);
   }
 
   private functionValue(fid: number, around?: Record<string, unknown>): FnValue {

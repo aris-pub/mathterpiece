@@ -27,6 +27,20 @@ class Expr:
     value: Any = None
 
 
+@dataclass(frozen=True)
+class ObjRef:
+    """An entry as a value known when compiling, written {"ref": id} (Rule mtpc-values)."""
+
+    id: int
+
+
+@dataclass(frozen=True)
+class BuiltinRef:
+    """A built-in function as a value, written {"builtin": name} (Rule mtpc-values)."""
+
+    name: str
+
+
 @dataclass
 class Attribute:
     """A variable's value or an object's attribute: free (it holds value) or bound (it always
@@ -35,6 +49,9 @@ class Attribute:
     type: Type
     value: object = None
     expr: Expr | None = None
+    # A value that the compiler folded from an expression that reads a container (Rule
+    # mtpc-folded).
+    folded: bool = False
     # Set by a variant's body: no instance and no writer may change it.
     fixed: bool = False
     # free@expr or (free expr): free, starting at expr's value when the live model is built, never

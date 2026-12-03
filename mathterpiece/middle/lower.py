@@ -16,6 +16,7 @@ from fractions import Fraction
 from mathterpiece import builtins as old_builtins
 from mathterpiece import types as old
 from mathterpiece.errors import CompileError
+from mathterpiece.middle import deps
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
 from mathterpiece.middle.evaluate import (
@@ -38,7 +39,19 @@ from mathterpiece.middle.prove import (
 )
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
-from mathterpiece.model import Attribute, Expr, FuncDef, Model, MotifDef, Obj, Param
+from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
+from mathterpiece.model import (
+    Attribute,
+    BuiltinRef,
+    Expr,
+    FuncDef,
+    Model,
+    MotifDef,
+    Obj,
+    ObjRef,
+    Param,
+    VariantDef,
+)
 from mathterpiece.nodes import NOPOS, ColorLit, Form, IntLit, Name, Node, NoneLit, RealLit, StrLit
 from mathterpiece.parse import parse
 
@@ -56,7 +69,7 @@ RUNTIME_NAMES = {"sorted": "sort", "reversed": "reverse", "tint": "lighten", "sh
 FRAME = ("rotate", "scale-x", "scale-y", "shift-x", "shift-y")
 FRAME_DEFAULTS = {"rotate": 0.0, "scale-x": 1.0, "scale-y": 1.0, "shift-x": 0.0, "shift-y": 0.0}
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-RAND_SEED = old.Refine(old.INT, (), "rand-seed")
+RAND_SEED = old.Prim("rand-seed")
 
 
 def lower(resolved: Resolved, prover: _Prover, written: set | None = None) -> Model:
@@ -136,6 +149,12 @@ def _plain(x):
 
 def _lit(t: old.Type, v) -> Expr:
     return Expr("lit", t, (), frozenset(), None, True, v)
+
+
+def _holds_none(t: old.Type) -> bool:
+    while isinstance(t, old.Refine):
+        t = t.base
+    return isinstance(t, old.Maybe) or t == old.NONE
 
 
 def _deps(*es: Expr) -> frozenset:
@@ -272,89 +291,61 @@ class _Lowerer:
         self.prefix = ""
         for f in self.resolved.forms:
             self.item(f, None)
-        self.complete_deps()
+        deps.complete(self)
+        self.mark_folded()
         self.mark_canvases()
         return self.model
 
-    def complete_deps(self) -> None:
-        """Rule mtpc-deps: the deps of each bound or started container list every container that
-        its expression can read, through the functions that it calls, and through reads whose
-        object is known only while drawing, which may read that attribute of any object."""
-        by_attr: dict[str, set] = {}
+    def mark_folded(self) -> None:
+        """Gives const to each container whose value is known when compiling (Rule mtpc-folded):
+        one folded from an expression that reads a container, and one that the body of a variant
+        sets. A container that a writer writes to keeps its type, since the runtime refuses a
+        write to a const container."""
+        written: set = set()
+
+        def add(i: int, attr: str | None) -> None:
+            obj = self.model.objects[i]
+            parts = (attr,)
+            if attr in ("pos", "x", "y"):
+                parts = ("pos", "x", "y", *deps.PLACED_BY.get(obj.kind, ()))
+            written.update((i, part) for part in parts)
+            if attr is not None and attr not in obj.attrs:
+                for m in obj.members:
+                    add(m, attr)
+
+        for i, attr in deps.written(self.model):
+            add(i, attr)
         for i, obj in enumerate(self.model.objects):
-            for label in obj.attrs:
-                by_attr.setdefault(label, set()).add((i, label))
-        memo: dict[int, frozenset] = {}
+            for label, attr in obj.attrs.items():
+                key = (i, None if obj.kind == "variable" else label)
+                known = not attr.bound and attr.start is None
+                if not known or not (attr.folded or attr.fixed) or key in written:
+                    continue
+                if not _is_font(attr.type) and not _is_const(attr.type):
+                    attr.type = _const_type(attr.type)
 
-        def objects_in(e):
-            if isinstance(e, Expr):
-                found = {e.args[0]} if e.op == "obj" else set()
-                for x in e.args:
-                    found |= objects_in(x)
-                return found
-            if isinstance(e, (tuple, list)):
-                found = set()
-                for x in e:
-                    found |= objects_in(x)
-                return found
-            return set()
-
-        def of(e, seen=frozenset()):
-            if not isinstance(e, Expr):
-                if isinstance(e, (tuple, list)):
-                    out = set()
-                    for x in e:
-                        out |= of(x, seen)
-                    return out
-                return set()
-            out = set(e.deps)
-            if e.op == "anchor" and isinstance(e.args[1], Expr) and e.args[1].op == "obj":
-                # A box point reads the box through the frames on the way to the reader.
-                out |= self.moves(e.args[1].args[0], e.args[3])
-            if (
-                e.op == "read"
-                and isinstance(e.args[0], int)
-                and e.args[1] not in (*FRAME, "translate", "transform")
-            ):
-                kind = self.model.objects[e.args[0]].kind
-                if kind in SHAPE_KINDS or kind == "instance":
-                    out |= self.moves(e.args[0], e.args[2])
-            if e.op == "part" and len(e.args) == 2 and isinstance(e.args[1], str):
-                whole = e.args[0]
-                if not (isinstance(whole, Expr) and whole.op == "obj"):
-                    labels = ("x", "y") if e.args[1] == "pos" else (e.args[1],)
-                    for label in labels:
-                        out |= by_attr.get(label, set())
-            if e.op == "anchor" and isinstance(e.args[1], Expr) and e.args[1].op != "obj":
-                # A box point of a shape known only while drawing reads the box of any shape
-                # that the target may be.
-                for i in objects_in(e.args[1]):
-                    out |= self.box_deps(i)
-            if e.op in ("call", "func") and e.args and isinstance(e.args[0], int):
-                out |= function(e.args[0], seen)
-            for x in e.args:
-                out |= of(x, seen)
-            return out
-
-        def function(fid, seen):
-            if fid in memo:
-                return memo[fid]
-            if fid in seen:
-                return set()
-            f = self.model.functions[fid]
-            found = frozenset(of(f.body, seen | {fid}) | set(f.deps))
-            memo[fid] = found
-            return found
-
-        for f in self.model.functions:
-            if f.body is not None:
-                f.deps = frozenset(of(f.body))
-        for obj in self.model.objects:
-            for attr in obj.attrs.values():
-                for slot in ("expr", "start"):
-                    e = getattr(attr, slot, None)
-                    if isinstance(e, Expr):
-                        setattr(attr, slot, dataclasses.replace(e, deps=frozenset(of(e))))
+    def may_be(self, i: int, t: old.Type) -> bool:
+        """Whether entry i, or the namespace that holds it, may be a value of type t."""
+        obj = self.model.objects[i]
+        if obj.kind == "variable" and obj.parent is not None:
+            obj = self.model.objects[obj.parent]
+        while isinstance(t, (old.Maybe, old.Refine)):
+            t = t.inner if isinstance(t, old.Maybe) else t.base
+        if isinstance(t, old.Prim) and t.name in ("namespace", "palette"):
+            return obj.kind == "namespace"
+        if not isinstance(t, old.ShapeT) or t.name == "shape":
+            return True
+        if t.name in old.SHAPES:
+            return obj.kind == t.name or t.name == "group" and obj.kind in ("row", "column")
+        name = obj.of
+        for _ in range(100):
+            if name is None:
+                return False
+            if name == t.name:
+                return True
+            variant = self.model.variants.get(name)
+            name = variant.base if variant is not None else None
+        return False
 
     def mark_canvases(self) -> None:
         """Each control's canvases: those that show a shape that depends on a value that the
@@ -544,9 +535,12 @@ class _Lowerer:
                 try:
                     self.values[pair.items[0].decl] = self.known(pair.items[1])
                 except NotKnown:
-                    # A binding known only while drawing stands for its expression in the
-                    # items of the let.
-                    bound[pair.items[0].decl] = self.expr(pair.items[1], {})
+                    # A binding known only while drawing is held by a variable that the items of
+                    # the let read, and one that names entries stands for its expression.
+                    e = self.expr(pair.items[1], {})
+                    if not _is_object_value(e):
+                        e = self.let_variable(pair.items[0], e, parent)
+                    bound[pair.items[0].decl] = e
                     self.base_env = {**self.base_env, **bound}
             try:
                 for x in node.items[2:]:
@@ -642,6 +636,15 @@ class _Lowerer:
                 node.pos,
                 rules=("dot-name-part",),
             )
+
+    def let_variable(self, name: Def, e: Expr, parent: int | None) -> Expr:
+        """The variable that holds the value of a binding of a let whose body holds
+        declarations, and a read of it (Rule mtpc-variable-entries)."""
+        obj = Obj("variable", None, e.type, attrs={"value": Attribute(e.type, None, e)})
+        obj.data["let"] = f"{name.text}#{name.decl}"
+        obj.parent = parent
+        i = self.add(obj, None)
+        return Expr("read", e.type, (i, None, None), frozenset({(i, None)}), e.range)
 
     def foreach(self, node: Form, parent: int | None, defaults: dict | None = None) -> None:
         """Each copy of a foreach over a list or a count known when compiling, in order (Rule
@@ -925,6 +928,10 @@ class _Lowerer:
         values = [x for x in node.items[2:] if not _condition(x)]
         conditions = [x for x in node.items[2:] if _condition(x)]
         attr = Attribute(named or old_type(declared))
+        if _label(node) == "rand-seed":
+            # The prove step reads rand-seed as int, and the .mtpc writes it as its own type, so
+            # that a random value can be checked to read a seed (Rule mtpc-random-values).
+            attr.type = _as_seed(attr.type)
         const = any(_label(c) == "const" for c in conditions)
         if values:
             value = values[0]
@@ -942,10 +949,11 @@ class _Lowerer:
                 e = self.expr(value, {})
                 if starting:
                     attr.start = e
-                elif e.known:
+                elif e.known or _is_object_value(e):
                     # Known only once the objects are written out, as the members of a group are.
-                    attr.value = e.value
-                    self.values[name.decl] = e.value
+                    attr.value = _object_value(e)
+                    if e.known:
+                        self.values[name.decl] = e.value
                 else:
                     attr.expr = self.checked(e, value, declared)
         else:
@@ -973,6 +981,14 @@ class _Lowerer:
                 values[0].pos,
                 rules=("const-value",),
             )
+        if (
+            values
+            and not const
+            and not attr.bound
+            and _label(values[0]) != "free"
+            and self.reads(values[0])
+        ):
+            attr.folded = True
         if const and not attr.bound and isinstance(attr.type, old.Refine):
             attr.type = old.Refine(attr.type.base, (*attr.type.constraints, ("const",)))
         elif const and not attr.bound:
@@ -1243,7 +1259,13 @@ class _Lowerer:
         f = FuncDef(name.text, (Param(local, old.REAL),), old.COLOR, None, frozenset(), node.pos)
         self.model.functions.append(f)
         self.model.funcs[self.prefix + name.text] = fid
-        f.body = self.expr(body, {key: local})
+        # The body of a function reads in the frame of the expression that calls it (Rule
+        # mtpc-frames).
+        saved, self.frame = self.frame, "caller"
+        try:
+            f.body = self.expr(body, {key: local})
+        finally:
+            self.frame = saved
         f.deps = f.body.deps
 
     def builtin_ref(self, text: str) -> Ref:
@@ -1406,7 +1428,11 @@ class _Lowerer:
         if kind is None:
             return
         j = len(self.model.objects)
-        self.shape(shape, kind, i)
+        saved, self.frame = self.frame, i
+        try:
+            self.shape(shape, kind, i)
+        finally:
+            self.frame = saved
         self.model.objects[i].members.remove(j)
         self.model.objects[i].data["clip"] = j
         self.model.objects[j].data["clips"] = i
@@ -1468,13 +1494,23 @@ class _Lowerer:
             if isinstance(v, dict) and core != old.FONT:
                 # A record stays the namespace object whose fields it reads. A font is a value.
                 raise NotKnown
-            return Attribute(t, v)
+            return Attribute(t, v, folded=not starting and self.reads(node))
         except NotKnown:
             e = self.expr(node, {})
-            if e.known and not starting:
+            if (e.known or _is_object_value(e)) and not starting:
                 # Known only once the objects are written out, as the members of a group are.
-                return Attribute(t, e.value)
+                return Attribute(t, _object_value(e), folded=self.reads(node))
             return Attribute(t, None, start=e) if starting else Attribute(t, None, e)
+
+    def reads(self, node: Node) -> bool:
+        """Whether an expression reads a variable or a shape, which makes a container bound
+        (Rule variables), as the check of the writers counts it."""
+        for x in _walk_nodes(node):
+            if isinstance(x, Ref):
+                d = self.resolved.decls.get(x.decl)
+                if d is not None and d.kind in ("variable", "instance", *WRITER_SHAPES):
+                    return True
+        return False
 
     def frame_attributes(self, i: int, key: int | None, frame: dict) -> dict:
         """The frame attributes of a shape, a group or the scene (Rule frames), and the translate
@@ -1491,7 +1527,7 @@ class _Lowerer:
             )
 
         def read(label: str, t=old.REAL) -> Expr:
-            return Expr("read", t, (i, label, None), frozenset({(i, label)}))
+            return Expr("read", t, (i, label, self.frame), frozenset({(i, label)}))
 
         if "shift" in written:
             # A writer moves the whole shift, as a drag of a group does: the translate holds it,
@@ -1663,7 +1699,9 @@ class _Lowerer:
                 obj.data["fit"] = True
         if kind == "readout":
             attrs.setdefault("value", Attribute(old.STRING, ""))
-            attrs["font"] = Attribute(old.FONT, None)
+            # The compiler reads no (font …) of a readout, so its font is none, and its type holds
+            # none (Rule mtpc-values).
+            attrs["font"] = Attribute(old.Maybe(old.FONT), None)
         for x in listeners:
             self.view_item(x, i)
 
@@ -1998,13 +2036,13 @@ class _Lowerer:
                 if t is not None and not attrs[end].bound and attrs[end].value is not None:
                     # A known end is a value of the type of what the move writes.
                     attrs[end] = Attribute(t, attrs[end].value)
-        path = self.function_id(named["path"].items[1], env) if "path" in named else None
-        if path is not None:
+        path = self.function_value(named["path"].items[1], env) if "path" in named else None
+        if path is not None and not (
+            isinstance(path, Attribute) and path.value == BuiltinRef("lerp")
+        ):
             # A path of null is lerp, so only a path that is another function is written (Rule
             # mtpc-transitions).
-            attrs["path"] = Attribute(
-                old.Prim("path"), None, Expr("func", old.Prim("path"), (path, ()))
-            )
+            attrs["path"] = Attribute(old.Prim("path"), path)
         tr = Obj("transition", None, old.Prim("transition"), attrs=attrs)
         tid = self.add(tr, None)
         return ("move", where, tid, duration, ease)
@@ -2019,23 +2057,10 @@ class _Lowerer:
                     return fallback
         return fallback
 
-    def function_id(self, e: Node, env: dict) -> int | None:
-        """The id in functions of a function that is declared or written with fn, or None for
-        a built-in function."""
-        if isinstance(e, Ref) and e.decl in self.fids:
-            return self.fids[e.decl]
-        if isinstance(e, Ref) and e.decl in self.evaluator.functions:
-            for forms in self.resolved.imported:
-                for f in forms:
-                    if self.is_function(f) and f.items[1].decl == e.decl:
-                        return self.function(f)
-        ex = self.expr(e, env)
-        return ex.args[0] if ex.op == "func" else None
-
-    def ease_of(self, node: Form | None, env: dict):
-        if node is None:
-            return "linear"
-        e = node.items[1]
+    def function_value(self, e: Node, env: dict):
+        """A function given as an ease or as a path, as the model holds it: ("func", id) for a
+        function that reads no name from around it, and otherwise a container, which the runtime
+        evaluates when the movement starts (Rule mtpc-transitions)."""
         if isinstance(e, Ref) and e.decl in self.fids:
             return ("func", self.fids[e.decl])
         if isinstance(e, Ref) and e.decl in self.evaluator.functions:
@@ -2043,6 +2068,21 @@ class _Lowerer:
                 for f in forms:
                     if self.is_function(f) and f.items[1].decl == e.decl:
                         return ("func", self.function(f))
+        ex = self.expr(e, env)
+        while ex.op == "if" and ex.args[0].known:
+            ex = ex.args[1] if ex.args[0].value else ex.args[2]
+        if ex.op == "func" and not ex.args[1]:
+            return ("func", ex.args[0])
+        if ex.op == "builtinfunc":
+            return Attribute(ex.type, BuiltinRef(ex.args[0]))
+        if ex.known:
+            return Attribute(ex.type, ex.value)
+        return Attribute(ex.type, None, ex)
+
+    def ease_of(self, node: Form | None, env: dict):
+        if node is None:
+            return "linear"
+        e = node.items[1]
         if (
             isinstance(e, Form)
             and isinstance(e.items[0], Ref)
@@ -2051,10 +2091,7 @@ class _Lowerer:
             and e.items[0].text == "steps"
         ):
             return ("func", self.steps_ease(e))
-        ex = self.expr(e, env)
-        if ex.op == "func":
-            return ("func", ex.args[0])
-        return "linear"
+        return self.function_value(e, env)
 
     def steps_ease(self, node: Form) -> int:
         """(steps N (at P)) as the function that it is (Rule steps-ease): the number of the N
@@ -2376,7 +2413,9 @@ class _Lowerer:
                 env[key] = Expr("read", t, (i, label, None), frozenset({(i, label)}))
         self.values.update(folded)
         if _label(motif) == "variant":
-            self.variant_shape(node, motif, i, attrs, env, parent, defaults, saved_values)
+            self.variant_shape(
+                node, motif, i, attrs, env, parent, defaults, saved_values, tuple(params)
+            )
             return
         self.model.motifs.setdefault(motif_name, MotifDef(motif_name, tuple(params), ()))
         self.model.types.setdefault(motif_name, old.ShapeT(motif_name))
@@ -2415,14 +2454,22 @@ class _Lowerer:
                     and isinstance(x.items[1], Def)
                     and self.resolved.decls[x.items[1].decl].kind == "variable"
                 ):
-                    self.body_variable(x, i)
+                    # A variable of the body is held by the shape declared with the motif, so
+                    # it reads in the frame of that shape (Rule mtpc-frames).
+                    saved_frame, self.frame = self.frame, i
+                    try:
+                        self.body_variable(x, i)
+                    finally:
+                        self.frame = saved_frame
                     continue
                 self.item(x, i, defaults)
         finally:
             self.prefix, self.base_env = saved
             self.values = saved_values
 
-    def variant_shape(self, node, variant, i, params, env, parent, defaults, saved_values):
+    def variant_shape(
+        self, node, variant, i, params, env, parent, defaults, saved_values, declared=()
+    ):
         """A shape declared with a variant: one shape of the variant's kind, with the attributes
         that the variant's body gives it, then those of the declaration, and its parameters as
         attributes (docs/spec/scene.md, variants)."""
@@ -2454,10 +2501,31 @@ class _Lowerer:
                 self.base_env = saved
             obj = self.model.objects[i]
             name = variant.items[1].text
+            fixed = set()
+            named = {"pos", *obj.attrs, *(_merged(kind)["named"] if kind in SHAPE_KINDS else ())}
+            for x in body.items[2:]:
+                label = _label(x)
+                if label in named:
+                    fixed |= (
+                        {"x", "y"} if label == "pos" else {"font" if label == "face" else label}
+                    )
+                elif label != "doc" and kind == "text":
+                    # The one positional item of a text is its value.
+                    fixed.add("value")
+            fixed &= obj.attrs.keys()
+            for label in fixed:
+                obj.attrs[label].fixed = True
             obj.of = name
             obj.type = old.ShapeT(name)
             obj.attrs.update(params)
             self.model.types.setdefault(name, old.ShapeT(name))
+            if isinstance(head, Ref) and head.decl in self.motifs:
+                base = self.qualified(head)
+            else:
+                base = "group" if kind in ("row", "column") else kind
+            self.model.variants.setdefault(
+                name, VariantDef(name, declared, base, variant, frozenset(fixed), variant.pos)
+            )
         finally:
             self.values = saved_values
 
@@ -2636,6 +2704,9 @@ class _Lowerer:
             v = self.known(node, env)
             # A record is not folded: it stays the namespace object whose fields it reads.
             if not _has_closure(v) and not isinstance(v, dict):
+                if v is None and not _holds_none(t):
+                    # A value is written with a type that holds it (Rule mtpc-values).
+                    t = old.NONE
                 return _lit(t, v)
         except NotKnown:
             pass
@@ -2743,12 +2814,33 @@ class _Lowerer:
             self.seed_object(node.decl)
         self.lower_lazy(node.decl)
         i = self.ids.get(node.decl)
+        if i is None and isinstance(self.values.get(node.decl), Closure):
+            return self.closure(self.values[node.decl], t, node)
         if i is None:
+            v = self.values.get(node.decl)
+            if isinstance(v, tuple) and v[:1] == ("builtin",):
+                return Expr("builtinfunc", t, (RUNTIME_NAMES.get(v[1], v[1]),))
             return _lit(t, None)
         obj = self.model.objects[i]
         if obj.kind == "variable":
+            if _seed_core(obj.value.type):
+                t = obj.value.type
             return Expr("read", t, (i, None, None), frozenset({(i, None)}))
         return Expr("obj", obj.type, (i,))
+
+    def closure(self, f: Closure, t: old.Type, node: Node) -> Expr:
+        """A function known when compiling that a name holds, such as a parameter of an
+        animation, as an entry of functions."""
+        if f.decl in self.fids:
+            return Expr("func", t, (self.fids[f.decl], ()))
+        saved = self.values
+        self.values = {**saved, **f.env}
+        for key in f.params:
+            self.values.pop(key, None)
+        try:
+            return self.function_of(f.params, f.body, t, {}, node)
+        finally:
+            self.values = saved
 
     def part(self, node: Form, t: old.Type, env: dict) -> Expr:
         whole_node, key = node.items[1], node.items[2]
@@ -2912,6 +3004,9 @@ class _Lowerer:
             if isinstance(params_node, Def)
             else [_param_key(p) for p in params_node.items]
         )
+        return self.function_of(keys, node.items[2], t, env, node)
+
+    def function_of(self, keys: list, body_node: Node, t: old.Type, env: dict, node: Node) -> Expr:
         inner = dict(env)
         params = []
         ft = t if isinstance(t, old.FuncT) else None
@@ -2920,7 +3015,13 @@ class _Lowerer:
             inner[key] = local
             pt = ft.params[k] if ft is not None and k < len(ft.params) else old.REAL
             params.append(Param(local, pt))
-        body = self.expr(node.items[2], inner)
+        # The body of a function reads in the frame of the expression that calls it (Rule
+        # mtpc-frames).
+        saved, self.frame = self.frame, "caller"
+        try:
+            body = self.expr(body_node, inner)
+        finally:
+            self.frame = saved
         fid = len(self.model.functions)
         f = FuncDef(None, tuple(params), body.type, body, body.deps, node.pos)
         self.model.functions.append(f)
@@ -3395,3 +3496,63 @@ def _builtin_refs(node: Node) -> Node:
 
 
 __all__ = ["lower", "old_type", "Closure", "NoneLit", "SIGNATURES", "SHAPE_ATTRIBUTES", "math"]
+
+
+def _seed_core(t: old.Type) -> bool:
+    while isinstance(t, (old.Maybe, old.Refine)):
+        t = t.inner if isinstance(t, old.Maybe) else t.base
+    return t == RAND_SEED
+
+
+def _as_seed(t: old.Type) -> old.Type:
+    """t, an int with its conditions, as the type rand-seed with the same conditions."""
+    if isinstance(t, old.Maybe):
+        return old.Maybe(_as_seed(t.inner))
+    if isinstance(t, old.Refine):
+        return old.Refine(_as_seed(t.base), t.constraints)
+    return RAND_SEED
+
+
+def _walk_nodes(node: Node):
+    yield node
+    if isinstance(node, Form):
+        for x in node.items:
+            yield from _walk_nodes(x)
+
+
+def _is_const(t: old.Type) -> bool:
+    while isinstance(t, old.Maybe):
+        t = t.inner
+    return isinstance(t, old.Refine) and ("const",) in t.constraints
+
+
+def _is_font(t: old.Type) -> bool:
+    while isinstance(t, (old.Maybe, old.Refine)):
+        t = t.inner if isinstance(t, old.Maybe) else t.base
+    return t == old.FONT
+
+
+def _is_object_value(e: Expr) -> bool:
+    try:
+        _object_value(e)
+        return True
+    except NotKnown:
+        return False
+
+
+def _object_value(e: Expr):
+    """The value of an expression made only of entries and values known when compiling, an entry
+    written as its id (Rule mtpc-values)."""
+    if e.known:
+        return e.value
+    if e.op == "obj":
+        return ObjRef(e.args[0])
+    if e.op == "list":
+        return [_object_value(x) for x in e.args]
+    if e.op == "if" and e.args[0].known and isinstance(e.args[0].value, bool):
+        return _object_value(e.args[1] if e.args[0].value else e.args[2])
+    if e.op == "part" and isinstance(e.args[1], Expr) and e.args[1].known:
+        items, k = _object_value(e.args[0]), e.args[1].value
+        if isinstance(items, list) and isinstance(k, int) and -len(items) <= k < len(items):
+            return items[k]
+    raise NotKnown

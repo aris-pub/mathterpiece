@@ -4,8 +4,8 @@
 import type { Clamp, Step } from "./doc.ts";
 import { equal } from "./builtins.ts";
 import { same } from "./same.ts";
-import type { Runtime } from "./runtime.ts";
-import { type Ease, type Moves, along, applyEase, listEnds, noneEnds } from "./transitions.ts";
+import type { FnValue, Runtime } from "./runtime.ts";
+import { type Ease, type HeldFn, type Moves, along, applyEase, listEnds, noneEnds } from "./transitions.ts";
 
 interface Move {
   id: number;
@@ -20,6 +20,10 @@ interface Move {
   // Read once, when the move starts (docs/mtpc.md, "Transitions").
   from?: unknown;
   to?: unknown;
+  // The functions of its ease and its path, read with its ends, so that names that they read
+  // from around them keep the values that they have then.
+  easeFn?: FnValue;
+  pathFn?: FnValue | null;
   // The loops around it, outermost first, and the rounds it was last written in.
   loops: Loop[];
   // The top-level step it is in.
@@ -248,7 +252,7 @@ export class Player {
       const from = tr.from ? rt.evaluate(tr.from) : (m.from ?? cur);
       const to = tr.to ? rt.evaluate(tr.to) : (m.to ?? cur);
       const p = m.duration > 0 ? Math.min((t - m.start) / m.duration, 1) : 1;
-      const [kind, u] = noneEnds(from, to, m.ease, applyEase(m.ease, p, (id) => rt.fn(id)), this.movesAs(m));
+      const [kind, u] = noneEnds(from, to, m.ease, applyEase(m.ease, p, (held) => rt.heldFn(held)), this.movesAs(m));
       cur = along(from, to, u, kind);
     }
     return cur;
@@ -346,18 +350,20 @@ export class Player {
     into?.starts(m.id, m.attr);
     m.from = tr.from ? rt.evaluate(tr.from) : here;
     m.to = tr.to ? rt.evaluate(tr.to) : into ? into.rest(m.id, m.attr) : here;
+    if (typeof m.ease === "object" && !Array.isArray(m.ease)) m.easeFn = rt.heldFn(m.ease);
+    m.pathFn = tr.path ? rt.heldFn(tr.path as HeldFn) : null;
   }
 
   private write(m: Move, p: number): void {
     const rt = this.rt;
     if (m.from === undefined) this.read(m);
-    const [kind, e] = noneEnds(m.from, m.to, m.ease, applyEase(m.ease, p, (id) => rt.fn(id)), this.movesAs(m));
+    const [kind, e] = noneEnds(m.from, m.to, m.ease, applyEase(m.ease, p, () => m.easeFn!), this.movesAs(m));
     const tr = rt.objects[m.transition]!;
     // A path runs between two values, so a move to or from none jumps instead, and so does a move
     // between two lists of different lengths.
     const jumps = m.from === null || m.to === null || listEnds(m.from, m.to);
-    const path = tr.path && typeof tr.path === "object" && !jumps ? (tr.path as { func: number }).func : null;
-    const v = this.clamped(m, path === null ? along(m.from, m.to, e, kind) : rt.fn(path)([m.from, m.to, e], null));
+    const path = jumps ? null : m.pathFn!;
+    const v = this.clamped(m, path === null ? along(m.from, m.to, e, kind) : path([m.from, m.to, e], null));
     if (this.into) {
       const move = { from: m.from, to: m.to, fromGiven: Boolean(tr.from), toGiven: Boolean(tr.to), along: e, moves: kind };
       this.into.write(m.id, m.attr, v, move);
@@ -413,6 +419,8 @@ function inRound(loops: Loop[], t: number): [number, string] {
 function forgetEnds(m: Move): void {
   delete m.from;
   delete m.to;
+  delete m.easeFn;
+  delete m.pathFn;
 }
 
 // Two sums of the same durations, added in another order, can differ in their

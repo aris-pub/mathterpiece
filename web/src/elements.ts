@@ -958,7 +958,7 @@ class Toggles {
   shownBy(k: number): [number, number][] {
     return (this.order[k] ?? [])
       .filter((id) => this.levels.has(`${k}:${id}`))
-      .map((id) => [id, applyEase(this.ease, this.levels.get(`${k}:${id}`)!, (f) => this.rt.fn(f))]);
+      .map((id) => [id, applyEase(this.ease, this.levels.get(`${k}:${id}`)!, (f) => this.rt.heldFn(f))]);
   }
 }
 

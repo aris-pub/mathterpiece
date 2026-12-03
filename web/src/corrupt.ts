@@ -18,7 +18,11 @@ const VIEWS = new Set(["canvas", "readout", "display"]);
 const FRAMES = new Set(["group", "instance"]);
 const RANDOM = new Set(["rand", "rand-int", "pick", "shuffle"]);
 // The expressions whose value is known when compiling when every part of them is.
-const PURE = new Set(["lit", "list", "format", "builtin", "builtinfunc", "if", "cond", "and", "or", "let", "wrap", "check", "is"]);
+// An obj is an entry known when compiling, and a part is known when it is a part of a value and
+// not an attribute or a member of an entry.
+const PURE = new Set(["lit", "list", "format", "builtin", "builtinfunc", "if", "cond", "and", "or", "let", "wrap", "check", "is", "obj", "part"]);
+// The types whose values have parts that are not attributes or members of an entry.
+const VALUE_PARTS = new Set(["point", "complex", "string", "color", "transform"]);
 const COLOR = /^(#[0-9a-fA-F]{8}|light-dark\(#[0-9a-fA-F]{8}, #[0-9a-fA-F]{8}\))$/;
 
 class Corrupt extends Error {}
@@ -40,6 +44,18 @@ function fail(where: string, what: string): never {
 }
 
 const keyOf = (id: number, attr: string | null) => `${id}:${attr ?? ""}`;
+
+/** The frame that every read of an expression has: an id, null for the top level, "caller" in the
+ * body of a function, and undefined where the checks cannot tell it. */
+type Frame = number | null | "caller" | undefined;
+// The attributes of a shape declared with a motif that place it in its collection, which are read
+// in the frame around it, as its arguments are.
+const PLACING = new Set(["x", "y", "translate", "transform", "rotate", "scale-x", "scale-y", "shift-x", "shift-y", "exists"]);
+const COMPONENTS = new Set([
+  "canvas", "readout", "display", "slider", "range-slider", "dial", "number-field", "text-field", "toggle", "select",
+  "multi-select", "button", "play", "stepper", "on-drag", "on-pointermove", "on-click", "on-release", "on-dragstart",
+  "on-dragend", "on-enter", "on-leave", "on-show", "on-hide", "on-view", "on-ready", "on-live", "on-quiet",
+]);
 
 /** A container of the file, with the entry that holds it and where it is written. */
 interface Container {
@@ -89,6 +105,7 @@ class Checks {
   }
 
   run(): void {
+    this.declaredNames();
     this.typeTable();
     this.declaredTypes();
     this.names();
@@ -119,6 +136,7 @@ class Checks {
 
   private typeIn(t: Type, where: string): void {
     if (typeof t !== "object") return;
+    if ("named" in t && !this.declared.has(t.named)) fail(`${where}/named`, `the type ${t.named} is not a type of the file`);
     const inner = (u: Type, at: string) => this.typeIn(u, at);
     if ("list" in t) inner(t.list, `${where}/list`);
     if ("func" in t) {
@@ -136,12 +154,27 @@ class Checks {
     if ("interface" in t && t.of !== undefined) inner(t.of, `${where}/of`);
   }
 
-  private declaredTypes(): void {
-    const types = this.doc.types as { name: string; kind: string; type?: Type; params?: { type: Type }[]; base?: Type }[];
-    types.forEach((d, i) => {
+  private get declaredList() {
+    return this.doc.types as { name: string; kind: string; type?: Type | number; params?: { type: Type }[]; base?: Type }[];
+  }
+
+  /** The names of the declared types, before any type that names one is checked. */
+  private declaredNames(): void {
+    this.declaredList.forEach((d, i) => {
       const where = `/types/${i}`;
       if (this.declared.has(d.name)) fail(where, `the type ${d.name} is declared twice`);
-      this.declared.set(d.name, d.type === undefined ? { kind: d.kind } : { kind: d.kind, type: this.type(d.type, `${where}/type`) });
+      const t = typeof d.type === "number" ? this.table[d.type] : d.type;
+      this.declared.set(d.name, t === undefined ? { kind: d.kind } : { kind: d.kind, type: t });
+    });
+  }
+
+  private declaredTypes(): void {
+    this.declaredList.forEach((d, i) => {
+      const where = `/types/${i}`;
+      if (d.type !== undefined) {
+        const t = this.type(d.type, `${where}/type`);
+        if (typeof t === "object" && "named" in t && t.named === d.name) fail(`${where}/type`, `the type ${d.name} is declared as itself`);
+      }
       d.params?.forEach((p, j) => this.type(p.type, `${where}/params/${j}/type`));
       if (d.base !== undefined) this.type(d.base, `${where}/base`);
     });
@@ -262,11 +295,17 @@ class Checks {
     }
     if (o.kind === "transition") {
       for (const key of ["ease", "path"] as const) {
-        const v = o[key] as { func?: number } | null;
-        if (v && typeof v === "object" && "func" in v) this.fnId(v.func, `${at}/${key}/func`);
+        this.held(o[key], `${at}/${key}`, i);
       }
     }
     if (o.kind === "animation") this.step(o.steps!, `${at}/steps`, i);
+  }
+
+  /** A function given as an ease or a path: an entry of functions, or a container. */
+  private held(v: unknown, where: string, id: number): void {
+    if (v === null || typeof v !== "object" || Array.isArray(v)) return;
+    if ("func" in v) this.fnId(v.func, `${where}/func`);
+    else this.containers.push({ id, attr: null, p: v as Attribute, where, names: [] });
   }
 
   private step(s: Step, where: string, animation: number): void {
@@ -275,8 +314,7 @@ class Checks {
         if (!this.standIns.has(animation)) this.target(s[1], `${where}/1`);
         else this.id(s[1][0], `${where}/1/0`);
         this.id(s[2], `${where}/2`, ["transition"]);
-        const ease = s[4] as { func?: number };
-        if (ease && typeof ease === "object" && "func" in ease) this.fnId(ease.func, `${where}/4/func`);
+        this.held(s[4], `${where}/4`, animation);
         return;
       }
       case "loop":
@@ -361,6 +399,20 @@ class Checks {
     return found;
   }
 
+  /** Whether none is a value of a type: a union with none, or none itself, through names and
+   * conditions. */
+  private holdsNone(t: Type): boolean {
+    for (let at: Type | undefined = t, n = 0; at !== undefined && n < 100; n++) {
+      if (typeof at === "number") at = this.table[at];
+      else if (typeof at === "string") return at === "none";
+      else if ("union" in at) return true;
+      else if ("refine" in at) at = at.refine;
+      else if ("named" in at) at = this.declared.get(at.named)?.type;
+      else return false;
+    }
+    return false;
+  }
+
   /** A type with its names, its conditions and a union with none taken off, or null when a name
    * is not one of the file. */
   private core(t: Type): Type | null {
@@ -377,9 +429,10 @@ class Checks {
 
   /** A value written with its type: of the kind of the type, and inside its conditions. */
   private value(t: Type, v: unknown, where: string): void {
-    // A value of none is let through for every type: the compiler writes null for some values of
-    // types that do not hold none, such as the font of a readout that has none.
-    if (v === null) return;
+    if (v === null) {
+      if (!this.holdsNone(t)) fail(where, "the value is none, and its type does not hold none");
+      return;
+    }
     this.refs(v, where);
     const core = this.core(t);
     const is: Record<string, (x: unknown) => boolean> = {
@@ -431,8 +484,12 @@ class Checks {
     const e = bound ? p.bound : p.start;
     const at = `${where}/${bound ? "bound" : "start"}`;
     const found: Reads = { reads: [], fns: new Set() };
-    this.expr(e, at, new Set(c.names), false, new Set(), found);
-    p.deps.forEach(([id], j) => this.id(id, `${where}/deps/${j}/0`));
+    this.expr(e, at, new Set(c.names), this.frameOf(c), new Set(), found);
+    p.deps.forEach(([id, attr], j) => {
+      this.id(id, `${where}/deps/${j}/0`);
+      if (attr === null) this.id(id, `${where}/deps/${j}/0`, ["variable"]);
+      else if (!this.readable(id, attr)) fail(`${where}/deps/${j}/1`, `the deps hold ${attr} of the entry ${id}, ${a(this.objects[id]!.kind)}, which has no such attribute`);
+    });
     if (bound && this.known(e, new Set())) fail(at, "the expression is known when compiling, so the container must hold its value");
     const deps = new Set(p.deps.map(([id, attr]) => keyOf(id, attr)));
     const depIds = new Set(p.deps.map(([id]) => id));
@@ -476,6 +533,10 @@ class Checks {
       }
       return this.known(e[3] as Expr, inner);
     }
+    if (op === "part") {
+      const whole = this.core(this.type((e[2] as Expr)[1], ""));
+      if (whole === null || (typeof whole === "string" ? !VALUE_PARTS.has(whole) : !("list" in whole))) return false;
+    }
     return subexprs(e).every((x) => this.known(x, lets));
   }
 
@@ -501,17 +562,51 @@ class Checks {
     this.type(f.result, `${where}/result`);
     const names = new Set([...f.params.map((p) => p.name), ...this.captured[i]!]);
     const found: Reads = { reads: [], fns: new Set() };
-    this.expr(f.body, `${where}/body`, names, true, new Set(), found);
+    this.expr(f.body, `${where}/body`, names, "caller", new Set(), found);
     this.fnReads[i] = found;
   }
 
-  private frame(frame: unknown, where: string, inFn: boolean): void {
+  private frame(frame: unknown, where: string, want: Frame): void {
     if (frame === "caller") {
-      if (!inFn) fail(where, `the frame is "caller" outside the body of a function`);
-    } else if (frame !== null) this.id(frame, where, FRAMES, "a group or a shape declared with a motif");
+      if (want !== "caller") fail(where, `the frame is "caller" outside the body of a function`);
+      return;
+    }
+    if (want === "caller") fail(where, `the frame is ${String(frame)} in the body of a function, where it is "caller"`);
+    if (frame !== null) this.id(frame, where, FRAMES, "a group or a shape declared with a motif");
+    if (want !== undefined && frame !== want)
+      fail(where, `the frame is ${String(frame)}, and the innermost collection that holds the expression is ${String(want)}`);
   }
 
-  private expr(e: Expr, where: string, names: Set<string>, inFn: boolean, lets: Set<string>, found: Reads): void {
+  /** The innermost group or shape declared with a motif that holds an entry, or null. */
+  private around(id: number): number | null {
+    for (let p = this.parents[id]; p !== null && p !== undefined; p = this.parents[p]!)
+      if (FRAMES.has(this.objects[p]!.kind)) return p;
+    return null;
+  }
+
+  /** The frame of the reads of a container's expression (Rule mtpc-frames). */
+  private frameOf(c: Container): Frame {
+    const o = this.objects[c.id]!;
+    if (COMPONENTS.has(o.kind)) return null;
+    if (c.attr === null || !SHAPES.has(o.kind)) return undefined;
+    // A variable of the body of a motif is held by the shape declared with it.
+    if (o.kind === "instance" && !PLACING.has(c.attr) && !this.params(o.of!).has(c.attr)) return c.id;
+    return this.around(c.id);
+  }
+
+  /** The names of the parameters of a motif or a variant, with those of what it refines. */
+  private params(name: string): Set<string> {
+    const out = new Set<string>();
+    for (let at: string | undefined = name, n = 0; at !== undefined && n < 100; n++) {
+      const d = this.declaredList.find((t) => t.name === at) as { params?: { name: string }[]; base?: Type } | undefined;
+      d?.params?.forEach((p) => out.add(p.name));
+      const base = d?.base;
+      at = base !== undefined && typeof base === "object" && "named" in base ? base.named : undefined;
+    }
+    return out;
+  }
+
+  private expr(e: Expr, where: string, names: Set<string>, inFn: Frame, lets: Set<string>, found: Reads): void {
     const [op, t] = e;
     const type = this.type(t, `${where}/1`);
     const sub = (x: Expr, at: string | number) => this.expr(x, `${where}/${at}`, names, inFn, lets, found);
@@ -572,6 +667,9 @@ class Checks {
         if (RANDOM.has(op)) {
           const seed = e[3] as Expr;
           if (seed[0] !== "read" || seed[3] !== null) fail(`${where}/3`, "the seed of a random value is not a read of a variable");
+          const v = this.objects[seed[2] as number]?.value;
+          if (v && this.core(this.type(v.type, `${where}/3`)) !== "rand-seed")
+            fail(`${where}/3`, `the seed of a random value reads the variable ${String(seed[2])}, which is not of type rand-seed`);
         }
     }
     for (const [x, at] of subexprsAt(e)) sub(x, at);
@@ -580,7 +678,9 @@ class Checks {
   // Cycles ------------------------------------------------------------------------------
 
   /** No bound or started container reads itself, through others or functions. The reads are those
-   * written in the expressions, which are the ones that the runtime makes. */
+   * written in the expressions: the deps also hold each entry that a part known only while drawing
+   * may read, and where the compiler cannot tell which, they hold every entry of its type, so a
+   * cycle through them alone does not make a file corrupt. */
   private cycles(): void {
     const nodes = new Map<string, { c: Container; next: string[] }>();
     for (const c of this.containers) {

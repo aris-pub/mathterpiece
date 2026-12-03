@@ -77,6 +77,12 @@ describe("the runtime refuses a .mtpc", () => {
     ["with a bound expression known when compiling", "known when compiling", (_, at) => {
       at("m")["value"]["bound"] = ["builtin", "real", "*", ["lit", "int", 2], ["lit", "int", 3]];
     }],
+    ["with a bound entry known when compiling", "known when compiling", (_, at, id) => {
+      at("m")["value"]["bound"] = ["obj", { shape: "circle" }, id("c")];
+    }],
+    ["with a bound item of a list known when compiling", "known when compiling", (_, at) => {
+      at("m")["value"]["bound"] = ["part", "real", ["list", { list: "real" }, ["lit", "real", 1]], ["lit", "int", 0]];
+    }],
     ["with a variable that reads itself", "reads itself", (_, at, id) => {
       at("m")["value"]["bound"][4] = ["read", "real", id("m"), null, null];
       at("m")["value"]["deps"] = [[id("m"), null]];
@@ -102,6 +108,18 @@ describe("the runtime refuses a .mtpc", () => {
     }],
     ["with a read in the frame of the caller outside a function", "outside the body of a function", (_, at) => {
       at("m")["value"]["bound"][4][4] = "caller";
+    }],
+    ["with a read at the top level in the body of a function", `where it is "caller"`, (doc) => {
+      doc["functions"][0]["body"][3][4][4] = null;
+    }],
+    ["with a read in a frame that is not the innermost collection", "the innermost collection", (_, at) => {
+      at("d")["attrs"]["x"]["bound"][4] = null;
+    }],
+    ["whose deps name the value of a variable as an attribute", "has no such attribute", (_, at, id) => {
+      at("m")["value"]["deps"].push([id("k"), "value"]);
+    }],
+    ["whose deps name an attribute that the entry does not have", "has no such attribute", (_, at, id) => {
+      at("m")["value"]["deps"].push([id("c"), "nope"]);
     }],
     ["with a read in the frame of an entry that is no collection", "where a group", (_, at, id) => {
       at("d")["attrs"]["x"]["bound"][4] = id("k");
@@ -139,6 +157,13 @@ describe("the runtime refuses a .mtpc", () => {
     ["with a canvas that shows a variable", "where a shape or a scene must be", (_, at, id) => {
       at("v")["shows"] = [id("k")];
     }],
+    ["with an ease that is a function that it does not hold", "is not in the file", (doc) => {
+      doc["objects"][kindOf(doc, "animation")]["steps"][4] = { func: 9 };
+    }],
+    ["with a path whose function reads a name that is not bound", "is not bound here", (doc) => {
+      const path = { type: { func: ["real"], result: "real" }, bound: ["func", { func: ["real"], result: "real" }, 0, ["zz"]], deps: [] };
+      doc["objects"][kindOf(doc, "transition")]["path"] = path;
+    }],
     ["with a move along an entry that is not a transition", "where a transition must be", (doc) => {
       doc["objects"][kindOf(doc, "animation")]["steps"][2] = kindOf(doc, "animation");
     }],
@@ -166,6 +191,21 @@ describe("the runtime refuses a .mtpc", () => {
     }],
     ["with a type declared twice", "declared twice", (doc) => {
       doc["types"].push({ name: "t", kind: "type", type: "real" }, { name: "t", kind: "type", type: "int" });
+    }],
+    ["with a free value of none in a type that does not hold none", "does not hold none", (_, at) => {
+      at("k")["value"]["free"] = null;
+    }],
+    ["with a literal none in a type that does not hold none", "does not hold none", (_, at) => {
+      at("m")["value"]["bound"][3] = ["lit", "real", null];
+    }],
+    ["with a named type that the file does not declare", "is not a type of the file", (_, at) => {
+      at("k")["value"]["type"] = { named: "shape" };
+    }],
+    ["with a type declared as itself", "declared as itself", (doc) => {
+      doc["types"].push({ name: "t", kind: "type", type: { named: "t" } });
+    }],
+    ["with a random value whose seed is not of type rand-seed", "not of type rand-seed", (_, at, id) => {
+      at("m")["value"]["bound"] = ["rand", "real", 0, ["read", "real", id("k"), null, null]];
     }],
   ];
 
