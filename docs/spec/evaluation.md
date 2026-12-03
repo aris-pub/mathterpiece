@@ -205,12 +205,8 @@ has a radius of 1.
 
 :::{admonition} Code differs
 :class: note
-- The compiler checks each copy of a `foreach` with the value of its variable, so
-  `(r (or? (/ 1 i) 1))` is rejected with "division by zero" at copy 0. mtp-08wd.1.
-- When `lo` or `hi` of a call of `rand` or `rand-int` is not known in the prove step, the type of
-  the call does not include `none`, even when the ranges of `lo` and `hi` let `lo` be above `hi`
-  (mathterpiece/middle/prove.py, line 2375). So with `(int lo 1 (>= 0) (<= 10))`,
-  `(int c (rand-int lo 3))` compiles, and `c` is `none` while drawing when `lo` is 10. Bug mtp-y7vp.
+The compiler checks each copy of a `foreach` with the value of its variable, so
+`(r (or? (/ 1 i) 1))` is rejected with "division by zero" at copy 0. mtp-08wd.1.
 :::
 
 A function body is checked once, with each parameter ranging over its declared type

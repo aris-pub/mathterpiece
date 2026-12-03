@@ -156,7 +156,7 @@
             (move share (to 1))
             (move replace-x (to (not replace-x)) (duration 0))))
       doc@'Makes the point x or y, in place of the older of the two.'))
-  (on-live doc@'Brings out the controls.')
+  (on-live (wait 0) doc@'Brings out the controls.')
   (on-quiet (move share (to 1) (duration 0.4))
     doc@'Grows the balls back to δ/2, the figure at rest.'))
 (canvas the-bar (pan true) (zoom 1 10) (x 0) (y -356) (width 600) (height 56)

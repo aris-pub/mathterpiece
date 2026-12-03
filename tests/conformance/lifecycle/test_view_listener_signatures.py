@@ -1,7 +1,4 @@
-"""Conformance tests of the rule view-listener-signatures (docs/spec/lifecycle.md).
-
-An on-live or an on-quiet with no movement is not tested: its signature requires a movement,
-while the rule mtpc-listener-entries (docs/spec/compiled-format.md) writes one."""
+"""Conformance tests of the rule view-listener-signatures (docs/spec/lifecycle.md)."""
 
 from ._shared import (
     MOVE,
@@ -30,11 +27,13 @@ class TestViewListenerSignatures:
         own = f"({kind} {group})"
         accepted(canvas(f"(on-live {MOVE}) {own}" if kind == "on-quiet" else own))
 
-    @pytest.mark.parametrize("kind", ["on-view", "on-ready"])
-    def test_an_on_view_and_an_on_ready_need_a_movement(self, kind):
-        accepted(canvas(f"({kind} {MOVE})"))
-        compile_error(canvas(f"({kind})"))
-        compile_error(canvas(f"({kind} (active true))"))
+    @pytest.mark.parametrize("kind", ["on-view", "on-ready", "on-live", "on-quiet"])
+    def test_each_view_listener_but_on_show_and_on_hide_needs_a_movement(self, kind):
+        # An on-quiet is in a view that also holds an on-live (Rule on-quiet-needs-on-live).
+        live = f"(on-live {MOVE}) " if kind == "on-quiet" else ""
+        accepted(canvas(f"{live}({kind} {MOVE})"))
+        compile_error(canvas(f"{live}({kind})"))
+        compile_error(canvas(f"{live}({kind} (active true))"))
 
     @pytest.mark.parametrize("kind", VIEW_LISTENERS)
     def test_a_view_listener_takes_no_source(self, kind):
