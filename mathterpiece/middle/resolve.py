@@ -229,6 +229,17 @@ def _merged(head: str) -> dict:
     return out
 
 
+def _let_foreach_items(items):
+    """The items of a body, with those of each let and foreach in it, at any depth."""
+    for x in items:
+        if _head(x) == "let" and isinstance(x, Form) and len(x.items) > 2:
+            yield from _let_foreach_items(x.items[2:])
+        elif _head(x) == "foreach" and isinstance(x, Form) and len(x.items) > 3:
+            yield from _let_foreach_items(x.items[3:])
+        else:
+            yield x
+
+
 class _Scope:
     """A scope of Rule scopes. A let or foreach scope holds only its own bindings: the declarations
     in its items go to the body scope around it."""
@@ -682,6 +693,18 @@ class _Resolver:
             raise CompileError(
                 "a foreach takes a name and a list or a count", node.pos, rules=("foreach-count",)
             )
+        for x in _let_foreach_items(node.items[3:]):
+            head = x.items[0] if isinstance(x, Form) and x.items else None
+            if _head(head) == "type-apply":
+                # func[R] is a func with its result type.
+                head = head.items[1]
+            if _text(head) in ("scene", "motif", "func"):
+                # Rule body-let-foreach: a foreach holds no scene, motif or function.
+                raise CompileError(
+                    "a foreach holds no scene, motif or function",
+                    x.pos,
+                    rules=("body-let-foreach",),
+                )
         over = self.expr(node.items[2], scope)
         inner = _Scope(scope, self, body=False)
         name = inner.add(_text(node.items[1]), "binding", node.items[1].pos)

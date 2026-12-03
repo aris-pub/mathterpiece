@@ -29,10 +29,8 @@ class TestBodyLetForeach:
         m = accepted("(let ((k 2)) (scene s (background #'white') (circle c (r k))))")
         assert m.get("c").attrs["r"].value == 2
 
-    def test_a_scene_in_a_foreach_reads_its_names(self):
-        m = accepted("(foreach i {2} (scene @'s{i}' (circle c (r i))))")
-        assert m.get("c").attrs["r"].value == 2
-        assert "s2" in m.names
+    def test_a_foreach_holds_no_scene(self):
+        compile_error("(foreach i {2} (scene @'s{i}' (circle c (r i))))")
 
     def test_a_motif_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
@@ -41,12 +39,8 @@ class TestBodyLetForeach:
         )
         assert m.get("a.c").attrs["r"].value == 4
 
-    def test_a_motif_in_a_foreach_reads_its_names(self):
-        m = accepted(
-            "(foreach i 2 (motif @'m{i}' () (circle c (r (+ i 1))))) (scene s (m1 a) (m0 b))"
-        )
-        assert m.get("a.c").attrs["r"].value == 2
-        assert m.get("b.c").attrs["r"].value == 1
+    def test_a_foreach_holds_no_motif(self):
+        compile_error("(foreach i 2 (motif @'m{i}' () (circle c (r (+ i 1))))) (scene s (m1 a))")
 
     def test_a_function_in_a_let_keeps_its_values_where_it_is_called(self):
         src = "(let ((k 2)) (func f ((real x)) (* k x))) (real k const@5) (real v (f 1))"
@@ -60,8 +54,9 @@ class TestBodyLetForeach:
         assert m.get("v").value.expr.range == (0, 6)
         assert m.get("w").value.value == 4
 
-    def test_a_function_in_a_foreach_reads_its_names(self):
-        assert value("(foreach i 3 (func @'f{i}' ((real x)) (* i x))) (real v (f2 3))", "v") == 6
+    def test_a_foreach_holds_no_function(self):
+        compile_error("(foreach i 3 (func @'f{i}' ((real x)) (* i x))) (real v (f2 3))")
+        compile_error("(foreach i 3 (let ((k i)) (func @'f{i}' ((real x)) (* k x))))")
 
     def test_an_animation_in_a_let_reads_its_names(self):
         src = "(real a 0) (let ((k 2)) (animation an () (move a (to k) (duration k))))"
