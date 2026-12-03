@@ -184,3 +184,39 @@ class TestGroupsInGroups:
         src = scene("(group h (foreach k 2 (group @'g-{k}' (circle_ (r (+ k 1))))))")
         accepted(src + " (list[list[real]] v h.r)")
         accepted(src + writes("h.r", "3", "h"))
+
+    @pytest.mark.parametrize("attr", ["r", "opacity"])
+    @pytest.mark.parametrize("group", ONLY_GROUPS[:4])
+    def test_a_slider_writes_the_shapes_of_a_group_in_a_group(self, group, attr):
+        accepted(scene(group) + f" (slider t h.{attr} (from 0) (to 1))")
+
+    def test_a_slider_writes_the_shapes_beside_a_group(self):
+        d = mtpc(NESTED + " (slider t h.opacity (from 0) (to 1))")
+        assert obj(d, "t")["target"] == [d["names"]["h"], "opacity"]
+        compile_error(NESTED + " (slider t h.x1 (from 0) (to 1))")
+        compile_error(NESTED + " (slider t h.fill (from 0) (to 1))")
+
+
+@rule("spreads")
+class TestLength:
+    @pytest.mark.parametrize("kind", ["group", "row", "column"])
+    @pytest.mark.parametrize("read", ["(real n g.length)", "(int n g.length)", "(list n g.length)"])
+    def test_a_group_whose_members_have_no_length(self, kind, read):
+        compile_error(scene(f"({kind} g (circle a (r 1)) (circle b (r 2)))") + " " + read)
+
+    def test_the_scene_has_no_length(self):
+        compile_error(scene("(circle a (r 1))") + " (int n s.length)")
+
+    def test_the_length_of_the_members(self):
+        accepted(TWO + " (int n g.members.length)")
+
+    def test_a_member_named_length(self):
+        accepted(scene("(group g (circle length (r 1)))") + " (real n g.length.r)")
+
+    def test_a_motif_with_the_attribute_length(self):
+        src = "(motif m ((real length 2)) (circle a (r 1))) " + scene("(group g (m x) (m y))")
+        accepted(src + " (list[real] n g.length)")
+        d = mtpc(src + " (list[real] n g.length)")
+        ids = [d["names"]["x"], d["names"]["y"]]
+        reads = [["read", "real", i, "length", None] for i in ids]
+        assert obj(d, "n")["value"]["bound"][2:] == reads

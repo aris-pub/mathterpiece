@@ -35,6 +35,18 @@ describe("rule spreads: groups in a group", () => {
     expect(v("w")).toEqual([4, [4]]);
   });
 
+  it.each([
+    ["opacity", 0.5],
+    ["r", 4],
+  ])("a write of a slider to h.%s reaches each shape at any depth", (attr, x) => {
+    const doc = compile(NESTED + `(slider t h.${attr} (from 0) (to 5))`);
+    expect(schemaProblem(doc) ?? corruptProblem(doc)).toBeNull();
+    const [rt, v] = live(NESTED + `(slider t h.${attr} (from 0) (to 5))`);
+    const [id, target] = rt.objects[rt.id("t")]!.target!;
+    rt.write(id, target, x);
+    expect([v("a", attr), v("b", attr)]).toEqual([x, x]);
+  });
+
   it("writes each shape of the rows in a column", () => {
     const v = press(COLUMN + "(button z (move h.r (to 4) (duration 1)))");
     expect([v("b", "r"), v("c", "r")]).toEqual([4, 4]);

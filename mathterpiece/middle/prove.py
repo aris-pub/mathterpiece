@@ -1438,7 +1438,7 @@ class _Prover:
         if label == "members":
             # The members of a collection, a list of a length known when compiling.
             return ListT(union(*(m.type for m in members)) if members else Obj("shape"), count)
-        if label in ("name", "background", "length"):
+        if label in ("name", "background"):
             return UNKNOWN
         own = _own_attributes(form)
         if kind != "scene" and label in own:
