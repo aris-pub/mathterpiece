@@ -195,6 +195,9 @@ class Evaluator:
         # The name of an object by the key of its declaration, for (name obj.name) in the prove
         # step (Rule names-from-values).
         self.object_name = None
+        # The value of a read of a const attribute, given the node of the read, the values of the
+        # names, and the key of the object when the evaluator found it.
+        self.attribute = None
         # The type of an expression, or None when it is not known.
         self.type_at = None
 
@@ -308,7 +311,7 @@ class Evaluator:
                     return v
             return None
         if label == ".":
-            return self.part(self.evaluate(items[1], env), items[2], env)
+            return self.read(node, env)
         if label in ("rec",):
             raise NotKnown
         head = items[0]
@@ -401,6 +404,22 @@ class Evaluator:
         lag_node = lag_node or defaults.get("lag")
         lag = self.evaluate(lag_node.items[1], env) if lag_node is not None else 0.5
         return d, lag
+
+    def read(self, node: Form, env):
+        whole_node, key = node.items[1], node.items[2]
+        try:
+            whole = self.evaluate(whole_node, env)
+        except NotKnown:
+            # The value of an attribute can be known where its object is no value here.
+            if self.attribute is None:
+                raise
+            return self.attribute(node, env, None)
+        try:
+            return self.part(whole, key, env)
+        except NotKnown:
+            if self.attribute is None or not isinstance(whole, ObjectValue):
+                raise
+            return self.attribute(node, env, whole.decl)
 
     def part(self, whole, key, env):
         if whole is None:

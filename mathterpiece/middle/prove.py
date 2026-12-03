@@ -327,6 +327,15 @@ def _param_key(p: Node) -> int:
     return p.decl if isinstance(p, Def) else p.items[1].decl
 
 
+def _owner(node: Form):
+    """What stands for a declared object among the owners of attributes: the key of its name, or
+    its node when it has no name. None for a form that declares nothing."""
+    name = node.items[1] if len(node.items) > 1 else None
+    if isinstance(name, Def) or _label(node) == "term" and isinstance(name, Ref):
+        return name.decl
+    return ("no name", id(node)) if isinstance(name, NoneLit) else None
+
+
 def _reads_container(node: Node, decls) -> bool:
     """Whether an expression reads a variable, an attribute or a shape (Rule variables)."""
     if isinstance(node, Ref):
@@ -413,6 +422,17 @@ class _Prover:
         self.evaluator = None
         self.in_page = 0
         self.members_of: dict[int, dict] = {}
+        # Each attribute that a declaration sets, by the key of the object and the label.
+        self.attributes_set: dict[tuple, Node] = {}
+        # The members of each collection, and the shapes of the body of each motif, as pairs of a
+        # name, or None, and a key.
+        self.parts_of: dict = {}
+        # The kind of each object.
+        self.kind_of: dict = {}
+        # The motif or the variant that each object is declared with.
+        self.template_of: dict = {}
+        # The attributes whose values are being worked out, so that a cycle ends.
+        self.working_out: set = set()
         self.formula_vars: dict[int, set] = {}
         self.scenes = 0
         self.absent = 0
@@ -755,6 +775,8 @@ class _Prover:
             for prm in node.items[2].items:
                 key = _param_key(prm)
                 self.name_scopes[-1][self.decls[key].text] = [(key, {}, None)]
+            if label != "animation":
+                self.note_body(node)
             if label == "animation":
                 self.animation_params = {_param_key(p) for p in node.items[2].items}
                 self.seed_params |= {_param_key(p) for p in node.items[2].items if _is_seed_type(p)}
@@ -949,6 +971,7 @@ class _Prover:
         its x, its y, an argument of its frame or its clip (Rule motif-shapes)."""
         template = self.templates[key]
         kind = _label(template)
+        self.note_attributes(node, kind, template)
         t = Obj(kind, key)
         self.types[node.items[1].decl] = union(t, NONE) if nullable else t
         attrs = self.template_attrs[key]
@@ -1481,6 +1504,7 @@ class _Prover:
         argument is checked against the type that the signature gives it (Rule expected-types)."""
         if kind in ("scene", "group", "row", "column"):
             self.note_members(node)
+        self.note_attributes(node, kind)
         self.docstring(node)
         self.contexts(node, kind)
         self.order(node, kind)
@@ -2728,12 +2752,226 @@ class _Prover:
             if isinstance(whole, Obj) and whole.kind == "record" and key is not None:
                 field = self.field_keys.get(whole.key, {}).get(key)
                 return field is not None and self.compile_time_name(field, local)
+            if self.attribute_known(node, local):
+                return True
             if isinstance(whole, Obj):
                 # A member is an object, which is known when compiling, and the name of an
                 # object and the list of its members are too.
                 part = _strip(without_none(self.type_of_node(node)))
                 return key in ("name", "members") or isinstance(part, Obj)
         return all(self.compile_time(x, local) for x in items)
+
+    def note_attributes(self, node: Form, kind: str, template: Form | None = None) -> None:
+        """Notes each attribute that a declaration sets, and the parts of a collection, for the
+        reads of const attributes."""
+        owner = _owner(node)
+        if owner is None:
+            return
+        self.kind_of[owner] = kind
+        labels = _merged(kind)["named"] if kind in SIGNATURES else FRAME_LABELS
+        for x in node.items[2:]:
+            label = _label(x)
+            if label in labels and len(x.items) == 2:
+                self.attributes_set[owner, label] = x.items[1]
+        if kind == "text" and len(node.items) > 2 and _label(node.items[2]) != "doc":
+            self.attributes_set[owner, "value"] = node.items[2]
+        if kind in ("scene", "group", "row", "column", "formula"):
+            self.parts_of[owner] = self.parts_in(node.items[2:])
+        if template is None:
+            return
+        self.template_of[owner] = template
+        given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) == 2}
+        for prm in template.items[2].items:
+            key = _param_key(prm)
+            label = self.decls[key].text
+            arg = given.get(label)
+            if arg is None and key in self.const_params:
+                arg = prm.items[2]
+            if arg is None:
+                # A default that is not const fills a free attribute (Rule const-value).
+                continue
+            if key in self.const_params and _label(arg) != "const":
+                # The container that a const parameter fills is const (Rule const-value).
+                arg = Form((Name(("const",), arg.pos), arg), arg.pos)
+            self.attributes_set[owner, label] = arg
+        if _label(template) == "variant":
+            body = next((x for x in template.items[3:] if _label(x) not in ("as", "doc")), None)
+            for x in body.items[1:] if isinstance(body, Form) else ():
+                if _label(x) and len(x.items) == 2:
+                    self.attributes_set.setdefault((owner, _label(x)), x.items[1])
+
+    def note_body(self, node: Form) -> None:
+        """Notes the parts of a motif and the const parameters that its (as N) has as
+        attributes."""
+        self.parts_of[node.items[1].decl] = parts = self.parts_in(node.items[3:])
+        for x in node.items[3:]:
+            if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def):
+                self.parts_of[x.items[1].decl] = parts
+                for prm in node.items[2].items:
+                    key = _param_key(prm)
+                    if key in self.const_params:
+                        ref = Ref(self.decls[key].text, key, x.pos)
+                        value = Form((Name(("const",), x.pos), ref), x.pos)
+                        self.attributes_set[x.items[1].decl, self.decls[key].text] = value
+
+    def parts_in(self, items) -> list | None:
+        """The name and the key of each object that a body declares, or None when a foreach makes
+        some of them, so that their places are not known here."""
+        out = []
+        for x in _all_forms(items):
+            if _label(x) == "foreach":
+                return None
+            owner = _owner(x)
+            shape = isinstance(x.items[0], Ref) and x.items[0].decl in self.templates
+            if owner is None or not (
+                shape
+                or _label(x) in SHAPE_ATTRIBUTES
+                or _label(x) == "term"
+                or _nullable_shape(x.items[0])
+            ):
+                continue
+            if not isinstance(owner, int):
+                # A shape with no name is proved as an expression, so it is noted here.
+                template = self.templates[x.items[0].decl] if shape else None
+                self.note_attributes(x, _label(template if shape else x) or "", template)
+            out.append((getattr(x.items[1], "text", None), owner))
+        return out
+
+    def object_read(self, node: Node):
+        """For an expression that evaluates to one object, or to one of several by a name built
+        from values: their keys, the arguments of the shapes declared with a motif that it reads
+        through, by the keys of the parameters, and whether it is one object. None otherwise."""
+        if isinstance(node, Ref):
+            if node.decl in self.let_values:
+                return self.object_read(self.let_values[node.decl])
+            return (node.decl,), {}, True
+        seen = self.keys_read.get(id(node))
+        if seen is not None and seen[0] is node:
+            return tuple(seen[1]), {}, False
+        if _label(node) == "as" and len(node.items) == 3:
+            return self.object_read(node.items[2])
+        if _label(node) != "." or len(node.items) != 3:
+            return None
+        whole, k = self.object_read(node.items[1]), self.known(node.items[2])
+        if whole is None or len(whole[0]) != 1 or isinstance(k, bool):
+            return None
+        (owner,), args, one = whole
+        template = self.template_of.get(owner)
+        if template is not None:
+            keys = [_param_key(prm) for prm in template.items[2].items]
+            given = {p: self.attributes_set.get((owner, self.decls[p].text)) for p in keys}
+            args, owner = {**args, **given}, template.items[1].decl
+        parts = self.parts_of.get(owner) or ()
+        if isinstance(k, str):
+            found = [key for name, key in parts if name == k]
+        else:
+            found = [parts[k][1]] if isinstance(k, int) and -len(parts) <= k < len(parts) else []
+        return (tuple(found), args, one) if len(found) == 1 else None
+
+    def const_attribute(self, owner, label: str) -> Node | None:
+        """X for an attribute that is const when X is known when compiling: one written const@X,
+        or with an expression X that reads a container or a built-in constant (Rules const-value
+        and variables). None for a free attribute."""
+        value = self.attributes_set.get((owner, label))
+        if value is None or _label(value) == "free":
+            return None
+        if _label(value) == "const" and len(value.items) == 2:
+            return value.items[1]
+        constant = any(
+            isinstance(x, Ref)
+            and x.text in KNOWN_CONSTANTS
+            and x.decl in self.decls
+            and self.decls[x.decl].kind == "builtin"
+            for x in _walk_nodes(value)
+        )
+        return value if constant or _reads_container(value, self.decls) else None
+
+    def holds_what_is_read(self, t: Type, label: str) -> bool:
+        """Whether a read of an attribute evaluates to what the attribute holds. A read of a
+        position depends on the frames that apply to it too (Rule evaluation-is-pure), and a read
+        of a shape that may not exist on whether it exists (Rule exists-when)."""
+        whole = _strip(without_none(t))
+        kind = whole.kind if isinstance(whole, Obj) else None
+        return not has_none(t) and label not in ("x", "y", "pos", *POINTS_OF.get(kind, ()))
+
+    def attribute_known(self, node: Form, local: frozenset) -> bool:
+        """Whether a read of an attribute of an object reads a const one (Rule
+        known-when-compiling)."""
+        label, read = self.known(node.items[2]), self.object_read(node.items[1])
+        if read is None or not isinstance(label, str):
+            return False
+        if not self.holds_what_is_read(self.type_of_node(node.items[1]), label):
+            return False
+        owners, args, _ = read
+        saved = self.let_values
+        self.let_values = {**saved, **{k: v for k, v in args.items() if v is not None}}
+        try:
+            return bool(owners) and all(self.owner_known(o, label, local) for o in owners)
+        finally:
+            self.let_values = saved
+
+    def spread_over(self, owner, label: str) -> list | None:
+        """The keys of the members of a collection whose spread a read of this label is (Rule
+        spreads), and None for any other read."""
+        whole = _strip(self.types.get(owner, UNKNOWN)) if isinstance(owner, int) else UNKNOWN
+        parts = self.parts_of.get(owner)
+        if not parts or not isinstance(whole, Obj) or whole.kind not in COLLECTION_ATTRIBUTES:
+            return None
+        if label in COLLECTION_ATTRIBUTES[whole.kind] or any(name == label for name, _ in parts):
+            return None
+        return None if all(self.lacks(k, label) for _, k in parts) else [k for _, k in parts]
+
+    def lacks(self, owner, label: str) -> bool:
+        """Whether a member of a collection is of a kind that has no attribute of this label, so
+        that a spread holds none for it (Rule spreads)."""
+        kind = self.kind_of.get(owner)
+        collection = kind in COLLECTION_ATTRIBUTES
+        return kind in SHAPE_ATTRIBUTES and not collection and label not in _merged(kind)["named"]
+
+    def owner_known(self, owner, label: str, local: frozenset) -> bool:
+        members = self.spread_over(owner, label)
+        if members is not None:
+            return all(self.lacks(m, label) or self.owner_known(m, label, local) for m in members)
+        value = self.const_attribute(owner, label)
+        if value is None or (owner, label) in self.working_out:
+            return False
+        self.working_out.add((owner, label))
+        try:
+            return self.compile_time(value, local)
+        finally:
+            self.working_out.discard((owner, label))
+
+    def attribute_value(self, node: Form, env: dict, owner=None):
+        """The value of a read of a const attribute. With an owner, the object is that one."""
+        from mathterpiece.middle.evaluate import NotKnown
+
+        label = self.known(node.items[2])
+        read = ((owner,), {}, True) if owner is not None else self.object_read(node.items[1])
+        if read is None or not read[2] or not isinstance(label, str):
+            raise NotKnown
+        (key,), args, _ = read
+        members = self.spread_over(key, label)
+        if members is not None:
+            return [
+                None if self.lacks(m, label) else self.attribute_value(node, env, m)
+                for m in members
+            ]
+        t = self.types.get(key, UNKNOWN) if owner is not None else self.type_of_node(node.items[1])
+        if not self.holds_what_is_read(t, label):
+            raise NotKnown
+        value = self.const_attribute(key, label)
+        if value is None or (key, label) in self.working_out:
+            raise NotKnown
+        self.working_out.add((key, label))
+        try:
+            inner = {**self.values, **env}
+            for k, arg in args.items():
+                inner.pop(k, None)
+                if arg is not None and (v := self.evaluate_in(arg, env)) is not NOT_KNOWN:
+                    inner[k] = v
+            return self.the_evaluator().evaluate(value, inner)
+        finally:
+            self.working_out.discard((key, label))
 
     def compile_time_name(self, key: int, local: frozenset = frozenset()) -> bool:
         if key in self.values:
@@ -2952,6 +3190,7 @@ class _Prover:
             self.evaluator.modular = self.modular_ends
             self.evaluator.refuses_none = self.refuses_none
             self.evaluator.object_name = self.object_name
+            self.evaluator.attribute = self.attribute_value
             self.evaluator.color_lists = self.color_lists
             self.evaluator.type_at = self.type_seen
         self.evaluator.animations = {
@@ -4012,6 +4251,8 @@ class _Prover:
     def read_while_drawing(self, node: Node) -> bool:
         """Whether an expression reads a variable that is not const, an attribute of a shape, or
         calls a random function, so that its value is known only while drawing."""
+        if self.compile_time(node):
+            return False
         for x in _walk_nodes(node):
             if not isinstance(x, Ref):
                 continue
@@ -4892,6 +5133,14 @@ MOVING_LISTENERS = frozenset(
     "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
 )
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
+# The attributes of each kind of shape, beside its position, that are points in its frame.
+POINTS_OF = {
+    "line": ("from", "to"),
+    "bezier": ("from", "to", "controls"),
+    "triangle": ("a", "b", "c"),
+    "polyline": ("points",),
+    "polygon": ("points",),
+}
 FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y"})
 # The attributes of a collection: the named arguments of its signature but defaults, its name
 # and its members (Rule collection-signatures).

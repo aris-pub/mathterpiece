@@ -55,3 +55,109 @@ class TestConstValue:
     @pytest.mark.parametrize("src", ["(real c 3 (const))", "((real (const)) c 3)"])
     def test_const_is_not_a_condition(self, src):
         compile_error(src)
+
+    @pytest.mark.parametrize(
+        "src, expected",
+        [
+            ("(scene s (circle c (r const@1))) (real v const@c.r)", 1),
+            ("(scene s (circle c (r const@1))) (real v const@(+ c.r 1))", 2),
+            ("(scene s (circle c (r const@1))) (real v const@s.c.r)", 1),
+            ("(scene s (circle c (r const@1))) (real v c.r)", 1),
+            ("(scene s (circle c (r const@1))) (string k const@'r') (real v const@(. c k))", 1),
+            ("(scene s (circle c (r const@1)) (circle d (like c))) (real v const@d.r)", 1),
+            ("(scene s (circle c (r const@1)) (circle d (r const@c.r))) (real v const@d.r)", 1),
+            ("(scene s (group g (circle c (r const@1)))) (real v const@g.c.r)", 1),
+            ("(scene s (group g (circle c (r const@1)))) (real v const@g[0].r)", 1),
+            (
+                "(scene s (group g (circle c (r const@1)) (circle_ (r const@2))))"
+                " (list[real] v const@g.r)",
+                [1, 2],
+            ),
+            (
+                "(scene s (group g (circle_ (r const@1)) (rect_ (width 2) (height 1))))"
+                " (list[real|none] v const@g.r)",
+                [1, None],
+            ),
+            ("(scene s (circle c (opacity const@0.5))) (real v const@c.opacity)", 0.5),
+            ("(scene s (circle c (r const@2))) (func f ((circle q)) q.r) (real v const@(f c))", 2),
+            ("(scene s (circle c (r const@2))) (func f () c.r) (real v const@(f))", 2),
+            ("(scene s (foreach i 2 (circle @'c{i}' (r const@(+ i 1))))) (real v const@c1.r)", 2),
+            (
+                "(formula f 'a+\\\\term{b}{b}' (term b (opacity const@0.5)))"
+                " (real v const@f.b.opacity)",
+                0.5,
+            ),
+            (
+                "(motif m (((real (>= 0)) k const@1)) (circle c (r k)))"
+                " (scene s (m d (k 4))) (real v const@d.k)",
+                4,
+            ),
+            (
+                "(motif m (((real (>= 0)) k const@1)) (circle c (r k)))"
+                " (scene s (m d (k 4))) (real v const@d.c.r)",
+                4,
+            ),
+            (
+                "(motif m (((real (>= 0)) k 1)) (circle c (r k)))"
+                " (scene s (m d (k const@4))) (real v const@d.k)",
+                4,
+            ),
+            (
+                "(motif m (((real (>= 0)) k const@1)) (circle c (r k)))"
+                " (scene s (m d)) (real v const@d.k)",
+                1,
+            ),
+            (
+                "(motif m (((real (>= 0)) k 1)) (circle c (r k)))"
+                " (scene s (m d (k const@4)) (m e)) (real v const@d.c.r)",
+                4,
+            ),
+            (
+                "(motif m (((real (>= 0)) k const@1)) (as self) (circle c (r const@self.k)))"
+                " (scene s (m d (k 4))) (real v const@d.c.r)",
+                4,
+            ),
+        ],
+    )
+    def test_x_may_read_a_const_attribute(self, src, expected):
+        assert value(src, "v") == expected
+
+    @pytest.mark.parametrize("r, expected", [("(* 2 k)", 4), ("k", 2), ("pi", 3.141592653589793)])
+    def test_x_may_read_an_attribute_that_reads_only_const_containers(self, r, expected):
+        src = f"((real (>= 0)) k const@2) (scene s (circle c (r {r}))) (real v const@c.r)"
+        assert value(src, "v") == expected
+
+    def test_a_const_attribute_is_read_in_the_body_of_a_motif(self):
+        d = mtpc(
+            "(motif m (((real (>= 0)) k const@1)) (circle c (r const@k))"
+            " (rect w (width const@c.r) (height 1))) (scene s (m d (k 4)))"
+        )
+        assert obj(d, "d.w")["attrs"]["width"]["free"] == 4
+
+    def test_a_const_attribute_counts_as_known_wherever_that_is_needed(self):
+        s = "(scene s (circle c (r const@2)) (circle d (r 1))"
+        accepted(s + ") (animation a () (move d.r (to 3) (duration c.r)))")
+        accepted(s + " (foreach i (floor c.r) (rect_ (x i) (width 1) (height 1))))")
+        accepted(s + ") (func f ((real x const@1)) x) (real v (f c.r))")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(scene s (circle c (r 1))) (real v const@c.r)",
+            "(scene s (circle c)) (real v const@c.r)",
+            "(scene s (circle c (r (+ 1 2)))) (real v const@c.r)",
+            "(real k const@2) (scene s (circle c (r free@(* 2 k)))) (real v const@c.r)",
+            "((real (>= 0)) k 1) (scene s (circle c (r k))) (real v const@c.r)",
+            "(scene s (circle c (r const@1)) (circle d (r 2))) (real v const@(+ c.r d.r))",
+            "(scene s (group g (circle c (r 1)))) (real v const@g[0].r)",
+            "(scene s (group g (circle c (r const@1)) (circle d (r 1)))) (list[real] v const@g.r)",
+            "(scene s (foreach i 2 (circle @'c{i}' (r 1)))) (real v const@c1.r)",
+            "(scene s (circle c (r 1))) (func f ((circle q)) q.r) (real v const@(f c))",
+            "(motif m (((real (>= 0)) k 1)) (circle c (r k))) (scene s (m d)) (real v const@d.k)",
+            "(motif m (((real (>= 0)) k 1)) (circle c (r k))) (scene s (m d)) (real v const@d.c.r)",
+            "(motif m (((real (>= 0)) k 1)) (circle c (r k)) (rect_ (width const@c.r))) "
+            "(scene s (m d (k const@2)))",
+        ],
+    )
+    def test_x_may_not_read_a_free_or_bound_attribute(self, src):
+        compile_error(src)
