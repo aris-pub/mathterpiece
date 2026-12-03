@@ -220,6 +220,7 @@ class _Writers:
         self.body_copies = list
         self.animations: dict[int, Form] = {}
         self.movements: dict[int, Form] = {}
+        self.formulas: dict = {}
         # The keys of the fields of the records.
         self.fields: set[int] = set()
         # The animations used in an on-show or an on-hide.
@@ -549,6 +550,8 @@ class _Writers:
             self.animations[node.items[1].decl] = node
         if _label(node) == "movement" and len(node.items) > 2 and isinstance(node.items[1], Def):
             self.movements[node.items[1].decl] = node
+        if _label(node) == "formula" and self.key_of(node) is not None:
+            self.formulas[self.key_of(node)] = node
         head = node.items[0]
         is_func = _label(node) == "func" or _label(head) == "type-apply" and _is_func(head)
         if is_func and len(node.items) > 3 and isinstance(node.items[1], Def):
@@ -1401,6 +1404,16 @@ class _Writers:
             if isinstance(whole, Ref) and whole.decl in args and self.prover is not None:
                 self.prover.no_drawn_name(args[whole.decl], "the target of a movement")
             self.free_field(node, stand_in)
+            for form, name in self.terms_of(whole, args):
+                given = self.term_value(form, name, part.value)
+                status = self.status_of(given, ()) if given is not None else "free"
+                if status != "free":
+                    self.fail(
+                        f"the {part.value} of {name!r} is {status}, and only a free container may"
+                        " be written to",
+                        node,
+                        rules=("writable-targets",),
+                    )
             out = []
             for owner, env in self.owners(whole, args):
                 out += self.attribute_target(owner, env, part.value, node, stand_in)
@@ -1422,6 +1435,46 @@ class _Writers:
                 rules=("writable-targets",),
             )
         return []
+
+    def terms_of(self, node: Node, args: dict) -> list:
+        """The terms that an expression may name, each as its formula and its name."""
+        if isinstance(node, Ref):
+            if node.decl in args:
+                return self.terms_of(args[node.decl], {})
+            if self.prover is not None and node.decl in self.prover.let_values:
+                return self.terms_of(self.prover.let_values[node.decl], args)
+            return []
+        if _label(node) != "." or len(node.items) != 3 or not isinstance(node.items[2], StrLit):
+            return []
+        whole = node.items[1]
+        keys = [whole.decl] if isinstance(whole, Ref) else self.keys_read(whole)
+        return [(self.formulas[k], node.items[2].value) for k in keys if k in self.formulas]
+
+    def term_value(self, form: Form, name: str, label: str) -> Node | None:
+        """The expression of an attribute of a term: that of its (term N ...) form, or of the
+        (defaults ...) of the formula (Rule formula-defaults)."""
+        given = None
+        for x in _walk(form):
+            if _label(x) == "defaults":
+                given = next((d.items[1] for d in x.items[1:] if _label(d) == label), given)
+        for x in _walk(form):
+            if _label(x) != "term" or len(x.items) < 2:
+                continue
+            at = x.items[1]
+            text = at.text if isinstance(at, (Ref, Def)) else None
+            if text is None and isinstance(at, Name) and len(at.parts) == 1:
+                text = at.parts[0]
+            if text != name:
+                continue
+            for y in x.items[2:]:
+                if _label(y) == label and len(y.items) == 2 and isinstance(y.items[0], Name):
+                    return y.items[1]
+            first = x.items[2] if len(x.items) > 2 else None
+            named = isinstance(first, Form) and isinstance(first.items[0], Name)
+            if label == "tex" and first is not None:
+                if not named or _label(first) in ("free", "const", "if", "let", "or?", "."):
+                    return first
+        return given
 
     def part_of_pos(self, node: Node, args: dict) -> Node:
         """c.pos.x and c.pos[0] of a shape c are c.x, and c.pos.y and c.pos[1] are c.y (Rule

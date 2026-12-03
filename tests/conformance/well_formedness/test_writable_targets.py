@@ -1179,3 +1179,63 @@ class TestTargetsThatMayBeNone:
     )
     def test_a_container_of_another_type(self, src):
         compile_error(src)
+
+
+W = "(color w #'blue') (string u 'z') "
+
+
+def formula(body: str) -> str:
+    return f"{W}(formula f $'\\term{{a}}{{x}} \\term{{c}}{{y}}' {body}) "
+
+
+@rule("writable-targets")
+class TestTheAttributesOfATerm:
+    FILLED = ["const@#'red'", "w", "(if true w #'red')"]
+
+    @pytest.mark.parametrize("value", FILLED)
+    @pytest.mark.parametrize(
+        "write",
+        [
+            button("f.a.fill", "#'red'"),
+            button("(. (. f 'a') 'fill')", "#'red'"),
+            "(select q f.a.fill (opt #'red'))",
+            "(display d f (on-click f.a (move f.a.fill (to #'red'))))",
+            "(display d f (let ((t f.a)) (on-click t (move t.fill (to #'red')))))",
+            "(animation an ((term t)) (move t.fill (to #'red'))) (button b (an f.a))",
+        ],
+    )
+    def test_a_bound_or_const_attribute(self, write, value):
+        compile_error(formula(f"(term a (fill {value}))") + write)
+        accepted(formula(f"(term c (fill {value}))") + write)
+        accepted(formula("(term a (fill #'blue'))") + write)
+        accepted(formula("(term a (fill free@w))") + write)
+        accepted(formula("") + write)
+
+    @pytest.mark.parametrize("value", FILLED)
+    def test_a_default_of_the_formula(self, value):
+        write = button("f.a.fill", "#'red'")
+        defaults = f"(defaults (fill {value}))"
+        compile_error(formula(defaults) + write)
+        compile_error(formula(defaults + " (term a (opacity 1))") + write)
+        accepted(formula(defaults + " (term a (fill #'blue'))") + write)
+
+    def test_a_copy_with_like(self):
+        write = button("f.c.fill", "#'red'")
+        compile_error(formula("(term a (fill const@#'red')) (term c (like a))") + write)
+
+    def test_the_string_of_a_term(self):
+        write = button("f.a.tex", "'q'")
+        compile_error(formula("(term a u)") + write)
+        compile_error(formula("(term a const@'z')") + write)
+        accepted(formula("(term a 'z')") + write)
+        accepted(formula("") + write)
+
+    def test_a_term_in_a_let_or_a_foreach(self):
+        write = button("f.a.fill", "#'red'")
+        compile_error(formula("(let ((k w)) (term a (fill k)))") + write)
+        compile_error(formula("(let ((k 1)) (term a (fill const@#'red')))") + write)
+
+    def test_a_formula_of_a_foreach(self):
+        src = "(foreach k 2 (formula @'f-{k}' $'\\term{a}{x}' (term a (fill V)))) "
+        compile_error(src.replace("V", "const@#'red'") + button("f-0.a.fill", "#'red'"))
+        accepted(src.replace("V", "#'red'") + button("f-0.a.fill", "#'red'"))
