@@ -5106,8 +5106,10 @@ class _Prover:
             label = _label(x)
             if label == "lag" and len(x.items) == 2:
                 self.check(self.expr(x.items[1]), NONNEG, x.items[1], "the lag")
+                self.known_time(x.items[1], "the lag of a movement group")
             elif label == "rounds" and len(x.items) == 2:
                 t = self.expr(x.items[1])
+                self.known_time(x.items[1], "the rounds of a movement group")
                 if t != NONE:
                     self.check(
                         t, union(_ranged(INT, (1, num.LIMIT)), NONE), x.items[1], "the rounds"
@@ -5138,13 +5140,22 @@ class _Prover:
                             d,
                             rules=("with-lag-signature",),
                         )
-                    self.expr(d.items[1]) if isinstance(d, Form) and len(d.items) == 2 else None
+                    if isinstance(d, Form) and len(d.items) == 2:
+                        self.expr(d.items[1])
+                        if _label(d) != "ease":
+                            self.known_time(d.items[1], f"the {_label(d)} of a movement")
             elif label == "doc":
                 continue
             elif label == "foreach":
                 self.movement_copies(x, self.movement_member)
             else:
                 self.movement_member(x)
+
+    def known_time(self, node: Node, what: str) -> None:
+        """Rule known-durations, for an expression of a movement group. One that reads a parameter
+        of an animation is checked at each use of the animation."""
+        if not self.reads_animation_parameter(node) and self.read_while_drawing(node):
+            self.fail(f"{what} is known when compiling", node, rules=("known-durations",))
 
     def movement_copies(self, node: Form, then) -> Type:
         """A foreach in a movement group. A name built from its name is known in each copy."""
@@ -5406,10 +5417,12 @@ class _Prover:
             v = self.known(arg) if arg is not None else NOT_KNOWN
             values[_param_key(prm)] = v
         for m in _walk_nodes(template):
-            if _label(m) != "move":
+            label = _label(m)
+            if label not in ("move", "with-lag", "defaults"):
                 continue
-            for x in m.items[2:]:
-                if _label(x) not in ("duration", "lag") or len(x.items) != 2:
+            for x in m.items[2 if label == "move" else 1 :]:
+                times = ("lag", "rounds") if label == "with-lag" else ("duration", "lag")
+                if _label(x) not in times or len(x.items) != 2:
                     continue
                 if not any(isinstance(r, Ref) and r.decl in keys for r in _walk_nodes(x.items[1])):
                     continue
@@ -5429,6 +5442,8 @@ class _Prover:
                     v = self.known(x.items[1])
                 finally:
                     self.values = saved
+                if _label(x) == "rounds" and v is None:
+                    continue
                 if v is NOT_KNOWN or not _is_plain_number(v) or v < 0:
                     self.fail(
                         f"the {_label(x)} of a movement is a number of at least 0",
