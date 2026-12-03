@@ -33,12 +33,32 @@ def complete(lowerer) -> None:
     _Deps(lowerer).run()
 
 
+def written(model) -> set:
+    """The containers that a movement or a control writes to."""
+    out = set()
+
+    def steps(step):
+        if step[0] == "move":
+            out.add(tuple(step[1]))
+        for x in step[1:]:
+            if isinstance(x, tuple) and x and isinstance(x[0], str):
+                steps(x)
+
+    for obj in model.objects:
+        if "steps" in obj.data:
+            steps(obj.data["steps"])
+        for key in ("target", "low", "high"):
+            if obj.data.get(key) is not None:
+                out.add(tuple(obj.data[key]))
+    return {t for t in out if t[0] is not None}
+
+
 class _Deps:
     def __init__(self, lowerer):
         self.low = lowerer
         self.model = lowerer.model
         self.objects = lowerer.model.objects
-        self.targets = self.written()
+        self.targets = written(self.model)
         self.made: dict = {}
         self.held: dict = {}
         self.reading: set = set()
@@ -60,25 +80,6 @@ class _Deps:
         while i is not None and self.objects[i].kind not in ("group", "instance"):
             i = self.objects[i].parent
         return i
-
-    def written(self) -> set:
-        """The containers that a movement or a control writes to."""
-        out = set()
-
-        def steps(step):
-            if step[0] == "move":
-                out.add(tuple(step[1]))
-            for x in step[1:]:
-                if isinstance(x, tuple) and x and isinstance(x[0], str):
-                    steps(x)
-
-        for obj in self.objects:
-            if "steps" in obj.data:
-                steps(obj.data["steps"])
-            for key in ("target", "low", "high"):
-                if obj.data.get(key) is not None:
-                    out.add(tuple(obj.data[key]))
-        return out
 
     # What an expression reads.
 

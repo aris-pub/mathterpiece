@@ -42,6 +42,9 @@ class Attribute:
     type: Type
     value: object = None
     expr: Expr | None = None
+    # A value that the compiler folded from an expression that reads a container (Rule
+    # mtpc-folded).
+    folded: bool = False
     # Set by a variant's body: no instance and no writer may change it.
     fixed: bool = False
     # free@expr or (free expr): free, starting at expr's value when the live model is built, never

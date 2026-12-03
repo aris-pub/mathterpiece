@@ -68,6 +68,18 @@ class TestDeclaredTypes:
         assert declared["faint-dot"]["base"] == {"shape": "circle"}
         assert declared["faint-dot"]["fixed"] == ["opacity"]
 
+    def test_the_text_and_the_face_that_a_variant_sets_are_fixed(self):
+        d = doc(
+            """(font code (family 'mono'))
+(variant label () (text_ 'hi' (face code) (pos [3 4])))
+(scene s (label t))"""
+        )
+        declared = {t["name"]: t for t in d["types"]}
+        attrs = d["objects"][d["names"]["t"]]["attrs"]
+        fixed = ["font", "value", "x", "y"]
+        assert declared["label"]["fixed"] == fixed
+        assert sorted(a for a, p in attrs.items() if p.get("fixed")) == fixed
+
     def test_a_seed_is_of_type_rand_seed(self):
         for src, seed in (
             ("(import rand rand)\n(rand-seed dots 7)\n(real a (rand 0 1 (seed dots)))", "dots"),
@@ -147,6 +159,26 @@ class TestFolded:
         )
         both = d["objects"][d["names"]["both"]]["value"]
         assert both["free"] == [{"ref": d["names"]["c"]}, {"ref": d["names"]["e"]}]
+
+    def test_a_bound_attribute_that_is_folded_is_const(self):
+        d = doc("(real k const@1)\n(scene s (circle c (r (* 3 k)) (x 2)))")
+        attrs = d["objects"][d["names"]["c"]]["attrs"]
+        assert attrs["r"]["free"] == 3 and _const(attrs["r"]["type"])
+        assert not _const(attrs["x"]["type"])
+
+    def test_an_attribute_that_a_writer_writes_to_is_not_const(self):
+        d = doc(
+            """(real start const@-2.6)
+(scene s (foreach i 2 (circle @'c-{i}' (x start) (r 1))))
+(canvas v s (on-ready (move c-0.x (to 2) (duration 1))))"""
+        )
+        x = {n: d["objects"][d["names"][n]]["attrs"]["x"]["type"] for n in ("c-0", "c-1")}
+        assert not _const(x["c-0"]) and _const(x["c-1"])
+
+    def test_an_attribute_that_a_variant_sets_is_const(self):
+        d = doc("(variant v () (circle_ (opacity 0.5)))\n(scene s (v a (r 2)))")
+        attrs = d["objects"][d["names"]["a"]]["attrs"]
+        assert _const(attrs["opacity"]["type"]) and not _const(attrs["r"]["type"])
 
     def test_a_bound_variable_that_is_folded_is_const(self):
         d = doc("(real k const@1)\n(real m (* 2 k))\n(real a 1)")

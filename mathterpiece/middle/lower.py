@@ -287,8 +287,37 @@ class _Lowerer:
         for f in self.resolved.forms:
             self.item(f, None)
         deps.complete(self)
+        self.mark_folded()
         self.mark_canvases()
         return self.model
+
+    def mark_folded(self) -> None:
+        """Gives const to each container whose value is known when compiling (Rule mtpc-folded):
+        one folded from an expression that reads a container, and one that the body of a variant
+        sets. A container that a writer writes to keeps its type, since the runtime refuses a
+        write to a const container."""
+        written: set = set()
+
+        def add(i: int, attr: str | None) -> None:
+            obj = self.model.objects[i]
+            parts = (attr,)
+            if attr in ("pos", "x", "y"):
+                parts = ("pos", "x", "y", *deps.PLACED_BY.get(obj.kind, ()))
+            written.update((i, part) for part in parts)
+            if attr is not None and attr not in obj.attrs:
+                for m in obj.members:
+                    add(m, attr)
+
+        for i, attr in deps.written(self.model):
+            add(i, attr)
+        for i, obj in enumerate(self.model.objects):
+            for label, attr in obj.attrs.items():
+                key = (i, None if obj.kind == "variable" else label)
+                known = not attr.bound and attr.start is None
+                if not known or not (attr.folded or attr.fixed) or key in written:
+                    continue
+                if not _is_font(attr.type) and not _is_const(attr.type):
+                    attr.type = _const_type(attr.type)
 
     def may_be(self, i: int, t: old.Type) -> bool:
         """Whether entry i, or the namespace that holds it, may be a value of type t."""
@@ -937,11 +966,8 @@ class _Lowerer:
             and not attr.bound
             and _label(values[0]) != "free"
             and self.reads(values[0])
-            and not _is_const(attr.type)
         ):
-            # A bound variable whose value is known when compiling is folded, and const (Rule
-            # mtpc-folded).
-            attr.type = _const_type(attr.type)
+            attr.folded = True
         if const and not attr.bound and isinstance(attr.type, old.Refine):
             attr.type = old.Refine(attr.type.base, (*attr.type.constraints, ("const",)))
         elif const and not attr.bound:
@@ -1445,12 +1471,12 @@ class _Lowerer:
             if isinstance(v, dict) and core != old.FONT:
                 # A record stays the namespace object whose fields it reads. A font is a value.
                 raise NotKnown
-            return Attribute(t, v)
+            return Attribute(t, v, folded=not starting and self.reads(node))
         except NotKnown:
             e = self.expr(node, {})
             if (e.known or _is_object_value(e)) and not starting:
                 # Known only once the objects are written out, as the members of a group are.
-                return Attribute(t, _object_value(e))
+                return Attribute(t, _object_value(e), folded=self.reads(node))
             return Attribute(t, None, start=e) if starting else Attribute(t, None, e)
 
     def reads(self, node: Node) -> bool:
@@ -2451,13 +2477,19 @@ class _Lowerer:
             obj = self.model.objects[i]
             name = variant.items[1].text
             fixed = set()
+            named = {"pos", *obj.attrs, *(_merged(kind)["named"] if kind in SHAPE_KINDS else ())}
             for x in body.items[2:]:
                 label = _label(x)
-                if label is not None and label not in ("doc", "defaults"):
-                    fixed |= {"x", "y"} if label == "pos" else {label}
+                if label in named:
+                    fixed |= (
+                        {"x", "y"} if label == "pos" else {"font" if label == "face" else label}
+                    )
+                elif label != "doc" and kind == "text":
+                    # The one positional item of a text is its value.
+                    fixed.add("value")
+            fixed &= obj.attrs.keys()
             for label in fixed:
-                if label in obj.attrs:
-                    obj.attrs[label].fixed = True
+                obj.attrs[label].fixed = True
             obj.of = name
             obj.type = old.ShapeT(name)
             obj.attrs.update(params)
@@ -3429,6 +3461,12 @@ def _is_const(t: old.Type) -> bool:
     while isinstance(t, old.Maybe):
         t = t.inner
     return isinstance(t, old.Refine) and ("const",) in t.constraints
+
+
+def _is_font(t: old.Type) -> bool:
+    while isinstance(t, (old.Maybe, old.Refine)):
+        t = t.inner if isinstance(t, old.Maybe) else t.base
+    return t == old.FONT
 
 
 def _is_object_value(e: Expr) -> bool:
