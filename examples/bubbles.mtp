@@ -40,7 +40,10 @@
     (group bubbles
       (foreach i 8
         (bubble @'b{i}'
-                (pos [(rand low[0] high[0]) (- (rand low[1] high[1]) (* rise (rand 9 13)))])
+                ; (rand) is never none, where (rand lo hi) may be when the prover cannot order lo
+                ; and hi, as for the corners of a box.
+                (pos [(+ low[0] (* (rand) (- high[0] low[0])))
+                      (- (+ low[1] (* (rand) (- high[1] low[1]))) (* rise (rand 9 13)))])
                 (size (rand 0.55 largest))
                 (hue {red green yellow blue}[(mod i 4)])))))
 
