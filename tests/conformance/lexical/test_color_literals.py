@@ -70,3 +70,22 @@ class TestColorOf:
     def test_unknown_text_gives_a_color_or_none(self):
         compile_error("(string h 'f00') (color k (color-of h))")
         accepted("(string h 'zzz') (color|none k (color-of h))")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(func f () 'red') (color k (color-of (f)))",
+            "(func f ((string s)) s) (color k (color-of (f 'red')))",
+            "(func f ((int i)) (if (= i 0) 'blue' 'red')) (color k (color-of (f 1)))",
+            "(func f () 'red') (func g () (f)) (color k (color-of (g)))",
+            "(func f () 'red') (color k (let ((n (f))) (color-of n)))",
+            "(func f () 'red') (color k const@(color-of (f)))",
+        ],
+    )
+    def test_a_call_of_a_declared_function_that_is_known_when_compiling(self, src):
+        assert value(src, "k") == "#ff0000ff"
+
+    def test_a_call_of_a_declared_function_that_is_known_only_while_drawing(self):
+        src = "(string h 'red') (func f ((string s)) s) ({} k (color-of (f h)))"
+        compile_error(src.format("color"))
+        accepted(src.format("color|none"))

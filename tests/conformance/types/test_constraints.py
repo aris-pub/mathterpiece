@@ -64,3 +64,109 @@ class TestLengthOfAString:
         f = "(func f (((string (length 2)) s)) s) "
         accepted(f + "(string v (f 'ab'))")
         compile_error(f + "(string v (f 'abc'))")
+
+
+POS = "(type pos2 real (>= 0)) "
+SIDE = "(type side string (one-of 'a' 'bb')) "
+
+
+@rule("constraints")
+class TestConditionsOnATypeThatHasConditions:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            POS + "((pos2 (<= 5)) a {})",
+            POS + "(pos2 a {} (<= 5))",
+            POS + "(pos2|none a {} (<= 5))",
+            "(type pos2 real|none (>= 0)) (pos2 a {} (<= 5))",
+            "(real a {} (>= 0) (<= 5) (>= -3) (<= 8))",
+            "(nonneg a {} (<= 5))",
+            POS + "(func f ((pos2 x (<= 5))) x) (real v (f {}))",
+            POS + "(func f (((pos2 (<= 5)) x)) x) (real v (f {}))",
+        ],
+    )
+    def test_a_comparison_added_to_a_comparison(self, src):
+        accepted(src.format("3"))
+        compile_error(src.format("-1"))
+        compile_error(src.format("6"))
+
+    def test_the_condition_that_holds_fewer_values(self):
+        accepted("(real a 1 (>= 0) (>= 1))")
+        compile_error("(real a 1 (> 1) (>= 1))")
+        compile_error("(real a 1 (>= 1) (> 1))")
+        compile_error("(real a 1 (<= 1) (< 1))")
+        compile_error("(real a 1 (>= 2) (>= 0))")
+
+    def test_conditions_that_no_value_meets(self):
+        compile_error("(real a 1 (>= 2) (<= 0))")
+        compile_error("(list[int] xs {1 2} (length 2) (length 3))")
+        compile_error("(string s 'ab' (length 2) (length 3))")
+        compile_error("((list[int] (length 2)) xs {1 2} (length 3))")
+        compile_error("(string s 'a' (one-of 'a') (one-of 'b'))")
+
+    def test_choices(self):
+        accepted(SIDE + "(side s 'bb' (length 2))")
+        compile_error(SIDE + "(side s 'a' (length 2))")
+        compile_error(SIDE + "(side s 'cc' (length 2))")
+        accepted(SIDE + "(side s 'bb' (one-of 'bb' 'c'))")
+        compile_error(SIDE + "(side s 'a' (one-of 'bb' 'c'))")
+        compile_error(SIDE + "(side s 'c' (one-of 'bb' 'c'))")
+        accepted("(real s 1 (one-of 1 3) (<= 2))")
+        compile_error("(real s 3 (one-of 1 3) (<= 2))")
+
+    def test_the_type_in_the_mtpc_holds_each_condition(self):
+        d = mtpc(POS + "((pos2 (<= 5)) a 1)")
+        assert obj(d, "a")["type"] == {"refine": "real", "constraints": [[">=", 0], ["<=", 5]]}
+
+
+@rule("constraints")
+class TestTheConditionsOfTheItemsOfAListOfNItems:
+    LISTS = ["((list[(real (>= 0))] (length 2)) xs {})", "(list[(real (>= 0))] xs {} (length 2))"]
+
+    @pytest.mark.parametrize("src", LISTS)
+    def test_each_item_meets_the_conditions_of_its_type(self, src):
+        accepted(src.replace("{}", "{1 2}"))
+        compile_error(src.replace("{}", "{-1 2}"))
+        compile_error(src.replace("{}", "{1 2 3}"))
+
+    def test_a_list_or_none(self):
+        src = "((list[(real (>= 0))]|none (length 2)) xs X)"
+        accepted(src.replace("X", "none"))
+        accepted(src.replace("X", "{1 2}"))
+        (item,) = {str(obj(mtpc(src.replace("X", v)), "xs")["type"]) for v in ("none", "{1 2}")}
+        assert "'>=', 0" in item and "'length', 2" in item
+
+    def test_the_default_value_holds_the_default_of_each_item(self):
+        m = accepted("((list[(real (>= 1))] (length 2)) xs)")
+        assert m.get("xs").value.value == [1, 1]
+
+
+@rule("constraints")
+class TestConditionsInTheMtpc:
+    @pytest.mark.parametrize(
+        "src, written",
+        [
+            ("(ratio n 1/2 (one-of 1/2 1/3 2))", ["one-of", [[1, 2], [1, 3], [2, 1]]]),
+            ("(ratio|none n 1/2 (one-of 1/2))", ["one-of", [[1, 2]]]),
+            ("(type half ratio (one-of 1/2)) (half n)", ["one-of", [[1, 2]]]),
+            ("(real n 1 (one-of 1 1/4))", ["one-of", [1, 0.25]]),
+            ("(int n 1 (one-of 1 9007199254740993))", ["one-of", [1, "9007199254740993"]]),
+            ("(complex n 1i (one-of 1i 2))", ["one-of", [[0, 1], [2, 0]]]),
+            ("(point n [0 0] (one-of [0 0] [1 2]))", ["one-of", [[0, 0], [1, 2]]]),
+            ("(bool n true (one-of true))", ["one-of", [True]]),
+            ("(list[ratio] n {1/2} (one-of {1/2} {}))", ["one-of", [[[1, 2]], []]]),
+            ("(ratio n 1/2 (<= 2/3))", ["<=", [2, 3]]),
+            ("(ratio n 1/2 (<= 2))", ["<=", 2]),
+            ("(ratio n 1/2 (<= 0.5))", ["<=", 0.5]),
+            ("(int n 1 (< 4/3))", ["<", [4, 3]]),
+            ("(int n 1 (<= 9007199254740993))", ["<=", "9007199254740993"]),
+            ("(real n 1/2 (<= 3/4))", ["<=", 0.75]),
+        ],
+    )
+    def test_a_condition_holds_its_values_exactly(self, src, written):
+        d = mtpc(src)
+        t = obj(d, "n")["type"]
+        t = t["union"][0] if "union" in t else t
+        if "named" in t:
+            t = next(x["type"] for x in d["types"] if x["name"] == t["named"])
+        assert t["constraints"] == [written]

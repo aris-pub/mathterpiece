@@ -147,7 +147,11 @@ This rule exists so that the runtime can read every condition of a type, and the
 A condition is written as an array: `[">=", c]`, `[">", c]`, `["<=", c]`, `["<", c]`,
 `["length", n]`, `["one-of", [v, …]]`, `["const"]` for a const container, and `["wrap", lo, hi]`
 for a number brought into the interval from lo up to hi. A {term}`known length` is always written as
-a `["length", n]`.
+a `["length", n]`. Each v is written as a value of the type that has the condition
+({numref}`mtpc-values`), so a ratio is `[numerator, denominator]`. The c of a comparison on an `int`
+or a `ratio` is exact: an int is written as a value of type `int`, a ratio as a value of type
+`ratio`, and a real as a number. The c of a comparison on a `real` is written as a number, the
+nearest real.
 ```
 
 This rule exists so that the runtime knows each type that the source declares and that the world model uses.
@@ -210,6 +214,7 @@ is the type that the prover worked out, so the type of an expression that may ev
 | an entry as a value, such as a group passed to `map` | `["obj", T, id]` |
 | a number brought into an interval | `["wrap", T, e, lo, hi]`: the value of e brought into the interval from lo up to hi ({numref}`modular-types`), and `none` when e evaluates to `none`. It is written wherever a value that may lie outside the interval goes into a type with a `wrap` condition |
 | a value checked against conditions | `["check", T, e, [C, …]]`: the value of e, and `none` when it breaks one of the conditions C. It is written wherever the prover cannot prove a condition of a bound value ({numref}`unproved-conditions`), so T includes `none` |
+| `(is X T)` worked out while drawing | `["is", "bool", e, [test…]]`: whether the value of e passes one of the tests. A test is the kind of a value, one of `"none"`, `"bool"`, `"int"`, `"number"`, `"string"`, `"string-not-color"`, `"color"`, `"point"`, `"list"` and `"object"`, or `{"kind": K}` for a shape of kind K, `{"of": N}` for a shape declared with the motif or the variant N, or `{"test": K, "type": T}` for a value of kind K that also meets the conditions of T, and for a list, whose items meet the conditions of the item type of T |
 | a parameter or a `let` binding | `["local", T, name]` |
 | a call of a built-in function, an `or?` or a `color-of` | `["builtin", T, name, arg…]`, with name its name in {doc}`builtins`, such as `"sind"`, `"+"`, `"or?"` or `"color-of"` |
 | a call of an entry of `functions` | `["call", T, id, arg…]`, with every argument, the defaults included |

@@ -75,6 +75,9 @@ def check(resolved: Resolved, values: dict | None = None) -> set:
             w.collect(f)
     for forms in (*resolved.imported, resolved.forms):
         for f in forms:
+            w.stand_in_uses(f)
+    for forms in (*resolved.imported, resolved.forms):
+        for f in forms:
             w.writers(f)
     return w.written
 
@@ -130,6 +133,15 @@ def _walk(node: Node):
             yield from _walk(x)
 
 
+def _replaced(node: Node, given: dict) -> Node:
+    """The node with each parameter replaced by what given holds for it."""
+    if isinstance(node, Ref):
+        return given.get(node.decl, node)
+    if isinstance(node, Form):
+        return Form(tuple(_replaced(x, given) for x in node.items), node.pos)
+    return node
+
+
 def _known(node: Node):
     if isinstance(node, (IntLit, RealLit)):
         return Fraction(node.value)
@@ -164,6 +176,8 @@ class _Writers:
         self.written: set = set()
         self.values: dict = {}
         self.animations: dict[int, Form] = {}
+        # The animations used in an on-show or an on-hide.
+        self.in_stand_ins: set[int] = set()
         self.functions: dict[int, Form] = {}
         # The shapes that each collection holds directly.
         self.children: dict[int, list] = {}
@@ -507,11 +521,71 @@ class _Writers:
             # A move in the body of an animation is checked here, since target() checks only
             # the moves of writers and declared movements.
             self.no_font_target(node.items[1])
+        if label == "animation" and len(node.items) > 2 and isinstance(node.items[1], Def):
+            # A movement of an on-show or an on-hide may write to a bound attribute, so the body
+            # of an animation used in one is checked at each use only.
+            self.animation_targets(node, {}, node.items[1].decl in self.in_stand_ins)
         for x in node.items[1:]:
             self.writers(x, stand_in)
 
+    def uses(self, node: Node) -> list[Form]:
+        """Each use of an animation in a node."""
+        return [
+            x
+            for x in _walk(node)
+            if isinstance(x, Form)
+            and x.items
+            and isinstance(x.items[0], Ref)
+            and x.items[0].decl in self.animations
+        ]
+
+    def stand_in_uses(self, node: Node) -> None:
+        """Notes the animations used in an on-show or an on-hide, directly or in the body of
+        another."""
+        for x in _walk(node):
+            if _label(x) in STAND_INS:
+                todo = self.uses(x)
+                while todo:
+                    key = todo.pop().items[0].decl
+                    if key not in self.in_stand_ins:
+                        self.in_stand_ins.add(key)
+                        todo += self.uses(self.animations[key])
+
+    def animation_use(self, use: Form, args: dict, stand_in: bool) -> None:
+        """Rule writable-targets for a use of an animation: its body with each parameter replaced
+        by its argument, or by its default (Rule animation-movements)."""
+        template = self.animations[use.items[0].decl]
+        given = {}
+        for k, prm in enumerate(template.items[2].items):
+            key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
+            if k + 1 < len(use.items):
+                given[key] = _replaced(use.items[k + 1], args)
+            elif isinstance(prm, Form) and len(prm.items) > 2:
+                given[key] = prm.items[2]
+        self.animation_targets(template, given, stand_in)
+
+    def animation_targets(self, template: Form, given: dict, stand_in: bool) -> None:
+        for x in template.items[3:]:
+            for m in _walk(x):
+                if _label(m) != "move" or len(m.items) < 2 or isinstance(m.items[1], NoneLit):
+                    continue
+                target = _replaced(m.items[1], given)
+                if not any(
+                    isinstance(r, Ref)
+                    and self.decls.get(r.decl) is not None
+                    and self.decls[r.decl].kind == "binding"
+                    for r in _walk(target)
+                ):
+                    # A target that reads a parameter is known only at each use, and one that
+                    # reads the name of a foreach or a let only once it is expanded.
+                    self.target(target, m, stand_in)
+            for use in self.uses(x):
+                self.animation_use(use, given, stand_in)
+
     def writer(self, node: Form, kind: str) -> None:
         stand_in = kind in STAND_INS
+        for use in self.uses(node):
+            self.animation_use(use, {}, stand_in)
         targets: list = []
         guards = []
         for x in node.items[1:]:

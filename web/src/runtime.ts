@@ -149,6 +149,9 @@ function key(id: number, attr: string | null): string {
   return `${id}:${attr ?? ""}`;
 }
 
+/** A condition of a type or of a check, with the values in it. */
+type Condition = [string, ...unknown[]];
+
 // The expression forms, whose second item is always the expression's type (mtpc.md).
 const OPS = new Set([
   "lit", "list", "format", "read", "obj", "check", "wrap", "local", "call", "apply", "func",
@@ -319,16 +322,35 @@ export class Runtime {
 
   /** The constraints of a type, with those of each type it refines, as a control reads its
    * target's range from them. */
-  constraintsOf(t: Type): [string, ...unknown[]][] {
+  constraintsOf(t: Type): Condition[] {
     return this.constraints(t);
   }
 
-  private constraints(t: Type): [string, ...unknown[]][] {
+  private constraints(t: Type): Condition[] {
     t = this.resolve(t);
     while (typeof t === "object" && "union" in t) t = this.resolve(t.union[0]);
     if (typeof t !== "object" || !("refine" in t)) return [];
-    return [...this.constraints(t.refine), ...t.constraints];
+    // Each write reads the conditions of its target, so they are decoded once.
+    let found = this.conditions.get(t);
+    if (found === undefined) {
+      found = [...this.constraints(t.refine), ...this.conditionsFor(t.refine, t.constraints)];
+      this.conditions.set(t, found);
+    }
+    return found;
   }
+
+  /** Conditions on values of a type, with the values in them as the runtime holds them: a ratio is
+   * written [n, d] (docs/spec/compiled-format.md, rule mtpc-constraints). */
+  private conditionsFor(t: Type, written: readonly Condition[]): Condition[] {
+    return written.map((c): Condition => {
+      const [op, x] = c;
+      if (op === "one-of") return [op, (x as unknown[]).map((v) => this.decode(t, v))];
+      if (op in COMPARE) return [op, Array.isArray(x) ? exact.readRatio(x) : exact.readInt(x)];
+      return c;
+    });
+  }
+
+  private readonly conditions = new Map<Type, Condition[]>();
 
   private load(id: number, attr: string | null, p: Attribute): void {
     const k = key(id, attr);
@@ -376,8 +398,8 @@ export class Runtime {
     if (t === undefined || typeof value !== "number") return value;
     let v = value;
     for (const [op, limit] of this.constraints(t)) {
-      if ((op === ">=" || op === ">") && v < (limit as number)) v = limit as number;
-      if ((op === "<=" || op === "<") && v > (limit as number)) v = limit as number;
+      if ((op === ">=" || op === ">") && v < (limit as number)) v = Number(limit);
+      if ((op === "<=" || op === "<") && v > (limit as number)) v = Number(limit);
     }
     return v;
   }
@@ -815,17 +837,21 @@ export class Runtime {
       if (base === "int") v = roundHalfAway(v as number);
       for (const [op, limit, top] of this.constraints(t)) {
         if (op === "wrap") v = wrapInto(v as number, limit as number, top as number);
-        const lim = limit as number;
-        if (op === ">=" && (v as number) < lim) v = lim;
-        if (op === "<=" && (v as number) > lim) v = lim;
-        if ((op === ">" && (v as number) <= lim) || (op === "<" && (v as number) >= lim)) return undefined;
+        if (!(op in COMPARE)) continue;
+        const c = exact.compare(v as Exact, limit as Exact);
+        if ((op === ">=" && c < 0) || (op === "<=" && c > 0)) v = limit;
+        if ((op === ">" && c <= 0) || (op === "<" && c >= 0)) return undefined;
       }
-      if (base === "int") v = roundHalfAway(v as number);
+      if (base === "int") v = isBig(v) ? exact.round(v) : roundHalfAway(v as number);
     } else {
       v = withinLimit(v);
     }
     for (const [op, choices] of this.constraints(t)) {
-      if (op === "one-of" && !(choices as unknown[]).includes(v)) return old;
+      if (op === "one-of") {
+        const choice = (choices as unknown[]).find((c) => equal(c, v));
+        if (choice === undefined) return old;
+        v = choice;
+      }
       if (op === "length" && (!Array.isArray(v) || v.length !== choices)) return undefined;
       if (op === "const") return undefined;
     }
@@ -1086,12 +1112,12 @@ export class Runtime {
         return this.compileLet(parts, this.compileExact(parts[1] as Expr));
       case "check": {
         const inner = this.compileExact(parts[0] as Expr);
-        const cs = parts[1] as [string, unknown][];
+        const cs = this.conditionsFor(e[1], parts[1] as Condition[]);
         return (ctx) => {
           const v = inner(ctx) as Exact | null;
           // A comparison of an int or a ratio is made exactly, and one-of compares by equal.
-          const meets = ([o, lim]: [string, unknown]) =>
-            o === "one-of" ? holds(o, v, lim) : holds(o, exact.compare(v!, lim as number), 0);
+          const meets = ([o, lim]: Condition) =>
+            o === "one-of" ? holds(o, v, lim) : holds(o, exact.compare(v!, lim as Exact), 0);
           return v === null || cs.every(meets) ? v : null;
         };
       }
@@ -1205,9 +1231,13 @@ export class Runtime {
       case "is": {
         // (is X T) worked out while drawing: whether the value is of one of the kinds listed
         // (docs/spec/types.md, rule membership).
-        const inner = this.compile(parts[0] as Expr);
+        // An int or a ratio stays exact, since conditions on it are compared exactly.
+        const inner = this.compileKept(parts[0] as Expr);
         const tests = parts[1] as unknown[];
-        return (ctx) => tests.some((test) => this.isOf(inner(ctx), test));
+        return (ctx) => {
+          const v = inner(ctx);
+          return tests.some((test) => this.isOf(v, test));
+        };
       }
       case "wrap": {
         const inner = this.compile(parts[0] as Expr);
@@ -1219,7 +1249,7 @@ export class Runtime {
       }
       case "check": {
         const inner = this.compile(parts[0] as Expr);
-        const cs = parts[1] as [string, unknown][];
+        const cs = this.conditionsFor(e[1], parts[1] as Condition[]);
         return (ctx) => {
           const v = inner(ctx);
           return v === null || cs.every(([o, lim]) => holds(o, v, lim)) ? v : null;
@@ -1380,9 +1410,25 @@ export class Runtime {
     };
   }
 
+  /** Whether a value of the kind of a type meets its conditions, and each item of a list those of
+   * the item type. */
+  private meetsConditions(t: Type, v: unknown): boolean {
+    if (v === null) return this.mayBeNone(t);
+    if (this.holdsReals(t)) v = asReals(v);
+    const c = this.core(t);
+    return (
+      this.constraints(t).every(([op, x]) => {
+        if (op in COMPARE) return COMPARE[op]!(exact.compare(v as Exact, x as Exact));
+        return op === "wrap" || op === "const" || holds(op, v, x);
+      }) &&
+      (typeof c !== "object" || !("list" in c) || (v as unknown[]).every((x) => this.meetsConditions(c.list, x)))
+    );
+  }
+
   private isOf(v: unknown, test: unknown): boolean {
     const color = (x: unknown) => typeof x === "string" && (/^#[0-9a-f]{8}$/.test(x) || x.startsWith("light-dark("));
     if (typeof test === "object" && test !== null) {
+      if ("test" in test) return this.isOf(v, test.test) && this.meetsConditions((test as unknown as { type: Type }).type, v);
       if (!(v instanceof Ref)) return false;
       const o = this.objects[v.id]!;
       if ("kind" in test) return o.kind === (test as { kind: string }).kind;

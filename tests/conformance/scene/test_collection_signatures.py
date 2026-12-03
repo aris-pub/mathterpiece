@@ -14,7 +14,7 @@ from ._shared import (
 )
 
 READS = [
-    "(group g (clip (rect w)) (circle c)) ## (real|none v g.clip.width)",
+    "(group g (clip (rect w)) (circle c)) ## (real|none v g.clip.x)",
     "(group g (fixed-size true) (circle c)) ## (bool v g.fixed-size)",
     "(group g (doc 'a group') (circle c)) ## (string v g.doc)",
     "(row g (gap 2) (circle c)) ## (real v g.gap)",
@@ -140,9 +140,14 @@ class TestTheAttributesOfACollection:
     def test_a_read_of_clip(self):
         d = mtpc(
             scene("(group g (clip (rect cr (width 3))) (circle c) (circle e))")
-            + " (real|none v g.clip.width)"
+            + " (real|none v g.clip.x)"
         )
-        assert read_of(d, "v") == ["read", "real", d["names"]["cr"], "width", None]
+        real_or_none = {"union": ["real", "none"]}
+        assert read_of(d, "v") == ["read", real_or_none, d["names"]["cr"], "x", None]
+
+    def test_a_read_of_an_attribute_that_only_some_shapes_of_a_clip_have(self):
+        src = scene("(group g (clip (rect cr (width 3))) (circle c) (circle e))")
+        compile_error(src + " (real|none v g.clip.width)")
 
     def test_a_read_of_no_clip(self):
         src = scene("(group g (circle c) (circle e))")

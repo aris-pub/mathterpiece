@@ -136,7 +136,7 @@ class Writer:
                 return {"named": t.name}
             return {
                 "refine": self.type(t.base),
-                "constraints": [_constraint(c) for c in t.constraints],
+                "constraints": [self.constraint(c, t.base) for c in t.constraints],
             }
         raise TypeError(f"no .mtpc form for the type {t}")
 
@@ -174,6 +174,28 @@ class Writer:
             return v
         return v
 
+    def test(self, x):
+        """A test of an is, with its type when that has conditions (Rule mtpc-expressions)."""
+        return {**x, "type": self.ref(x["type"])} if isinstance(x, dict) and "type" in x else x
+
+    def constraint(self, c: tuple, t: Type) -> list:
+        """A condition on values of the type t (Rule mtpc-constraints)."""
+        while isinstance(t, (Maybe, Refine)):
+            t = t.inner if isinstance(t, Maybe) else t.base
+        if c[0] == "one-of":
+            return ["one-of", [self.value(t, v) for v in c[1]]]
+        if c[0] in (">=", ">", "<=", "<"):
+            x = c[1]
+            if t not in (INT, RATIO) or isinstance(x, float):
+                return [c[0], _number(x)]
+            # An int or a ratio is compared exactly, so c is written exactly too.
+            f = Fraction(x)
+            n = _int(f.numerator)
+            return [c[0], n if f.denominator == 1 else [n, _int(f.denominator)]]
+        if c[0] == "wrap":
+            return ["wrap", _number(c[1]), _number(c[2])]
+        return list(c)
+
     # Attributes and expressions --------------------------------------------------------------
 
     def attribute(self, p: Attribute) -> dict:
@@ -208,11 +230,11 @@ class Writer:
         if op == "obj":
             return ["obj", t, a[0]]
         if op == "check":
-            return ["check", t, self.expr(a[0]), [_constraint(c) for c in a[1]]]
+            return ["check", t, self.expr(a[0]), [self.constraint(c, e.type) for c in a[1]]]
         if op == "wrap":
             return ["wrap", t, self.expr(a[0]), _number(a[1]), _number(a[2])]
         if op == "is":
-            return ["is", t, self.expr(a[0]), list(a[1])]
+            return ["is", t, self.expr(a[0]), [self.test(x) for x in a[1]]]
         if op == "local":
             return ["local", t, a[0]]
         if op == "let":
@@ -561,16 +583,6 @@ def _int(n: int) -> int | str:
     its digits, since a reader of JSON may read a number as a binary64 number, which holds every
     int below 2^53 but not every int above (docs/spec/compiled-format.md, rule mtpc-values)."""
     return n if abs(n) < 2**53 else str(n)
-
-
-def _constraint(c: tuple) -> list:
-    if c[0] == "one-of":
-        return ["one-of", list(c[1])]
-    if c[0] in (">=", ">", "<=", "<"):
-        return [c[0], _number(c[1])]
-    if c[0] == "wrap":
-        return ["wrap", _number(c[1]), _number(c[2])]
-    return list(c)
 
 
 def _deps(deps) -> list:

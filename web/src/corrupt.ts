@@ -6,6 +6,7 @@
 // shape may have attributes in shared. They change nothing, since the runtime expands the file
 // only once it is known to be sound.
 import type { Attribute, Doc, Expr, Obj, Step, Type } from "./doc.ts";
+import { compare, readInt, readRatio, type Exact } from "./exact.ts";
 
 const SHAPES = new Set([
   "circle", "rect", "ellipse", "line", "triangle", "polyline", "polygon", "curve", "arc", "ring", "text", "group", "instance",
@@ -41,6 +42,12 @@ export function corruptProblem(doc: Doc): string | null {
 
 function fail(where: string, what: string): never {
   throw new Corrupt(`at ${where}, ${what}`);
+}
+
+/** A number as it is written: a number, an int as a string of digits, or a ratio as [n, d]. */
+function exactNumber(v: unknown): Exact | null {
+  if (Array.isArray(v)) return readRatio(v);
+  return typeof v === "number" || typeof v === "string" ? readInt(v) : null;
 }
 
 const keyOf = (id: number, attr: string | null) => `${id}:${attr ?? ""}`;
@@ -449,15 +456,14 @@ class Checks {
     for (const c of this.constraints(t)) {
       const [op, lo, hi] = c;
       const n = v as number;
+      const x = op === ">=" || op === ">" || op === "<=" || op === "<" ? exactNumber(v) : null;
+      const order = x === null ? 0 : compare(x, exactNumber(lo)!);
       const broken =
-        typeof v === "number" &&
-        ((op === ">=" && !(n >= (lo as number))) ||
-          (op === ">" && !(n > (lo as number))) ||
-          (op === "<=" && !(n <= (lo as number))) ||
-          (op === "<" && !(n < (lo as number))) ||
-          (op === "wrap" && !(n >= (lo as number) && n < (hi as number))));
+        (x !== null &&
+          ((op === ">=" && order < 0) || (op === ">" && order <= 0) || (op === "<=" && order > 0) || (op === "<" && order >= 0))) ||
+        (typeof v === "number" && op === "wrap" && !(n >= (lo as number) && n < (hi as number)));
       if (broken) fail(where, `the value ${shown(v)} breaks the condition ${shown(c)} of its type`);
-      if (op === "one-of" && typeof v === "string" && !(lo as unknown[]).includes(v))
+      if (op === "one-of" && !(lo as unknown[]).some((w) => JSON.stringify(w) === JSON.stringify(v)))
         fail(where, `the value ${shown(v)} is not one of ${shown(lo)}`);
       if (op === "length" && Array.isArray(v) && v.length !== lo) fail(where, `the list ${shown(v)} does not have the length ${String(lo)}`);
     }

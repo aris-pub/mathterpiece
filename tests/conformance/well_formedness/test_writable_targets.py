@@ -132,3 +132,56 @@ class TestOnShowAndOnHide:
             " (canvas v s (on-hide c (at-once (move c.drawn (to 0) (duration 1))"
             " (move c.opacity (to 0) (duration 0)) (move c.r (to 0) (duration 1)))))"
         )
+
+
+@rule("writable-targets")
+class TestMovementsInTheBodyOfAnAnimation:
+    @pytest.mark.parametrize("use", ["", "(button b (go))", "(button b (in-order (go) (wait 1)))"])
+    @pytest.mark.parametrize("value", ["const@3", "(* 2 k)"])
+    def test_a_variable_that_is_not_free(self, use, value):
+        compile_error(f"(real k 1) (real c {value}) (animation go () (move c (to 1))) {use}")
+
+    def test_a_free_variable(self):
+        accepted("(real c 3) (animation go () (move c (to 1))) (button b (go))")
+
+    @pytest.mark.parametrize("use", ["", "(button b (go))"])
+    def test_an_attribute_that_is_not_free(self, use):
+        scene = "(real k 1) (scene s (circle c (x {}))) "
+        go = "(animation go () (move c.x (to 1))) "
+        accepted(scene.format("2") + go + use)
+        compile_error(scene.format("const@2") + go + use)
+        compile_error(scene.format("k") + go + use)
+
+    def test_an_animation_used_in_the_body_of_another(self):
+        src = (
+            "(real c {}) (animation go () (move c (to 1))) (animation two () (in-order (go) (go)))"
+        )
+        accepted(src.format("3") + "(button b (two))")
+        compile_error(src.format("const@3") + "(button b (two))")
+
+    def test_an_attribute_of_the_shape_that_is_an_argument(self):
+        src = (
+            "(real k 1) (scene s (circle c (x k)) (circle d (r const@2)) (circle e))"
+            " (animation go ((circle w)) (at-once (move w.x (to 1)) (move w.r (to 1))))"
+            " (animation two ((circle w)) (in-order (go w) (wait 1))) "
+        )
+        for use in ("(go {})", "(two {})", "(in-order (wait 1) (go {}))"):
+            accepted(src + f"(button b {use.format('e')})")
+            compile_error(src + f"(button b {use.format('c')})")
+            compile_error(src + f"(button b {use.format('d')})")
+
+    def test_a_seed_that_is_the_argument(self):
+        src = "(import rand dice-roll) (rand-seed s {}) (button b (dice-roll s))"
+        accepted(src.format("1"))
+        compile_error(src.format("const@1"))
+
+    @pytest.mark.parametrize("params, use", [("", "(go)"), ("(circle w)", "(go c)")])
+    def test_a_movement_of_an_on_show_may_write_to_a_bound_attribute(self, params, use):
+        c = "w" if params else "c"
+        src = (
+            "(real k 1 (>= 0)) (scene s (circle c (r (* 2 k))))"
+            f" (animation go ({params}) (at-once (move {c}.drawn (to 1) (duration 1))"
+            f" (move {c}.opacity (to 1)) (move {c}.r (to 2) (duration 1))))"
+        )
+        accepted(src + f" (canvas v s (on-show c {use}))")
+        compile_error(src + f" (canvas v s (on-click c {use}))")

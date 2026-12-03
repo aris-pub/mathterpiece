@@ -60,3 +60,49 @@ class TestTypeValues:
     )
     def test_leaving_out_a_value_of_a_type_with_no_default_is_an_error(self, src):
         compile_error(src)
+
+    @pytest.mark.parametrize(
+        "params, rest",
+        [
+            ("(circle k)", ""),
+            ("((real (> 1)) k)", ""),
+            ("(point|circle k)", ""),
+            ("(positioned k)", ""),
+            ("(func[real real] k)", ""),
+            ("((string (length 2)) k)", ""),
+            ("((list[(real (> 1))] (length 2)) k)", ""),
+            ("((string (one-of 'a') (one-of 'b')) k)", ""),
+            ("(real a) (circle k)", "1"),
+            ("(real a) (circle k) (real b)", "1"),
+        ],
+    )
+    def test_a_call_may_not_leave_out_an_argument_of_a_type_with_no_default(self, params, rest):
+        compile_error(f"(func f ({params}) 1) (real v (f {rest}))")
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            "(real k)",
+            "(circle|none k)",
+            "((real (>= 1)) k)",
+            "((real (> 1)) k 2)",
+            "(list[(real (> 1))] k)",
+            "(func[unit real] k sind)",
+            "(font k)",
+            "(real a) (real|none k)",
+        ],
+    )
+    def test_a_call_may_leave_out_an_argument_with_a_default_value(self, params):
+        accepted(f"(func f ({params}) 1) (real v (f))")
+
+    def test_an_argument_of_a_type_with_no_default_is_passed(self):
+        accepted("(scene s (circle c (r 1))) (func f ((circle k)) k.r) (real v (f c))")
+
+    def test_a_call_of_the_function_in_its_own_body(self):
+        compile_error("(func[real] f ((int n) (circle c)) (if (< n 1) 0 (f (- n 1))))")
+
+    @pytest.mark.parametrize(
+        "src", ["(list[(real (> 1))] v (length 2))", "(string v (one-of 'a') (one-of 'b'))"]
+    )
+    def test_a_variable_of_a_type_with_no_default(self, src):
+        compile_error(src)

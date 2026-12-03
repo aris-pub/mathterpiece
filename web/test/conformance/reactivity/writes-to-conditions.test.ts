@@ -48,3 +48,38 @@ describe("rule writes-to-conditions: a number written to a real", () => {
     expect(v("shown")).toBe(text);
   });
 });
+
+/** The text of n after a write of the value of the expression e by a movement. */
+function moved(declared: string, e: string): unknown {
+  const [rt, v] = live(`${declared} (string shown (fmt n)) (button b (jump n ${e}))`);
+  new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
+  return v("shown");
+}
+
+describe("rule writes-to-conditions: a number written to a ratio or an int", () => {
+  it.each([
+    ["(ratio n 1/2 (<= 2/3))", "5", "2/3"],
+    ["(ratio n 1/2 (<= 2/3))", "3/4", "2/3"],
+    ["(ratio n 1/2 (<= 2/3))", "1/3", "1/3"],
+    ["(ratio n 1/2 (>= 1/3))", "0", "1/3"],
+    ["(ratio n 1/2 (>= 1/3) (<= 2/3))", "-4", "1/3"],
+    ["(ratio n 1/2 (< 2/3))", "2/3", "1/2"],
+    ["(ratio n 1/2 (< 2/3))", "6004799503160661/9007199254740992", "6004799503160661/9007199254740992"],
+    ["(int n 1 (<= 9007199254740993))", "9007199254740994", "9007199254740993"],
+    ["(ratio n 1/2 (one-of 1/2 1/3))", "1/3", "1/3"],
+    ["(ratio n 1/2 (one-of 1/2 1/3))", "1/4", "1/2"],
+    ["(real n 1 (one-of 1 1/4))", "1/4", "0.25"],
+    ["(point n [0 0] (one-of [0 0] [1 2]))", "[1 2]", "[1.0 2.0]"],
+    ["(point n [0 0] (one-of [0 0] [1 2]))", "[1 3]", "[0.0 0.0]"],
+    ["(list[ratio] n {1/2} (one-of {1/2} {1/3}))", "{1/3}", "{1/3}"],
+    ["(list[ratio] n {1/2} (one-of {1/2} {1/3}))", "{1/4}", "{1/2}"],
+  ])("%s holds after a write of %s: %s", (declared, e, text) => {
+    expect(moved(declared, e)).toBe(text);
+  });
+
+  it("a slider writes to a ratio", () => {
+    const [rt, v] = live("(ratio n 1/2 (<= 2/3)) (string shown (fmt n))");
+    rt.write(rt.id("n"), null, 0.9);
+    expect(v("shown")).toBe("2/3");
+  });
+});
