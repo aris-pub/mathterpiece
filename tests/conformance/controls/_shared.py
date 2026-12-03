@@ -1,0 +1,33 @@
+"""What the conformance tests of docs/spec/controls.md share: imports and helpers."""
+
+import pytest
+from mtpc_check import errors
+
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.compile import prove_forms
+from mathterpiece.parse import parse
+
+from ..support import accepted, compile_error, mtpc, obj, raw_mtpc
+
+rule = pytest.mark.rule
+
+
+def control(src: str, name: str = "f") -> dict:
+    """The control of a source in its .mtpc, which must match the schema."""
+    assert errors(raw_mtpc(src)) == []
+    return obj(mtpc(src), name)
+
+
+def broken_rule(src: str, label: str) -> None:
+    """The prove step rejects the source, with the label of a rule that the source breaks."""
+    with pytest.raises(CompileError) as e:
+        prove_forms(parse(src))
+    assert label in e.value.rules
+
+
+def given(attribute: dict):
+    """The value of a free attribute."""
+    return attribute["free"]
+
+
+__all__ = ["accepted", "broken_rule", "compile_error", "control", "given", "pytest", "rule"]

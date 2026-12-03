@@ -420,9 +420,10 @@ class _Lowerer:
             targets = (
                 _move_targets(objects[animation].data["steps"]) if animation is not None else []
             )
-            target = o.data.get("target")
-            if target is not None and target[0] is not None:
-                targets.append(tuple(target))
+            for key in ("target", "low", "high"):
+                target = o.data.get(key)
+                if target is not None and target[0] is not None:
+                    targets.append(tuple(target))
             for t in targets:
                 if t[0] is not None:
                     writes |= values_of(t)
@@ -1775,6 +1776,8 @@ class _Lowerer:
                 data["stop-propagation"] = self.attribute(x.items[1], old.BOOL)
             elif label == "label":
                 attrs["label"] = self.attribute(x.items[1], old.STRING)
+                if kind in TEX_LABELS and _is_tex(x.items[1]):
+                    data["label-tex"] = True
             elif label == "in":
                 data["in"] = [
                     self.ids[v.decl]
@@ -1832,14 +1835,20 @@ class _Lowerer:
             if to is not None and kind == "on-drag":
                 data["map"] = to
         elif kind in CONTROLS_WITH_TARGET:
-            target_node = others[0] if others else None
-            data["target"] = self.target(target_node) if target_node is not None else (None, None)
+            if kind == "range-slider":
+                for key, x in zip(("low", "high"), others, strict=False):
+                    data[key] = self.target(x)
+            else:
+                target_node = others[0] if others else None
+                written = self.target(target_node) if target_node is not None else (None, None)
+                data["target"] = written
             named = data.pop("named", {})
             for label in ("from", "to", "step", "ticks"):
+                t = old.Maybe(old.REAL) if label in ("step", "ticks") else old.REAL
                 if label in named:
-                    attrs[label] = self.attribute(named[label].items[1], old.REAL)
+                    attrs[label] = self.attribute(named[label].items[1], t)
                 elif label in ("step", "ticks"):
-                    attrs[label] = Attribute(old.Maybe(old.REAL), None)
+                    attrs[label] = Attribute(t, None)
             data["animation"] = None
             if kind == "toggle":
                 # The value of a toggle reads its target, so that the box shows the bool.
@@ -3192,6 +3201,12 @@ FONT_PARTS = ("family", "style", "weight", "size")
 CONTROLS_WITH_TARGET = frozenset(
     "slider range-slider dial number-field text-field toggle select multi-select".split()
 )
+# The controls whose label may be a TeX string.
+TEX_LABELS = frozenset("range-slider number-field select multi-select".split())
+
+
+def _is_tex(x: Node) -> bool:
+    return isinstance(x, StrLit) and x.tex
 
 
 def _is_dice_roll(x: Node, lowerer) -> bool:

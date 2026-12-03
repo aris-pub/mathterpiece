@@ -2231,8 +2231,8 @@ class _Prover:
 
     def control_target(self, x: Node, slot: dict) -> None:
         t = self.expr(x)
+        self.no_drawn_name(x, f"the {slot['name']} of a writer")
         if slot["name"] == "TARGET":
-            self.no_drawn_name(x, "the TARGET of a writer")
             if self.is_spread(x) and isinstance(_strip(without_none(t)), ListT):
                 # A control that writes to a spread writes to each member (Rule spreads).
                 t = _strip(without_none(t)).item

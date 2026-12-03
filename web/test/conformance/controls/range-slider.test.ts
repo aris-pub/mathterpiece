@@ -1,5 +1,6 @@
 // Conformance tests of the rule range-slider (docs/spec/controls.md).
 import { describe, expect, it } from "vitest";
+import { compile } from "../compile.ts";
 import { REAL_0_1, control, input, key, maybe, mtpc, none, num, page, place, pointer, str, valueOf, variable } from "./shared.ts";
 
 function range(step: number | null = null) {
@@ -55,5 +56,43 @@ describe("rule range-slider: two thumbs on one track write LOW and HIGH, LOW nev
     expect(valueOf(model, "lo")).toBeCloseTo(0.6);
     key(high, "ArrowLeft");
     expect(valueOf(model, "hi")).toBeCloseTo(0.6);
+  });
+});
+
+describe("rule range-slider: a source that the compiler compiles", () => {
+  function compiled(source: string) {
+    const model = page(`<mtp-range-slider model="m" name="r"></mtp-range-slider>`, compile(source));
+    place(document.querySelector("mtp-range-slider .mtp-track")!, 0, 0, 116, 24);
+    return { model, low: input("mtp-range-slider", "low"), high: input("mtp-range-slider", "high") };
+  }
+
+  it("writes LOW and HIGH, LOW never above HIGH", () => {
+    const { model, low, high } = compiled("(real lo 0.2) (real hi 0.8) (range-slider r lo hi (from 0) (to 1))");
+    pointer(low, "pointerdown", 28);
+    pointer(win, "pointermove", 48);
+    pointer(win, "pointerup", 48);
+    expect(valueOf(model, "lo")).toBeCloseTo(0.4);
+    pointer(high, "pointerdown", 88);
+    pointer(win, "pointermove", 8);
+    pointer(win, "pointerup", 8);
+    expect(valueOf(model, "hi")).toBeCloseTo(0.4);
+    expect(valueOf(model, "lo")).toBeCloseTo(0.4);
+  });
+
+  it("steps by its step, and keeps each guard", () => {
+    const { model, low, high } = compiled(
+      "(real lo 0) (real hi 1) (range-slider r lo hi (from 0) (to 1) (step 0.25) (ticks 0.5) (<= lo 0.3) (>= hi 0.5))",
+    );
+    key(low, "ArrowRight");
+    expect(valueOf(model, "lo")).toBe(0.25);
+    key(low, "ArrowRight");
+    expect(valueOf(model, "lo")).toBe(0.3);
+    for (let i = 0; i < 3; i++) key(high, "ArrowLeft");
+    expect(valueOf(model, "hi")).toBe(0.5);
+  });
+
+  it("shows a label that is a TeX string as TeX", () => {
+    compiled("(real lo 0) (real hi 1) (range-slider r lo hi (from 0) (to 1) (label $'\\frac{a}{b}'))");
+    expect(document.querySelector('mtp-range-slider [role="img"]')!.getAttribute("aria-label")).toBe("\\frac{a}{b}");
   });
 });
