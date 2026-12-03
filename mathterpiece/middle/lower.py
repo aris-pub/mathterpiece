@@ -38,7 +38,7 @@ from mathterpiece.middle.prove import (
     _strip,
     signature_type,
 )
-from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
+from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
 from mathterpiece.model import (
@@ -116,6 +116,10 @@ def old_type(t: new.Type) -> old.Type:
     if isinstance(t, new.Union):
         if new.NONE in t.members:
             return old.Maybe(old_type(new.without_none(t)))
+        kinds = {m.kind for m in t.members if isinstance(m, new.Obj)}
+        if len(kinds) == len(t.members) or kinds & {"motif", "variant"}:
+            if all(new._obj_above(k, "shape") for k in kinds):
+                return old.ShapeT("shape")
         return old_type(sorted(t.members, key=str)[0])
     if isinstance(t, new.Modular):
         return old.Refine(old_type(t.base), (("wrap", _plain(t.lo), _plain(t.hi)),))
@@ -850,8 +854,6 @@ class _Lowerer:
         return node
 
     def built_name(self, text: str, form: Form) -> Def:
-        from mathterpiece.middle.resolve import Decl
-
         key = max(self.resolved.decls) + 1
         head = form.items[0]
         kind = (
@@ -1126,8 +1128,6 @@ class _Lowerer:
         """A colormap, as the function from a real to a color that it is (docs/spec/types.md):
         the first color up to the first position, the last color from the last position, and
         between two positions the mix of their colors."""
-        from mathterpiece.middle.resolve import Decl
-
         name = node.items[1]
         if not isinstance(name, Def) or name.decl in self.fids:
             return
@@ -1210,8 +1210,6 @@ class _Lowerer:
             }
         if text not in self._builtins:
             # Resolve makes a declaration for a built-in name only where the source uses it.
-            from mathterpiece.middle.resolve import Decl
-
             key = max(self.resolved.decls) + 1
             self.resolved.decls[key] = Decl(key, text, "builtin", NOPOS)
             self._builtins[text] = key
@@ -1401,8 +1399,6 @@ class _Lowerer:
 
         (form,) = rewrite((form,))
         try:
-            from mathterpiece.middle.resolve import Decl
-
             builtin = {-1: Decl(-1, "", "builtin")}
             return Evaluator(builtin, {}).evaluate(_builtin_refs(form.items[1]), {})
         except Exception:
@@ -2025,8 +2021,6 @@ class _Lowerer:
     def steps_ease(self, node: Form) -> int:
         """(steps N (at P)) as the function that it is (Rule steps-ease): the number of the N
         times P / N, (1 + P) / N, and so on, that are at t or before it, divided by N."""
-        from mathterpiece.middle.resolve import Decl
-
         n = self.known(next(x for x in node.items[1:] if not _named(x)))
         at = next((x for x in node.items[1:] if _label(x) == "at"), None)
         p = self.known(at.items[1]) if at is not None else 1
@@ -2626,6 +2620,9 @@ class _Lowerer:
             return _lit(t, None)
         label = _label(node)
         items = node.items
+        root = self.drawn_root(node)
+        if root is not None:
+            return self.name_while_drawing(node, root, t, env)
         if label == "name" and len(items) == 2:
             # (name S) that no copy of a foreach wrote out: S is known when compiling, and
             # (name obj.name) is obj (Rule names-from-values).
@@ -2705,6 +2702,57 @@ class _Lowerer:
         f = self.expr(fn, env)
         parts = [self.expr(x, env) for x in args]
         return Expr("apply", t, (f, *parts), _deps(f, *parts))
+
+    def drawn_root(self, node: Node) -> Form | None:
+        """The (name S) of which an expression is a part, when S is known only while drawing."""
+        while _label(node) == "." and len(node.items) == 3:
+            node = node.items[1]
+        if _label(node) != "name" or node.pos not in self.prover.name_choices:
+            return None
+        return node if self.known_or_not(node.items[1]) is NOT_KNOWN else None
+
+    def name_while_drawing(self, node: Form, root: Form, t: old.Type, env: dict) -> Expr:
+        """A part of (name S), with S known only while drawing, by the name that S spells: S is
+        worked out once and compared with each name that it may spell (Rule mtpc-expressions)."""
+        key = max(self.resolved.decls) + 1
+        self.resolved.decls[key] = Decl(key, "name", "binding", root.pos)
+        local = f"name#{key}"
+        texts = [
+            text
+            for fixed, text in self.prover.name_choices[root.pos]
+            if all(self.values.get(k, v) == v for k, v in fixed.items())
+        ]
+        parts = []
+        for text in dict.fromkeys(texts):
+            first, *rest = text.split(".")
+            whole: Node = self.named_by(first, root)
+            for part in rest:
+                whole = Form((Name((".",), root.pos), whole, StrLit(part, root.pos)), root.pos)
+            parts.append((text, self.expr(_with_root(node, root, whole), env)))
+        if not parts:
+            return _lit(t, None)
+        if len(parts) == 1:
+            return parts[0][1]
+        string = self.expr(root.items[1], env)
+        here = Expr("local", string.type, (local,))
+        clauses = tuple(
+            (Expr("=", old.BOOL, (here, _lit(old.STRING, text))), e) for text, e in parts[:-1]
+        )
+        deps = _deps(*(e for _, e in parts))
+        chosen = Expr("cond", t, (clauses, parts[-1][1]), deps)
+        return Expr("let", t, (((local, string),), chosen), deps | string.deps)
+
+    def named_by(self, text: str, root: Form) -> Node:
+        """A reference to the declaration that a name refers to where (name S) is written."""
+        key = self.prover.name_keys.get((root.pos, text))
+        if key is not None and key > 0:
+            return Ref(text, key, root.pos)
+        name = Name((text,), root.pos)
+        t = self.prover.types.get(key, new.UNKNOWN)
+        if new.has_none(self.prover.type_of_node(root)):
+            t = new.union(t, new.NONE)
+        self.prover.name_types[id(name)] = (name, t)
+        return name
 
     def ref(self, node: Ref, t: old.Type, env: dict) -> Expr:
         if node.decl in env:
@@ -3148,6 +3196,13 @@ def _has_closure(v) -> bool:
     return False
 
 
+def _with_root(node: Form, root: Form, whole: Node) -> Node:
+    """A part of root as the same part of whole."""
+    if node is root:
+        return whole
+    return Form((node.items[0], _with_root(node.items[1], root, whole), node.items[2]), node.pos)
+
+
 def _walk_forms(node: Node):
     if isinstance(node, Form):
         yield node
@@ -3288,6 +3343,10 @@ def _locals(e: Expr) -> set:
                     out |= {x for y in b if isinstance(y, Expr) for x in _locals(y)}
     if e.op == "func":
         out |= set(e.args[1])
+    if e.op == "let":
+        # Every let name ends in the key of its own declaration, so none of them is also bound
+        # outside this let.
+        out -= {name for name, _ in e.args[0]}
     return out
 
 

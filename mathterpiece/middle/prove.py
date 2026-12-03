@@ -19,7 +19,15 @@ from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
 from mathterpiece.middle.evaluate import BadColor, known_color
-from mathterpiece.middle.resolve import LISTENER_HEADS, Decl, Def, Ref, Resolved, _merged
+from mathterpiece.middle.resolve import (
+    LISTENER_HEADS,
+    SHAPE_HEADS,
+    Decl,
+    Def,
+    Ref,
+    Resolved,
+    _merged,
+)
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.types import (
@@ -149,6 +157,7 @@ def prover(resolved: Resolved) -> _Prover:
     for f in resolved.forms:
         p.top_level(f)
         p.item(f)
+    p.finished = True
     return p
 
 
@@ -467,6 +476,13 @@ class _Prover:
         # that may have too few items for it, as (the foreach, the index of the copy in it, the
         # indices in the foreach forms around it that its list reads).
         self.absent_copies: dict[tuple, list] = {}
+        # Each (name S) whose S is known only while drawing, by its id. By its position: the names
+        # that S may spell, each with the values of the foreach names for which it does. By its
+        # position and the name: the key of the declaration.
+        self.finished = False
+        self.drawn_names: dict[int, Node] = {}
+        self.name_choices: dict[Pos, list] = {}
+        self.name_keys: dict[tuple, int] = {}
         self.name_params: set[int] = set()
         # The type of each name that the expand step writes for a (name S), with the name.
         self.name_types: dict[int, tuple] = {}
@@ -1455,6 +1471,7 @@ class _Prover:
         if len(node.items) != 3:
             self.fail("exists-when names a shape and a condition", node, rules=("exists-when",))
         shape = self.expr(node.items[1])
+        self.no_drawn_name(node.items[1], "the shape of an exists-when")
         target = node.items[1]
         if not isinstance(target, Ref) or target.decl not in self.nullable_shapes:
             if (
@@ -1663,6 +1680,7 @@ class _Prover:
         return len(node.items) > 1 and (
             isinstance(node.items[1], Def)
             or _label(node.items[1]) == "name"
+            and _label(node) not in (".", "exists-when")
             or self.left_pair(node)
         )
 
@@ -1962,6 +1980,8 @@ class _Prover:
                     # An optional argument left out, such as the source of an on-pointermove.
                     k += 1
                     slot = slots[k]
+                if slot is not None and slot["name"] in ("SOURCE", "TARGET"):
+                    self.no_drawn_name(x, f"the {slot['name']} of a writer")
                 if slot is not None and slot["name"] == "SOURCE":
                     # A listener on a shape that may not exist hears nothing while it does not.
                     t = without_none(t)
@@ -2538,45 +2558,56 @@ class _Prover:
         return direct, indirect
 
     def leaves(self, s: Node, chain: tuple, narrowed: bool, at: Node) -> list | None:
-        """For each copy of the foreach forms of chain, outermost first, and each value of the
-        parameters that the string S reads: the index of the copy in each foreach, the values of
-        those parameters, the text that S spells there, and the values of the names. With
-        narrowed, only the copies and the values in the ranges that the branches of an if around
-        S give to the names that S reads itself (Rule narrowed-reads). None when S reads a const
-        parameter whose values cannot be listed."""
+        """For each copy of the foreach forms of chain, outermost first, and each value of what the
+        string S reads that is not known in that copy: the index of the copy in each foreach, the
+        values of the parameters that S reads, the text that S spells there, and the values of the
+        names. With narrowed, only the copies and the values in the ranges that the branches of an
+        if around S give to the names that S reads itself (Rule narrowed-reads), and S may be known
+        only while drawing. None when the values of a part of S cannot be listed."""
         out = []
         direct, indirect = self.names_read(s)
         for index, values in self.copies(chain, {}, {}):
             if narrowed and not self.reached(chain, values, direct, indirect):
                 continue
-            params = self.params_read(s, values)
-            choices = []
-            for p in params:
+            for p in self.params_read(s, values):
                 if p in self.animation_params:
                     # The argument of each use is known when compiling, since the expand step
                     # writes the name.
                     self.name_params.add(p)
-                elif p not in self.const_params:
+                elif p not in self.const_params and not narrowed:
                     self.fail(
                         "the string of a (name …) is known when compiling, and"
                         f" {self.decls[p].text} may be known only while drawing",
                         at,
                         rules=("names-from-values",),
                     )
-                vs = _enumerated(self.types.get(p, UNKNOWN))
-                if vs is None:
-                    return None
-                choices.append(vs)
-            for combo in itertools.product(*choices):
-                assigned = dict(zip(params, combo, strict=True))
-                env = self.with_lets(s, {**values, **assigned})
+            parts = self.unknown_parts(s, values)
+            if parts is None and (narrowed or self.compile_time(s)):
+                return None
+            fixed = self.const_params | self.animation_params
+            drawn = parts is None or any(p not in fixed for p in parts)
+            if drawn and not narrowed:
+                self.fail(
+                    "the string of a (name …) is a string known when compiling",
+                    at,
+                    rules=("names-from-values",),
+                )
+            if math.prod(len(vs) for vs in parts.values()) > NAME_CHOICES:
+                return None
+            for combo in itertools.product(*parts.values()):
+                chosen = dict(zip(parts, combo, strict=True))
+                literals = {p: _literal(v, at.pos) for p, v in chosen.items() if type(p) is not int}
+                assigned = {p: v for p, v in chosen.items() if p in fixed}
+                env = self.with_lets(
+                    s, {**values, **{p: v for p, v in chosen.items() if type(p) is int}}
+                )
                 if narrowed and not all(
                     _type_holds(self.types.get(k, UNKNOWN), env[k])
                     for k in direct
                     if k in self.let_values and k in env
                 ):
                     continue
-                text = self.evaluate_in(s, env)
+                text = self.evaluate_in(_replaced(s, literals), env)
                 if not isinstance(text, str):
                     self.fail(
                         "the string of a (name …) is a string known when compiling",
@@ -2584,7 +2615,71 @@ class _Prover:
                         rules=("names-from-values",),
                     )
                 out.append((index, assigned, text, env))
+                if drawn and not self.finished:
+                    # The lower step proves some forms again without their place in a foreach,
+                    # where the string may spell the names of other copies too.
+                    self.drawn_names[id(at)] = at
+                    choices = self.name_choices.setdefault(at.pos, [])
+                    if ({**values, **assigned}, text) not in choices:
+                        choices.append(({**values, **assigned}, text))
         return out
+
+    def unknown_parts(self, node: Node, values: dict) -> dict | None:
+        """The parts of an expression that are not known, each with the values that it may have:
+        the key of a name, or an expression such as an attribute. None when the values of one of
+        them cannot be listed."""
+        if self.evaluate_in(node, self.with_lets(node, values)) is not NOT_KNOWN:
+            return {}
+        if isinstance(node, Ref):
+            d = self.decls.get(node.decl)
+            if d is None or d.kind not in ("variable", "binding"):
+                return {}
+            if node.decl in self.let_values:
+                parts = self.unknown_parts(self.let_values[node.decl], values)
+                if parts is not None and all(type(p) is int for p in parts):
+                    return parts
+            found = _enumerated(self.types.get(node.decl, UNKNOWN))
+            return None if found is None else {node.decl: found}
+        if not isinstance(node, Form):
+            return {}
+        if _label(node) != ".":
+            parts = {}
+            for x in node.items:
+                more = self.unknown_parts(x, values)
+                if more is None:
+                    break
+                parts.update(more)
+            else:
+                first = {p: vs[0] for p, vs in parts.items() if vs}
+                tried = _replaced(
+                    node,
+                    {p: _literal(v, node.pos) for p, v in first.items() if type(p) is not int},
+                )
+                env = {**values, **{p: v for p, v in first.items() if type(p) is int}}
+                if self.evaluate_in(tried, self.with_lets(node, env)) is not NOT_KNOWN:
+                    return parts
+        found = _enumerated(self.type_of_node(node))
+        return None if found is None else {node: found}
+
+    def drawn_name(self, node: Node) -> bool:
+        """Whether an expression is a name whose string is known only while drawing, or a part of
+        one."""
+        while _label(node) == "." and len(node.items) == 3:
+            node = node.items[1]
+        if isinstance(node, Ref) and node.decl in self.let_values:
+            return self.drawn_name(self.let_values[node.decl])
+        if isinstance(node, Ref) and node.decl in self.foreach_of:
+            listed = self.foreach_of[node.decl].items[2]
+            return _label(listed) == "list-of" and any(self.drawn_name(x) for x in listed.items[1:])
+        return self.drawn_names.get(id(node)) is node
+
+    def no_drawn_name(self, node: Node, what: str) -> None:
+        if self.drawn_name(node):
+            self.fail(
+                f"the name of {what} is known when compiling",
+                node,
+                rules=("names-from-values",),
+            )
 
     def reached(self, chain: tuple, values: dict, direct: set, indirect: set) -> bool:
         """Whether a copy is one for which the branches of the ifs around an expression run, by
@@ -2791,6 +2886,16 @@ class _Prover:
         found = self.leaves(s, chain, True, node)
         if found is not None:
             types = [self.named(text, node, index, ps) for index, ps, text, _ in found]
+            if self.drawn_names.get(id(node)) is node:
+                for k, text in self.copies_read.get(id(node), (node, {}))[1]:
+                    self.name_keys.setdefault((node.pos, text), k)
+                for k in self.keys_read[id(node)][1]:
+                    if self.decls[k].kind not in DRAWN_KINDS:
+                        self.fail(
+                            "a name known only while drawing names a shape, a record or a variable",
+                            node,
+                            rules=("names-from-values",),
+                        )
             return union(*types) if types else UNKNOWN
         # The prover cannot list the names, so it proves the one case in which each of them is
         # declared whatever they are: a declaration with the same string comes before.
@@ -2832,6 +2937,8 @@ class _Prover:
             return node.decl in local or self.compile_time_name(node.decl, local)
         seen = self.keys_read.get(id(node))
         if seen is not None and seen[0] is node:
+            if self.drawn_names.get(id(node)) is node:
+                return False
             return all(self.compile_time_name(k, local) for k in seen[1])
         if not isinstance(node, Form) or not node.items:
             return True
@@ -2858,7 +2965,7 @@ class _Prover:
             if isinstance(whole, Obj) and whole.kind == "record" and key is not None:
                 field = self.field_keys.get(whole.key, {}).get(key)
                 return field is not None and self.compile_time_name(field, local)
-            if isinstance(whole, Obj):
+            if isinstance(whole, Obj) and not self.drawn_name(items[1]):
                 # A member is an object, which is known when compiling, and the name of an
                 # object and the list of its members are too.
                 part = _strip(without_none(self.type_of_node(node)))
@@ -3994,6 +4101,7 @@ class _Prover:
                 rules=("animation-parameters",),
             )
         target = self.expr(node.items[1])
+        self.no_drawn_name(node.items[1], "the target of a movement")
         if _label(node.items[1]) == ".":
             whole = _strip(without_none(self.expr(node.items[1].items[1])))
             if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
@@ -4822,6 +4930,11 @@ RANGE_ITEMS = 1_000_000
 # The call depth limit (Rule call-depth-limit).
 CALL_DEPTH = 256
 # The heads, other than those of a signature, whose second item is the name that they declare.
+# The most names that the string of a (name …) known only while drawing may spell, above which the
+# prove step does not list them.
+NAME_CHOICES = 10_000
+# The kinds of declaration that such a name may name.
+DRAWN_KINDS = frozenset({"variable", "instance", "record", "font", "import", *SHAPE_HEADS})
 NAMING_HEADS = frozenset(
     """canvas readout display record font movement func motif variant animation type interface
     colormap""".split()
@@ -4854,6 +4967,25 @@ def _union_of(types: list) -> Type:
         whole = _ranged(Prim(NUMBERS[max(kinds)]), rg.hull(*rs))
         return union(whole, NONE) if any(has_none(t) for t in types) else whole
     return union(*types)
+
+
+def _literal(v, pos: Pos) -> Node:
+    """The literal of an int, a bool, a string or none."""
+    if v is None:
+        return NoneLit(pos)
+    kind = BoolLit if isinstance(v, bool) else IntLit if isinstance(v, int) else StrLit
+    return kind(v, pos)
+
+
+def _replaced(node: Node, nodes: dict) -> Node:
+    """A node with each part that is a key of nodes replaced by its value."""
+    if not nodes:
+        return node
+    if node in nodes:
+        return nodes[node]
+    if isinstance(node, Form):
+        return Form(tuple(_replaced(x, nodes) for x in node.items), node.pos)
+    return node
 
 
 def _enumerated(t: Type) -> list | None:

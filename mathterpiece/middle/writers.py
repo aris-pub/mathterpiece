@@ -981,6 +981,8 @@ class _Writers:
                     whole.items[2],
                     rules=("writable-targets",),
                 )
+            if isinstance(whole, Ref) and whole.decl in args and self.prover is not None:
+                self.prover.no_drawn_name(args[whole.decl], "the target of a movement")
             out = []
             for owner, env in self.owners(whole, args):
                 out += self.attribute_target(owner, env, part.value, node, stand_in)
