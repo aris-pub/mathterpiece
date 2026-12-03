@@ -812,6 +812,8 @@ SPECIAL_FORMS = frozenset(
         "move",
         "with-lag",
         "foreach",
+        # A font with no name, which is a value.
+        "font",
     }
 )
 LIST_FUNCTIONS = frozenset(

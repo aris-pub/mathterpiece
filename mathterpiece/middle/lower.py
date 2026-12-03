@@ -1468,14 +1468,14 @@ class _Lowerer:
         )
         return lengths, offset
 
-    def default(self, spec: dict, kind: str, label: str):
+    @staticmethod
+    def default(spec: dict, kind: str, label: str):
         text = spec.get("default")
         if text is None:
             return 0 if label in ("x", "y") else None
         if text == "(font_)":
             # A font with no name, of the defaults of a font (Rule font-parts).
-            named = _merged("font")["named"]
-            return {part: self.default(named[part], "font", part) for part in FONT_PARTS}
+            return _default_font()
         try:
             (form,) = parse(f"(f {text})")
         except Exception:
@@ -2872,12 +2872,47 @@ class _Lowerer:
                 fid = self.fids.get(fn.decl)
                 if fid is None:
                     return _lit(t, None)
-                parts = [self.expr(x, env) for x in args]
                 f = self.model.functions[fid]
+                parts = [
+                    self.argument(x, f.params[k].type if k < len(f.params) else None, env)
+                    for k, x in enumerate(args)
+                ]
+                parts += self.defaults_of(fn.decl, f, len(parts))
                 return Expr("call", t, (fid, *parts), _deps(*parts) | f.deps)
         f = self.expr(fn, env)
         parts = [self.expr(x, env) for x in args]
         return Expr("apply", t, (f, *parts), _deps(f, *parts))
+
+    def argument(self, node: Node, t: old.Type | None, env: dict) -> Expr:
+        """An argument of a call. A font written in place is a value (Rule font-parts)."""
+        if t is not None and _is_font(t) and _label(node) == "font":
+            try:
+                return _lit(t, self.known(node, env))
+            except NotKnown:
+                pass
+        return self.expr(node, env)
+
+    def defaults_of(self, key: int, f: FuncDef, given: int) -> list[Expr]:
+        """The default of each parameter that a call with given arguments leaves out, since a call
+        is written with every argument (Rule mtpc-expressions)."""
+        keys = self.evaluator.functions.get(key, ((), None))[0]
+        defaults = self.evaluator.defaults.get(key, {})
+        out = []
+        for k, p in list(zip(keys, f.params, strict=False))[given:]:
+            d = defaults[k]
+            if isinstance(d, tuple):
+                v = d[1]
+            else:
+                e = self.argument(d, p.type, {})
+                if not e.known:
+                    out.append(e)
+                    continue
+                v = new.held(e.value, self.prover.types[k])
+            ends = self.modular_ends(k)
+            if ends is not None:
+                v = wrap(v, *ends)
+            out.append(_lit(p.type if v is not None else old.NONE, v))
+        return out
 
     def drawn_root(self, node: Node) -> Form | None:
         """The (name S) of which an expression is a part, when S is known only while drawing."""
@@ -3490,6 +3525,8 @@ def _named(x: Node) -> bool:
             "move",
             "with-lag",
             "foreach",
+            # A font with no name, which is a value.
+            "font",
         )
     )
 
@@ -3613,6 +3650,8 @@ def _default_value(t: new.Type):
             return 0
         return float(v) if _strip(base) == new.REAL else _plain(v)
     core = _strip(base)
+    if core == new.Obj("font"):
+        return _default_font()
     return {
         new.INT: 0,
         new.RATIO: 0,
@@ -3623,6 +3662,12 @@ def _default_value(t: new.Type):
         new.COLOR: "#000000ff",
         new.POINT: (0.0, 0.0),
     }.get(core, _default_list(base) if isinstance(base, new.ListT) else None)
+
+
+def _default_font() -> dict:
+    """The font of the defaults of a font (Rule type-values)."""
+    named = _merged("font")["named"]
+    return {part: _Lowerer.default(named[part], "font", part) for part in FONT_PARTS}
 
 
 def _default_list(t: new.ListT) -> list:

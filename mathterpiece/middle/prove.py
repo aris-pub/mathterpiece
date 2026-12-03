@@ -495,6 +495,8 @@ def _has_default(t: Type) -> bool:
     if has_none(t):
         return True
     core = without_none(t)
+    if core == Obj("font"):
+        return True
     if isinstance(core, (Obj, FuncT, Union)):
         return False
     if isinstance(core, ListT):
@@ -5464,9 +5466,7 @@ class _Prover:
             )
         if not value and key in self.bodies:
             for k, p in list(zip(self.bodies[key][0], t.params, strict=False))[len(args) :]:
-                # A font has a default value, and a variable of type font is never declared
-                # without one.
-                if k not in self.with_default and not (_has_default(p) or p == Obj("font")):
+                if k not in self.with_default and not _has_default(p):
                     self.fail(
                         f"the parameter {self.decls[k].text} has no default, so it needs an"
                         " argument",
