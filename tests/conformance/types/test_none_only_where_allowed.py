@@ -12,6 +12,12 @@ class TestNoneOnlyWhereAllowed:
         accepted(self.SECANT + "(real|none v (* 2 s))")
         compile_error(self.SECANT + "(real v (* 2 s))")
 
+    @pytest.mark.parametrize("op", ["+", "-", "*", "/", "^", "mod"])
+    def test_the_literal_none_is_an_argument_of_a_call(self, op):
+        accepted(f"(real k 1) (real|none v ({op} k none))")
+        compile_error(f"(real k 1) (real v ({op} k none))")
+        compile_error(f"(real|none v ({op} 'a' none))")
+
     def test_an_attribute_of_a_shape_declared_with_none(self):
         accepted(self.NONE + "(scene s (circle|none c (pos [0 0]) (r r)))")
         compile_error(self.NONE + "(scene s (circle k (pos [0 0]) (r r)))")

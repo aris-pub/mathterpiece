@@ -3349,7 +3349,7 @@ class _Prover:
                 # The first of its arguments that is not none: each argument without none, and
                 # the last as it is (Rule range-rules).
                 ts = [self.expr(x) for x in items[1:]]
-                parts = [without_none(t) for t in ts[:-1]] + [ts[-1]]
+                parts = [without_none(t) for t in ts[:-1] if t != NONE] + [ts[-1]]
                 if UNKNOWN in parts:
                     return UNKNOWN
                 rs = [_rng(without_none(t)) for t in parts]
@@ -3485,12 +3485,18 @@ class _Prover:
                 if isinstance(k, Obj) and k.kind in SHAPE_ATTRIBUTES:
                     self.shape_attribute(k.kind, label, key)
         nullable = has_none(self.expr(node.items[1]))
+        use = node.items[1]
+        template = self.templates.get(use.decl) if isinstance(use, Ref) else None
+        if template is not None and _label(template) == "animation":
+            # The name of an animation is a use of it with no arguments, a movement (Rule
+            # animation-movements).
+            use, whole = Form((use,), use.pos), Obj("movement")
         if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
             if label != "duration":
                 self.fail(f"a movement has no attribute {label!r}", key, rules=("form-types",))
             # The const duration of a movement, none when it never ends (Rule
             # movement-duration).
-            v = self.known(node.items[1])
+            v = self.known(use)
             if isinstance(v, tuple) and v[:1] == ("movement",):
                 d = v[1]
                 return NONE if d is None else _ranged(REAL, (d, d))
@@ -4363,6 +4369,17 @@ class _Prover:
         stripped = [_strip(without_none(a)) for a in args]
         if any(t == UNKNOWN for t in stripped):
             return self.propagate(UNKNOWN, args)
+        if NONE in stripped:
+            # A call with an argument that is none evaluates to none, whatever the other arguments
+            # are (Rule none-only-where-allowed).
+            for t, x in zip(stripped, node.items[1:], strict=False):
+                if (
+                    t not in (NONE, POINT)
+                    and _number(t) is None
+                    and not isinstance(t, (ListT, Modular))
+                ):
+                    self.fail(f"{text} takes numbers, not {t}", x, rules=("operators",))
+            return NONE
         if any(isinstance(t, ListT) for t in stripped):
             # Lists of numbers of one known length, item by item, or one list times reals (Rule
             # operators).
