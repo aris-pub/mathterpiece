@@ -975,17 +975,12 @@ class _Lowerer:
         includes none, held in a check that makes it none where it breaks them (Rule
         unproved-conditions)."""
         target = new.without_none(declared)
-        if not new.has_none(declared) or not isinstance(target, new.Refined):
+        if not new.has_none(declared) or not isinstance(target, (new.Refined, new.ListT)):
             return e
         if self.prover.meets(self.prover.type_of_node(node), target):
             return e
-        constraints = []
-        if target.lo is not None:
-            constraints.append((">" if target.lo_open else ">=", _plain(target.lo)))
-        if target.hi is not None:
-            constraints.append(("<" if target.hi_open else "<=", _plain(target.hi)))
-        if target.length is not None:
-            constraints.append(("length", target.length))
+        kept = old_type(target)
+        constraints = kept.constraints if isinstance(kept, old.Refine) else ()
         if not constraints:
             return e
         t = old_type(_strip_ranges(declared))
@@ -1039,14 +1034,7 @@ class _Lowerer:
             # A body that may break the conditions of a result type that includes none is none
             # there (Rule unproved-conditions).
             f.body = self.checked(f.body, body, declared)
-            target = new.without_none(declared)
-            if isinstance(target, new.Refined):
-                self.evaluator.results[name.decl] = (
-                    target.lo,
-                    target.hi,
-                    target.lo_open,
-                    target.hi_open,
-                )
+            self.evaluator.results[name.decl] = new.without_none(declared)
         f.deps = f.body.deps
         return fid
 
@@ -1309,12 +1297,15 @@ class _Lowerer:
                 given[label] = defaults[label]
             if label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
-                if _nullable(node) and attrs[label].expr is not None and "value" in spec:
-                    # An attribute of a shape declared H|none that may break its conditions makes
-                    # the shape none there (Rule unproved-conditions).
+                if attrs[label].expr is not None and "value" in spec:
+                    # An attribute that may break its conditions is none there when its type
+                    # includes none, and makes a shape declared H|none none (Rule
+                    # unproved-conditions).
                     sig_t = signature_type(spec["value"])
+                    if _nullable(node):
+                        sig_t = new.union(sig_t, new.NONE)
                     attrs[label].expr = self.checked(
-                        attrs[label].expr, given[label].items[1], new.union(sig_t, new.NONE)
+                        attrs[label].expr, given[label].items[1], sig_t
                     )
             else:
                 attrs[label] = Attribute(t, self.default(spec, kind, label))

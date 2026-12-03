@@ -567,7 +567,7 @@ class _Prover:
                 if isinstance(n, int) and not isinstance(n, bool):
                     # A container whose declared type holds (length n) has the known length n
                     # (Rule known-lengths).
-                    t = ListT(core.item, n)
+                    t = union(ListT(core.item, n), NONE) if has_none(t) else ListT(core.item, n)
             elif head == "length" and len(c.items) == 2 and core == STRING:
                 n = self.known(c.items[1])
                 if isinstance(n, int) and not isinstance(n, bool):
@@ -1748,8 +1748,9 @@ class _Prover:
                     # The values past the last spec are more of the last one, as LABELS:string+.
                     a = arg_specs[min(k, len(arg_specs) - 1)]
                     expected = signature_type(a["type"])
-                    expected = union(_strip(expected), NONE) if nullable else expected
-                    self.check(self.expr(v), expected, v, f"the argument {label}")
+                    t = self.expr(v)
+                    expected = union(expected, NONE) if nullable else expected
+                    self.check(t, self.unless_checked(expected, v), v, f"the argument {label}")
             elif label in named and isinstance(x.items[0], Name):
                 spec = named[label]
                 values = [self.expr(v) for v in x.items[1:]]
@@ -1767,7 +1768,8 @@ class _Prover:
                 if values and not _has_letter(expected):
                     # An attribute of a shape declared H|none may break its conditions: the
                     # shape is then none (Rule none-only-where-allowed).
-                    expected = union(_strip(expected), NONE) if nullable else expected
+                    expected = union(expected, NONE) if nullable else expected
+                    expected = self.unless_checked(expected, x.items[1])
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
             else:
                 t = self.expr(x)
@@ -1874,9 +1876,7 @@ class _Prover:
                     if isinstance(declared, ListT) and isinstance(v, list):
                         # A list known when compiling has the known length of its value.
                         declared = ListT(declared.item, len(v))
-            # A bound container whose type includes none is none where its value breaks its
-            # conditions (Rule unproved-conditions), so only a known value must meet them.
-            expected = declared if literal or not has_none(declared) else _strip(declared)
+            expected = self.unless_checked(declared, values[0])
             if has_none(value) and not has_none(expected) and value != NONE:
                 # A variable whose name is built from a string has no plain name here.
                 shown = getattr(name, "text", "this variable")
@@ -1981,8 +1981,10 @@ class _Prover:
         if declared is not None:
             # A body that may break the conditions of a result type that includes none makes a
             # call none there (Rule unproved-conditions).
-            expected = _strip(declared) if has_none(declared) else declared
+            expected = self.unless_checked(declared, body[0]) if body else declared
             self.check(result, expected, body[0] if body else node, "the body of a function")
+            if isinstance(name, Def) and has_none(declared):
+                self.the_evaluator().results[name.decl] = without_none(declared)
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 
@@ -2987,6 +2989,14 @@ class _Prover:
                 node,
                 rules=("form-types",),
             )
+
+    def unless_checked(self, expected: Type, node: Node) -> Type:
+        """The type that a value must have where expected is declared. Where it includes none, a
+        value known only while drawing is none where it breaks the conditions, so it need not
+        meet them (Rule unproved-conditions)."""
+        if not has_none(expected) or self.known(node) not in (NOT_KNOWN, None):
+            return expected
+        return _without_conditions(expected)
 
     def meets(self, actual: Type, expected: Type, value=None) -> bool:
         """Whether the prover counts the value as meeting the conditions of the expected type
@@ -5005,6 +5015,17 @@ def _shape_attributes() -> dict[str, dict[str, Type]]:
         attrs.update({"x": REAL, "y": REAL, "pos": POINT, "name": STRING})
         out[kind] = {k: v for k, v in attrs.items() if not _has_letter(v)}
     return out
+
+
+def _without_conditions(t: Type) -> Type:
+    """The type without its conditions, and with those of its items, which no check holds."""
+    if isinstance(t, Refined):
+        return _without_conditions(t.base)
+    if isinstance(t, ListT):
+        return ListT(t.item)
+    if isinstance(t, Union):
+        return union(*(_without_conditions(m) for m in t.members))
+    return t
 
 
 def _is_condition(x: Node) -> bool:
