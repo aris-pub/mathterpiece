@@ -1004,3 +1004,23 @@ class TestFieldsOfARecord:
         src = "(record rr (list[real] xs (length 2) V)) " + button("rr.xs[0]")
         accepted(src.replace("V", "{1 2}"))
         refused_alone(src.replace("V", "const@{1 2}"), "writable-targets")
+
+
+@rule("writable-targets")
+class TestWritersNamedByAShape:
+    """The name of a shape is known when compiling, so a writer may have a name built from it."""
+
+    SHAPES = "(scene s (group g (circle a (r 1)) (circle e (r 1)))) (canvas v s) "
+
+    @pytest.mark.parametrize("over", ["{a e}", "g.members"])
+    @pytest.mark.parametrize("writer", ["(slider N p.r (from 0) (to 1))", "(number-field N p.r)"])
+    def test_the_target_and_the_name_of_a_control(self, over, writer):
+        src = f"(foreach p {over} {writer.replace('N', "@'w-{p.name}'")})"
+        d = mtpc(self.SHAPES + src)
+        for shape in "ae":
+            control = d["objects"][d["names"][f"w-{shape}"]]
+            assert control["target"] == [d["names"][shape], "r"]
+
+    def test_the_name_of_a_button(self):
+        d = mtpc(self.SHAPES + "(foreach p {a e} (button @'w-{p.name}' (move p.r (to 1))))")
+        assert {"w-a", "w-e"} <= set(d["names"])

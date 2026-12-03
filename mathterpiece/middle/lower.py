@@ -896,8 +896,13 @@ class _Lowerer:
         name that S spells (Rule names-from-values)."""
         if isinstance(node, Form) and node.items:
             if _label(node) == "name" and len(node.items) == 2:
+                s = node.items[1]
                 try:
-                    return self.written_name(self.known(node.items[1]), node)
+                    text = self.known_or_not(s)
+                    if text is NOT_KNOWN:
+                        # The name of a shape is known when compiling, as p.name in a foreach.
+                        text = self.known(self.with_known_parts(s, None))
+                    return self.written_name(text, node)
                 except NotKnown:
                     return node
             items = [self.instantiate(x) for x in node.items]
