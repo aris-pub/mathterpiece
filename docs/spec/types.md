@@ -238,7 +238,8 @@ No value changes type unless a form asks for it.
 
 So `(string s 'red')` followed by `(circle d (fill s))` is a compile error, while
 `(circle d (fill (color-of s)))` is allowed. An int is accepted where a real is expected because
-`int` is a subtype of `real` ({numref}`subtypes`), not because it is converted. `round`, `color-of` and `unwrap` are such forms.
+`int` is a subtype of `real` ({numref}`subtypes`). A container of type `real` holds it as a real
+({numref}`number-types`), so `(real k 3)` holds 3.0, and so does a real variable after a write of 3. `round`, `color-of` and `unwrap` are such forms.
 
 ## Known lengths
 
