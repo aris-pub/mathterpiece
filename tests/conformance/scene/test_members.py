@@ -62,3 +62,27 @@ class TestMembers:
         assert value(src + " (int v g.members.length)", "v") == 1
         d = mtpc(src)
         assert all(d["names"]["w"] not in ms for ms in _member_lists(d))
+
+    def test_the_length_of_members_counts_the_copies_of_a_foreach(self):
+        src = "(scene s (group g (circle a) (foreach k 3 (circle_ (r 1)))))"
+        assert value(src + " (int v g.members.length)", "v") == 4
+        accepted(src + " ((list[circle] (length 4)) v g.members)")
+        compile_error(src + " ((list[circle] (length 2)) v g.members)")
+
+    def test_a_copy_of_a_foreach_is_a_member_by_its_index_and_by_its_name(self):
+        src = "(scene s (group g (foreach k 3 (circle @'c-{k}' (r 1)))))"
+        accepted(src + " (real v g[2].r) (real w (. (. g 'c-1') 'r'))")
+        accepted("(int i 0 (>= 0) (<= 2)) " + src + " (real v g[i].r)")
+        accepted("((string (one-of 'c-0' 'c-1')) i 'c-0') " + src + " (real v g[i].r)")
+        compile_error(src + " (real v g[3].r)")
+        compile_error(src + " (real v (. (. g 'c-3') 'r'))")
+        compile_error("(int i 0 (>= 0) (<= 3)) " + src + " (real v g[i].r)")
+
+    def test_a_member_is_read_with_the_parameters_of_its_motif(self):
+        motif = "(motif m ((string t 'a')) (circle c (r 1))) "
+        for body in ("(m a) (m b)", "(foreach k 2 (m @'m-{k}'))"):
+            src = motif + f"(int i 0 (>= 0) (<= 1)) (scene s (group g {body}))"
+            accepted(src + " (string v g[0].t) (string w g[i].t)")
+            compile_error(src + " (real v g[i].t)")
+            compile_error(src + " (real v g[i].nothing)")
+            accepted(src + " (canvas v s (foreach p g.members (on-click p (move p.t (to 'b')))))")
