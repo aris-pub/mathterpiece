@@ -117,3 +117,25 @@ class TestConditionsOnATypeThatHasConditions:
     def test_the_type_in_the_mtpc_holds_each_condition(self):
         d = mtpc(POS + "((pos2 (<= 5)) a 1)")
         assert obj(d, "a")["type"] == {"refine": "real", "constraints": [[">=", 0], ["<=", 5]]}
+
+
+@rule("constraints")
+class TestTheConditionsOfTheItemsOfAListOfNItems:
+    LISTS = ["((list[(real (>= 0))] (length 2)) xs {})", "(list[(real (>= 0))] xs {} (length 2))"]
+
+    @pytest.mark.parametrize("src", LISTS)
+    def test_each_item_meets_the_conditions_of_its_type(self, src):
+        accepted(src.replace("{}", "{1 2}"))
+        compile_error(src.replace("{}", "{-1 2}"))
+        compile_error(src.replace("{}", "{1 2 3}"))
+
+    def test_a_list_or_none(self):
+        src = "((list[(real (>= 0))]|none (length 2)) xs X)"
+        accepted(src.replace("X", "none"))
+        accepted(src.replace("X", "{1 2}"))
+        (item,) = {str(obj(mtpc(src.replace("X", v)), "xs")["type"]) for v in ("none", "{1 2}")}
+        assert "'>=', 0" in item and "'length', 2" in item
+
+    def test_the_default_value_holds_the_default_of_each_item(self):
+        m = accepted("((list[(real (>= 1))] (length 2)) xs)")
+        assert m.get("xs").value.value == [1, 1]

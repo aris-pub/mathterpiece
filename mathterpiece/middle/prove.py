@@ -588,7 +588,7 @@ class _Prover:
                     # A container whose declared type holds (length n) has the known length n
                     # (Rule known-lengths).
                     empty = empty or of.length not in (None, n)
-                    of = ListT(core.item, n)
+                    of = ListT(of.item, n)
             elif head == "length" and len(c.items) == 2 and core == STRING:
                 n = self.known(c.items[1])
                 if isinstance(n, int) and not isinstance(n, bool):
