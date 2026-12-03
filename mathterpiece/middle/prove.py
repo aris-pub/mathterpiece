@@ -1722,7 +1722,7 @@ class _Prover:
                 return self.known(body[0]) if body else NOT_KNOWN
             finally:
                 self.values = saved
-        from mathterpiece.middle.evaluate import Evaluator, NotKnown, TooDeep
+        from mathterpiece.middle.evaluate import Evaluator, NotKnown, TooDeep, holds_object
 
         if self.evaluator is None:
             self.evaluator = Evaluator(self.decls, {})
@@ -1732,12 +1732,13 @@ class _Prover:
             k: t for k, t in self.templates.items() if _label(t) == "animation"
         }
         try:
-            return self.evaluator.evaluate(node, self.values)
+            v = self.evaluator.evaluate(node, self.values)
         except TooDeep:
             # Rule call-depth-limit.
             self.fail("a call known when compiling goes deeper than 256 calls", node)
         except (NotKnown, RecursionError, TypeError, ValueError, ZeroDivisionError):
             return NOT_KNOWN
+        return NOT_KNOWN if holds_object(v) else v
 
     def refuses_none(self, key: int) -> bool:
         t = self.types.get(key, UNKNOWN)

@@ -18,7 +18,15 @@ from mathterpiece import types as old
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
-from mathterpiece.middle.evaluate import CONSTANTS, Closure, Evaluator, NotKnown, TooDeep, wrap
+from mathterpiece.middle.evaluate import (
+    CONSTANTS,
+    Closure,
+    Evaluator,
+    NotKnown,
+    TooDeep,
+    holds_object,
+    wrap,
+)
 from mathterpiece.middle.prove import (
     SHAPE_ATTRIBUTES,
     _label,
@@ -478,7 +486,7 @@ class _Lowerer:
                 if x in env:
                     raise NotKnown
         try:
-            return self.evaluator.evaluate(node, self.values)
+            v = self.evaluator.evaluate(node, self.values)
         except TooDeep:
             # Rule call-depth-limit.
             raise CompileError(
@@ -486,6 +494,10 @@ class _Lowerer:
             ) from None
         except (NotKnown, RecursionError, TypeError, ValueError, ZeroDivisionError):
             raise NotKnown from None
+        if holds_object(v):
+            # The .mtpc refers to an object by its id, which lowering writes from the expression.
+            raise NotKnown
+        return v
 
     def type_of(self, node: Node) -> old.Type:
         return old_type(_strip_ranges(self.prover.type_of_node(node)))

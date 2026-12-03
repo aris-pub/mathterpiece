@@ -60,6 +60,31 @@ class Closure:
     result: tuple | None = None
 
 
+@dataclass(frozen=True)
+class ObjectValue:
+    """An object, by the key of its declaration, as a value known when compiling."""
+
+    decl: int
+
+
+OBJECT_KINDS = frozenset(
+    """circle rect ellipse line triangle polyline polygon bezier curve arc ring text group row
+    column parametric scene formula""".split()
+)
+
+
+def holds_object(v) -> bool:
+    """Whether a value is an object or holds one, which the .mtpc writes as a reference and not
+    as a value."""
+    if isinstance(v, ObjectValue):
+        return True
+    if isinstance(v, (list, tuple)):
+        return any(holds_object(x) for x in v)
+    if isinstance(v, dict):
+        return any(holds_object(x) for x in v.values())
+    return False
+
+
 def _label(node: Node) -> str | None:
     if isinstance(node, Form) and node.items and isinstance(node.items[0], Name):
         first = node.items[0]
@@ -133,6 +158,10 @@ class Evaluator:
                 return CONSTANTS[node.text]
             if decl is not None and decl.kind == "builtin":
                 return ("builtin", node.text)
+            if decl is not None and decl.kind in OBJECT_KINDS:
+                # A name that refers to an object is known when compiling (Rule
+                # known-when-compiling), though its attributes may not be.
+                return ObjectValue(node.decl)
             if node.decl in self.functions:
                 params, body = self.functions[node.decl]
                 return Closure(
