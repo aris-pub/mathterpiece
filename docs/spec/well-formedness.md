@@ -111,12 +111,9 @@ as in `(on-drag c c.pos (<= c.x 5) (>= c.y 0))`, and `c.pos.x` and `c.pos[0]` ar
 
 :::{admonition} Code differs
 :class: note
-- The runtime does not refuse a list of the wrong length: `constrain` brings only a single number
-  into its conditions ({doc}`evaluation`, the note under {numref}`number-limit`).
-- The compiler refuses a guard only when its limit reads the target directly (`compiler.py:4486`,
-  `condition`), so a limit that reads the target through a bound variable compiles.
-
-Bead mtp-ydd4.7.44.
+The runtime does not refuse a list of the wrong length: `Runtime.constrain` (web/src/runtime.ts)
+brings only a single number into its conditions, and `one-of`, so a list that breaks `(length n)`
+is written. Bead mtp-08wd.59.
 :::
 
 ## The prover
@@ -358,11 +355,3 @@ With `(int k 1 (>= 0) (<= 5))`, `(if (< k 3) A B)` sets the range of `k` to 0 to
 `(/ 1 x)` is a `real` there. In `(if (and (> k 0) (< k 3)) A B)`, the condition is the `if` of the
 rewrite of `and`, which is not a comparison, so the range of `k` in A is not narrowed.
 
-:::{admonition} Code differs
-:class: note
-The compiler has no narrowing. So
-`(func[real] f (((int (>= 0) (<= 5)) k)) (if (= k 0) 0 (/ 1 k)))` is the error "this value may be
-none" at `(/ 1 k)`, although `k` in that branch is from 1 to 5. examples/spiral-of-copies.mtp
-compiles today only because the compiler checks each copy of a `foreach` with its own value of `k`
-(mtp-08wd.1). Bead mtp-ydd4.7.55.
-:::

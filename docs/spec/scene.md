@@ -227,9 +227,8 @@ defaults ({numref}`font-parts`).
 
 :::{admonition} Code differs
 :class: note
-- The compiler names the shape `bezier` `curve` (compiler.py:313). Bead mtp-qnws.
-- A text takes its font with `(font F)`, the attribute `font`, whose default is `none` for the
-  font of the page (compiler.py:332). Bead mtp-1vyc.
+`(curve b)` in a scene compiles, to the same shape as `(bezier b)`, so `curve` still names a shape.
+Bead mtp-qnws.
 :::
 
 This rule exists to fix what the runtime draws for each kind of shape.
@@ -344,12 +343,6 @@ apply, are not decided. The options:
   rotation, then the shift, so that a shape turns about its own origin.
 :::
 
-:::{admonition} Code differs
-:class: note
-The compiler has no frame attributes: a shape takes `(translate P)` and `(transform T)`, applied in
-that order (compiler.py:217-220, web/src/runtime.ts:410-428). Bead mtp-1vyc.
-:::
-
 ## Collections
 
 This rule exists to fix the named arguments of the forms that declare a group.
@@ -381,12 +374,6 @@ attribute of it, of the type and with the default in the signature. The one exce
 these, its `name` and its `members` ({numref}`members`), a group has no attribute of its own.
 ````
 
-:::{admonition} Code differs
-:class: note
-The compiler has no frame attributes on a collection, only `(translate P)` and `(transform T)`
-(compiler.py:334). Bead mtp-1vyc.
-:::
-
 This rule exists to define what reading and writing an attribute of a collection does, when the attribute belongs to its members.
 
 ```{rule} spreads
@@ -400,13 +387,6 @@ may be written to in {numref}`writable-targets`.
 So with `(group g (circle a (r 1)) (circle b (r 2)))`, `g.r` is `{1 2}`, and a movement of `g.r` to
 3 writes 3 to `a.r` and to `b.r`. With `(group h (circle a (r 1)) (group k (circle b (r 2))))`,
 `h.r` is `{1 {2}}`, and a write of 3 to `h.r` writes 3 to `a.r` and to `b.r`.
-
-:::{admonition} Code differs
-:class: note
-Reading a spread of an attribute that a member does not have is the compile error "every member of g
-must have 'r'" (compiler.py:6571), and so is a spread over a member that is a collection, as `h.r`
-above. Bead mtp-ydd4.7.104.
-:::
 
 ## Defaults on a group and on a shape declared with a motif
 
@@ -547,9 +527,9 @@ the body of an `M` in the order written, at the place of the `M` in the order of
 
 :::{admonition} Code differs
 :class: note
-The compiler writes a shape declared with a motif as a collection of the shapes of its body (bead
-mtp-ar1u), and uses `(translate P)` and `(transform T)` for its frame (compiler.py:339). Bead
-mtp-1vyc.
+The compiler reads a shape declared with a motif as a collection when it is read by an index:
+with `d1` above, `(. (. d1 0) 'r')` compiles, and reads the `r` of `d1.c`, though `d1` has no
+members. The .mtpc writes `d1` with the shapes of its body as its members. Bead mtp-ar1u.
 :::
 
 This rule exists to define the shape that `(V …)` declares for a variant `V`.

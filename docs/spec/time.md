@@ -47,13 +47,6 @@ at 1, and `(movement grow c.r (to 2) (duration 1))` declares a movement named `g
 and a `(move …)` with a `from` are syntactic sugar ({numref}`sugar-rewrites`), so `(jump k 3)` is
 a movement of duration 0, and `(wait 1)` is a movement that writes to nothing for 1 second.
 
-:::{admonition} Code differs
-:class: note
-The compiler calls a movement a transition, declared with `(transition t TARGET …)`, and reads `from`
-as an argument of the movement and not as syntactic sugar (compiler.py:3117-3180). It has no `lag`.
-Beads mtp-kir3 and mtp-idcs.
-:::
-
 This rule exists to define the value that a movement writes to its target at each instant, which makes a movement a function of time.
 
 ```{rule} movement-value
@@ -149,12 +142,6 @@ movement lasts 0.5 seconds and the second 2 seconds. Every member of an `(in-ord
 that writes 0.5 to `k` at 1 second and 1 at 2 seconds, and `(jump k 3)` in one that writes 3 at its
 start.
 
-:::{admonition} Code differs
-:class: note
-The compiler applies the defaults of an animation, an `in-order` and an `at-once` to every movement
-inside them, at any depth, and not only to their members (compiler.py:3308-3330). Bead mtp-ydd4.7.26.
-:::
-
 This rule exists so that the compiler can compute the start of every member of a movement group, relative to the start of the group.
 
 ```{rule} known-durations
@@ -183,12 +170,6 @@ one member and the start of the next. The movement of `b` starts at 0.25 seconds
 `(with-lag (defaults (lag 0.25) (duration 1)) (move a (to 1)) (move b (to 1)) (move c (to 1)))`.
 `(at-once (foreach d dots (move d.r (to 0) (duration 1))))` results in a movement that shrinks every
 dot at once.
-
-:::{admonition} Code differs
-:class: note
-The compiler has no `with-lag` and no `lag`: `in-order` and `at-once` are the only movement groups,
-and each places its members as the lags 1 and 0 do. Beads mtp-idcs and mtp-08wd.10.
-:::
 
 This rule exists to order the movements that start at the same instant, by the order of the members of their movement groups.
 
@@ -233,12 +214,6 @@ second 1 too. A movement with no `from` carries on in each
 round from where the round before left its target, and a movement with a `from` jumps back to it,
 since its `from` is a `jump` ({numref}`sugar-rewrites`). A movement in the second round reads what
 the reader changed during the first round ({numref}`ends-read-at-start`).
-
-:::{admonition} Code differs
-:class: note
-The compiler has `(loop n)` and `(loop)` in place of `(rounds n)` and `(rounds none)`, and only an `(animation …)` takes them (compiler.py:3268-3285), and an animation is a movement
-group and not a template in the compiler. Bead mtp-cg47.
-:::
 
 This rule exists so that an expression may read how long a movement lasts, including a movement that never ends.
 
@@ -329,16 +304,6 @@ seed, and any other argument is a compile error.
 
 So `(dice-roll s)` results in a movement that writes to the seed `s`, with the animation `dice-roll`
 of the file rand, `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`.
-
-:::{admonition} Code differs
-:class: note
-The compiler calls an animation a choreo, declared with `(choreo …)`, and writes out each
-`(C …)` for a choreo `C` where it is written (compiler.py:1907-1980), and checks the body again
-for each one. It also compiles once on its own each choreo whose parameters all have defaults. It
-takes only arguments known when compiling, and binds a parameter that is not a seed, and whose
-argument is a name, to that name, so that a movement whose target is the parameter writes to what
-the name refers to (mtp-ydd4.7.56).
-:::
 
 ## Names of movements in a movement group
 

@@ -174,8 +174,9 @@ A value is written as JSON and read by its type, which is always written with it
 
 | Type | Written |
 |---|---|
-| `int`, `real` | a number |
-| `ratio` | `[numerator, denominator]`, in lowest terms |
+| `int` | a number when its absolute value is below 2⁵³, and otherwise a string of its decimal digits, with `-` before them when it is negative, such as `"1152921504606846977"` |
+| `real` | a number |
+| `ratio` | `[numerator, denominator]`, in lowest terms, with the denominator above 0 and each of the two written as an int |
 | `complex` | `[re, im]` |
 | `bool` | `true`, `false` |
 | `string`, a choice type | a string |

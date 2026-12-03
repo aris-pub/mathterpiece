@@ -470,11 +470,10 @@ describe("a shape whose position is worked out from other attributes", () => {
     pass(0.5);
     press("pl-x");
     pass(1.5);
-    // A list of points jumps at the end of its move, so the points had not moved yet.
-    expect(v("pl", "points")).toEqual([
-      [5, 0],
-      [5, 2],
-    ]);
+    // The points were half way along their move, at [0 0] and [1 1], when the writer of x stopped
+    // it (docs/spec/time.md, discrete-targets). Shifting them by 4.5 is not exact in binary.
+    const points = (v("pl", "points") as number[][]).flat();
+    expect(points.map((x) => Number(x.toFixed(9)))).toEqual([4.5, 0, 5.5, 1]);
   });
 
   it("a polyline's writer of x and a writer of its y never meet", () => {

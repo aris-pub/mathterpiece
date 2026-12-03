@@ -373,7 +373,7 @@ export class Showings implements Showing {
     const from = move.fromGiven ? move.from : start?.now;
     const to = move.toGiven ? move.to : start?.base;
     const v = leaf === id ? value : along(from, to, move.along, move.moves);
-    if (attr === "drawn" || move.moves === "jump") {
+    if (attr === "drawn" || move.moves === "jump" || move.moves === "list") {
       s.own.set(attr, { kind: "value", value: v });
       return;
     }

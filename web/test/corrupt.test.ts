@@ -184,7 +184,7 @@ function schemaRefusal(change: (doc: Raw, at: (name: string) => Raw) => void): s
 
 describe("the schema refuses a .mtpc", () => {
   const cases: [string, string, Parameters<typeof schemaRefusal>[0]][] = [
-    ["with a let name that does not end in # and a number", "does not have the form", (_, at) => {
+    ["with a let name that does not end in # and a number", "/bound/2/0/0,", (_, at) => {
       at("e")["attrs"]["x"]["bound"][2][0][0] = "q";
     }],
     ["with a type in the type table that holds a position in it", "/type-table/", (doc) => {
@@ -199,7 +199,7 @@ describe("the schema refuses a .mtpc", () => {
     ["with a literal bool that is not a bool", "must be true or false", (_, at) => {
       at("m")["value"]["bound"][3] = ["lit", "bool", 2];
     }],
-    ["with a color that is not a color", "does not have the form", (_, at) => {
+    ["with a color that is not a color", "/fill/free,", (_, at) => {
       at("c")["attrs"]["fill"] = { type: "color", free: "red" };
     }],
     ["with an interpolated string whose type is not a string", "/objects/", (_, at) => {

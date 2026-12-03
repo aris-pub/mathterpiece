@@ -1,0 +1,6 @@
+; Ints beyond 2^53 and ratios whose parts are beyond it, which the .mtpc writes as digits.
+(int big (+ (^ 2 60) 1))
+(ratio third (/ (^ 2 60) 3))
+(list[ratio] parts {1/3 (/ (^ 2 70) 7)})
+(int n 1 (>= 0) (<= 100))
+(bool exact (= (* third 3) (^ 2 (+ n 59))))

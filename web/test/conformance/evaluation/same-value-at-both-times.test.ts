@@ -84,16 +84,101 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
     );
   });
 
-  it.fails("a ratio (mtp-ydd4.7.13: the runtime computes ratios as doubles)", () => {
+  it("a ratio", () => {
     const [rt, v] = live(`(int n 2 (>= 0) (<= 10)) (bool a (= (+ (/ n 10) 1/5) 3/10))`);
     rt.write(rt.id("n"), null, 1);
     expect(v("a")).toBe(true);
   });
 
-  it.fails("an int beyond 2^53 (mtp-ydd4.7.13: the runtime computes ints as doubles)", () => {
+  it("an int beyond 2^53", () => {
     const [rt, v] = live(`(int n 1 (>= 0) (<= 100)) (int a (+ (^ 2 n) 1))`);
     rt.write(rt.id("n"), null, 60);
     expect(BigInt(v("a") as number)).toBe(2n ** 60n + 1n);
+  });
+
+  it("a ratio shown in a string", () => {
+    const [rt, v] = live(`(int n 2 (>= 0) (<= 10)) (string folded f'{(/ 3 10)}') (string drawn f'{(/ n 10)}')`);
+    rt.write(rt.id("n"), null, 3);
+    expect(v("drawn")).toBe(v("folded"));
+  });
+
+  it("an int beyond 2^53 shown in a string", () => {
+    const [rt, v] = live(`(int n 1 (>= 0) (<= 100))
+(string folded f'{(+ (^ 2 60) 1)} {(+ (^ 2 60) 1):,} {(+ (^ 2 60) 1):x}')
+(string drawn f'{(+ (^ 2 n) 1)} {(+ (^ 2 n) 1):,} {(+ (^ 2 n) 1):x}')`);
+    rt.write(rt.id("n"), null, 60);
+    expect(v("drawn")).toBe(v("folded"));
+  });
+
+  it("a ratio with a numerator beyond 2^53", () => {
+    const [rt, v] = live(`(int n 1 (>= 0) (<= 100))
+(ratio folded (/ (+ (^ 2 60) 1) 3))
+(ratio drawn (/ (+ (^ 2 n) 1) 3))
+(bool same (= drawn folded))
+(bool exact (= (* drawn 3) (+ (^ 2 n) 1)))
+(bool apart (!= (* drawn 3) (^ 2 n)))`);
+    rt.write(rt.id("n"), null, 60);
+    expect(v("same")).toBe(true);
+    expect(v("exact")).toBe(true);
+    expect(v("apart")).toBe(true);
+  });
+
+  it("a ratio read as a real", () => {
+    const [rt, v] = live(`(int n 2 (>= 0) (<= 10)) (real folded (/ 1 3)) (real drawn (/ n 3)) (real sine (sin (/ n 3)))`);
+    rt.write(rt.id("n"), null, 1);
+    expect(v("drawn")).toBe(v("folded"));
+    expect(v("sine")).toBe(Math.sin(1 / 3));
+  });
+
+  it("a sum of a list of ratios", () => {
+    const [rt, v] = live(`(int n 2 (>= 0) (<= 10))
+(list[ratio] xs {(/ n 10) 1/5})
+(bool a (= (sum xs) 3/10))
+(bool b (= (min xs) 1/10))`);
+    rt.write(rt.id("n"), null, 1);
+    expect(v("a")).toBe(true);
+    expect(v("b")).toBe(true);
+  });
+
+  it("an int and a ratio given to a function and given back", () => {
+    const [rt, v] = live(`(int n 2 (>= 0) (<= 100))
+(func half ((int k)) (/ k 2))
+(func plus ((ratio r)) (+ r 1/3))
+(bool a (= (plus (half n)) 5/6))
+(int big (+ (^ 2 n) 1))`);
+    rt.write(rt.id("n"), null, 1);
+    expect(v("a")).toBe(true);
+    rt.write(rt.id("n"), null, 60);
+    expect(BigInt(v("big") as bigint)).toBe(2n ** 60n + 1n);
+  });
+
+  // Math.exp and Math.log differ from the correctly rounded result for these values.
+  const transcendental: [string, (x: string) => string, number][] = [
+    ["exp", (x) => `(exp ${x})`, -0.18259651632236285],
+    ["log", (x) => `(log ${x})`, 10.550984760064562],
+    ["log to a base", (x) => `(log ${x} 3.7)`, 9.797238971423132],
+  ];
+  for (const [what, expr, x] of transcendental) {
+    it(what, () => {
+      const [folded, drawn] = bothTimes(expr, real(x), "real|none");
+      expect(drawn).toEqual(folded);
+    });
+  }
+
+  it("a generated exp or log", () => {
+    const cases = fc.array(
+      fc.oneof(
+        fc.tuple(fc.constant("(exp X)"), fc.double({ min: -760, max: 760, noNaN: true })),
+        fc.tuple(fc.constant("(log X)"), fc.double({ min: 1e-300, max: 1e6, noNaN: true })),
+        fc.tuple(fc.constant("(log X 10.0)"), fc.double({ min: 1e-300, max: 1e6, noNaN: true })),
+        fc.tuple(fc.constant("(log 7.0 X)"), fc.double({ min: 1e-6, max: 1e6, noNaN: true }).filter((b) => b !== 1)),
+      ),
+      { minLength: 1, maxLength: 12 },
+    );
+    fc.assert(
+      fc.property(cases, (cases) => bothTimesMany(cases).every(([folded, drawn]) => folded === drawn)),
+      { numRuns: 8 },
+    );
   });
 
   it("a mixed color", () => {

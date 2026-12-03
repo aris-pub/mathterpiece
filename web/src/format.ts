@@ -200,9 +200,15 @@ export function format(value: unknown, spec: string, kind: Kind): string {
     return pad(text, "", width, fill, align || "<");
   }
 
-  if (typeof value !== "number") throw new Error(`cannot format ${String(value)}`);
+  // An int beyond 2^53 keeps every digit where it is shown as an int, and is the nearest real
+  // anywhere else.
+  const big = typeof value === "bigint" ? value : null;
+  if (big !== null && !(kind === "int" && precision === undefined && (type === "" || "bcdoxXn".includes(type)))) {
+    return format(Number(big), spec, kind);
+  }
+  if (typeof value !== "number" && big === null) throw new Error(`cannot format ${String(value)}`);
   const isInt = kind === "int";
-  const x = isInt ? value : preround(value, type, precision);
+  const x = big !== null ? Number(big) : isInt ? (value as number) : preround(value as number, type, precision);
   if (!isInt && "bcdoxXn".includes(type) && type !== "") {
     throw new Error(`format spec ${JSON.stringify(spec)} needs an int`);
   }
@@ -215,7 +221,7 @@ export function format(value: unknown, spec: string, kind: Kind): string {
   let prefix = "";
 
   if (isInt && (type === "" || "bcdoxXn".includes(type))) {
-    const n = BigInt(Math.round(abs));
+    const n = big === null ? BigInt(Math.round(abs)) : big < 0n ? -big : big;
     const base = { b: 2, o: 8, x: 16, X: 16 }[type as "b"] ?? 10;
     body = n.toString(base);
     if (type === "X") body = body.toUpperCase();

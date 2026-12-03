@@ -3,6 +3,8 @@
 // the compiler has already proved where that may happen and typed the result to allow it. Every
 // result is clamped to the number limit (Rule number-limit, docs/spec/evaluation.md), so a result
 // past the largest binary64 number is not none.
+import { compare, exactOf, isBig, nearest, type Exact } from "./exact.ts";
+import { exp, log } from "./exp-log.ts";
 import { nextSeed } from "./random.ts";
 
 export class Complex {
@@ -228,41 +230,8 @@ function multiply(a: unknown, b: unknown): unknown {
 }
 
 /** The product of the arguments, item by item for points and lists, clamped once. */
-// A finite binary64 number as m × 2^e, with m a whole number, so that sums and products of
-// several numbers are worked out exactly and rounded once, as the compiler folds them
-// (docs/spec/evaluation.md, rule correctly-rounded-reals).
-function exactOf(x: number): [bigint, number] {
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, x);
-  const hi = view.getUint32(0);
-  const lo = view.getUint32(4);
-  const sign = hi >>> 31 ? -1n : 1n;
-  const exp = (hi >>> 20) & 0x7ff;
-  const frac = (BigInt(hi & 0xfffff) << 32n) | BigInt(lo);
-  if (exp === 0) return [sign * frac, -1074];
-  return [sign * ((1n << 52n) | frac), exp - 1075];
-}
-
-/** The binary64 number nearest to m × 2^e, ties to the even one. */
-function nearest(m: bigint, e: number): number {
-  if (m === 0n) return 0;
-  const negative = m < 0n;
-  let a = negative ? -m : m;
-  const bits = a.toString(2).length;
-  // The shift that leaves 53 bits, or fewer for a number below the smallest normal one.
-  let shift = Math.max(bits - 53, -1074 - e);
-  if (shift > 0) {
-    const rest = a & ((1n << BigInt(shift)) - 1n);
-    const half = 1n << BigInt(shift - 1);
-    a >>= BigInt(shift);
-    if (rest > half || (rest === half && (a & 1n) === 1n)) a += 1n;
-    e += shift;
-    shift = 0;
-  }
-  const v = Number(a) * 2 ** e;
-  return negative ? -v : v;
-}
-
+// Sums and products of several numbers are worked out exactly and rounded once, as the compiler
+// folds them (docs/spec/evaluation.md, rule correctly-rounded-reals).
 function exactProduct(xs: number[]): number {
   let m = 1n;
   let e = 0;
@@ -358,6 +327,10 @@ function equalLong(a: unknown[], b: unknown[]): boolean {
 /** Two values of one type equal: colors as colors, points and lists item by item. */
 export function equal(a: unknown, b: unknown): boolean {
   if (a === null || b === null) return a === b;
+  if (isBig(a) || isBig(b)) {
+    const number = (x: unknown) => typeof x === "number" || isBig(x);
+    return number(a) && number(b) && compare(a as Exact, b as Exact) === 0;
+  }
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
     if (a.length >= LONG) return equalLong(a, b);
@@ -403,7 +376,14 @@ export function wrapInto(v: number, lo: number, hi: number): number {
 }
 
 function lerp(a: unknown, b: unknown, t: number): unknown {
-  if (Array.isArray(a)) return a.map((x: number, i) => x + ((b as number[])[i]! - x) * t);
+  // A color that is none is the transparent color (docs/spec/builtins.md, number-functions).
+  if (typeof a === "string" || typeof b === "string") return mix((a ?? "#00000000") as string, (b ?? "#00000000") as string, t);
+  if (Array.isArray(a)) {
+    const bs = b as unknown[];
+    // lerp of two lists of different lengths is none (docs/spec/evaluation.md).
+    check(a.length === bs.length);
+    return a.map((x, i) => lerp(x, bs[i], t));
+  }
   return (a as number) + ((b as number) - (a as number)) * t;
 }
 
@@ -499,13 +479,6 @@ function extreme(pick: (...xs: number[]) => number, args: unknown[]): number {
   return pick(...xs);
 }
 
-function log(x: number, base?: number): number {
-  check(x > 0);
-  if (base === undefined) return Math.log(x);
-  check(base > 0 && base !== 1);
-  return Math.log(x) / Math.log(base);
-}
-
 type Impl = (...args: unknown[]) => unknown;
 const n = (f: (x: number) => number): Impl => (x) => limit(f(x as number));
 
@@ -567,16 +540,19 @@ export const BUILTINS: Record<string, Impl> = {
   round: (x, decimals) => limit(roundHalfAway(x as number, (decimals as number | undefined) ?? 0)),
   floor: n(Math.floor),
   ceil: n(Math.ceil),
-  exp: n(Math.exp),
-  log: (x, b) => limit(log(x as number, b as number | undefined)),
+  // e^x past 709.8 is past the number limit, as the compiler gives it without working it out.
+  exp: n((x) => (x > 709.8 ? LIMIT : exp(x))),
+  log: (x, b) => {
+    const v = log(x as number, b as number | undefined);
+    check(v !== undefined);
+    return limit(v!);
+  },
   min: (...xs) => extreme(Math.min, xs),
   max: (...xs) => extreme(Math.max, xs),
   lerp: (a, b, t) => {
     if (t === null) return null;
     const u = Math.min(Math.max(t as number, 0), 1);
-    // A color that is none is the transparent color (docs/spec/builtins.md, number-functions).
-    if (typeof a === "string" || typeof b === "string") return mix((a ?? "#00000000") as string, (b ?? "#00000000") as string, u);
-    if (a === null || b === null) return null;
+    if ((a === null || b === null) && typeof a !== "string" && typeof b !== "string") return null;
     return clamp(lerp(a, b, u));
   },
   sin: n(Math.sin),

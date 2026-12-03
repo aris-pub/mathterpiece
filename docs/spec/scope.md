@@ -117,19 +117,6 @@ after the scene in its body, a {term}`control` must come after the {term}`views 
 use the name of copy k - 1, which comes before it, and may never use the name of copy k + 1. By {numref}`import-declares-names`, a
 name that an import makes usable may be used only after the import.
 
-:::{admonition} Code differs
-:class: note
-The compiler reads every import of a file before any other form (`compiler.py:745`, `imports`),
-so a name from an import may be used above the import. Bead mtp-ydd4.7.12.
-:::
-
-:::{admonition} Code differs
-:class: note
-In the scene and in the body of a motif, the compiler follows this. In a group,
-`compiler.py:5166` (`shape_here`) keeps every `exists-when` until all the members are declared, so
-`(group g (exists-when c true) (circle|none c))` compiles. Bead mtp-ydd4.7.10 makes it an error.
-:::
-
 ## What a name refers to
 
 This rule exists so that every compiler resolves each name to the same declaration.
@@ -183,13 +170,6 @@ shape of the scene that has the name of a top-level function. Since the scene ma
 shapes in two groups of the scene never have the same name. Two copies of a `foreach` declare
 different names, as `@'dot-{k}'` does.
 
-:::{admonition} Code differs
-:class: note
-The compiler does not check that the names of one `let` are all different (`compiler.py:6670`,
-`let`, and `compiler.py:959`, `body_let`), so `(let ((a 1) (a 2)) a)` compiles, and is 2. Bead
-mtp-ydd4.7.41.
-:::
-
 This rule exists so that a name inside a motif never means something other than the same name at the top level of its file.
 
 ```{rule} motif-names-hide-nothing
@@ -232,11 +212,6 @@ they are ordinary declarations of its files ({doc}`stdlib`), which a source brin
 
 :::{admonition} Code differs
 :class: note
-`compiler.py:99` (`RESERVED`) forbids only the names `scene`, `animation`, `transition`, `move`,
-`in-order`, `at-once`, `when`, `else`, `true`, `false`, `none`, `const`, `self`, `doc`, `free`, `set`
-and `primitive`, so the name `self` is refused everywhere. The special forms of `compiler.py:122` (`SPECIAL`) and the types
-are forbidden only as the name of a function (`compiler.py:181`, `NOT_FUNCTION_NAMES`), so a
-variable may be named `if`, and a function may not take the name of a constant. A name bound by
-`let` is checked against neither (`_Compiler.let`, `compiler.py:6663`). Bead mtp-ydd4.7.35 makes
-the compiler follow the rule.
+A call `(none)` after `(func none () 1)` is written in the .mtpc as a call of the literal `none`.
+Bead mtp-ydd4.7.35.
 :::

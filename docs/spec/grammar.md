@@ -365,8 +365,8 @@ written in a body.
 
 :::{admonition} Code differs
 :class: note
-The compiler accepts a scene, a motif and a function in a `foreach` at the top level. Bead mtp-8qeb makes
-each a compile error.
+The compiler accepts a scene, a motif and a function in a `foreach` at the top level
+(`_Resolver.foreach` in mathterpiece/middle/resolve.py). Bead mtp-8qeb makes each a compile error.
 :::
 
 So a `let` and a `foreach` that are replaced by their items may never be written among the positional arguments or the
@@ -377,15 +377,13 @@ written among the steps of an animation, and `(circle c (let ((k 2)) (r k)))` is
 
 :::{admonition} Code differs
 :class: note
-- A `let` is an error in the body of an animation, a choreo, an `at-once` and an `in-order`
-  (`compiler.py:3018`, `steps`), though a `let` inside a `foreach` there compiles. `let` and
-  `foreach` are errors in a namespace and a formula, and the body of a canvas, a readout or a
-  display allows them only around listeners. Bead mtp-ydd4.7.8 allows them in every body marked
-  "yes" in {numref}`bodies-table`.
-- `compiler.py:5158` (`shape_here`) expands every item of a shape, so
-  `(circle c (let ((k 2)) (r k)))` and `(circle c (foreach i 1 (r 2)))` compile, and the circle
-  in each has a radius of 2. Bead mtp-ydd4.7.9 makes a `let` or a `foreach` among the arguments of a
-  form an error.
+- `let` and `foreach` are errors in a palette (`_Rewriter.sugar_palette` in
+  mathterpiece/middle/rewrite.py), an interface (`_Resolver.interface` in
+  mathterpiece/middle/resolve.py) and a `defaults` (`_Resolver.defaults`), and a `foreach` is an
+  error in a record (`_Prover.item` in mathterpiece/middle/prove.py). Bead mtp-ydd4.7.8 allows them
+  in every body marked "yes" in {numref}`bodies-table`.
+- A `foreach` in the body of a function compiles: `(func f () (foreach i 2 i))` is accepted, and
+  the .mtpc holds a body that calls `none`. Bead mtp-08wd.48 makes it a compile error.
 :::
 
 ## Imports
