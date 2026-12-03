@@ -103,6 +103,17 @@ class Refined(Type):
         return "(" + " ".join(parts) + ")"
 
 
+def default_number(t: Refined) -> Fraction | float | None:
+    """The default value of a refined number type, None when it has none (Rule type-values)."""
+    below = t.lo is not None and (t.lo > 0 or t.lo == 0 and t.lo_open)
+    above = t.hi is not None and (t.hi < 0 or t.hi == 0 and t.hi_open)
+    if not (below or above):
+        return Fraction(0)
+    if t.lo is not None and not t.lo_open:
+        return t.lo
+    return t.hi if t.hi is not None and not t.hi_open else None
+
+
 @dataclass(frozen=True)
 class Modular(Type):
     base: Type

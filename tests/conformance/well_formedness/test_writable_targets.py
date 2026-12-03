@@ -585,10 +585,10 @@ class TestTargetsChosenByAKnownString:
     @pytest.mark.parametrize("label", ["drawn", "opacity"])
     def test_the_movement_of_an_on_show(self, label):
         src = (
-            "(canvas v2 s (on-show c (at-once (move c.drawn (to 1) (duration 1))"
-            " (move c.opacity (to 1) (duration 0)) (move (. c fr) (to 2) (duration 1)))))"
+            "(canvas v2 s (on-show bd (at-once (move bd.drawn (to 1) (duration 1))"
+            " (move bd.opacity (to 1) (duration 0)) (move (. bd fr) (to 2) (duration 1)))))"
         )
-        same_as(src.replace(f"c.{label}", halves(f"(. c '{label}')")), src.replace("fr", "'r'"))
+        same_as(src.replace(f"bd.{label}", halves(f"(. bd '{label}')")), src.replace("fr", "'r'"))
 
 
 def each_of(strings: str, body: str) -> str:
@@ -797,3 +797,296 @@ class TestTargetsChosenByAParameterOfAnAnimation:
             "(animation an ((string k)) (move (. a k) (to 1))) (button b (an 'x'))",
             "check-bodies-once",
         )
+
+
+def refused_alone(src: str, label: str) -> None:
+    """The source, with no other declarations, is a compile error that cites the rule."""
+    with pytest.raises(CompileError) as e:
+        accepted(src)
+    assert label in e.value.rules
+
+
+@rule("writable-targets")
+class TestMovementsInAForeachOfAMovementGroup:
+    @pytest.mark.parametrize("group", ["at-once", "in-order", "with-lag"])
+    @pytest.mark.parametrize("value", ["(* 2 w)", "const@3"])
+    def test_a_variable_that_is_not_free(self, group, value):
+        src = f"(real w 1) (real x {value}) (button b ({group} (foreach i 2 (move x (to i)))))"
+        refused_alone(src, "writable-targets")
+
+    @pytest.mark.parametrize("group", ["at-once", "in-order", "with-lag"])
+    def test_a_const_attribute(self, group):
+        src = (
+            "(scene s (group g (circle a (r 1)) (circle d (r const@2)))) (canvas v s)"
+            f" (button b ({group} (foreach i 2 (move d.r (to 1)))))"
+        )
+        refused_alone(src, "writable-targets")
+
+    @pytest.mark.parametrize("shapes", ["{a d}", "g.members"])
+    def test_a_shape_that_the_foreach_runs_over(self, shapes):
+        src = (
+            "(scene s (group g (circle a (r 1)) (circle d (r R)))) (canvas v s)"
+            f" (button b (at-once (foreach p {shapes} (move p.r (to 1)))))"
+        )
+        accepted(src.replace("R", "2"))
+        refused_alone(src.replace("R", "const@2"), "writable-targets")
+
+    def test_a_foreach_in_a_foreach(self):
+        src = (
+            "(real x X) (button b (in-order (foreach i 2 (at-once (foreach j 2"
+            " (in-order (move x (to i))))))))"
+        )
+        refused_alone(src.replace("X", "const@1"), "writable-targets")
+
+    def test_a_free_variable(self):
+        accepted("(real x 1) (button b (in-order (foreach i 2 (move x (to i)))))")
+
+    def test_a_guard(self):
+        accepted(
+            "(real x 1) (scene s (circle c (r 1)))"
+            " (canvas v s (on-click c (in-order (foreach i 2 (move x (to i)))) (<= x 1)))"
+        )
+
+    def test_a_name_built_from_the_foreach_name(self):
+        src = (
+            "(foreach i 2 (real @'v-{i}' V))"
+            " (button b (at-once (foreach i 2 (move @'v-{i}' (to 1)))))"
+        )
+        d = mtpc(src.replace("V", "0"))
+        (steps,) = [o["steps"] for o in d["objects"] if o.get("steps")]
+        assert [x[1] for x in steps[1:]] == [[d["names"][f"v-{i}"], None] for i in (0, 1)]
+        refused_alone(src.replace("V", "const@0"), "writable-targets")
+
+
+@rule("writable-targets")
+class TestAttributesOfShapesOfAMotif:
+    SPREAD = "(color z #'red') (motif m () (circle c FILL) (rect e)) (scene s (m d)) "
+
+    def test_a_spread_over_the_shapes_of_the_body(self):
+        accepted(self.SPREAD.replace("FILL", "") + button("d.fill", "#'blue'"))
+        for fill in ("(fill z)", "(fill const@#'red')"):
+            src = self.SPREAD.replace("FILL", fill)
+            refused_alone(src + button("d.fill", "#'blue'"), "writable-targets")
+            accepted(src + button("d.stroke", "#'blue'"))
+
+    def test_a_spread_over_a_motif_in_the_body_of_a_motif(self):
+        src = (
+            "(color z #'red') (motif m () (circle c (fill z))) (motif n () (m inner) (rect e))"
+            " (scene s (n d)) "
+        )
+        refused_alone(src + button("d.fill", "#'blue'"), "writable-targets")
+        accepted(src + button("d.opacity", "1"))
+
+    def test_a_spread_over_a_group_that_holds_a_shape_of_a_motif(self):
+        src = (
+            "(color z #'red') (motif m () (circle c (fill FILL)))"
+            " (scene s (group g (m d) (circle e))) "
+        )
+        accepted(src.replace("FILL", "#'red'") + button("g.fill", "#'blue'"))
+        refused_alone(src.replace("FILL", "z") + button("g.fill", "#'blue'"), "writable-targets")
+
+    @pytest.mark.parametrize("given", ["(k 4)", "(k const@4)", ""])
+    def test_a_const_parameter(self, given):
+        src = (
+            f"(motif m (((real (>= 0)) k const@1)) (circle c (r k))) (scene s (m d {given}))"
+            " (slider sl d.k (from 0) (to 2))"
+        )
+        refused_alone(src, "writable-targets")
+
+    @pytest.mark.parametrize("label", ["j", "k"])
+    @pytest.mark.parametrize("given", [True, False])
+    def test_a_const_parameter_of_a_variant_of_a_motif(self, label, given):
+        src = (
+            "(motif m (((real (>= 0)) k const@1)) (circle c (r k)))"
+            " (variant w (((real (>= 0)) j const@1)) (m_ (x j)))"
+            f" (scene s (w d {f'({label} 4)' if given else ''})) "
+        )
+        refused_alone(src + button(f"d.{label}"), "writable-targets")
+
+
+@rule("writable-targets")
+class TestAPosWrittenWithConst:
+    @pytest.mark.parametrize("p", ["const@[1 2]", "const@p"])
+    @pytest.mark.parametrize("target, to", [("w.x", "2"), ("w.y", "2"), ("w.pos", "[2 2]")])
+    def test_the_x_and_the_y_are_const(self, p, target, to):
+        src = f"(point p const@[1 2]) (scene s (circle w (r 1) (pos {p}))) "
+        compile_error(src + button(target, to))
+
+
+@rule("writable-targets")
+class TestTargetsChosenWhileDrawing:
+    SHAPES = "(bool t T) (scene s (circle b (r 1)) (circle d (r 1))) "
+
+    @pytest.mark.parametrize(
+        "writer", ["(button q (move W (to 2)))", "(slider q W (from 0) (to 2))"]
+    )
+    def test_a_shape_chosen_by_an_if(self, writer):
+        src = self.SHAPES + writer.replace("W", "(. (if t b d) 'r')")
+        refused_alone(src.replace("T", "true"), "writable-targets")
+        accepted(src.replace("T", "const@true"))
+
+    def test_a_let_name_whose_value_is_an_if(self):
+        src = self.SHAPES + "(let ((e (if t b d))) (button q (move e.r (to 2))))"
+        refused_alone(src.replace("T", "true"), "writable-targets")
+        accepted(src.replace("T", "const@true"))
+
+
+@rule("writable-targets")
+class TestComputedIndices:
+    LIST = "(list[real] xs (length 3) {0 1 2}) (int n 1 (>= 0) (<= 2)) "
+
+    @pytest.mark.parametrize("index", ["(+ 0 1)", "(- 1)", "(- 2 1)"])
+    @pytest.mark.parametrize(
+        "writer", ["(button b (move W (to 1)))", "(slider sl W (from 0) (to 1))"]
+    )
+    def test_an_item_of_a_list(self, index, writer):
+        accepted(self.LIST + writer.replace("W", f"xs[{index}]"))
+        refused_alone(self.LIST + writer.replace("W", "xs[n]"), "writable-targets")
+
+    def test_an_item_chosen_by_the_name_of_a_foreach(self):
+        accepted(self.LIST + "(foreach i 2 (button @'b-{i}' (move xs[i] (to 1))))")
+        accepted(self.LIST + "(button b (at-once (foreach i 2 (move xs[(+ i 1)] (to 1)))))")
+
+    @pytest.mark.parametrize("index, name", [("(- 1 1)", "a"), ("(- 1)", "e"), ("-1", "e")])
+    def test_a_member_of_a_group(self, index, name):
+        src = "(int n 0 (>= 0) (<= 1)) (scene s (group g (circle a (r 1)) (circle e (r 1)))) "
+        d = mtpc(src + button(f"g[{index}].r"))
+        assert written_to(d) == [[d["names"][name], "r"]]
+        refused_alone(src + button("g[(- 1 n)].r"), "writable-targets")
+
+
+@rule("writable-targets")
+class TestOnShowAndOnHideOfAConstAttribute:
+    @pytest.mark.parametrize("kind, to", [("on-show", "1"), ("on-hide", "0")])
+    @pytest.mark.parametrize("r, opacity", [("X", "1"), ("1", "X")])
+    def test_a_const_attribute(self, kind, to, r, opacity):
+        src = (
+            f"(real k 1 (>= 0) (<= 1)) (scene s (circle c (r {r}) (opacity {opacity})))"
+            f" (canvas v s ({kind} c (at-once (move c.drawn (to {to})) (move c.opacity (to {to}))"
+            " (move c.r (to 2)))))"
+        )
+        accepted(src.replace("X", "k"))
+        refused_alone(src.replace("X", "const@1"), "writable-targets")
+
+    def test_an_animation_used_in_an_on_show(self):
+        src = (
+            "(scene s (circle c (r R))) (animation go ((circle w)) (at-once"
+            " (move w.drawn (to 1)) (move w.opacity (to 1)) (move w.r (to 2))))"
+            " (canvas v s (on-show c (go c)))"
+        )
+        accepted(src.replace("R", "1"))
+        refused_alone(src.replace("R", "const@1"), "writable-targets")
+
+
+@rule("writable-targets")
+class TestFieldsOfARecord:
+    RECORD = "(real w 1) (record rr (real m V) (real n 1) (record in (real z V))) "
+
+    @pytest.mark.parametrize("target", ["rr.m", "rr.in.z", "(. rr 'm')", "(. rr (concat 'm' ''))"])
+    @pytest.mark.parametrize(
+        "writer", ["(button b (move W (to 1)))", "(slider sl W (from 0) (to 1))"]
+    )
+    def test_a_field(self, target, writer):
+        src = self.RECORD + writer.replace("W", target)
+        accepted(src.replace("V", "1"))
+        refused_alone(src.replace("V", "const@1"), "writable-targets")
+        refused_alone(src.replace("V", "(* 2 w)"), "writable-targets")
+
+    def test_another_field_of_a_record_with_a_const_field(self):
+        accepted(self.RECORD.replace("V", "const@1") + button("rr.n"))
+
+    def test_the_x_of_a_point(self):
+        src = "(record rr (point p V)) " + button("rr.p.x")
+        accepted(src.replace("V", "[0 0]"))
+        refused_alone(src.replace("V", "const@[0 0]"), "writable-targets")
+
+    def test_an_item_of_a_list(self):
+        src = "(record rr (list[real] xs (length 2) V)) " + button("rr.xs[0]")
+        accepted(src.replace("V", "{1 2}"))
+        refused_alone(src.replace("V", "const@{1 2}"), "writable-targets")
+
+
+@rule("writable-targets")
+class TestWritersNamedByAShape:
+    """The name of a shape is known when compiling, so a writer may have a name built from it."""
+
+    SHAPES = "(scene s (group g (circle a (r 1)) (circle e (r 1)))) (canvas v s) "
+
+    @pytest.mark.parametrize("over", ["{a e}", "g.members"])
+    @pytest.mark.parametrize("writer", ["(slider N p.r (from 0) (to 1))", "(number-field N p.r)"])
+    def test_the_target_and_the_name_of_a_control(self, over, writer):
+        src = f"(foreach p {over} {writer.replace('N', "@'w-{p.name}'")})"
+        d = mtpc(self.SHAPES + src)
+        for shape in "ae":
+            control = d["objects"][d["names"][f"w-{shape}"]]
+            assert control["target"] == [d["names"][shape], "r"]
+
+    def test_the_name_of_a_button(self):
+        d = mtpc(self.SHAPES + "(foreach p {a e} (button @'w-{p.name}' (move p.r (to 1))))")
+        assert {"w-a", "w-e"} <= set(d["names"])
+
+
+@rule("expected-types")
+class TestTheTypeOfEachCopyOfATarget:
+    """The expected type of a written value is the type of the target in the same copy."""
+
+    TWO = "(T q V) (color z #'red') "
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}' (to X))))",
+            "(button b (at-once (foreach k {'q' 'z'} (move @'{k}' (to X)))))",
+            "(animation an (((string (one-of 'q' 'z')) k)) (move @'{k}' (to X)))",
+        ],
+    )
+    def test_a_variable(self, src):
+        mixed = self.TWO.replace("T q V", "real q 1") + src
+        same = self.TWO.replace("T q V", "color q #'blue'") + src
+        refused_alone(mixed.replace("X", "1"), "form-types")
+        refused_alone(mixed.replace("X", "#'blue'"), "form-types")
+        accepted(mixed.replace("X", "@'{k}'"))
+        accepted(same.replace("X", "#'blue'"))
+        refused_alone(same.replace("X", "1"), "form-types")
+
+    def test_an_attribute(self):
+        src = (
+            "(scene s (line q (to [1 1])) (arc z (r 1) (from 0) (to 90)))"
+            " (foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}'.from (to X))))"
+        )
+        refused_alone(src.replace("X", "0"), "form-types")
+        refused_alone(src.replace("X", "[0 0]"), "form-types")
+        accepted(src.replace("X", "@'{k}'.from"))
+
+    def test_an_int_and_a_real(self):
+        src = "(int q 1) (real z 1) (foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}' (to X))))"
+        accepted(src.replace("X", "2"))
+        refused_alone(src.replace("X", "1.5"), "form-types")
+
+    def test_one_variable_of_a_union_type(self):
+        src = "(real|color q 1) (real|color z 1) "
+        accepted(src + "(foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}' (to 1))))")
+
+
+@rule("form-types")
+class TestTermsOfAFormula:
+    """A formula has a term for each mark in its string, and no other."""
+
+    @pytest.mark.parametrize("target", ["f.a.fill", "(. (. f 'a') 'fill')"])
+    def test_a_movement_of_a_term(self, target):
+        write = button(target, "#'red'")
+        refused_alone("(formula f '$a b$') " + write, "form-types")
+        refused_alone("(formula f $'\\term{b}{x}') " + write, "form-types")
+        d = mtpc("(formula f $'\\term{a}{x}') " + write)
+        assert written_to(d) == [[d["names"]["f.a"], "fill"]]
+
+    def test_a_read_of_a_term(self):
+        read = " (color|none c f.a.fill)"
+        refused_alone("(formula f '$a b$')" + read, "form-types")
+        accepted("(formula f $'\\term{a}{x}')" + read)
+        accepted("(formula f (if true $'\\term{a}{x}' '')) " + read)
+        refused_alone("(formula f (if true $'\\term{b}{x}' '')) " + read, "form-types")
+
+    def test_the_other_parts_of_a_formula(self):
+        src = "(formula f $'\\term{a}{x}' (doc 'd') (real q 1))"
+        accepted(src + " (real v f.q) (string n f.name) (string t f.doc)")

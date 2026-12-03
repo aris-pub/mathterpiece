@@ -72,3 +72,36 @@ class TestDotPart:
     def test_a_member_named_like_an_attribute_of_another_kind_of_collection(self):
         # gap is an attribute of a row and of a column, and not of a group.
         accepted("(scene s (group g (circle gap (r 1))))")
+
+
+THINGS = (
+    "(scene s (group g (circle a (r 1)) (circle b (r 2)))) (point p [1 2]) (complex c 1i)"
+    " (record rr (real m 1)) (string k 'x') (string fx const@'x') "
+)
+
+
+@rule("dot-name-part")
+class TestAnAttributeIsChosenWhenCompiling:
+    """A K that chooses an attribute is known when compiling."""
+
+    @pytest.mark.parametrize("whole", ["a", "p", "rr", "c", "(. g 0)", "#'red'", "'ab'", "{1 2}"])
+    @pytest.mark.parametrize("key", ["k", "(concat k '')", "(if true k 'x')"])
+    def test_a_string_known_only_while_drawing(self, whole, key):
+        compile_error(THINGS + f"(real|none v (. {whole} {key}))")
+
+    def test_a_let_name(self):
+        compile_error(THINGS + "(real v (let ((j k)) (. a j)))")
+        accepted(THINGS + "(real v (let ((j fx)) (. a j)))")
+
+    @pytest.mark.parametrize("whole", ["a", "p", "(. g 0)"])
+    def test_a_const_string(self, whole):
+        accepted(THINGS + f"(real v (. {whole} fx))")
+
+    def test_the_name_of_a_foreach(self):
+        accepted(THINGS + "(foreach j {'x' 'y'} (real @'v-{j}' (. a j)))")
+        src = "(string k V) (scene s (circle a (r 1)) (foreach j {k 'y'} (circle_ (x (. a j)))))"
+        accepted(src.replace("V", "const@'x'"))
+        compile_error(src.replace("V", "'x'"))
+
+    def test_a_member_of_a_group_may_be_chosen_while_drawing(self):
+        accepted(THINGS + "((string (one-of 'a' 'b')) which 'a') (real v (. (. g which) 'r'))")

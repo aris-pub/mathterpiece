@@ -906,8 +906,13 @@ class _Lowerer:
         name that S spells (Rule names-from-values)."""
         if isinstance(node, Form) and node.items:
             if _label(node) == "name" and len(node.items) == 2:
+                s = node.items[1]
                 try:
-                    return self.written_name(self.known(node.items[1]), node)
+                    text = self.known_or_not(s)
+                    if text is NOT_KNOWN:
+                        # The name of a shape is known when compiling, as p.name in a foreach.
+                        text = self.known(self.with_known_parts(s, None))
+                    return self.written_name(text, node)
                 except NotKnown:
                     return node
             items = [self.instantiate(x) for x in node.items]
@@ -1975,7 +1980,8 @@ class _Lowerer:
             whole = self.object_of(e.args[0])
             key = e.args[1].value
             members = self.model.objects[whole].members if whole is not None else ()
-            if isinstance(key, int) and not isinstance(key, bool) and 0 <= key < len(members):
+            n = len(members)
+            if isinstance(key, int) and not isinstance(key, bool) and -n <= key < n:
                 return members[key]
             if isinstance(key, str):
                 return next((m for m in members if self.model.objects[m].name == key), None)
@@ -3595,13 +3601,10 @@ def _default_value(t: new.Type):
             return base.one_of[0]
         if _strip(base) == new.STRING:
             return ""
-        lo, hi = base.lo, base.hi
-        core = _strip(base)
-        zero = 0.0 if core == new.REAL else 0
-        if lo is not None and Fraction(lo) > 0 or hi is not None and Fraction(hi) < 0:
-            v = lo if lo is not None and Fraction(lo) > 0 else hi
-            return float(v) if core == new.REAL else _plain(v)
-        return zero
+        v = new.default_number(base)
+        if v is None:
+            return 0
+        return float(v) if _strip(base) == new.REAL else _plain(v)
     core = _strip(base)
     return {
         new.INT: 0,

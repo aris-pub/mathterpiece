@@ -81,7 +81,7 @@ class TestWritesToACopy:
             "(button b (move d-0.a (to 2)))",
             "(button b (move g[0].a (to 2)))",
             "(canvas v s (foreach p g.members (on-click p (move p.a (to 2)))))",
-            "(animation t ((shape p)) (move p.a (to 2))) (button b (t d-0))",
+            "(animation t ((m p)) (move p.a (to 2))) (button b (t d-0))",
         ],
     )
     @pytest.mark.parametrize("name", ["@'d-{i}'", "none"])

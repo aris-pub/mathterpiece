@@ -33,3 +33,48 @@ class TestOnViewReadsNoTarget:
 
     def test_an_on_ready_may_read_its_target(self):
         accepted(canvas("(on-ready (move k (to (+ k 1)) (duration 1)))"))
+
+
+@rule("on-view-reads-no-target")
+class TestAnAnimationWithAShapeAsItsArgument:
+    """The rule holds after the expand step, with the argument in place of the parameter."""
+
+    @pytest.mark.parametrize(
+        "to, use, ok",
+        [
+            ("(+ w.x 1)", "(an a)", False),
+            ("(+ w.y 1)", "(an a)", True),
+            ("(. w.pos 0)", "(an a)", False),
+            ("(+ a.x 1)", "(an a)", False),
+            ("(+ a.x 1)", "(an b)", True),
+            ("(+ w.x 1)", "(in-order (an a) (wait 1))", False),
+            ("(+ w.x 1)", "(in-order (two a) (wait 1))", False),
+            ("(+ w.y 1)", "(in-order (two a) (wait 1))", True),
+        ],
+    )
+    def test_the_to_of_its_movement(self, to, use, ok):
+        src = (
+            "(scene s (circle a (r 1)) (circle b (r 1)))"
+            f" (animation an ((circle w)) (move w.x (to {to}) (duration 1)))"
+            " (animation two ((circle u)) (in-order (an u) (wait 1)))"
+            f" (canvas v s (on-view {use}))"
+        )
+        accepted(src) if ok else compile_error(src)
+
+    @pytest.mark.parametrize("use, ok", [("(an a b)", True), ("(an a a)", False)])
+    def test_two_shapes(self, use, ok):
+        src = (
+            "(scene s (circle a (r 1)) (circle b (r 1)))"
+            " (animation an ((circle w) (circle u)) (move w.x (to u.x) (duration 1)))"
+            f" (canvas v s (on-view {use}))"
+        )
+        accepted(src) if ok else compile_error(src)
+
+    @pytest.mark.parametrize("t, ok", [("a.y", True), ("(+ a.x 1)", False)])
+    def test_a_parameter_of_the_to_whose_argument_reads_the_target(self, t, ok):
+        src = (
+            "(scene s (circle a (r 1)))"
+            " (animation an ((circle w) (real t)) (move w.x (to t) (duration 1)))"
+            f" (canvas v s (on-view (an a {t})))"
+        )
+        accepted(src) if ok else compile_error(src)
