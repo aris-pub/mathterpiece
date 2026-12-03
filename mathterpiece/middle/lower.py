@@ -32,6 +32,7 @@ from mathterpiece.middle.evaluate import (
 from mathterpiece.middle.prove import (
     COLLECTION_ATTRIBUTES,
     NOT_KNOWN,
+    RANGE_ITEMS,
     SHAPE_ATTRIBUTES,
     _is_condition,
     _label,
@@ -189,6 +190,12 @@ class _Lowerer:
         self.written = written
         # The names built from strings in the copies of a foreach, by their text.
         self.built: dict[str, int] = {}
+        # For each variable of a copy of a foreach that may be none, the tests for whether the
+        # copy is there (Rule foreach-bounded-length).
+        self.below: dict[int, list[Node]] = {}
+        # The references that read such a variable from outside its copy, each with the key of
+        # the variable.
+        self.maybe_absent: dict[int, int] = {}
         # For a motif declared inside a let or a foreach, the values of the names of that copy.
         self.captured: dict[int, dict] = {}
         self.prover = prover
@@ -724,7 +731,7 @@ class _Lowerer:
             r = self.prover_range(node.items[2])
             if r is None:
                 return
-            over, bound = int(r[1]), node.items[2]
+            over, bound = min(int(r[1]), RANGE_ITEMS), node.items[2]
         items = list(range(over)) if isinstance(over, int) and not isinstance(over, bool) else over
         if not isinstance(items, list):
             return
@@ -874,6 +881,8 @@ class _Lowerer:
         test = Form((self.builtin_ref("<"), IntLit(k, count.pos), count), count.pos)
         for i in range(first, len(self.model.objects)):
             obj = self.model.objects[i]
+            if obj.kind == "variable":
+                self.below.setdefault(i, []).append(test)
             if obj.parent != parent or obj.kind in ("variable",):
                 continue
             here = self.attribute(test, old.BOOL)
@@ -2658,6 +2667,13 @@ class _Lowerer:
             t = self.prover.types.get(ref.decl, new.UNKNOWN)
             if new.has_none(self.prover.type_of_node(node)) and not new.has_none(t):
                 # The copy may be none where it is read here (Rule foreach-bounded-length).
+                d = self.resolved.decls[ref.decl]
+                if d.kind == "variable":
+                    # A key of its own, which has no value, so that the read is not folded.
+                    key = max(self.resolved.decls) + 1
+                    self.resolved.decls[key] = Decl(key, ref.text, "binding", node.pos)
+                    self.maybe_absent[key] = ref.decl
+                    ref = Ref(ref.text, key, node.pos)
                 self.prover.name_types[id(ref)] = (ref, new.union(t, new.NONE))
             return ref
         if isinstance(node, Form):
@@ -2861,6 +2877,8 @@ class _Lowerer:
             if bound == "pointer":
                 return Expr("local", old.POINT, (bound,))
             return Expr("local", t, (bound,))
+        if node.decl in self.maybe_absent:
+            return self.read_of_copy(node, t)
         decl = self.resolved.decls.get(node.decl)
         if decl is not None and decl.kind == "builtin":
             if node.text in CONSTANTS:
@@ -2885,6 +2903,17 @@ class _Lowerer:
                 t = obj.value.type
             return Expr("read", t, (i, None, None), frozenset({(i, None)}))
         return Expr("obj", obj.type, (i,))
+
+    def read_of_copy(self, node: Ref, t: old.Type) -> Expr:
+        """A read of a variable of a copy of a foreach from where the copy may be none, which is
+        none while it is (Rule foreach-bounded-length)."""
+        i = self.ids[self.maybe_absent[node.decl]]
+        obj = self.model.objects[i]
+        out = Expr("read", obj.value.type, (i, None, None), frozenset({(i, None)}))
+        for test in reversed(self.below.get(i, ())):
+            here = self.expr(test, {})
+            out = Expr("if", t, (here, out, _lit(t, None)), _deps(here, out))
+        return out
 
     def closure(self, f: Closure, t: old.Type, node: Node) -> Expr:
         """A function known when compiling that a name holds, such as a parameter of an

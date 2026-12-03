@@ -109,3 +109,81 @@ class TestReadsOfACopyThatMayBeNone:
     def test_a_listener_on_a_copy_that_may_be_none(self):
         src = COPIES.format(lo=0, over="n")
         accepted(src + "(canvas v s (on-click c-4 (move c-4.r (to 2))) (on-drag c-3 c-3.pos))")
+
+
+VARIABLES = "(int n 3 (>= {lo}) (<= 5)) (foreach k {over} (real @'v-{{k}}' {value})) "
+
+
+@rule("foreach-bounded-length")
+class TestAVariableOfACopyThatMayBeNone:
+    @pytest.mark.parametrize("over", ["n", "(range 0 n)", "(range 0 (+ n 0) (gap 1))"])
+    @pytest.mark.parametrize("value", ["0", "k", "const@k", "(* 2 k)", "(* k n)"])
+    def test_a_read_from_outside_the_foreach_may_be_none(self, over, value):
+        src = VARIABLES.format(lo=0, over=over, value=value)
+        for read in ("v-4", "v-0", "(name 'v-2')"):
+            compile_error(src + f"(real w {read})")
+            accepted(src + f"(real|none w {read}) (real u (or? {read} 0))")
+
+    def test_a_copy_below_the_lower_end_of_the_count_is_never_none(self):
+        src = VARIABLES.format(lo=2, over="n", value="k")
+        accepted(src + "(real w v-0) (real u v-1)")
+        compile_error(src + "(real w v-2)")
+
+    def test_a_copy_of_a_foreach_over_a_known_list_is_never_none(self):
+        accepted(VARIABLES.format(lo=0, over="3", value="k") + "(real w v-2)")
+
+    def test_a_read_in_its_own_copy_or_of_a_copy_before_it_is_never_none(self):
+        accepted(
+            "(int n 3 (>= 0) (<= 5)) (foreach k n (real @'v-{k}' k) (real @'w-{k}' @'v-{k}')"
+            " (real @'u-{k}' (if (= k 0) 1 @'v-{(- k 1)}')))"
+        )
+
+    @pytest.mark.parametrize("value", ["k", "const@k", "(* k n)"])
+    def test_the_read_in_the_mtpc_tests_whether_the_copy_is_there(self, value):
+        d = mtpc(VARIABLES.format(lo=1, over="n", value=value) + "(real|none w v-4) (real u v-0)")
+        bound = obj(d, "w")["value"]["bound"]
+        n = d["names"]["n"]
+        assert bound[0] == "if"
+        assert bound[2] == [
+            "builtin",
+            "bool",
+            "<",
+            ["lit", "int", 4],
+            ["read", "int", n, None, None],
+        ]
+        assert bound[4] == ["lit", {"union": ["real", "none"]}, None]
+        assert [n, None] in obj(d, "w")["value"]["deps"]
+
+    def test_a_foreach_in_a_foreach(self):
+        src = (
+            "(int n 3 (>= 1) (<= 5)) (int m 1 (>= 0) (<= 2))"
+            " (foreach i n (foreach j m (real @'v-{i}-{j}' (+ i j))))"
+        )
+        compile_error(src + " (real w v-0-0)")
+        d = mtpc(src + " (real|none w v-2-1)")
+        deps = obj(d, "w")["value"]["deps"]
+        assert [d["names"]["n"], None] in deps and [d["names"]["m"], None] in deps
+
+    def test_the_length_of_a_list_in_a_copy_may_be_none(self):
+        src = "(int n 3 (>= 0) (<= 5)) (foreach k n (list[real] @'v-{k}' {1 2})) "
+        compile_error(src + "(int w v-4.length)")
+        accepted(src + "(int|none w v-4.length) (real|none u v-4[0])")
+
+    def test_the_variables_of_a_motif(self):
+        src = (
+            "(int n 3 (>= 1) (<= 5)) (motif m () (foreach k n (real @'v-{k}' k))"
+            " (circle c (r 1))) (scene s (m a)) "
+        )
+        accepted(src + "(real w a.v-0) (real|none u a.v-4)")
+        compile_error(src + "(real u a.v-4)")
+
+
+@rule("foreach-bounded-length")
+class TestNoBoundBelowTheNumberLimit:
+    @pytest.mark.parametrize(
+        "over", ["(floor c.r)", "(range 0 (floor c.r))", "(floor (dist [0 0] c.pos))"]
+    )
+    def test_a_range_that_ends_at_the_number_limit_is_an_error(self, over):
+        compile_error(
+            f"(scene s (circle c (r 3)) (foreach i {over} (rect_ (x i) (width 1) (height 1))))"
+        )

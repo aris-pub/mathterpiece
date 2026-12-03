@@ -61,6 +61,40 @@ class TestColorOf:
     def test_bad_text_in_every_expression_known_when_compiling_is_an_error(self, src):
         compile_error(src)
 
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach n {'red' 'blue'} (color @'c-{n}' (color-of n)))",
+            "(foreach i 2 (color @'c-{i}' (color-of (if (= i 0) 'red' 'blue'))))",
+            "(foreach i 2 (foreach n {'red' 'blue'} (color @'c-{i}-{n}' (color-of n))))",
+            "(foreach n {'red' 'blue'} (let ((t n)) (color @'c-{n}' (color-of t))))",
+            "(foreach n {'f0' '0f'} (color @'c-{n}' (color-of f'#{n}f')))",
+            "(scene s (foreach n {'red' 'blue'} (circle_ (r 1) (fill (color-of n)))))",
+        ],
+    )
+    def test_a_string_known_in_each_copy_of_a_foreach_is_a_color(self, src):
+        accepted(src)
+
+    def test_a_string_of_a_foreach_is_folded_to_its_color(self):
+        d = mtpc("(foreach n {'red' 'blue'} (color @'c-{n}' (color-of n)))")
+        assert obj(d, "c-blue")["value"]["free"] == "#0000ffff"
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach i 2 (color @'c-{i}' (color-of (if (= i 0) 'red' 'zzz'))))",
+            "(foreach n {'f0' 'zz'} (color @'c-{n}' (color-of f'#{n}f')))",
+            "(scene s (foreach n {'red' 'zzz'} (circle_ (r 1) (fill (color-of n)))))",
+        ],
+    )
+    def test_bad_text_in_one_copy_of_a_foreach_is_an_error(self, src):
+        compile_error(src)
+
+    def test_a_string_of_a_foreach_known_only_while_drawing_may_be_none(self):
+        src = "(string h 'red') (foreach i 2 (T @'c-{i}' (color-of h)))"
+        compile_error(src.replace("T", "color"))
+        accepted(src.replace("T", "color|none"))
+
     def test_a_string_known_only_while_drawing_is_read_while_drawing(self):
         d = raw_mtpc("(string h 'f00') (color|none k (color-of h))")
         bound = obj(d, "k")["value"]["bound"]

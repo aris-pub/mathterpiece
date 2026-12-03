@@ -1272,6 +1272,24 @@ class _Prover:
         except BadColor as e:
             self.bad_color(e)
 
+    def copied_color(self, node: Form) -> bool:
+        """Whether the S of a (color-of S) is known in every copy of the foreach forms around it,
+        each text checked (Rule color-literals)."""
+        s = node.items[1]
+        steps = self.place_of(node)
+        chain = tuple(x for x, _ in steps if x is not None) if steps is not None else ()
+        if not chain or not self.compile_time(s):
+            return False
+        direct, indirect = self.names_read(s)
+        for _, values in self.copies(chain, {}, {}):
+            if not self.reached(chain, values, direct, indirect):
+                continue
+            v = self.evaluate_in(s, self.with_lets(s, values))
+            if not isinstance(v, str):
+                return False
+            self.check_color(v, s)
+        return True
+
     def check_colors_of_instance(self, template: Form, given: dict) -> None:
         """Each (color-of S) in the body of a motif, with S known in this instance through its
         const parameters (Rules color-literals and const-value)."""
@@ -1538,7 +1556,7 @@ class _Prover:
         t = self.type_of_node(over)
         if _number(t) == 0:
             r = _rng(t)
-            return r is not None and r[1] < num.LIMIT
+            return r is not None and r[1] < num.REAL_LIMIT
         if isinstance(without_none(t), ListT) and without_none(t).length is not None:
             return True
         return self.list_bound(over)[0] is not None
@@ -2496,7 +2514,7 @@ class _Prover:
             if _number(over) == 0:
                 # From 0 to the upper end of the count, minus 1 (Rule range-rules).
                 r = _rng(over)
-                if self.read_while_drawing(node.items[2]) and (r is None or r[1] >= num.LIMIT):
+                if self.read_while_drawing(node.items[2]) and (r is None or r[1] >= num.REAL_LIMIT):
                     # Rule foreach-bounded-length.
                     self.fail(
                         "a foreach over a count known only while drawing needs an upper bound",
@@ -2809,7 +2827,11 @@ class _Prover:
         """Whether a copy may be none where it is read, at the copies of index: a copy of a foreach
         exists only while the copies of it before that one do."""
         t = _strip(without_none(self.types.get(key, UNKNOWN)))
-        if not (isinstance(t, Obj) and t.kind in ("motif", "variant", *SHAPE_ATTRIBUTES)):
+        d = self.decls.get(key)
+        if not (
+            (d is not None and d.kind == "variable")
+            or (isinstance(t, Obj) and t.kind in ("motif", "variant", *SHAPE_ATTRIBUTES))
+        ):
             return False
         return any(
             index.get(f, -1) < k or any(index.get(g) != i for g, i in around.items())
@@ -3191,9 +3213,10 @@ class _Prover:
         t = self.type_of_node(over)
         if _number(t) == 0:
             r = _rng(t)
-            if r is None or r[1] >= num.LIMIT:
+            if r is None or r[1] >= num.REAL_LIMIT:
                 return [NOT_KNOWN] * 2
-            return list(range(int(r[1])))
+            # More items than that make a range none (Rule expressions-that-evaluate-to-none).
+            return list(range(min(int(r[1]), RANGE_ITEMS)))
         if isinstance(without_none(t), ListT) and without_none(t).length is not None:
             return [NOT_KNOWN] * without_none(t).length
 
@@ -3227,7 +3250,7 @@ class _Prover:
             return None, None, None
         if "num" in named:
             r = _rng(self.type_of_node(named["num"]))
-            if r is None or r[1] >= num.LIMIT:
+            if r is None or r[1] >= num.REAL_LIMIT:
                 return None, None, None
             return min(int(r[1]), RANGE_ITEMS), None, None
         gap = known(named["gap"]) if "gap" in named else 1
@@ -3236,7 +3259,7 @@ class _Prover:
             return None, None, None
         span = hi[1] - lo[0] if gap > 0 else hi[0] - lo[1]
         bound = max(0, math.ceil(span / gap))
-        if bound >= num.LIMIT:
+        if bound >= num.REAL_LIMIT:
             return None, None, None
         start = known(given[0])
         return min(bound, RANGE_ITEMS), (None if start is NOT_KNOWN else start), gap
@@ -3854,7 +3877,7 @@ class _Prover:
                 text = v if isinstance(v, str) else None
             if text is not None:
                 for k in self.keys_named(text):
-                    if (k, text) in self.text_values:
+                    if (k, text) in self.text_values and not self.absent_at(k, text, {}):
                         ref = self.text_keys.setdefault((k, text), -(10**9) - len(self.text_keys))
                         extra[ref] = self.text_values[(k, text)]
                         return Ref(text, ref, x.pos)
@@ -4332,7 +4355,10 @@ class _Prover:
                 v = self.known(items[1])
                 if isinstance(v, str):
                     self.check_color(v, items[1])
-                return COLOR if isinstance(v, str) else union(COLOR, NONE)
+                    return COLOR
+                if self.copied_color(node):
+                    return COLOR
+                return union(COLOR, NONE)
             if label == "move":
                 self.move(node)
                 return Obj("movement")
