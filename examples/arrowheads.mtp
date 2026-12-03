@@ -21,7 +21,7 @@
   ; Where the vectors start, and the tips the reader drags: a faint disk under each head, declared
   ; first so the vectors can read them, and drawn first so the heads show on top. Everything is
   ; placed in the scene's own coordinates, so a tip's position is where it is drawn.
-  (point o [-2.2 -1.4] (const))
+  (point o const@[-2.2 -1.4])
   (group handles
     (circle a-tip (pos [0.8 -0.6]) (r 0.3) (fill red) (fill-opacity 0.18) (stroke none))
     (circle b-tip (like a-tip) (pos [-1.3 1]) (fill green)))

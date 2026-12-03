@@ -11,8 +11,8 @@
 (real clock 0 (>= 0))
 
 ; The duration of each step of hops, in order.
-(list[nonneg] steps {1.2 0.6 0.8 1.6 0.4 1} (const))
-(real total (sum steps) (const))
+(list[nonneg] steps const@{1.2 0.6 0.8 1.6 0.4 1})
+(real total const@(sum steps))
 
 (animation hops ()
   (move at (to [-1.5 2]) (duration steps[0]) (ease cubic-in-out))
@@ -28,7 +28,7 @@
 
 (scene board (background paper)
   ; Scene units per second, so the timeline spans from -4 to 4.
-  (real per-second (/ 8 total) (const))
+  (real per-second const@(/ 8 total))
 
   (circle dot (pos at) (r 0.25) (fill blue) (stroke none))
 

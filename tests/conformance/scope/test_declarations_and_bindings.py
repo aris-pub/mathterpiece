@@ -1,6 +1,6 @@
 """Conformance tests of the rule declarations-and-bindings (docs/spec/scope.md)."""
 
-from ._shared import AS_NAME, DOT, DRAG, accepted, compile_error, mtpc, obj, rule
+from ._shared import DOT, DRAG, accepted, compile_error, mtpc, obj, rule
 
 
 @rule("declarations-and-bindings")
@@ -21,18 +21,14 @@ class TestDeclarationsAndBindings:
         assert "k" not in bound["names"]
         assert len(bound["objects"]) == len(plain["objects"])
 
-    @AS_NAME
     def test_as_names_the_shape_being_declared_in_a_motif(self):
         accepted("(motif dot () (as me) (circle c (r 1)) (text_ (or? me.name 'a'))) " + DOT)
 
-    @AS_NAME
     def test_as_names_the_position_of_the_pointer(self):
         accepted(DRAG + "(canvas cv s (on-drag p (as ptr) (move a (to ptr.x))))")
 
-    @AS_NAME
     def test_the_language_binds_no_self(self):
         compile_error("(motif dot () (circle c (r 1)) (text_ (or? self.name 'a'))) " + DOT)
 
-    @AS_NAME
     def test_the_language_binds_no_pointer(self):
         compile_error(DRAG + "(canvas cv s (on-drag p (move a (to pointer.x))))")

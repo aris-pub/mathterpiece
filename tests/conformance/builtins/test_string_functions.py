@@ -6,7 +6,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import FMT, K, accepted, compile_error, has_type, pytest, rule, value, xfail
+from ._shared import K, accepted, compile_error, has_type, pytest, rule, value
 
 REALS = st.floats(-1e150, 1e150)
 
@@ -53,7 +53,6 @@ class TestFmt:
     def test_ints_reals_and_strings(self, expr, expected):
         assert fmt(expr) == expected
 
-    @FMT
     @pytest.mark.parametrize(
         "expr, expected",
         [
@@ -107,11 +106,6 @@ class TestFmt:
     def test_a_ratio_is_rounded_exactly(self):
         assert fmt("1/8 '.2f'") == "0.13"
 
-    @xfail(
-        "mtp-08wd.28",
-        "with more places than the shortest decimal has, fmt writes the digits of the binary "
-        "value: (fmt 536870912.0429688 '.8f') is '536870912.04296875', not '536870912.04296880'",
-    )
     @examples(300)
     @example(536870912.0429688, 8)
     @given(st.floats(-1e9, 1e9), st.integers(0, 8))
@@ -125,10 +119,7 @@ class TestFmt:
             "(string v (fmt true '>5'))",
             "(string v (fmt [1 2] '.2f'))",
             "(string v (fmt {1 2} '.2f'))",
-            pytest.param(
-                "(string v (fmt #'red'))",
-                marks=xfail("mtp-08wd.28", "fmt takes a color"),
-            ),
+            "(string v (fmt #'red'))",
             "(string v (fmt (fn x x)))",
             "(string v (fmt 1 2))",
         ],

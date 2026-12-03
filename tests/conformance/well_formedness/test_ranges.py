@@ -1,7 +1,6 @@
 """Conformance tests of the rule ranges (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    INT_LIMIT,
     INT_LIMIT_END,
     Fraction,
     accepted,
@@ -53,7 +52,6 @@ class TestRangesOfTypes:
         expr_range_is("(int n 1 (> 0))", "n", 1, INT_LIMIT_END, "int")
 
     # The binary64 number 1e150 lies below 10^150, so it is not the end of the range of an int.
-    @INT_LIMIT
     def test_the_range_of_an_int_ends_past_the_binary64_number_nearest_the_limit(self):
         compile_error(probe("int", "(<= 1e150)") + "(int n 1 (> 0)) (int|none v (probe n))")
 

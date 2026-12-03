@@ -4,7 +4,7 @@ What a movement writes at each instant is checked with the runtime. The compiler
 .mtpc the duration of each movement and an expression for its to, which the runtime reads when the
 movement starts."""
 
-from ._shared import JUMP, button, effect, ends, moves, mtpc, rule, target
+from ._shared import button, effect, ends, moves, mtpc, rule, target
 
 
 @rule("movement-value")
@@ -28,7 +28,6 @@ class TestMovementValue:
         assert "bound" in to
         assert to["deps"] == [[d["names"]["j"], None]]
 
-    @JUMP
     def test_a_jump_is_a_movement_of_duration_0(self):
         d = mtpc(button("(jump k 3)"))
         (step,) = moves(effect(d))

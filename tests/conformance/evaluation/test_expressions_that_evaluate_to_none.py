@@ -1,10 +1,8 @@
 """Conformance tests of the rule expressions-that-evaluate-to-none (docs/spec/evaluation.md)."""
 
 from ._shared import (
-    FOLDED_NONE,
     GIVES_NONE,
     GIVES_NONE_FOLD_REJECTS,
-    PICK,
     accepted,
     pytest,
     rule,
@@ -18,7 +16,6 @@ class TestOperationsThatGiveNone:
     def test_a_folded_call_gives_none(self, body, t, arg):
         assert value(f"(func f (({t} x)) {body}) (bool v (none? (f {arg})))", "v") is True
 
-    @FOLDED_NONE
     @pytest.mark.parametrize("body, t, arg", GIVES_NONE_FOLD_REJECTS)
     def test_a_folded_call_gives_none_and_is_not_rejected(self, body, t, arg):
         # Today the compiler rejects the call, as if its inputs were known in the prove step.
@@ -54,7 +51,6 @@ class TestOperationsThatGiveNone:
     def test_a_result_that_may_overflow_is_never_none(self, src):
         accepted(src)
 
-    @PICK
     def test_choice_on_a_list_that_is_not_empty_never_gives_none(self):
         accepted("(import rand choice) (rand-seed sd 1) (real v (choice {1 2}))")
 

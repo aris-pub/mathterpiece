@@ -1,6 +1,6 @@
 """Conformance tests of the rule foreach-bounded-length (docs/spec/core.md)."""
 
-from ._shared import BOUNDED_LIST, compile_error, mtpc, rule
+from ._shared import compile_error, mtpc, rule
 
 
 @rule("foreach-bounded-length")
@@ -10,7 +10,6 @@ class TestForeachBoundedLength:
         assert {f"c-{k}" for k in range(5)} <= set(d["names"])
         assert "c-5" not in d["names"]
 
-    @BOUNDED_LIST
     def test_a_range_known_only_while_drawing(self):
         d = mtpc(
             "(int n 3 (>= 0) (<= 5)) "

@@ -217,14 +217,19 @@ This rule exists to define how a movement group repeats its members.
 ```{rule} group-rounds
 Each time that a movement group plays its members is a round, which lasts from its start to the
 latest end of its members ({numref}`lag-starts`). A movement group with `(rounds n)` plays n rounds,
-one after another, and a movement group with `(rounds none)` plays rounds without end. Each round starts when the round before it ends, and every member
+one after another, and a movement group with `(rounds none)` plays rounds without end. Each round starts when the round before it ends, after every
+movement of that round, and every member
 starts again in it, so each movement reads its X0 and X1 again ({numref}`movement-value`). A
 movement group with `(rounds none)`, or with `(rounds n)` for an n above 1, whose round lasts 0 seconds is a
 compile error.
 ```
 
 So `(in-order (rounds none) (move a (to 1) (duration 1)) (move a (to 0) (duration 1)))` results in a
-movement that moves `a` to 1 and back, without end. A movement with no `from` carries on in each
+movement that moves `a` to 1 and back, without end. Two movements of different rounds never run at
+the same time, so they never write to the same container at the same time
+({numref}`movements-at-once`): in `(in-order (rounds 2) (move k (to 1) (duration 1)) (jump k 0))`,
+the jump of the first round, at second 1, comes before the move of the second round, which starts at
+second 1 too. A movement with no `from` carries on in each
 round from where the round before left its target, and a movement with a `from` jumps back to it,
 since its `from` is a `jump` ({numref}`sugar-rewrites`). A movement in the second round reads what
 the reader changed during the first round ({numref}`ends-read-at-start`).

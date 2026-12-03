@@ -132,3 +132,19 @@ describe("the product past the largest binary64 number", () => {
     expect(BUILTINS["^"]!(new Complex(1e150, 0), 3)).toEqual(new Complex(1e150, 0));
   });
 });
+
+describe("mix", () => {
+  // Each pair, worked out exactly, rounds a channel  // differently from the same mix in binary64 arithmetic.
+  it.each([
+    ["#cb4a12b9", "#52e4da8c", 0.3, "#ad7043ac"],
+    ["#8c7018ec", "#24bc5183", 0.3, "#787f23cd"],
+    ["#9f9899da", "#be54ed99", 0.1, "#a1939fd3"],
+    ["#2e823345", "#2a472972", 0.3, "#2c6a2f52"],
+  ])("rounds each channel of the exact mix of %s and %s once", (a, b, t, expected) => {
+    expect(BUILTINS["mix"]!(a, b, t)).toBe(expected);
+  });
+
+  it("takes a none color as transparent", () => {
+    expect(BUILTINS["mix"]!("none", "#ff0000ff", 0.5)).toBe("#ff000080");
+  });
+});

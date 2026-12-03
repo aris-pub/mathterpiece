@@ -1,8 +1,6 @@
 """Conformance tests of the rule list-functions (docs/spec/builtins.md)."""
 
 from ._shared import (
-    COUNT,
-    NAMES,
     XS,
     K,
     accepted,
@@ -12,7 +10,6 @@ from ._shared import (
     range_is,
     rule,
     value,
-    xfail,
 )
 
 CONCAT = "(fn ((string a) (string x)) (concat a x))"
@@ -35,7 +32,6 @@ class TestMap:
         accepted(f"{decls} (list[real|none] v (map ys (fn x (* 2 x))))")
         accepted(f"{decls} (list[real] v (map ys (fn ((real|none x)) (or? x 0))))")
 
-    @xfail("mtp-08wd.28", "map over a known list that holds none raises TypeError")
     def test_an_item_that_is_none_gives_none(self):
         assert value("(list[real|none] v (map {1 none} (fn x (* 2 x))))", "v") == [2, None]
 
@@ -56,24 +52,20 @@ class TestWhereAndFirst:
     def test_f_evaluates_to_a_bool(self):
         compile_error(f"{K} (list[real] v (where {XS} (fn x x)))")
 
-    @NAMES
     def test_first(self):
         assert value("(int|none v (first {1 4 9} (fn ((int k)) (> k 3))))", "v") == 4
         assert value("(int|none v (first {1 4 9} (fn ((int k)) (> k 10))))", "v") is None
 
-    @NAMES
     def test_the_type_of_first_includes_none(self):
         has_type(K, f"(first {XS} (fn x (> x 0)))", "real|none")
         compile_error(f"{K} (real v (first {XS} (fn x (> x 0))))")
 
-    @NAMES
     def test_the_range_of_first_is_the_range_of_the_items(self):
         range_is(K, f"(first {XS} (fn x (> x 1)))", 1, 3)
 
 
 @rule("list-functions")
 class TestSorted:
-    @NAMES
     @pytest.mark.parametrize(
         "src, expected",
         [
@@ -92,7 +84,6 @@ class TestSorted:
         compile_error("(list[int] v (sorted {1 2} (fn k (> k 1))))")
         compile_error("(list[int] v (sorted {2 1}))")
 
-    @NAMES
     def test_sorted_keeps_the_item_type(self):
         range_is(K, f"(. (sorted {XS} (fn x x)) 0)", 1, 3)
 
@@ -122,11 +113,9 @@ class TestCount:
         assert value("(int v (count {3 1 2} (fn k (> k 1))))", "v") == 2
         assert value("(int v (count {3 1 2} (fn k (> k 5))))", "v") == 0
 
-    @COUNT
     def test_count_takes_f(self):
         compile_error("(int v (count {3 1 2}))")
 
-    @COUNT
     def test_its_range_with_a_known_length(self):
         range_is(K, f"(count {XS} (fn x (> x 1)))", 0, 3, "int")
 

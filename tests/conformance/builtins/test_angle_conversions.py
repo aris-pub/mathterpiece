@@ -3,7 +3,6 @@
 import math
 
 from ._shared import (
-    DEGREES,
     K,
     accepted,
     compile_error,
@@ -49,8 +48,7 @@ class TestAngleConversions:
     def test_the_range_is_the_range_of_the_type(self, f):
         range_is("(real k 0.5 (>= 0) (<= 1))", f"({f} k)", None, None)
 
-    @DEGREES
     @pytest.mark.parametrize("f, expected", [("to-rad", math.pi / 2), ("to-turn", 0.25)])
     def test_to_rad_and_to_turn_take_an_angle(self, f, expected):
-        assert value(f"(angle a 450 (const)) (real v ({f} a))", "v") == expected
+        assert value(f"(angle a const@450) (real v ({f} a))", "v") == expected
         accepted(f"(angle a 30) (real v ({f} a))")

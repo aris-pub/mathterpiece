@@ -1,6 +1,6 @@
 """Conformance tests of the rule form-types (docs/spec/types.md)."""
 
-from ._shared import COLOR_OF, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("form-types")
@@ -38,7 +38,6 @@ class TestFormTypes:
     def test_an_expression_whose_type_is_a_subtype_of_the_expected_type(self, src):
         accepted(src)
 
-    @COLOR_OF
     def test_color_of(self):
         accepted("(color v (color-of 'red'))")
         accepted("(string s 'red') (color|none v (color-of s))")

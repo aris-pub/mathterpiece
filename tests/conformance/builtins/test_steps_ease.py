@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import STEPS, Fraction, accepted, compile_error, pytest, rule, value
+from ._shared import Fraction, accepted, compile_error, pytest, rule, value
 
 AMOUNT = st.integers(0, 16).map(lambda n: n / 16)
 
@@ -22,7 +22,6 @@ def move(ease: str, decls: str = "") -> str:
 
 @rule("steps-ease")
 class TestStepsEase:
-    @STEPS
     @pytest.mark.parametrize(
         "ease, t, expected",
         [
@@ -41,7 +40,6 @@ class TestStepsEase:
     def test_values(self, ease, t, expected):
         assert at(ease, t) == expected
 
-    @STEPS
     @examples(200)
     @given(st.integers(1, 10), AMOUNT, AMOUNT)
     def test_the_value_counts_the_times_at_or_before_t(self, n, p, t):
@@ -49,7 +47,6 @@ class TestStepsEase:
         expected = Fraction(sum(1 for x in times if x <= Fraction(t)), n)
         assert at(f"(steps {n} (at {p!r}))", t) == float(expected)
 
-    @STEPS
     def test_steps_is_an_ease(self):
         accepted(move("(steps 3)"))
         accepted(move("(steps 2 (at 0.5))"))

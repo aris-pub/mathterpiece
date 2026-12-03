@@ -8,7 +8,6 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    AS,
     MOVE,
     ON_SHAPE,
     POINTERMOVE,
@@ -32,13 +31,11 @@ class TestListenerArguments:
         assert found["priority"] == 900
         assert len(found["conditions"]) == 1
 
-    @AS
     def test_every_argument_of_an_on_pointermove(self):
         found = listener(mtpc(canvas(POINTERMOVE.format(args=ALL))), "on-pointermove")
         assert found["priority"] == 900
         assert len(found["conditions"]) == 1
 
-    @AS
     @pytest.mark.parametrize(
         "src",
         [

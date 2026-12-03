@@ -13,10 +13,7 @@ from ._shared import (
     real_var,
     rule,
     st,
-    xfail,
 )
-
-MODULAR = xfail("mtp-08wd.20", "(modular T lo hi) is not a type")
 
 
 @rule("range-rules")
@@ -94,9 +91,10 @@ class TestRangesOfReads:
     def test_an_item_of_a_list(self):
         expr_range_is("(list[(real (>= 0) (<= 1))] xs {0.5 1})", "(. xs 0)", 0, 1)
 
-    @MODULAR
     def test_a_modular_type(self):
-        expr_range_is("((modular int 0 4) m 1)", "m", 0, 4, "int")
+        # A modular type is a subtype only of itself, so the range is read through unwrap
+        # (Rule modular-types).
+        expr_range_is("((modular int 0 4) m 1)", "(unwrap m)", 0, 4, "int")
 
 
 @rule("range-rules")

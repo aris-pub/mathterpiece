@@ -4,7 +4,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import DISCRETE, JUMP, SCENE, accepted, compile_error, pytest, rule
+from ._shared import SCENE, accepted, compile_error, pytest, rule
 
 DISCRETE_TARGETS = [
     ("(bool shown false)", "shown", "true"),
@@ -29,16 +29,13 @@ class TestDiscreteTargets:
     def test_a_discrete_target_takes_a_duration_of_0(self, decl, name, to):
         accepted(f"{decl} (button b (move {name} (to {to}) (duration 0)))")
 
-    @JUMP
     def test_a_jump_of_a_bool(self):
         accepted("(bool shown false) (button b (jump shown true))")
 
-    @DISCRETE
     @pytest.mark.parametrize("decl,name,to", DISCRETE_TARGETS)
     def test_a_discrete_target_takes_no_other_duration(self, decl, name, to):
         compile_error(f"{decl} (button b (move {name} (to {to}) (duration 1)))")
 
-    @DISCRETE
     @examples(20)
     @example(0.5)
     @given(st.floats(1e-3, 1e3, allow_nan=False))

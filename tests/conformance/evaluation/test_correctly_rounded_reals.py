@@ -7,7 +7,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import ROUNDED, Fraction, clamped, pytest, rule, value, xfail
+from ._shared import Fraction, clamped, pytest, rule, value
 
 REALS = st.floats(-1e50, 1e50)
 
@@ -44,18 +44,12 @@ class TestCorrectlyRoundedReals:
     def test_sqrt(self, x):
         assert value(f"(real v (sqrt {x!r}))", "v") == float(Decimal(x).sqrt(PRECISE))
 
-    @xfail("mtp-ydd4.7.38", f"{COMPENSATED}: (+ 1.0 9007199254740992.0 1e-300) is 2^53")
     @examples(300)
     @example([1.0, 9007199254740992.0, 1e-300])
     @given(st.lists(REALS, min_size=3, max_size=4))
     def test_a_sum_of_several_reals_is_rounded_once(self, xs):
         assert value(f"(real v (+ {literals(xs)}))", "v") == clamped(sum(map(Fraction, xs)))
 
-    @xfail(
-        "mtp-ydd4.7.38",
-        "a product of several reals rounds after each step: (* 147.0 61273464317967.0 3.0) is "
-        "27021597764223444",
-    )
     @examples(300)
     @example([147.0, 61273464317967.0, 3.0])
     @given(st.lists(REALS, min_size=3, max_size=4))
@@ -68,17 +62,12 @@ class TestCorrectlyRoundedReals:
         assert value("(real v (sum {0.1 0.2 0.3}))", "v") == 0.6
 
     # math.fsum gives the exact sum of floats, rounded once.
-    @xfail(
-        "mtp-ydd4.7.38",
-        f"{COMPENSATED}: (sum {{1.0 9007199254740992.0 1e-300}}) is 2^53",
-    )
     @examples(300)
     @example([1.0, 9007199254740992.0, 1e-300])
     @given(st.lists(REALS, min_size=1, max_size=6))
     def test_sum_of_any_reals_rounds_once(self, xs):
         assert value(f"(real v (sum {{{literals(xs)}}}))", "v") == math.fsum(xs)
 
-    @ROUNDED
     @pytest.mark.parametrize("expr, exact", [("(sind 30)", 0.5), ("(cosd 60)", 0.5)])
     def test_the_functions_in_degrees(self, expr, exact):
         assert value(f"(real v {expr})", "v") == exact
@@ -89,22 +78,12 @@ class TestCorrectlyRoundedReals:
         exact = {"sind": [0.0, 1.0, 0.0, -1.0], "cosd": [1.0, 0.0, -1.0, 0.0]}[f][k % 4]
         assert value(f"(real v ({f} {90 * k}))", "v") == exact
 
-    @xfail(
-        "mtp-ydd4.7.38",
-        "exp is not correctly rounded: (exp 4.061178123878948) is 58.042652248484174, and the "
-        "exact value rounds to 58.04265224848418",
-    )
     @examples(300)
     @example(4.061178123878948)
     @given(st.floats(-300, 300))
     def test_exp(self, x):
         assert value(f"(real v (exp {x!r}))", "v") == float(Decimal(x).exp(PRECISE))
 
-    @xfail(
-        "mtp-ydd4.7.38",
-        "log is not correctly rounded: (log 1.542718478221884) is 0.43354610580928377, and the "
-        "exact value rounds to 0.4335461058092838",
-    )
     @examples(300)
     @example(1.542718478221884)
     @given(st.floats(0, 1e50, exclude_min=True))

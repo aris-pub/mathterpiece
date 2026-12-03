@@ -1,7 +1,6 @@
 """Conformance tests of the rule unproved-conditions (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    LIST_ITEM_CONDITION,
     accepted,
     compile_error,
     has_check,
@@ -72,7 +71,6 @@ class TestUnprovedConditions:
     def test_the_body_of_a_function_whose_result_type_has_no_none(self):
         compile_error("(func[(real (>= 0))] h ((real x)) x)")
 
-    @LIST_ITEM_CONDITION
     def test_an_item_of_a_list(self):
         compile_error("(real a 1) (list[(real (>= 0))] xs {a 1})")
 

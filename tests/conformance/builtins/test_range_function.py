@@ -5,7 +5,6 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    RANGE,
     Fraction,
     accepted,
     compile_error,
@@ -13,7 +12,6 @@ from ._shared import (
     range_is,
     rule,
     value,
-    xfail,
 )
 
 N = "(int n 3 (>= 2) (<= 5))"
@@ -24,8 +22,8 @@ class TestRangeFunction:
     @pytest.mark.parametrize(
         "expr, expected",
         [
-            pytest.param("(range 0 5)", [0, 1, 2, 3, 4], marks=RANGE),
-            pytest.param("(range 3 3)", [], marks=RANGE),
+            ("(range 0 5)", [0, 1, 2, 3, 4]),
+            ("(range 3 3)", []),
             ("(range 0 5 (gap 1))", [0, 1, 2, 3, 4]),
             ("(range 5 0 (gap -2))", [5, 3, 1]),
             ("(range 0 -3 (gap -1))", [0, -1, -2]),
@@ -41,11 +39,6 @@ class TestRangeFunction:
     def test_values(self, expr, expected):
         assert value(f"(list[real] v {expr})", "v") == expected
 
-    @xfail(
-        "mtp-ydd4.7.38",
-        "range with num rounds twice: (range 1.0 0.0 (num 3)) has the item 0.6666666666666667, and "
-        "the exact value 2/3 rounds to 0.6666666666666666",
-    )
     @examples(200)
     @example(1.0, 0.0, 3)
     @given(st.floats(-100, 100), st.floats(-100, 100), st.integers(2, 12))
@@ -60,7 +53,7 @@ class TestRangeFunction:
             "(range 0 4 (gap 2))",
             "(range 0 4 (num 3))",
             "(range 4 0 (gap -1))",
-            pytest.param("(range 0 4)", marks=RANGE),
+            "(range 0 4)",
         ],
     )
     def test_a_known_call_whose_items_are_whole_ints_is_a_list_of_ints(self, expr):

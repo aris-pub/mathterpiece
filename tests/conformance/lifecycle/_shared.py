@@ -7,25 +7,6 @@ from ..support import accepted, compile_error, mtpc, rejected
 rule = pytest.mark.rule
 
 
-def xfail(bead: str, why: str):
-    return pytest.mark.xfail(strict=True, reason=f"{bead}: {why}")
-
-
-GROUPS = xfail("mtp-cg47", "in-order and at-once are written only inside an (animation …)")
-
-ROUNDS = xfail("mtp-08wd.17", "a movement group repeats with (loop …), not (rounds …)")
-
-TEMPLATE = xfail("mtp-cg47", "an animation that takes parameters is declared with choreo")
-
-ONE_ON_VIEW = xfail("mtp-08wd.18", "the compiler accepts several on-view listeners in a canvas")
-
-VIEW_MOVEMENT = xfail("mtp-08wd.35", "an on-view and an on-ready with no movement compile")
-
-SHOW_DOC = xfail(
-    "mtp-cg47 and mtp-08wd.26",
-    "an at-once is written only inside an (animation …), and an on-show takes no (doc …)",
-)
-
 SCENE = (
     "(real k 0) (real j 0) (bool show false)"
     " (scene s (circle c (r 1)) (circle d (r 1)) (group g (circle a (r 1)) (circle e (r 2))))"
@@ -73,13 +54,6 @@ __all__ = [
     "mtpc",
     "rejected",
     "rule",
-    "xfail",
-    "GROUPS",
-    "ROUNDS",
-    "TEMPLATE",
-    "ONE_ON_VIEW",
-    "VIEW_MOVEMENT",
-    "SHOW_DOC",
     "SCENE",
     "MOVE",
     "VIEW_LISTENERS",

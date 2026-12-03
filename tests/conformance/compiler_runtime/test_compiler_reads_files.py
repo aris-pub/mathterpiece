@@ -6,7 +6,7 @@ from ._shared import REJECTION, in_folder, pytest, rule
 @rule("compiler-reads-files")
 class TestCompilerReadsFiles:
     def test_an_import_is_looked_for_next_to_the_file_first(self, tmp_path):
-        files = {"colors.mtp": "(color mine #'teal' (const))\n"}
+        files = {"colors.mtp": "(color mine const@#'teal')\n"}
         m = in_folder(tmp_path, files, "(import colors)\n(color v colors.mine)\n")
         assert "colors.mine" in m.names
 
@@ -17,7 +17,7 @@ class TestCompilerReadsFiles:
     def test_through_other_imports(self, tmp_path):
         files = {
             "a.mtp": "(import b)\n(color ink b.pen)\n",
-            "b.mtp": "(color pen #'teal' (const))\n",
+            "b.mtp": "(color pen const@#'teal')\n",
         }
         m = in_folder(tmp_path, files, "(import a)\n(color v a.ink)\n")
         assert "v" in m.names

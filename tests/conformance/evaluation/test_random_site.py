@@ -1,6 +1,6 @@
 """Conformance tests of the rule random-site (docs/spec/evaluation.md)."""
 
-from ._shared import RAND, SITES, _sites, mtpc, obj, rule
+from ._shared import RAND, _sites, mtpc, obj, rule
 
 
 @rule("random-site")
@@ -13,7 +13,6 @@ class TestRandomSite:
         d = mtpc(RAND + "(rand-seed s 1) (foreach i 3 (real @'k-{i}' (rand)))")
         assert _sites(d) == {"k-0": 0, "k-1": 1, "k-2": 2}
 
-    @SITES
     def test_the_order_in_which_the_attributes_of_a_shape_are_written(self):
         d = mtpc(RAND + "(rand-seed sd 1) (scene s (circle c (r (rand 1 2)) (x (rand 0 5))))")
         c = obj(d, "c")["attrs"]

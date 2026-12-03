@@ -4,7 +4,7 @@ The runtime works out the box of a shape, so these tests check what the compiler
 the built-in functions that read the box of every kind of shape, and the rows that place their
 members by their boxes."""
 
-from ._shared import BEZIER, SHAPES, TEXT_BOX, accepted, pytest, rule, scene
+from ._shared import SHAPES, accepted, pytest, rule, scene
 
 BOX_POINTS = ["top", "bottom", "left", "right", "top-left", "top-right", "bottom-left"]
 
@@ -15,11 +15,9 @@ class TestShapeBox:
     def test_every_kind_of_shape_has_a_box(self, kind):
         accepted(scene(SHAPES[kind]) + " (point v (bottom-right k))")
 
-    @TEXT_BOX
     def test_a_text_has_a_box(self):
         accepted(scene("(text k 'a')") + " (point v (bottom-right k))")
 
-    @BEZIER
     def test_a_bezier_has_a_box(self):
         accepted(scene("(bezier k)") + " (point v (bottom-right k))")
 

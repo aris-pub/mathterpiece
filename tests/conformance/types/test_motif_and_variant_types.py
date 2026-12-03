@@ -1,6 +1,6 @@
 """Conformance tests of the rule motif-and-variant-types (docs/spec/types.md)."""
 
-from ._shared import VARIANT_PARAMETER, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("motif-and-variant-types")
@@ -21,7 +21,6 @@ class TestMotifAndVariantTypes:
     def test_a_parameter_named_like_an_attribute(self):
         compile_error("(variant bar ((real width 1)) (rect_ (width width) (height 1)))")
 
-    @VARIANT_PARAMETER
     def test_a_parameter_that_the_shape_does_not_read(self):
         compile_error("(variant bar ((real p 0) (real q 1)) (rect_ (width 0.8) (height (* 5 p))))")
 

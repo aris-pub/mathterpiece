@@ -1,6 +1,6 @@
 """Conformance tests of the rule function-types (docs/spec/types.md)."""
 
-from ._shared import FUNCTION_VALUES, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("function-types")
@@ -13,7 +13,6 @@ class TestFunctionTypes:
     def test_the_type_of_fn_has_the_type_of_its_body_as_its_result(self):
         compile_error("(func g ((func[real real] h)) (h 2)) (real v (g (fn ((real x)) 'a')))")
 
-    @FUNCTION_VALUES
     @pytest.mark.parametrize(
         "src",
         [

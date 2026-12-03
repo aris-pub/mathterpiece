@@ -57,7 +57,7 @@ class TestDocstrings:
     @pytest.mark.parametrize(
         "src",
         [
-            "(motif m () (real k 1 doc@'d' (const)) (circle c (r k)))",
+            "(motif m () (real k 1 doc@'d' (>= 0)) (circle c (r k)))",
             "(motif m ((real r 1 (>= 0))) (real d (* 2 r) doc@'d') (circle c (r d)))",
         ],
     )
@@ -74,7 +74,7 @@ class TestDocstrings:
         assert "doc" not in obj(d, "a")["attrs"]["r"]
 
     def test_a_docstring_after_a_motif_body_variable_constraint_is_an_error(self):
-        compile_error("(motif m () (real k 1 (const) doc@'d') (circle c (r k)))")
+        compile_error("(motif m () (real k 1 (>= 0) doc@'d') (circle c (r k)))")
 
     def test_the_docstring_is_kept(self):
         assert obj(mtpc("(real k 1 doc@'the radius')"), "k")["doc"] == "the radius"

@@ -5,7 +5,6 @@ writes to the points, so these tests check what the compiler accepts: reads of x
 to them when each point is free."""
 
 from ._shared import (
-    BEZIER,
     POINT_SHAPES,
     SHAPES,
     accepted,
@@ -53,7 +52,6 @@ class TestPositions:
     def test_x_and_y_are_not_arguments(self, kind):
         compile_error(scene(f"{POINTS[kind][:-1]} (x 1))"))
 
-    @BEZIER
     def test_the_x_and_the_y_of_a_bezier(self):
         src = scene("(bezier k (from [0 0]) (to [2 0]) (controls {[1 1]}))")
         accepted(src + " (real v k.x) (real w k.y)")

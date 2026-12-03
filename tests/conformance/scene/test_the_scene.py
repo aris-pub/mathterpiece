@@ -1,9 +1,7 @@
 """Conformance tests of the rule the-scene (docs/spec/scene.md)."""
 
 from ._shared import (
-    DOC,
     FRAME,
-    FRAMES,
     accepted,
     compile_error,
     examples,
@@ -40,16 +38,13 @@ class TestTheScene:
     def test_a_background_that_is_not_a_color(self):
         compile_error("(scene s (background 3) (circle c))")
 
-    @FRAMES
     def test_the_frame_and_the_doc_have_defaults(self):
         same_meaning("(scene s (circle c))", f"(scene s {FRAME} (doc '') (circle c))")
 
-    @FRAMES
     def test_the_frame_is_attributes_of_the_scene(self):
         d = mtpc("(scene s (scale-y -1) (rotate 30) (circle c))")
         assert free(d, "s", "scale-y") == -1 and free(d, "s", "rotate") == 30
 
-    @DOC
     def test_the_doc_is_an_attribute_of_the_scene(self):
         assert value("(scene s (doc 'a disk') (circle c)) (string v s.doc)", "v") == "a disk"
 

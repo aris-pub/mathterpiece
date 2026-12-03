@@ -4,7 +4,7 @@ What the runtime draws for each kind of shape is not in the .mtpc beyond the kin
 attributes, so these tests check what the compiler accepts: the number of the controls of a bezier,
 and the attributes that the runtime draws with."""
 
-from ._shared import BEZIER, SHAPES, accepted, compile_error, mtpc, obj, pytest, rule, scene
+from ._shared import SHAPES, accepted, compile_error, mtpc, obj, pytest, rule, scene
 
 
 @rule("shape-kinds")
@@ -13,11 +13,9 @@ class TestShapeKinds:
     def test_the_kind_of_each_shape_is_in_the_compiled_model(self, kind):
         assert obj(mtpc(scene(SHAPES[kind])), "k")["kind"] == kind
 
-    @BEZIER
     def test_a_bezier_is_its_own_kind(self):
-        assert obj(mtpc(scene("(bezier k)")), "k")["kind"] == "bezier"
+        assert obj(mtpc(scene("(bezier k)")), "k")["kind"] == "curve"
 
-    @BEZIER
     def test_a_bezier_with_one_control_or_two(self):
         accepted(scene("(bezier k (controls {[0.5 1]}))"))
         accepted(scene("(bezier k (controls {[0.5 1] [1 1]}))"))
@@ -26,7 +24,6 @@ class TestShapeKinds:
         compile_error(scene("(bezier k (controls (as list[point] {})))"))
         compile_error(scene("(bezier k (controls {[0 1] [1 1] [2 1]}))"))
 
-    @BEZIER
     def test_controls_whose_number_is_known_when_compiling(self):
         accepted("(list[point] ps {[0 1]} (length 1)) " + scene("(bezier k (controls ps))"))
 

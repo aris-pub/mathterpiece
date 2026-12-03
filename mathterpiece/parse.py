@@ -478,8 +478,16 @@ class _Parser:
                 raise ParseError("empty index", bracket)
             if not self.peek():
                 raise ParseError("unclosed '['", bracket)
+            if (cut := self.slice_part(bracket)) is not None:
+                parts.append(cut)
+                if self.peek() == ".":
+                    raise ParseError("a part cannot follow a slice; use (. X Y)", self.pos())
+                continue
             items = [self.node()]
             self.skip_blank()
+            if self.peek() == ":":
+                parts.append(self.slice_part(bracket, items[0]))
+                continue
             while self.peek() and self.peek() not in "])}":
                 items.append(self.node())
                 self.skip_blank()
@@ -498,6 +506,22 @@ class _Parser:
             _check_char(self.peek(), self.pos())
             raise ParseError(f"unexpected {self.peek()!r} after index", self.pos())
         return Name(tuple(parts), pos)
+
+    def slice_part(self, bracket: Pos, start: Node | None = None) -> Form | None:
+        """The rest of N[A:B], N[A:] or N[:B] after its A, as the part (: A B), where none stands
+        for an end that is left out. None when no ':' comes next."""
+        if self.peek() != ":":
+            return None
+        self.advance()
+        self.skip_blank()
+        end: Node = NoneLit(bracket)
+        if self.peek() != "]":
+            end = self.node()
+            self.skip_blank()
+        if self.peek() != "]":
+            raise ParseError("expected ']' after '['", bracket)
+        self.advance()
+        return Form((Name((":",), bracket), start or NoneLit(bracket), end), bracket)
 
     # Inside an interpolated string's braces, a value may end at the closing brace or a format spec.
     def ends_braces(self) -> bool:

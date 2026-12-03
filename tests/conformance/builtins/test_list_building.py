@@ -5,8 +5,6 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    NAMES,
-    NEW_LISTS,
     XS,
     K,
     accepted,
@@ -17,7 +15,6 @@ from ._shared import (
     rule,
     same_meaning,
     value,
-    xfail,
 )
 
 INDEX = st.integers(-8, 8)
@@ -29,12 +26,10 @@ def literal(xs) -> str:
 
 @rule("list-building")
 class TestReversedAndSomes:
-    @NAMES
     def test_reversed(self):
         assert value("(list[int] v (reversed {3 1 2}))", "v") == [2, 1, 3]
         assert value("(list[int] v (reversed (as list[int] {})))", "v") == []
 
-    @NAMES
     def test_reversed_keeps_the_item_type(self):
         range_is(K, f"(. (reversed {XS}) 2)", 1, 3)
 
@@ -48,7 +43,6 @@ class TestReversedAndSomes:
 
 @rule("list-building")
 class TestJoinedAndFlattened:
-    @NEW_LISTS
     @pytest.mark.parametrize(
         "expr, expected",
         [
@@ -62,12 +56,10 @@ class TestJoinedAndFlattened:
     def test_values(self, expr, expected):
         assert value(f"(list[int] v {expr})", "v") == expected
 
-    @NEW_LISTS
     def test_their_types(self):
         has_type(K, f"(joined {XS} {{4}})", "list[real]")
         has_type(K, f"(flattened {{{XS} {{4}}}})", "list[real]")
 
-    @NEW_LISTS
     def test_joined_takes_one_list(self):
         accepted("(list[int] v (joined {1}))")
 
@@ -81,7 +73,6 @@ class TestJoinedAndFlattened:
 
 @rule("list-building")
 class TestSlice:
-    @NEW_LISTS
     @pytest.mark.parametrize(
         "expr, expected",
         [
@@ -96,19 +87,16 @@ class TestSlice:
     def test_values(self, expr, expected):
         assert value(f"(list[int] v {expr})", "v") == expected
 
-    @NEW_LISTS
     @examples(200)
     @given(st.lists(st.integers(0, 9), max_size=6), INDEX, INDEX)
     def test_slice_counts_a_negative_index_back_from_the_end(self, xs, a, b):
         src = f"(list[int] v (slice (as list[int] {literal(xs)}) {a} {b}))"
         assert value(src, "v") == xs[a:b]
 
-    @NEW_LISTS
     def test_the_last_items_of_a_list(self):
-        src = "(list[int] xs {5 6 7 8} (const)) (list[int] v (slice xs -2 xs.length))"
+        src = "(list[int] xs const@{5 6 7 8}) (list[int] v (slice xs -2 xs.length))"
         assert value(src, "v") == [7, 8]
 
-    @NEW_LISTS
     def test_its_type(self):
         has_type(K, f"(slice {XS} 0 2)", "list[real]")
 
@@ -116,7 +104,6 @@ class TestSlice:
         compile_error("(list[int] v (slice {5 6 7 8} 0.5 2))")
         compile_error("(list[int] v (slice {5 6 7 8} 1))")
 
-    @xfail("mtp-08wd.24", "the parser does not read xs[a:b]")
     def test_brackets_are_slice(self):
         decls = "(list[int] xs {5 6 7 8})"
         same_meaning(f"{decls} (list[int] v xs[1:3])", f"{decls} (list[int] v (slice xs 1 3))")
@@ -124,7 +111,6 @@ class TestSlice:
 
 @rule("list-building")
 class TestDistinct:
-    @NEW_LISTS
     @pytest.mark.parametrize(
         "src, expected",
         [
@@ -144,7 +130,6 @@ class TestDistinct:
     def test_values(self, src, expected):
         assert value(src, "v") == expected
 
-    @NEW_LISTS
     def test_its_type(self):
         has_type(K, f"(distinct {XS})", "list[real]")
         has_type(K, f"(distinct {XS} (key (fn x (> x 1))))", "list[real]")
@@ -152,12 +137,10 @@ class TestDistinct:
 
 @rule("list-building")
 class TestRepeated:
-    @NEW_LISTS
     def test_values(self):
         assert value("(list[string] v (repeated 'a' 3))", "v") == ["a", "a", "a"]
         assert value("(list[int] v (repeated 1 0))", "v") == []
 
-    @NEW_LISTS
     def test_its_type(self):
         has_type(K, "(repeated k 2)", "list[real]")
 

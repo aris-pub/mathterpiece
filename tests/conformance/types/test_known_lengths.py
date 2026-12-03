@@ -1,6 +1,6 @@
 """Conformance tests of the rule known-lengths (docs/spec/types.md)."""
 
-from ._shared import KNOWN_IF, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("known-lengths")
@@ -22,6 +22,5 @@ class TestKnownLengths:
     def test_a_free_list_declared_with_no_length(self):
         compile_error("(list[real] xs {1 2 3}) (real v (. xs 1))")
 
-    @KNOWN_IF
     def test_an_if_whose_branches_have_the_same_known_length(self):
         accepted("(bool c true) (real a 1) (real v (. (if c {a 1} {2 a}) 1))")

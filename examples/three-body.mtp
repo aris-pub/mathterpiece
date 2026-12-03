@@ -18,13 +18,13 @@
 (import house paper ink red green yellow)
 (import eases cubic-in-out)
 
-(real dt 0.01 (const))
+(real dt const@0.01)
 ; How many steps each round takes: the bodies move this many steps for every frame drawn.
-(int substeps 5 (const))
+(int substeps const@5)
 ; Softening: keeps the pull finite when two bodies pass very close.
-(real eps 0.1 (const))
+(real eps const@0.1)
 ; How many steps each trail remembers.
-(int trail-length 160 (const))
+(int trail-length const@160)
 
 ; The pull on a body at p from a body of mass 1 at q (G is 1).
 (func[point] pull ((point p) (point q))
@@ -39,10 +39,10 @@
   (map (range 0 trail-length) (fn i (if (= i 0) new (or? trail[(- i 1)] new)))))
 
 ; The figure eight's start (Chenciner and Montgomery), where the page begins.
-(list[point] eight-at {[0.97000436 -0.24308753] [-0.97000436 0.24308753] [0 0]} (const))
-(list[point] eight-speed {[0.466203685 0.43236573] [0.466203685 0.43236573]
+(list[point] eight-at const@{[0.97000436 -0.24308753] [-0.97000436 0.24308753] [0 0]})
+(list[point] eight-speed const@{[0.466203685 0.43236573] [0.466203685 0.43236573]
                           [-0.93240737 -0.86473146]}
-    (const))
+   )
 
 (point v1 free@eight-speed[0])
 (point v2 free@eight-speed[1])

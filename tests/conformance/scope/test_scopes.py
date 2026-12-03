@@ -1,6 +1,6 @@
 """Conformance tests of the rule scopes (docs/spec/scope.md)."""
 
-from ._shared import RECORD, accepted, compile_error, free, mtpc, pytest, rule, value
+from ._shared import accepted, compile_error, free, mtpc, pytest, rule, value
 
 
 @rule("scopes")
@@ -39,7 +39,6 @@ class TestScopes:
         accepted("(motif dot () (circle face (r 1))) (scene s (dot d1)) (real v d1.face.r)")
         accepted("(formula f $'\\term{a}{x}' (term a (fill #'red'))) (color|none v f.a.fill)")
 
-    @RECORD
     def test_an_attribute_of_a_record_is_used_outside_through_the_record(self):
         accepted("(record n (real a 1) (real b a)) (real v n.b)")
 

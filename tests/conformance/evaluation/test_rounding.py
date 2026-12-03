@@ -6,7 +6,7 @@ from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import ROUND, pytest, rule, value
+from ._shared import rule, value
 
 # Below 10^28, where today's compiler stops (mtp-6yga, tested below).
 REALS = st.one_of(
@@ -40,7 +40,6 @@ class TestRounding:
     def test_round_halves_away_from_zero(self, x):
         assert value(f"(int v (round {x!r}))", "v") == int(rounded(x, 0))
 
-    @pytest.mark.xfail(strict=True, reason="mtp-08wd.12: the compiler has no places")
     @examples(300)
     @example(0.125, 2)
     @example(2.675, 2)
@@ -59,11 +58,6 @@ class TestRounding:
         got = value(f"(string v f'{{{x!r}:.{places}f}}')", "v")
         assert got == str(rounded(x, places))
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="no bead: a format spec with more places than the shortest decimal form shows the "
-        "digits of the binary value, so f'{549755813888.4688:.5f}' is 549755813888.46875",
-    )
     @examples(100)
     @example(549755813888.4688, 5)
     @given(REALS.filter(lambda x: abs(x) < 1e15), PLACES)
@@ -72,6 +66,5 @@ class TestRounding:
         got = value(f"(string v f'{{{x!r}:.{places}f}}')", "v")
         assert got == str(rounded(x, places))
 
-    @ROUND
     def test_round_gives_none_at_no_input(self):
         assert value("(real v (round 1e28))", "v") == 1e28

@@ -1,6 +1,6 @@
 """Conformance tests of the rule on-view-reads-no-target (docs/spec/lifecycle.md)."""
 
-from ._shared import GROUPS, SCENE, TEMPLATE, accepted, canvas, compile_error, pytest, rule
+from ._shared import SCENE, accepted, canvas, compile_error, pytest, rule
 
 GO = "(animation go ((real t)) (move k (to t) (duration 1))) "
 
@@ -19,7 +19,6 @@ class TestOnViewReadsNoTarget:
             f"{SCENE}(real m (* 2 k)) (canvas v s (on-view (move k (to m) (duration 1))))"
         )
 
-    @GROUPS
     def test_a_movement_held_by_a_group(self):
         accepted(
             canvas("(on-view (in-order (move j (to 1) (duration 1)) (move k (to j) (duration 1))))")
@@ -28,7 +27,6 @@ class TestOnViewReadsNoTarget:
             canvas("(on-view (in-order (move j (to 1) (duration 1)) (move k (to k) (duration 1))))")
         )
 
-    @TEMPLATE
     def test_a_movement_of_an_animation_after_the_expand_step(self):
         accepted(f"{SCENE}{GO}(canvas v s (on-view (go j)))")
         compile_error(f"{SCENE}{GO}(canvas v s (on-view (go k)))")

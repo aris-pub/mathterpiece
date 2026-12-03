@@ -1,6 +1,6 @@
 """Conformance tests of the rule what-a-type-is (docs/spec/types.md)."""
 
-from ._shared import UNION, accepted, compile_error, rule
+from ._shared import accepted, compile_error, rule
 
 
 @rule("what-a-type-is")
@@ -9,10 +9,8 @@ class TestWhatATypeIs:
         compile_error("((real (>= 0)) k -1)")
         accepted("((real (>= 0)) k 1)")
 
-    @UNION
     def test_a_union_of_two_types(self):
         accepted("(func f ((point|circle p)) 1)")
 
-    @UNION
     def test_a_variable_whose_type_is_an_interface(self):
         accepted("(interface inky (color ink)) (record day (color ink #'navy')) (inky look day)")

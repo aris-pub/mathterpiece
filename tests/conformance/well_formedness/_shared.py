@@ -13,50 +13,6 @@ from ..support import accepted, compile_error, examples, mtpc, obj, rejected, va
 rule = pytest.mark.rule
 
 
-def xfail(bead: str, why: str):
-    return pytest.mark.xfail(strict=True, reason=f"{bead}: {why}")
-
-
-OWN_ATTRIBUTES = xfail("mtp-1xob", "a shape may not read its own attributes in its own form")
-
-AS_NAME = xfail("mtp-t8in", "a motif has no (as N)")
-
-MEMBER_THROUGH_GROUP = xfail("mtp-gvrf.6", "a member may not read another member through g")
-
-MEMBERS_LENGTH = xfail("mtp-08wd.34", "a shape in a group may not read g.members.length")
-
-COLLECTION_DEFAULTS = xfail("mtp-08wd.32", "the defaults of a group may read the group")
-
-LIST_ITEM_WRITE = xfail(
-    "mtp-ydd4.7.85", "writing an item of a list is 'position 0 is out of range'"
-)
-
-GUARD_LIMIT = xfail("mtp-ydd4.7.44", "a guard whose limit reads the target through a bound name")
-
-GUARD_ORDER = xfail("mtp-08wd.29", "a guard may have the limit first")
-
-INT_LIMIT = xfail("mtp-ydd4.7.79", "the range of an int ends at 1e150, just below 10^150")
-
-NARROWING = xfail("mtp-ydd4.7.55", "the prover does not narrow a range in a branch of an if")
-
-KEY_AND_CHOICE = xfail("mtp-08wd.11", "there is no choice, and min and max take no key")
-
-CHOICES = xfail("mtp-ydd4.7.42", "the choices are checked only for a value known when compiling")
-
-LENGTH_ARGUMENT = xfail("mtp-08wd.31", "an argument whose length condition is not proved")
-
-LIST_ITEM_CONDITION = xfail("mtp-08wd.30", "an item of a list whose condition is not proved")
-
-ITEM_BY_INDEX = xfail("mtp-08wd.33", "an item of a list literal has the range of that item alone")
-
-CONTROLS = xfail("mtp-9e62", "a slider is written (slider N TARGET (from LO) (to HI))")
-
-GROUP_EFFECT = xfail("mtp-cg47", "an on-show and an on-hide take no at-once")
-
-POINTER_AS = xfail(
-    "mtp-ydd4.7.100", "no listener takes (as N), and an on-drag reads the name pointer"
-)
-
 INT_LIMIT_END = 10**150
 
 
@@ -117,25 +73,6 @@ __all__ = [
     "rejected",
     "value",
     "rule",
-    "xfail",
-    "OWN_ATTRIBUTES",
-    "AS_NAME",
-    "MEMBER_THROUGH_GROUP",
-    "MEMBERS_LENGTH",
-    "COLLECTION_DEFAULTS",
-    "LIST_ITEM_WRITE",
-    "GUARD_LIMIT",
-    "GUARD_ORDER",
-    "INT_LIMIT",
-    "NARROWING",
-    "KEY_AND_CHOICE",
-    "CHOICES",
-    "LENGTH_ARGUMENT",
-    "LIST_ITEM_CONDITION",
-    "ITEM_BY_INDEX",
-    "CONTROLS",
-    "GROUP_EFFECT",
-    "POINTER_AS",
     "INT_LIMIT_END",
     "lit",
     "probe",

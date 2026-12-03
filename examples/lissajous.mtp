@@ -20,8 +20,8 @@
 
   ; The curve fills the square from -1 to 1; the axes run a little past it, and the texts
   ; are placed against the axes, which stay put while the curve changes.
-  (real reach 1.2 (const))
-  (real gap 0.08 (const))
+  (real reach const@1.2)
+  (real gap const@0.08)
   (marks.axes axes (left (- reach)) (right reach) (bottom (- reach)) (top reach) (stroke soft)
               (defaults (stroke-opacity 0.6)))
 

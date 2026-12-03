@@ -1,11 +1,6 @@
 """Conformance tests of the rule body-let-foreach (docs/spec/grammar.md)."""
 
 from ._shared import (
-    ANIMATION_TEMPLATE,
-    ARGUMENT_LET,
-    BODY_LET,
-    GROUP_EXISTS_WHEN,
-    MOVEMENT,
     REJECTION,
     accepted,
     compile_error,
@@ -42,7 +37,7 @@ class TestBodyLetForeach:
     def test_a_motif_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(let ((k 2)) (motif m ((real w k (>= 0))) (circle c (r (+ k w)))))"
-            " (real k 5 (const)) (scene s (m a))"
+            " (real k const@5) (scene s (m a))"
         )
         assert m.get("a.c").attrs["r"].value == 4
 
@@ -54,7 +49,7 @@ class TestBodyLetForeach:
         assert m.get("b.c").attrs["r"].value == 1
 
     def test_a_function_in_a_let_keeps_its_values_where_it_is_called(self):
-        src = "(let ((k 2)) (func f ((real x)) (* k x))) (real k 5 (const)) (real v (f 1))"
+        src = "(let ((k 2)) (func f ((real x)) (* k x))) (real k const@5) (real v (f 1))"
         assert value(src, "v") == 2
 
     def test_a_function_in_a_let_called_on_a_free_variable(self):
@@ -68,42 +63,34 @@ class TestBodyLetForeach:
     def test_a_function_in_a_foreach_reads_its_names(self):
         assert value("(foreach i 3 (func @'f{i}' ((real x)) (* i x))) (real v (f2 3))", "v") == 6
 
-    @ANIMATION_TEMPLATE
     def test_an_animation_in_a_let_reads_its_names(self):
-        m = accepted("(real a 0) (let ((k 2)) (animation an () (move a (to k) (duration k))))")
-        assert m.get("an").attrs["duration"].value == 2
+        src = "(real a 0) (let ((k 2)) (animation an () (move a (to k) (duration k))))"
+        assert value(src + " (real v (let ((m (an))) m.duration))", "v") == 2
 
-    @ANIMATION_TEMPLATE
     def test_an_animation_in_a_foreach_reads_its_names(self):
-        m = accepted(
-            "(real a 0) (foreach i {1 2} (animation @'an{i}' () (move a (to i) (duration i))))"
-        )
-        assert m.get("an2").attrs["duration"].value == 2
+        src = "(real a 0) (foreach i {1 2} (animation @'an{i}' () (move a (to i) (duration i))))"
+        assert value(src + " (real v (let ((m (an2))) m.duration))", "v") == 2
 
-    @MOVEMENT
     def test_a_movement_in_a_let_reads_its_names(self):
         accepted("(real a 0) (let ((k 2)) (movement t a (to k) (duration k)))")
 
-    @MOVEMENT
     def test_a_movement_in_a_foreach_reads_its_names(self):
-        d = mtpc("(real a 0) (foreach i 2 (movement @'t{i}' a (to i) (duration 1)))")
-        assert {"t0", "t1"} <= set(d["names"])
+        src = "(real a 0) (foreach i 2 (movement @'t{i}' a (to i) (duration (+ i 1))))"
+        assert value(src + " (real v t1.duration)", "v") == 2
 
-    @ANIMATION_TEMPLATE
     def test_an_animation_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(real a 0) (let ((k 2)) (animation go ((real d k)) (move a (to k) (duration d))))"
-            " (real k 5 (const)) (animation an () (go))"
+            " (real k const@5) (real v (let ((m (go))) m.duration))"
         )
-        assert m.get("an").attrs["duration"].value == 2
+        assert m.get("v").value.value == 2
 
-    @ANIMATION_TEMPLATE
     def test_an_animation_in_a_foreach_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(real a 0) (foreach i {1 2} (animation @'go{i}' () (move a (to i) (duration i))))"
-            " (animation an () (go2))"
+            " (real v (let ((m (go2))) m.duration))"
         )
-        assert m.get("an").attrs["duration"].value == 2
+        assert m.get("v").value.value == 2
 
     def test_a_type_in_a_foreach_reads_its_names(self):
         accepted("(foreach i 2 (type @'t{i}' real (>= 0))) (t1 v 1)")
@@ -114,7 +101,7 @@ class TestBodyLetForeach:
     def test_a_variant_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
             "(let ((k 2)) (variant big ((real w k (>= 0))) (circle_ (r (+ k w)))))"
-            " (real k 5 (const)) (scene s (big b))"
+            " (real k const@5) (scene s (big b))"
         )
         assert m.get("b").attrs["r"].value == 4
 
@@ -137,15 +124,15 @@ class TestBodyLetForeach:
         assert {"v-0", "v-1", "v-2"} <= set(d["names"])
 
     def test_a_let_at_the_top_level_of_a_file_to_import(self, tmp_path):
-        lib = {"lib.mtp": "(let ((k 2)) (real v k (const)))\n"}
+        lib = {"lib.mtp": "(let ((k 2)) (real v const@k))\n"}
         in_folder(tmp_path, lib, "(import lib)\n(real w lib.v)\n")
 
     def test_a_foreach_at_the_top_level_of_a_file_to_import(self, tmp_path):
-        lib = {"lib.mtp": "(foreach i 3 (real @'v{i}' i (const)))\n"}
+        lib = {"lib.mtp": "(foreach i 3 (real @'v{i}' const@i))\n"}
         in_folder(tmp_path, lib, "(import lib)\n(real w lib.v2)\n")
 
     def test_a_let_in_a_foreach_in_a_file_to_import(self, tmp_path):
-        lib = {"lib.mtp": "(foreach i 3 (let ((k (* 2 i))) (real @'v{i}' k (const))))\n"}
+        lib = {"lib.mtp": "(foreach i 3 (let ((k (* 2 i))) (real @'v{i}' const@k)))\n"}
         in_folder(tmp_path, lib, "(import lib)\n(real w lib.v2)\n")
 
     @pytest.mark.parametrize(
@@ -168,19 +155,17 @@ class TestBodyLetForeach:
     def test_a_let_in_the_scene(self):
         accepted("(scene s (let ((k 2)) (circle c (r k))))")
 
-    @BODY_LET
     def test_a_let_in_an_animation(self):
         accepted("(real k 0) (animation a () (let ((t 1)) (move k (to 1) (duration t))))")
 
-    @BODY_LET
     def test_a_let_in_a_record(self):
         accepted("(record n (let ((t 1)) (real k t)))")
 
     @pytest.mark.parametrize(
         "src",
         [
-            pytest.param("(scene s (circle c (let ((k 2)) (r k))))", marks=ARGUMENT_LET),
-            pytest.param("(scene s (circle c (foreach i 1 (r 2))))", marks=ARGUMENT_LET),
+            "(scene s (circle c (let ((k 2)) (r k))))",
+            "(scene s (circle c (foreach i 1 (r 2))))",
         ],
     )
     def test_never_among_the_arguments_of_a_form(self, src):
@@ -189,6 +174,5 @@ class TestBodyLetForeach:
     def test_never_in_the_body_of_a_function(self):
         rejected("(func f ((real x)) (let ((k 2)) (real a k)))")
 
-    @GROUP_EXISTS_WHEN
     def test_an_exists_when_names_a_shape_declared_before_it(self):
         compile_error("(scene s (group g (exists-when c true) (circle|none c (r 1))))")

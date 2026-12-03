@@ -1,6 +1,6 @@
 """Conformance tests of the rule objects (docs/spec/data-model.md)."""
 
-from ._shared import NAME, accepted, rule
+from ._shared import accepted, rule
 
 
 @rule("objects")
@@ -12,6 +12,5 @@ class TestObjects:
     def test_a_shape_has_its_name(self):
         assert accepted("(scene s (circle c (r 1))) (string v c.name)").get("v").value.value == "c"
 
-    @NAME
     def test_a_function_has_its_name(self):
         accepted("(func f ((real x)) x) (string v f.name)")

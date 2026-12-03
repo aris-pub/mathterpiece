@@ -20,11 +20,11 @@
 (font strong (size 13) (weight 600))
 (font var (size 13) (style 'italic'))
 
-(list[(int (>= 1) (<= 10))] levels (range 1 11) (const))
+(list[(int (>= 1) (<= 10))] levels const@(range 1 11))
 
 ; The samples of the curve: the original steps the density's exponent by 0.05 over a span of L,
 ; which is 20 L + 1 points; 201 samples spread over the span give the same curve at L = 10.
-(list[(int (>= 0) (<= 200))] samples (range 0 200 (num 201)) (const))
+(list[(int (>= 0) (<= 200))] samples const@(range 0 200 (num 201)))
 
 (func P (((int (>= 1) (<= 10)) h) ((real (>= 0) (<= 1)) p))
   (let ((r (^ (- 1 p) (^ 2 (- h 1))))) (* 2 r (- 1 r))))
@@ -72,7 +72,7 @@
   (let ((coarse (best-in LL 0.3 0.05 (+ 15 (* 20 (round LL))))))
     (best-in LL (max 0 (- (or? coarse[1] 1) 0.05)) 0.005 21)))
 ; Only the tour shows the best density, and only at 4, 6, 8 and 10 levels.
-(list bests {(best 4) (best 6) (best 8) (best 10)} (const))
+(list bests const@{(best 4) (best 6) (best 8) (best 10)})
 (func best-of ((real LL))
   (cond ((= LL 4) bests[0]) ((= LL 6) bests[1]) ((= LL 8) bests[2]) (else bests[3])))
 
@@ -90,8 +90,8 @@
         (else f'{x:.2f}')))
 
 ; The vertical position, in the bottom chart, of a distortion v.
-(list[real] ticks {1 2 5 10 100 1000} (const))
-(list[string] tick-names {'1' '2' '5' '10' '100' '1000'} (const))
+(list[real] ticks const@{1 2 5 10 100 1000})
+(list[string] tick-names const@{'1' '2' '5' '10' '100' '1000'})
 (func cy ((real v)) (+ -114 (* (max 0 (min 1 (/ (log (max v 1) 10) 3))) 106)))
 
 ; Its tip is where a guide line ends.

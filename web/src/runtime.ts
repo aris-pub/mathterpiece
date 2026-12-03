@@ -92,6 +92,7 @@ const FAST: Record<string, (a: number, b: number) => number | boolean | null> = 
   "=": (a, b) => a === b,
   "!=": (a, b) => a !== b,
 };
+const LISTS = new Set(["first", "index", "has?", "joined", "flattened", "slice", "repeated"]);
 const COLLECTIONS = new Set(["map", "where", "sort", "reverse", "reduce", "sum", "count", "any", "all", "min-by", "max-by", "distinct"]);
 
 /** What an expression needs to run: the names around it, and the frame of its caller. */
@@ -992,6 +993,13 @@ export class Runtime {
         const ref = new Ref(parts[0] as number);
         return () => ref;
       }
+      case "is": {
+        // (is X T) worked out while drawing: whether the value is of one of the kinds listed
+        // (docs/spec/types.md, rule membership).
+        const inner = this.compile(parts[0] as Expr);
+        const tests = parts[1] as unknown[];
+        return (ctx) => tests.some((test) => this.isOf(inner(ctx), test));
+      }
       case "wrap": {
         const inner = this.compile(parts[0] as Expr);
         const [lo, hi] = [parts[1] as number, parts[2] as number];
@@ -1163,10 +1171,43 @@ export class Runtime {
     };
   }
 
+  private isOf(v: unknown, test: unknown): boolean {
+    const color = (x: unknown) => typeof x === "string" && (/^#[0-9a-f]{8}$/.test(x) || x.startsWith("light-dark("));
+    if (typeof test === "object" && test !== null) {
+      if (!(v instanceof Ref)) return false;
+      const o = this.objects[v.id]!;
+      if ("kind" in test) return o.kind === (test as { kind: string }).kind;
+      return o.kind === "instance" && o.of === (test as { of: string }).of;
+    }
+    switch (test) {
+      case "none":
+        return v === null;
+      case "bool":
+        return typeof v === "boolean";
+      case "number":
+        return typeof v === "number";
+      case "int":
+        return Number.isInteger(v);
+      case "string":
+        return typeof v === "string";
+      case "string-not-color":
+        return typeof v === "string" && !color(v);
+      case "color":
+        return color(v);
+      case "point":
+        return Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number");
+      case "list":
+        return Array.isArray(v);
+      default:
+        return v instanceof Ref;
+    }
+  }
+
   private compileBuiltin(t: Type, parts: unknown[]): Compiled {
     const name = parts[0] as string;
     const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
     if (COLLECTIONS.has(name) || name === "somes") return this.compileCollection(name, args);
+    if (LISTS.has(name)) return this.compileList(name, args);
     if (name === "or?") {
       const [x, d] = args as [Compiled, Compiled];
       return (ctx) => {
@@ -1240,6 +1281,42 @@ export class Runtime {
       } catch (err) {
         if (err instanceof Undefined) return null;
         throw err;
+      }
+    };
+  }
+
+  /** The list functions of docs/spec/builtins.md whose arguments are not all functions. */
+  private compileList(name: string, args: Compiled[]): Compiled {
+    return (ctx) => {
+      const vs = args.map((f) => f(ctx));
+      switch (name) {
+        case "first": {
+          if (vs[0] === null) return null;
+          const f = vs[1] as FnValue;
+          return this.items(vs[0]).find((x) => f([x], ctx.frame)) ?? null;
+        }
+        case "index": {
+          if (vs[0] === null) return null;
+          const k = this.items(vs[0]).findIndex((x) => equal(x, vs[1]));
+          return k < 0 ? null : k;
+        }
+        case "has?":
+          return vs[0] !== null && this.items(vs[0]).some((x) => equal(x, vs[1]));
+        case "joined":
+          return vs.includes(null) ? null : vs.flatMap((xs) => this.items(xs));
+        case "flattened":
+          return vs[0] === null ? null : this.items(vs[0]).flatMap((xs) => (xs === null ? [] : this.items(xs)));
+        case "slice": {
+          if (vs.includes(null)) return null;
+          const items = this.items(vs[0]);
+          // A negative index counts back from the end, and an index past an end is that end.
+          const at = (i: number) => Math.max(0, Math.min(items.length, i < 0 ? i + items.length : i));
+          return items.slice(at(vs[1] as number), Math.max(at(vs[1] as number), at(vs[2] as number)));
+        }
+        case "repeated":
+          return vs[1] === null ? null : Array.from({ length: vs[1] as number }, () => vs[0]);
+        default:
+          throw new Error(`unknown list function ${name}`);
       }
     };
   }

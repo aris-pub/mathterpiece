@@ -2,7 +2,6 @@
 
 from ._shared import (
     FIGURE,
-    LABEL,
     CompileError,
     _labels,
     compile_source,
@@ -15,7 +14,6 @@ from ._shared import (
 
 @rule("conformance")
 class TestConformance:
-    @LABEL
     def test_a_rejected_source_gets_an_error_that_carries_a_label(self):
         with pytest.raises(CompileError) as e:
             compile_source("(real a b) (real b 1)")

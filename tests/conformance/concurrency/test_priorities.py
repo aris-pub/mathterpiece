@@ -5,7 +5,6 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    GROUPS,
     SCENE,
     SHOW,
     WRITERS,
@@ -50,7 +49,6 @@ class TestPriorities:
     def test_a_priority_that_is_not_an_int(self, kind, n):
         compile_error(priority(kind, n))
 
-    @GROUPS
     @pytest.mark.parametrize("kind", ["on-show", "on-hide"])
     def test_on_show_and_on_hide_have_no_priority(self, kind):
         accepted(SCENE + f"(canvas v (when show c) ({kind} c {SHOW}))")

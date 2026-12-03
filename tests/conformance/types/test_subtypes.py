@@ -1,6 +1,6 @@
 """Conformance tests of the rule subtypes (docs/spec/types.md)."""
 
-from ._shared import TYPES_REDESIGN, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("subtypes")
@@ -32,7 +32,6 @@ class TestSubtypes:
     def test_a_type_that_is_not_a_subtype_is_an_error(self, src):
         compile_error(src)
 
-    @TYPES_REDESIGN
     def test_a_modular_type_is_not_a_subtype_of_real(self):
         accepted("((modular real 0 360) theta 10)")
         compile_error("((modular real 0 360) theta 10) (real v theta)")

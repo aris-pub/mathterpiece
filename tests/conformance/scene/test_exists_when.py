@@ -1,7 +1,6 @@
 """Conformance tests of the rule exists-when (docs/spec/scene.md)."""
 
 from ._shared import (
-    EXISTS_WHEN_ORDER,
     accepted,
     compile_error,
     mtpc,
@@ -28,7 +27,6 @@ class TestExistsWhen:
     def test_a_shape_declared_after_it(self):
         compile_error(ON + scene("(exists-when c on)", "(circle|none c (r 1))"))
 
-    @EXISTS_WHEN_ORDER
     def test_a_shape_declared_after_it_in_a_group(self):
         compile_error(ON + scene("(group g (exists-when c on) (circle|none c (r 1)))"))
 

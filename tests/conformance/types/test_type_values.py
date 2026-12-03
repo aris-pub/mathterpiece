@@ -1,8 +1,6 @@
 """Conformance tests of the rule type-values (docs/spec/types.md)."""
 
 from ._shared import (
-    DEFAULT_UPPER,
-    TYPES_REDESIGN,
     accepted,
     compile_error,
     pytest,
@@ -37,11 +35,9 @@ class TestTypeValues:
     def test_the_default_color_is_black(self):
         same_meaning("(color v)", "(color v #'#000000')")
 
-    @DEFAULT_UPPER
     def test_a_type_that_holds_only_an_upper_bound(self):
         assert accepted("(real v (<= -1))").get("v").value.value == -1
 
-    @TYPES_REDESIGN
     def test_the_first_choice_that_meets_the_other_conditions(self):
         assert accepted("((int (one-of 5 1) (<= 3)) v)").get("v").value.value == 1
 

@@ -5,8 +5,8 @@
 
 (import style ink)
 
-(motif axes ((real left -10) (real right 10) (real bottom -10) (real top 10)
-             (real|none ticks none) (bool numbers true) (color|none stroke none) (bool arrows false))
+(motif axes ((real left const@-10) (real right const@10) (real bottom const@-10) (real top const@10)
+             (real|none ticks const@none) (bool numbers true) (color|none stroke none) (bool arrows false))
   doc@'The x and y axes through the origin. With (ticks s), a tick every s along each axis, from
 0, with its number beside it unless numbers is false.'
   (group lines (defaults (stroke (or? stroke ink)) (stroke-width 1)
@@ -30,8 +30,8 @@
           (halign 'end') (valign 'middle')))))
 
 ; A foreach makes one line per count, so the bounds and the step are known when compiling.
-(motif grid (((real (const)) left -10) ((real (const)) right 10) ((real (const)) bottom -10)
-             ((real (const)) top 10) ((real (const) (> 0)) step 1) (color|none stroke none)
+(motif grid ((real left const@-10) (real right const@10) (real bottom const@-10)
+             (real top const@10) ((real (> 0)) step const@1) (color|none stroke none)
              ((real (>= 0) (<= 1)) stroke-opacity 0.25))
   doc@'A line at every step from left to right, and from bottom to top, counting from 0.'
   (group lines (defaults (stroke (or? stroke ink)) (stroke-width 1) (stroke-opacity stroke-opacity))

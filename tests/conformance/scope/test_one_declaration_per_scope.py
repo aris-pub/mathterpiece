@@ -1,6 +1,6 @@
 """Conformance tests of the rule one-declaration-per-scope (docs/spec/scope.md)."""
 
-from ._shared import LET_TWICE, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("one-declaration-per-scope")
@@ -17,7 +17,7 @@ class TestOneDeclarationPerScope:
             "(motif m () (circle c (r 1)) (circle c (r 2)))",
             "(motif m ((real c 1)) (circle c (r 1)))",
             "(import math mean mean)",
-            pytest.param("(real v (let ((a 1) (a 2)) a))", marks=LET_TWICE),
+            "(real v (let ((a 1) (a 2)) a))",
         ],
     )
     def test_a_second_declaration_of_a_name_is_an_error(self, src):

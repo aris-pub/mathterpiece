@@ -1,6 +1,6 @@
 """Conformance tests of the rule what-reads-what (docs/spec/binding-time.md)."""
 
-from ._shared import CONTROLS, SLIDER, accepted, compile_error, rule
+from ._shared import SLIDER, accepted, compile_error, rule
 
 
 @rule("what-reads-what")
@@ -11,7 +11,6 @@ class TestWhatReadsWhat:
     def test_every_expression_may_read_a_formula(self):
         accepted("(formula f $'\\term{a}{x}' (term a (fill #'red'))) (color|none v f.a.fill)")
 
-    @CONTROLS
     def test_a_view_or_a_control_may_read_a_control(self):
         accepted("(real size 1) " + SLIDER + " (readout ro f'{sz.position}')")
         accepted(

@@ -448,11 +448,6 @@ export function apply(t: Transform, [x, y]: Point): Point {
   return [a * x! + c * y! + e, b * x! + d * y! + f];
 }
 
-function channels(color: string): [number, number, number, number] {
-  const n = (k: number) => Number.parseInt(color.slice(k, k + 2), 16);
-  return [n(1), n(3), n(5), n(7) / 255];
-}
-
 const LIGHT_DARK = "light-dark(";
 
 /** A color's value on a light page; one with no dark value of its own is the same in both. */
@@ -482,13 +477,19 @@ export function mix(a: string, b: string, t: number): string {
 }
 
 function mixOne(a: string, b: string, t: number): string {
-  const ca = channels(a);
-  const cb = channels(b);
-  const alpha = ca[3] * (1 - t) + cb[3] * t;
-  if (alpha === 0) return "#00000000";
-  const rgb = [0, 1, 2].map((k) => (ca[k]! * ca[3] * (1 - t) + cb[k]! * cb[3] * t) / alpha);
-  const hex = (v: number) => Math.round(v).toString(16).padStart(2, "0");
-  return `#${rgb.map(hex).join("")}${hex(alpha * 255)}`;
+  // Worked out exactly, with t = p / q, so that each channel is rounded once, halves up, as the
+  // compiler mixes (docs/spec/builtins.md, rule color-functions).
+  const byte = (c: string, k: number) => BigInt(c === "none" ? 0 : Number.parseInt(c.slice(k, k + 2), 16));
+  const [m, e] = exactOf(t);
+  const [p, q] = e >= 0 ? [m << BigInt(e), 1n] : [m, 1n << BigInt(-e)];
+  const wa = byte(a, 7) * (q - p);
+  const wb = byte(b, 7) * p;
+  const weight = wa + wb;
+  if (weight === 0n) return "#00000000";
+  const halfUp = (n: bigint, d: bigint) => Number((2n * n + d) / (2n * d));
+  const hex = (v: number) => v.toString(16).padStart(2, "0");
+  const rgb = [1, 3, 5].map((k) => halfUp(byte(a, k) * wa + byte(b, k) * wb, weight));
+  return `#${rgb.map(hex).join("")}${hex(halfUp(weight, q))}`;
 }
 
 function extreme(pick: (...xs: number[]) => number, args: unknown[]): number {

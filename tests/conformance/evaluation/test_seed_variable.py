@@ -1,6 +1,6 @@
 """Conformance tests of the rule seed-variable (docs/spec/evaluation.md)."""
 
-from ._shared import RAND, SEED_SIGN, accepted, compile_error, rule
+from ._shared import RAND, accepted, compile_error, rule
 
 
 @rule("seed-variable")
@@ -11,9 +11,8 @@ class TestSeedVariable:
         assert (m.id("a"), None) not in m.get("v").value.deps
 
     def test_a_const_variable_is_not_a_seed(self):
-        compile_error(RAND + "(rand-seed s 3 (const)) (real v (rand))")
+        compile_error(RAND + "(rand-seed s const@3) (real v (rand))")
 
-    @SEED_SIGN
     def test_a_seed_is_any_int(self):
         accepted(RAND + "(rand-seed s -1) (real v (rand))")
 

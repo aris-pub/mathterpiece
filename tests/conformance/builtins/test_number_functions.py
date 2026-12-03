@@ -8,9 +8,6 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    DEGREES,
-    LERP_COLORS,
-    PLACES,
     Fraction,
     K,
     accepted,
@@ -21,12 +18,9 @@ from ._shared import (
     range_is,
     rule,
     value,
-    xfail,
 )
 
 REALS = st.floats(-1e6, 1e6)
-
-LERP_CLAMP = xfail("mtp-08wd.28", "lerp does not clamp T to the range 0 to 1")
 
 
 def half_up(x: float, places: int = 0) -> Decimal:
@@ -166,13 +160,11 @@ class TestSignAndRounding:
     def test_the_range_is_the_ends_each_rounded(self, decls, expr, lo, hi):
         range_is(decls, expr, lo, hi, "int")
 
-    @PLACES
     def test_round_takes_one_argument(self):
         compile_error("(real v (round 2.567 2))")
 
 
 @rule("number-functions")
-@PLACES
 class TestPlaces:
     @pytest.mark.parametrize(
         "expr, expected",
@@ -205,10 +197,9 @@ class TestPlaces:
 
 
 @rule("number-functions")
-@DEGREES
 class TestUnwrap:
     def test_its_value(self):
-        assert value("((modular real 0 360) h 400 (const)) (real v (unwrap h))", "v") == 40
+        assert value("((modular real 0 360) h const@400) (real v (unwrap h))", "v") == 40
 
     def test_its_type_is_the_type_of_the_modular_type(self):
         has_type("((modular int 0 12) h 5)", "(unwrap h)", "int")
@@ -229,8 +220,8 @@ class TestLerp:
             ("(lerp 1 3 0.5)", 2.0),
             ("(lerp 0 10 0)", 0.0),
             ("(lerp 0 10 1)", 10.0),
-            pytest.param("(lerp 0 10 2)", 10.0, marks=LERP_CLAMP),
-            pytest.param("(lerp 0 10 -1)", 0.0, marks=LERP_CLAMP),
+            ("(lerp 0 10 2)", 10.0),
+            ("(lerp 0 10 -1)", 0.0),
         ],
     )
     def test_numbers(self, expr, expected):
@@ -239,18 +230,15 @@ class TestLerp:
     def test_points(self):
         assert value("(point v (lerp [0 0] [10 20] 0.5))", "v") == (5, 10)
 
-    @LERP_CLAMP
     def test_points_with_t_clamped(self):
         assert value("(point v (lerp [0 0] [10 20] 3))", "v") == (10, 20)
 
-    @LERP_COLORS
     def test_colors(self):
         assert value("(color v (lerp #'000000' #'ffffff' 0.5))", "v") == "#808080ff"
         assert value("(color v (lerp #'000000' #'ffffff' 2))", "v") == "#ffffffff"
 
-    @LERP_COLORS
     def test_a_color_that_is_none_is_the_transparent_color(self):
-        src = "(color|none c none) (color v (lerp c #'ffffff' 0.5))"
+        src = "(color|none c const@none) (color v (lerp c #'ffffff' 0.5))"
         assert value(src, "v") == "#ffffff80"
 
     def test_its_type(self):

@@ -25,7 +25,7 @@ def error(src: str) -> None:
     "src",
     [
         "(real k 1) (real m (* 2 k)) (slider s m (from 0) (to 1))",
-        "(real k 1 (const)) (button b (move k (to 2)))",
+        "(real k const@1) (button b (move k (to 2)))",
         "(real k 1) (real m (* 2 k)) (button b (move m (to 2)))",
         "(real k 1) (scene s (circle c (r k))) (button b (move c.r (to 2)))",
         "(real k 1) (scene s (circle c (x k))) (button b (move c.pos (to [1 1])))",

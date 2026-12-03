@@ -1,8 +1,6 @@
 """Conformance tests of the rule constraint-proof (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    CHOICES,
-    LENGTH_ARGUMENT,
     accepted,
     compile_error,
     examples,
@@ -37,8 +35,8 @@ class TestAKnownValue:
         meets(probe("real", f"({op} {c})") + f"(real v (probe {x}))", OPS[op](x, x, c))
 
     def test_a_known_number_by_name(self):
-        accepted(probe("real", "(>= 0)") + "(real a 2 (const)) (real v (probe a))")
-        compile_error(probe("real", "(>= 0)") + "(real a -2 (const)) (real v (probe a))")
+        accepted(probe("real", "(>= 0)") + "(real a const@2) (real v (probe a))")
+        compile_error(probe("real", "(>= 0)") + "(real a const@-2) (real v (probe a))")
 
     def test_a_known_string_meets_a_choice(self):
         accepted(SIDE + "(string v (f 'l'))")
@@ -54,14 +52,12 @@ class TestASubtype:
     def test_a_value_of_a_choice_type(self):
         accepted(SIDE + "(side s 'l') (string v (f s))")
 
-    @CHOICES
     def test_a_free_string(self):
         compile_error(SIDE + "(string s 'l') (string v (f s))")
 
     def test_a_list_of_a_type_with_a_length(self):
         accepted(PAIR + "((list[real] (length 2)) xs {1 2}) (real v (f xs))")
 
-    @LENGTH_ARGUMENT
     def test_a_free_list(self):
         compile_error(PAIR + "(list[real] xs {1 2}) (real v (f xs))")
 

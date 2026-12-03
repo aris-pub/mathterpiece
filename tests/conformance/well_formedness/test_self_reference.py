@@ -1,11 +1,6 @@
 """Conformance tests of the rule self-reference (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    AS_NAME,
-    COLLECTION_DEFAULTS,
-    MEMBER_THROUGH_GROUP,
-    MEMBERS_LENGTH,
-    OWN_ATTRIBUTES,
     accepted,
     compile_error,
     pytest,
@@ -65,11 +60,9 @@ class TestGroups:
     def test_a_member_reads_a_member_chosen_by_a_known_index(self, shape):
         accepted(in_group(shape))
 
-    @MEMBER_THROUGH_GROUP
     def test_a_member_reads_another_member_through_the_group(self):
         accepted(in_group("(circle b (r g.a.r))"))
 
-    @MEMBERS_LENGTH
     @pytest.mark.parametrize(
         "shape", ["(circle b (r g.members.length))", "(group h (circle b (r g.members.length)))"]
     )
@@ -104,7 +97,6 @@ class TestCollections:
     def test_the_clip_and_the_defaults_never_read_the_collection(self, group):
         compile_error(f"(scene s {group})")
 
-    @COLLECTION_DEFAULTS
     def test_the_defaults_never_read_an_attribute_of_the_members(self):
         compile_error(
             "(scene s (group g (defaults (fill (. g.fill 0))) (circle a (r 1) (fill #'red'))))"
@@ -119,7 +111,6 @@ class TestCollections:
 
 @rule("self-reference")
 class TestOwnAttributes:
-    @OWN_ATTRIBUTES
     @pytest.mark.parametrize(
         "shape",
         [
@@ -131,7 +122,6 @@ class TestOwnAttributes:
     def test_a_shape_reads_its_own_attributes(self, shape):
         accepted(f"(scene s {shape})")
 
-    @AS_NAME
     def test_a_shape_reads_the_attributes_of_its_motif_through_the_as_name(self):
         accepted("(motif m () (as me) (circle c (r 1) (x me.y))) (scene s (m p (y 2)))")
 

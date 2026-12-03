@@ -36,24 +36,6 @@ RAND = "(import rand rand rand-int next-seed) "
 rule = pytest.mark.rule
 
 
-def xfail(bead: str, why: str):
-    return pytest.mark.xfail(strict=True, reason=f"{bead}: {why}")
-
-
-LABEL = xfail("mtp-ydd4.7.53", "an error carries no label of a rule")
-
-STEPS = xfail("mtp-08wd.1", "each copy of a foreach is proved with the value of its variable")
-
-TEMPLATE = xfail(
-    "mtp-cg47", "an animation is a movement group with no parameters, and a choreo the template"
-)
-
-LISTENER_FORMS = xfail(
-    "mtp-cg47",
-    "an on-show takes no at-once, and an on-pointermove on a shape takes no (as N)"
-    " (mtp-ydd4.7.100)",
-)
-
 FIGURE = "(real k 1 (>= 0) (<= 2))\n(scene s (circle c (r k)))\n(canvas v s)\n"
 
 
@@ -152,9 +134,6 @@ __all__ = [
     "syntax_error",
     "RAND",
     "rule",
-    "xfail",
-    "LABEL",
-    "STEPS",
     "FIGURE",
     "run",
     "_walk",

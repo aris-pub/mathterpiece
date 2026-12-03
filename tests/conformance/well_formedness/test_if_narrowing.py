@@ -1,7 +1,6 @@
 """Conformance tests of the rule if-narrowing (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    NARROWING,
     Fraction,
     accepted,
     assume,
@@ -80,7 +79,6 @@ def narrowed(t: str, lo, hi, cond: str, branch: str, part) -> None:
 
 @rule("if-narrowing")
 class TestIntNarrowing:
-    @NARROWING
     @examples(60)
     @given(SMALL, WIDTH, st.integers(-8, 8), st.sampled_from(OPS), st.sampled_from("AB"))
     def test_the_range_of_an_int_in_each_branch(self, lo, w, c, op, branch):
@@ -89,7 +87,6 @@ class TestIntNarrowing:
         assume(part != (lo, hi))
         narrowed("int", lo, hi, f"({op} n {c})", branch, part)
 
-    @NARROWING
     @examples(60)
     @given(SMALL, WIDTH, st.integers(-8, 8), st.sampled_from(OPS), st.sampled_from("AB"))
     def test_a_comparison_with_the_number_first(self, lo, w, c, op, branch):
@@ -109,7 +106,6 @@ class TestIntNarrowing:
     def test_not_equal_changes_the_range_only_at_its_ends(self):
         range_is(function("int", 0, 5, "(!= n 3)", "A"), 0, 5, "int")
 
-    @NARROWING
     @pytest.mark.parametrize(
         "cond, branch, part",
         [
@@ -125,14 +121,12 @@ class TestIntNarrowing:
     def test_examples_of_an_int_from_0_to_5(self, cond, branch, part):
         narrowed("int", 0, 5, cond, branch, part)
 
-    @NARROWING
     def test_a_quotient_in_the_branch_where_the_divisor_is_not_0(self):
         accepted("(func[real] f (((int (>= 0) (<= 5)) k)) (if (= k 0) 0 (/ 1 k)))")
 
 
 @rule("if-narrowing")
 class TestRealNarrowing:
-    @NARROWING
     @examples(60)
     @given(SMALL, WIDTH, st.integers(-12, 12), st.sampled_from(OPS), st.sampled_from("AB"))
     def test_the_range_of_a_real_in_each_branch(self, lo, w, c2, op, branch):
@@ -142,7 +136,6 @@ class TestRealNarrowing:
         assume(part != (lo, hi))
         narrowed("real", lo, hi, f"({op} n {c!r})", branch, part)
 
-    @NARROWING
     @pytest.mark.parametrize(
         "src",
         [
@@ -156,14 +149,12 @@ class TestRealNarrowing:
     def test_a_real_above_0_in_the_branch(self, src):
         accepted(src)
 
-    @NARROWING
     def test_a_real_above_0_starts_at_the_next_binary64_number(self):
         range_is(function("real", -1.0, 1.0, "(> n 0)", "A"), 5e-324, 1.0)
 
 
 @rule("if-narrowing")
 class TestRatioNarrowing:
-    @NARROWING
     @pytest.mark.parametrize(
         "cond, branch, part",
         [
@@ -185,7 +176,6 @@ class TestRewritesNarrow:
     G = "(func g (((int (>= 1) (<= 5)) x)) x) "
     K = "((int (>= 0) (<= 5)) k)"
 
-    @NARROWING
     @pytest.mark.parametrize(
         "body",
         [

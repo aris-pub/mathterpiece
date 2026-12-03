@@ -1,7 +1,6 @@
 """Conformance tests of the rule none-without-ranges (docs/spec/well-formedness.md)."""
 
 from ._shared import (
-    KEY_AND_CHOICE,
     accepted,
     compile_error,
     examples,
@@ -88,22 +87,18 @@ class TestMinMaxAndChoice:
     def test_min_and_max_without_key(self, f, decls, args, may_be_none):
         none_iff(decls, f"({f} {args})", may_be_none)
 
-    @KEY_AND_CHOICE
     @pytest.mark.parametrize("f", ["min", "max"])
     def test_min_and_max_with_key_on_a_list_of_known_length(self, f):
         none_iff(
             "(real k 1) (list[real] xs {k 2})", f"({f} xs (key (fn ((real x)) (abs x))))", False
         )
 
-    @KEY_AND_CHOICE
     @pytest.mark.parametrize("f", ["min", "max"])
     def test_min_and_max_with_key_on_a_list_whose_length_is_not_known(self, f):
         none_iff("(list[real] xs {1 2})", f"({f} xs (key (fn ((real x)) (abs x))))", True)
 
-    @KEY_AND_CHOICE
     def test_choice_on_a_list_of_known_length(self):
         none_iff(RAND + "(real k 1) (list[real] xs {k 2})", "(choice xs)", False)
 
-    @KEY_AND_CHOICE
     def test_choice_on_a_list_whose_length_is_not_known(self):
         none_iff(RAND + "(list[real] xs {1 2})", "(choice xs)", True)

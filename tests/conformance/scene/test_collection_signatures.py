@@ -2,9 +2,6 @@
 
 from ._shared import (
     FRAME,
-    FRAMES,
-    GROUP_ATTRIBUTES,
-    POINTER_EVENTS,
     accepted,
     compile_error,
     mtpc,
@@ -44,11 +41,9 @@ class TestCollectionSignatures:
             scene("(group g (circle c))"), scene("(group g (fixed-size false) (circle c))")
         )
 
-    @GROUP_ATTRIBUTES
     def test_the_default_of_clip(self):
         same_meaning(scene("(group g (circle c))"), scene("(group g (clip none) (circle c))"))
 
-    @FRAMES
     @pytest.mark.parametrize("head", ["group", "row", "column"])
     def test_the_frame_of_a_group(self, head):
         accepted(scene(f"({head} g {FRAME} (circle c))"))
@@ -69,11 +64,9 @@ class TestCollectionSignatures:
         compile_error(scene("(group g (fill #'ff0000') (circle c))"))
         compile_error(scene("(group g (x 1) (circle c))"))
 
-    @POINTER_EVENTS
     def test_a_group_takes_no_pointer_events(self):
         compile_error(scene("(group g (pointer-events false) (circle c))"))
 
-    @GROUP_ATTRIBUTES
     @pytest.mark.parametrize("group, read", [r.split(" ## ") for r in READS])
     def test_each_named_argument_is_an_attribute(self, group, read):
         accepted(scene(group) + " " + read)

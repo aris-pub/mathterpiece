@@ -60,6 +60,31 @@ class Closure:
     result: tuple | None = None
 
 
+@dataclass(frozen=True)
+class ObjectValue:
+    """An object, by the key of its declaration, as a value known when compiling."""
+
+    decl: int
+
+
+OBJECT_KINDS = frozenset(
+    """circle rect ellipse line triangle polyline polygon bezier curve arc ring text group row
+    column parametric scene formula""".split()
+)
+
+
+def holds_object(v) -> bool:
+    """Whether a value is an object or holds one, which the .mtpc writes as a reference and not
+    as a value."""
+    if isinstance(v, ObjectValue):
+        return True
+    if isinstance(v, (list, tuple)):
+        return any(holds_object(x) for x in v)
+    if isinstance(v, dict):
+        return any(holds_object(x) for x in v.values())
+    return False
+
+
 def _label(node: Node) -> str | None:
     if isinstance(node, Form) and node.items and isinstance(node.items[0], Name):
         first = node.items[0]
@@ -107,6 +132,10 @@ class Evaluator:
         # For an expression node or the key of a parameter, the ends lo and hi of its modular
         # type, or None.
         self.modular = None
+        # The declared animations by the keys of their names, whose uses are movements.
+        self.animations: dict = {}
+        # The value of (font_ …), given its node and a function that evaluates a part.
+        self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
         self.refuses_none = None
 
@@ -129,6 +158,10 @@ class Evaluator:
                 return CONSTANTS[node.text]
             if decl is not None and decl.kind == "builtin":
                 return ("builtin", node.text)
+            if decl is not None and decl.kind in OBJECT_KINDS:
+                # A name that refers to an object is known when compiling (Rule
+                # known-when-compiling), though its attributes may not be.
+                return ObjectValue(node.decl)
             if node.decl in self.functions:
                 params, body = self.functions[node.decl]
                 return Closure(
@@ -180,6 +213,14 @@ class Evaluator:
             return Closure(keys, items[2], dict(env))
         if label == "as":
             return self.evaluate(items[2], env)
+        if label == "const" and len(items) == 2:
+            return self.evaluate(items[1], env)
+        if label == "font" and len(items) > 1 and isinstance(items[1], NoneLit):
+            # A font with no name is a value: its parts, each given or its default (Rule
+            # font-parts).
+            if self.font_value is None:
+                raise NotKnown
+            return self.font_value(node, lambda x: self.evaluate(x, env))
         if label == "type-of":
             if self.type_name is None:
                 raise NotKnown
@@ -196,6 +237,23 @@ class Evaluator:
             return self.part(self.evaluate(items[1], env), items[2], env)
         if label in ("rec",):
             raise NotKnown
+        head = items[0]
+        if isinstance(head, Ref) and head.decl in self.animations:
+            # A use of an animation is its body with each parameter replaced by its argument
+            # (Rule animation-movements).
+            template = self.animations[head.decl]
+            inner = dict(env)
+            given = [x for x in items[1:] if _label(x) is None or _label(x) in SPECIAL_FORMS]
+            for k, prm in enumerate(template.items[2].items):
+                key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
+                if k < len(given):
+                    inner[key] = self.evaluate(given[k], env)
+                elif isinstance(prm, Form) and len(prm.items) > 2:
+                    inner[key] = self.evaluate(prm.items[2], env)
+            body = [x for x in template.items[3:] if _label(x) not in ("doc", "as")]
+            if not body:
+                raise NotKnown
+            return self.evaluate(body[0], inner)
         fn = self.evaluate(items[0], env)
         named = {}
         args = []
@@ -532,6 +590,10 @@ class Evaluator:
                     return None
                 if n == 1:
                     return [lo]
+                if isinstance(lo, float) or isinstance(hi, float):
+                    # Each item worked out exactly and rounded once (Rule range-function).
+                    a, b = Fraction(lo), Fraction(hi)
+                    return [num.clamp(float(a + (b - a) * k / (n - 1))) for k in range(n)]
                 step = num.div(num.sub(hi, lo), n - 1)
                 return [num.add(lo, num.mul(step, k)) for k in range(n)]
             gap = named.get("gap", [1])[0]

@@ -5,19 +5,9 @@ from hypothesis import strategies as st
 
 from ..support import examples
 from ._shared import (
-    ANIMATION,
-    CHOREO_ARGUMENT,
-    COND_ELSE,
-    DOT_STRING,
     FREE,
-    JUMP,
-    LOCAL_PART,
-    PALETTE_TYPE,
-    PARAMETRIC,
-    POS_RANDOM,
     RAND,
     SCENE,
-    WAIT,
     accepted,
     compile_error,
     pytest,
@@ -25,7 +15,6 @@ from ._shared import (
     same_meaning,
     typ,
     value,
-    xfail,
 )
 
 BOOLS = st.lists(st.booleans(), min_size=1, max_size=6)
@@ -34,7 +23,7 @@ TESTS = st.sampled_from(["a", "b", "c"])
 
 
 def known(bools) -> str:
-    return " ".join(f"(bool k{i} {str(b).lower()} (const))" for i, b in enumerate(bools))
+    return " ".join(f"(bool k{i} const@{str(b).lower()})" for i, b in enumerate(bools))
 
 
 def and_rewrite(args) -> str:
@@ -58,11 +47,9 @@ def cond_rewrite(clauses, last) -> str:
 
 @rule("sugar-rewrites")
 class TestSugarRewrites:
-    @DOT_STRING
     def test_a_name_with_parts(self):
         same_meaning(SCENE + "(real v p.r)", SCENE + "(real v (. p 'r'))")
 
-    @DOT_STRING
     def test_a_chain_of_parts_is_read_from_left_to_right(self):
         same_meaning(
             "(point q [1 2]) (scene s (circle p (pos q) (r 1))) (real v p.pos.x)",
@@ -70,11 +57,11 @@ class TestSugarRewrites:
         )
         same_meaning(SCENE + "(real v g[0].r)", SCENE + "(real v (. (. g 0) 'r'))")
 
-    @LOCAL_PART
-    def test_a_part_is_rewritten_with_the_name_in_scope(self):
+    def test_a_part_is_a_label_even_with_a_name_in_scope(self):
+        # The text after a dot is a label and not a name (Rule dot-name-part).
         same_meaning(
-            "(list[real] xs {3 4}) (real v (let ((r 1)) xs.r))",
-            "(list[real] xs {3 4}) (real v (let ((r 1)) (. xs r)))",
+            "(scene s (circle p (r 2))) (real v (let ((r 1)) p.r))",
+            "(scene s (circle p (r 2))) (real v (let ((r 1)) (. p 'r')))",
         )
 
     def test_when(self):
@@ -93,7 +80,6 @@ class TestSugarRewrites:
             FREE + f"(real v {cond_rewrite(clauses, last)})",
         )
 
-    @COND_ELSE
     def test_cond_with_only_else(self):
         # The compiler makes v const, while (real v 3) is a free variable that a writer may write.
         same_meaning("(real v (cond (else 3)))", "(real v 3)")
@@ -118,7 +104,6 @@ class TestSugarRewrites:
             known(bools) + f" (bool v {or_rewrite(names)})", "v"
         )
 
-    @xfail("mtp-08wd.2", "and and or are compiled whole: (bool v (and a)) differs from (bool v a)")
     @examples(50)
     @example("and", ["a"])
     @given(st.sampled_from(["and", "or"]), st.lists(TESTS, min_size=1, max_size=4))
@@ -139,14 +124,12 @@ class TestSugarRewrites:
     def test_maybe_is_not_a_type(self):
         compile_error("((maybe real) k none)")
 
-    @JUMP
     def test_jump(self):
         same_meaning(
             "(real k 0) (button b (jump k 3))",
             "(real k 0) (button b (move k (to 3) (duration 0)))",
         )
 
-    @JUMP
     def test_jump_wherever_a_move_is_written(self):
         same_meaning(
             "(real k 0) (button b (jump k 3))", "(real k 0) (button b (move k (to 3) (duration 0)))"
@@ -160,14 +143,12 @@ class TestSugarRewrites:
         compile_error("(real k 0) (button b (jump k))")
         compile_error("(real k 0) (button b (jump k 1 2))")
 
-    @PARAMETRIC
     def test_parametric(self):
         same_meaning(
             "(scene s (parametric p (range -2 2 (num 5)) (fn t [t (* t t)])))",
             "(scene s (polyline p (points (map (range -2 2 (num 5)) (fn t [t (* t t)])))))",
         )
 
-    @PALETTE_TYPE
     def test_palette(self):
         same_meaning("(palette p (a #'red'))", "(record p (color a #'red'))")
 
@@ -182,10 +163,9 @@ class TestSugarRewrites:
             "(point q [1 2]) (scene s (circle c (x (. q 0)) (y (. q 1)) (r 1)))",
         )
 
-    @POS_RANDOM
     def test_pos_of_a_random_point_is_an_error(self):
         compile_error(
-            RAND + "(rand-seed sd 1) (list[point] corners {[0 0] [1 1]} (const))"
+            RAND + "(rand-seed sd 1) (list[point] corners const@{[0 0] [1 1]})"
             " (scene s (circle c (pos (or? corners[(rand-int 0 1)] [0 0])) (r 1)))"
         )
 
@@ -211,7 +191,6 @@ class TestSugarRewrites:
     def test_foreach_of_several_names_that_are_the_same(self):
         compile_error("(scene s (foreach ((i 2) (i 3)) (circle @'c-{i}' (r 1))))")
 
-    @WAIT
     def test_wait(self):
         same_meaning(
             "(real k 0) (button b (in-order (wait 1) (move k (to 1) (duration 1))))",
@@ -219,7 +198,6 @@ class TestSugarRewrites:
             " (button b (in-order (move none (duration 1)) (move k (to 1) (duration 1))))",
         )
 
-    @ANIMATION
     def test_an_animation_of_several_items(self):
         same_meaning(
             "(real k 0) (animation a () (move k (to 1) (duration 1)) (move k (to 2) (duration 1)))",
@@ -241,7 +219,6 @@ class TestSugarRewrites:
     def test_on_drag_of_another_name_is_an_error(self):
         compile_error("(real k 0)" + SCENE + "(canvas v s (on-drag p k))")
 
-    @ANIMATION
     def test_a_use_of_an_animation(self):
         same_meaning(
             "(real k 0) (animation pulse ((real t 1)) (move k (to t) (duration 1)))"
@@ -249,7 +226,6 @@ class TestSugarRewrites:
             "(real k 0) (button b (move k (to 2) (duration 1)))",
         )
 
-    @ANIMATION
     def test_a_use_of_an_animation_with_a_default(self):
         same_meaning(
             "(real k 0) (animation pulse ((real t 1)) (move k (to t) (duration 1)))"
@@ -263,7 +239,6 @@ class TestSugarRewrites:
             " (button b (pulse))"
         )
 
-    @CHOREO_ARGUMENT
     def test_an_argument_of_an_animation_may_be_any_expression_allowed_in_its_place(self):
         accepted(
             "(real k 0) (real j 1) (animation pulse ((real t 1)) (move k (to t) (duration 1)))"

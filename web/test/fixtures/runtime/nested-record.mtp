@@ -1,0 +1,5 @@
+; A record in a record, read while drawing (docs/spec/heads.md, the contexts of record).
+(record style ((real (>= 0)) width 2) (record edge (real width 1) (color ink #'#112233')))
+(real v style.edge.width)
+(real w (* 2 style.edge.width))
+(scene s (circle c (r style.width) (stroke style.edge.ink)))

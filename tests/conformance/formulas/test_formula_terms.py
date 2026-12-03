@@ -4,7 +4,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import KNOWN_STRING, accepted, compile_error, mtpc, obj, pytest, rule
+from ._shared import accepted, compile_error, mtpc, obj, pytest, rule
 
 NAMES = st.lists(st.sampled_from(["a", "b", "top", "all", "x1", "gap"]), min_size=1, unique=True)
 
@@ -53,14 +53,13 @@ class TestFormulaTerms:
     def test_a_variable_before_the_string_is_an_error(self):
         compile_error("(formula f (real k 1) $'x')")
 
-    @KNOWN_STRING
     @pytest.mark.parametrize(
         "src",
         [
             "(let ((t $'\\term{a}{x}')) (formula f t (term a (fill #'red'))))",
-            "(string t $'\\term{a}{x}' (const)) (formula f t (term a (fill #'red')))",
+            "(string t const@$'\\term{a}{x}') (formula f t (term a (fill #'red')))",
             "(formula f (concat $'\\term{a}{x}' 'y') (term a (fill #'red')))",
-            "(int n 2 (const)) (formula f f'x^{n}')",
+            "(int n const@2) (formula f f'x^{n}')",
         ],
     )
     def test_a_string_known_when_compiling(self, src):

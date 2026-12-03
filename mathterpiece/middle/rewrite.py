@@ -25,6 +25,11 @@ from mathterpiece.nodes import (
 
 # The built-in types of Rule the-types (docs/spec/types.md), and the two type heads of
 # Rule type-forms.
+# The built-in types whose values a variable holds, and not the heads of objects.
+VALUE_TYPES = frozenset(
+    """int ratio real complex unit nonneg angle bool string color point none func list ease curve
+    colormap rand-seed""".split()
+)
 BUILTIN_TYPES = frozenset(
     """int ratio real complex unit nonneg angle bool string color point none func list ease curve
     colormap
@@ -46,7 +51,16 @@ DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "s
 
 def rewrite(forms: tuple[Node, ...]) -> tuple[Node, ...]:
     """The core forms that the forms of a source mean."""
-    return _Rewriter(forms).top(forms)
+    r = _Rewriter(forms)
+    for form in forms:
+        for node in _walk(form):
+            if _head(node) == "const" and len(node.items) == 1:
+                raise CompileError(
+                    "const is not a condition: write const@X at the value",
+                    node.pos,
+                    rules=("const-value",),
+                )
+    return r.top(tuple(r.const_variables(f) for f in forms))
 
 
 def _head(node: Node) -> str | None:
@@ -101,6 +115,33 @@ class _Rewriter:
                 if isinstance(node, Name):
                     self.used.update(p for p in node.parts if isinstance(p, str))
 
+    def const_variables(self, node: Node) -> Node:
+        """Each variable written (T N const@X …) as (T N X … (const)), the form in which the later
+        steps read a const variable (Rule const-value)."""
+        if not isinstance(node, Form):
+            return node
+        items = tuple(self.const_variables(x) for x in node.items)
+        k = 3 if _head(node) == "var" else 2
+        if (
+            len(items) > k
+            and _head(items[k]) == "const"
+            and len(items[k].items) == 2
+            and (isinstance(items[1], Name) or _head(items[1]) == "name")
+            and self.is_type(items[0])
+        ):
+            mark = Form((_name("const", items[k].pos),), items[k].pos)
+            items = (*items[:k], items[k].items[1], *items[k + 1 :], mark)
+        return Form(items, node.pos) if items != node.items else node
+
+    def is_type(self, head: Node) -> bool:
+        """Whether the head of a form is a type, so that the form declares a variable."""
+        if isinstance(head, (Form, Bar)):
+            return True
+        if isinstance(head, Name) and isinstance(head.parts[0], str):
+            text = head.parts[0]
+            return text in VALUE_TYPES or text == "var" or text in self.types - BUILTIN_TYPES
+        return False
+
     def unused_name(self, pos: Pos) -> Name:
         """A name that the source does not use, for the binding of a pointer (Rule
         pointer-binding)."""
@@ -120,7 +161,11 @@ class _Rewriter:
         if parent not in MOVEMENT_GROUPS and "shift" in heads and heads & {"shift-x", "shift-y"}:
             # Rule frames: a form that has shift with shift-x or shift-y.
             at = next(x for x in items if _head(x) == "shift")
-            raise CompileError("shift gives the shift-x and the shift-y, so it comes alone", at.pos)
+            raise CompileError(
+                "shift gives the shift-x and the shift-y, so it comes alone",
+                at.pos,
+                rules=("frames",),
+            )
         for item in items:
             if _head(item) == "pos" and len(item.items) == 2 and "pos" not in self.types:
                 out.extend(self.node(x, parent) for x in self.pos(item))
@@ -140,7 +185,11 @@ class _Rewriter:
             return self.node(_form(node.pos, "list-of", *node.items))
         if isinstance(node, PointLit):
             if len(node.items) != 2:
-                raise CompileError(f"a point has two items, not {len(node.items)}", node.pos)
+                raise CompileError(
+                    f"a point has two items, not {len(node.items)}",
+                    node.pos,
+                    rules=("sugar-rewrites",),
+                )
             return self.node(_form(node.pos, "point-of", *node.items))
         if isinstance(node, Bar):
             return self.node(_form(node.pos, "type-union", *node.items))
@@ -169,9 +218,25 @@ class _Rewriter:
         for k, part in enumerate(node.parts[1:]):
             if isinstance(part, str):
                 acc = _dot(acc, StrLit(part, node.pos), node.pos)
+            elif isinstance(part, Form) and _head(part) == ":":
+                # N[A:B] is (slice N A B), N[A:] is (slice N A N.length), and N[:B] is
+                # (slice N 0 B) (Rule sugar-rewrites).
+                if is_type and k == 0:
+                    raise CompileError("a type takes no slice", part.pos, rules=("sugar-rewrites",))
+                lo, hi = part.items[1], part.items[2]
+                lo = IntLit(0, part.pos) if isinstance(lo, NoneLit) else self.node(lo)
+                if isinstance(hi, NoneLit):
+                    hi = _dot(acc, StrLit("length", part.pos), part.pos)
+                else:
+                    hi = self.node(hi)
+                acc = _form(node.pos, "slice", acc, lo, hi)
             elif isinstance(part, Brackets):
                 if not (is_type and k == 0):
-                    raise CompileError("an item is chosen by one expression in brackets", part.pos)
+                    raise CompileError(
+                        "an item is chosen by one expression in brackets",
+                        part.pos,
+                        rules=("sugar-rewrites",),
+                    )
                 acc = _form(node.pos, "type-apply", acc, *(self.node(x) for x in part.items))
             elif is_type and k == 0:
                 acc = _form(node.pos, "type-apply", acc, self.node(part))
@@ -194,6 +259,7 @@ class _Rewriter:
                         "pos would copy a random call into x and y, which then draw two values:"
                         " hold the point in a let first",
                         node.pos,
+                        rules=("sugar-rewrites",),
                     )
             x, y = _dot(p, IntLit(0, p.pos), p.pos), _dot(p, IntLit(1, p.pos), p.pos)
         if free:
@@ -202,14 +268,18 @@ class _Rewriter:
 
     def wait(self, form: Form) -> Form:
         if len(form.items) != 2:
-            raise CompileError("wait takes one duration", form.pos)
+            raise CompileError("wait takes one duration", form.pos, rules=("sugar-rewrites",))
         return _form(
             form.pos, "move", NoneLit(form.pos), _form(form.pos, "duration", form.items[1])
         )
 
     def sugar_when(self, form: Form) -> Node:
         if len(form.items) != 3:
-            raise CompileError("when takes exactly two arguments, a test and a value", form.pos)
+            raise CompileError(
+                "when takes exactly two arguments, a test and a value",
+                form.pos,
+                rules=("sugar-rewrites",),
+            )
         return _form(form.pos, "if", form.items[1], form.items[2], NoneLit(form.pos))
 
     def sugar_cond(self, form: Form) -> Node:
@@ -217,11 +287,17 @@ class _Rewriter:
         for k, clause in enumerate(clauses):
             last = k == len(clauses) - 1
             if not (isinstance(clause, Form) and len(clause.items) == 2):
-                raise CompileError("each clause of a cond is (test value)", form.pos)
+                raise CompileError(
+                    "each clause of a cond is (test value)", form.pos, rules=("sugar-rewrites",)
+                )
             if (_plain(clause.items[0]) == "else") != last:
-                raise CompileError("a cond ends with (else value), and has one else", clause.pos)
+                raise CompileError(
+                    "a cond ends with (else value), and has one else",
+                    clause.pos,
+                    rules=("sugar-rewrites",),
+                )
         if not clauses:
-            raise CompileError("a cond ends with (else value)", form.pos)
+            raise CompileError("a cond ends with (else value)", form.pos, rules=("sugar-rewrites",))
         if len(clauses) == 1:
             return clauses[0].items[1]
         test, value = clauses[0].items
@@ -241,7 +317,9 @@ class _Rewriter:
     def chain(self, form: Form, make) -> Node:
         args = form.items[1:]
         if not args:
-            raise CompileError(f"{_head(form)} takes one argument or more", form.pos)
+            raise CompileError(
+                f"{_head(form)} takes one argument or more", form.pos, rules=("sugar-rewrites",)
+            )
         if len(args) == 1:
             return args[0]
         return make(args[0], Form((form.items[0], *args[1:]), form.pos))
@@ -249,27 +327,43 @@ class _Rewriter:
     def sugar_collect(self, form: Form) -> Node:
         pos, items = form.pos, form.items
         if len(items) < 3:
-            raise CompileError("collect takes bindings, a list and a body", pos)
+            raise CompileError(
+                "collect takes bindings, a list and a body", pos, rules=("sugar-rewrites",)
+            )
         bindings = items[1]
         if _plain(bindings):
             if len(items) < 4:
-                raise CompileError("collect takes a name, a list and a body", pos)
+                raise CompileError(
+                    "collect takes a name, a list and a body", pos, rules=("sugar-rewrites",)
+                )
             x, xs, args, body = bindings, items[2], items[3:-1], items[-1]
             tests = [a for a in args if _head(a) == "where" and len(a.items) == 2]
             if len(tests) != len(args) or len(tests) > 1:
-                raise CompileError("collect takes at most one (where TEST) before its body", pos)
+                raise CompileError(
+                    "collect takes at most one (where TEST) before its body",
+                    pos,
+                    rules=("sugar-rewrites",),
+                )
             if tests:
                 xs = _form(pos, "where", xs, _form(pos, "fn", x, tests[0].items[1]))
             return _form(pos, "map", xs, _form(pos, "fn", x, body))
         if not (isinstance(bindings, Form) and bindings.items):
-            raise CompileError("the bindings of a collect are a name or a list of (X XS)", pos)
+            raise CompileError(
+                "the bindings of a collect are a name or a list of (X XS)",
+                pos,
+                rules=("sugar-rewrites",),
+            )
         for b in bindings.items:
             if not (
                 isinstance(b, Form)
                 and len(b.items) in (2, 3)
                 and all(_plain(n) for n in b.items[:-1])
             ):
-                raise CompileError("each binding of a collect is (X XS) or (X I XS)", b.pos)
+                raise CompileError(
+                    "each binding of a collect is (X XS) or (X I XS)",
+                    b.pos,
+                    rules=("sugar-rewrites",),
+                )
         rest = items[2:]
         if len(bindings.items) > 1:
             first = Form(bindings.items[:1], bindings.pos)
@@ -304,7 +398,11 @@ class _Rewriter:
 
     def sugar_jump(self, form: Form) -> Node:
         if len(form.items) != 3:
-            raise CompileError("jump takes exactly two arguments, a target and a value", form.pos)
+            raise CompileError(
+                "jump takes exactly two arguments, a target and a value",
+                form.pos,
+                rules=("sugar-rewrites",),
+            )
         pos = form.pos
         target, value = form.items[1:]
         return _form(
@@ -316,7 +414,9 @@ class _Rewriter:
         if not froms:
             return form
         if len(froms) > 1 or len(form.items[froms[0]].items) != 2 or len(form.items) < 2:
-            raise CompileError("a move has at most one (from F)", form.pos)
+            raise CompileError(
+                "a move has at most one (from F)", form.pos, rules=("sugar-rewrites",)
+            )
         pos, k = form.pos, froms[0]
         target, start = form.items[1], form.items[k].items[1]
         rest = Form(form.items[:k] + form.items[k + 1 :], pos)
@@ -338,7 +438,9 @@ class _Rewriter:
         if defaults:
             if any(_head(d) == "lag" for d in defaults[0].items[1:]):
                 raise CompileError(
-                    f"the defaults of {_head(form)} set no lag: write a with-lag instead", pos
+                    f"the defaults of {_head(form)} set no lag: write a with-lag instead",
+                    pos,
+                    rules=("sugar-rewrites",),
                 )
             args = [Form((*a.items, added), a.pos) if a is defaults[0] else a for a in args]
         else:
@@ -357,21 +459,25 @@ class _Rewriter:
     def sugar_palette(self, form: Form) -> Node:
         pos = form.pos
         if len(form.items) < 2:
-            raise CompileError("a palette takes a name", pos)
+            raise CompileError("a palette takes a name", pos, rules=("sugar-rewrites",))
         colors = []
         for item in form.items[2:]:
             if _head(item) == "doc":
                 colors.append(item)
                 continue
             if not (isinstance(item, Form) and len(item.items) == 2 and _plain(item.items[0])):
-                raise CompileError("each item of a palette is (NAME COLOR)", item.pos)
+                raise CompileError(
+                    "each item of a palette is (NAME COLOR)", item.pos, rules=("sugar-rewrites",)
+                )
             colors.append(_form(item.pos, "color", *item.items))
         return _form(pos, "record", form.items[1], *colors)
 
     def sugar_parametric(self, form: Form) -> Node:
         pos = form.pos
         if len(form.items) < 4:
-            raise CompileError("parametric takes a name, a list and a curve", pos)
+            raise CompileError(
+                "parametric takes a name, a list and a curve", pos, rules=("sugar-rewrites",)
+            )
         name, xs, f = form.items[1:4]
         points = _form(pos, "points", _form(pos, "map", xs, f))
         return _form(pos, "polyline", name, points, *form.items[4:])
@@ -389,10 +495,14 @@ class _Rewriter:
             return form
         for b in bindings.items:
             if not (len(b.items) == 2 and _plain(b.items[0])):
-                raise CompileError("each binding of a foreach is (NAME LIST)", b.pos)
+                raise CompileError(
+                    "each binding of a foreach is (NAME LIST)", b.pos, rules=("sugar-rewrites",)
+                )
         names = [_plain(b.items[0]) for b in bindings.items]
         if len(set(names)) != len(names):
-            raise CompileError("the names of a foreach are all different", bindings.pos)
+            raise CompileError(
+                "the names of a foreach are all different", bindings.pos, rules=("sugar-rewrites",)
+            )
         first, *others = bindings.items
         if not others:
             return Form((form.items[0], *first.items, *form.items[2:]), pos)
@@ -416,6 +526,7 @@ class _Rewriter:
                 "the target of an on-drag written as a name is the position, x, y or shift of"
                 " the dragged shape: write a (move …) for any other target",
                 target.pos,
+                rules=("sugar-rewrites",),
             )
         pos = form.pos
         p = self.unused_name(pos)

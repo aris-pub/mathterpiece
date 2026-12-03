@@ -17,8 +17,7 @@
 
 ; Okabe and Ito's eight colors in their order, to be read by number.
 (list[color] okabe {okabe-ito.orange okabe-ito.sky-blue okabe-ito.bluish-green okabe-ito.yellow
-                    okabe-ito.blue okabe-ito.vermillion okabe-ito.reddish-purple okabe-ito.black}
-  (const))
+                    okabe-ito.blue okabe-ito.vermillion okabe-ito.reddish-purple okabe-ito.black})
 
 
 ; Round a wheel: four colors a quarter turn apart, the last mixing back into the first by 360.
@@ -26,7 +25,7 @@
 (func[color] wheel ((real a)) (round-wheel (mod a 360)))
 
 ; Bands: each of four colors one solid step.
-(list[color] band-colors {blue green yellow red} (const))
+(list[color] band-colors const@{blue green yellow red})
 (func[color] bands ((real v)) (or? band-colors[(max 0 (min 3 (floor (* 4 v))))] blue))
 
 ; Land and sea, by height above the sea: deep water up to 0, then sand at once, forest and snow.
@@ -59,7 +58,7 @@
   (real sea 0 (>= -0.6) (<= 0.6))
   (bool banded false)
   (real hue 40)
-  (real cell 0.25 (const))
+  (real cell const@0.25)
 
   ; The heatmap: 20 by 20 cells, each the color of its value under the map chosen.
   (group heat (shift [-4.6 1])
@@ -100,7 +99,7 @@
         (circle_ (pos [(* 0.48 (- k 3.5)) 0]) (r 0.19) (fill names[k])))))
 
   ; The wheel: 36 parts of a ring, each the color of its middle angle, and a handle outside it.
-  (real reach 1.75 (const))
+  (real reach const@1.75)
   (group dial (shift [2.4 -3.6])
     (circle edge (r reach) (fill none) (stroke none))
     (foreach k 36

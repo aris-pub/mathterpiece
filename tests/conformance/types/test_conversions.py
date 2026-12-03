@@ -1,6 +1,6 @@
 """Conformance tests of the rule conversions (docs/spec/types.md)."""
 
-from ._shared import COLOR_OF, accepted, compile_error, pytest, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("conversions")
@@ -14,6 +14,5 @@ class TestConversions:
     def test_a_form_that_asks_for_it(self):
         accepted("(int v (round 2.5))")
 
-    @COLOR_OF
     def test_color_of(self):
         accepted("(string s 'red') (scene sc (circle d (fill (color-of s))))")
