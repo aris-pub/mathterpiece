@@ -1158,7 +1158,7 @@ class TestTargetsThatMayBeNone:
         assert written_to(d) == [[d["names"]["c"], "r"]]
 
     def test_a_shape_declared_with_a_motif(self):
-        motif = "(motif m () (angle w free@1) (circle c (r free@1))) "
+        motif = "(motif m ((angle w 1)) (circle c (r free@1))) "
         scene = "(scene s (foreach k n (m @'c-{k}'))) "
         d = mtpc(COUNT + motif + scene + "(dial q c-3.w) (slider z c-3.c.r (from 0) (to 1))")
         assert written_to(d) == [[d["names"]["c-3"], "w"], [d["names"]["c-3.c"], "r"]]

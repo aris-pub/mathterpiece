@@ -168,4 +168,24 @@ describe("rule number-field: a source that the compiler compiles", () => {
     key(input("mtp-number-field", "value"), "ArrowUp");
     expect(valueOf(model, "n")).toBe(4);
   });
+
+  it("follows the values of buttons and typing", () => {
+    const model = compiled(`${N}(bool a true) (bool b true) (number-field f n (buttons a) (typing b))`);
+    const set = (name: string, v: boolean) => model.runtime!.write(model.runtime!.id(name), null, v);
+    const parts = () => ["minus", "plus", "box", "value"].filter((part) => hasInput("mtp-number-field", part));
+    expect(parts()).toEqual(["minus", "plus", "box"]);
+    set("a", false);
+    expect(parts()).toEqual(["box"]);
+    set("b", false);
+    expect(parts()).toEqual(["value"]);
+    expect(input("mtp-number-field", "value").classList.contains("mtp-scrub")).toBe(true);
+    set("a", true);
+    expect(parts()).toEqual(["minus", "plus", "value"]);
+    expect(input("mtp-number-field", "value").classList.contains("mtp-scrub")).toBe(false);
+    set("b", true);
+    expect(parts()).toEqual(["minus", "plus", "box"]);
+    input("mtp-number-field", "plus").click();
+    expect(valueOf(model, "n")).toBe(4);
+    expect(box().value).toBe("4");
+  });
 });

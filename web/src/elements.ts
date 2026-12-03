@@ -25,7 +25,7 @@ import {
   toggledList,
   valueAt,
 } from "./jumpers.ts";
-import { Runtime, show } from "./runtime.ts";
+import { Runtime, literal, show } from "./runtime.ts";
 import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
 import { Showings } from "./standins.ts";
@@ -2372,34 +2372,35 @@ export class MtpNumberField extends MtpPart {
     const obj = rt.objects[id]!;
     const target = obj.target!;
     const type = targetType(rt, target);
-    const buttons = Boolean(rt.value(id, "buttons"));
-    const typing = Boolean(rt.value(id, "typing"));
-
     const label = labelSpan(rt, id);
     label.span.dataset.mtpInput = "scrub";
     label.span.classList.add("mtp-scrubber");
     const box = document.createElement("div");
     box.className = "mtp-box";
     const live = liveRegion();
-    let field: HTMLElement;
-    if (typing) {
-      const text = document.createElement("input");
-      text.type = "text";
-      text.inputMode = "decimal";
-      text.autocomplete = "off";
-      text.spellcheck = false;
-      text.dataset.mtpInput = "box";
-      field = text;
-    } else {
-      field = document.createElement("span");
-      field.className = "mtp-value";
-      field.dataset.mtpInput = "value";
-      // With neither buttons nor typing, the value is underlined as the sign that it can be
-      // scrubbed (the author, 2026-11-23).
-      if (!buttons) field.classList.add("mtp-scrub", "mtp-scrubber");
-    }
-    field.setAttribute("role", "spinbutton");
-    field.setAttribute("aria-labelledby", label.span.id);
+    const makeField = (typing: boolean): HTMLElement => {
+      const made: HTMLElement = document.createElement(typing ? "input" : "span");
+      if (made instanceof HTMLInputElement) {
+        made.type = "text";
+        made.inputMode = "decimal";
+        made.autocomplete = "off";
+        made.spellcheck = false;
+        made.dataset.mtpInput = "box";
+        made.addEventListener("input", () => (dirty = true));
+        // Tab leaves the field, so it commits too.
+        made.addEventListener("blur", commit);
+      } else {
+        made.className = "mtp-value";
+        made.dataset.mtpInput = "value";
+        made.addEventListener("pointerdown", (e) => {
+          if (made.classList.contains("mtp-scrub")) scrub(e);
+        });
+      }
+      made.setAttribute("role", "spinbutton");
+      made.setAttribute("aria-labelledby", label.span.id);
+      made.addEventListener("keydown", press);
+      return made;
+    };
     const stepButton = (name: "minus" | "plus") => {
       const b = document.createElement("button");
       b.type = "button";
@@ -2412,9 +2413,8 @@ export class MtpNumberField extends MtpPart {
       b.addEventListener("click", (e) => stepBy((name === "minus" ? -1 : 1) * (e.shiftKey ? 10 : 1)));
       return b;
     };
-    const minus = buttons ? stepButton("minus") : null;
-    const plus = buttons ? stepButton("plus") : null;
-    box.append(...[minus, field, plus].filter((n): n is HTMLElement => n !== null));
+    const minus = stepButton("minus");
+    const plus = stepButton("plus");
     const wrap = document.createElement("div");
     wrap.className = "mtp-jumper mtp-field";
     wrap.append(label.span, box, live);
@@ -2428,7 +2428,35 @@ export class MtpNumberField extends MtpPart {
     // Whether the box holds text typed and not yet committed: it then shows that text.
     let dirty = false;
     let held = false;
+    let field: HTMLElement | null = null;
+    // Puts the parts given by buttons and typing in the box. The field is made again only when
+    // typing changes, as a new one has neither the focus nor the typed text.
+    const follow = (): HTMLElement => {
+      const buttons = Boolean(rt.value(id, "buttons"));
+      const typing = Boolean(rt.value(id, "typing"));
+      if (field === null || field instanceof HTMLInputElement !== typing) {
+        // Removing a focused box can send a blur, which must not commit the dropped text.
+        dirty = false;
+        field?.remove();
+        minus.remove();
+        plus.remove();
+        field = makeField(typing);
+        box.append(field);
+      }
+      if (buttons && minus.parentNode !== box) {
+        field.before(minus);
+        field.after(plus);
+      } else if (!buttons) {
+        minus.remove();
+        plus.remove();
+      }
+      // With neither buttons nor typing, the value is underlined as the sign that it can be
+      // scrubbed (the author, 2026-11-23).
+      for (const c of ["mtp-scrub", "mtp-scrubber"]) field.classList.toggle(c, !buttons && !typing);
+      return field;
+    };
     this.refresh = () => {
+      const field = follow();
       const v = now();
       const text = shownNumber(rt, type, v);
       if (field instanceof HTMLInputElement) {
@@ -2443,7 +2471,7 @@ export class MtpNumberField extends MtpPart {
         if (on) field.removeAttribute("aria-disabled");
         else field.setAttribute("aria-disabled", "true");
       }
-      for (const b of [minus, plus]) if (b) b.disabled = !on;
+      for (const b of [minus, plus]) b.disabled = !on;
       label.follow();
       this.pageState({ inactive: !activeOf(rt, id), held });
     };
@@ -2464,10 +2492,11 @@ export class MtpNumberField extends MtpPart {
       const v = parseNumber(typed);
       if (v !== null && usable(rt, id)) jumpTo(rt, scheduler, this, obj, target, v);
       this.refresh();
-      field.value = shownNumber(rt, type, now());
-      if (v === null || !equal(now(), v)) refuse(box, live, `${typed.trim()} is not allowed. The value is ${field.value}.`);
+      const text = shownNumber(rt, type, now());
+      if (field instanceof HTMLInputElement) field.value = text;
+      if (v === null || !equal(now(), v)) refuse(box, live, `${typed.trim()} is not allowed. The value is ${text}.`);
     };
-    field.addEventListener("keydown", (e) => {
+    const press = (e: KeyboardEvent) => {
       if (e.key === "Enter" && field instanceof HTMLInputElement) {
         e.preventDefault();
         commit();
@@ -2486,12 +2515,7 @@ export class MtpNumberField extends MtpPart {
       if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
       stepBy((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1));
-    });
-    if (field instanceof HTMLInputElement) {
-      field.addEventListener("input", () => (dirty = true));
-      // Tab leaves the field, so it commits too.
-      field.addEventListener("blur", commit);
-    }
+    };
     const scrub = (e: PointerEvent) => {
       if (e.button !== 0 || !usable(rt, id)) return;
       e.preventDefault();
@@ -2518,7 +2542,6 @@ export class MtpNumberField extends MtpPart {
       );
     };
     label.span.addEventListener("pointerdown", scrub);
-    if (field.classList.contains("mtp-scrub")) field.addEventListener("pointerdown", scrub);
     this.refresh();
   }
 
@@ -2601,7 +2624,7 @@ function choicesOf(rt: Runtime, obj: Obj): Choice[] {
   return (obj.options ?? []).map((o) => {
     const value = () => rt.evaluate(o.value);
     const label = o.label;
-    const shown = label ? () => String(rt.evaluate(label)) : () => show(value(), rt.core(o.value.type), "");
+    const shown = label ? () => String(rt.evaluate(label)) : () => literal(value(), o.value.type, (t) => rt.core(t));
     return { value, text: () => textPart(shown, Boolean(label && o["label-tex"])) };
   });
 }

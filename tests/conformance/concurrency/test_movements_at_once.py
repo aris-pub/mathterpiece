@@ -1,5 +1,6 @@
 """Conformance tests of the rule movements-at-once (docs/spec/concurrency.md)."""
 
+import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -183,3 +184,46 @@ class TestTheCopiesOfAForeach:
     )
     def test_a_container_of_each_copy(self, effect):
         accepted(CIRCLES + REALS + f"(button b {effect})")
+
+
+MEMBERS = "(scene s (group h (group g (circle a (r 1)) (circle e (r 1))))) "
+
+
+@rule("movements-at-once")
+class TestAMemberOfAGroup:
+    @pytest.mark.parametrize("first", ["g.a.r", "h.g.a.r", "g[0].r", "g[-2].r", "h[0].a.r", "a.r"])
+    @pytest.mark.parametrize("second", ["a.r", "g.a.r", "g[0].r", "g.r"])
+    def test_one_member_named_in_two_ways(self, first, second):
+        src = MEMBERS + "(button b (at-once (move {} (to 2)) (move {} (to 3))))"
+        compile_error(src.format(first, second))
+        for other in ("e.r", "g.e.r", "g[1].r", "g.a.x"):
+            accepted(src.format(first, other))
+
+    def test_the_x_of_a_member_and_its_pos(self):
+        src = MEMBERS + "(button b (at-once (move g.a.{} (to 2)) (move g[0].pos (to [0 0]))))"
+        compile_error(src.format("x"))
+        accepted(src.format("r"))
+
+    def test_a_shape_of_the_body_of_a_motif(self):
+        src = (
+            "(motif m () (circle c (r 1)) (circle d (r 1))) (scene s (m q) (m p))"
+            " (button b (at-once (move q.c.x (to 2)) (move {} (to 3))))"
+        )
+        compile_error(src.format("q.c.x"))
+        for other in ("q.d.x", "p.c.x", "q.c.y"):
+            accepted(src.format(other))
+
+    def test_a_shape_that_a_let_names(self):
+        src = MEMBERS + "(let ((q a)) (button b (at-once (move q.r (to 2)) (move {} (to 3)))))"
+        compile_error(src.format("g.a.r"))
+        accepted(src.format("g.e.r"))
+
+    def test_a_member_chosen_by_the_name_of_a_foreach(self):
+        src = (
+            MEMBERS
+            + "(foreach i 2 (button @'b-{i}' (at-once (move g[i].r (to 2)) (move TARGET (to 3)))))"
+        )
+        compile_error(src.replace("TARGET", "g[0].r"))
+        compile_error(src.replace("TARGET", "g[i].r"))
+        accepted(src.replace("TARGET", "g[i].x"))
+        accepted(src.replace("TARGET", "g[(- 1 i)].r"))

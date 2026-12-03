@@ -96,4 +96,15 @@ describe("rule select-options: a source that the compiler compiles", () => {
     option(3).click();
     expect(valueOf(model, "m")).toBe(4);
   });
+
+  it.each([
+    ["bool", "(bool m true)", "(opt true) (opt false)", ["true", "false"]],
+    ["point", "(point m [0 0])", "(opt [1 2]) (opt [0.5 0])", ["[1.0 2.0]", "[0.5 0.0]"]],
+    ["list of strings", "(list[string] m {})", "(opt {'a' 'b'}) (opt {})", ["{a b}", "{}"]],
+    ["list of ints", "(list[int] m {})", "(opt {1 2}) (opt {3})", ["{1 2}", "{3}"]],
+    ["complex", "(complex m 0)", "(opt 1+2i) (opt 0-1i)", ["1.0+2.0i", "0.0-1.0i"]],
+  ])("shows a value of type %s as fmt writes it, when the option has no label", (_type, variable_, options, texts) => {
+    compiled(`${variable_} (select pick m (kind 'buttons') ${options})`);
+    expect([1, 2].map((i) => option(i).textContent)).toEqual(texts);
+  });
 });

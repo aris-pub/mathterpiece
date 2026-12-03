@@ -1842,13 +1842,10 @@ class _Lowerer:
             elif label == "doc":
                 data["doc"] = self.known(x.items[1])
             elif kind in SELECTS and holds_options(x):
-                for y in self.prover.option_copies([x]):
-                    # The names that hold the values of a foreach are made for these copies.
-                    for key in _refs(y) & self.prover.values.keys():
-                        self.values.setdefault(key, self.prover.values[key])
+                for y in self.with_copy_values(self.prover.option_copies([x])):
                     (options if _label(y) == "opt" else data["conditions"]).append(y)
             elif holds_guards(x):
-                data["conditions"] += self.prover.body_copies([x])
+                data["conditions"] += self.with_copy_values(self.prover.body_copies([x]))
             else:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
@@ -1934,6 +1931,14 @@ class _Lowerer:
         data["conditions"] = [self.guard(g, env) for g in data["conditions"]]
         data.setdefault("stop-propagation", None)
         obj.data = data
+
+    def with_copy_values(self, copies: list) -> list:
+        """The items that a foreach makes, once the names that hold its values, which are made for
+        these copies, are known."""
+        for y in copies:
+            for key in _refs(y) & self.prover.values.keys():
+                self.values.setdefault(key, self.prover.values[key])
+        return copies
 
     def option(self, node: Form, kind: str, target: tuple) -> dict:
         """An option of a select (Rule mtpc-control-entries)."""
@@ -2056,14 +2061,16 @@ class _Lowerer:
             if e is not None and e.op == "read":
                 # A field of a record, which is a variable of its own.
                 return (e.args[0], e.args[1])
-        if _label(node) == "." and _label(node.items[1]) == ".":
+        if _label(node) == ".":
             inner = self.target(node.items[1], env)
-            key = node.items[2]
-            # p.x and p[0] of a position are its x, and p.y and p[1] its y.
-            axis = {"x": "x", "y": "y", 0: "x", 1: "y"}.get(
-                key.value if isinstance(key, (StrLit, IntLit)) else None
-            )
-            if inner[1] == "pos" and axis is not None:
+            try:
+                key = self.known(node.items[2], env)
+            except NotKnown:
+                key = None
+            # p.x and p[0] of a point are its x, and p.y and p[1] its y.
+            axis = {"x": "x", "y": "y", 0: "x", 1: "y", -1: "y", -2: "x"}.get(key)
+            point = inner[1] is None and self.container_type(inner) == old.POINT
+            if axis is not None and (point or inner[1] == "pos"):
                 return (inner[0], axis)
         return (None, None)
 
@@ -2355,7 +2362,11 @@ class _Lowerer:
                 except NotKnown:
                     inner[key] = self.expr(args[k], env)
             elif isinstance(p, Form) and len(p.items) > 2:
-                self.values[key] = self.known(p.items[2])
+                try:
+                    self.values[key] = self.known(p.items[2])
+                except NotKnown:
+                    # A shape, which the .mtpc refers to by its id.
+                    inner[key] = self.expr(p.items[2], {})
         body = [x for x in form.items[3:] if _label(x) != "doc"]
         return self.step(body[0], inner, defaults) if body else ("wait", 0)
 

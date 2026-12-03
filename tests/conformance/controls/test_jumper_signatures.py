@@ -1,6 +1,6 @@
 """Conformance tests of the rule jumper-signatures (docs/spec/controls.md)."""
 
-from ._shared import accepted, pytest, refused, rule
+from ._shared import accepted, mtpc, obj, pytest, refused, rule
 
 SCENE = "(scene s (circle c (r 1)) (arc a (r 1)) (group g (circle d (r 1)))) "
 
@@ -90,3 +90,38 @@ class TestRequiredArguments:
         src = "(foreach i 2 (real (name f'k{i}') 0) (slider (name f's{i}') TARGET (from 0) (to 1)))"
         accepted(src.replace("TARGET", "(name f'k{i}')"))
         refused(src.replace("TARGET", ""), "jumper-signatures")
+
+
+POINTS = (
+    "(point pt [0 0]) (record rc (point v [0 0])) (foreach i 2 (point @'p-{i}' [0 0]))"
+    " (scene s (circle c (r 1)))"
+)
+
+
+@rule("jumper-signatures")
+class TestTheTargetInTheMtpc:
+    @pytest.mark.parametrize(
+        "target, owner, attr",
+        [
+            ("pt.x", "pt", "x"),
+            ("pt[0]", "pt", "x"),
+            ("pt[1]", "pt", "y"),
+            ("pt[-1]", "pt", "y"),
+            ("(. pt (- 2 2))", "pt", "x"),
+            ("@'p-{1}'.x", "p-1", "x"),
+            ("@'p-{1}'[1]", "p-1", "y"),
+            ("rc.v.y", "rc.v", "y"),
+            ("rc.v[0]", "rc.v", "x"),
+            ("c.pos[0]", "c", "x"),
+        ],
+    )
+    def test_the_x_and_the_y_of_a_point(self, target, owner, attr):
+        d = mtpc(
+            f"{POINTS}(slider w {target} (from 0) (to 1)) (button b (move {target} (to 1)))"
+            f" (range-slider rs {target} pt.x (from 0) (to 1))"
+        )
+        where = [d["names"][owner], attr]
+        assert obj(d, "w")["target"] == where
+        assert obj(d, "rs")["low"] == where
+        (moves,) = [o["steps"] for o in d["objects"] if o["kind"] == "animation"]
+        assert moves[1] == where

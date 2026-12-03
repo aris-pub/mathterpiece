@@ -39,3 +39,30 @@ class TestGuardLimits:
     def test_a_guard_of_a_control(self):
         d = mtpc(SCENE + "(button b (move k (to 1) (duration 2)) (<= k 0.5))")
         assert clamps(d, obj(d, "b")) == [("k", None, "<=")]
+
+    @pytest.mark.parametrize("over, limits", [("2", [0, 1]), ("(range 1 3)", [1, 2])])
+    @pytest.mark.parametrize(
+        "written", ["(button b (move k (to 1)) {})", "(slider b k (from 0) (to 1) {})"]
+    )
+    def test_the_guards_that_a_foreach_makes(self, written, over, limits):
+        d = mtpc(SCENE + written.format(f"(foreach i {over} (>= k i))"))
+        assert [c["limit"]["free"] for c in obj(d, "b")["conditions"]] == limits
+
+    def test_the_guards_that_a_foreach_makes_in_a_listener(self):
+        d = mtpc(canvas("(on-click c (move k (to 1)) (foreach i 2 (>= k (* 3 i))))"))
+        assert [c["limit"]["free"] for c in listener(d, "on-click")["conditions"]] == [0, 3]
+
+    def test_the_guards_that_a_foreach_makes_in_each_copy_of_a_writer(self):
+        d = mtpc(
+            SCENE + "(foreach n 2 (button @'b-{n}' (move k (to 1))"
+            " (foreach i 2 (>= k (+ i (* 10 n))))))"
+        )
+        for n in range(2):
+            found = obj(d, f"b-{n}")["conditions"]
+            assert [c["limit"]["free"] for c in found] == [10 * n, 10 * n + 1]
+
+    def test_the_guards_that_a_foreach_makes_over_a_list_known_only_while_drawing(self):
+        src = "((list[real] (length 2)) js {1 2}) (button b (move k (to 1)) (foreach i js (>= k i)))"
+        d = mtpc(SCENE + src)
+        found = [c["limit"] for c in obj(d, "b")["conditions"]]
+        assert [c["deps"] for c in found] == [[[d["names"]["js"], None]]] * 2

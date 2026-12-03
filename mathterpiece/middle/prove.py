@@ -634,6 +634,8 @@ class _Prover:
         self.in_body = 0
         self.evaluator = None
         self.in_page = 0
+        # The view whose body is being proved.
+        self.view: Form | None = None
         # Each attribute that a declaration sets, by the key of the object and the label.
         self.attributes_set: dict[tuple, Node] = {}
         # The members of each collection, and the shapes of the body of each motif, as pairs of a
@@ -1292,7 +1294,7 @@ class _Prover:
                 expected = REAL
             elif label in ("pos", "shift"):
                 expected = POINT
-            elif base is not None and label in SHAPE_ATTRIBUTES.get(base, {}):
+            elif label in SHAPE_ATTRIBUTES.get(base, {}) and label in _merged(base)["named"]:
                 if label in body_sets:
                     # Rule motif-and-variant-types: the variant's shape sets it.
                     self.fail(
@@ -1300,7 +1302,11 @@ class _Prover:
                         x,
                         rules=("motif-and-variant-types",),
                     )
-                expected = signature_type(_merged(base)["named"][label].get("value"))
+                expected = SHAPE_ATTRIBUTES[base][label]
+                if label == "dash" and len(values) > 1:
+                    # (dash L O) also takes the offset.
+                    offset = SHAPE_ATTRIBUTES[base]["dash-offset"]
+                    self.check(values[1], offset, x.items[2], "the argument dash")
             elif base_motif is not None and label in self.template_attrs.get(base_motif, {}):
                 # A variant of a motif takes the parameters of the motif too.
                 expected = self.template_attrs[base_motif][label]
@@ -1895,7 +1901,7 @@ class _Prover:
 
     def listener_places(self, node: Node, view: str | None = None) -> None:
         """Rule listeners-in-views: a listener is written only in the body of a view, and a readout
-        holds only the listeners on-live and on-quiet. view is the kind of the view whose body
+        or a display holds only some kinds of listener. view is the kind of the view whose body
         holds the node."""
         if not isinstance(node, Form) or not node.items:
             return
@@ -1913,6 +1919,13 @@ class _Prover:
         if listener and view == "readout" and label not in ("on-live", "on-quiet"):
             self.fail(
                 f"a readout holds no {label}: its listeners are on-live and on-quiet",
+                node,
+                rules=("listeners-in-views",),
+            )
+        if listener and view == "display" and label not in DISPLAY_LISTENERS:
+            self.fail(
+                f"a display holds no {label}: its listeners are on-live, on-quiet and those on a"
+                " term of its formula",
                 node,
                 rules=("listeners-in-views",),
             )
@@ -2145,6 +2158,8 @@ class _Prover:
                     )
                 if kind == "readout" and _label(x) == "font":
                     self.readout_font(x)
+        if kind in MOVING_LISTENERS and len(node.items) > 1:
+            self.source_in_view(node)
         if kind in NO_TERM_LISTENERS and len(node.items) > 1:
             source = without_none(self.expr(node.items[1]))
             if isinstance(source, Obj) and source.kind == "term":
@@ -2175,6 +2190,9 @@ class _Prover:
             self.absent += 1
         page = kind in PAGE_KINDS
         self.in_page += page
+        view = self.view
+        if kind in ("canvas", "readout", "display"):
+            self.view = node
         if kind == "formula":
             self.open_scope()
             if len(node.items) > 2 and not isinstance(node.items[2], StrLit):
@@ -2186,11 +2204,38 @@ class _Prover:
             if kind == "scene":
                 self.scene_names |= set(self.name_scopes[0]) - before
             self.in_page -= page
+            self.view = view
             if nullable:
                 self.absent -= 1
             if kind == "formula":
                 self.close_scope()
         self.proved_collections.add(id(node))
+
+    def source_in_view(self, node: Form) -> None:
+        """Rule listeners-in-views: a listener on a shape is in a canvas, and one on a term is in a
+        display of the formula that holds the term."""
+        if self.view is None:
+            return
+        source, view = node.items[1], _label(self.view)
+        t = without_none(self.expr(source))
+        if not isinstance(t, Obj) or t.kind in ("movement", "movement-group"):
+            return
+        if t.kind == "term":
+            allowed, place = view == "display", "a display of its formula"
+            shown = next((x for x in self.view.items[2:] if not isinstance(x, Form)), None)
+            while isinstance(source, Ref) and source.decl in self.let_values:
+                source = self.let_values[source.decl]
+            owner = source.items[1] if _label(source) == "." else None
+            if isinstance(owner, Ref) and isinstance(shown, Ref):
+                allowed = allowed and owner.decl == shown.decl
+        else:
+            allowed, place = view == "canvas", "a canvas"
+        if not allowed:
+            self.fail(
+                f"a listener on a {t.kind} is written only in the body of {place}",
+                node,
+                rules=("listeners-in-views",),
+            )
 
     def readout_font(self, x: Form) -> None:
         if len(x.items) != 2:
@@ -2280,6 +2325,8 @@ class _Prover:
                         x,
                         rules=("contexts", "select-options"),
                     )
+            if kind in CONTROLS and any(_label(y) == "opt" for y in _body_items(x)):
+                self.fail(f"the body of a {kind} holds no options", x, rules=("contexts",))
             if isinstance(x, Form) and self.is_declaration(x):
                 self.item(x)
             elif label in ("let", "foreach"):
@@ -2358,6 +2405,8 @@ class _Prover:
                     self.check(t, self.unless_checked(expected, v), v, f"the argument {label}")
             elif label in named and isinstance(x.items[0], Name):
                 spec = named[label]
+                if kind in CONTROLS and len(x.items) != 2:
+                    self.wrong_control(f"({label} …) holds one value", x, kind)
                 values = [self.expr(v) for v in x.items[1:]]
                 if kind == "bezier" and label == "controls" and values:
                     # A bezier has one control or two, a number known when compiling (Rule
@@ -2406,6 +2455,14 @@ class _Prover:
                         )
                     # A listener on a shape that may not exist hears nothing while it does not.
                     t = without_none(t)
+                if slot is not None and slot["name"] == "EFFECT":
+                    effect = _strip(t)
+                    if t != UNKNOWN and getattr(effect, "kind", None) not in MOVEMENT_KINDS:
+                        self.fail(
+                            f"the effect of a {kind} is a movement, not {effect}",
+                            x,
+                            rules=("mover-signatures",),
+                        )
                 if slot is not None and slot["name"] != "NAME":
                     expected = signature_type(slot["type"])
                     if not _has_letter(expected) and not (
@@ -2443,10 +2500,13 @@ class _Prover:
         # The first slot is the name.
         needed = [slot["name"] for slot in slots[1:] if slot["mult"] == ""]
         missing += needed[len(given) :]
-        if missing and kind in JUMPERS:
-            self.fail(f"a {kind} takes {missing[0]}", node, rules=("jumper-signatures",))
         if missing:
-            self.fail(f"a {kind} takes {missing[0]}", node, rules=("mover-signatures",))
+            self.wrong_control(f"a {kind} takes {missing[0]}", node, kind)
+
+    def wrong_control(self, msg: str, node: Node, kind: str) -> None:
+        if kind in JUMPERS:
+            self.fail(msg, node, rules=("jumper-signatures",))
+        self.fail(msg, node, rules=("mover-signatures",))
 
     def above_0(self, node: Node, t: Type, label: str, kind: str) -> None:
         """A step or a ticks that is 0 or below is a compile error (Rule slider-and-dial). One whose
@@ -2919,19 +2979,20 @@ class _Prover:
                 given = list(over.items[1:])
             else:
                 given = [self.value_node(v, name) for v in self.copy_values(x, {})]
-                if options and not self.compile_time(over):
-                    t = without_none(self.type_of_node(over))
-                    if not isinstance(t, ListT) or t.length is None:
-                        self.fail(
-                            "a foreach of options runs over a list or a count known when compiling",
-                            over,
-                            rules=("body-let-foreach",),
-                        )
+                t = without_none(self.type_of_node(over))
+                fixed = isinstance(t, ListT) and t.length is not None
+                if not self.compile_time(over) and fixed:
                     # The number of the items is known, and each item only while drawing.
                     given = [
                         Form((Name((".",), x.pos), over, IntLit(k, x.pos)), x.pos)
                         for k in range(t.length)
                     ]
+                elif options and not self.compile_time(over):
+                    self.fail(
+                        "a foreach of options runs over a list or a count known when compiling",
+                        over,
+                        rules=("body-let-foreach",),
+                    )
             for value in given:
                 copy = [_substituted(y, name.decl, value) for y in x.items[3:]]
                 out += self.body_copies(copy, options)
@@ -6494,6 +6555,7 @@ MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "
 MOVING_LISTENERS = frozenset(
     "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
 )
+DISPLAY_LISTENERS = frozenset("on-click on-drag on-enter on-leave on-live on-quiet".split())
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 # The attributes of each kind of shape, beside its position, that are points in its frame.
 POINTS_OF = {
@@ -6537,6 +6599,8 @@ NAMED_KINDS = frozenset(
     toggle select multi-select button play stepper""".split()
 )
 CONTROLS = JUMPERS | {"button", "play", "stepper"}
+
+MOVEMENT_KINDS = ("movement", "movement-group")
 CLIP_KINDS = frozenset({"circle", "rect", "ellipse", "triangle", "polygon", "ring"})
 TOP_LEVEL_HEADS = frozenset(
     """type interface motif variant animation scene formula record font palette parametric
@@ -6729,6 +6793,13 @@ def _group_kind(form: Form) -> str | None:
     return _label(form) or _nullable_shape(form.items[0])
 
 
+def _body_items(x: Node) -> list[Node]:
+    """An item of a body, or the items of a let or a foreach in their place, at any depth."""
+    if _label(x) not in ("let", "foreach"):
+        return [x]
+    return [z for y in x.items[2 if _label(x) == "let" else 3 :] for z in _body_items(y)]
+
+
 def _own_attributes(form: Form) -> dict[str, Type]:
     """The attributes that a group has itself. A group has no position of its own: its x, y and pos
     are spreads over its members, and its shift is where its frame moves it (Rule
@@ -6760,6 +6831,10 @@ def _shape_attributes() -> dict[str, dict[str, Type]]:
         attrs = {
             label: signature_type(spec["value"]) for label, spec in named.items() if "value" in spec
         }
+        if "dash" in named:
+            # (dash L O) sets two attributes (Rule paint-attributes).
+            lengths, offset = (signature_type(a["type"]) for a in named["dash"]["args"])
+            attrs.update({"dash": lengths, "dash-offset": offset})
         attrs.update({"x": REAL, "y": REAL, "pos": POINT, "name": STRING})
         out[kind] = {k: v for k, v in attrs.items() if not _has_letter(v)}
     return out
