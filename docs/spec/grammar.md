@@ -363,12 +363,6 @@ kinds that the body around them holds, except that a `foreach` holds no scene, m
 For example, `(let ((name value) …) item…)` and `(foreach i n item…)` are a `let` and a `foreach`
 written in a body.
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts a scene, a motif and a function in a `foreach` at the top level
-(`_Resolver.foreach` in mathterpiece/middle/resolve.py). Bead mtp-8qeb makes each a compile error.
-:::
-
 So a `let` and a `foreach` that are replaced by their items may never be written among the positional arguments or the
 named arguments of a form, or in the body of a function, which holds one expression: there a `let`
 is a special form, and a `foreach` is an error. `(let ((k 2)) (real a k))` may be written at the top level, a `let` may be

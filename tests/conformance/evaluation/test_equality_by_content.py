@@ -89,3 +89,19 @@ class TestEqualityByContent:
     def test_none_equals_only_none(self):
         assert value(INVERSE + "(bool v (= (f 0) (f 0)))", "v") is True
         assert value(INVERSE + "(bool v (= (f 0) 1))", "v") is False
+
+    @pytest.mark.parametrize(
+        "src, result",
+        [
+            ("(bool v (= g g))", True),
+            ("(bool v (!= g g))", False),
+            ("(bool v (= g h))", False),
+            ("(bool v (= {g h} {g h}))", True),
+            ("(bool v (let ((f g)) (= f g)))", True),
+            ("(bool v (let ((f (fn ((real x)) x))) (= f f)))", True),
+            ("(bool v (= (fn ((real x)) x) (fn ((real x)) x)))", False),
+        ],
+    )
+    def test_functions_are_equal_when_they_are_the_same_object(self, src, result):
+        funcs = "(func[real] g ((real x)) x) (func[real] h ((real x)) x) "
+        assert value(funcs + src, "v") is result

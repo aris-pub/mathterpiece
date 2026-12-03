@@ -1488,6 +1488,12 @@ class _Prover:
             elif label == "defaults" and kind in ("group", "row", "column", "scene"):
                 from mathterpiece.middle.lower import ANY_DEFAULT
 
+                if len(x.items) < 2 and _label(node) in ("group", "row", "column"):
+                    self.fail(
+                        "a (defaults …) holds at least one item",
+                        x,
+                        rules=("collection-signatures",),
+                    )
                 for d in x.items[1:]:
                     if _label(d) not in ANY_DEFAULT:
                         self.fail(
@@ -2371,6 +2377,10 @@ class _Prover:
                     xs = without_none(self.type_of_node(given[0])) if given else None
                     if isinstance(xs, ListT) and (xs.length or 0) > 0:
                         return without_none(result)
+                    if isinstance(xs, ListT) and xs.length == 0:
+                        # The item type of an empty literal list is unknown, and a union with
+                        # an unknown type drops none.
+                        return NONE
                     return union(result, NONE)
                 return result
             template = self.templates.get(fn.decl)
@@ -2467,8 +2477,24 @@ class _Prover:
                 # An index outside -n to n - 1 evaluates to none, unless the length n is known
                 # and the range of the index lies within it (Rule none-without-ranges).
                 n, r = whole.length, _rng(self.expr(key))
-                if n is None or r is None or not rg.inside(r, (-n, n - 1)):
+                if n == 0:
+                    # The item type of an empty literal list is unknown, and a union with an
+                    # unknown type drops none, so the type is none itself.
+                    t = NONE
+                elif n is None or r is None or not rg.inside(r, (-n, n - 1)):
                     t = union(t, NONE)
+                xs, i = self.known(node.items[1]), self.known(key)
+                if (
+                    isinstance(xs, list)
+                    and isinstance(i, int)
+                    and not isinstance(i, bool)
+                    and not -len(xs) <= i < len(xs)
+                ):
+                    self.fail(
+                        f"the index {i} is outside a list of {len(xs)} items",
+                        key,
+                        rules=("none-for-known-arguments",),
+                    )
             elif label is not None:
                 # A list has the one attribute length (Rule dot-name-part).
                 self.fail(f"a list has no attribute {label!r}", key, rules=("dot-name-part",))
@@ -3214,6 +3240,21 @@ class _Prover:
             if hit:
                 return union(result, NONE)
             return result
+        if text in ("min", "max"):
+            keyed = any(self.named_arg(x) and _label(x) == "key" for x in node.items[1:])
+            given = [x for x in node.items[1:] if not self.named_arg(x)]
+            items = [without_none(a) for a in args][: 1 if keyed else None]
+            if items and all(isinstance(t, ListT) and t.length == 0 for t in items):
+                # No items at all (Rule expressions-that-evaluate-to-none). The item type of an
+                # empty literal list is unknown, and a union with an unknown type drops none,
+                # so the type is none itself.
+                if all(self.known(x) is not NOT_KNOWN for x in given[: len(items)]):
+                    self.fail(
+                        f"({text} …) has no items",
+                        node,
+                        rules=("none-for-known-arguments",),
+                    )
+                return NONE
         if text in ("min", "max", "choice") and has_none(result):
             # Rule none-without-ranges.
             keyed = any(self.named_arg(x) and _label(x) == "key" for x in node.items[1:])

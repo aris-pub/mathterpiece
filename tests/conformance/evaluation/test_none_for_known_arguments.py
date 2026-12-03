@@ -22,6 +22,11 @@ class TestNoneAtKnownInputs:
             "(scene s (group g (circle c (r 1)))) (real v (. (. g 5) 'r'))",
             "(scene s (foreach i 3 (circle_ (r (/ 1 i)))))",
             "(func[real] f ((real x)) (/ 1 x))",
+            "(real|none v (min {}))",
+            "(real|none v (max {} {}))",
+            "(real|none v (min {} (key (fn ((real x)) (abs x)))))",
+            "(real|none v (. {} 0))",
+            "(real|none v (. {1 2} 2))",
         ],
     )
     def test_compile_errors(self, src):

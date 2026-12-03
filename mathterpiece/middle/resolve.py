@@ -138,6 +138,10 @@ BUILTIN_FUNCTIONS = (
 )
 # The names of the file rand, which Rule name-lookup names in its message.
 RAND_NAMES = frozenset({"rand", "rand-int", "choice", "shuffled", "next-seed", "seed", "dice-roll"})
+# The kinds of declaration whose names hold no value that a writer may change.
+NOT_CONTAINERS = frozenset(
+    """builtin binding func colormap type interface motif variant animation""".split()
+)
 SHAPE_HEADS = frozenset(
     """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
     column""".split()
@@ -227,6 +231,17 @@ def _merged(head: str) -> dict:
         out["positional"] = []
     out["named"].update(EXTRA_NAMED.get(head, {}))
     return out
+
+
+def _let_foreach_items(items):
+    """The items of a body, with those of each let and foreach in it, at any depth."""
+    for x in items:
+        if _head(x) == "let" and isinstance(x, Form) and len(x.items) > 2:
+            yield from _let_foreach_items(x.items[2:])
+        elif _head(x) == "foreach" and isinstance(x, Form) and len(x.items) > 3:
+            yield from _let_foreach_items(x.items[3:])
+        else:
+            yield x
 
 
 class _Scope:
@@ -682,6 +697,18 @@ class _Resolver:
             raise CompileError(
                 "a foreach takes a name and a list or a count", node.pos, rules=("foreach-count",)
             )
+        for x in _let_foreach_items(node.items[3:]):
+            head = x.items[0] if isinstance(x, Form) and x.items else None
+            if _head(head) == "type-apply":
+                # func[R] is a func with its result type.
+                head = head.items[1]
+            if _text(head) in ("scene", "motif", "func"):
+                # Rule body-let-foreach: a foreach holds no scene, motif or function.
+                raise CompileError(
+                    "a foreach holds no scene, motif or function",
+                    x.pos,
+                    rules=("body-let-foreach",),
+                )
         over = self.expr(node.items[2], scope)
         inner = _Scope(scope, self, body=False)
         name = inner.add(_text(node.items[1]), "binding", node.items[1].pos)
@@ -930,12 +957,24 @@ class _Resolver:
             const = any(_head(c) == "const" for c in node.items[3:])
             if seed_type:
                 self.seed_typed.add(name.decl)
-            if seed_type and not const:
-                self.seeds.add(name.decl)
         rest = [self.condition(x, scope) for x in node.items[2:]]
         if isinstance(name, Def):
             self.open.discard(name.decl)
+            value = rest[0] if rest else None
+            if seed_type and not const and (_head(value) == "free" or not self.reads(value)):
+                # A variable whose expression reads another variable is bound, so it is no seed
+                # (Rule variables, Rule seed-variable).
+                self.seeds.add(name.decl)
         return Form((type_, name, *rest), node.pos)
+
+    def reads(self, node: Node | None) -> bool:
+        """Whether a resolved expression reads a variable or an object."""
+        if isinstance(node, Ref):
+            decl = self.decls.get(node.decl)
+            return decl is not None and decl.kind not in NOT_CONTAINERS
+        if isinstance(node, Form):
+            return any(self.reads(x) for x in node.items)
+        return False
 
     def instance(self, node: Form, scope: _Scope, kind: str, head_node: Node | None = None) -> Form:
         """(M N ARG…) for a motif or a variant M: its arguments are named, by its parameters and

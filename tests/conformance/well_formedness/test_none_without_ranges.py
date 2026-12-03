@@ -102,3 +102,26 @@ class TestMinMaxAndChoice:
 
     def test_choice_on_a_list_whose_length_is_not_known(self):
         none_iff(RAND + "(list[real] xs {1 2})", "(choice xs)", True)
+
+
+@rule("none-without-ranges")
+class TestAnEmptyList:
+    """A literal list with no items has the known length 0, which is not above 0."""
+
+    @pytest.mark.parametrize(
+        "decls, expr",
+        [
+            ("", "(min {})"),
+            ("", "(max {})"),
+            ("", "(min {} {})"),
+            ("", "(min {} (key (fn ((real x)) (abs x))))"),
+            ("", "(max {} (key (fn ((real x)) (abs x))))"),
+            (RAND, "(choice {})"),
+            ("", "(. {} 0)"),
+        ],
+    )
+    def test_its_minimum_maximum_choice_and_items_may_be_none(self, decls, expr):
+        compile_error(f"{decls} (real v {expr})")
+
+    def test_a_number_beside_it(self):
+        accepted("(real k 1) (real v (min k {}))")

@@ -1346,10 +1346,15 @@ class _Lowerer:
             layout = {"axis": kind}
             for label in ("gap", "align"):
                 t = _attr_type(label, named[label])
-                layout[label] = (
+                attrs[label] = (
                     self.attribute(given[label].items[1], t)
                     if label in given
                     else Attribute(t, self.default(named[label], kind, label))
+                )
+                # gap and align are attributes of the row, which reads and writes reach, so the
+                # layout reads them from there (Rule collection-signatures).
+                layout[label] = Attribute(
+                    t, None, Expr("read", t, (i, label, None), frozenset({(i, label)}))
                 )
             obj.data["layout"] = layout
         attrs.update(self.frame_attributes(i, _key(name), frame))
@@ -1971,6 +1976,13 @@ class _Lowerer:
                 if t is not None and not attrs[end].bound and attrs[end].value is not None:
                     # A known end is a value of the type of what the move writes.
                     attrs[end] = Attribute(t, attrs[end].value)
+        path = self.function_id(named["path"].items[1], env) if "path" in named else None
+        if path is not None:
+            # A path of null is lerp, so only a path that is another function is written (Rule
+            # mtpc-transitions).
+            attrs["path"] = Attribute(
+                old.Prim("path"), None, Expr("func", old.Prim("path"), (path, ()))
+            )
         tr = Obj("transition", None, old.Prim("transition"), attrs=attrs)
         tid = self.add(tr, None)
         return ("move", where, tid, duration, ease)
@@ -1984,6 +1996,19 @@ class _Lowerer:
                 except NotKnown:
                     return fallback
         return fallback
+
+    def function_id(self, e: Node, env: dict) -> int | None:
+        """The id in functions of a function that is declared or written with fn, or None for
+        a built-in function."""
+        if isinstance(e, Ref) and e.decl in self.fids:
+            return self.fids[e.decl]
+        if isinstance(e, Ref) and e.decl in self.evaluator.functions:
+            for forms in self.resolved.imported:
+                for f in forms:
+                    if self.is_function(f) and f.items[1].decl == e.decl:
+                        return self.function(f)
+        ex = self.expr(e, env)
+        return ex.args[0] if ex.op == "func" else None
 
     def ease_of(self, node: Form | None, env: dict):
         if node is None:
@@ -2723,6 +2748,14 @@ class _Lowerer:
                 if label == "doc":
                     # The docstring of a shape or of the scene, known when compiling.
                     return _lit(t, obj.data.get("doc") or "")
+                if obj.kind == "group" and label == "fixed-size":
+                    # Known when compiling (Rule fixed-size-groups).
+                    return _lit(t, bool(obj.data.get("fixed-size")))
+                if obj.kind == "group" and label == "clip":
+                    clip = obj.data.get("clip")
+                    if clip is None:
+                        return _lit(t, None)
+                    return Expr("obj", self.model.objects[clip].type, (clip,))
                 if (
                     label == "pos"
                     and "x" in obj.attrs
