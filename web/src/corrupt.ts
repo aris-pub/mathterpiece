@@ -16,6 +16,8 @@ const FROM_POINTS = new Set(["line", "triangle", "polyline", "polygon", "curve"]
 const CORNERS: Record<string, string[]> = { line: ["from", "to"], triangle: ["a", "b", "c"] };
 const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], curve: ["from", "to", "controls"] };
 const VIEWS = new Set(["canvas", "readout", "display"]);
+// The listeners whose animation may read the position of the pointer.
+const POINTED = new Set(["on-click", "on-release", "on-dragstart", "on-dragend", "on-enter", "on-leave"]);
 const FRAMES = new Set(["group", "instance"]);
 const RANDOM = new Set(["rand", "rand-int", "pick", "shuffle"]);
 // The expressions whose value is known when compiling when every part of them is.
@@ -70,7 +72,8 @@ interface Container {
   attr: string | null;
   p: Attribute;
   where: string;
-  // The names that its expression may read without binding them: pointer, in the map of an on-drag.
+  // The names that its expression may read without binding them: pointer, in the map of an on-drag
+  // and in the animation of a listener that the pointer triggers on a shape.
   names: string[];
 }
 
@@ -92,6 +95,9 @@ class Checks {
   private readonly fnReads: Reads[] = [];
   // The animations of on-show and on-hide, whose moves write to stand-ins and not to the model.
   private readonly standIns = new Set<number>();
+  // The animations of the listeners that the pointer triggers on a shape, and their transitions,
+  // unless another entry plays them too: they may read the name pointer.
+  private readonly pointing = new Set<number>();
   // The views that have an on-live.
   private readonly live = new Set<number>();
 
@@ -109,6 +115,25 @@ class Checks {
       if (o.kind === "on-show" || o.kind === "on-hide") this.standIns.add(o.animation!);
       if (o.kind === "on-live") this.live.add(o.view!);
     }
+    this.findPointing();
+  }
+
+  private findPointing(): void {
+    const others = new Set<number>();
+    const add = (found: Set<number>, s: Step): void => {
+      if (s[0] === "move") found.add(s[2]);
+      else if (s[0] === "loop") add(found, s[2]);
+      else if (s[0] !== "wait") for (const x of s.slice(1) as Step[]) add(found, x);
+    };
+    for (const o of this.objects) {
+      const steps = typeof o.animation === "number" ? this.objects[o.animation]?.steps : undefined;
+      if (!steps) continue;
+      const onShape = typeof o.shape === "number" && this.objects[o.shape]?.kind !== "term";
+      const found = onShape && POINTED.has(o.kind) ? this.pointing : others;
+      found.add(o.animation!);
+      add(found, steps);
+    }
+    for (const i of others) this.pointing.delete(i);
   }
 
   run(): void {
@@ -247,8 +272,9 @@ class Checks {
     add(null, o.map, `${at}/map`, ["pointer"]);
     add(null, o.active, `${at}/active`);
     add(null, o["stop-propagation"], `${at}/stop-propagation`);
-    add(null, o.from, `${at}/from`);
-    add(null, o.to, `${at}/to`);
+    const pointer = this.pointing.has(i) ? ["pointer"] : [];
+    add(null, o.from, `${at}/from`, pointer);
+    add(null, o.to, `${at}/to`, pointer);
     if (o.layout) {
       add(null, o.layout.gap, `${at}/layout/gap`);
       add(null, o.layout.align, `${at}/layout/align`);
@@ -312,7 +338,7 @@ class Checks {
   private held(v: unknown, where: string, id: number): void {
     if (v === null || typeof v !== "object" || Array.isArray(v)) return;
     if ("func" in v) this.fnId(v.func, `${where}/func`);
-    else this.containers.push({ id, attr: null, p: v as Attribute, where, names: [] });
+    else this.containers.push({ id, attr: null, p: v as Attribute, where, names: this.pointing.has(id) ? ["pointer"] : [] });
   }
 
   private step(s: Step, where: string, animation: number): void {

@@ -529,12 +529,13 @@ export class Runtime {
     return out;
   }
 
-  /** The transform from the frame a container's members live in to the scene's. */
-  toScene(container: number | null): number[] {
+  /** The transform from the frame a container's members live in to the scene's. pixel is as in
+   * local. */
+  toScene(container: number | null, pixel = 0): number[] {
     const steps: number[][] = [];
     for (let j = container; j !== null; j = this.parents[j]!) {
       if (this.objects[j]!.kind === "scene") break;
-      steps.push(this.local(j, true));
+      steps.push(this.local(j, true, pixel));
     }
     return compose(...steps);
   }
@@ -1681,8 +1682,8 @@ export class Runtime {
   }
 
   /** The function that an ease or a path holds now. */
-  heldFn(held: { func: number } | Attribute): FnValue {
-    return "func" in held ? this.fn(held.func) : (this.evaluate(held) as FnValue);
+  heldFn(held: { func: number } | Attribute, locals: Record<string, unknown> = {}): FnValue {
+    return "func" in held ? this.fn(held.func) : (this.evaluate(held, locals) as FnValue);
   }
 
   private functionValue(fid: number, around?: Record<string, unknown>): FnValue {

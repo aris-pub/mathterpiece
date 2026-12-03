@@ -5,7 +5,7 @@ import { CONTROLS_CSS } from "./controls-style.ts";
 import { placeTicks } from "./ticks.ts";
 import { type How, Scheduler } from "./animate.ts";
 import { type Transform, apply, equal, invert } from "./builtins.ts";
-import { Listeners, heardIn, holds } from "./click.ts";
+import { Listeners, heardIn, holds, pointerNames } from "./click.ts";
 import { Lifecycle } from "./lifecycle.ts";
 import { type Doc, SPEC_VERSION, type Obj, type Type, itemsOf } from "./doc.ts";
 import { Drags } from "./drag.ts";
@@ -491,10 +491,10 @@ function howOf(writer: Obj, reader: boolean): How {
   return { reader, priority: writer.priority };
 }
 
-function playerFor(rt: Runtime, writer: Obj): Player | null {
+function playerFor(rt: Runtime, writer: Obj, names: Record<string, unknown> = {}): Player | null {
   return writer.animation === null || writer.animation === undefined
     ? null
-    : new Player(rt, writer.animation, writer.conditions ?? [], writer.rest ?? 0);
+    : new Player(rt, writer.animation, writer.conditions ?? [], writer.rest ?? 0, null, names);
 }
 
 export class MtpCanvas extends MtpPart {
@@ -712,16 +712,18 @@ export class MtpCanvas extends MtpPart {
     let gripped = false;
     const grip = () => scheduler.grip(drags, howOf(drags.listener!, true), () => drags.cancel());
     const dragTo = (at: [number, number]) => scheduler.instant(drags, { ...howOf(drags.listener!, true), held: true }, () => drags.move(at));
-    const play = (listeners: (Obj | null)[]) => {
+    const play = (event: PointerEvent, listeners: Obj[]) => {
+      if (listeners.length === 0) return;
+      const at = toScene(event);
       for (const listener of listeners) {
-        const player = listener ? playerFor(rt, listener) : null;
-        if (listener && player) scheduler.start(player, listener, howOf(listener, true));
+        const player = playerFor(rt, listener, pointerNames(rt, listener, at, unitsPerPx()));
+        if (player) scheduler.start(player, listener, howOf(listener, true));
       }
     };
     // on-enter, on-leave and on-pointermove. A finger has no hover, so a tap enters a shape and
     // it stays entered until the reader presses elsewhere, here or anywhere on the page.
     const follow = (event: PointerEvent, hit: number | null) => {
-      play(pointer.onto(hit));
+      play(event, pointer.onto(hit));
       pointer.move(toScene(event), (_targets, l, write) => scheduler.instant(l, { ...howOf(l, true), held: true }, write));
     };
     const deselect = () => {
@@ -733,14 +735,14 @@ export class MtpCanvas extends MtpPart {
       "pointerdown",
       (event) => {
         if (!svg.isConnected || !touchy(event) || svg.contains(event.target as Node)) return;
-        play(pointer.onto(null));
+        play(event, pointer.onto(null));
         deselect();
       },
       true,
     );
     svg.addEventListener("touchstart", hold, { passive: false });
     svg.addEventListener("pointerleave", (event) => {
-      if (!touchy(event)) play(pointer.onto(null));
+      if (!touchy(event)) play(event, pointer.onto(null));
     });
     svg.addEventListener("pointerdown", (event) => {
       measure();
@@ -786,7 +788,7 @@ export class MtpCanvas extends MtpPart {
         }
         // As JS's dragstart, a drag starts at its first move, and its listeners play before the
         // drag writes, so they may reset what the drag then reads (mtp-5opl).
-        if (!drags.moved) play(dragstarts.find(drags.shape!, canvas));
+        if (!drags.moved) play(event, dragstarts.find(drags.shape!, canvas));
         dragTo(toScene(event));
         return;
       }
@@ -824,7 +826,7 @@ export class MtpCanvas extends MtpPart {
       deselect();
       if (!tap || chosen === null || grabbed === chosen.shape || !drags.grab(chosen.hit, chosen.at, canvas)) return null;
       grip();
-      play(dragstarts.find(drags.shape!, canvas));
+      play(event, dragstarts.find(drags.shape!, canvas));
       dragTo(toScene(event));
       drags.release();
       scheduler.letGo(drags);
@@ -844,7 +846,7 @@ export class MtpCanvas extends MtpPart {
       // As JS's click: on the nearest shape holding both the pressed and the released one,
       // whatever the pointer did between.
       const both = pressed !== null && released !== null ? holding(rt, pressed, released) : null;
-      play([
+      play(event, [
         ...(released !== null ? releases.find(released, canvas) : []),
         ...(ended !== null ? dragends.find(ended, canvas) : []),
         ...(moved !== null ? dragends.find(moved, canvas) : []),
@@ -858,7 +860,7 @@ export class MtpCanvas extends MtpPart {
       drags.release();
       scheduler.letGo(drags);
       if (!touchy(event)) {
-        play(pointer.onto(null));
+        play(event, pointer.onto(null));
         return;
       }
       // The page took the finger, to scroll: what it entered stays entered.

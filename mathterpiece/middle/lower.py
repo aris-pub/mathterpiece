@@ -30,6 +30,7 @@ from mathterpiece.middle.evaluate import (
     wrap,
 )
 from mathterpiece.middle.prove import (
+    COLLECTION_ATTRIBUTES,
     NOT_KNOWN,
     SHAPE_ATTRIBUTES,
     _is_condition,
@@ -39,6 +40,7 @@ from mathterpiece.middle.prove import (
     _split,
     _strip,
     _verdict,
+    _walk_nodes,
     signature_type,
 )
 from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved, _merged
@@ -222,6 +224,7 @@ class _Lowerer:
         self.evaluator.refuses_none = self.prover.refuses_none
         self.evaluator.color_lists = self.prover.color_lists
         self.evaluator.type_at = self.prover.type_of_node
+        self.evaluator.attribute = self.attribute_value
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
@@ -250,6 +253,9 @@ class _Lowerer:
         self.evaluator.animations = self.animations
         self.evaluator.font_value = self.font_value
         self.frame: int | str | None = None
+        # The parameters of motifs and variants that hold const attributes in the shape whose body
+        # is written out.
+        self.const_keys: set[int] = set()
         self.steps_fids: dict[tuple, int] = {}
         for forms in (*resolved.imported, resolved.forms):
             for f in _nested(forms):
@@ -505,6 +511,44 @@ class _Lowerer:
             # The .mtpc refers to an object by its id, which lowering writes from the expression.
             raise NotKnown
         return v
+
+    def attribute_value(self, node: Form, env: dict, owner: int | None):
+        """The value of a read of a const attribute, which the prove step found known when
+        compiling (Rule known-when-compiling)."""
+        key = self.evaluator.evaluate(node.items[2], env)
+        i = self.ids.get(owner) if owner is not None else self.object_id(node.items[1])
+        if i is None or not isinstance(key, str):
+            raise NotKnown
+        if new.has_none(self.prover.type_of_node(node.items[1])):
+            raise NotKnown
+        return self.attribute_held(i, key)
+
+    def attribute_held(self, i: int, key: str):
+        obj = self.model.objects[i]
+        kind = "bezier" if obj.kind == "curve" else obj.kind
+        if not self.prover.holds_what_is_read(new.Obj(kind), key):
+            raise NotKnown
+        j: int | None = i
+        while j is not None:
+            if isinstance(self.model.objects[j].type, old.Maybe):
+                # Whether the shape exists is known only while drawing (Rule exists-when).
+                raise NotKnown
+            j = self.model.objects[j].parent
+        attr = obj.attrs.get(key)
+        own = key in COLLECTION_ATTRIBUTES["group"] or self.member_named(i, key) is not None
+        if obj.kind == "group" and attr is None and not own:
+            members = [self.model.objects[m] for m in obj.members]
+            lack = [m.kind not in ("group", "instance") and key not in m.attrs for m in members]
+            if all(lack):
+                raise NotKnown
+            # A spread, with none for a member of a kind that has no such attribute (Rule spreads).
+            pairs = zip(obj.members, lack, strict=True)
+            return [None if lacks else self.attribute_held(m, key) for m, lacks in pairs]
+        if attr is None or attr.bound or attr.start is not None:
+            raise NotKnown
+        if not (attr.folded or attr.fixed or _is_const(attr.type)):
+            raise NotKnown
+        return attr.value
 
     def type_of(self, node: Node) -> old.Type:
         return old_type(_strip_ranges(self.prover.type_of_node(node)))
@@ -1440,7 +1484,8 @@ class _Lowerer:
             if isinstance(v, dict) and core != old.FONT:
                 # A record stays the namespace object whose fields it reads. A font is a value.
                 raise NotKnown
-            return Attribute(t, v, folded=not starting and self.reads(node))
+            folded = self.reads(node) or self.reads_const(node)
+            return Attribute(t, v, folded=not starting and folded)
         except NotKnown:
             e = self.expr(node, {})
             if (e.known or _is_object_value(e)) and not starting:
@@ -1463,6 +1508,18 @@ class _Lowerer:
                 # The other branch is not evaluated (Rule known-condition-takes-one-branch).
                 items = (items[1], items[2] if test else items[3])
         return any(self.reads(x) for x in items)
+
+    def reads_const(self, node: Node) -> bool:
+        """Whether an expression reads a built-in constant, or a parameter of a motif that holds a
+        const attribute, so that a known value of it is const (Rule variables)."""
+        for x in _walk_nodes(node):
+            if isinstance(x, Ref):
+                d = self.resolved.decls.get(x.decl)
+                if x.decl in self.const_keys:
+                    return True
+                if d is not None and d.kind == "builtin" and x.text in CONSTANTS:
+                    return True
+        return False
 
     def frame_attributes(self, i: int, key: int | None, frame: dict) -> dict:
         """The frame attributes of a shape, a group or the scene (Rule frames), and the translate
@@ -2298,6 +2355,8 @@ class _Lowerer:
         params = []
         folded: dict = {}
         saved_values = self.values
+        # A parameter of this motif may be const in one shape and free in another.
+        self.const_keys = self.const_keys - {_param_key(p) for p in motif.items[2].items}
         self.values = {**self.values, **self.captured.get(motif.items[1].decl, {})}
         for p in motif.items[2].items:
             key = _param_key(p)
@@ -2310,6 +2369,12 @@ class _Lowerer:
             )
             params.append(Param(label, t, default, self.safe_known(default)))
             const = key in self.prover.const_params
+            if label in given and not const:
+                arg = given[label].items[1]
+                const = _label(arg) == "const" or _label(arg) != "free" and self.reads(arg)
+                const = const and self.safe_known(arg) is not None
+            if const:
+                self.const_keys = self.const_keys | {key}
             source = given[label].items[1] if label in given and const else default
             known = source is not None
             try:

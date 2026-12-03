@@ -25,8 +25,8 @@ these ways:
   records, and a font is a record. Beads mtp-h732 and mtp-1vyc.
 - It writes a shape declared with a motif with members, where the spec makes such a shape one shape
   whose body's shapes are its attributes. Bead mtp-ar1u.
-- The `map` of an `on-drag` reads the name `pointer`, where the spec binds a name with `(as N)`. Bead
-  mtp-t8in.
+- The `map` of an `on-drag` and the animation of a listener read the name `pointer`, where the spec
+  binds a name with `(as N)`. Bead mtp-t8in.
 - It can write only some of the types of the spec. Bead mtp-uhak.
 :::
 
@@ -400,6 +400,12 @@ and every listener that has `"active"` holds in it a bool, free, started or boun
 | `on-show`, `on-hide` | `"shape"`: the id of a shape, a group or a shape declared with a motif, and for each of the last two, the runtime plays the listener for each of its shapes that has no listener of the same kind of its own. `"animation"`: an id, whose movements write only to the stand-in of the shape, which the runtime draws in the canvas of `"in"` ({numref}`runtime-adds-no-objects`). No `"active"` and no `"priority"` |
 | `on-view`, `on-ready` | `"view"`: the id of a canvas. `"animation"`: an id. `"active"` |
 | `on-live`, `on-quiet` | `"view"`: the id of a canvas, a readout or a display. `"animation"`: an id. `"active"`. A view with an `on-live` has a quiet mode, and the view of every `on-quiet` also has an `on-live` ({doc}`lifecycle`) |
+
+In the animation of an `on-click`, `on-release`, `on-dragstart`, `on-dragend`, `on-enter` or
+`on-leave` whose `"shape"` is a shape, the `from`, the `to`, the `path` and each ease of a `move` may
+read the name `pointer`, a point: the position of the pointer ({numref}`pointer-binding`) when the
+runtime starts the animation. Nothing else plays such an animation, and no other animation reads
+`pointer`.
 ```
 
 This rule exists so that the runtime triggers each writer only in the views that it belongs to.
