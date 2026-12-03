@@ -115,13 +115,6 @@ Since a copied random call is a {term}`site` of its own ({numref}`random-site`),
 the point once: in `(let ((q (choice corners))) (circle c (pos q)))`, `(pos q)` is `(x (. q 0)) (y (. q 1))`, which
 reads one value.
 
-:::{admonition} Code differs
-:class: note
-The parser does not read `T1&T2…`: `(func f ((shape&positioned p)) 1)` is the syntax error "a name
-holds only ASCII letters, digits and hyphens" (mathterpiece/parse.py). The grammar
-(docs/spec/mtp.lark) has no `&` either. Bead mtp-rk1i.1.
-:::
-
 So a qualified name as the target of an `on-drag` is the position of the dragged shape, its `x` or its
 `y`, and any other name there is a compile error: `(on-drag p k)` must be written with a
 `(move …)`, such as `(on-drag p (as ptr) (move k (to ptr.x)))`.

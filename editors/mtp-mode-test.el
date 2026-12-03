@@ -124,6 +124,14 @@
     (should (eq (mtp-mode-test--face-at src "nonneg") 'mtp-mode-type-face))
     (should (eq (mtp-mode-test--face-at src "unit") 'mtp-mode-type-face))))
 
+(ert-deftest mtp-mode-reads-an-intersection-as-one-word ()
+  (with-temp-buffer
+    (insert "(func f ((shape&positioned p)) 1)")
+    (mtp-mode)
+    (goto-char (point-min))
+    (search-forward "shape")
+    (should (equal (thing-at-point 'symbol t) "shape&positioned"))))
+
 ;;; mtp-mode-test.el ends here
 
 (ert-deftest mtp-mode-highlights-declared-names ()

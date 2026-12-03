@@ -130,6 +130,7 @@ def _tree(node, depth: int) -> Iterator[str]:
             | nodes.PointLit(items)
             | nodes.Brackets(items)
             | nodes.Bar(items)
+            | nodes.Amp(items)
         ):
             kinds = {
                 nodes.Form: "form",
@@ -137,6 +138,7 @@ def _tree(node, depth: int) -> Iterator[str]:
                 nodes.PointLit: "point",
                 nodes.Brackets: "brackets",
             }
+            kinds[nodes.Amp] = "amp"
             yield f"{pad}{node.pos} {kinds.get(type(node), 'bar')}"
             for item in items:
                 yield from _tree(item, depth + 1)

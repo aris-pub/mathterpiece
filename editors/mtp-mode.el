@@ -355,8 +355,9 @@ calls.")
   (let ((table (make-syntax-table lisp-data-mode-syntax-table)))
     ;; mtp strings are in single quotes, where Lisp would read ' as quote.
     (modify-syntax-entry ?' "\"" table)
-    ;; | joins a type and none, as in line|none: part of a name, not a quote.
+    ;; | and & join the words of a type, as in line|none and shape&positioned: part of a name.
     (modify-syntax-entry ?| "_" table)
+    (modify-syntax-entry ?& "_" table)
     ;; [ ] make points and index lists, and { } make lists.
     (modify-syntax-entry ?\[ "(]" table)
     (modify-syntax-entry ?\] ")[" table)

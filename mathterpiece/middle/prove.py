@@ -666,6 +666,19 @@ class _Prover:
         if label in ("let", "foreach"):
             self.binder(node, self.item)
             return
+        if label == "var" and len(node.items) > 2:
+            t = self.type_(node.items[2])
+            if _holds_function(t):
+                # Rule function-types: no variable holds a function.
+                self.fail("no variable holds a function", node, rules=("function-types",))
+            if not isinstance(_strip(without_none(t)), Obj):
+                # Rule variables: a variable of a type of primitives is declared with its type as
+                # the head.
+                self.fail(
+                    f"a var holds an object: write ({_strip(t)} {node.items[1].text} …)",
+                    node,
+                    rules=("variables",),
+                )
         if label == "interface" and len(node.items) > 1 and isinstance(node.items[1], Def):
             # An interface: the attributes that it lists, each with its type (Rule interfaces).
             key = node.items[1].decl

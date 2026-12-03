@@ -18,6 +18,7 @@ class TestFunctionTypes:
         [
             "(list[func[real real]] fs {sind cosd})",
             "(list fs {sind cosd})",
+            "(func twice ((real x)) (* 2 x)) (var f func twice)",
             "(func g () sind)",
             "(func g () {sind cosd})",
         ],
