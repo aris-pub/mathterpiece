@@ -1,6 +1,8 @@
 """Conformance tests of the rule like-copies (docs/spec/core.md)."""
 
-from ._shared import compile_error, rule, same_meaning
+from ._shared import accepted, compile_error, rule, same_meaning
+
+CLIP = "(motif m () (circle c (r 1))) (scene s (m a (clip ({clip} (width 1)))) {more})"
 
 
 @rule("like-copies")
@@ -61,3 +63,14 @@ class TestLikeCopies:
             + "(scene s (m a (defaults (pointer-events false))) "
             + "(m b (defaults (pointer-events false))))",
         )
+
+    def test_like_declares_the_name_of_a_clip_again(self):
+        compile_error(CLIP.format(clip="rect w", more="(m b (like a))"))
+        compile_error(CLIP.format(clip="rect @'w-{1}'", more="(m b (like a))"))
+
+    def test_like_copies_a_clip_with_no_name(self):
+        accepted(CLIP.format(clip="rect_", more="(m b (like a))"))
+        accepted(CLIP.format(clip="rect_", more="(foreach k 2 (m @'b-{k}' (like a)))"))
+
+    def test_like_does_not_copy_a_clip_that_the_form_has(self):
+        accepted(CLIP.format(clip="rect w", more="(m b (like a) (clip (rect_ (width 2))))"))

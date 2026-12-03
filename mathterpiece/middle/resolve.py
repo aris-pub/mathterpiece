@@ -1088,11 +1088,27 @@ class _Resolver:
         for item in source.items[1:]:
             label = _head_label(item)
             if label is not None and label not in have and label != "like":
-                copied.append(item)
+                copied.append(self.copy_of_clip(item, scope, like) if label == "clip" else item)
         if head == "text" and value is None:
             strings = [x for x in source.items[2:3] if _head_label(x) is None]
             copied = strings + copied
         return copied
+
+    def copy_of_clip(self, node: Node, scope: _Scope, like: Form) -> Node:
+        """A copy of a (clip S), in which S is a declaration of its own with the name of the S
+        that it copies (Rule like-copies)."""
+        if not isinstance(node, Form):
+            return node
+        items = [self.copy_of_clip(x, scope, like) for x in node.items]
+        declares = _head(node) in SHAPE_HEADS and len(items) > 1 and isinstance(items[1], Def)
+        if declares:
+            name = items[1]
+            kind = self.decls[name.decl].kind
+            items[1] = self.define(Name((name.text,), like.pos), scope, kind)
+        copy = Form(tuple(items), node.pos)
+        if declares:
+            self.declared[items[1].decl] = copy
+        return copy
 
     def defaults(self, x: Form, scope: _Scope) -> Form:
         pairs = []
