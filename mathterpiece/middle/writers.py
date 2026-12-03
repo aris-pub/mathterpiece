@@ -1096,6 +1096,11 @@ class _Writers:
         moves = [x for x in node.items[2:] if isinstance(x, Form) and _label(x) not in ("doc",)]
         if not moves:
             self.fail(f"an {kind} takes a movement", node, rules=("listener-signatures",))
+        while _label(source) == "if" and len(source.items) == 4 and self.prover is not None:
+            test = self.prover.known(source.items[1])
+            if not isinstance(test, bool):
+                break
+            source = source.items[2 if test else 3]
         if not isinstance(source, Ref):
             return
         written = self.writes_of(node, {})

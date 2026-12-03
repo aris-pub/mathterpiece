@@ -172,3 +172,11 @@ class TestTheSourceIsKnownWhenCompiling:
         compile_error(TWO + f"(canvas v s (on-click a (move x (to 1)) {guard}))")
         compile_error(TWO + f"(canvas v s (on-click (if true a b) (move x (to 1)) {guard}))")
         compile_error(TWO + "(canvas v s (on-click a (move x (to 1)) (if true a b)))")
+
+    @pytest.mark.parametrize("kind", ["on-show", "on-hide"])
+    def test_an_if_as_the_source_of_an_on_show(self, kind):
+        shown = "(at-once (move b.drawn (to 1)) (move b.opacity (to 1)))"
+        source = TWO + f"(canvas v s ({kind} (if (= c 1) b a) MOVE))"
+        accepted(source.replace("MOVE", shown))
+        compile_error(source.replace("MOVE", "(move b.r (to 1))"))
+        compile_error(source.replace("MOVE", shown.replace("b.", "a.")))
