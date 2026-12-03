@@ -87,12 +87,14 @@ This rule exists to specify which part of a write the compiler checks, and which
 
 ```{rule} written-values
 The compiler checks a written value against the type of its target without its conditions. Each
-write enforces the conditions while drawing ({numref}`writes-to-conditions`).
+write enforces the conditions while drawing ({numref}`writes-to-conditions`). A real that a movement
+or a control writes to a `ratio` is held as the exact fraction of its binary64 number.
 ```
 
 So with `(real k 1 (>= 0) (<= 2))`, `(move k (to (* 3 a)))` compiles, and a value below 0 is
 written as 0, and a value above 2 as 2. With an {term}`int` `n`, `(move n (to 2.5))` is a compile
-error, since 2.5 is not an int, and the values between the ends of a movement to `n` are rounded. A
+error, since 2.5 is not an int, and the values between the ends of a movement to `n` are rounded.
+With `(ratio q 1/2)`, a movement of `q` to 1 holds 3/4 when it writes the real 0.75. A
 movement to a list declared `(length 2)` with a `to` of length 3 compiles, and no list of length 3 is
 written.
 

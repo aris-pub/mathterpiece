@@ -97,8 +97,8 @@ export const RANDOM_FREE = `
 (int ilo 1) (int ihi 6)
 (list[real] xs {10 20 30})
 (real a (rand))
-(real b (rand lo hi))
-(int c (rand-int ilo ihi))
+(real|none b (rand lo hi))
+(int|none c (rand-int ilo ihi))
 (real|none d (choice xs))
 (list[real] e (shuffled xs))
 `;

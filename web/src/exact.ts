@@ -87,7 +87,11 @@ export function parts(x: Exact): [bigint, bigint] {
   if (x instanceof Ratio) return [x.num, x.den];
   if (Number.isInteger(x)) return [BigInt(x), 1n];
   const [m, e] = exactOf(x);
-  return e >= 0 ? [m << BigInt(e), 1n] : [m, 1n << BigInt(-e)];
+  if (e >= 0) return [m << BigInt(e), 1n];
+  // The mantissa keeps its trailing zeros, so the fraction is reduced here.
+  const d = 1n << BigInt(-e);
+  const g = gcd(m < 0n ? -m : m, d);
+  return [m / g, d / g];
 }
 
 /** n / d clamped to the number limit (docs/spec/evaluation.md, rule number-limit). */
