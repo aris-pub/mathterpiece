@@ -11,7 +11,6 @@ The runtime has every control on this page. The compiler differs in these ways:
   .mtpc. The compiler does not check the options of a select or a multi-select, and it does not check
   that the target of a multi-select is a list. Beads mtp-08wd.81, mtp-08wd.82, mtp-08wd.83 and
   mtp-08wd.84.
-- A dial compiles with a target that is not modular. Bead mtp-08wd.86.
 - A control compiles with a required argument left out. Bead mtp-08wd.87.
 - A control with no `label` has its name as its label. Bead mtp-08wd.88.
 :::

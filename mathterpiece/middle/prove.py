@@ -2250,6 +2250,15 @@ class _Prover:
             if self.is_spread(x) and isinstance(_strip(without_none(t)), ListT):
                 # A control that writes to a spread writes to each member (Rule spreads).
                 t = _strip(without_none(t)).item
+        if slot["type"] == "modular":
+            # Every modular type is meant, and no type is the union of them all.
+            if t != UNKNOWN and not isinstance(_strip(t), Modular):
+                self.fail(
+                    f"the target of a dial is of type {t}, where a modular type is expected",
+                    x,
+                    rules=("jumper-signatures",),
+                )
+            return
         expected = signature_type(slot["type"])
         if not _has_letter(expected):
             self.check(t, expected, x, f"the argument {slot['name']}")

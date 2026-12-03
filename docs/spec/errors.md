@@ -195,6 +195,7 @@ no message in this spec yet.
 
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
+| {numref}`jumper-signatures` | prove | the type of the target of a dial is not a modular type | |
 | {numref}`slider-and-dial` | prove | the `step` or the `ticks` of a slider or a dial is 0 or below | |
 | {numref}`select-options` | prove | the value of an option is not of a subtype of the type of the target, or, in a multi-select, of its item type | |
 
