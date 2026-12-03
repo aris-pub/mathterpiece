@@ -37,7 +37,7 @@ class TestWithLagSignature:
         accepted(button("(with-lag)"))
 
     def test_a_member_that_is_a_movement_group(self):
-        accepted(button(f"(with-lag (move k (to 1) (duration 1)) (with-lag {TWO}))"))
+        accepted(button(f"(with-lag (move c.r (to 2) (duration 1)) (with-lag {TWO}))", SCENE))
 
     @pytest.mark.parametrize("member", ["3", "k", "(circle q (r 1))"])
     def test_a_member_that_is_not_a_movement(self, member):

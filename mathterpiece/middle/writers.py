@@ -138,6 +138,17 @@ def _known(node: Node):
     return None
 
 
+def _named(items, label: str):
+    """The named argument (label X) among items."""
+    return next((x for x in items if _label(x) == label and len(x.items) == 2), None)
+
+
+def _same_container(first: set, second: set) -> bool:
+    """Whether two sets of writes share a container. The x and the y of a point are two
+    containers (Rule target-containers)."""
+    return any(c == d and (k is None or m is None or k == m) for c, k in first for d, m in second)
+
+
 class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
@@ -536,21 +547,99 @@ class _Writers:
                 )
 
     def movement(self, node: Form, stand_in: bool) -> list:
-        label = _label(node)
-        if label == "move":
-            if len(node.items) > 1 and not isinstance(node.items[1], NoneLit):
-                return self.target(node.items[1], node, stand_in)
-            return []
-        out = []
-        members = []
-        for x in node.items[1:]:
-            if _label(x) in ("move", "with-lag"):
-                written = self.movement(x, stand_in)
-                members.append((x, written))
-                out += written
-        if label == "with-lag":
-            self.at_once(node, members)
+        out: list = []
+        self.timeline(node, {}, stand_in, out)
         return out
+
+    def timeline(self, node: Form, defaults: dict, stand_in: bool, out: list):
+        """The writes of a movement, each (start, end, writes, move) relative to the start of the
+        movement, and its duration. An end or a duration is None when it never comes. The writes
+        are pairs (container, coordinate), with the coordinate None for the whole container. The
+        result is None when a duration, a lag or a rounds is not a known number. The containers
+        that the movement writes to are added to out, and Rule movements-at-once is checked for
+        each movement group inside the movement."""
+        if _label(node) == "move":
+            writes = set()
+            if len(node.items) > 1 and not isinstance(node.items[1], NoneLit):
+                containers = self.target(node.items[1], node, stand_in)
+                out += containers
+                coordinate = self.coordinate(node.items[1])
+                writes = {(c, coordinate) for c in containers}
+            given = _named(node.items[2:], "duration") or defaults.get("duration")
+            d = Fraction(0) if given is None else _known(given.items[1])
+            if d is None:
+                return None
+            return ([(Fraction(0), d, writes, node)] if writes else []), d
+        inner, rounds, members, known = {}, Fraction(1), [], True
+        for x in node.items[1:]:
+            label = _label(x)
+            if label == "defaults":
+                inner.update({_label(d): d for d in x.items[1:] if _label(d) and len(d.items) == 2})
+            elif label == "rounds" and len(x.items) == 2:
+                if isinstance(x.items[1], NoneLit):
+                    rounds = None
+                else:
+                    rounds = _known(x.items[1])
+                    known = rounds is not None
+            elif label not in ("lag", "doc"):
+                members.append(x)
+        # Each member that starts is (start, writes, lag, duration), its writes as timeline gives
+        # them (Rule lag-starts).
+        placed: list = []
+        starts, start = True, Fraction(0)
+        for m in members:
+            if _label(m) not in ("move", "with-lag"):
+                known = False
+                continue
+            # The defaults of a group apply to its members only (Rule movement-defaults).
+            result = self.timeline(m, inner if _label(m) == "move" else {}, stand_in, out)
+            own = _named(m.items[1:], "lag") or inner.get("lag")
+            lag = Fraction(1, 2) if own is None else _known(own.items[1])
+            if result is None or lag is None:
+                known = False
+            if not known or not starts:
+                continue
+            if placed:
+                before = placed[-1][3]
+                if before is None and lag != 0:
+                    # A member after a member that never ends, with a lag, never starts, and
+                    # neither does any member after it (Rule lag-starts).
+                    starts = False
+                    continue
+                if before is not None:
+                    start += lag * before
+            placed.append((start, result[0], lag, result[1]))
+        if not known:
+            return None
+        self.at_once(placed)
+        if any(d is None for _, _, _, d in placed) or rounds is None:
+            # A movement whose duration is none writes from its start on (Rule movements-at-once).
+            writes = set().union(*(w for _, entries, _, _ in placed for _, _, w, _ in entries))
+            return ([(Fraction(0), None, writes, node)] if writes else []), None
+        # Rule group-rounds: each round starts when the round before it ends, at the latest end
+        # of its members.
+        length = max((s + d for s, _, _, d in placed), default=Fraction(0))
+        entries = [
+            (k * length + s + a, k * length + s + b, w, move)
+            for k in range(int(rounds))
+            for s, each, _, _ in placed
+            for a, b, w, move in each
+        ]
+        return entries, rounds * length
+
+    def coordinate(self, target: Node) -> str | None:
+        """The x or the y of a line, a triangle, a polyline, a polygon or a bezier stands for the
+        x or the y of its points, and not for the whole points (Rule target-containers)."""
+        if (
+            _label(target) == "."
+            and len(target.items) == 3
+            and isinstance(target.items[1], Ref)
+            and isinstance(target.items[2], StrLit)
+            and target.items[2].value in ("x", "y")
+            and self.kinds.get(target.items[1].decl) in POINT_SHAPES
+        ):
+            return target.items[2].value
+        return None
 
     def target(self, node: Node, at: Node, stand_in: bool) -> list:
         """The containers that a target stands for, each checked to be free (Rule
@@ -686,45 +775,30 @@ class _Writers:
                 todo.extend(self.reads.get(c, ()))
         return out
 
-    def at_once(self, group: Form, members: list) -> None:
-        """Rule movements-at-once: two members of one group that write the same container may not
-        write at times that overlap. The times are worked out when every lag and duration is a
-        known number."""
-        default_lag = Fraction(1, 2)
-        for x in group.items[1:]:
-            if _label(x) == "lag" and len(x.items) == 2 and _known(x.items[1]) is not None:
-                default_lag = _known(x.items[1])
-            if _label(x) == "defaults":
-                for d in x.items[1:]:
-                    if _label(d) == "lag" and len(d.items) == 2 and _known(d.items[1]) is not None:
-                        default_lag = _known(d.items[1])
-        times = []
-        start = Fraction(0)
-        prev_d = None
-        for k, (m, written) in enumerate(members):
-            if _label(m) != "move":
-                return
-            duration, lag = Fraction(0), default_lag
-            for x in m.items[2:]:
-                if _label(x) == "duration" and len(x.items) == 2:
-                    duration = _known(x.items[1])
-                if _label(x) == "lag" and len(x.items) == 2:
-                    lag = _known(x.items[1])
-            if duration is None or lag is None:
-                return
-            if k > 0:
-                start = start + lag * prev_d
-            times.append((start, start + duration, set(written), lag))
-            prev_d = duration
-        for i in range(len(times)):
-            for j in range(i + 1, len(times)):
-                si, ei, wi, _ = times[i]
-                sj, ej, wj, _ = times[j]
-                # Two members start together when they start at one instant and no member
-                # between them has a lag of 1 or more (Rule start-order).
-                together = si == sj and all(times[m][3] < 1 for m in range(i + 1, j + 1))
-                if (together or si < ej and sj < ei) and wi & wj:
-                    self.fail(
-                        "two movements of one group write the same container at the same time",
-                        members[j][0],
-                    )
+    def at_once(self, placed: list) -> None:
+        """Rule movements-at-once: two movements in two members of one group that write the same
+        container may not write at times that overlap. Pairs inside one member are checked with
+        that member. Two movements in two rounds of one group are not compared: they overlap only
+        when one of them lasts 0 seconds and ends a round, and Rule start-order does not order
+        two rounds."""
+        for i in range(len(placed)):
+            for j in range(i + 1, len(placed)):
+                si, first, _, _ = placed[i]
+                sj, second, _, _ = placed[j]
+                # A member with a lag of 1 or more starts after the member before it, and so
+                # does every movement inside it (Rule start-order).
+                after = any(placed[m][2] >= 1 for m in range(i + 1, j + 1))
+                for a0, a1, aw, _ in first:
+                    for b0, b1, bw, move in second:
+                        x0, y0 = si + a0, sj + b0
+                        x1 = None if a1 is None else si + a1
+                        y1 = None if b1 is None else sj + b1
+                        together = x0 == y0 and not after
+                        if (
+                            together or (y1 is None or x0 < y1) and (x1 is None or y0 < x1)
+                        ) and _same_container(aw, bw):
+                            self.fail(
+                                "two movements of one group write the same container at the same"
+                                " time",
+                                move,
+                            )
