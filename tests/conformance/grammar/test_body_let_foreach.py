@@ -169,5 +169,32 @@ class TestBodyLetForeach:
     def test_never_in_the_body_of_a_function(self):
         rejected("(func f ((real x)) (let ((k 2)) (real a k)))")
 
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(func f () (foreach i 2 i)) (real v (f))",
+            "(func f () (let ((k 1)) (foreach i 2 k)))",
+            "(real v (foreach i 2 i))",
+            "(list[int] v {(foreach i 2 i)})",
+            "(real v (+ 1 (foreach i 2 i)))",
+            "(scene s (circle c (r (foreach i 2 i))))",
+            "(real k 0) (button b (move k (to (foreach i 2 i)) (duration 1)))",
+        ],
+    )
+    def test_a_foreach_where_an_expression_is_expected_is_an_error(self, src):
+        compile_error(src)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real k 0) (animation a () (foreach i 2 (move k (to i) (duration 1))))",
+            "(real k 0) (button b (in-order (foreach i 2 (move k (to i) (duration 1)))))",
+            "(scene s (circle c (r 1)) (circle d (r 1))) (canvas v (foreach x {c d} x))",
+            "(scene s (circle c (r 1))) (canvas v s (let ((k 2)) (foreach x {c} x)))",
+        ],
+    )
+    def test_a_foreach_in_a_body_that_holds_expressions(self, src):
+        accepted(src)
+
     def test_an_exists_when_names_a_shape_declared_before_it(self):
         compile_error("(scene s (group g (exists-when c true) (circle|none c (r 1))))")
