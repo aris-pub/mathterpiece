@@ -1012,7 +1012,7 @@ class _Lowerer:
                     self.values[name.decl] = attr.value
             elif attr.bound and self.prover.modular_ends(values[0]) != ends:
                 attr.expr = self.wrapped(attr.expr, ends)
-            elif const and attr.start is not None and self.prover.modular_ends(value) != ends:
+            elif attr.start is not None and self.prover.modular_ends(value) != ends:
                 attr.start = self.wrapped(attr.start, ends)
         if (
             values
