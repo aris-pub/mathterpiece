@@ -462,3 +462,39 @@ class TestReadoutFont:
 
     def test_a_value_that_is_no_font(self):
         error("(readout r 'a' (font 3))", "font")
+
+
+class TestTypeOfShapesOfTwoKinds:
+    """Rule mtpc-types: a value that may be a shape of several kinds has the interface shape."""
+
+    SRC = "(bool t true) (scene s (circle c (r 1)) (rect w (width 1) (height 1)))"
+
+    def test_an_if_between_a_circle_and_a_rect(self):
+        d = doc(self.SRC + " (real q (. (if t c w) 'x'))")
+        q = d["objects"][d["names"]["q"]]["value"]["bound"]
+        assert q[0] == "part"
+        assert q[2][:2] == ["if", {"interface": "shape"}]
+
+    def test_a_list_of_a_circle_and_a_rect(self):
+        d = doc(self.SRC + " (int i 0 (>= 0) (<= 1)) (real q (. (. {c w} i) 'x'))")
+        assert '{"list": {"interface": "shape"}}' in json.dumps(d["objects"])
+
+    def test_one_that_may_be_none(self):
+        d = doc(self.SRC + " (real|none q (. (cond (t c) ((not t) w) (else none)) 'x'))")
+        assert '{"union": [{"interface": "shape"}, "none"]}' in json.dumps(d["objects"])
+
+    def test_an_if_between_shapes_of_two_motifs(self):
+        d = doc(
+            "(bool t true) (motif m () (circle c (r 1))) (motif n () (circle c (r 1)))"
+            " (scene s (m a) (n b)) (real q (. (if t a b) 'x'))"
+        )
+        q = d["objects"][d["names"]["q"]]["value"]["bound"]
+        assert q[2][:2] == ["if", {"interface": "shape"}]
+
+    def test_an_if_between_a_bezier_and_a_line(self):
+        d = doc(
+            "(bool t true) (scene s (bezier c (from [0 0]) (to [1 1]) (controls {[0 1]}))"
+            " (line l (from [0 0]) (to [1 1]))) (real q (. (if t c l) 'x'))"
+        )
+        q = d["objects"][d["names"]["q"]]["value"]["bound"]
+        assert q[2][:2] == ["if", {"interface": "shape"}]

@@ -118,6 +118,10 @@ def old_type(t: new.Type) -> old.Type:
     if isinstance(t, new.Union):
         if new.NONE in t.members:
             return old.Maybe(old_type(new.without_none(t)))
+        shapes = {*SHAPE_ATTRIBUTES, "shape", "motif", "variant"}
+        if all(isinstance(m, new.Obj) and m.kind in shapes for m in t.members):
+            # A shape of one of several kinds (Rule mtpc-types).
+            return old.ShapeT("shape")
         return old_type(sorted(t.members, key=str)[0])
     if isinstance(t, new.Modular):
         return old.Refine(old_type(t.base), (("wrap", _plain(t.lo), _plain(t.hi)),))
