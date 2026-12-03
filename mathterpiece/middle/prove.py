@@ -523,7 +523,7 @@ class _Prover:
                         c,
                         rules=("constraints",),
                     )
-            return self.refined(self.type_(node.items[0]), node.items[1:])
+            return self.refined(self.type_(node.items[0]), self.body_copies(node.items[1:]))
         return UNKNOWN
 
     def refined(self, t: Type, conditions) -> Type:
@@ -592,7 +592,10 @@ class _Prover:
         if _label(node) == "-" and len(node.items) == 2:
             v = self.known_number(node.items[1])
             return -v if v is not None else None
-        return None
+        v = self.known(node)
+        if not _is_plain_number(v):
+            return None
+        return v if isinstance(v, float) else Fraction(v)
 
     # Items of bodies.
 
@@ -717,7 +720,7 @@ class _Prover:
             return
         if label == "type" and len(node.items) >= 3 and isinstance(node.items[1], Def):
             self.named_types[node.items[1].decl] = self.refined(
-                self.type_(node.items[2]), node.items[3:]
+                self.type_(node.items[2]), self.body_copies(node.items[3:])
             )
             return
         if label in ("motif", "variant", "animation") and isinstance(node.items[1], Def):
@@ -818,7 +821,7 @@ class _Prover:
                     and isinstance(x.items[1], (Def, Name))
                 ):
                     text = x.items[1].text if isinstance(x.items[1], Def) else x.items[1].parts[0]
-                    conditions = [c for c in x.items[2:] if _is_condition(c)]
+                    conditions = self.body_copies(c for c in x.items[2:] if _is_condition(c))
                     t = self.type_(x.items[0])
                     attrs[text] = self.refined(t, conditions) if conditions else t
             self.interfaces[key] = attrs
@@ -1809,7 +1812,7 @@ class _Prover:
         declared = self.type_(node.items[0])
         name = node.items[1]
         values = [x for x in node.items[2:] if not _is_condition(x)]
-        conditions = [x for x in node.items[2:] if x not in values]
+        conditions = self.body_copies(x for x in node.items[2:] if x not in values)
         declared = self.refined(declared, conditions) if conditions else declared
         if not values and not _has_default(declared):
             self.fail(
@@ -2097,6 +2100,41 @@ class _Prover:
         for x in node.items[2 if label == "let" else 3 :]:
             result = then(x)
         return result
+
+    def body_copies(self, items) -> list[Node]:
+        """The conditions or the guards of a body, with each let and foreach replaced by its items
+        (Rule body-let-foreach): once for each value of a foreach, with that value in place of its
+        name."""
+        out: list[Node] = []
+        for x in items:
+            label = _label(x)
+            if label not in ("let", "foreach"):
+                out.append(x)
+                continue
+            self.binder(x, lambda y: UNKNOWN)
+            if label == "let":
+                body = x.items[2:]
+                for pair in x.items[1].items:
+                    body = [_substituted(y, pair.items[0].decl, pair.items[1]) for y in body]
+                out += self.body_copies(body)
+                continue
+            name, over = x.items[1], x.items[2]
+            if _label(over) == "list-of":
+                given = list(over.items[1:])
+            else:
+                given = [self.value_node(v, name) for v in self.copy_values(x, {})]
+            for value in given:
+                out += self.body_copies(_substituted(y, name.decl, value) for y in x.items[3:])
+        return out
+
+    def value_node(self, value, name: Def) -> Ref:
+        """A name that holds the value of a copy of a foreach."""
+        key = max(self.decls) + 1
+        self.decls[key] = self.decls[name.decl]
+        self.types[key] = self.types.get(name.decl, UNKNOWN)
+        if value is not NOT_KNOWN:
+            self.values[key] = value
+        return Ref(name.text, key, name.pos)
 
     # Names built from values (Rule names-from-values).
 
@@ -5028,12 +5066,25 @@ def _without_conditions(t: Type) -> Type:
     return t
 
 
+def _substituted(node: Node, key: int, value: Node) -> Node:
+    """A node with a value in place of each read of a name."""
+    if isinstance(node, Ref):
+        return value if node.decl == key else node
+    if isinstance(node, Form):
+        return Form(tuple(_substituted(x, key, value) for x in node.items), node.pos)
+    return node
+
+
 def _is_condition(x: Node) -> bool:
     """A condition or a doc among the items of a variable: (>= c) and the others take one value,
     while a comparison such as (< a b) is a call."""
     label = _label(x)
     if label in (">=", ">", "<=", "<", "length"):
         return len(x.items) == 2
+    if label in ("let", "foreach"):
+        # A let or a foreach that holds conditions is replaced by them (Rule body-let-foreach).
+        body = x.items[2 if label == "let" else 3 :]
+        return bool(body) and all(_is_condition(y) for y in body)
     return label in ("one-of", "const", "doc")
 
 

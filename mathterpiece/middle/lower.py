@@ -32,6 +32,7 @@ from mathterpiece.middle.evaluate import (
 from mathterpiece.middle.prove import (
     NOT_KNOWN,
     SHAPE_ATTRIBUTES,
+    _is_condition,
     _label,
     _Prover,
     _split,
@@ -41,6 +42,7 @@ from mathterpiece.middle.prove import (
 from mathterpiece.middle.resolve import Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
+from mathterpiece.middle.writers import holds_guards
 from mathterpiece.model import (
     Attribute,
     BuiltinRef,
@@ -887,13 +889,13 @@ class _Lowerer:
         declared = self.declared_type(node)
         if isinstance(declared, new.ListT) and declared.item == new.UNKNOWN:
             # list with no item type takes the type of its value (Rule type-forms).
-            values = [x for x in node.items[2:] if not _condition(x)]
+            values = [x for x in node.items[2:] if not _is_condition(x)]
             have = new.without_none(self.prover.type_of_node(values[0])) if values else None
             if isinstance(have, new.ListT):
                 declared = new.ListT(_strip_ranges(have.item))
         named = self.named_type(node.items[0], declared)
-        values = [x for x in node.items[2:] if not _condition(x)]
-        conditions = [x for x in node.items[2:] if _condition(x)]
+        values = [x for x in node.items[2:] if not _is_condition(x)]
+        conditions = [x for x in node.items[2:] if _is_condition(x)]
         attr = Attribute(named or old_type(declared))
         if _label(node) == "rand-seed":
             # The prove step reads rand-seed as int, and the .mtpc writes it as its own type, so
@@ -988,7 +990,8 @@ class _Lowerer:
 
     def declared_type(self, node: Form) -> new.Type:
         t = self.prover.type_(node.items[0])
-        conditions = [x for x in node.items[2:] if _condition(x) and _label(x) != "doc"]
+        conditions = [x for x in node.items[2:] if _is_condition(x) and _label(x) != "doc"]
+        conditions = self.prover.body_copies(conditions)
         return self.prover.refined(t, conditions) if conditions else t
 
     def function(self, node: Form) -> int:
@@ -1724,8 +1727,8 @@ class _Lowerer:
                 data.setdefault("named", {})[label] = x
             elif label == "doc":
                 data["doc"] = self.known(x.items[1])
-            elif _is_guard(x):
-                data["conditions"].append(x)
+            elif holds_guards(x):
+                data["conditions"] += self.prover.body_copies([x])
             else:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
@@ -2288,7 +2291,7 @@ class _Lowerer:
             t = old_type(_strip_ranges(self.prover.types.get(key, new.UNKNOWN)))
             default = (
                 p.items[2]
-                if isinstance(p, Form) and len(p.items) > 2 and not _condition(p.items[2])
+                if isinstance(p, Form) and len(p.items) > 2 and not _is_condition(p.items[2])
                 else None
             )
             params.append(Param(label, t, default, self.safe_known(default)))
@@ -2440,7 +2443,7 @@ class _Lowerer:
         """A variable of a motif's body, which is an attribute of each shape of the motif."""
         name: Def = node.items[1]
         declared = self.declared_type(node)
-        values = [x for x in node.items[2:] if not _condition(x)]
+        values = [x for x in node.items[2:] if not _is_condition(x)]
         t = old_type(_strip_ranges(declared))
         attr = self.attribute(values[0], t) if values else Attribute(t, _default_value(declared))
         attr.doc = _doc(node)
@@ -3026,15 +3029,6 @@ CONTROLS_WITH_TARGET = frozenset(
 )
 
 
-def _is_guard(x: Node) -> bool:
-    return (
-        isinstance(x, Form)
-        and len(x.items) == 3
-        and isinstance(x.items[0], Ref)
-        and x.items[0].text in ("<", "<=", ">", ">=")
-    )
-
-
 def _is_dice_roll(x: Node, lowerer) -> bool:
     return (
         isinstance(x, Form)
@@ -3130,7 +3124,7 @@ def _param_defaults(params) -> dict:
     """The default of each parameter that has one, by the parameter's key."""
     out = {}
     for p in params:
-        if isinstance(p, Form) and len(p.items) > 2 and not _condition(p.items[2]):
+        if isinstance(p, Form) and len(p.items) > 2 and not _is_condition(p.items[2]):
             out[_param_key(p)] = p.items[2]
     return out
 
@@ -3206,13 +3200,6 @@ def _named(x: Node) -> bool:
             "foreach",
         )
     )
-
-
-def _condition(x: Node) -> bool:
-    label = _label(x)
-    if label in (">=", ">", "<=", "<", "length"):
-        return len(x.items) == 2
-    return label in ("one-of", "const", "doc")
 
 
 def _reads(node: Node) -> bool:

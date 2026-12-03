@@ -65,11 +65,13 @@ GUARD_OPS = frozenset({"<", "<=", ">", ">="})
 VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"})
 
 
-def check(resolved: Resolved, values: dict | None = None) -> set:
+def check(resolved: Resolved, values: dict | None = None, body_copies=list) -> set:
     """The writer checks. The result holds the containers that some writer writes to. values
-    holds the values known in the prove step, as those of const variables."""
+    holds the values known in the prove step, as those of const variables, and body_copies gives
+    the items of a body with each let and foreach in it replaced by its items."""
     w = _Writers(resolved.decls)
     w.values = values or {}
+    w.body_copies = body_copies
     for forms in (*resolved.imported, resolved.forms):
         for f in forms:
             w.collect(f)
@@ -77,6 +79,14 @@ def check(resolved: Resolved, values: dict | None = None) -> set:
         for f in forms:
             w.writers(f)
     return w.written
+
+
+def holds_guards(x: Node) -> bool:
+    """Whether an item of a control or a listener is a guard, or a let or a foreach of guards."""
+    if _label(x) in ("let", "foreach"):
+        body = x.items[2 if _label(x) == "let" else 3 :]
+        return bool(body) and all(holds_guards(y) for y in body)
+    return _call(x) in GUARD_OPS and len(x.items) == 3
 
 
 def _label(node: Node) -> str | None:
@@ -163,6 +173,7 @@ class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
         self.values: dict = {}
+        self.body_copies = list
         self.animations: dict[int, Form] = {}
         self.functions: dict[int, Form] = {}
         # The shapes that each collection holds directly.
@@ -518,8 +529,8 @@ class _Writers:
             label = _label(x)
             if isinstance(x, (Def, NoneLit)):
                 continue
-            if _call(x) in GUARD_OPS and len(x.items) == 3:
-                guards.append(x)
+            if holds_guards(x):
+                guards += self.body_copies([x])
             elif kind in WRITERS and (
                 isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond")
             ):
