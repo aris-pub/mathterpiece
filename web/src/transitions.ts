@@ -26,15 +26,22 @@ export function applyEase(ease: Ease, p: number, fn: (id: number) => FnValue): n
 }
 
 /** What kind of value is moved, for how it moves when no path is given. */
-export type Moves = "number" | "point" | "color" | "jump";
+export type Moves = "number" | "point" | "color" | "list" | "jump";
+
+/** Whether a move runs between two lists of different lengths (docs/spec/time.md, list-ends). */
+export function listEnds(from: unknown, to: unknown): boolean {
+  return Array.isArray(from) && Array.isArray(to) && from.length !== to.length;
+}
 
 /**
  * How a move whose end is none goes (the author, 2026-11-06): a color mixes none as transparent;
  * anything else cannot move smoothly to or from none, so it jumps as a bool does, at the start
- * unless its ease is a step-ease, which says when. Gives the kind and how far along it is.
+ * unless its ease is a step-ease, which says when. A move between two lists of different lengths
+ * jumps in the same way (docs/spec/time.md, list-ends). Gives the kind and how far along it is.
  */
 export function noneEnds(from: unknown, to: unknown, ease: Ease, u: number, moves: Moves): [Moves, number] {
-  if (moves === "color" || moves === "jump" || (from !== null && to !== null)) return [moves, u];
+  const jumps = from === null || to === null || (moves === "list" && listEnds(from, to));
+  if (moves === "color" || moves === "jump" || !jumps) return [moves, u];
   const stepped = Array.isArray(ease) && ease[0] === "step-ease";
   return ["jump", stepped ? u : 1];
 }
@@ -51,5 +58,15 @@ export function along(from: unknown, to: unknown, u: number, moves: Moves): unkn
     return mix((from as string | null) ?? "#00000000", (to as string | null) ?? "#00000000", Math.max(u, 0));
   }
   if (moves === "point") return (from as number[]).map((x, i) => x + ((to as number[])[i]! - x) * u);
+  if (moves === "list") {
+    const ends = to as unknown[];
+    return (from as unknown[]).map((x, i) => along(x, ends[i], u, itemMoves(x, ends[i])));
+  }
   return (from as number) + ((to as number) - (from as number)) * u;
+}
+
+// How an item of a moved list moves. A color item may be none, which is mixed as transparent.
+function itemMoves(from: unknown, to: unknown): Moves {
+  if (typeof from === "string" || typeof to === "string" || from === null || to === null) return "color";
+  return Array.isArray(from) ? "point" : "number";
 }

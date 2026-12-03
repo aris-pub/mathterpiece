@@ -5,7 +5,7 @@ import type { Clamp, Step } from "./doc.ts";
 import { equal } from "./builtins.ts";
 import { same } from "./same.ts";
 import type { Runtime } from "./runtime.ts";
-import { type Ease, type Moves, along, applyEase, noneEnds } from "./transitions.ts";
+import { type Ease, type Moves, along, applyEase, listEnds, noneEnds } from "./transitions.ts";
 
 interface Move {
   id: number;
@@ -353,8 +353,10 @@ export class Player {
     if (m.from === undefined) this.read(m);
     const [kind, e] = noneEnds(m.from, m.to, m.ease, applyEase(m.ease, p, (id) => rt.fn(id)), this.movesAs(m));
     const tr = rt.objects[m.transition]!;
-    // A path runs between two values, so a move to or from none jumps instead.
-    const path = tr.path && typeof tr.path === "object" && m.from !== null && m.to !== null ? (tr.path as { func: number }).func : null;
+    // A path runs between two values, so a move to or from none jumps instead, and so does a move
+    // between two lists of different lengths.
+    const jumps = m.from === null || m.to === null || listEnds(m.from, m.to);
+    const path = tr.path && typeof tr.path === "object" && !jumps ? (tr.path as { func: number }).func : null;
     const v = this.clamped(m, path === null ? along(m.from, m.to, e, kind) : rt.fn(path)([m.from, m.to, e], null));
     if (this.into) {
       const move = { from: m.from, to: m.to, fromGiven: Boolean(tr.from), toGiven: Boolean(tr.to), along: e, moves: kind };
@@ -372,6 +374,10 @@ export class Player {
     if (core === "real" || core === "int" || core === "ratio") return "number";
     if (core === "point" || core === "transform") return "point";
     if (core === "color") return "color";
+    if (typeof core === "object" && "list" in core) {
+      const item = this.rt.core(core.list);
+      if (["real", "int", "ratio", "point", "color"].includes(item as string)) return "list";
+    }
     return "jump";
   }
 
