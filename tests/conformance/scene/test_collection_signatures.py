@@ -64,6 +64,11 @@ class TestCollectionSignatures:
         compile_error(scene("(group g (fill #'ff0000') (circle c))"))
         compile_error(scene("(group g (x 1) (circle c))"))
 
+    @pytest.mark.parametrize("head", ["group", "row", "column"])
+    def test_defaults_holds_at_least_one_item(self, head):
+        accepted(scene(f"({head} g (defaults (fill #'ff0000')) (circle c))"))
+        compile_error(scene(f"({head} g (defaults) (circle c))"))
+
     def test_a_group_takes_no_pointer_events(self):
         compile_error(scene("(group g (pointer-events false) (circle c))"))
 

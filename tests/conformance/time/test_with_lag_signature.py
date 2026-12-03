@@ -47,6 +47,8 @@ class TestWithLagSignature:
     def test_defaults_holds_at_least_one_item(self):
         accepted(button(f"(with-lag (defaults (duration 1)) {TWO})"))
         compile_error(button(f"(with-lag (defaults) {TWO})"))
+        compile_error(button(f"(in-order (defaults) {TWO})"))
+        compile_error(button(f"(at-once (defaults) {TWO})"))
 
     @pytest.mark.parametrize("item", ["(to 1)", "(path (fn ((real a) (real b) (real t)) b))"])
     def test_defaults_holds_only_durations_eases_and_lags(self, item):

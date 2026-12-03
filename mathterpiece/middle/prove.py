@@ -1494,6 +1494,12 @@ class _Prover:
             elif label == "defaults" and kind in ("group", "row", "column", "scene"):
                 from mathterpiece.middle.lower import ANY_DEFAULT
 
+                if len(x.items) < 2 and _label(node) in ("group", "row", "column"):
+                    self.fail(
+                        "a (defaults …) holds at least one item",
+                        x,
+                        rules=("collection-signatures",),
+                    )
                 for d in x.items[1:]:
                     if _label(d) not in ANY_DEFAULT:
                         self.fail(
