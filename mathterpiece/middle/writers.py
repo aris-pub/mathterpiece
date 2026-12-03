@@ -69,6 +69,10 @@ GUARD_OPS = frozenset({"<", "<=", ">", ">="})
 VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"})
 
 
+# The most copies of a foreach that are compared with each other in a movement group.
+MOST_COPIES = 50
+
+
 def check(resolved: Resolved, prover=None) -> set:
     """The writer checks. The result holds the containers that some writer writes to: ("at", pos,
     label) for an attribute of the shape declared at pos. prover holds what the prove step found,
@@ -191,11 +195,6 @@ def _param(prm: Node) -> int:
 def _of_copy(container: tuple, env: dict) -> tuple:
     """A container of a copy of a foreach, with the values of the foreach names of the copy."""
     return (*container, repr(sorted(env.items(), key=repr))) if env else container
-
-
-def _group_of(member: Node) -> Form:
-    """A movement group with one member."""
-    return Form((Name(("with-lag",), member.pos), member), member.pos)
 
 
 def _same_container(first: set, second: set) -> bool:
@@ -1222,18 +1221,21 @@ class _Writers:
         # them (Rule lag-starts).
         placed: list = []
         starts, start = True, Fraction(0)
-        for m in members:
+        members, counted = self.copied_members(members, frozenset())
+        found: dict = {}
+        for m, names in members:
             if _label(m) not in ("move", "with-lag"):
                 known = False
                 if self.is_use(m):
                     self.use_targets(m, {}, stand_in)
-                elif _label(m) in ("foreach", "let"):
-                    # A target with the name of the foreach stands for a container of each copy.
-                    for x in m.items[2 if _label(m) == "let" else 3 :]:
-                        self.timeline(_group_of(x), {}, stand_in)
                 continue
             # The defaults of a group apply to its members only (Rule movement-defaults).
-            result = self.timeline(m, inner if _label(m) == "move" else {}, stand_in)
+            if id(m) not in found:
+                result = self.timeline(m, inner if _label(m) == "move" else {}, stand_in)
+                found[id(m)] = self.in_each_copy(result, names)
+            result = found[id(m)]
+            if names is None:
+                continue
             own = _named(m.items[1:], "lag") or inner.get("lag")
             lag = Fraction(1, 2) if own is None else _known(own.items[1])
             if result is None or lag is None:
@@ -1253,6 +1255,8 @@ class _Writers:
         if not known:
             return None
         self.at_once(placed)
+        if not counted:
+            return None
         if any(d is None for _, _, _, d in placed) or rounds is None:
             # A movement whose duration is none writes from its start on (Rule movements-at-once).
             writes = set().union(*(w for _, entries, _, _ in placed for _, _, w, _ in entries))
@@ -1267,6 +1271,43 @@ class _Writers:
             for a, b, w, move in each
         ]
         return entries, rounds * length
+
+    def copied_members(self, members: list, names: frozenset | None) -> tuple[list, bool]:
+        """The members of a movement group with each let and foreach replaced by the copies of its
+        items, each with the names of the foreach forms around it, and whether the number of
+        copies is known. names holds the foreach names around the members, and is None for a
+        member that has no copy."""
+        from mathterpiece.middle.prove import NOT_KNOWN
+
+        out: list = []
+        counted = True
+        for m in members:
+            label = _label(m)
+            if label == "let":
+                inner, known = self.copied_members(list(m.items[2:]), names)
+                out, counted = out + inner, counted and known
+            elif label == "foreach" and self.prover is not None:
+                inside = None if names is None else names | {m.items[1].decl}
+                inner, known = self.copied_members(list(m.items[3:]), inside)
+                count = len(self.prover.copy_values(m, self.copy))
+                counted = counted and known and count <= MOST_COPIES
+                counted = counted and self.prover.known(m.items[2]) is not NOT_KNOWN
+                out += inner * min(count, MOST_COPIES) if count else [(x, None) for x, _ in inner]
+            else:
+                out.append((m, names))
+        return out, counted
+
+    def in_each_copy(self, result, names: frozenset | None):
+        """What timeline gives for a member of a foreach with these names, without the writes to a
+        target that reads one of them, which may be another container in each copy."""
+        if result is None or not names:
+            return result
+        entries = []
+        for start, end, writes, node in result[0]:
+            targets = [m.items[1] for m in _walk(node) if _label(m) == "move" and len(m.items) > 1]
+            read = set().union(*(set().union(*self.prover.names_read(t)) for t in targets))
+            entries.append((start, end, set() if read & names else writes, node))
+        return entries, result[1]
 
     def coordinate(self, target: Node, container: tuple) -> str | None:
         """The x or the y of a line, a triangle, a polyline, a polygon or a bezier stands for the
