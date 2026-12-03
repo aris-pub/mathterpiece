@@ -300,7 +300,11 @@ def _has_default(t: Type) -> bool:
     if has_none(t):
         return True
     core = without_none(t)
-    if isinstance(core, Obj):
+    if isinstance(core, (Obj, FuncT, Union)):
+        return False
+    if isinstance(core, ListT):
+        return not core.length or _has_default(core.item)
+    if isinstance(core, Refined) and core.one_of == ():
         return False
     if isinstance(core, Refined) and core.length is not None:
         choices = core.one_of if core.one_of is not None else ("",)
@@ -405,6 +409,8 @@ class _Prover:
         # worked out again, so that a function that calls itself takes its result type.
         self.bodies: dict[int, tuple] = {}
         self.calling: set[int] = set()
+        # The parameters of functions that have a default (Rule parameters).
+        self.with_default: set[int] = set()
         # The parameters whose default is written const@D (Rule const-value).
         self.const_params: set[int] = set()
         # The values known in the prove step: of const variables and of let names bound to them.
@@ -2005,8 +2011,11 @@ class _Prover:
                     rules=("function-result-type",),
                 )
         if isinstance(name, Def) and body:
+            from mathterpiece.middle.lower import _default_value, _param_defaults
+
             keys = [p.items[1].decl if isinstance(p, Form) else p.decl for p in params.items]
             self.bodies[name.decl] = (keys, body[0], declared)
+            self.with_default |= set(_param_defaults(params.items))
             self.calling.add(name.decl)
             if len(self.bodies) > CALL_DEPTH or any(
                 isinstance(x, Ref) and (x.decl == name.decl or x.decl in self.deep)
@@ -2015,8 +2024,6 @@ class _Prover:
                 self.deep.add(name.decl)
             # A call known when compiling is known in the prove step too (Rule
             # check-bodies-once), so the prover evaluates calls of the function.
-            from mathterpiece.middle.lower import _default_value, _param_defaults
-
             evaluator = self.the_evaluator()
             evaluator.functions[name.decl] = (keys, body[0])
             evaluator.defaults[name.decl] = {
@@ -3986,6 +3993,17 @@ class _Prover:
                 node,
                 rules=("parameters",),
             )
+        if not value and key in self.bodies:
+            for k, p in list(zip(self.bodies[key][0], t.params, strict=False))[len(args) :]:
+                # A font has a default value, and a variable of type font is never declared
+                # without one.
+                if k not in self.with_default and not (_has_default(p) or p == Obj("font")):
+                    self.fail(
+                        f"the parameter {self.decls[k].text} has no default, so it needs an"
+                        " argument",
+                        node,
+                        rules=("type-values",),
+                    )
         propagates = False
         for a, p, x in zip(args, t.params, node.items[1:], strict=False):
             if has_none(_strip(a)) and not has_none(_strip(p)):
