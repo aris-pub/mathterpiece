@@ -588,6 +588,8 @@ class _Prover:
         # The attributes whose values are being worked out, so that a cycle ends.
         self.working_out: set = set()
         self.formula_vars: dict[int, set] = {}
+        # The names of the terms of each formula, for those whose string the prove step knows.
+        self.formula_marks: dict[int, set] = {}
         self.scenes = 0
         self.absent = 0
         self.nullable_shapes: set[int] = set()
@@ -1996,6 +1998,10 @@ class _Prover:
             self.formula_vars[node.items[1].decl] = {
                 x.items[1].text for x in _body_declarations(node.items[3:])
             }
+            tex = self.known(node.items[2]) if len(node.items) > 2 else NOT_KNOWN
+            if isinstance(tex, str):
+                marks = set(re.findall(r"\\term\{([^}]*)\}", tex))
+                self.formula_marks[node.items[1].decl] = marks
         if kind == "scene":
             if self.scenes:
                 self.fail("a source has one scene (Rule the-scene)", node, rules=("the-scene",))
@@ -4641,6 +4647,14 @@ class _Prover:
             and label not in self.formula_vars.get(node.items[1].decl, ())
             and label not in ("name", "doc")
         ):
+            marks = self.formula_marks.get(node.items[1].decl)
+            if marks is not None and label not in marks:
+                # A formula has one term for each mark in its string (Rule formula-terms).
+                self.fail(
+                    f"the formula has no term {label!r}: mark it with \\term{{{label}}}{{…}}",
+                    key,
+                    rules=("form-types",),
+                )
             t = Obj("term")
         elif isinstance(whole, Obj) and whole.kind == "interface" and label is not None:
             attrs = self.interfaces.get(whole.key, {})

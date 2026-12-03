@@ -1066,3 +1066,27 @@ class TestTheTypeOfEachCopyOfATarget:
     def test_one_variable_of_a_union_type(self):
         src = "(real|color q 1) (real|color z 1) "
         accepted(src + "(foreach k {'q' 'z'} (button @'b-{k}' (move @'{k}' (to 1))))")
+
+
+@rule("form-types")
+class TestTermsOfAFormula:
+    """A formula has a term for each mark in its string, and no other."""
+
+    @pytest.mark.parametrize("target", ["f.a.fill", "(. (. f 'a') 'fill')"])
+    def test_a_movement_of_a_term(self, target):
+        write = button(target, "#'red'")
+        refused_alone("(formula f '$a b$') " + write, "form-types")
+        refused_alone("(formula f $'\\term{b}{x}') " + write, "form-types")
+        d = mtpc("(formula f $'\\term{a}{x}') " + write)
+        assert written_to(d) == [[d["names"]["f.a"], "fill"]]
+
+    def test_a_read_of_a_term(self):
+        read = " (color|none c f.a.fill)"
+        refused_alone("(formula f '$a b$')" + read, "form-types")
+        accepted("(formula f $'\\term{a}{x}')" + read)
+        accepted("(formula f (if true $'\\term{a}{x}' '')) " + read)
+        refused_alone("(formula f (if true $'\\term{b}{x}' '')) " + read, "form-types")
+
+    def test_the_other_parts_of_a_formula(self):
+        src = "(formula f $'\\term{a}{x}' (doc 'd') (real q 1))"
+        accepted(src + " (real v f.q) (string n f.name) (string t f.doc)")
