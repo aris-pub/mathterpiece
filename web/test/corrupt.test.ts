@@ -258,3 +258,18 @@ describe("the schema refuses a .mtpc", () => {
       expect(schemaRefusal(change)).toContain(words);
     });
 });
+
+describe("the runtime's checks of a value against the conditions of its type", () => {
+  it.each([
+    ["(ratio n 1/2 (<= 2/3))", [3, 4]],
+    ["(ratio n 1/2 (one-of 1/2 1/3))", [1, 4]],
+    ["(int n 1 (<= 9007199254740993))", "9007199254740994"],
+    ["(point n [0 0] (one-of [0 0] [1 2]))", [1, 1]],
+  ])("%s refuses %s", (source, bad) => {
+    const d = compile(source);
+    expect(schemaProblem(d)).toBe(null);
+    expect(corruptProblem(d)).toBe(null);
+    (d.objects[d.names["n"]!]!.value as { free: unknown }).free = bad;
+    expect(corruptProblem(d)).toContain("the .mtpc is corrupt");
+  });
+});

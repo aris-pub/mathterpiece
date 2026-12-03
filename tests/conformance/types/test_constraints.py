@@ -139,3 +139,34 @@ class TestTheConditionsOfTheItemsOfAListOfNItems:
     def test_the_default_value_holds_the_default_of_each_item(self):
         m = accepted("((list[(real (>= 1))] (length 2)) xs)")
         assert m.get("xs").value.value == [1, 1]
+
+
+@rule("constraints")
+class TestConditionsInTheMtpc:
+    @pytest.mark.parametrize(
+        "src, written",
+        [
+            ("(ratio n 1/2 (one-of 1/2 1/3 2))", ["one-of", [[1, 2], [1, 3], [2, 1]]]),
+            ("(ratio|none n 1/2 (one-of 1/2))", ["one-of", [[1, 2]]]),
+            ("(type half ratio (one-of 1/2)) (half n)", ["one-of", [[1, 2]]]),
+            ("(real n 1 (one-of 1 1/4))", ["one-of", [1, 0.25]]),
+            ("(int n 1 (one-of 1 9007199254740993))", ["one-of", [1, "9007199254740993"]]),
+            ("(complex n 1i (one-of 1i 2))", ["one-of", [[0, 1], [2, 0]]]),
+            ("(point n [0 0] (one-of [0 0] [1 2]))", ["one-of", [[0, 0], [1, 2]]]),
+            ("(bool n true (one-of true))", ["one-of", [True]]),
+            ("(list[ratio] n {1/2} (one-of {1/2} {}))", ["one-of", [[[1, 2]], []]]),
+            ("(ratio n 1/2 (<= 2/3))", ["<=", [2, 3]]),
+            ("(ratio n 1/2 (<= 2))", ["<=", 2]),
+            ("(ratio n 1/2 (<= 0.5))", ["<=", 0.5]),
+            ("(int n 1 (< 4/3))", ["<", [4, 3]]),
+            ("(int n 1 (<= 9007199254740993))", ["<=", "9007199254740993"]),
+            ("(real n 1/2 (<= 3/4))", ["<=", 0.75]),
+        ],
+    )
+    def test_a_condition_holds_its_values_exactly(self, src, written):
+        d = mtpc(src)
+        t = obj(d, "n")["type"]
+        t = t["union"][0] if "union" in t else t
+        if "named" in t:
+            t = next(x["type"] for x in d["types"] if x["name"] == t["named"])
+        assert t["constraints"] == [written]

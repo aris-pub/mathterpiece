@@ -147,7 +147,11 @@ This rule exists so that the runtime can read every condition of a type, and the
 A condition is written as an array: `[">=", c]`, `[">", c]`, `["<=", c]`, `["<", c]`,
 `["length", n]`, `["one-of", [v, …]]`, `["const"]` for a const container, and `["wrap", lo, hi]`
 for a number brought into the interval from lo up to hi. A {term}`known length` is always written as
-a `["length", n]`.
+a `["length", n]`. Each v is written as a value of the type that has the condition
+({numref}`mtpc-values`), so a ratio is `[numerator, denominator]`. The c of a comparison on an `int`
+or a `ratio` is exact: an int is written as a value of type `int`, a ratio as a value of type
+`ratio`, and a real as a number. The c of a comparison on a `real` is written as a number, the
+nearest real.
 ```
 
 This rule exists so that the runtime knows each type that the source declares and that the world model uses.
