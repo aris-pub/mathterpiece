@@ -28,3 +28,14 @@ class TestAnimationParameters:
         accepted(button("(fade c)", SCENE + FADE))
         compile_error(button("(bump k)", BUMP))
         compile_error(button("(bump 1)", BUMP))
+
+    def test_the_default_of_a_parameter_may_be_a_shape(self):
+        grow = "(animation grow ((circle q c)) (move q.r (to 2))) "
+        for use in ("(grow)", "(grow c)"):
+            same_meaning(button(use, SCENE + grow), button("(move c.r (to 2))", SCENE + grow))
+        same_meaning(
+            button("(grow)", SCENE + grow.replace("circle q c", "circle q g.a")),
+            button("(move g.a.r (to 2))", SCENE + grow),
+        )
+        bound = "(real n 1) (scene s (circle c (r (* 2 n)))) "
+        compile_error(button("(grow)", bound + grow))

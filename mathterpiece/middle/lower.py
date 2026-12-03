@@ -2336,7 +2336,11 @@ class _Lowerer:
                 except NotKnown:
                     inner[key] = self.expr(args[k], env)
             elif isinstance(p, Form) and len(p.items) > 2:
-                self.values[key] = self.known(p.items[2])
+                try:
+                    self.values[key] = self.known(p.items[2])
+                except NotKnown:
+                    # A shape, which the .mtpc refers to by its id.
+                    inner[key] = self.expr(p.items[2], {})
         body = [x for x in form.items[3:] if _label(x) != "doc"]
         return self.step(body[0], inner, defaults) if body else ("wait", 0)
 
