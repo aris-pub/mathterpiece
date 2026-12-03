@@ -21,6 +21,12 @@ class TestFixedSizeGroups:
         assert obj(d, "g")["fixed-size"] is True
         accepted(scene("(group g (fixed-size (= 1 1)) (circle c))"))
 
+    def test_no_writer_writes_fixed_size(self):
+        compile_error(
+            scene("(group g (fixed-size true) (circle c (r 1)))")
+            + " (button b (move g.fixed-size (to false) (duration 0)))"
+        )
+
     def test_fixed_size_known_only_while_drawing(self):
         compile_error("(bool b true) " + scene("(group g (fixed-size b) (circle c))"))
 
