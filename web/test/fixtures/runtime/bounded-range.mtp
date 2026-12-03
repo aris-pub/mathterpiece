@@ -1,0 +1,4 @@
+; A foreach over a range whose length is known only while drawing (docs/spec/core.md, rule
+; foreach-bounded-length).
+(int n 3 (>= 0) (<= 5))
+(scene s (foreach k (range 0 n (gap 1)) (circle @'c-{k}' (r 1) (x k))))

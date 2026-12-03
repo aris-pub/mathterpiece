@@ -653,6 +653,9 @@ class _Lowerer:
                     finally:
                         self.base_env = saved
                 return
+            if isinstance(whole, new.ListT):
+                self.bounded_list(node, parent, defaults)
+                return
             # A count known only while drawing makes as many copies as its upper bound, and
             # copy k is none while k is not below the count (Rule foreach-bounded-length).
             r = self.prover_range(node.items[2])
@@ -677,6 +680,63 @@ class _Lowerer:
             if bound is not None:
                 self.exists_below(first, k, bound, parent)
         self.values.pop(name.decl, None)
+
+    def bounded_list(self, node: Form, parent: int | None, defaults: dict | None) -> None:
+        """A foreach over a list whose length is known only while drawing: as many copies as the
+        upper bound of the length, copy k none while k is not below the length (Rule
+        foreach-bounded-length). An item of a range whose start and gap are known is known in
+        each copy, and any other item is read while drawing."""
+        from mathterpiece.errors import CompileError
+
+        name: Def = node.items[1]
+        listed = node.items[2]
+        bound, start, gap = self.length_bound(listed)
+        if bound is None or bound > 100_000:
+            raise CompileError(
+                "a foreach over a list whose length is known only while drawing needs an upper"
+                " bound",
+                listed.pos,
+            )
+        count = Form((Name((".",), listed.pos), listed, StrLit("length", listed.pos)), listed.pos)
+        for k in range(bound):
+            first = len(self.model.objects)
+            saved = self.base_env
+            if start is not None:
+                self.values[name.decl] = num.add(start, num.mul(gap, k))
+            else:
+                item = Form((Name((".",), node.pos), listed, IntLit(k, node.pos)), node.pos)
+                self.base_env = {**saved, name.decl: self.expr(item, {})}
+            try:
+                for x in node.items[3:]:
+                    self.item(self.instantiate(x), parent, defaults)
+            finally:
+                self.base_env = saved
+            self.exists_below(first, k, count, parent)
+        self.values.pop(name.decl, None)
+
+    def length_bound(self, listed: Node) -> tuple:
+        """The upper bound of the length of a list that the prover proves, and for a range whose
+        start and gap are known, that start and gap; None for what is not known."""
+        if not (
+            isinstance(listed, Form)
+            and isinstance(listed.items[0], Ref)
+            and listed.items[0].text == "range"
+        ):
+            return None, None, None
+        given = [x for x in listed.items[1:] if not _named(x)]
+        named = {_label(x): x.items[1] for x in listed.items[1:] if _named(x)}
+        if len(given) != 2:
+            return None, None, None
+        if "num" in named:
+            r = self.prover_range(named["num"])
+            return (int(r[1]) if r is not None and r[1] < num.LIMIT else None), None, None
+        gap = self.safe_known(named["gap"]) if "gap" in named else 1
+        lo, hi = self.prover_range(given[0]), self.prover_range(given[1])
+        if not isinstance(gap, (int, float)) or gap == 0 or lo is None or hi is None:
+            return None, None, None
+        span = hi[1] - lo[0] if gap > 0 else hi[0] - lo[1]
+        bound = max(0, math.ceil(span / gap))
+        return bound, self.safe_known(given[0]), gap
 
     def with_values(self, node: Node) -> Node:
         """The node with each name of a let or a foreach whose number is known here written as
