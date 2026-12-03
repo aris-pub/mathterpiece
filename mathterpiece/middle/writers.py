@@ -10,7 +10,7 @@ from __future__ import annotations
 from fractions import Fraction
 
 from mathterpiece.errors import CompileError
-from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved
+from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -149,11 +149,22 @@ def _same_container(first: set, second: set) -> bool:
     return any(c == d and (k is None or m is None or k == m) for c, k in first for d, m in second)
 
 
+def _is_func(head: Node) -> bool:
+    """Whether a head is func[R]."""
+    f = head.items[1] if isinstance(head, Form) and len(head.items) > 1 else None
+    return isinstance(f, Name) and f.parts == ("func",)
+
+
+# Stands for a built-in constant among the reads of an expression.
+CONSTANT = ("constant",)
+
+
 class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
         self.values: dict = {}
         self.animations: dict[int, Form] = {}
+        self.functions: dict[int, Form] = {}
         # The shapes that each collection holds directly.
         self.children: dict[int, list] = {}
         self.decls = decls
@@ -203,8 +214,45 @@ class _Writers:
             return "const"
         if _label(value) == "free" or isinstance(value, LITERALS):
             return "free"
-        # A value that reads no container is known, and so free with that starting value.
-        return "bound" if self.containers_read(value) else "free"
+        reads = self.all_reads(value, set())
+        if not reads:
+            # A value that reads no container is free, with that starting value.
+            return "free"
+        # A known value that reads only const containers is const (Rule variables). A random call
+        # is never known when compiling.
+        const = all(r == CONSTANT or self.status.get(r) == "const" for r in reads)
+        return "const" if const and not self.calls_random(value) else "bound"
+
+    def all_reads(self, node: Node, seen: set) -> set:
+        """The containers that an expression reads, through the functions that it calls too, and
+        CONSTANT for a built-in constant. A shape read only for its attributes counts as them."""
+        out = self.containers_read(node)
+        wholes = {
+            id(n.items[1])
+            for n in _walk(node)
+            if _label(n) == "." and len(n.items) == 3 and isinstance(n.items[2], StrLit)
+        }
+        bare = {("v", n.decl) for n in _walk(node) if isinstance(n, Ref) and id(n) not in wholes}
+        out = {r for r in out if r[0] != "v" or r in bare}
+        for n in _walk(node):
+            if not isinstance(n, Ref):
+                continue
+            d = self.decls.get(n.decl)
+            if d is not None and d.kind == "builtin" and n.text in CONSTANTS:
+                out.add(CONSTANT)
+            elif n.decl in self.functions and n.decl not in seen:
+                seen.add(n.decl)
+                for x in self.functions[n.decl].items[3:]:
+                    out |= self.all_reads(x, seen)
+        return out
+
+    def calls_random(self, node: Node) -> bool:
+        for n in _walk(node):
+            if isinstance(n, Ref) and n.text in RAND_NAMES:
+                d = self.decls.get(n.decl)
+                if d is not None and d.pos.line == 0:
+                    return True
+        return False
 
     def box_reads(self, body: list, key: int, what: str) -> None:
         """Rule no-dependency-cycles: the box of a collection, or of a shape declared with a
@@ -236,6 +284,10 @@ class _Writers:
                     self.box_reads(node.items[3:], x.items[1].decl, "a motif")
         if _label(node) == "animation" and len(node.items) > 2 and isinstance(node.items[1], Def):
             self.animations[node.items[1].decl] = node
+        head = node.items[0]
+        is_func = _label(node) == "func" or _label(head) == "type-apply" and _is_func(head)
+        if is_func and len(node.items) > 3 and isinstance(node.items[1], Def):
+            self.functions[node.items[1].decl] = node
         kind = _head_kind(node)
         head = node.items[0]
         if _label(head) == "type-union":

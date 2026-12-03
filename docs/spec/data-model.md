@@ -71,9 +71,11 @@ This rule exists to define the three kinds of variable, which decide what a writ
 A variable is a named holder of one value, and is free, bound or const. A free variable holds its
 value until a writer writes a new one, and a bound variable always holds the value of its
 expression. A variable whose expression is written `const@X` is const ({numref}`const-value`), and can
-never be written to. A variable whose expression reads another variable is bound, unless the
-expression is written with `free@` or `const@`, and every other variable is free. A variable with no
-name is a {term}`compile error`.
+never be written to. So is a variable whose expression is known when compiling
+({numref}`known-when-compiling`) and reads const containers, or the built-in constants
+({numref}`constants`), and no other container. Any other variable whose expression reads another
+variable is bound. A variable whose expression is written with `free@` is free, and so is every other
+variable. A variable with no name is a {term}`compile error`.
 ```
 
 For example:
@@ -83,6 +85,7 @@ For example:
 | `(real a 1)` | free: it holds 1 when the page opens, and a slider or a movement may write to it |
 | `(real b (* 2 a))` | bound: it always holds twice the value of `a`, and updates when `a` changes |
 | `(real c const@3)` | const: it holds 3, and a slider that writes to it is a compile error |
+| `(real d (* 2 pi))` | const: its expression reads only the constant `pi` |
 | `(real_ 1)` | a compile error: a variable has a name |
 
 `(var NAME TYPE DEFAULT)` declares a variable that holds an object, with its declared type after its
