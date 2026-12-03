@@ -228,12 +228,6 @@ declares a record with the four attributes `family`, `style`, `weight` and `size
 it with `(face serif)`. Every attribute of a font is bound to the page: it holds its declared value,
 or the value that the page's CSS sets for it, so no writer may write to it.
 
-:::{admonition} Code differs
-:class: note
-A writer may write to an attribute of a font: `(slider sl serif.size (from 1) (to 20))` compiles, and
-the .mtpc holds the font as a free variable. Bead mtp-08wd.52.
-:::
-
 For example, `(record style (real width 2 (>= 0) (<= 5)) (color ink #'navy'))` declares an object with
 the two attributes `width` and `ink`, read as `style.width` and `style.ink`. Like any attribute,
 `style.width` may be written to: `(slider s style.width (from 0) (to 5))` writes to it. A shape takes the attributes of a record as a style with
