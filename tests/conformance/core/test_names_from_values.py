@@ -1,6 +1,6 @@
 """Conformance tests of the rule names-from-values (docs/spec/core.md)."""
 
-from ._shared import accepted, compile_error, mtpc, pytest, rejected, rule, same_meaning
+from ._shared import accepted, compile_error, mtpc, obj, pytest, rejected, rule, same_meaning
 
 # The example of the rule: each circle has half the radius of the one before it.
 HALVES = (
@@ -161,3 +161,45 @@ class TestNamesFromValues:
             "(motif dot ((real k 1)) (circle_ (r k)))"
             " (scene s (foreach i 3 (dot @'d-{i}' (k (/ 1 i)))))"
         )
+
+
+DIE = "(motif die ((int face 1) (string mark 'a')) (circle c (x face))) "
+
+
+@rule("names-from-values")
+class TestTypeOfACopy:
+    @pytest.mark.parametrize(
+        "scene",
+        [
+            "(foreach k 2 (die @'die-{k}'))",
+            "(group g (foreach k 2 (die @'die-{k}')))",
+            "(foreach i 1 (foreach k 2 (die @'die-{(+ i k)}')))",
+            "(foreach i 1 (group @'g-{i}' (foreach k 2 (die @'die-{k}'))))",
+        ],
+    )
+    @pytest.mark.parametrize("label, t", [("face", "int"), ("mark", "string")])
+    def test_a_parameter_of_a_copy_has_its_type(self, scene, label, t):
+        d = mtpc(DIE + f"(scene s {scene}) (readout r f'{{die-0.{label}}}')")
+        bound = obj(d, "r")["attrs"]["value"]["bound"]
+        assert bound[2] == [["read", t, d["names"]["die-0"], label, None], ""]
+
+    @pytest.mark.parametrize("read", ["g[0]", "(. g 'die-0')", "@'die-{i}'", "g[i]"])
+    def test_a_member_read_in_another_way_has_the_type_too(self, read):
+        src = DIE + "(int i const@0) (scene s (group g (foreach k 2 (die @'die-{k}'))))"
+        d = mtpc(src + f" (readout r f'{{(. {read} 'face')}}')")
+        bound = obj(d, "r")["attrs"]["value"]["bound"]
+        assert bound[2] == [["read", "int", d["names"]["die-0"], "face", None], ""]
+
+    def test_a_name_of_shapes_of_two_kinds_has_the_attributes_of_both(self):
+        src = "(scene s (circle d-0 (r 1)) (rect d-1 (width 1)) (foreach k 2 {}))"
+        accepted(src.format("(circle @'e-{k}' (x @'d-{k}'.x) (fill @'d-{k}'.fill))"))
+        compile_error(src.format("(circle @'e-{k}' (r @'d-{k}'.r))"))
+        compile_error(src.format("(circle @'e-{k}' (x @'d-{k}'.fill))"))
+
+    def test_a_parameter_of_shapes_of_two_motifs(self):
+        src = (
+            "(motif m1 ((real q 1)) (circle c)) (motif m2 (({t} q)) (circle c))"
+            " (scene s (m1 d-0) (m2 d-1 (q {v})) (foreach k 2 (circle @'e-{{k}}' (x @'d-{{k}}'.q))))"
+        )
+        accepted(src.format(t="int", v=2))
+        compile_error(src.format(t="string", v="'a'"))
