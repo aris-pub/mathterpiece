@@ -28,6 +28,7 @@ from mathterpiece.middle.evaluate import (
     wrap,
 )
 from mathterpiece.middle.prove import (
+    COLLECTION_ATTRIBUTES,
     SHAPE_ATTRIBUTES,
     _label,
     _Prover,
@@ -83,6 +84,8 @@ def old_type(t: new.Type) -> old.Type:
             constraints.append(("<" if t.hi_open else "<=", _plain(t.hi)))
         if t.one_of is not None:
             constraints.append(("one-of", tuple(t.one_of)))
+        if t.length is not None:
+            constraints.append(("length", t.length))
         inner = old_type(t.base)
         if isinstance(inner, old.Maybe):
             refined = old.Refine(inner.inner, tuple(constraints)) if constraints else inner.inner
@@ -181,6 +184,7 @@ class _Lowerer:
         self.evaluator.defaults = defaults
         self.evaluator.modular = self.modular_ends
         self.evaluator.refuses_none = self.prover.refuses_none
+        self.evaluator.color_lists = self.prover.color_lists
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
         self.motifs: dict[int, Form] = {}
@@ -571,6 +575,7 @@ class _Lowerer:
             self.writer(node, label, None)
             return
         kind = _shape_kind(node)
+        self.member_name(node, parent)
         if label == "scene":
             self.scene(node)
             return
@@ -622,6 +627,21 @@ class _Lowerer:
                 return
             for x in node.items[2:]:
                 self.item(x, parent)
+
+    def member_name(self, node: Form, parent: int | None) -> None:
+        """A member whose name is built from a string does not have the name of an attribute of
+        its group (Rule dot-name-part). The prove step checks the other names."""
+        name = node.items[1] if len(node.items) > 1 else None
+        if parent is None or not isinstance(name, Def) or name.decl not in self.built.values():
+            return
+        group = self.model.objects[parent]
+        kind = "row" if "layout" in group.data else "group"
+        if group.kind == "group" and name.text in COLLECTION_ATTRIBUTES[kind]:
+            raise CompileError(
+                f"the member {name.text} has the name of an attribute of its {kind}",
+                node.pos,
+                rules=("dot-name-part",),
+            )
 
     def foreach(self, node: Form, parent: int | None, defaults: dict | None = None) -> None:
         """Each copy of a foreach over a list or a count known when compiling, in order (Rule
@@ -997,6 +1017,8 @@ class _Lowerer:
             constraints.append((">" if target.lo_open else ">=", _plain(target.lo)))
         if target.hi is not None:
             constraints.append(("<" if target.hi_open else "<=", _plain(target.hi)))
+        if target.length is not None:
+            constraints.append(("length", target.length))
         if not constraints:
             return e
         t = old_type(_strip_ranges(declared))
@@ -2369,6 +2391,9 @@ class _Lowerer:
             )
         attrs.update(self.frame_attributes(i, _key(name), frame))
         obj.attrs = attrs
+        if "clip" in given and not isinstance(given["clip"].items[1], NoneLit):
+            # Before the prefix of the body is set, since S is declared where the shape is.
+            self.clip(given["clip"], i)
         for x in motif.items[3:]:
             if _label(x) == "as" and len(x.items) == 2:
                 env[x.items[1].decl] = Expr("obj", obj.type, (i,))
@@ -2649,6 +2674,10 @@ class _Lowerer:
         if label == "point-of":
             parts = [self.expr(x, env) for x in items[1:3]]
             return Expr("list", t, tuple(parts), _deps(*parts))
+        if label == "color-of":
+            # Written as a call of a built-in, as or? is (Rule mtpc-expressions).
+            part = self.expr(items[1], env)
+            return Expr("color-of", t, (part,), part.deps)
         if label == "let":
             inner = dict(env)
             bound = []
@@ -2723,6 +2752,16 @@ class _Lowerer:
 
     def part(self, node: Form, t: old.Type, env: dict) -> Expr:
         whole_node, key = node.items[1], node.items[2]
+        if not isinstance(key, StrLit):
+            try:
+                known = self.known(key, env)
+            except NotKnown:
+                known = None
+            if isinstance(known, str):
+                # A string known when compiling chooses an attribute or a member by name, as a
+                # string literal does (Rule dot-name-part).
+                key = StrLit(known, key.pos)
+                node = Form((*node.items[:2], key), node.pos)
         if isinstance(whole_node, Ref) and isinstance(key, StrLit):
             self.lower_lazy(whole_node.decl)
             member = self.palette_members.get((whole_node.decl, key.value))
@@ -3306,9 +3345,11 @@ def _default_value(t: new.Type):
             for c in base.one_of:
                 above = base.lo is None or (c > base.lo if base.lo_open else c >= base.lo)
                 below = base.hi is None or (c < base.hi if base.hi_open else c <= base.hi)
-                if above and below:
+                if above and below and (base.length is None or len(c) == base.length):
                     return c
             return base.one_of[0]
+        if _strip(base) == new.STRING:
+            return ""
         lo, hi = base.lo, base.hi
         core = _strip(base)
         zero = 0.0 if core == new.REAL else 0

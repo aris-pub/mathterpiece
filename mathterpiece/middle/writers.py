@@ -451,6 +451,10 @@ class _Writers:
                 )
         if label == "movement" and len(node.items) > 2:
             self.target(node.items[2], node, False)
+        if label == "move" and len(node.items) > 1:
+            # A move in the body of an animation is checked here, since target() checks only
+            # the moves of writers and declared movements.
+            self.no_font_target(node.items[1])
         for x in node.items[1:]:
             self.writers(x, stand_in)
 
@@ -713,6 +717,7 @@ class _Writers:
             return [container]
         if _label(node) == "." and len(node.items) == 3:
             whole, part = node.items[1], node.items[2]
+            self.no_font_target(node)
             if not isinstance(part, StrLit):
                 if self.known_index(part) is None and not (
                     isinstance(part, Form)
@@ -815,6 +820,20 @@ class _Writers:
                 "the limit of a guard may not depend on the container that it limits",
                 b,
                 rules=("writer-guards",),
+            )
+
+    def no_font_target(self, node: Node) -> None:
+        """Every attribute of a font is bound to the page, so no writer or movement writes to it
+        (Rule records)."""
+        if _label(node) != "." or len(node.items) != 3 or not isinstance(node.items[1], Ref):
+            return
+        d = self.decls.get(node.items[1].decl)
+        if d is not None and d.kind == "font":
+            self.fail(
+                f"every attribute of the font {node.items[1].text!r} is bound to the page, so no"
+                " writer may write to it",
+                node,
+                rules=("records",),
             )
 
     def target_ids(self, node: Node) -> list:

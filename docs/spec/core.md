@@ -163,9 +163,8 @@ so `(like M)` copies them.
 
 :::{admonition} Code differs
 :class: note
-The compiler accepts a `(clip …)` on a shape declared with a motif, but writes nothing of it in the
-.mtpc: `_Lowerer.instance` (mathterpiece/middle/lower.py) never writes the clip. So `(like M)` has no
-clip to copy. Beads mtp-08wd.50 and mtp-ydd4.7.20.
+With `(m a (clip (rect w)))`, `(m b (like a))` gives `b` a clip of its own, also named `w`, and
+the compiler does not report `w` as declared twice. Bead mtp-ydd4.7.20.
 :::
 
 ### Dragging a group
@@ -239,14 +238,6 @@ formula, and the members of a shape whose type is a motif. A palette is a record
 ({numref}`sugar-rewrites`), so with `(color yellow #'ffd700')` and
 `(palette marks (yellow #'e6c200') (blue #'0072b2'))` at the top level, `marks.yellow` is the
 attribute `yellow` of the record `marks`, and not the color `yellow`.
-
-:::{admonition} Code differs
-:class: note
-A `K` that is not a string literal is read only as the name of a member: with a group `g`,
-`(. g (concat 'shift-' 'x'))` is the error "the group has no member 'shift-x'" (`_Prover.member_by`
-in mathterpiece/middle/prove.py). A member named like an attribute of its group, as
-`(group g (circle shift-x (r 1)))`, compiles. Bead mtp-08wd.49.
-:::
 
 ### A movement group written as a step
 

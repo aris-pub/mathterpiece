@@ -275,11 +275,6 @@ name is made only of hex digits, so a name and a hex color are never confused. `
 :class: note
 The parser reads `#'…'` as a color literal whose text holds no braces (`color_literal` in
 mathterpiece/parse.py), so `#'#{h}'` is a syntax error. Bead mtp-ivdt.
-
-The compiler accepts `(color-of S)`, but its value is wrong: `(color k (color-of 'f00'))` compiles
-with `k` set to `none`, `(color-of 'zzz')` is not a compile error, and when `S` is not known when
-compiling, the .mtpc holds a call of `none`. `_Lowerer._expr` (mathterpiece/middle/lower.py) has no
-case for `color-of`. Bead mtp-08wd.47.
 :::
 
 ## Prefixes

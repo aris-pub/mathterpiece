@@ -1,6 +1,6 @@
 """Conformance tests of the rule dot-name-part (docs/spec/core.md)."""
 
-from ._shared import SCENE, accepted, compile_error, rule, value
+from ._shared import SCENE, accepted, compile_error, pytest, rule, value
 
 
 @rule("dot-name-part")
@@ -31,3 +31,44 @@ class TestDotPart:
             )
             == "#ffd700ff"
         )
+
+    def test_a_known_string_chooses_an_attribute_of_a_group(self):
+        m = accepted(SCENE + "(real v (. g (concat 'shift-' 'x')))")
+        assert m.get("v").value == accepted(SCENE + "(real v g.shift-x)").get("v").value
+
+    def test_a_known_string_chooses_an_attribute_of_a_shape(self):
+        m = accepted(SCENE + "(string k const@'r') (real v (. p k))")
+        assert m.get("v").value.expr.args[:2] == (m.id("p"), "r")
+
+    def test_a_known_string_chooses_a_member_by_its_name(self):
+        m = accepted(SCENE + "(real v (. (. g (concat 'q')) 'r'))")
+        assert m.get("v").value.expr.args[:2] == (m.id("q"), "r")
+
+    def test_a_known_string_that_names_no_attribute_of_a_list(self):
+        compile_error("(list[real] xs const@{3 4}) (real v (. xs (concat 'wid' 'th')))")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(scene s (group g (circle shift-x (r 1))))",
+            "(scene s (group g (circle rotate (r 1))))",
+            "(scene s (group g (circle clip (r 1))))",
+            "(scene s (group g (circle members (r 1))))",
+            "(scene s (group g (circle name (r 1))))",
+            "(scene s (row g (circle gap (r 1))))",
+            "(scene s (column g (circle align (r 1))))",
+            "(scene s (group g (circle|none rotate (r 1))))",
+            "(scene s (group g (foreach a {'x'} (circle @'shift-{a}' (r 1)))))",
+            "(scene s (row g (foreach a {'g'} (circle @'{a}ap' (r 1)))))",
+            "(motif m () (circle c)) (scene s (group g (foreach a {'x'} (m @'shift-{a}'))))",
+        ],
+    )
+    def test_a_member_named_like_an_attribute_of_its_group(self, src):
+        compile_error(src)
+
+    def test_a_clip_is_not_a_member(self):
+        accepted("(scene s (group g (clip (rect rotate (width 1) (height 1))) (circle c)))")
+
+    def test_a_member_named_like_an_attribute_of_another_kind_of_collection(self):
+        # gap is an attribute of a row and of a column, and not of a group.
+        accepted("(scene s (group g (circle gap (r 1))))")

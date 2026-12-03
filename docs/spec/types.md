@@ -97,9 +97,6 @@ drawn, since it holds values from several boxes: the points and most shapes.
 
 :::{admonition} Code differs
 :class: note
-- The listener heads, such as `on-click`, are not types that a source can write:
-  `(func f ((on-click r)) 1)` is the error "no declaration of 'on-click' comes before this use".
-  Bead mtp-08wd.53.
 - `(curve b)` in a scene compiles, to the same shape as `(bezier b)`, so `curve` still names a
   shape. Bead mtp-qnws.
 :::
@@ -184,12 +181,6 @@ have a condition: an intersection with an interface limits it instead.
 
 A condition is a property of a type, and whether a container is free, bound or const is not: a
 variable or an attribute is const when its value is written `const@X` ({numref}`const-value`).
-
-:::{admonition} Code differs
-:class: note
-The compiler accepts `(length n)` on a string but does not check it: `(string a 'abc' (length 2))`
-compiles, and the .mtpc gives `a` the type `string`. Bead mtp-08wd.54.
-:::
 
 ## Modular types
 

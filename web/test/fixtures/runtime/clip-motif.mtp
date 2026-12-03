@@ -1,0 +1,5 @@
+; A clip on a shape declared with a motif (docs/spec/scene.md, Rule clips).
+(motif dot () (circle c (r 3) (fill #'red')))
+(scene s
+  (dot d (shift [1 0]) (clip (rect window (width 4) (height 2)))))
+(canvas v (x -10) (y -10) (width 30) (height 20) s)

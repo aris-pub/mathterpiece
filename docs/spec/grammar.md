@@ -379,8 +379,6 @@ written among the steps of an animation, and `(circle c (let ((k 2)) (r k)))` is
   mathterpiece/middle/resolve.py) and a `defaults` (`_Resolver.defaults`), and a `foreach` is an
   error in a record (`_Prover.item` in mathterpiece/middle/prove.py). Bead mtp-ydd4.7.8 allows them
   in every body marked "yes" in {numref}`bodies-table`.
-- A `foreach` in the body of a function compiles: `(func f () (foreach i 2 i))` is accepted, and
-  the .mtpc holds a body that calls `none`. Bead mtp-08wd.48 makes it a compile error.
 :::
 
 ## Imports

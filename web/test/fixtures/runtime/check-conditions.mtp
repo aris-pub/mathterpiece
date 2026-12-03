@@ -1,0 +1,7 @@
+; Bound values that the prover cannot prove to meet the conditions of their types, so the .mtpc
+; holds a check (docs/spec/well-formedness.md, Rule unproved-conditions).
+(string b 'xy')
+((string|none (length 2)) a b)
+(int n 1)
+((int|none (>= 0)) m n)
+(list[int] xs {1 2})

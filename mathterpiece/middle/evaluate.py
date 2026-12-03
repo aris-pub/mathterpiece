@@ -16,6 +16,7 @@ from fractions import Fraction
 
 from mathterpiece import builtins as old_builtins
 from mathterpiece import colors
+from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.resolve import Def, Ref
 from mathterpiece.nodes import (
@@ -98,6 +99,26 @@ def _label(node: Node) -> str | None:
     return None
 
 
+def known_color(text: str, node: Node) -> str:
+    """The color that a text known when compiling names (Rule color-literals)."""
+    color = colors.color_of(text)
+    if color is None:
+        raise CompileError(
+            f"'{text}' is not a color: write a CSS color name or hex digits",
+            node.pos,
+            rules=("color-literals",),
+        )
+    return color
+
+
+def _transparent(v, depth: int):
+    """A color, or a list of colors held in depth lists, with the transparent color for each color
+    that is none (Rule number-functions). A list that is none stays none."""
+    if depth == 0:
+        return "#00000000" if v is None else v
+    return [_transparent(x, depth - 1) for x in v] if isinstance(v, list) else v
+
+
 def _is_number(v) -> bool:
     return isinstance(v, (int, Fraction, float, complex)) and not isinstance(v, bool)
 
@@ -137,6 +158,9 @@ class Evaluator:
         # For an expression node or the key of a parameter, the ends lo and hi of its modular
         # type, or None.
         self.modular = None
+        # For a call of lerp, how many lists hold its colors, 0 for two colors, or None when it is
+        # not of colors. The value none alone does not tell a color from a list.
+        self.color_lists = None
         # The declared animations by the keys of their names, whose uses are movements.
         self.animations: dict = {}
         # The value of (font_ …), given its node and a function that evaluates a part.
@@ -209,7 +233,7 @@ class Evaluator:
             return (_real(x), _real(y))
         if label == "color-of":
             v = self.evaluate(items[1], env)
-            return colors.parse_color(v) if isinstance(v, str) else None
+            return known_color(v, items[1]) if isinstance(v, str) else None
         if label == "fn":
             params = items[1]
             keys = (
@@ -274,6 +298,10 @@ class Evaluator:
                 named[_label(x)] = [self.evaluate(v, env) for v in x.items[1:]]
             else:
                 args.append(self.evaluate(x, env))
+        if fn == ("builtin", "lerp") and len(args) == 3 and self.color_lists is not None:
+            depth = self.color_lists(node)
+            if depth is not None:
+                args = [*(_transparent(a, depth) for a in args[:2]), args[2]]
         v = self.apply(fn, args, named)
         head = getattr(items[0], "text", None)
         if self.modular is None or head not in ("+", "-"):
@@ -415,7 +443,11 @@ class Evaluator:
         raise NotKnown
 
     def builtin(self, name: str, args: list, named: dict):
-        lerp_color = name == "lerp" and any(isinstance(a, str) for a in args[:2])
+        lerp_color = (
+            name == "lerp"
+            and any(isinstance(a, str) for a in args[:2])
+            and all(a is not None for a in args[2:])
+        )
         if (
             any(a is None for a in args)
             and name not in ("none?", "some?", "somes", "=", "!=")

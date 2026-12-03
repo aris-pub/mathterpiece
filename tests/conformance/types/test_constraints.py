@@ -1,5 +1,6 @@
 """Conformance tests of the rule constraints (docs/spec/types.md)."""
 
+from ..support import mtpc, obj
 from ._shared import accepted, compile_error, pytest, rule
 
 
@@ -35,3 +36,31 @@ class TestConstraints:
     @pytest.mark.parametrize("src", ["((real (const)) k 1)", "((real (wrap 0 360)) k 1)"])
     def test_const_and_wrap_are_not_conditions(self, src):
         compile_error(src)
+
+
+@rule("constraints")
+class TestLengthOfAString:
+    def test_a_string_of_another_length_is_an_error(self):
+        compile_error("(string a 'abc' (length 2))")
+
+    def test_the_condition_is_in_the_type(self):
+        d = mtpc("(string a 'ab' (length 2))")
+        assert obj(d, "a")["type"] == {"refine": "string", "constraints": [["length", 2]]}
+
+    def test_a_string_not_known_is_not_proved_to_have_the_length(self):
+        compile_error("(string b 'xyz') ((string (length 2)) a b)")
+        compile_error("(string b 'xy') ((string (length 2)) a b)")
+
+    def test_a_string_whose_type_has_the_length(self):
+        accepted("((string (length 2)) b 'xy') ((string (length 2)) a b)")
+        accepted("((string (one-of 'ab' 'cd')) b 'ab') ((string (length 2)) a b)")
+
+    def test_a_bound_string_that_may_be_none_is_checked_while_drawing(self):
+        d = mtpc("(string b 'xy') ((string|none (length 2)) a b)")
+        bound = obj(d, "a")["value"]["bound"]
+        assert bound[0] == "check" and bound[3] == [["length", 2]]
+
+    def test_an_argument_of_another_length_is_an_error(self):
+        f = "(func f (((string (length 2)) s)) s) "
+        accepted(f + "(string v (f 'ab'))")
+        compile_error(f + "(string v (f 'abc'))")

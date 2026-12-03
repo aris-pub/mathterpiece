@@ -233,6 +233,13 @@ def _merged(head: str) -> dict:
     return out
 
 
+def _is_condition(node: Node) -> bool:
+    """Whether an item is a condition: (< c) is one, and (< a b) is a comparison, which takes two
+    numbers."""
+    head = _head(node)
+    return head in CONDITION_HEADS and (head not in (">=", ">", "<=", "<") or len(node.items) == 2)
+
+
 def _let_foreach_items(items):
     """The items of a body, with those of each let and foreach in it, at any depth."""
     for x in items:
@@ -909,6 +916,17 @@ class _Resolver:
     def named_or_expr(self, x: Node, scope: _Scope, labels) -> Node:
         if _head(x) in labels:
             return Form((x.items[0], *(self.expr(v, scope) for v in x.items[1:])), x.pos)
+        return self.body_expr(x, scope)
+
+    def body_expr(self, x: Node, scope: _Scope) -> Node:
+        """An item of a body that holds expressions, such as the shapes of a canvas, the movements
+        of an at-once or the guards of a slider. Only there is a foreach replaced by its items,
+        and anywhere else that an expression is expected it is an error (Rule
+        body-let-foreach)."""
+        if _head(x) == "foreach":
+            return self.foreach(x, scope, self.body_expr)
+        if _head(x) == "let":
+            return self.let(x, scope, self.body_expr)
         return self.expr(x, scope)
 
     def is_type(self, node: Node, scope: _Scope) -> bool:
@@ -1174,12 +1192,15 @@ class _Resolver:
                 )
             ):
                 out.append(self.item(x, scope))
+            elif slot["type"] in ("movement", "instant") and slot["mult"] in ("*", "+"):
+                out.append(self.body_expr(x, as_scope))
             elif slot["type"] in ("movement", "instant"):
                 out.append(self.expr(x, as_scope))
             else:
                 if slot["name"] == "VALUE":
                     value = x
-                out.append(self.expr(x, scope))
+                guard = slot["name"] == "CONDITIONS"
+                out.append(self.body_expr(x, scope) if guard else self.expr(x, scope))
         for x in likes:
             for item in self.copies(x, scope, head, None, out, value):
                 if _head_label(item) is None:
@@ -1258,9 +1279,14 @@ class _Resolver:
 
     def condition(self, node: Node, scope: _Scope) -> Node:
         head = _head(node)
-        # (< c) is a condition, and (< a b) a comparison: the comparisons take two numbers.
-        comparison = head in (">=", ">", "<=", "<") and len(node.items) != 2
-        if (head in CONDITION_HEADS and not comparison) or head == "doc":
+        if head in ("let", "foreach") and all(
+            _is_condition(x) for x in _let_foreach_items((node,))
+        ):
+            # A let or a foreach that holds conditions is replaced by them (Rule
+            # body-let-foreach). One that holds a value is not among the conditions.
+            then = self.foreach if head == "foreach" else self.let
+            return then(node, scope, self.condition)
+        if _is_condition(node) or head == "doc":
             return Form((node.items[0], *(self.expr(v, scope) for v in node.items[1:])), node.pos)
         return self.expr(node, scope)
 
@@ -1301,7 +1327,11 @@ class _Resolver:
         if head == "let":
             return self.let(node, scope, self.expr)
         if head == "foreach":
-            return self.foreach(node, scope, self.expr)
+            raise CompileError(
+                "a foreach is written only in a body, where it is replaced by its items",
+                node.pos,
+                rules=("body-let-foreach",),
+            )
         if head == "fn":
             if len(items) < 3:
                 raise CompileError(

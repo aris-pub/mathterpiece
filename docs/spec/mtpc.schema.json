@@ -489,6 +489,7 @@
                 "all",
                 "somes",
                 "or?",
+                "color-of",
                 "none?",
                 "some?",
                 "next-seed",
@@ -1055,6 +1056,7 @@
                   "all",
                   "somes",
                   "or?",
+                  "color-of",
                   "none?",
                   "some?",
                   "next-seed",
@@ -1262,6 +1264,7 @@
                   "all",
                   "somes",
                   "or?",
+                  "color-of",
                   "none?",
                   "some?",
                   "next-seed",
@@ -2198,6 +2201,9 @@
               },
               "attrs": {
                 "$ref": "#/$defs/attrs"
+              },
+              "clip": {
+                "$ref": "#/$defs/id"
               },
               "doc": {
                 "type": "string"

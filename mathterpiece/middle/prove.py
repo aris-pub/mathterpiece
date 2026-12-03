@@ -14,6 +14,7 @@ from fractions import Fraction
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
+from mathterpiece.middle.evaluate import known_color
 from mathterpiece.middle.resolve import LISTENER_HEADS, Decl, Def, Ref, Resolved, _merged
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.middle.signatures import SIGNATURES
@@ -23,6 +24,7 @@ from mathterpiece.middle.types import (
     COLOR,
     COMPLEX,
     INT,
+    LISTENER_KINDS,
     NONE,
     NONNEG,
     NUMBERS,
@@ -41,6 +43,7 @@ from mathterpiece.middle.types import (
     Refined,
     Type,
     Union,
+    has_length,
     has_none,
     subtype,
     union,
@@ -86,7 +89,7 @@ OBJECT_TYPE_NAMES = frozenset(
     """shape circle rect ellipse line triangle polyline polygon bezier arc ring text group scene
     formula term record font movement movement-group page-object component view control listener
     writer jumper mover canvas readout display slider button play stepper toggle""".split()
-)
+) | frozenset(LISTENER_KINDS)
 CONSTANTS = {"pi": REAL, "tau": REAL, "euler": REAL}
 LETTERS = frozenset({"T", "U", "A", "N"})
 ARITHMETIC = frozenset({"+", "-", "*", "/", "^", "mod"})
@@ -282,12 +285,16 @@ def _walk_nodes(node: Node):
 
 def _has_default(t: Type) -> bool:
     """Whether a type has a default value (Rule type-values): an object type has none, and nor
-    does a ratio or a real whose least value is an open end."""
+    does a ratio or a real whose least value is an open end, nor a string whose length is not
+    that of the empty string."""
     if has_none(t):
         return True
     core = without_none(t)
     if isinstance(core, Obj):
         return False
+    if isinstance(core, Refined) and core.length is not None:
+        choices = core.one_of if core.one_of is not None else ("",)
+        return any(len(c) == core.length for c in choices)
     if isinstance(core, Refined) and core.one_of is None:
         k = _number(_strip(core))
         lo_bad = core.lo is not None and core.lo_open and k in (1, 2) and core.lo >= 0
@@ -477,7 +484,7 @@ class _Prover:
     def refined(self, t: Type, conditions) -> Type:
         lo = hi = None
         lo_open = hi_open = False
-        one_of = None
+        one_of = length = None
         core = _strip(without_none(t))
         for c in conditions:
             head = _label(c)
@@ -516,15 +523,19 @@ class _Prover:
                     # A container whose declared type holds (length n) has the known length n
                     # (Rule known-lengths).
                     t = ListT(core.item, n)
+            elif head == "length" and len(c.items) == 2 and core == STRING:
+                n = self.known(c.items[1])
+                if isinstance(n, int) and not isinstance(n, bool):
+                    length = n
             elif head == "one-of":
                 one_of = tuple(self.known(x) for x in c.items[1:])
                 if any(v is NOT_KNOWN for v in one_of):
                     self.fail(
                         "the choices of one-of are known when compiling", c, rules=("constraints",)
                     )
-        if lo is None and hi is None and one_of is None:
+        if lo is None and hi is None and one_of is None and length is None:
             return t
-        return Refined(t, lo, hi, lo_open, hi_open, one_of)
+        return Refined(t, lo, hi, lo_open, hi_open, one_of, length)
 
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
@@ -1362,6 +1373,15 @@ class _Prover:
                     if shape is not None:
                         members[f" {k}"] = shape
                 elif len(x.items) > 1 and isinstance(x.items[1], Def):
+                    if kind != "scene" and x.items[1].text in COLLECTION_ATTRIBUTES[kind]:
+                        # (. g K) would not tell the member from the attribute (Rule
+                        # dot-name-part).
+                        self.fail(
+                            f"the member {x.items[1].text} has the name of an attribute of"
+                            f" its {kind}",
+                            x.items[1],
+                            rules=("dot-name-part",),
+                        )
                     label = _label(x)
                     shape = label if label in SHAPE_ATTRIBUTES else _nullable_shape(x.items[0])
                     if (
@@ -1957,6 +1977,7 @@ class _Prover:
             self.evaluator = Evaluator(self.decls, {})
             self.evaluator.modular = self.modular_ends
             self.evaluator.refuses_none = self.refuses_none
+            self.evaluator.color_lists = self.color_lists
         self.evaluator.animations = {
             k: t for k, t in self.templates.items() if _label(t) == "animation"
         }
@@ -2106,6 +2127,17 @@ class _Prover:
                 # A list known when compiling meets the conditions when each item does.
                 return all(self.meets(item, target.item, v) for v in value)
             return self.meets(item, target.item)
+        if isinstance(target, Refined) and target.length is not None:
+            # A string meets (length n) when it is known and has n items, or when its type
+            # holds only strings of n items (Rule constraint-proof).
+            have = without_none(actual)
+            if isinstance(value, str):
+                if len(value) != target.length:
+                    return False
+            elif have not in (NONE, UNKNOWN) and not has_length(have, target.length):
+                return False
+            if target.one_of is None and target.lo is None and target.hi is None:
+                return True
         if isinstance(target, Refined) and target.one_of is not None:
             have = without_none(actual)
             if value is not None and value is not NOT_KNOWN:
@@ -2159,6 +2191,17 @@ class _Prover:
         # type, so that its id names no other node later.
         self.node_types[id(node)] = (node, t)
         return t
+
+    def color_lists(self, node: Node) -> int | None:
+        """How many lists hold the colors of a lerp, 0 for two colors, or None when the call is
+        not of colors, or when the prove step has not found its type."""
+        seen = self.node_types.get(id(node))
+        if seen is None or seen[0] is not node:
+            return None
+        t, depth = without_none(seen[1]), 0
+        while isinstance(t, ListT):
+            t, depth = without_none(t.item), depth + 1
+        return depth if _strip(t) == COLOR else None
 
     def type_of_node(self, node: Node) -> Type:
         """The type of a node as the prove step found it, or proved now for a node it never saw."""
@@ -2338,6 +2381,8 @@ class _Prover:
                 # A color when S is known when compiling, and color|none otherwise (Rule
                 # form-types).
                 v = self.known(items[1])
+                if isinstance(v, str):
+                    known_color(v, items[1])
                 return COLOR if isinstance(v, str) else union(COLOR, NONE)
             if label == "move":
                 self.move(node)
@@ -2469,6 +2514,10 @@ class _Prover:
             whole = ListT(value.item, value.length)
         key = node.items[2]
         label = key.value if isinstance(key, StrLit) else None
+        if label is None and isinstance(self.known(key), str):
+            # A string known when compiling chooses an attribute or a member by name, as a
+            # string literal does (Rule dot-name-part).
+            label = self.known(key)
         nullable = has_none(self.expr(node.items[1]))
         if isinstance(whole, Obj) and whole.kind in ("movement", "movement-group"):
             if label != "duration":
@@ -3732,6 +3781,16 @@ MOVING_LISTENERS = frozenset(
 )
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 FRAME_LABELS = frozenset({"rotate", "scale-x", "scale-y", "shift-x", "shift-y"})
+# The attributes of a collection: the named arguments of its signature but defaults, its name
+# and its members (Rule collection-signatures).
+_GROUP_ATTRIBUTES = frozenset(
+    "shift-x shift-y rotate scale-x scale-y clip fixed-size doc name members".split()
+)
+COLLECTION_ATTRIBUTES = {
+    "group": _GROUP_ATTRIBUTES,
+    "row": _GROUP_ATTRIBUTES | {"gap", "align"},
+    "column": _GROUP_ATTRIBUTES | {"gap", "align"},
+}
 SPREAD_ATTRIBUTES = frozenset(
     """fill stroke stroke-width opacity fill-opacity stroke-opacity dash line-cap line-join
     drawn pointer-events""".split()

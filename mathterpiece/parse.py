@@ -3,7 +3,7 @@ import unicodedata
 from dataclasses import replace
 from fractions import Fraction
 
-from mathterpiece.colors import parse_color
+from mathterpiece.colors import color_of
 from mathterpiece.nodes import (
     Amp,
     Bar,
@@ -38,7 +38,6 @@ REAL_RE = re.compile(rf"[+-]?{_UREAL}")
 IMAG_RE = re.compile(rf"([+-]?{_UREAL})i")
 COMPLEX_RE = re.compile(rf"([+-]?{_UREAL})([+-]{_UREAL})i")
 LOOKS_NUMERIC_RE = re.compile(r"[+-]?\.?[0-9]")
-HEX_COLOR_RE = re.compile(r"#?([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})")
 BOM = "\ufeff"
 WHITESPACE = " \t\n"
 # Characters that unicodedata gives no name.
@@ -174,15 +173,6 @@ def _name_parts(text: str, pos: Pos, after_dot: bool = False) -> list[str | Node
             raise error
         col += len(part) + 1
     return list(parts)
-
-
-def _color(text: str) -> str | None:
-    if m := HEX_COLOR_RE.fullmatch(text):
-        return parse_color(f"#{m[1]}")
-    # parse_color would also take a name with spaces around it, or with a # before it.
-    if text.isascii() and text.isalpha():
-        return parse_color(text)
-    return None
 
 
 def _number(text: str, pos: Pos) -> Node | None:
@@ -579,7 +569,7 @@ class _Parser:
             raise ParseError("unterminated string", pos)
         text = self.src[start : self.i]
         self.advance()
-        value = _color(text)
+        value = color_of(text)
         if value is None:
             raise ParseError(f"'{text}' is not a color: write a CSS color name or hex digits", pos)
         self.expect_delimiter()

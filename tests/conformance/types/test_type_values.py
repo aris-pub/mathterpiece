@@ -26,11 +26,25 @@ class TestTypeValues:
             ("(list[int] v (length 2))", [0, 0]),
             ("(real|none v)", None),
             ("(string v (one-of 'b' 'a'))", "b"),
+            ("(string v (one-of 'b' 'ab') (length 2))", "ab"),
+            ("(string v (length 0))", ""),
+            ("((string|none (length 2)) v)", None),
             ("(func f ((real x) (real y)) y) (real v (f 1))", 0),
         ],
     )
     def test_the_default_value_of_a_type(self, src, expected):
         assert accepted(src).get("v").value.value == expected
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(string v (length 2))",
+            "(string v (one-of 'a' 'b') (length 2))",
+            "(motif m (((string (length 2)) k)) (text c k)) (scene s (m a))",
+        ],
+    )
+    def test_a_string_of_a_length_that_the_empty_string_breaks_has_no_default(self, src):
+        compile_error(src)
 
     def test_the_default_color_is_black(self):
         same_meaning("(color v)", "(color v #'#000000')")
