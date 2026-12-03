@@ -113,5 +113,5 @@
     (label 'yellow faces'))
 (button blue-faces (move panel.fill (to blue) (duration 0.5) (ease cubic-in-out))
     (label 'blue faces'))
-(button clear-faces (move panel.fill (to none) (duration 0.5) (ease cubic-in-out))
+(button clear-faces (move panel.fill (to #'transparent') (duration 0.5) (ease cubic-in-out))
     (label 'no faces'))

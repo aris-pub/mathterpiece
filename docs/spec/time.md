@@ -72,11 +72,11 @@ members of a group ({numref}`target-containers`) is the value of that attribute 
 that has it, in the order in which the runtime draws the shapes of the group ({numref}`members`).
 ```
 
-This rule exists because no value lies between `none` and a value that is not a color, so a movement from or to `none` changes at one instant.
+This rule exists because no value lies between `none` and another value, so a movement from or to `none` changes at one instant.
 
 ```{rule} none-ends
-A movement whose X0 or X1 is `none` ({numref}`movement-value`), and whose target is not a color,
-does not use its path, and writes X1 from its start.
+A movement whose X0 or X1 is `none` ({numref}`movement-value`) does not use its path, and writes X1
+from its start.
 ```
 
 This rule exists because a path moves each item of a list to the item at the same index, which needs two lists of one length.
@@ -87,7 +87,7 @@ path, and writes X1 from its start.
 ```
 
 So `(move m (to none) (duration 1))`, with `(real|none m 2)`, results in a movement that writes
-`none` to `m` from its start. A `to` of `none` is a compile error for a target whose type does not
+`none` to `m` from its start. A movement of a fill to `#'transparent'` fades the fill out. A `to` of `none` is a compile error for a target whose type does not
 include `none` ({numref}`written-values`).
 
 This rule exists because a value that has no values in between, such as a bool or a string, cannot change gradually.

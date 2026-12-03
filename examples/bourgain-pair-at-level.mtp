@@ -130,10 +130,10 @@
       \mathrel{\term{hi}{\le}} P_h(p) + \term{b2}{\frac1{b^2}}'
     (defaults (padding 3) (rounding 4))
   doc@'Equation (4.1): the squared stretch of the pair, bounded below and above.'
-  (term gap (fill green) (opacity (lit shown 'gap')))
+  (term gap (fill green) (background #'transparent') (opacity (lit shown 'gap')))
   (term lo (opacity (lit shown 'gap')))
   (term hi (opacity (lit shown 'hi')))
-  (term b2 (fill red) (opacity (lit shown 'b2'))))
+  (term b2 (fill red) (background #'transparent') (opacity (lit shown 'b2'))))
 
 (display eq bounds doc@'Equation (4.1), whose terms pick what the tree highlights.'
   ; Clicking a term shows what it explains, or clears it if it is shown. Each term but the first
@@ -146,9 +146,9 @@
     doc@'Highlights what the first ≤ explains.')
   ; A box fades in behind each colored term while the pointer is on it.
   (on-enter bounds.gap (move bounds.gap.background (to wash) (duration 0.2)))
-  (on-leave bounds.gap (move bounds.gap.background (to none) (duration 0.2)))
+  (on-leave bounds.gap (move bounds.gap.background (to #'transparent') (duration 0.2)))
   (on-enter bounds.b2 (move bounds.b2.background (to wash) (duration 0.2)))
-  (on-leave bounds.b2 (move bounds.b2.background (to none) (duration 0.2))))
+  (on-leave bounds.b2 (move bounds.b2.background (to #'transparent') (duration 0.2))))
 
 (readout note
     (if (= shown 'gap') 'If A meets only x\'s half, the gap covers the highlighted stretch.'

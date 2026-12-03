@@ -38,14 +38,14 @@ export function listEnds(from: unknown, to: unknown): boolean {
 }
 
 /**
- * How a move whose end is none goes (the author, 2026-11-06): a color mixes none as transparent;
- * anything else cannot move smoothly to or from none, so it jumps as a bool does, at the start
- * unless its ease is a step-ease, which says when. A move between two lists of different lengths
+ * How a move whose end is none goes (docs/spec/time.md, none-ends): no value lies between none and
+ * another, so it jumps as a bool does, at the start unless its ease is a step-ease, which gives the
+ * time. A move between two lists of different lengths
  * jumps in the same way (docs/spec/time.md, list-ends). Gives the kind and how far along it is.
  */
 export function noneEnds(from: unknown, to: unknown, ease: Ease, u: number, moves: Moves): [Moves, number] {
   const jumps = from === null || to === null || (moves === "list" && listEnds(from, to));
-  if (moves === "color" || moves === "jump" || !jumps) return [moves, u];
+  if (moves === "jump" || !jumps) return [moves, u];
   const stepped = Array.isArray(ease) && ease[0] === "step-ease";
   return ["jump", stepped ? u : 1];
 }
@@ -58,7 +58,7 @@ export function along(from: unknown, to: unknown, u: number, moves: Moves): unkn
   if (moves === "jump") return u >= 1 ? to : from;
   if (moves === "color") {
     if (u >= 1) return to;
-    // none is mixed as transparent (type-system.md 5.c).
+    // Only an item of a list may be none here.
     return mix((from as string | null) ?? "#00000000", (to as string | null) ?? "#00000000", Math.max(u, 0));
   }
   if (moves === "point") return (from as number[]).map((x, i) => x + ((to as number[])[i]! - x) * u);
