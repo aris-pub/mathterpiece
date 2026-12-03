@@ -122,7 +122,9 @@ This rule exists so that a listener can read where the pointer is, in the frame 
 `(as N)` in a listener of {numref}`listener-signatures` makes `N` a {term}`binding` in the movement of
 the listener. The value of `N` is the position of the pointer when the movement starts: a point in
 the frame of the collection that holds the source, or in the frame of the scene for an
-`on-pointermove` without a source. No other expression reads the position of the pointer.
+`on-pointermove` without a source. No other expression reads the position of the pointer. An
+`(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source is a term is a compile error,
+since no collection holds a term.
 ```
 
 So `(on-drag p (as ptr) (move a (to ptr.x) (duration 0)))` writes the x of the pointer to `a` at each

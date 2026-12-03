@@ -4586,6 +4586,14 @@ class _Prover:
         for x in node.items[1:]:
             if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def):
                 self.types[x.items[1].decl] = POINT
+                source = _strip(without_none(self.expr(node.items[1])))
+                if isinstance(source, Obj) and source.kind == "term" and kind != "on-drag":
+                    self.fail(
+                        "a term is in no collection, so a listener on it has no name for the"
+                        " position of the pointer",
+                        x,
+                        rules=("pointer-binding",),
+                    )
         movements = [x for x in node.items[1:] if self.is_movement_node(x)]
         if not movements:
             self.fail(

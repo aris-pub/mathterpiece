@@ -299,8 +299,9 @@ of `=`, `!=`, `<`, `<=`, `>` and `>=`, the range of N in A is the part of its ra
 comparison holds, and in B the part for which it fails. `(OP c N)` narrows as the comparison with N
 first that holds for the same values. `cond`,
 `when`, `and` and `or` narrow through their {term}`rewrites <rewrite>` into `if`
-({numref}`sugar-rewrites`). No other condition narrows a range. With lo and hi the ends of the range
-of N:
+({numref}`sugar-rewrites`). `(is X T)` narrows the range of X to the part of it in T in A, and to the
+part outside T in B ({numref}`membership`). No other condition narrows a range. With lo and hi the ends
+of the range of N:
 
 - For an int N, the part in A is from the smallest to the largest of the ints from lo to hi for
   which the comparison holds, and the part in B is the same for the ints for which it fails.

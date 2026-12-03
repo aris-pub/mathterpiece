@@ -2,7 +2,7 @@
 
 Which point the runtime binds to the name is checked with the runtime."""
 
-from ._shared import accepted, canvas, compile_error, pytest, rule
+from ._shared import accepted, canvas, compile_error, display, pytest, rule
 
 DRAG = "(on-drag c (as ptr) (move k (to ptr.x) (duration 0)))"
 
@@ -33,6 +33,11 @@ class TestPointerBinding:
     @pytest.mark.parametrize("kind", ["on-click", "on-enter"])
     def test_with_no_as_a_listener_reads_no_pointer(self, kind):
         compile_error(canvas(f"({kind} c (move k (to pointer.x) (duration 0)))"))
+
+    @pytest.mark.parametrize("kind", ["on-click", "on-enter", "on-leave"])
+    def test_a_listener_on_a_term_has_no_name_for_the_pointer(self, kind):
+        accepted(display(f"({kind} f.t (move k (to 1)))"))
+        compile_error(display(f"({kind} f.t (as q) (move k (to q.x)))"))
 
     def test_as_takes_a_name(self):
         accepted(canvas(DRAG))
