@@ -2561,7 +2561,12 @@ class _Lowerer:
         if not self.built:
             return node
         if isinstance(node, Name) and len(node.parts) == 1 and node.parts[0] in self.built:
-            return Ref(node.parts[0], self.built[node.parts[0]], node.pos)
+            ref = Ref(node.parts[0], self.built[node.parts[0]], node.pos)
+            t = self.prover.types.get(ref.decl, new.UNKNOWN)
+            if new.has_none(self.prover.type_of_node(node)) and not new.has_none(t):
+                # The copy may be none where it is read here (Rule foreach-bounded-length).
+                self.prover.name_types[id(ref)] = (ref, new.union(t, new.NONE))
+            return ref
         if isinstance(node, Form):
             items = tuple(self.relink(x) for x in node.items)
             if any(a is not b for a, b in zip(items, node.items, strict=True)):

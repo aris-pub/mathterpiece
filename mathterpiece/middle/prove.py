@@ -463,6 +463,10 @@ class _Prover:
         # The same with the name of each copy, and the values of the foreach names of each copy.
         self.copies_read: dict[int, tuple] = {}
         self.copy_values_of: dict[tuple, dict] = {}
+        # For each copy that may be none, by the key of its declaration and its name: each foreach
+        # that may have too few items for it, as (the foreach, the index of the copy in it, the
+        # indices in the foreach forms around it that its list reads).
+        self.absent_copies: dict[tuple, list] = {}
         self.name_params: set[int] = set()
         # The type of each name that the expand step writes for a (name S), with the name.
         self.name_types: dict[int, tuple] = {}
@@ -795,6 +799,10 @@ class _Prover:
             finally:
                 self.animation_params = saved_params
                 self.plan = saved_plan
+                built = {
+                    text: [k for k, _, _ in entries if k < 0]
+                    for text, entries in self.name_scopes[-1].items()
+                }
                 self.close_scope()
             if label in ("motif", "variant"):
                 # The attributes of a shape declared with the template: its parameters, and the
@@ -809,6 +817,12 @@ class _Prover:
                     if any(_label(x) == "foreach" for x in _all_forms(node.items[3:])):
                         # Names built in the copies of a foreach are known only once expanded.
                         attrs[None] = UNKNOWN
+                    for text, keys in built.items():
+                        types = [self.types.get(k, UNKNOWN) for k in keys]
+                        if any(self.absent_at(k, text, {}) for k in keys):
+                            types.append(NONE)
+                        if keys:
+                            attrs[text] = union(*types)
                 self.template_attrs[node.items[1].decl] = attrs
             return
         if label in ("let", "foreach"):
@@ -2450,9 +2464,38 @@ class _Prover:
                 before = self.copy_values_of.get((key, text), env)
                 same = {k: v for k, v in env.items() if k in before and before[k] == v}
                 self.copy_values_of[(key, text)] = same
+                self.absent_copies.setdefault((key, text), []).extend(
+                    self.may_be_absent(chain, index, env)
+                )
                 v = self.copy_value(node, env)
                 if v is not NOT_KNOWN:
                     self.text_values[(key, text)] = v
+
+    def may_be_absent(self, chain: tuple, index: dict, env: dict) -> list:
+        """Each foreach around a copy whose length may be too small for the copy to exist (Rule
+        foreach-bounded-length)."""
+        out = []
+        for d, f in enumerate(chain):
+            k = index[id(f)]
+            if k < self.sure_copies(f, env):
+                continue
+            direct, indirect = self.names_read(f.items[2])
+            around = {
+                id(g): index[id(g)] for g in chain[:d] if g.items[1].decl in direct | indirect
+            }
+            out.append((id(f), k, around))
+        return out
+
+    def absent_at(self, key: int, text: str, index: dict) -> bool:
+        """Whether a copy may be none where it is read, at the copies of index: a copy of a foreach
+        exists only while the copies of it before that one do."""
+        t = _strip(without_none(self.types.get(key, UNKNOWN)))
+        if not (isinstance(t, Obj) and t.kind in ("motif", "variant", *SHAPE_ATTRIBUTES)):
+            return False
+        return any(
+            index.get(f, -1) < k or any(index.get(g) != i for g, i in around.items())
+            for f, k, around in self.absent_copies.get((key, text), ())
+        )
 
     def end_copies(self) -> None:
         """After the body of a foreach is proved: the names of its copies belong to the scope of
@@ -2725,9 +2768,13 @@ class _Prover:
         if not rest:
             read = self.copies_read.setdefault(id(at), (at, {}))[1]
             read.update({(k, first): None for k in keys})
-            return union(*(self.types.get(k, UNKNOWN) for k in keys))
+            types = [self.types.get(k, UNKNOWN) for k in keys]
+            absent = any(self.absent_at(k, first, index) for k in keys)
+            return union(*types, NONE) if absent else union(*types)
         types = []
         for k in keys:
+            if self.absent_at(k, first, index):
+                types.append(NONE)
             whole: Node = Ref(first, k, at.pos)
             for part in rest:
                 whole = Form((Name((".",), at.pos), whole, StrLit(part, at.pos)), at.pos)
