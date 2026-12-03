@@ -2,7 +2,7 @@
 
 import json
 
-from helpers import doc
+from helpers import doc, error
 
 
 def _types(x):
@@ -438,3 +438,27 @@ class TestTermTex:
 
     def test_a_part_of_a_list(self):
         assert self.tex("ss[k]", "(int k 0 (>= 0) (<= 1))\n(list[string] ss const@{'=' '<'})")
+
+
+class TestReadoutFont:
+    """Rule mtpc-view-entries: a readout has the attribute font, which (font F) sets."""
+
+    def font(self, given):
+        d = doc(f"(font f (family 'serif')) (bool b true) (readout r 'a' (font {given}))")
+        return next(o for o in d["objects"] if o["kind"] == "readout")["attrs"]["font"]
+
+    def test_a_font(self):
+        assert self.font("f") == {
+            "type": "font",
+            "bound": ["read", "font", 0, None, None],
+            "deps": [[0, None]],
+        }
+
+    def test_a_font_with_no_name(self):
+        assert self.font("(font_ (family 'mono'))")["free"]["family"] == "mono"
+
+    def test_an_if_of_fonts(self):
+        assert self.font("(if b f (font_))")["bound"][0] == "if"
+
+    def test_a_value_that_is_no_font(self):
+        error("(readout r 'a' (font 3))", "font")

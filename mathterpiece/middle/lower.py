@@ -1599,7 +1599,9 @@ class _Lowerer:
                 attrs["zoom"] = Attribute(old.BOOL, lo != hi)
             elif label in ("toggle-duration", "toggle-ease") and kind == "canvas":
                 toggle[label] = x
-            elif label in ("doc", "label", "kind", "font"):
+            elif label == "font" and kind == "readout":
+                attrs["font"] = self.attribute(x.items[1], old.FONT)
+            elif label in ("doc", "label", "kind"):
                 continue
             elif kind == "readout" and "value" not in attrs:
                 attrs["value"] = self.attribute(x, old.STRING)
@@ -1632,9 +1634,9 @@ class _Lowerer:
                 obj.data["fit"] = True
         if kind == "readout":
             attrs.setdefault("value", Attribute(old.STRING, ""))
-            # The compiler reads no (font …) of a readout, so its font is none, and its type holds
-            # none (Rule mtpc-values).
-            attrs["font"] = Attribute(old.Maybe(old.FONT), None)
+            # The font of a readout with no (font …) is none, and its type holds none (Rule
+            # mtpc-values).
+            attrs.setdefault("font", Attribute(old.Maybe(old.FONT), None))
         for x in listeners:
             self.view_item(x, i)
 

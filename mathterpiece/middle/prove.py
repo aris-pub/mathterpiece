@@ -1574,6 +1574,8 @@ class _Prover:
                         x,
                         rules=("live-model-access",),
                     )
+                if kind == "readout" and _label(x) == "font":
+                    self.readout_font(x)
         if kind in NO_TERM_LISTENERS and len(node.items) > 1:
             source = without_none(self.expr(node.items[1]))
             if isinstance(source, Obj) and source.kind == "term":
@@ -1612,6 +1614,15 @@ class _Prover:
                 self.absent -= 1
             if kind == "formula":
                 self.close_scope()
+
+    def readout_font(self, x: Form) -> None:
+        if len(x.items) != 2:
+            self.fail("(font F) of a readout takes one font", x, rules=("form-types",))
+        self.in_page += 1
+        try:
+            self.check(self.expr(x.items[1]), Obj("font"), x.items[1], "the font of a readout")
+        finally:
+            self.in_page -= 1
 
     def formula_terms(self, string: Node) -> None:
         """The terms of a formula whose string is not written as a literal, which the rewrite

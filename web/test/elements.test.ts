@@ -46,6 +46,15 @@ describe("the model", () => {
     expect(readout.textContent).toBe("k = 5.0");
   });
 
+  it("draws a readout in its font, which the page may restyle (Rule page-custom-properties)", () => {
+    page(`<mtp-readout model="m" name="styled"></mtp-readout><mtp-readout model="m" name="r"></mtp-readout>`);
+    const [styled, plain] = [...document.querySelectorAll("mtp-readout")] as HTMLElement[];
+    expect(styled!.style.getPropertyValue("font-family")).toBe("var(--mtp-serif-family, Georgia)");
+    expect(styled!.style.getPropertyValue("font-style")).toBe("var(--mtp-serif-style, italic)");
+    expect(styled!.style.getPropertyValue("font-weight")).toBe("var(--mtp-serif-weight, 700)");
+    expect(plain!.style.getPropertyValue("font-family")).toBe("");
+  });
+
   it("refuses a file of another version", () => {
     page(`<mtp-readout model="m" name="r"></mtp-readout>`, { ...doc("page"), mtpc: 4 });
     const error = document.querySelector("mtp-readout .mtp-error")!.textContent;
