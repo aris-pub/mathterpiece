@@ -1239,3 +1239,54 @@ class TestTheAttributesOfATerm:
         src = "(foreach k 2 (formula @'f-{k}' $'\\term{a}{x}' (term a (fill V)))) "
         compile_error(src.replace("V", "const@#'red'") + button("f-0.a.fill", "#'red'"))
         accepted(src.replace("V", "#'red'") + button("f-0.a.fill", "#'red'"))
+
+
+@rule("form-types")
+class TestAMovementWrittenInAForeachOverSeveralKinds:
+    """The value that a movement writes is of the type of its target in each copy."""
+
+    TWO = "(scene s (group g (line l (to [1 1])) (arc z (r 1) (from 0) (to 90)))) "
+    SAME = "(scene s (group g (line l (to [1 1])) (line z (to [2 1])))) "
+
+    @pytest.mark.parametrize(
+        ("src", "own"),
+        [
+            ("(foreach p {g.l g.z} (button @'b-{p.name}' (move p.from (to X))))", "p.from"),
+            ("(foreach p g.members (button @'b-{p.name}' (move p.from (to X))))", "p.from"),
+            ("(foreach i 2 (button @'b-{i}' (move g[i].from (to X))))", "g[i].from"),
+            ("(canvas v s (foreach p g.members (on-click p (move p.from (to X)))))", "p.from"),
+            ("(button b (at-once (foreach p g.members (move p.from (to X)))))", "p.from"),
+        ],
+    )
+    def test_each_copy(self, src, own):
+        refused_alone(self.TWO + src.replace("X", "[0 0]"), "form-types")
+        refused_alone(self.TWO + src.replace("X", "0"), "form-types")
+        accepted(self.TWO + src.replace("X", own))
+        accepted(self.SAME + src.replace("X", "[0 0]"))
+        refused_alone(self.SAME + src.replace("X", "0"), "form-types")
+
+    def test_kinds_whose_attribute_has_one_type(self):
+        scene = "(scene s (group g (circle l (r 1)) (arc z (r 1) (from 0) (to 90)))) "
+        accepted(scene + "(foreach p g.members (button @'b-{p.name}' (move p.r (to 2))))")
+
+    def test_a_name_of_another_foreach_in_the_to(self):
+        src = "(foreach k 2 (point @'q-{k}' [k 0])) (foreach k 2 (foreach p g.members"
+        src += " (button @'b-{k}-{p.name}' (move p.from (to @'q-{k}')))))"
+        accepted(self.SAME + src)
+        refused_alone(self.TWO + src, "form-types")
+
+
+@rule("writable-targets")
+class TestAnOrAsTheShapeOfATarget:
+    @pytest.mark.parametrize("shape", ["(or? e d)", "(or? none e)", "(or? e d d)"])
+    def test_the_shape_that_it_results_in_is_free(self, shape):
+        scene = "(real w 1 (>= 0)) (scene s (circle e (r V)) (circle d (r 1))) "
+        write = button(f"(. {shape} 'r')")
+        compile_error(scene.replace("V", "w") + write)
+        compile_error(scene.replace("V", "const@1") + write)
+        d = mtpc(scene.replace("V", "1") + write)
+        assert written_to(d) == [[d["names"]["e"], "r"]]
+
+    def test_a_shape_that_is_not_the_result_is_not_written(self):
+        scene = "(real w 1 (>= 0)) (scene s (circle e (r 1)) (circle d (r w))) "
+        accepted(scene + button("(. (or? e d) 'r')"))

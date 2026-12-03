@@ -3444,6 +3444,39 @@ class _Prover:
         same = all(a is b for a, b in zip(items, node.items, strict=True))
         return node if same else Form(items, node.pos)
 
+    def kinds_copies(self, node: Form, target: Type) -> list[Node]:
+        """A movement of an attribute that has several types, since its shape is of another kind in
+        each copy of a foreach, once for each copy, with the value of each name of the foreach in
+        place. Empty for any other movement, and when one of these values is not known."""
+        loops = self.loops_read([node.items[1]]) if isinstance(without_none(target), Union) else []
+        copies: list[dict] = [{}] if loops else []
+        for f in loops:
+            values = self.item_nodes(f)
+            if values is None:
+                return []
+            key = Ref(f.items[1].text, f.items[1].decl, f.items[1].pos)
+            copies = [{**copy, key: _with_parts(v, copy)} for copy in copies for v in values]
+        out = [_with_parts(node, copy) for copy in copies]
+        return list(dict.fromkeys(m for m in out if m != node))
+
+    def item_nodes(self, f: Form) -> list[Node] | None:
+        """The item of a foreach over an int or over shapes in each copy, as it would be written,
+        or None when an item is not known."""
+        if _label(f.items[2]) == "list-of":
+            return list(f.items[2].items[1:])
+        values = self.copy_values(f, {})
+        if any(v is NOT_KNOWN for v in values):
+            values = self.loop_objects(f.items[2]) or []
+        out: list[Node] = []
+        for v in values:
+            if isinstance(v, ObjectValue):
+                out.append(Ref(self.decls[v.decl].text, v.decl, f.pos))
+            elif type(v) is int:
+                out.append(IntLit(v, f.pos))
+            else:
+                return None
+        return out or None
+
     def key_argument(self, node: Node) -> None:
         """The value of a parameter that chooses what a movement writes to is known when
         compiling (Rule writable-targets)."""
@@ -5319,7 +5352,7 @@ class _Prover:
             return
         target = self.expr(node.items[1])
         self.no_drawn_name(node.items[1], "the target of a movement")
-        copies = self.named_copies(node)
+        copies = self.named_copies(node) or self.kinds_copies(node, target)
         if copies:
             for m in copies:
                 self.move(m)
@@ -6234,6 +6267,18 @@ def _replaced(node: Node, nodes: dict) -> Node:
     if isinstance(node, Form):
         return Form(tuple(_replaced(x, nodes) for x in node.items), node.pos)
     return node
+
+
+def _with_parts(node: Node, nodes: dict) -> Node:
+    """As _replaced, but a part that holds no key of nodes stays the same node, since the prove
+    step notes what a node names by the node itself."""
+    if node in nodes:
+        return nodes[node]
+    if not isinstance(node, Form):
+        return node
+    items = tuple(_with_parts(x, nodes) for x in node.items)
+    same = all(a is b for a, b in zip(items, node.items, strict=True))
+    return node if same else Form(items, node.pos)
 
 
 def _enumerated(t: Type) -> list | None:
