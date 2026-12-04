@@ -1,16 +1,17 @@
 // Conformance tests of the rule select-kinds (docs/spec/controls.md).
 import { describe, expect, it } from "vitest";
+import { compile } from "../compile.ts";
 import { control, hasInput, input, key, mtpc, page, str, valueOf, variable } from "./shared.ts";
 
 const OPTIONS = [{ value: str("circle") }, { value: str("ellipse") }, { value: str("parabola") }];
 
 function select(as: string) {
-  const obj = control("select", "pick", { target: [0, null], as, options: OPTIONS, attrs: { label: str("curve") } });
+  const obj = control("select", "pick", { target: [0, null], options: OPTIONS, attrs: { label: str("curve"), kind: str(as) } });
   return page(`<mtp-select model="m" name="pick"></mtp-select>`, mtpc(variable("curve", "string", "ellipse"), obj));
 }
 
 function multi(as: string) {
-  const obj = control("multi-select", "pick", { target: [0, null], as, options: OPTIONS, attrs: { label: str("curves") } });
+  const obj = control("multi-select", "pick", { target: [0, null], options: OPTIONS, attrs: { label: str("curves"), kind: str(as) } });
   return page(`<mtp-multi-select model="m" name="pick"></mtp-multi-select>`, mtpc(variable("curves", { list: "string" }, ["circle"]), obj));
 }
 
@@ -100,5 +101,29 @@ describe("rule select-kinds: a multi-select is drawn as a menu, a row of buttons
     expect(box.checked).toBe(true);
     box.click();
     expect(valueOf(model, "curves")).toEqual([]);
+  });
+});
+
+describe("rule select-kinds: a kind known only while drawing", () => {
+  it("draws the select again in its new kind each time the kind changes", () => {
+    const source = `(bool b true) (string m 'x') (select pick m (kind (if b 'menu' 'radio')) (opt 'x') (opt 'y'))`;
+    const model = page(`<mtp-select model="m" name="pick"></mtp-select>`, compile(source));
+    expect(hasInput("mtp-select", "menu")).toBe(true);
+    model.runtime!.write(model.runtime!.id("b"), null, false);
+    expect(hasInput("mtp-select", "menu")).toBe(false);
+    const radio = input("mtp-select", "option-2") as HTMLInputElement;
+    expect(radio.type).toBe("radio");
+    radio.click();
+    expect(valueOf(model, "m")).toBe("y");
+    model.runtime!.write(model.runtime!.id("b"), null, true);
+    expect(input("mtp-select", "menu").textContent).toContain("y");
+  });
+
+  it("follows the kind of a multi-select", () => {
+    const source = `(bool b true) (list[string] c {}) (multi-select pick c (kind (if b 'buttons' 'checkbox')) (opt 'x') (opt 'y'))`;
+    const model = page(`<mtp-multi-select model="m" name="pick"></mtp-multi-select>`, compile(source));
+    expect(input("mtp-multi-select", "option-1").tagName).toBe("BUTTON");
+    model.runtime!.write(model.runtime!.id("b"), null, false);
+    expect((input("mtp-multi-select", "option-1") as HTMLInputElement).type).toBe("checkbox");
   });
 });

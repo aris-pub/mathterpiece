@@ -102,8 +102,8 @@ export interface Obj {
   tex?: string;
   term?: string;
   formula?: number;
-  // A display: inside a paragraph or as a block. A select or a multi-select: how it is drawn.
-  as?: "inline" | "block" | "menu" | "buttons" | "radio" | "checkbox";
+  // A display: inside a paragraph or as a block.
+  as?: "inline" | "block";
   // A range slider's two targets.
   low?: [number, string | null];
   high?: [number, string | null];

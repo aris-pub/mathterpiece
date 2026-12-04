@@ -393,7 +393,7 @@ the control writes to, each of which must be ready before the reader may use the
 | `dial` | `"target"`: `[id, attr]`, a number whose type has a `wrap` condition, which states the interval of one turn. `"attrs"`: `label`, `step` and `ticks`, as for a slider |
 | `number-field` | `"target"`: `[id, attr]`. `"attrs"`: `label`, `step`, 1 when the source has none, and `buttons` and `typing`, `true` when the source has none |
 | `text-field` | `"target"`: `[id, attr]`, the string that it writes to. `"attrs"`: `label` |
-| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"as"`: its `kind`, `"menu"` when the source has none. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L}`, with V and L free, started or bound, and `"label"` only when the option has a label. `"attrs"`: `label` |
+| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L}`, with V and L free, started or bound, and `"label"` only when the option has a label. `"attrs"`: `label`, and `kind`, `"menu"` when the source has none |
 ```
 
 This rule exists to list the members of each listener.

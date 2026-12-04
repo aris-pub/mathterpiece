@@ -22,7 +22,7 @@ class TestSelectOptions:
         assert set(third) == {"value"} and given(third["value"]) == "z"
 
     def test_its_attributes(self):
-        assert set(control(M + "(select f m (opt 'x'))")["attrs"]) == {"label"}
+        assert set(control(M + "(select f m (opt 'x'))")["attrs"]) == {"label", "kind"}
 
     def test_a_value_and_a_label_that_read_variables(self):
         o = control(M + "(string n 'y') (select f m (opt n (concat n '!')))")
@@ -108,22 +108,37 @@ class TestSelectOptions:
 @rule("select-kinds")
 class TestSelectKinds:
     def test_the_kind_is_menu_when_the_source_has_none(self):
-        assert control(M + "(select f m (opt 'x'))")["as"] == "menu"
+        o = control(M + "(select f m (opt 'x'))")
+        assert given(o["attrs"]["kind"]) == "menu" and "as" not in o
 
     @pytest.mark.parametrize("kind", ["menu", "buttons", "radio"])
     def test_the_kind_that_is_given(self, kind):
-        assert control(M + f"(select f m (kind '{kind}') (opt 'x'))")["as"] == kind
+        assert (
+            given(control(M + f"(select f m (kind '{kind}') (opt 'x'))")["attrs"]["kind"]) == kind
+        )
 
     def test_a_kind_known_when_compiling(self):
         src = M + "(string k const@'radio') (select f m (kind k) (opt 'x'))"
-        assert control(src)["as"] == "radio"
+        assert given(control(src)["attrs"]["kind"]) == "radio"
 
     def test_a_kind_of_a_multi_select_is_an_error(self):
         broken_rule(M + "(select f m (kind 'checkbox') (opt 'x'))", "form-types")
 
-    def test_a_kind_known_only_while_drawing_is_an_error(self):
-        src = M + "(string k 'menu' (one-of 'menu' 'radio')) (select f m (kind k) (opt 'x'))"
-        broken_rule(src, "select-kinds")
+    # The signature types the kind as a string, and no rule asks for it to be known when
+    # compiling, so the .mtpc holds it as an attribute that the page reads while drawing.
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(string k 'menu' (one-of 'menu' 'radio')) (select f m (kind k) (opt 'x'))",
+            "(bool b true) (select f m (kind (if b 'menu' 'buttons')) (opt 'x'))",
+        ],
+    )
+    def test_a_kind_known_only_while_drawing(self, src):
+        kind = control(M + src)["attrs"]["kind"]
+        assert "bound" in kind and kind["deps"] == [[1, None]]
+
+    def test_a_kind_known_only_while_drawing_that_may_be_no_kind_is_an_error(self):
+        broken_rule(M + "(string k 'menu') (select f m (kind k) (opt 'x'))", "form-types")
 
 
 def test_the_options_of_a_select_with_a_target_that_is_a_spread():

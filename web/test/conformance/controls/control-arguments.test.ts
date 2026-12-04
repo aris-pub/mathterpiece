@@ -72,13 +72,13 @@ const KINDS: [string, (label: string, more?: object) => object, string][] = [
   [
     "select",
     (label, more = {}) =>
-      control("select", "c", { target: [WORD, null], as: "menu", options: [{ value: str("a") }, { value: str("b") }], attrs: { label: str(label) }, ...more }),
+      control("select", "c", { target: [WORD, null], options: [{ value: str("a") }, { value: str("b") }], attrs: { label: str(label), kind: str("menu") }, ...more }),
     "menu",
   ],
   [
     "multi-select",
     (label, more = {}) =>
-      control("multi-select", "c", { target: [CURVES, null], as: "menu", options: [{ value: str("a") }], attrs: { label: str(label) }, ...more }),
+      control("multi-select", "c", { target: [CURVES, null], options: [{ value: str("a") }], attrs: { label: str(label), kind: str("menu") }, ...more }),
     "menu",
   ],
 ];

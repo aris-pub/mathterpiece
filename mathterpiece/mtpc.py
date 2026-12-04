@@ -355,7 +355,6 @@ class Writer:
                 if key in o.data:
                     d[key] = list(o.data[key])
             if "options" in o.data:
-                d["as"] = o.data["as"]
                 d["options"] = [
                     {k: x if x is True else self.attribute(x) for k, x in option.items()}
                     for option in o.data["options"]

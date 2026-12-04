@@ -7,7 +7,7 @@ import { control, free, input, mtpc, page, str, valueOf, variable } from "./shar
 type Option = { value: Attribute; label?: Attribute };
 
 function select(type: Type, value: unknown, options: Option[], as = "buttons") {
-  const obj = control("select", "pick", { target: [0, null], as, options, attrs: { label: str("mean") } });
+  const obj = control("select", "pick", { target: [0, null], options, attrs: { label: str("mean"), kind: str(as) } });
   return page(`<mtp-select model="m" name="pick"></mtp-select>`, mtpc(variable("mean", type, value), obj));
 }
 

@@ -2642,14 +2642,8 @@ class _Prover:
             self.fail(f"the {label} of a {kind} is above 0", node, rules=("slider-and-dial",))
 
     def select(self, node: Form, kind: str, body: list, written: list) -> None:
-        """The kind, the options and the guards of a select or a multi-select. written holds the
-        types that an option must have (Rules jumper-signatures and select-options)."""
-        for x in node.items:
-            if _label(x) == "kind" and len(x.items) == 2 and not self.compile_time(x.items[1]):
-                # The .mtpc holds the kind itself (Rule mtpc-control-entries).
-                self.fail(
-                    f"the kind of a {kind} is known when compiling", x, rules=("select-kinds",)
-                )
+        """The options and the guards of a select or a multi-select. written holds the types that
+        an option must have (Rules jumper-signatures and select-options)."""
         options = 0
         for x in self.option_copies(body):
             if _label(x) != "opt":

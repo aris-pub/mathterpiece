@@ -1914,7 +1914,6 @@ class _Lowerer:
                 elif default:
                     attrs[label] = Attribute(t, default[0])
             if kind in SELECTS:
-                data["as"] = self.known(named["kind"].items[1]) if "kind" in named else "menu"
                 data["options"] = [self.option(x, kind, data["target"]) for x in options]
             data["animation"] = None
             if kind == "toggle":
@@ -3477,6 +3476,12 @@ CONTROL_ATTRIBUTES = {
         "step": (old.REAL, 1),
         "buttons": (old.BOOL, True),
         "typing": (old.BOOL, True),
+    },
+    "select": {
+        "kind": (old.Refine(old.STRING, (("one-of", ("menu", "buttons", "radio")),)), "menu")
+    },
+    "multi-select": {
+        "kind": (old.Refine(old.STRING, (("one-of", ("menu", "buttons", "checkbox")),)), "menu")
     },
 }
 

@@ -2623,6 +2623,18 @@ function choicesOf(rt: Runtime, obj: Obj): Choice[] {
  * option's value shows no option chosen. Gives what brings it up to date.
  */
 function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: number, many: boolean, state: PageState): () => void {
+  // A kind may be known only while drawing, so the control is made again when its kind changes.
+  let kind = rt.value(id, "kind");
+  let refresh = choiceParts(part, rt, scheduler, id, many, state, kind);
+  return () => {
+    if (rt.value(id, "kind") === kind) return refresh();
+    kind = rt.value(id, "kind");
+    refresh = choiceParts(part, rt, scheduler, id, many, state, kind);
+  };
+}
+
+/** The parts of a select or a multi-select of the given kind. Gives what brings them up to date. */
+function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: number, many: boolean, state: PageState, as: unknown): () => void {
   const obj = rt.objects[id]!;
   const target = obj.target!;
   const choices = choicesOf(rt, obj);
@@ -2650,7 +2662,6 @@ function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id:
     refresh();
   };
   const follows: (() => void)[] = [label.follow];
-  const as = obj.as ?? "menu";
   let paint: (on: boolean, picked: boolean[]) => void;
 
   if (as === "menu") {

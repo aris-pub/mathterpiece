@@ -110,6 +110,7 @@ def test_the_jumpers_of_the_controls_page():
     yes = {"type": "bool", "free": True}
     label = {"label": {"type": "string", "free": ""}}
     track = {**label, "from": real, "to": real, "step": nothing, "ticks": nothing}
+    chosen = {**label, "kind": {"type": "string", "free": "radio"}}
     option = {
         "value": {"type": "string", "free": "a"},
         "label": {"type": "string", "free": "x"},
@@ -125,16 +126,16 @@ def test_the_jumpers_of_the_controls_page():
             attrs={**label, "step": real, "buttons": yes, "typing": yes},
         ),
         control("text-field", target=[0, None], attrs=label),
-        control("select", target=[0, None], attrs=label, options=[option], **{"as": "radio"}),
-        control(
-            "multi-select", target=[0, None], attrs=label, options=[option], **{"as": "checkbox"}
-        ),
+        control("select", target=[0, None], attrs=chosen, options=[option]),
+        control("multi-select", target=[0, None], attrs=chosen, options=[option]),
     ):
         assert errors(doc(k, c)) == [], c["kind"]
     assert errors(doc(k, control("slider", target=[0, None], attrs=label))) != []
-    wrong = control("select", target=[0, None], attrs=label, options=[option], **{"as": "checkbox"})
+    # The kind of a select is an attribute, so a select with none, or with the old "as", is wrong.
+    assert errors(doc(k, control("select", target=[0, None], attrs=label, options=[option]))) != []
+    wrong = control("select", target=[0, None], attrs=chosen, options=[option], **{"as": "menu"})
     assert errors(doc(k, wrong)) != []
-    empty = control("select", target=[0, None], attrs=label, options=[], **{"as": "menu"})
+    empty = control("select", target=[0, None], attrs=chosen, options=[])
     assert errors(doc(k, empty)) != []
 
 

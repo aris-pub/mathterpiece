@@ -13,8 +13,8 @@ class TestMultiSelect:
         o = control(
             C + "(multi-select f c (label 'l') (kind 'checkbox') (opt 'x') (opt 'y' 'why'))"
         )
-        assert o["target"] == [0, None] and o["as"] == "checkbox"
-        assert set(o["attrs"]) == {"label"}
+        assert o["target"] == [0, None] and given(o["attrs"]["kind"]) == "checkbox"
+        assert set(o["attrs"]) == {"label", "kind"} and "as" not in o
         assert [given(x["value"]) for x in o["options"]] == ["x", "y"]
         assert given(o["options"][1]["label"]) == "why"
 
@@ -64,10 +64,15 @@ class TestMultiSelect:
 
     @pytest.mark.parametrize("kind", ["menu", "buttons", "checkbox"])
     def test_the_kind_that_is_given(self, kind):
-        assert control(C + f"(multi-select f c (kind '{kind}') (opt 'x'))")["as"] == kind
+        o = control(C + f"(multi-select f c (kind '{kind}') (opt 'x'))")
+        assert given(o["attrs"]["kind"]) == kind
 
     def test_a_kind_of_a_select_is_an_error(self):
         broken_rule(C + "(multi-select f c (kind 'radio') (opt 'x'))", "form-types")
 
     def test_the_kind_is_menu_when_the_source_has_none(self):
-        assert control(C + "(multi-select f c (opt 'x'))")["as"] == "menu"
+        assert given(control(C + "(multi-select f c (opt 'x'))")["attrs"]["kind"]) == "menu"
+
+    def test_a_kind_known_only_while_drawing(self):
+        src = "(bool b true) (multi-select f c (kind (if b 'menu' 'checkbox')) (opt 'x'))"
+        assert "bound" in control(C + src)["attrs"]["kind"]

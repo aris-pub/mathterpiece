@@ -6,7 +6,7 @@ import { control, input, mtpc, page, str, valueOf, variable } from "./shared.ts"
 const OPTIONS = ["circle", "ellipse", "parabola", "hyperbola"].map((v) => ({ value: str(v) }));
 
 function multi(list: string[]) {
-  const obj = control("multi-select", "shown", { target: [0, null], as: "buttons", options: OPTIONS, attrs: { label: str("curves") } });
+  const obj = control("multi-select", "shown", { target: [0, null], options: OPTIONS, attrs: { label: str("curves"), kind: str("buttons") } });
   return page(`<mtp-multi-select model="m" name="shown"></mtp-multi-select>`, mtpc(variable("curves", { list: "string" }, list), obj));
 }
 
