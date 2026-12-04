@@ -370,7 +370,7 @@ This rule exists to list the members of each view.
 ```{rule} mtpc-view-entries
 | Kind | Its other members |
 |---|---|
-| `canvas` | `"shows"`: the items of its body, in the order written, which is the order in which the runtime draws them, the later ones on top. Each is the id of a shape, or a container for an item that evaluates to a shape, `none` or a list of shapes, such as `(when show d)`. `"transition"`: an id or `null`. `"attrs"`: `x`, `y`, `width`, `height`, `transform`, `pan` and `zoom`. A canvas that has none of `x`, `y`, `width` and `height` has `"fit": true`, and no `x`, `y`, `width` or `height` in its `"attrs"` or in `shared`. A canvas that has all four has no `"fit"` |
+| `canvas` | `"shows"`: the items of its body, in the order written, which is the order in which the runtime draws them, the later ones on top. Each is the id of a shape, or a container for an item that evaluates to a shape, `none` or a list of shapes, such as `(when show d)`. `"transition"`: an id or `null`. `"attrs"`: `x`, `y`, `width`, `height`, `transform`, `pan` and `zoom`. When one part of its frame is const and another is bound, `"attrs"` also has `shift-x`, `shift-y`, `rotate`, `scale-x` and `scale-y`, and `transform` reads them ({numref}`const-value`). A canvas that has none of `x`, `y`, `width` and `height` has `"fit": true`, and no `x`, `y`, `width` or `height` in its `"attrs"` or in `shared`. A canvas that has all four has no `"fit"` |
 | `readout` | `"attrs"`: `value`, its string, and `font` |
 | `display` | `"formula"`: the id of its formula. `"as"`: `"block"` or `"inline"` |
 ```

@@ -1650,7 +1650,7 @@ class _Lowerer:
                 Expr("transform", old.TRANSFORM, (scale, rotate), _deps(*parts)),
             )
 
-    def canvas_transform(self, frame: dict) -> Attribute:
+    def canvas_transform(self, frame: dict, i: int, attrs: dict) -> Attribute:
         """The transform of a canvas from its frame: scale, then rotate, then shift (Rule
         frames)."""
         turned = self.transform(frame)
@@ -1659,6 +1659,14 @@ class _Lowerer:
             dx, dy = shift.value
             m = old_builtins.compose(tuple(turned.value), (1, 0, 0, 1, dx, dy))
             return Attribute(old.TRANSFORM, tuple(float(v) for v in m))
+        unknown = [_label(x) == "const" for x in frame.values() if self.safe_known(x) is None]
+        if any(unknown) and not all(unknown):
+            # A const part is computed once, when the page opens, and a bound part each time
+            # that it changes (Rule const-value). So each part is an attribute of the canvas,
+            # and the transform reads those attributes.
+            parts = self.frame_attributes(i, None, frame)
+            attrs.update({label: parts[label] for label in FRAME})
+            turned, shift = parts["transform"], parts["translate"]
         a = turned.expr if turned.bound else _lit(old.TRANSFORM, turned.value)
         b = shift.expr if shift.bound else _lit(old.POINT, shift.value)
         xs = [Expr("part", old.REAL, (b, _lit(old.INT, k)), b.deps) for k in (0, 1)]
@@ -1750,7 +1758,7 @@ class _Lowerer:
                     Obj("transition", None, old.Prim("transition"), attrs=attrs_t), None
                 )
             if frame:
-                attrs["transform"] = self.canvas_transform(frame)
+                attrs["transform"] = self.canvas_transform(frame, i, attrs)
             if len(box) == 4:
                 attrs.update(box)
             else:

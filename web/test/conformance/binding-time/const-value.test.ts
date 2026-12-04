@@ -72,6 +72,19 @@ describe("rule const-value: a const container whose X is not known when compilin
     const [, v] = live(`(real a 4) (type u (real (<= 1))) (u|none c const@a)`);
     expect(v("c")).toBe(null);
   });
+
+  it("keeps a const part of the frame of a canvas whose other part is bound", () => {
+    const source = `(real k 2) (real t 0) (scene s) (canvas v s (shift-x const@k) (rotate t))`;
+    expect(corruptProblem(compile(source))).toBe(null);
+    const [rt, v] = live(source);
+    expect(v("v", "transform")).toEqual([1, 0, 0, 1, 2, 0]);
+    rt.write(rt.id("k"), null, 5);
+    expect(v("v", "transform")).toEqual([1, 0, 0, 1, 2, 0]);
+    rt.write(rt.id("t"), null, 90);
+    const [a, b, c, d, e, f] = v("v", "transform") as number[];
+    expect([a, b, c, d].map((x) => Math.round(x!))).toEqual([0, 1, -1, 0]);
+    expect([e, f]).toEqual([2, 0]);
+  });
 });
 
 describe("rule mtpc-folded: a const container of a .mtpc", () => {

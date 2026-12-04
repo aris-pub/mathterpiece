@@ -189,6 +189,17 @@ class TestConstValue:
         assert "start" in a[attr] and is_const(a[attr])
         assert "bound" in a["translate" if attr == "shift-x" else "transform"]
 
+    @pytest.mark.parametrize("attr", ["shift-x", "rotate", "scale-x"])
+    def test_a_const_frame_attribute_of_a_canvas_beside_a_bound_one(self, attr):
+        # The runtime draws a canvas with one transform. The const part is computed once, so
+        # the transform reads it and not k.
+        bound = "(shift-y t)" if attr != "shift-y" else "(rotate t)"
+        d = mtpc(f"(real k 2) (real t 0) (scene s) (canvas v s ({attr} const@k) {bound})")
+        a = obj(d, "v")["attrs"]
+        assert "start" in a[attr] and is_const(a[attr])
+        k = next(i for i, o in enumerate(d["objects"]) if o.get("name") == "k")
+        assert [k, None] not in a["transform"]["deps"]
+
     def test_a_const_attribute_of_a_record_that_is_not_known(self):
         src = "(real k 2) (record r (real a const@k)) (real v (+ r.a 1))"
         assert started(src, "r.a")
