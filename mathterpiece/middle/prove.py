@@ -2664,16 +2664,19 @@ class _Prover:
         self.fail(msg, node, rules=("mover-signatures",))
 
     def above_0(self, node: Node, t: Type, label: str, kind: str) -> None:
-        """A step or a ticks that is 0 or below is a compile error (Rule slider-and-dial). One whose
-        value is not known when compiling is refused when none of its values is above 0."""
-        values = [
-            self.evaluate_in(node, self.with_lets(node, env))
-            for env in self.loop_copies(self.loops_read([node]), {})
-        ]
-        values.append(self.known(node))
-        ends = _rng(t)
-        if any(_is_plain_number(v) and v <= 0 for v in values) or ends is not None and ends[1] <= 0:
-            self.fail(f"the {label} of a {kind} is above 0", node, rules=("slider-and-dial",))
+        """A step or a ticks that is 0 or below is a compile error (Rule slider-and-dial). The
+        prover proves that it is above 0 as it proves any condition (Rule constraint-proof)."""
+        above = signature_type("(real (> 0))")
+        if self.meets(t, above, self.known(node)) or self.meets_in_each_copy(above, node):
+            return
+        r = _rng(without_none(t))
+        self.fail(
+            f"the {label} of a {kind} must be above 0, and the compiler cannot prove that it is"
+            + ("" if r is None else f" (its range is {r})")
+            + ": give the variables in it conditions such as (> 0)",
+            node,
+            rules=("slider-and-dial",),
+        )
 
     def select(self, node: Form, kind: str, body: list, written: list) -> None:
         """The options and the guards of a select or a multi-select. written holds the types that
