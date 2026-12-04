@@ -117,8 +117,11 @@ containers. Any other guard is a compile error.
 ```
 
 What a guard does to a write is defined in {doc}`reactivity`. A writer that writes to the `pos` of a
-shape writes to its `x` and its `y` ({numref}`writable-targets`), so its guards may limit either,
+circle writes to its `x` and its `y` ({numref}`target-containers`), so its guards may limit either,
 as in `(on-drag c c.pos (<= c.x 5) (>= c.y 0))`, and `c.pos.x` and `c.pos[0]` are the same as `c.x`.
+The `x` and the `y` of a line, a triangle, a polyline, a polygon or a bezier are not containers, so
+a guard may limit them only when they are the target of the writer, as in `(slider w p.x (from 0)
+(to 5) (<= p.x 1))`.
 
 ## The prover
 
