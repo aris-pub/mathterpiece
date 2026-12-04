@@ -2171,6 +2171,20 @@ class _Prover:
                     )
                 if kind == "readout" and _label(x) == "font":
                     self.readout_font(x)
+        if (
+            kind in LISTENER_HEADS
+            and self.view is not None
+            and len(node.items) > 1
+            and isinstance(node.items[1], Ref)
+            and isinstance(self.view.items[1], Def)
+            and node.items[1].decl == self.view.items[1].decl
+        ):
+            self.fail(
+                f"a listener on the view {node.items[1].text} is written in its body without"
+                f" its name, as ({kind} …)",
+                node.items[1],
+                rules=("listeners-in-views",),
+            )
         if kind in MOVING_LISTENERS and len(node.items) > 1:
             self.source_in_view(node)
         if kind in NO_TERM_LISTENERS and len(node.items) > 1:
