@@ -91,11 +91,13 @@ function listener(doc: Doc, o: Obj, name: (id: number) => string): HTMLElement {
   entry.append(head(o.kind, of));
   if (o.doc) entry.append(el("p", "mtp-inv-doc", o.doc));
   let what: string;
+  // An on-drag or an on-pointermove holds a target, or an animation when its movement is not one move.
+  const written = o.target ? [target(o.target, name)] : movedBy(doc, o.animation ?? null).map((t) => target(t, name));
   if (o.kind === "on-drag") {
-    what = `The reader drags ${of}, which moves ${target(o.target!, name)}.`;
+    what = `The reader drags ${of}, which moves ${written.join(", ")}.`;
   } else if (o.kind === "on-pointermove") {
     const over = onCanvas ? `the canvas ${of}` : of;
-    what = `While the reader's pointer is over ${over}, it writes the pointer's position to ${target(o.target!, name)}.`;
+    what = `While the reader's pointer is over ${over}, it writes the pointer's position to ${written.join(", ")}.`;
   } else {
     const moves = movedBy(doc, o.animation ?? null).map((t) => target(t, name));
     const plays = moves.length ? `plays an animation that moves ${moves.join(", ")}` : "plays an animation";

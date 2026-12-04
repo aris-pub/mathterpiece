@@ -386,7 +386,10 @@ class Writer:
                 d["canvases"] = o.data["canvases"]
         elif kind == "on-drag":
             d["shape"] = o.data["shape"]
-            d["target"] = list(o.data["target"])
+            if "animation" in o.data:
+                d["animation"] = o.data["animation"]
+            else:
+                d["target"] = list(o.data["target"])
             if "map" in o.data:
                 d["map"] = self.attribute(o.data["map"])
             d["conditions"] = self.conditions(o)
@@ -399,7 +402,10 @@ class Writer:
         elif kind == "on-pointermove":
             d["shape"] = o.data["shape"]
             d["view"] = o.data["view"]
-            d["target"] = list(o.data["target"])
+            if "animation" in o.data:
+                d["animation"] = o.data["animation"]
+            else:
+                d["target"] = list(o.data["target"])
             if "map" in o.data:
                 d["map"] = self.attribute(o.data["map"])
             d["conditions"] = self.conditions(o)

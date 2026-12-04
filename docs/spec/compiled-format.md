@@ -399,8 +399,8 @@ and every listener that has `"active"` holds in it a bool, free, started or boun
 
 | Kind | Its other members |
 |---|---|
-| `on-drag` | `"shape"`: an id. `"target"`: `[id, attr]`. `"map"`, when the drag is written with a movement: the `to` of the movement, free, started or bound, which reads the name `pointer`, a point. `"active"` |
-| `on-pointermove` | `"shape"`: an id or `null`. `"view"`: the id of a canvas or `null`, exactly one of the two not `null`. `"target"`: `[id, attr]`. `"map"`: the `to` of the movement, as for `on-drag`. `"active"`. `"stop-propagation"`: a bool, free, started or bound, or `null` |
+| `on-drag` | `"shape"`: an id. When the movement is one `move`: `"target"`: `[id, attr]`, and `"map"`, when the move has a `to`: the `to` of the move, free, started or bound, which reads the name `pointer`, a point. When the movement is any other instant, such as a group of moves: `"animation"`: an id, and no `"target"` and no `"map"`. The runtime executes the whole animation at each motion of the pointer. `"active"` |
+| `on-pointermove` | `"shape"`: an id or `null`. `"view"`: the id of a canvas or `null`, exactly one of the two not `null`. `"target"` and `"map"`, or `"animation"`, as for `on-drag`. `"active"`. `"stop-propagation"`: a bool, free, started or bound, or `null` |
 | `on-click`, `on-release`, `on-dragstart`, `on-dragend` | `"shape"`: the id of a shape, or for `on-click`, of a term. `"animation"`: an id. `"active"`. `"stop-propagation"`, as for `on-pointermove` |
 | `on-enter`, `on-leave` | `"shape"`: the id of a shape or of a term. `"animation"`: an id. `"active"` |
 | `on-show`, `on-hide` | `"shape"`: the id of a shape, a group or a shape declared with a motif, and for each of the last two, the runtime plays the listener for each of its shapes that has no listener of the same kind of its own. `"animation"`: an id, whose movements write only to the stand-in of the shape, which the runtime draws in the canvas of `"in"` ({numref}`runtime-adds-no-objects`). No `"active"` and no `"priority"` |
@@ -410,8 +410,9 @@ and every listener that has `"active"` holds in it a bool, free, started or boun
 In the animation of an `on-click`, `on-release`, `on-dragstart`, `on-dragend`, `on-enter` or
 `on-leave` whose `"shape"` is a shape, the `from`, the `to`, the `path` and each ease of a `move` may
 read the name `pointer`, a point: the position of the pointer ({numref}`pointer-binding`) when the
-runtime starts the animation. Nothing else plays such an animation, and no other animation reads
-`pointer`.
+runtime starts the animation. The same holds for the animation of an `on-drag` or an
+`on-pointermove`, where `pointer` has the value that it has in a `"map"`. Nothing else plays such an
+animation, and no other animation reads `pointer`.
 ```
 
 This rule exists so that the runtime triggers each writer only in the views that it belongs to.

@@ -3,10 +3,12 @@
 // goes off it; as JS's pointermove, on-pointermove writes the pointer's position while it is over
 // its shape or its canvas. As in JS, the pointer is over every shape up the scene tree from the
 // one under it, so a group is entered from any of its members and left only when the pointer is
-// off all of them.
+// off all of them. An on-pointermove whose movement is not one move, such as a group of moves,
+// holds an animation, and runs that whole animation at each motion (Rule listener-signatures).
 import { apply, compose, invert } from "./builtins.ts";
 import { bubble, heardIn, holds, pointerNames } from "./click.ts";
 import type { Obj } from "./doc.ts";
+import { Player } from "./player.ts";
 import type { Runtime } from "./runtime.ts";
 
 type Point = [number, number];
@@ -73,7 +75,8 @@ export class Pointer {
     const onCanvas = stopped ? [] : this.moves.filter((l) => l.view === this.canvas && holds(rt, l.active));
     rt.together(() => {
       for (const l of [...onShapes, ...onCanvas]) {
-        act([`${l.target![0]}:${l.target![1] ?? ""}`], l, () => this.write(l, scene, pixel));
+        const targets = l.target ? [`${l.target[0]}:${l.target[1] ?? ""}`] : this.player(l).targets;
+        act(targets, l, () => this.write(l, scene, pixel));
       }
     });
   }
@@ -90,13 +93,24 @@ export class Pointer {
     return this.heard(l) && holds(this.rt, l.active);
   }
 
+  // A player of the animation of an on-pointermove, with the names that its moves read.
+  private player(l: Obj, names: Record<string, unknown> = {}): Player {
+    return new Player(this.rt, l.animation!, l.conditions ?? [], 0, null, names);
+  }
+
   private write(l: Obj, scene: Point, pixel: number): boolean {
     const rt = this.rt;
+    // Without a source, the point is in the frame of the scene (Rule pointer-binding).
+    const names = () => (typeof l.shape === "number" ? pointerNames(rt, l, scene, pixel) : { pointer: scene });
+    if (typeof l.animation === "number") {
+      // Every move of an instant takes no time, so the player makes all its writes at time 0.
+      const player = this.player(l, names());
+      player.seek(player.duration);
+      return true;
+    }
     const [id, attr] = l.target!;
     if (l.map) {
-      // Without a source, the point is in the frame of the scene (Rule pointer-binding).
-      const names = typeof l.shape === "number" ? pointerNames(rt, l, scene, pixel) : { pointer: scene };
-      const value = rt.evaluate(l.map, names);
+      const value = rt.evaluate(l.map, names());
       if (attr === "pos") {
         const [x, y] = value as Point;
         const wx = rt.write(id, "x", this.clamped(l, "x", x));
