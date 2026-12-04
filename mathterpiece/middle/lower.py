@@ -1996,6 +1996,11 @@ class _Lowerer:
         known index or under a known name taken out of the group."""
         if e.op == "obj":
             return e.args[0]
+        if e.op == "let":
+            bound, body = dict(e.args[0]), e.args[1]
+            if body.op == "local" and body.args[0] in bound:
+                return self.object_of(bound[body.args[0]])
+            return self.object_of(body)
         if e.op == "if" and e.args[0].known:
             return self.object_of(e.args[1] if e.args[0].value else e.args[2])
         if e.op == "or?":

@@ -2272,6 +2272,16 @@ class _Prover:
                 rules=("canvas-pan-and-zoom",),
             )
 
+    def let_source(self, x: Node, kind: str, slots: list, k: int) -> bool:
+        """Whether a let is the SOURCE of a listener. A let among the positional arguments of a
+        form is an expression, and is not replaced by its items (Rule body-let-foreach)."""
+        if _label(x) != "let" or kind not in LISTENER_HEADS or holds_guards(x):
+            return False
+        if k >= len(slots) or slots[k]["name"] != "SOURCE":
+            return False
+        body = x.items[2:]
+        return len(body) == 1 and not self.is_movement_node(body[0])
+
     def object_items(self, node: Form, kind: str, nullable: bool, sig_start: int) -> None:
         if kind == "on-drag":
             self.drag_target(node)
@@ -2329,7 +2339,7 @@ class _Prover:
                 self.fail(f"the body of a {kind} holds no options", x, rules=("contexts",))
             if isinstance(x, Form) and self.is_declaration(x):
                 self.item(x)
-            elif label in ("let", "foreach"):
+            elif label in ("let", "foreach") and not self.let_source(x, kind, slots, k):
                 self.item(x)
             elif label in SIGNATURES and label not in named and label in LISTENER_HEADS:
                 # A listener in the body of a view, which has no name.
