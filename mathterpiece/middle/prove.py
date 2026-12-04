@@ -2607,9 +2607,22 @@ class _Prover:
         if _label(x) in ("let", "foreach") or not holds_guards(x) or not has_none(t):
             return t
         a, b = x.items[1], x.items[2]
-        if has_none(self.container_type(a)) or has_none(self.expr(b)):
+        if has_none(self.expr(b)):
+            return t
+        if has_none(self.container_type(a)) and not self.list_item(a):
             return t
         return without_none(t)
+
+    def list_item(self, x: Node) -> bool:
+        """Whether x is an item of a list. An item of a list is not a container, so the writer step
+        rejects a guard that compares one (Rule writer-guards), and the guard is not reported here
+        as one that may be none."""
+        if _label(x) != "." or len(x.items) != 3:
+            return False
+        whole = self.container_type(x.items[1])
+        while isinstance(whole, (Refined, NoRange)):
+            whole = whole.base
+        return isinstance(whole, ListT)
 
     def wrong_control(self, msg: str, node: Node, kind: str) -> None:
         if kind in JUMPERS:
@@ -2640,7 +2653,7 @@ class _Prover:
         options = 0
         for x in self.option_copies(body):
             if _label(x) != "opt":
-                self.check(self.expr(x), BOOL, x, "a guard")
+                self.check(self.guard_type(x, self.expr(x)), BOOL, x, "a guard")
                 continue
             options += 1
             if len(x.items) not in (2, 3):

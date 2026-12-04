@@ -9,7 +9,6 @@ from ._shared import (
     SCENE,
     accepted,
     compile_error,
-    pytest,
     rule,
 )
 

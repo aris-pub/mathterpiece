@@ -1,15 +1,11 @@
 // Conformance tests of the rule writable-targets (docs/spec/well-formedness.md): a write to one
 // item of a list or of a point puts a new list or point, with only that item changed, into the
 // variable or the attribute that holds it.
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Doc } from "../../../src/doc.ts";
-import { type MtpCanvas, frames, markSeen } from "../../../src/elements.ts";
+import { type MtpCanvas, markSeen } from "../../../src/elements.ts";
 import { compile } from "../compile.ts";
 import { control, guard, input, mtpc, none, num, page, pass, place, press, str, valueOf } from "../controls/shared.ts";
-
-// The page times its frames from performance.now() when it wakes: here that is the clock of
-// these tests, so every frame is exactly one step long.
-vi.spyOn(performance, "now").mockImplementation(() => frames.now());
 
 function slider(source: string) {
   const model = page(`<mtp-slider model="m" name="w"></mtp-slider>`, compile(source));

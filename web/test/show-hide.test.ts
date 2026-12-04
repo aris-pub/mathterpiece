@@ -1,7 +1,7 @@
 // on-show and on-hide (docs/reference.md, "Showing and hiding"; mtp-7i3j): while one plays, the
 // canvas draws a stand-in in place of the shape, which the animation moves; the scene never
 // changes.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { type MtpCanvas, type MtpModel, define, frames, markSeen } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
@@ -13,6 +13,7 @@ let clock = 0;
 frames.request = (callback) => {
   queued.push(callback);
 };
+frames.now = () => clock;
 
 /** Moves time forward by seconds, one animation frame at a time. */
 function pass(seconds: number, step = 0.05): void {
@@ -31,10 +32,6 @@ function page(...canvases: string[]): [MtpModel, Runtime] {
   model.doc = doc("show-hide");
   return [model, model.runtime!];
 }
-
-// The model times its frames from performance.now() when it wakes: here that is the test's clock,
-// so every frame is exactly one step long.
-vi.spyOn(performance, "now").mockImplementation(() => clock);
 
 const canvasOf = (name: string) => document.querySelector(`mtp-canvas[name="${name}"]`) as MtpCanvas;
 const elementOf = (rt: Runtime, canvas: string, shape: string) =>
