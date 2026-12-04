@@ -38,7 +38,7 @@ describe("rule const-value: a const container whose X is not known when compilin
   });
 
   it("sets the frame of a canvas once", () => {
-    const [rt, v] = live(`(real k 2) (scene s (circle c (r 1))) (canvas w s (shift-x const@k) (rotate const@(* 45 k)))`);
+    const [rt, v] = live(`(real k 2) (scene s (circle c (r 1))) (canvas w (shift-x const@k) (rotate const@(* 45 k)) s)`);
     const first = v("w", "transform") as number[];
     expect(first[4]).toBeCloseTo(2);
     rt.write(rt.id("k"), null, 5);
@@ -74,7 +74,7 @@ describe("rule const-value: a const container whose X is not known when compilin
   });
 
   it("keeps a const part of the frame of a canvas whose other part is bound", () => {
-    const source = `(real k 2) (real t 0) (scene s) (canvas v s (shift-x const@k) (rotate t))`;
+    const source = `(real k 2) (real t 0) (scene s) (canvas v (shift-x const@k) (rotate t) s)`;
     expect(corruptProblem(compile(source))).toBe(null);
     const [rt, v] = live(source);
     expect(v("v", "transform")).toEqual([1, 0, 0, 1, 2, 0]);

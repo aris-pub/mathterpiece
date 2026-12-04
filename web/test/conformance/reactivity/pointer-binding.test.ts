@@ -190,7 +190,7 @@ describe("rule pointer-binding", () => {
   it("the name is in pixels from the group when the source is in a fixed-size group", () => {
     const p = page(
       `${DECLARED}(scene s (group g (fixed-size true) (shift [2 0]) (circle c (r 5))))` +
-        " (canvas v s (x 0) (y 0) (width 320) (height 320) (on-click c (as at) (move q (to at))))",
+        " (canvas v (x 0) (y 0) (width 320) (height 320) s (on-click c (as at) (move q (to at))))",
     );
     // With no layout the canvas counts as 640 pixels wide, so one pixel is half a unit of the scene.
     click(p, "c", 5, 0);
