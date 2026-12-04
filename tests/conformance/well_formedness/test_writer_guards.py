@@ -316,6 +316,34 @@ class TestParts:
         assert e.value.rules == ("writer-guards",)
         assert "a guard compares a container that the writer writes to" in str(e.value)
 
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(list[point] ps {[0 0]}) (button b (move ps (to {[1 1]})) (<= ps[0].x 3))",
+            "(list[point] ps {[0 0]}) (button b (move ps (to {[1 1]})) (<= ps[0][1] 3))",
+            "(record rr (list[real] xs {1 2})) (button b (move rr.xs (to {2 2})) (<= rr.xs[0] 3))",
+        ],
+    )
+    def test_an_item_of_a_list_of_points_or_of_an_attribute(self, src):
+        # Neither an item of a list nor the x of an item is a container (Rule target-containers).
+        with pytest.raises(CompileError) as e:
+            accepted(src)
+        assert e.value.rules == ("writer-guards",)
+        assert "a guard compares a container that the writer writes to" in str(e.value)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(scene s (line ln (from [0 0]) (to [1 1])))"
+            " (slider w ln.from.x (from 0) (to 1) (<= ln.from.x 0.5))",
+            "(point p [0 0]) (button b (move p (to [1 1])) (<= p.x 3))",
+            "(point p [0 0]) (button b (move p (to [1 1])) (<= p[1] 3))",
+            "(record rr (point q [0 0])) (button b (move rr.q (to [1 1])) (<= rr.q.x 3))",
+        ],
+    )
+    def test_the_x_or_the_y_of_a_point_held_by_a_variable_or_an_attribute(self, src):
+        accepted(src)
+
     def test_the_x_of_a_polyline(self):
         src = "(scene s (polyline p (points {[0 0] [1 1]}))) (slider w p.x (from 0) (to 1) "
         accepted(src + "(<= p.x 1))")
