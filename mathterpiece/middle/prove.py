@@ -2327,13 +2327,16 @@ class _Prover:
                     )
             if kind in CONTROLS and any(_label(y) == "opt" for y in _body_items(x)):
                 self.fail(f"the body of a {kind} holds no options", x, rules=("contexts",))
+            effect = False
             if label in ("let", "foreach") and kind in WRITERS and not holds_guards(x):
                 slot = slots[min(k, len(slots) - 1)] if slots else None
                 if slot is not None and slot["name"] == "CONDITIONS":
                     self.not_a_guard(x)
-            if isinstance(x, Form) and self.is_declaration(x):
+                # A let in the place of the effect is an expression, whose value is the effect.
+                effect = label == "let" and slot is not None and slot["name"] == "EFFECT"
+            if isinstance(x, Form) and self.is_declaration(x) and not effect:
                 self.item(x)
-            elif label in ("let", "foreach"):
+            elif label in ("let", "foreach") and not effect:
                 self.item(x)
             elif label in SIGNATURES and label not in named and label in LISTENER_HEADS:
                 # A listener in the body of a view, which has no name.

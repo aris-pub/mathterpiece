@@ -1,6 +1,6 @@
 """Conformance tests of the rule mover-signatures (docs/spec/controls.md)."""
 
-from ._shared import accepted, pytest, refused, rule
+from ._shared import accepted, mtpc, pytest, refused, rule
 
 K = "(real k 0) (animation go () (move k (to 1))) (movement m k (to 1)) "
 MOVERS = ["button", "play", "stepper"]
@@ -19,6 +19,29 @@ class TestTheEffectIsRequired:
     @pytest.mark.parametrize("args", ["", "(label 'a')", "(active false)", "doc@'a'", "(<= k 1)"])
     def test_no_effect(self, kind, args):
         refused(f"{K}({kind} s {args})", "mover-signatures")
+
+    @pytest.mark.parametrize("kind", MOVERS)
+    @pytest.mark.parametrize(
+        "effect, plain",
+        [
+            ("(let ((q (go))) q)", "(go)"),
+            ("(let ((q m)) q)", "m"),
+            ("(let ((q c)) (grow q))", "(grow c)"),
+            ("(let ((a 1) (b (* 2 a))) (move k (to b)))", "(move k (to (* 2 1)))"),
+        ],
+    )
+    def test_a_let_that_is_the_effect(self, kind, effect, plain):
+        src = K + "(scene s (circle c (r 1))) (animation grow ((circle p)) (move p.r (to 2))) "
+
+        def steps(effect: str):
+            d = mtpc(f"{src}({kind} b {effect})")
+            return [o.get("steps") for o in d["objects"] if o["kind"] == "animation"]
+
+        assert steps(effect) == steps(plain) != [None]
+
+    @pytest.mark.parametrize("kind", MOVERS)
+    def test_a_let_that_is_the_effect_and_holds_no_movement(self, kind):
+        refused(f"{K}({kind} b (let ((q 3)) q))", "mover-signatures")
 
     def test_the_labels_of_a_play_may_be_left_out(self):
         accepted(f"{K}(play s (go))")
