@@ -37,7 +37,7 @@ The top level of a source holds only forms whose heads are in these tables, with
 |---|---|---|
 | `canvas` | core | {doc}`page-interface`, {doc}`lifecycle` |
 | `readout` | core | {doc}`page-interface` |
-| `display` | core | {doc}`page-interface` |
+| `display` | core | {numref}`display-signature`, {doc}`page-interface` |
 | `slider` | core | {doc}`page-interface`, {doc}`reactivity` |
 | `button` | core | {doc}`page-interface`, {doc}`reactivity` |
 | `play` | core | {doc}`page-interface`, {doc}`time` |
@@ -293,7 +293,7 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 | `toggle-duration`, `toggle-ease` | core | a clause | {doc}`time`, {doc}`page-interface` |
 | a name or a compound in a canvas, such as `s`, `{s t}` or `(when c d)` | core | a name or a compound | {doc}`page-interface` |
 | `font` on a readout | core | a clause | {doc}`page-interface` |
-| `kind` on a display | core | a clause | {doc}`page-interface` |
+| `kind` on a display | core | a clause | {numref}`display-signature` |
 | a movement on a control or a listener | core | a positional argument of a writer | {doc}`reactivity`, {doc}`time` |
 | the target of `toggle` | core | a name | {doc}`reactivity` |
 | `(on-pointermove T)` with a target `T` | syntactic sugar | a declaration | {numref}`sugar-rewrites` |

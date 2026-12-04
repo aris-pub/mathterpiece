@@ -2217,6 +2217,8 @@ class _Prover:
                     )
                 if kind == "readout" and _label(x) == "font":
                     self.readout_font(x)
+                if kind == "display" and _label(x) == "kind":
+                    self.display_kind(x)
         if (
             kind in LISTENER_HEADS
             and self.view is not None
@@ -2318,6 +2320,21 @@ class _Prover:
             self.check(self.expr(x.items[1]), Obj("font"), x.items[1], "the font of a readout")
         finally:
             self.in_page -= 1
+
+    def display_kind(self, x: Form) -> None:
+        """(kind K) of a display: 'block' or 'inline', known when compiling (Rule
+        display-signature)."""
+        value = self.known(x.items[1]) if len(x.items) == 2 else None
+        if value is NOT_KNOWN:
+            self.fail(
+                "the kind of a display is known when compiling",
+                x,
+                rules=("display-signature", "known-when-compiling"),
+            )
+        if value not in ("block", "inline"):
+            self.fail(
+                "the kind of a display is 'block' or 'inline'", x, rules=("display-signature",)
+            )
 
     def formula_terms(self, string: Node) -> None:
         """The terms of a formula whose string is not written as a literal, which the rewrite
