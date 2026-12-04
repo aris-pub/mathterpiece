@@ -199,7 +199,7 @@ export class DrawMemo {
 /**
  * How a canvas draws the shapes that have an on-show or on-hide in it (mtp-7i3j): rt is what it
  * draws from, the scene with each stand-in in place of its shape. Such a shape is drawn as its
- * stand-in or its original, or not at all while hidden, and never faded by toggle-duration.
+ * stand-in or its original, or not at all while hidden.
  */
 export interface Showing {
   rt: Runtime;
@@ -225,16 +225,16 @@ let svgs = 0;
 
 /**
  * Draws a canvas: what it shows, and the shapes each of its items gives. shownBy gives the k-th
- * item's shapes and how visible each is, from 0 (not drawn) to 1, for a canvas toggling them; by
- * default, the shapes the item gives now, each fully visible. memo keeps what is drawn for the
- * next drawing of the same SVG. fitted is the box that the copy shows, for a canvas with no view
- * box of its own (fitBox).
+ * item's shapes and whether each is shown. A shape is not shown when the item no longer gives it
+ * but its stand-in still hides. By default, shownBy gives the shapes that the item gives now, each
+ * shown. memo keeps what is drawn for the next drawing of the same SVG. fitted is the box that the
+ * copy shows, for a canvas with no view box of its own (fitBox).
  */
 export function draw(
   rt: Runtime,
   canvas: number,
   svg?: SVGSVGElement,
-  shownBy?: (k: number) => [number, number][],
+  shownBy?: (k: number) => [number, boolean][],
   look?: Look,
   memo?: DrawMemo,
   showing?: Showing,
@@ -248,8 +248,8 @@ export function draw(
   const view = rt.objects[canvas]!;
   const shows = view.shows ?? [];
   const items = itemsOf(view);
-  const shapes = items.map((item, k): [number, number][] =>
-    shownBy ? shownBy(k) : shapesOf(rt.evaluate(item)).map((id) => [id, 1]),
+  const shapes = items.map((item, k): [number, boolean][] =>
+    shownBy ? shownBy(k) : shapesOf(rt.evaluate(item)).map((id) => [id, true]),
   );
   let j = 0;
   background(rt, shows.flatMap((s) => (typeof s === "number" ? [s] : shapes[j++]!.map(([id]) => id))), out);
@@ -266,21 +266,11 @@ export function draw(
       drawObject(pass, shown, top.children, unitsPerPx);
       continue;
     }
-    for (const [id, level] of shapes[k++]!) {
-      // Such an item is faded shape by shape, so its shapes with an on-show or on-hide are not.
-      if (showing?.around(id)) {
-        drawObject(pass, id, top.children, unitsPerPx, level);
-        continue;
-      }
-      if (level <= 0) continue;
-      let into = top.children;
-      if (level < 1) {
-        // A canvas toggles a shape, showing or hiding it, over its toggle-duration.
-        const g = node("g", { "data-mtp-toggle": "", opacity: level });
-        top.children.push(g);
-        into = g.children;
-      }
-      drawObject(pass, id, into, unitsPerPx);
+    for (const [id, shown] of shapes[k++]!) {
+      // A shape that holds one with an on-show or on-hide is drawn while that one's stand-in
+      // hides, so that the stand-in is on the page.
+      if (showing?.around(id)) drawObject(pass, id, top.children, unitsPerPx, shown);
+      else if (shown) drawObject(pass, id, top.children, unitsPerPx);
     }
   }
   placed = new Set();
@@ -329,9 +319,8 @@ function patchChildren(parent: Element, want: Drawn[], spare?: Spare): void {
   if (start === want.length && start === children.length) return;
   const keyed = new Map<string, Element[]>();
   const loose = new Map<string, Element[]>();
-  // A shape a canvas starts or stops toggling moves out of or into the <g> that fades it, and a
-  // shape partly drawn is inside a <g> too (data-mtp-drawn), so the shapes inside those are
-  // kept as well.
+  // A shape that is partly drawn is inside a <g> (data-mtp-drawn), so the shapes inside those
+  // are kept as well.
   const inner = new Map<string, Element[]>();
   const add = (pool: Map<string, Element[]>, k: string, el: Element) => {
     const list = pool.get(k);
@@ -344,7 +333,7 @@ function patchChildren(parent: Element, want: Drawn[], spare?: Spare): void {
     const id = was.attrs["data-mtp-id"];
     if (id === undefined) add(loose, was.tag, el);
     else add(keyed, `${was.tag}#${id}`, el);
-    if (was.attrs["data-mtp-toggle"] === undefined && was.attrs["data-mtp-drawn"] === undefined) continue;
+    if (was.attrs["data-mtp-drawn"] === undefined) continue;
     for (const c of Array.from(el.children)) {
       const w = DRAWN.get(c);
       const cid = w?.attrs["data-mtp-id"];
@@ -488,11 +477,11 @@ function background(rt: Runtime, shown: number[], svg: SVGSVGElement): void {
   }
 }
 
-function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, fade = 1): void {
+function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, shown = true): void {
   const rt = pass.rt;
   const o = rt.objects[i]!;
   if (o.kind === "scene") {
-    for (const m of o.members ?? []) drawObject(pass, m, into, unitsPerPx, fade);
+    for (const m of o.members ?? []) drawObject(pass, m, into, unitsPerPx, shown);
     return;
   }
   if (o.kind === "group" || o.kind === "instance") {
@@ -503,7 +492,7 @@ function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, fa
     const inside = o["fixed-size"] ? 1 : unitsPerPx;
     if (o["fixed-size"]) g.attrs["data-mtp-fixed-size"] = "";
     if (o.clip !== undefined) clipTo(pass, i, o.clip, g, inside);
-    for (const m of o.members ?? []) drawObject(pass, m, g.children, inside, fade);
+    for (const m of o.members ?? []) drawObject(pass, m, g.children, inside, shown);
     into.push(g);
     return;
   }
@@ -517,11 +506,8 @@ function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, fa
       into.push(...drawn);
       return;
     }
-  } else if (fade < 1) {
-    if (fade <= 0) return;
-    const g = node("g", { "data-mtp-toggle": "", opacity: fade });
-    into.push(g);
-    into = g.children;
+  } else if (!shown) {
+    return;
   }
   const memo = pass.memo && keepable(rt, i) ? pass.memo : null;
   const kept = memo?.shapes.get(i);

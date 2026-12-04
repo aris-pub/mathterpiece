@@ -150,9 +150,6 @@ VIEW_HEADS = frozenset({"canvas", "readout", "display"})
 LISTENER_HEADS = frozenset(
     h for h, sigs in SIGNATURES.items() if any("listener" in s["like"] for s in sigs)
 ) | frozenset({"on-view", "on-ready", "on-live", "on-quiet", "on-show", "on-hide"})
-# Named arguments of a canvas that the compiler takes but that no text of docs/spec describes, so
-# they are not in its signature (Rule canvas-signature).
-CANVAS_UNSPECIFIED = frozenset({"toggle-duration", "toggle-ease"})
 # Forms whose body is a scope of its own (Rule scopes).
 CONDITION_HEADS = frozenset({">=", ">", "<=", "<", "length", "one-of", "const"})
 # (like positioned) stands for (x:real 0) (y:real 0) (docs/spec/scene.md).
@@ -930,7 +927,7 @@ class _Resolver:
         return result
 
     def view(self, node: Form, scope: _Scope, head: str) -> Form:
-        labels = set(_merged(head)["named"]) | (CANVAS_UNSPECIFIED if head == "canvas" else set())
+        labels = set(_merged(head)["named"])
         name = self.define(node.items[1], scope, head)
         out = []
         for x in node.items[2:]:

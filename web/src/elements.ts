@@ -30,7 +30,6 @@ import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
 import { Showings } from "./standins.ts";
 import { DrawMemo, type Look, draw, elementsMade, fitBox, fontCss, lookBox, shapesOf, viewOf, zoom } from "./svg.ts";
-import { type Ease, applyEase } from "./transitions.ts";
 
 export { SPEC_VERSION };
 // The model has loaded (docs/page-interface.md, "Events").
@@ -520,7 +519,7 @@ export class MtpCanvas extends MtpPart {
     const dragends = model.dragends!;
     const showings = new Showings(rt, canvas, scheduler, () => this.redraw());
     this.showings = showings;
-    const toggles = new Toggles(rt, canvas, scheduler, () => this.redraw(), showings);
+    const toggles = new Toggles(rt, canvas, showings);
     const look: Look = { scale: 1, dx: 0, dy: 0 };
     const pointer = new Pointer(rt, canvas);
     // The shape a tap selected, to move by the next tap, as the drag from the press point there.
@@ -877,35 +876,24 @@ export class MtpCanvas extends MtpPart {
   }
 }
 
-// How visible each shape a canvas item gives is: the canvas's own state. When an item starts or
-// stops giving a shape, a toggle moves that shape's level over the canvas's toggle-duration with
-// its toggle-ease. Turning back midway covers only what is left, at the same speed. A shape with
-// an on-show or on-hide is not faded so: its listeners show and hide it (mtp-7i3j), and a shape
-// an item no longer gives is kept while one of its stand-ins still hides.
+// The shapes that each canvas item gives, and the ones that it no longer gives but that are still
+// drawn while one of their stand-ins hides (mtp-7i3j). A shape with no on-show or on-hide is
+// shown or hidden at once: a canvas fades nothing by itself (the author, 2026-12-04).
 class Toggles {
-  // Each item's shapes, by "k:id", and how far each is shown, from 0 to 1.
-  private levels = new Map<string, number>();
+  // Each item's shapes, by "k:id", and whether each is shown.
+  private shown = new Map<string, boolean>();
   private wanted = new Set<string>();
   // Each item's shapes in the order to draw them: those it gives now, then those leaving.
   private order: number[][] = [];
-  private moving = false;
-  private duration: number;
-  private ease: Ease;
 
   constructor(
     private rt: Runtime,
     private canvas: number,
-    private scheduler: Scheduler,
-    private redraw: () => void,
     private showings: Showings,
   ) {
-    const view = rt.objects[canvas]!;
-    const tr = view.transition === null || view.transition === undefined ? null : rt.objects[view.transition]!;
-    this.duration = tr?.duration ?? 0;
-    this.ease = (tr?.ease as Ease | null) ?? "linear";
     this.order = this.now();
     this.wanted = this.keys(this.order);
-    for (const key of this.wanted) this.levels.set(key, 1);
+    for (const key of this.wanted) this.shown.set(key, true);
   }
 
   private now(): number[][] {
@@ -916,7 +904,7 @@ class Toggles {
     return new Set(order.flatMap((ids, k) => ids.map((id) => `${k}:${id}`)));
   }
 
-  /** Starts moving each shape toward whether its item gives it now. */
+  /** Shows each shape that its item gives now, and hides the others. */
   follow(): void {
     const now = this.now();
     const wanted = this.keys(now);
@@ -925,42 +913,23 @@ class Toggles {
       this.showings.follow(new Set([...bare, ...now.flat()]));
     }
     const held = (key: string) => this.showings.holds(Number(key.slice(key.indexOf(":") + 1)));
-    for (const [key, level] of this.levels) if (level <= 0 && !wanted.has(key) && !held(key)) this.levels.delete(key);
+    for (const [key, on] of this.shown) if (!on && !wanted.has(key) && !held(key)) this.shown.delete(key);
     const same = wanted.size === this.wanted.size && [...wanted].every((key) => this.wanted.has(key));
     // Leaving shapes keep their place after the ones the item gives now, until they are gone.
     this.order = now.map((ids, k) => [...ids, ...(this.order[k] ?? []).filter((id) => !ids.includes(id))]);
     if (same) return;
     this.wanted = wanted;
-    for (const key of wanted) if (!this.levels.has(key)) this.levels.set(key, 0);
-    if (this.duration <= 0) {
-      for (const key of [...this.levels.keys()]) {
-        if (wanted.has(key)) this.levels.set(key, 1);
-        else if (held(key)) this.levels.set(key, 0);
-        else this.levels.delete(key);
-      }
-      return;
+    for (const key of wanted) this.shown.set(key, true);
+    for (const key of [...this.shown.keys()]) {
+      if (wanted.has(key)) continue;
+      if (held(key)) this.shown.set(key, false);
+      else this.shown.delete(key);
     }
-    if (this.moving) return;
-    this.moving = true;
-    this.scheduler.addTicker((seconds) => {
-      const step = seconds / this.duration;
-      this.moving = false;
-      for (const [key, level] of this.levels) {
-        const next = this.wanted.has(key) ? Math.min(level + step, 1) : Math.max(level - step, 0);
-        if (next <= 0 && !this.wanted.has(key) && !held(key)) this.levels.delete(key);
-        else this.levels.set(key, next);
-        if (next !== (this.wanted.has(key) ? 1 : 0)) this.moving = true;
-      }
-      this.redraw();
-      return this.moving;
-    });
   }
 
-  /** The k-th item's shapes to draw, and how visible each is. */
-  shownBy(k: number): [number, number][] {
-    return (this.order[k] ?? [])
-      .filter((id) => this.levels.has(`${k}:${id}`))
-      .map((id) => [id, applyEase(this.ease, this.levels.get(`${k}:${id}`)!, (f) => this.rt.heldFn(f))]);
+  /** The k-th item's shapes to draw, and whether each is shown. */
+  shownBy(k: number): [number, boolean][] {
+    return (this.order[k] ?? []).filter((id) => this.shown.has(`${k}:${id}`)).map((id) => [id, this.shown.get(`${k}:${id}`)!]);
   }
 }
 

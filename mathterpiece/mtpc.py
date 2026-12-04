@@ -342,7 +342,6 @@ class Writer:
             d["steps"] = self.step(o.data["steps"])
         elif kind == "canvas":
             d["shows"] = [s if isinstance(s, int) else self.attribute(s) for s in o.data["shows"]]
-            d["transition"] = o.data["transition"]
             d["attrs"] = attrs
             if o.data.get("fit"):
                 d["fit"] = True

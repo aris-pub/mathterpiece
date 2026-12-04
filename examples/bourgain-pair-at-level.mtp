@@ -3,7 +3,7 @@
 ; (1 − 1/b)², either ≤, or the term 1/b², to highlight the part of the tree it explains; click it
 ; again to clear it. A box shows behind the colored terms while the pointer is on them.
 ; Each highlight is a group of its own, drawn over the tree while its piece is picked, so the
-; canvas fades it in and out.
+; canvas can fade it in and out.
 ; Coordinates are the original SVG's, with y pointing down, negated.
 
 (import house ink soft red green blue)
@@ -106,7 +106,15 @@
   (group join-highlight
     (line_ (from [mid[0] level2]) (to [mid[1] level2]) (stroke ink) (stroke-width 3.5))))
 
-(canvas figure (x 0) (y -182) (width 300) (height 162) (toggle-duration 0.25)
+; A part of the tree fades in and out over a quarter of a second as a piece is picked.
+(animation appear ((shape s))
+  doc@'s fades in.'
+  (at-once (move s.drawn (to 1) (duration 0)) (move s.opacity (from 0) (duration 0.25))))
+(animation vanish ((shape s))
+  doc@'s fades out.'
+  (in-order (move s.opacity (to 0) (duration 0.25)) (move s.drawn (to 0) (duration 0))))
+
+(canvas figure (x 0) (y -182) (width 300) (height 162)
   doc@'The tree, the points, and the highlight of the piece picked.'
   axes
   (when (none? shown) whole)
@@ -118,7 +126,10 @@
   rings
   (when (not (or (= shown 'b2') (= shown 'hi'))) ring-outside)
   (when (or (= shown 'b2') (= shown 'hi')) ring-in-y)
-  names)
+  names
+  (foreach s {whole faint gap-highlight both-highlight join-highlight ring-outside ring-in-y}
+    (on-show s (appear s))
+    (on-hide s (vanish s))))
 
 (func lit ((piece|none p) (piece mine))
   doc@'Full when nothing is picked or this piece is, dim otherwise.'

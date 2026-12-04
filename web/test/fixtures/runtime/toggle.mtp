@@ -1,7 +1,15 @@
 (bool show false)
 (scene s (circle c) (circle d))
-(canvas v (pan true) (zoom 1 10) (toggle-duration 1) c (when show d))
+; The on-show and on-hide of v and swap fade a shape in or out over a second. The other canvases
+; show and hide a shape at once.
+(animation appear ((shape who))
+  (at-once (move who.drawn (to 1) (duration 0)) (move who.opacity (from 0) (duration 1))))
+(animation vanish ((shape who))
+  (in-order (move who.opacity (to 0) (duration 1)) (move who.drawn (to 0) (duration 0))))
+(canvas v (pan true) (zoom 1 10) c (when show d) (on-show d (appear d)) (on-hide d (vanish d)))
 (canvas still (pan true) (zoom 1 10) c (when show d))
 (canvas stack (pan true) (zoom 1 10) (when show d) c)
-(canvas swap (pan true) (zoom 1 10) (toggle-duration 1) (if show d c))
+(canvas swap (pan true) (zoom 1 10) (if show d c)
+  (on-show c (appear c)) (on-hide c (vanish c))
+  (on-show d (appear d)) (on-hide d (vanish d)))
 (canvas pair (pan true) (zoom 1 10) (when show {c d}))

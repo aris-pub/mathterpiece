@@ -117,7 +117,6 @@ describe("rule control-arguments: every control takes a label, active, in, prior
         access: "page",
         name: "v",
         shows: [VARS.length + 1],
-        transition: null,
         fit: true,
         attrs: { pan: bool(true), zoom: bool(true), "zoom-max": num(10), "zoom-min": num(1), transform },
       };
