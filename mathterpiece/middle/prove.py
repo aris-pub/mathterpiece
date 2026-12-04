@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass
 from fractions import Fraction
 
+from mathterpiece import colors
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
@@ -5414,6 +5415,32 @@ class _Prover:
         t = self.part_of(node, value, whole, label)
         return union(t, NONE) if nullable and t != UNKNOWN else t
 
+    def check_channel(self, color: Node, label: str, at: Node) -> None:
+        """A channel of a color known when compiling is an error when its light value and its
+        dark value differ (Rule light-and-dark-values). A color known in each copy of a foreach
+        is checked in each copy."""
+        found = [self.known(color)]
+        loops = self.loops_read([color]) if found[0] is NOT_KNOWN else []
+        if loops:
+            direct, indirect = self.names_read(color)
+            found = [
+                self.evaluate_in(color, self.with_lets(color, values))
+                for values in self.loop_copies(loops, {})
+                if self.reached(tuple(loops), values, direct, indirect)
+            ]
+        k = 1 + 2 * "rgba".index(label)
+        for v in found:
+            if not isinstance(v, str) or not v.startswith(colors.LIGHT_DARK):
+                continue
+            if colors.light(v)[k : k + 2] == colors.dark(v)[k : k + 2]:
+                continue
+            self.fail(
+                f"the channel '{label}' of this color differs between its light value and its"
+                " dark value, so it has no single value",
+                at,
+                rules=("light-and-dark-values",),
+            )
+
     def chooses_attribute(self, whole: Type) -> bool:
         """Whether a string K of (. X K) always chooses an attribute of X, by the type of X."""
         if isinstance(whole, Obj):
@@ -5479,6 +5506,8 @@ class _Prover:
                 rules=("what-reads-what",),
             )
         t = UNKNOWN
+        if whole == COLOR and label in PRIMITIVE_PARTS[COLOR]:
+            self.check_channel(use, label, key)
         if whole == POINT and (label in ("x", "y") or isinstance(key, IntLit)):
             t = REAL
         elif whole in (POINT, COMPLEX) and label == "mod":

@@ -253,6 +253,7 @@ no message in this spec yet.
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
 | {numref}`random-calls` | rewrite | a name that refers to a random function is written other than as the head of a call | "N is only called, as (N …)" |
+| {numref}`light-and-dark-values` | prove | a channel A of a color known when compiling has one value in the light value of the color and another in its dark value | "the channel 'A' of this color differs between its light value and its dark value, so it has no single value" |
 
 :::{admonition} Code differs
 :class: note

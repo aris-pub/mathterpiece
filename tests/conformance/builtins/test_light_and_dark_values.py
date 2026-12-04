@@ -4,7 +4,11 @@ A color whose light value and dark value differ is written "light-dark(#rrggbbaa
 the .mtpc (docs/spec/compiled-format.md), and a color whose two values are the same as one
 "#rrggbbaa"."""
 
-from ._shared import pytest, rule, value
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.compile import prove_forms
+from mathterpiece.parse import parse
+
+from ._shared import accepted, pytest, rule, value
 
 BLACK_WHITE = "(light-dark #'000000' #'ffffff')"
 WHITE_BLACK = "(light-dark #'ffffff' #'000000')"
@@ -38,3 +42,52 @@ class TestLightAndDarkValues:
     def test_a_mix_whose_two_values_are_the_same_is_one_color(self):
         expr = f"(mix {BLACK_WHITE} {WHITE_BLACK} 0.5)"
         assert value(f"(color v {expr})", "v") == "#808080ff"
+
+
+RED_BLUE = "(light-dark #'red' #'blue')"
+
+
+def channel_error(src: str, channel: str) -> None:
+    """The prove step rejects the source, with an error that names the channel."""
+    with pytest.raises(CompileError, match=rf"'{channel}'.*differ.*light.*dark") as e:
+        prove_forms(parse(src))
+    assert "light-and-dark-values" in e.value.rules
+
+
+@rule("light-and-dark-values")
+class TestChannelsOfALightDarkColor:
+    def test_a_channel_whose_light_and_dark_values_differ_is_a_compile_error(self):
+        channel_error(f"(color k const@{RED_BLUE}) (real v const@k.r)", "r")
+
+    def test_a_channel_whose_light_and_dark_values_are_the_same_is_that_number(self):
+        src = "(color k const@(light-dark #'ff0000' #'ff00ff')) (real v const@k.r)"
+        assert value(src, "v") == 1
+
+    def test_each_channel_is_checked_apart(self):
+        decl = "(color k const@(light-dark #'ff0000' #'ff00ff'))"
+        assert value(f"{decl} (real v k.g)", "v") == 0
+        assert value(f"{decl} (real v k.a)", "v") == 1
+        channel_error(f"{decl} (real v k.b)", "b")
+
+    def test_a_color_that_is_known_when_compiling_without_const(self):
+        channel_error("(color c const@#'red') (color k (light-dark c #'blue')) (real v k.r)", "r")
+
+    def test_a_channel_of_an_expression(self):
+        channel_error(f"(real v (. {RED_BLUE} 'b'))", "b")
+
+    def test_a_mix_whose_two_values_are_the_same_has_channels(self):
+        src = f"(color k const@(mix {BLACK_WHITE} {WHITE_BLACK} 0.5)) (real v k.r)"
+        assert value(src, "v") == 128 / 255
+
+    def test_a_copy_of_a_foreach(self):
+        src = (
+            f"(list[color] cs const@{{#'red' {RED_BLUE}}}) (foreach i 2 (real @'v-{{i}}' cs[i].r))"
+        )
+        channel_error(src, "r")
+
+    def test_a_foreach_whose_copies_all_have_one_red(self):
+        src = (
+            "(list[color] cs const@{#'red' (light-dark #'ff0000' #'ff00ff')}) "
+            "(foreach i 2 (real @'v-{i}' cs[i].r))"
+        )
+        accepted(src)
