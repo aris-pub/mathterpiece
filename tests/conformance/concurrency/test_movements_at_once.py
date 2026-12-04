@@ -75,6 +75,27 @@ class TestMovementsAtOnce:
         accepted(button("(at-once (move pl.x (to 3)) (move pl.y (to 3)))"))
         compile_error(button("(at-once (move pl.x (to 3)) (move pl.points (to {[0 0] [2 0]})))"))
 
+    def test_two_items_of_one_list(self):
+        # A write to an item puts a new list into the variable, so both write to it (Rule
+        # writable-targets).
+        xs = "(list[real] xs {1 2 3}) "
+        compile_error(xs + button("(at-once (move xs[0] (to 5)) (move xs[1] (to 5)))"))
+        compile_error(xs + button("(at-once (move xs[0] (to 5)) (move xs (to {0 0 0})))"))
+
+    def test_an_item_of_the_points_and_the_x_of_a_polyline(self):
+        compile_error(button("(at-once (move pl.x (to 3)) (move pl.points[1] (to [2 2])))"))
+        compile_error(button("(at-once (move pl.y (to 3)) (move pl.points[0] (to [2 2])))"))
+
+    def test_the_x_and_the_y_of_an_end_of_a_line(self):
+        def line(movements: str) -> str:
+            return f"(scene s (line ln (from [0 0]) (to [1 1]))) (button b (at-once {movements}))"
+
+        accepted(line("(move ln.from.x (to 1)) (move ln.from.y (to 1))"))
+        accepted(line("(move ln.from[0] (to 1)) (move ln.to.x (to 1))"))
+        compile_error(line("(move ln.from.x (to 1)) (move ln.from[0] (to 2))"))
+        compile_error(line("(move ln.from.x (to 1)) (move ln.from (to [1 1]))"))
+        compile_error(line("(move ln.from.y (to 1)) (move ln.y (to 2))"))
+
     def test_the_pos_and_the_x_of_a_shape(self):
         accepted(
             button("(at-once (move c.pos (to [1 1]) (duration 1)) (move c.r (to 2) (duration 1)))")

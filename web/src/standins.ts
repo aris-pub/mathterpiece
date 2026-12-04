@@ -9,7 +9,7 @@
 import type { Obj } from "./doc.ts";
 import type { Scheduler } from "./animate.ts";
 import { Player, type Stage, type StageMove } from "./player.ts";
-import { Runtime, percent } from "./runtime.ts";
+import { Runtime, itemAt, itemOf, percent, withItem } from "./runtime.ts";
 import type { Showing } from "./svg.ts";
 import { along } from "./transitions.ts";
 
@@ -63,6 +63,8 @@ function plus(a: unknown, b: number | number[]): unknown {
   if (Array.isArray(a) && Array.isArray(b)) return a.map((x, k) => (x as number) + (b[k] ?? 0));
   return a;
 }
+
+const isPoint = (p: unknown): p is number[] => Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "number");
 
 function minus(a: unknown, b: unknown): number | number[] {
   if (typeof a === "number" && typeof b === "number") return a - b;
@@ -373,6 +375,22 @@ export class Showings implements Showing {
     const from = move.fromGiven ? move.from : start?.now;
     const to = move.toGiven ? move.to : start?.base;
     const v = leaf === id ? value : along(from, to, move.along, move.moves);
+    const item = itemOf(attr);
+    if (item) {
+      // A write to the x or the y of a point is held as an offset from the point in the scene, as
+      // the other writes to a stand-in are. A write to any other item is held as a new value.
+      const held = item[0]!;
+      const here = this.original(leaf, held);
+      const was = s.own.get(held);
+      if (typeof v === "number" && isPoint(here) && (!was || was.kind === "offset")) {
+        const by = withItem(was?.by ?? [0, 0], item[1], minus(v, itemAt(here, item[1])));
+        if (by !== undefined) s.own.set(held, { kind: "offset", by: by as number[] });
+      } else {
+        const whole = withItem(this.standInValue(leaf, held), item[1], v);
+        if (whole !== undefined) s.own.set(held, { kind: "value", value: whole });
+      }
+      return;
+    }
     if (attr === "drawn" || move.moves === "jump" || move.moves === "list") {
       s.own.set(attr, { kind: "value", value: v });
       return;
@@ -403,6 +421,8 @@ export class Showings implements Showing {
 
   // The original's value: the scene's, or its last one when it has stopped existing.
   private original(id: number, attr: string): unknown {
+    const item = itemOf(attr);
+    if (item) return itemAt(this.original(id, item[0]!), item[1]);
     const snap = this.frozenAt(id);
     if (!snap) return this.scene.value(id, attr);
     if (snap.values.has(attr)) return snap.values.get(attr);
@@ -416,6 +436,8 @@ export class Showings implements Showing {
   }
 
   private standInValue(leaf: number, attr: string): unknown {
+    const item = itemOf(attr);
+    if (item) return itemAt(this.standInValue(leaf, item[0]!), item[1]);
     const s = this.states.get(leaf)?.standIn;
     if (!s) return this.original(leaf, attr);
     // The reader acts on the shape, not on its stand-in.

@@ -442,6 +442,14 @@ The `"conditions"` of a writer is a list of clamps, one for each of its guards (
 Before the runtime makes a write to that target, it clamps the value to the limit.
 ```
 
+In every `[id, attr]` that a control, a listener, a clamp or a `move` writes to, attr is `null` for a
+variable. A target that is one item of a list or of a point has the index of that item after attr,
+and one more index for an item inside that item: `l[0]` is `[id, null, 0]`, `ln.from.x` is
+`[id, "from", 0]`, and the y of the first point of a list of points `ps` is `[id, null, 0, 1]`. An
+index below 0 counts back from the end. The runtime writes to such a target by putting a new list
+or point, with only that item changed, into the variable or the attribute
+({numref}`writable-targets`), and makes no write when there is no such item.
+
 ## Animations and transitions
 
 This rule exists so that the runtime can play an animation as a tree of steps.
