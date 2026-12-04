@@ -1982,6 +1982,20 @@ function sharedNumber(rt: Runtime, target: Target, fallback: number): number | n
   return values.every((v) => v === values[0]) ? values[0]! : null;
 }
 
+/** Stands for the value of a target whose containers hold different values. */
+const MIXED = Symbol("mixed");
+
+/** The value that every container of a target holds, or MIXED while they hold different values
+ * (docs/spec/controls.md, rules select-options, multi-select and text-field). A container in a
+ * copy of a foreach that does not exist now is left out. */
+function sharedValue(rt: Runtime, [id, attr]: Target): unknown {
+  const holders = rt.holders(id, attr);
+  if (holders.length === 1 && holders[0] === id) return rt.value(id, attr);
+  const values = holders.filter((h) => rt.exists(h)).map((h) => rt.value(h, attr));
+  if (values.length === 0) return null;
+  return values.every((v) => equal(v, values[0])) ? values[0] : MIXED;
+}
+
 /** A value brought into the writer's guards on its target (docs/spec/well-formedness.md, rule
  * writer-guards). */
 function guarded(rt: Runtime, writer: Obj, [id, attr]: Target, v: unknown): unknown {
@@ -2303,21 +2317,21 @@ export class MtpDial extends MtpPart {
     wrap.append(label.span, face);
     this.replaceChildren(wrap);
 
-    const now = (): number => {
-      const v = rt.value(target[0], target[1]);
-      return typeof v === "number" ? v : lo;
-    };
+    // The target's value, or null while its containers hold different values.
+    const shown = (): number | null => sharedNumber(rt, target, lo);
+    // A dial that shows no value steps from the start of the ring, as a slider does.
+    const now = (): number => shown() ?? lo;
     let held = false;
     let ticksShown = "";
     this.refresh = () => {
       const s = scale();
-      const v = now();
-      const f = fractionOf(s, v);
+      const v = shown();
+      const f = fractionOf(s, v ?? lo);
       const [x, y] = onRing(f);
       thumb.style.left = `${50 + x}%`;
       thumb.style.top = `${50 + y}%`;
-      arc.setAttribute("d", f > 0 ? `M 0 ${-RING_R} A ${RING_R} ${RING_R} 0 ${f > 0.5 ? 1 : 0} 1 ${x} ${y}` : "");
-      const text = shownNumber(rt, type, v);
+      arc.setAttribute("d", v !== null && f > 0 ? `M 0 ${-RING_R} A ${RING_R} ${RING_R} 0 ${f > 0.5 ? 1 : 0} 1 ${x} ${y}` : "");
+      const text = v === null ? "" : shownNumber(rt, type, v);
       value.textContent = text;
       const on = usable(rt, id);
       setThumb(thumb, v, lo, hi, text, on);
@@ -2608,7 +2622,11 @@ export class MtpTextField extends MtpPart {
     wrap.append(label.span, box, live);
     this.replaceChildren(wrap);
 
-    const now = () => String(rt.value(target[0], target[1]) ?? "");
+    // The field is empty while the containers of its target hold different strings.
+    const now = () => {
+      const v = sharedValue(rt, target);
+      return v === MIXED ? "" : String(v ?? "");
+    };
     let dirty = false;
     this.refresh = () => {
       if (!dirty && field.value !== now()) field.value = now();
@@ -2623,7 +2641,7 @@ export class MtpTextField extends MtpPart {
       if (usable(rt, id)) jumpTo(rt, scheduler, this, obj, target, typed);
       field.value = now();
       this.refresh();
-      if (now() !== typed) refuse(box, live, `“${typed}” is not allowed.`);
+      if (sharedValue(rt, target) === MIXED || now() !== typed) refuse(box, live, `“${typed}” is not allowed.`);
     };
     field.addEventListener("input", () => (dirty = true));
     field.addEventListener("keydown", (e) => {
@@ -2692,8 +2710,10 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
   wrap.append(label.span);
   part.replaceChildren(wrap);
 
+  // While the containers of the target hold different values, no option is shown chosen, and a
+  // multi-select adds the chosen option to an empty list.
   const list = (): unknown[] => {
-    const v = rt.value(target[0], target[1]);
+    const v = sharedValue(rt, target);
     return Array.isArray(v) ? v : [];
   };
   const here = () => choices.map((c) => c.exists());
@@ -2701,8 +2721,8 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
     const shown = here();
     const values = choices.map((c) => c.value());
     if (many) return chosenIn(list(), values).map((c, i) => c && shown[i]!);
-    const now = rt.value(target[0], target[1]);
-    const at = values.findIndex((v, i) => shown[i] && equal(v, now));
+    const now = sharedValue(rt, target);
+    const at = now === MIXED ? -1 : values.findIndex((v, i) => shown[i] && equal(v, now));
     return values.map((_, i) => i === at);
   };
   // A multi-select counts only the options that are shown, so the value of an option that is

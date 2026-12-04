@@ -76,3 +76,34 @@ describe("rule multi-select: a source that the compiler compiles", () => {
     expect(valueOf(model, "curves")).toEqual([0, 2]);
   });
 });
+
+describe("rule multi-select: a multi-select whose target stands for several containers", () => {
+  function spread(lists: [string, string]) {
+    const lines = `(polyline a (points {${lists[0]}})) (polyline b (points {${lists[1]}}))`;
+    const source = `(scene sc (group g ${lines})) (multi-select shown g.points (kind 'buttons') (opt [0 0]) (opt [1 1]) (opt [2 2]))`;
+    const model = page(`<mtp-multi-select model="m" name="shown"></mtp-multi-select>`, compile(source));
+    const rt = model.runtime!;
+    return { rt, lists: () => ["a", "b"].map((n) => rt.value(rt.id(n), "points")) };
+  }
+  const chosen = () => [1, 2, 3].map((i) => option(i).getAttribute("aria-pressed") === "true");
+
+  it("shows no option chosen while they hold different lists", () => {
+    spread(["[0 0]", "[0 0] [1 1]"]);
+    expect(document.querySelector("mtp-multi-select .mtp-error")).toBeNull();
+    expect(chosen()).toEqual([false, false, false]);
+  });
+
+  it("writes to each of them the list with only the option chosen, since none was shown chosen, and then shows it", () => {
+    const { lists } = spread(["[0 0]", "[0 0] [1 1]"]);
+    option(3).click();
+    expect(lists()).toEqual([[[2, 2]], [[2, 2]]]);
+    expect(chosen()).toEqual([false, false, true]);
+  });
+
+  it("shows their list while they all hold the same one", () => {
+    const { rt } = spread(["[0 0] [2 2]", "[0 0] [2 2]"]);
+    expect(chosen()).toEqual([true, false, true]);
+    rt.write(rt.id("a"), "points", [[1, 1]]);
+    expect(chosen()).toEqual([false, false, false]);
+  });
+});
