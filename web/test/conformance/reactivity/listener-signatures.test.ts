@@ -111,6 +111,21 @@ describe("rule listener-signatures: the movement of an on-drag or an on-pointerm
     expect([p.v("k"), p.v("j")]).toEqual([4, 1]);
   });
 
+  it("an if of two moves picks its branch again at each motion of the pointer", () => {
+    const choice = "(if (> p.x 0) (move k (to p.x)) (move j (to p.y)))";
+    const p = page(source(`(on-drag c (as p) ${choice})`));
+    p.send("c", "pointerdown", 0, 0);
+    p.send(null, "pointermove", 2, -3);
+    expect([p.v("k"), p.v("j")]).toEqual([2, 0]);
+    p.send(null, "pointermove", -1, -4);
+    expect([p.v("k"), p.v("j")]).toEqual([2, 4]);
+    const q = page(source(`(on-pointermove (as p) ${choice})`));
+    q.send(null, "pointermove", 3, -4);
+    expect([q.v("k"), q.v("j")]).toEqual([3, 0]);
+    q.send(null, "pointermove", -5, -6);
+    expect([q.v("k"), q.v("j")]).toEqual([3, 6]);
+  });
+
   it("a drag of one move keeps the shape under the pointer", () => {
     const p = page(source("(on-drag c (as p) (move c.pos (to p)))"));
     p.send("c", "pointerdown", 0.5, 0);

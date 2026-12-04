@@ -5611,12 +5611,7 @@ class _Prover:
                         x,
                         rules=("pointer-binding",),
                     )
-        movements = [
-            x
-            for x in node.items[1:]
-            if self.is_movement_node(x)
-            and not (kind in ("on-drag", "on-pointermove") and _label(x) == "if")
-        ]
+        movements = [x for x in node.items[1:] if self.is_movement_node(x)]
         if not movements:
             self.fail(
                 f"an {kind} takes a movement",
