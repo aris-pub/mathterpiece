@@ -6,6 +6,7 @@ from ._shared import (
     compile_error,
     effect,
     mtpc,
+    pytest,
     rule,
     same_meaning,
 )
@@ -60,6 +61,24 @@ class TestAnimationMovements:
 
     def test_a_body_may_not_hold_a_use_of_its_own_animation_through_another(self):
         compile_error(button("(ping)", "(animation ping () (pong)) (animation pong () (ping)) "))
+
+    @pytest.mark.parametrize(
+        ("use", "move"),
+        [
+            ("(an)", "(move k (to 1) (duration 0))"),
+            ("(at p)", "(move k (to p.x) (duration 0))"),
+        ],
+    )
+    def test_a_use_as_the_movement_of_an_on_drag(self, use, move):
+        before = (
+            "(real k 0) (scene s (circle c (r 1)))"
+            " (animation an () (move k (to 1) (duration 0)))"
+            " (animation at ((point q)) (move k (to q.x) (duration 0)))"
+        )
+        same_meaning(
+            f"{before} (canvas v s (on-drag c (as p) {use}))",
+            f"{before} (canvas v s (on-drag c (as p) {move}))",
+        )
 
     def test_dice_roll_with_no_argument(self):
         accepted("(import rand dice-roll) (button b (dice-roll))")

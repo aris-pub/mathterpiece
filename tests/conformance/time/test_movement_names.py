@@ -31,6 +31,14 @@ class TestMovementNames:
             button("(in-order (pulse) (wait 1))", PULSE),
         )
 
+    def test_the_name_of_an_animation_with_parameters(self):
+        with_default = "(animation ga ((real t 1)) (move k (to t) (duration 1))) "
+        no_default = "(animation ga ((real t)) (move k (to t) (duration 1))) "
+        mtpc(button("(in-order (ga) (wait 1))", with_default))
+        compile_error(button("(in-order ga (wait 1))", with_default))
+        compile_error(button("(in-order ga (wait 1))", no_default))
+        compile_error(button("(at-once ga (wait 1))", no_default))
+
     def test_a_name_that_is_not_the_name_of_a_movement(self):
         mtpc(button("(in-order grow (wait 1))", SCENE + GROW))
         compile_error(button("(in-order k (wait 1))", SCENE + GROW))

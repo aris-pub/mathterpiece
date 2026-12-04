@@ -1,5 +1,7 @@
 """Conformance tests of the rule listeners-in-views (docs/spec/grammar.md)."""
 
+from mathterpiece.errors import CompileError
+
 from ._shared import accepted, compile_error, mtpc, pytest, rule
 
 
@@ -20,6 +22,20 @@ class TestListenersInViews:
 
     def test_a_listener_on_its_own_view_leaves_out_its_name(self):
         accepted("(real k 0) (scene s) (canvas v s (on-view (move k (to 1) (duration 1))))")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(canvas v s (on-view v (move k (to 1) (duration 1))))",
+            "(canvas v s (on-ready v (move k (to 1) (duration 1))))",
+            "(canvas v s (on-live v (move k (to 1) (duration 1))))",
+            "(readout v 'a' (on-quiet v (move k (to 1) (duration 1))))",
+        ],
+    )
+    def test_a_listener_on_its_own_view_written_with_its_name(self, src):
+        with pytest.raises(CompileError) as e:
+            accepted("(real k 0) (scene s) " + src)
+        assert "listeners-in-views" in e.value.rules
 
     def test_a_listener_has_no_in(self):
         compile_error(
