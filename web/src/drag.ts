@@ -102,12 +102,13 @@ export class Drags {
     const { listener, shape } = found;
     const rt = this.rt;
     if (typeof listener.animation === "number") {
-      // The pointer is measured as for a drag of one move whose target is not the shape's
-      // translate.
-      const fixed = Boolean(rt.objects[shape]!["fixed-size"]);
+      // The pointer is measured as for a drag of one move: from the shape's shift when a move
+      // writes that shift, or its shift-x or shift-y.
+      const animated = new Player(rt, listener.animation, listener.conditions ?? []);
+      const shift = [`${shape}:shift`, `${shape}:shift-x`, `${shape}:shift-y`];
+      const fixed = Boolean(rt.objects[shape]!["fixed-size"]) || animated.targets.some((t) => shift.includes(t));
       const start = (fixed ? rt.value(shape, "translate") : rt.value(shape, "pos")) as Point;
       const grab = fixed ? this.inFrame(rt.parent(shape), scene) : this.ownFrame(shape, scene);
-      const animated = new Player(rt, listener.animation, listener.conditions ?? []);
       this.held = { listener, shape, target: null, grab, start, fixed, animated };
       return true;
     }
@@ -116,9 +117,10 @@ export class Drags {
     if (listener.map) {
       // Where the shape's position is, and the pointer, in the frame the position lives in: a
       // fixed-size group's translate in its container's, any other shape's in its own.
-      // A drag of a shape's own shift starts from that shift, in the frame of its container
-      // (docs/spec/core.md, rule drag-group-shift), as a fixed-size group's does.
-      const fixed = Boolean(rt.objects[shape]!["fixed-size"]) || (target[0] === shape && target[1] === "shift");
+      // A drag of a shape's own shift, shift-x or shift-y starts from its shift, in the frame of
+      // its container (docs/spec/core.md, rule drag-group-shift), as a fixed-size group's does.
+      const shift = target[0] === shape && ["shift", "shift-x", "shift-y"].includes(target[1] ?? "");
+      const fixed = Boolean(rt.objects[shape]!["fixed-size"]) || shift;
       const start = (fixed ? rt.value(shape, "translate") : rt.value(shape, "pos")) as Point;
       const grab = fixed ? this.inFrame(rt.parent(shape), scene) : this.ownFrame(shape, scene);
       this.held = { listener, shape, target, grab, start, fixed, mapped: true };

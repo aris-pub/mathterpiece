@@ -179,14 +179,6 @@ No member is written to: the members are drawn in the frame of the group, so the
 their own positions. `(on-drag g g.x)` is an error twice over: `g.x` of a group is the list of the
 `x` of its members, and a drag writes one number.
 
-:::{admonition} Code differs
-:class: note
-A drag of a group's `shift` follows the rule, but a drag of its `shift-x` or `shift-y` does not: for
-`(on-drag g g.shift-x)`, `Drags.grab` (web/src/drag.ts) starts from the `pos` of the group, which a
-group does not have, and the {term}`runtime` throws "no variable or attribute" at the press. Bead
-mtp-67wi.
-:::
-
 ### `foreach` over a count or a list whose length is known only while drawing
 
 This rule exists so that the compiler handles a `foreach` over a count as a `foreach` over a range, with nothing else to specify.
