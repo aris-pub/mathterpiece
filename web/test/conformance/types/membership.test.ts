@@ -132,6 +132,14 @@ describe("rule membership: values of a union that are held alike while drawing",
     expect(v("g")).toBe(live("(point x [2 3]) (string g f'{x}') (button go (jump x [0 0]))")[1]("g"));
   });
 
+  it("a function of a union with strings is a function", () => {
+    const [, v] = live(
+      "(func h ((func[real real]|string f)) (is f func[real real])) (real k 1) (bool b (h (fn ((real a)) (* a k)))) (bool c (h 'z'))",
+    );
+    expect(v("b")).toBe(true);
+    expect(v("c")).toBe(false);
+  });
+
   it("a string is not equal to a color with the same text", () => {
     const [, v] = live("(string|color x '#ff0000ff') (string|color y #'red') (bool b (= x y)) (bool c (= x '#ff0000ff'))");
     expect(v("b")).toBe(false);

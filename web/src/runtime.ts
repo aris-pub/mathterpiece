@@ -1759,6 +1759,8 @@ export class Runtime {
         return (kind === null || kind === "point") && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number");
       case "list":
         return kind === null ? Array.isArray(v) : kind === "list";
+      case "function":
+        return typeof v === "function";
       default:
         return v instanceof Ref;
     }

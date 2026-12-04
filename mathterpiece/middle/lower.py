@@ -259,6 +259,8 @@ def _tests(t: new.Type, wanted: new.Type, outside: new.Type) -> list:
             add("string", w)
         elif m == new.POINT:
             add("point", w)
+        elif isinstance(m, new.FuncT):
+            add("function", w)
         elif isinstance(m, new.ListT):
             item = _strip(w).item if isinstance(_strip(w), new.ListT) else new.UNKNOWN
             point = any(_strip(x) == new.POINT for x in _members(t))

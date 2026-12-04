@@ -4867,7 +4867,7 @@
     "isTest": {
       "anyOf": [
         {
-          "enum": ["none", "bool", "int", "number", "string", "color", "point", "list", "object"]
+          "enum": ["none", "bool", "int", "number", "string", "color", "point", "list", "function", "object"]
         },
         {
           "type": "object",
