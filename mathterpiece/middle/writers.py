@@ -7,9 +7,12 @@ the shape declared with that key."""
 
 from __future__ import annotations
 
+import math
+from dataclasses import dataclass
 from fractions import Fraction
 
 from mathterpiece.errors import CompileError
+from mathterpiece.middle import numbers as num
 from mathterpiece.middle.evaluate import ObjectValue
 from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
 from mathterpiece.middle.types import (
@@ -312,6 +315,42 @@ def _holds_none(t) -> bool:
     return isinstance(t, ListT) and _holds_none(t.item)
 
 
+@dataclass(frozen=True)
+class _Sum:
+    """A time in seconds that reads durations or lags not known when compiling: const plus the
+    sum of factor * unknown for each pair in terms. Each unknown is at least 0, and its range is
+    kept by _Writers.ranges."""
+
+    const: Fraction
+    terms: tuple = ()
+
+    def __add__(self, other):
+        other = other if isinstance(other, _Sum) else _Sum(Fraction(other))
+        factors = dict(self.terms)
+        for unknown, factor in other.terms:
+            factors[unknown] = factors.get(unknown, 0) + factor
+        terms = tuple(sorted(((u, f) for u, f in factors.items() if f != 0), key=repr))
+        return _Sum(self.const + other.const, terms)
+
+    __radd__ = __add__
+
+    def __mul__(self, number):
+        if isinstance(number, _Sum):
+            return NotImplemented
+        number = Fraction(number)
+        if number == 0:
+            return _Sum(Fraction(0))
+        return _Sum(self.const * number, tuple((u, f * number) for u, f in self.terms))
+
+    __rmul__ = __mul__
+
+    def __sub__(self, other):
+        return self + other * -1
+
+    def __rsub__(self, other):
+        return self * -1 + other
+
+
 # Stands for a built-in constant among the reads of an expression.
 CONSTANT = ("constant",)
 
@@ -366,6 +405,10 @@ class _Writers:
         self.bodies: list = []
         self.body_params: dict = {}
         self.played: set = set()
+        # Whether timeline is checking a body once, so that a duration or a lag that reads a
+        # parameter is an unknown (a _Sum), and the range of each unknown, as (lowest, highest).
+        self.symbolic = False
+        self.ranges: dict = {}
         # The keys of the variables declared as seeds.
         self.seeds: list[int] = []
         # The functions called in an on-show or an on-hide.
@@ -1462,7 +1505,7 @@ class _Writers:
                         containers = self.target(each, node, stand_in, full)
                         writes |= {(c, self.coordinate(each, c)) for c in containers}
             given = _named(node.items[2:], "duration") or defaults.get("duration")
-            d = Fraction(0) if given is None else _known(_replaced(given.items[1], args))
+            d = Fraction(0) if given is None else self.time(given.items[1], args)
             to = _named(node.items[2:], "to")
             if to is not None and self.none_end(to.items[1], args):
                 self.none_written |= self.end_containers(node, writes, args)
@@ -1494,7 +1537,7 @@ class _Writers:
                 if isinstance(x.items[1], NoneLit):
                     rounds = None
                 else:
-                    rounds = _known(_replaced(x.items[1], args))
+                    rounds = self.time(x.items[1], args)
                     known = rounds is not None
             elif label not in ("lag", "doc"):
                 members.append(x)
@@ -1529,20 +1572,20 @@ class _Writers:
                 continue
             own = _named(m.items[1:], "lag") if isinstance(m, Form) else None
             own = own or inner.get("lag")
-            lag = Fraction(1, 2) if own is None else _known(_replaced(own.items[1], args))
+            lag = Fraction(1, 2) if own is None else self.time(own.items[1], args)
             if result is None or lag is None:
                 known = False
             if not known or not starts:
                 continue
             if placed:
                 before = placed[-1][3]
-                if before is None and lag != 0:
+                if before is None and self.lowest(lag) > 0:
                     # A member after a member that never ends, with a lag, never starts, and
                     # neither does any member after it (Rule lag-starts).
                     starts = False
                     continue
                 if before is not None:
-                    start += lag * before
+                    start = start + self.product(lag, before)
             placed.append((start, result[0], lag, result[1]))
         if not known:
             return None
@@ -1555,7 +1598,13 @@ class _Writers:
             return ([(Fraction(0), None, writes, node)] if writes else []), None
         # Rule group-rounds: each round starts when the round before it ends, at the latest end
         # of its members.
-        length = max((s + d for s, _, _, d in placed), default=Fraction(0))
+        length = self.latest([s + d for s, _, _, d in placed])
+        if isinstance(rounds, _Sum):
+            # The number of rounds reads a parameter, so the group is taken to write to all
+            # its containers from its start to its end.
+            writes = set().union(*(w for _, entries, _, _ in placed for _, _, w, _ in entries))
+            total = self.product(rounds, length)
+            return ([(Fraction(0), total, writes, node)] if writes else []), total
         entries = [
             (k * length + s + a, k * length + s + b, w, move)
             for k in range(int(rounds))
@@ -1654,6 +1703,7 @@ class _Writers:
         function and each animation with parameters, checked once, with each parameter ranging
         over every value of its type (Rule check-bodies-once)."""
         written = set(self.written)
+        self.symbolic = True
         try:
             for node in self.bodies:
                 if _label(node) == "animation":
@@ -1672,6 +1722,7 @@ class _Writers:
         finally:
             # Writing to a container for one value of a parameter does not make it written.
             self.written = written
+            self.symbolic = False
 
     def body_target(self, move: Form, stand_in: bool) -> None:
         if isinstance(move.items[1], NoneLit):
@@ -2576,6 +2627,81 @@ class _Writers:
                 todo.extend(self.reads.get(shared, ()))
         return out
 
+    def time(self, node: Node, args: dict):
+        """The number of seconds of a duration or a lag, or None when it is not known. While a
+        body is checked once, one that reads a parameter is an unknown, whose range is the range
+        of its type (Rule check-bodies-once)."""
+        from mathterpiece.middle.prove import NOT_KNOWN, _rng
+
+        node = _replaced(node, args)
+        known = _known(node)
+        if known is not None or not self.symbolic:
+            return known
+        v = self.prover.known(node)
+        if v is not NOT_KNOWN:
+            plain = isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
+            return Fraction(v) if plain else None
+        try:
+            r = _rng(self.prover.type_of_node(node))
+        except CompileError:
+            r = None
+        # The prove step checks that a duration and a lag are at least 0.
+        lo = max(Fraction(0), Fraction(r[0])) if r is not None else Fraction(0)
+        hi = Fraction(r[1]) if r is not None and r[1] < num.REAL_LIMIT else math.inf
+        self.ranges[node] = (lo, hi)
+        return _Sum(Fraction(0), ((node, Fraction(1)),))
+
+    def lowest(self, t):
+        """The lowest value that a time may have."""
+        if not isinstance(t, _Sum):
+            return t
+        ends = [self.ranges[u][0 if f > 0 else 1] * f for u, f in t.terms]
+        return t.const + sum(ends, Fraction(0))
+
+    def highest(self, t):
+        """The highest value that a time may have, math.inf when it has no limit."""
+        if not isinstance(t, _Sum):
+            return t
+        ends = [self.ranges[u][1 if f > 0 else 0] * f for u, f in t.terms]
+        return t.const + sum(ends, Fraction(0))
+
+    def product(self, a, b):
+        """a times b, for two times. The product of two unknowns is a new unknown."""
+        if not isinstance(a, _Sum) or not isinstance(b, _Sum):
+            return a * b
+        if not a.terms or not b.terms:
+            return a.const * b if not a.terms else b.const * a
+        unknown = ("product", a, b)
+        highs = (self.highest(a), self.highest(b))
+        # Both times are at least 0, so a highest value of 0 makes the product 0, even when the
+        # other has no limit.
+        high = 0 if 0 in highs else highs[0] * highs[1]
+        self.ranges[unknown] = (self.lowest(a) * self.lowest(b), high)
+        return _Sum(Fraction(0), ((unknown, Fraction(1)),))
+
+    def latest(self, times: list):
+        """The latest of some times: one that is never below any of the others, or a new unknown
+        whose range covers all of them."""
+        if not times:
+            return Fraction(0)
+        for t in times:
+            if all(self.lowest(t - other) >= 0 for other in times):
+                return t
+        unknown = ("latest", tuple(times))
+        self.ranges[unknown] = (
+            max(self.lowest(t) for t in times),
+            max(self.highest(t) for t in times),
+        )
+        return _Sum(Fraction(0), ((unknown, Fraction(1)),))
+
+    def may_be_before(self, a, b) -> bool:
+        """Whether a may be before b, for some values of the unknowns."""
+        return self.lowest(a - b) < 0
+
+    def may_be_equal(self, a, b) -> bool:
+        """Whether a and b may be the same time, for some values of the unknowns."""
+        return self.lowest(a - b) <= 0 <= self.highest(a - b)
+
     def at_once(self, placed: list) -> None:
         """Rule movements-at-once: two movements in two members of one group that write the same
         container may not write at times that overlap. Pairs inside one member are checked with
@@ -2588,15 +2714,17 @@ class _Writers:
                 sj, second, _, _ = placed[j]
                 # A member with a lag of 1 or more starts after the member before it, and so
                 # does every movement inside it (Rule start-order).
-                after = any(placed[m][2] >= 1 for m in range(i + 1, j + 1))
+                after = any(self.lowest(placed[m][2]) >= 1 for m in range(i + 1, j + 1))
                 for a0, a1, aw, _ in first:
                     for b0, b1, bw, move in second:
                         x0, y0 = si + a0, sj + b0
                         x1 = None if a1 is None else si + a1
                         y1 = None if b1 is None else sj + b1
-                        together = x0 == y0 and not after
+                        together = self.may_be_equal(x0, y0) and not after
                         if (
-                            together or (y1 is None or x0 < y1) and (x1 is None or y0 < x1)
+                            together
+                            or (y1 is None or self.may_be_before(x0, y1))
+                            and (x1 is None or self.may_be_before(y0, x1))
                         ) and _same_container(aw, bw):
                             self.fail(
                                 "two movements of one group write the same container at the same"
