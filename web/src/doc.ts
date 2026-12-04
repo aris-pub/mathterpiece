@@ -65,6 +65,9 @@ export interface Obj {
   token?: boolean;
   /** The let name a variable the compiler made holds the value of, read once per change. */
   let?: string;
+  /** Whether the copy of a foreach that declares the object exists now. While it does not, the
+   * object is none and takes no writes (docs/mtpc.md, "Objects"). */
+  "copy-exists"?: Attribute;
   // A font's parts read from another font: the part, and that font's id.
   links?: Record<string, number>;
   attrs?: Record<string, Attribute>;

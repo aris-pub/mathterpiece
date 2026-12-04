@@ -282,6 +282,8 @@ class Writer:
         if o.data.get("doc") is not None:
             d["doc"] = o.data["doc"]
         attrs = {k: self.attribute(p) for k, p in o.attrs.items()}
+        if "copy-exists" in o.data:
+            d["copy-exists"] = self.attribute(o.data["copy-exists"])
         kind = o.kind
         if kind == "variable":
             d["value"] = self.attribute(o.value)

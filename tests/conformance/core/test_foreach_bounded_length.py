@@ -166,6 +166,30 @@ class TestAVariableOfACopyThatMayBeNone:
         assert bound[4] == ["lit", {"union": ["real", "none"]}, None]
         assert [n, None] in obj(d, "w")["value"]["deps"]
 
+    def test_the_mtpc_tells_whether_the_copy_of_a_variable_or_a_shape_exists(self):
+        # The page writes nothing to a copy that does not exist, so that the copy holds what it
+        # had when it comes back (docs/mtpc.md, "Objects").
+        d = mtpc(
+            "(int n 3 (>= 0) (<= 5)) (foreach k n (real @'v-{k}' 0))"
+            " (scene s (foreach k n (circle @'c-{k}' (r 1))))"
+        )
+        n = d["names"]["n"]
+        for name in ("v-4", "c-4"):
+            assert obj(d, name)["copy-exists"] == {
+                "bound": [
+                    "builtin",
+                    "bool",
+                    "<",
+                    ["lit", "int", 4],
+                    ["read", "int", n, None, None],
+                ],
+                "deps": [[n, None]],
+                "type": "bool",
+            }
+        assert "copy-exists" not in obj(mtpc("(foreach k 3 (real @'v-{k}' 0))"), "v-2")
+        shape = obj(mtpc("(bool on true) (scene s (circle|none c (r 1)) (exists-when c on))"), "c")
+        assert "copy-exists" not in shape
+
     def test_a_foreach_in_a_foreach(self):
         src = (
             "(int n 3 (>= 1) (<= 5)) (int m 1 (>= 0) (<= 2))"

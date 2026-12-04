@@ -23,6 +23,9 @@ describe("rule what-a-name-means: the left side of a guard means the container",
       input("mtp-button", "button").click();
       pass(1.1);
     }).not.toThrow();
-    expect([0, 1, 2].map((i) => valueOf(model, `t-${i}`))).toEqual([0, 0, 0]);
+    // t-2 and t-3 are none while n is 2, and take no writes (Rule foreach-bounded-length).
+    expect([0, 1, 2].map((i) => valueOf(model, `t-${i}`))).toEqual([0, 0, null]);
+    rt.write(rt.id("n"), null, 4);
+    expect([2, 3].map((i) => valueOf(model, `t-${i}`))).toEqual([0, 0]);
   });
 });

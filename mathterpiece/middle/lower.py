@@ -905,16 +905,26 @@ class _Lowerer:
             obj = self.model.objects[i]
             if obj.kind == "variable":
                 self.below.setdefault(i, []).append(test)
-            if obj.parent != parent or obj.kind in ("variable",):
+            if obj.parent != parent and obj.kind != "variable":
                 continue
-            here = self.attribute(test, old.BOOL)
-            old_exists = obj.attrs.get("exists")
-            if old_exists is not None and (old_exists.bound or old_exists.value is not True):
-                other = old_exists.expr or _lit(old.BOOL, old_exists.value)
-                both = Expr("and", old.BOOL, (here.expr, other), _deps(here.expr, other))
-                here = Attribute(old.BOOL, None, both)
-            obj.attrs["exists"] = here
+            # The page writes nothing to an object of a copy that does not exist, so that the
+            # copy holds what it had when it comes back (Rules foreach-bounded-length and
+            # movement-arguments). An exists-when does not stop a write.
+            obj.data["copy-exists"] = self.both(test, obj.data.get("copy-exists"))
+            if obj.kind == "variable":
+                continue
+            obj.attrs["exists"] = self.both(test, obj.attrs.get("exists"))
             obj.type = old.Maybe(obj.type) if not isinstance(obj.type, old.Maybe) else obj.type
+
+    def both(self, test: Node, other: Attribute | None) -> Attribute:
+        """The attribute that holds while test holds and other does too."""
+        here = self.attribute(test, old.BOOL)
+        if other is None or not (other.bound or other.value is not True):
+            return here
+        was = other.expr or _lit(old.BOOL, other.value)
+        return Attribute(
+            old.BOOL, None, Expr("and", old.BOOL, (here.expr, was), _deps(here.expr, was))
+        )
 
     def written_name(self, text: str, node: Form) -> Name:
         """The name that a (name S) spells, with the type that the prove step found for it."""

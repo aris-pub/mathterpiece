@@ -20,6 +20,8 @@ interface Move {
   // Read once, when the move starts (docs/mtpc.md, "Transitions").
   from?: unknown;
   to?: unknown;
+  // Whether its target was in a copy of a foreach that did not exist when it started.
+  absent?: boolean;
   // The functions of its ease and its path, read with its ends, so that names that they read
   // from around them keep the values that they have then.
   easeFn?: FnValue;
@@ -354,6 +356,7 @@ export class Player {
     const tr = rt.objects[m.transition]!;
     const into = this.into;
     const here = into ? into.value(m.id, m.attr) : rt.value(this.holder(m), m.attr);
+    m.absent = !into && !rt.writable(m.id);
     into?.starts(m.id, m.attr);
     m.from = tr.from ? rt.evaluate(tr.from, this.names) : here;
     m.to = tr.to ? rt.evaluate(tr.to, this.names) : into ? into.rest(m.id, m.attr) : here;
@@ -364,6 +367,9 @@ export class Player {
   private write(m: Move, p: number): void {
     const rt = this.rt;
     if (m.from === undefined) this.read(m);
+    // A movement whose target is none writes to nothing (docs/spec/time.md, rule
+    // movement-arguments), even if the copy of its target comes back while it runs.
+    if (m.absent) return;
     const [kind, e] = noneEnds(m.from, m.to, m.ease, applyEase(m.ease, p, () => m.easeFn!), this.movesAs(m));
     const tr = rt.objects[m.transition]!;
     // A path runs between two values, so a move to or from none jumps instead, and so does a move
