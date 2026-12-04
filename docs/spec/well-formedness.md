@@ -70,7 +70,7 @@ known when compiling ({numref}`known-when-compiling`). Every other target is a c
 these also hold:
 
 - A target that stands for several containers ({doc}`concurrency`, the part "Containers") may be
-  written to only when each of them is free. Such targets are a `pos`, an attribute of a group that
+  written to only when each of them is free. Such targets are a `pos`, a `shift`, an attribute of a group that
   stands for the attributes of its members, and the `x`, the `y` and the `pos` of a line, a
   triangle, a polyline, a polygon and a bezier. An attribute of a collection with no members may not
   be a target.

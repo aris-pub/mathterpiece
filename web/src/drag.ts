@@ -67,7 +67,7 @@ export class Drags {
   get targets(): string[] {
     if (!this.held) return [];
     if (this.held.members) return this.held.members.map(([m]) => `${m}:pos`);
-    if (this.held.fixed) return [`${this.held.shape}:translate`];
+    if (this.held.fixed && !this.held.mapped) return [`${this.held.shape}:translate`];
     const [id, attr] = this.held.target;
     return [`${id}:${attr ?? ""}`];
   }
@@ -101,7 +101,7 @@ export class Drags {
       // fixed-size group's translate in its container's, any other shape's in its own.
       // A drag of a shape's own shift starts from that shift, in the frame of its container
       // (docs/spec/core.md, rule drag-group-shift), as a fixed-size group's does.
-      const fixed = Boolean(rt.objects[shape]!["fixed-size"]) || (target[0] === shape && target[1] === "translate");
+      const fixed = Boolean(rt.objects[shape]!["fixed-size"]) || (target[0] === shape && target[1] === "shift");
       const start = (fixed ? rt.value(shape, "translate") : rt.value(shape, "pos")) as Point;
       const grab = fixed ? this.inFrame(rt.parent(shape), scene) : this.ownFrame(shape, scene);
       this.held = { listener, shape, target, grab, start, fixed, mapped: true };

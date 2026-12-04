@@ -64,6 +64,31 @@ class TestTargetsThatStandForSeveralContainers:
     def test_the_y_of_a_shape_whose_x_is_bound(self):
         accepted("(real a 1) " + drag("(circle c (r 1) (x (* 2 a)))", "c.y"))
 
+    @pytest.mark.parametrize("shape", ["(circle c (r 1){})", "(group c{} (circle d (r 1)))"])
+    def test_the_shift_of_a_shape_whose_shift_x_and_shift_y_are_free(self, shape):
+        accepted(f"(scene s {shape.format('')}) " + button("c.shift", "[2 3]"))
+        accepted(drag(shape.format(""), "c.shift"))
+
+    @pytest.mark.parametrize("shape", ["(circle c (r 1){})", "(group c{} (circle d (r 1)))"])
+    @pytest.mark.parametrize("part", ["(shift-x (* 2 a))", "(shift-y a)", "(shift-x const@1)"])
+    def test_the_shift_of_a_shape_whose_shift_x_or_shift_y_is_not_free(self, shape, part):
+        src = f"(real a 1) (scene s {shape.format(' ' + part)}) "
+        compile_error(src + button("c.shift", "[2 3]"))
+        compile_error("(real a 1) " + drag(shape.format(" " + part), "c.shift"))
+
+    def test_a_write_to_the_shift_leaves_the_shift_x_and_the_shift_y_free(self):
+        d = mtpc(
+            "(scene s (circle c (r 1))) (button b (move c.shift (to [2 3]) (duration 1)))"
+            " (slider sl c.shift-x (from 0) (to 5))"
+        )
+        c = d["names"]["c"]
+        attrs = d["objects"][c]["attrs"]
+        assert attrs["shift-x"]["free"] == 0
+        assert attrs["shift-y"]["free"] == 0
+        assert d["objects"][d["names"]["sl"]]["target"] == [c, "shift-x"]
+        (steps,) = [o["steps"] for o in d["objects"] if o["kind"] == "animation"]
+        assert steps[1] == [c, "shift"]
+
     def test_an_attribute_of_a_group_whose_members_are_all_free(self):
         accepted("(scene s (group g (circle a (r 1)) (circle d (r 2)))) " + button("g.r"))
 

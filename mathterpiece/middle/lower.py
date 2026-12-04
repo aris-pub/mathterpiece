@@ -1576,7 +1576,7 @@ class _Lowerer:
         """The frame attributes of a shape, a group or the scene (Rule frames), and the translate
         and transform that the runtime draws with, which read them wherever one of them is not
         known when compiling or is written."""
-        written = {label for label in (*FRAME, "shift") if ("a", key, label) in self.written}
+        written = {label for label in FRAME if ("a", key, label) in self.written}
         out = {}
         for label in FRAME:
             node = frame.get(label)
@@ -1592,16 +1592,7 @@ class _Lowerer:
         def drawn(label: str) -> bool:
             return out[label].bound or out[label].start is not None or label in written
 
-        if "shift" in written:
-            # A writer moves the whole shift, as a drag of a group does: the translate holds it,
-            # and shift-x and shift-y read it.
-            out["translate"] = self.translate(frame)
-            for k, label in enumerate(("shift-x", "shift-y")):
-                part = Expr("part", old.REAL, (read("translate", old.POINT), _lit(old.INT, k)))
-                out[label] = Attribute(
-                    old.REAL, None, dataclasses.replace(part, deps=frozenset({(i, "translate")}))
-                )
-        elif any(drawn(label) for label in ("shift-x", "shift-y")):
+        if any(drawn(label) for label in ("shift-x", "shift-y")):
             xy = (read("shift-x"), read("shift-y"))
             out["translate"] = Attribute(old.POINT, None, Expr("list", old.POINT, xy, _deps(*xy)))
         else:
@@ -2063,9 +2054,6 @@ class _Lowerer:
         if _label(node) == "." and self.object_id(node.items[1], env) is not None:
             key = node.items[2]
             i = self.object_id(node.items[1], env)
-            if isinstance(key, StrLit) and key.value == "shift":
-                # The shift of a group or a shape, which the runtime holds as its translate.
-                return (i, "translate")
             if isinstance(key, StrLit):
                 return (i, key.value)
         if _label(node) == ".":
@@ -2087,7 +2075,7 @@ class _Lowerer:
             point = inner[1] is None and self.container_type(inner) == old.POINT
             if axis is not None and (point or inner[1] == "pos"):
                 return (inner[0], axis)
-            if axis is not None and inner[1] == "translate":
+            if axis is not None and inner[1] == "shift":
                 # The x of the shift is shift-x, and its y is shift-y.
                 return (inner[0], f"shift-{axis}")
         return (None, None)
@@ -3182,15 +3170,8 @@ class _Lowerer:
                     # An attribute that a collection may set, read on each shape of the body
                     # (Rule spreads).
                     return self.spread(i, label, t)
-                if obj.kind in ("group", "row", "column") and label == "shift":
-                    # The shift of a group, which the runtime holds as its translate.
-                    return Expr("read", t, (i, "translate", None), frozenset({(i, "translate")}))
-                if obj.kind in ("group", "row", "column") and label in ("shift-x", "shift-y"):
-                    whole = Expr(
-                        "read", old.POINT, (i, "translate", None), frozenset({(i, "translate")})
-                    )
-                    index = _lit(old.INT, 0 if label == "shift-x" else 1)
-                    return Expr("part", t, (whole, index), whole.deps)
+                if label == "shift" and "shift-x" in obj.attrs:
+                    return self.shift(i)
                 if (
                     obj.kind in ("group", "row", "column")
                     and label not in obj.attrs
@@ -3224,9 +3205,8 @@ class _Lowerer:
                 if member is not None:
                     return Expr("obj", self.model.objects[member].type, (member,))
                 i = whole.args[0]
-                if key.value == "shift" and self.model.objects[i].kind == "group":
-                    # The shift of a group, which the runtime holds as its translate.
-                    return Expr("read", t, (i, "translate", None), frozenset({(i, "translate")}))
+                if key.value == "shift" and "shift-x" in self.model.objects[i].attrs:
+                    return self.shift(i)
                 if key.value == "pos":
                     parts = [
                         Expr("read", old.REAL, (i, c, None), frozenset({(i, c)}))
@@ -3341,6 +3321,15 @@ class _Lowerer:
                 xy = [Expr("read", old.REAL, (m, c, None), frozenset({(m, c)})) for c in ("x", "y")]
                 parts.append(Expr("list", old.POINT, tuple(xy), _deps(*xy)))
         return Expr("list", t, tuple(parts), _deps(*parts))
+
+    def shift(self, i: int) -> Expr:
+        """The shift of a shape, the point of its shift-x and its shift-y
+        (docs/spec/data-model.md, the part "Objects")."""
+        parts = [
+            Expr("read", old.REAL, (i, c, None), frozenset({(i, c)}))
+            for c in ("shift-x", "shift-y")
+        ]
+        return Expr("list", old.POINT, tuple(parts), _deps(*parts))
 
     def fixed_position(self, i: int, label: str, t: old.Type) -> Expr | None:
         """The position, x or y of a member of a fixed-size group, read in an expression written

@@ -142,7 +142,7 @@ export class Showings implements Showing {
     // out from a stand-in must not be kept for the scene.
     rt.local = (id: number, members = false, pixel = 0) => {
       const own = this.states.get(id)?.standIn?.own;
-      if (this.frozenAt(id) || own?.has("translate") || own?.has("transform")) {
+      if (this.frozenAt(id) || ["translate", "transform", "shift-x", "shift-y"].some((a) => own?.has(a))) {
         return Runtime.prototype.local.call(rt, id, members, pixel);
       }
       return scene.local(id, members, pixel);
@@ -357,7 +357,12 @@ export class Showings implements Showing {
       starts: (id, attr) => {
         for (const leaf of leavesOf(id)) {
           const s = this.states.get(leaf)!.standIn!;
-          const live = attr === "pos" ? !s.own.has("x") && !s.own.has("y") && !s.own.has("pos") : !s.own.has(attr!);
+          const live =
+            attr === "pos"
+              ? !s.own.has("x") && !s.own.has("y") && !s.own.has("pos")
+              : attr === "shift"
+                ? !s.own.has("shift-x") && !s.own.has("shift-y")
+                : !s.own.has(attr!);
           s.starts.set(attr!, { now: this.standInValue(leaf, attr!), base: this.original(leaf, attr!), live });
         }
       },
@@ -392,10 +397,11 @@ export class Showings implements Showing {
       s.own.set("pos", { kind: "offset", by: next });
       return;
     }
-    if (attr === "pos") {
+    if (attr === "pos" || attr === "shift") {
       const d = minus(v, base) as number[];
-      s.own.set("x", { kind: "offset", by: d[0]! });
-      s.own.set("y", { kind: "offset", by: d[1]! });
+      const [x, y] = attr === "pos" ? ["x", "y"] : ["shift-x", "shift-y"];
+      s.own.set(x!, { kind: "offset", by: d[0]! });
+      s.own.set(y!, { kind: "offset", by: d[1]! });
       return;
     }
     s.own.set(attr, { kind: "offset", by: minus(v, base) });
@@ -407,6 +413,7 @@ export class Showings implements Showing {
     if (!snap) return this.scene.value(id, attr);
     if (snap.values.has(attr)) return snap.values.get(attr);
     if (attr === "pos" && snap.values.has("x")) return [snap.values.get("x"), snap.values.get("y")];
+    if (attr === "shift" && snap.values.has("shift-x")) return [snap.values.get("shift-x"), snap.values.get("shift-y")];
     return null;
   }
 
@@ -430,6 +437,9 @@ export class Showings implements Showing {
       if (attr === "x" || attr === "y") return here === null ? null : (here as number) + by[attr === "x" ? 0 : 1]!;
     }
     if (attr === "pos" && !fromPoints(kind)) return [this.standInValue(leaf, "x"), this.standInValue(leaf, "y")];
+    // The translate that the canvas draws with is the shift, which the stand-in may move.
+    const shifted = attr === "translate" && (s.own.has("shift-x") || s.own.has("shift-y"));
+    if (attr === "shift" || shifted) return [this.standInValue(leaf, "shift-x"), this.standInValue(leaf, "shift-y")];
     const own = s.own.get(attr);
     if (!own) return this.original(leaf, attr);
     if (own.kind === "value") return own.value;

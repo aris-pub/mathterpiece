@@ -163,8 +163,8 @@ class _Deps:
             }
         if obj.kind not in SHAPES:
             return {(i, label)} if label in obj.attrs else set()
-        if label == "shift" and "translate" in obj.attrs:
-            return {(i, "translate")}
+        if label == "shift" and "shift-x" in obj.attrs:
+            return {(i, "shift-x"), (i, "shift-y")}
         if label == "pos" and obj.data.get("fixed-size"):
             return {(i, "shift-x"), (i, "shift-y")} | self.low.moves(i, frame)
         if label in obj.attrs:

@@ -65,6 +65,9 @@ const THROUGH_POINTS = new Set(["polyline", "polygon"]);
 const CORNERS: Record<string, string[]> = { line: ["from", "to"], triangle: ["a", "b", "c"] };
 // A curve's position is the mean of its ends and controls (the author, 2026-11-06).
 const fromPoints = (kind: string) => CORNERS[kind] !== undefined || THROUGH_POINTS.has(kind) || kind === "curve";
+// The shift of a shape is its shift-x and its shift-y, as its pos is its x and its y
+// (docs/spec/data-model.md, the part "Objects").
+const SHIFT = ["shift-x", "shift-y"];
 const isPoint = (p: unknown): p is number[] => Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number";
 // The attributes a write of such a shape's x, y or pos writes.
 const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], curve: ["from", "to", "controls"] };
@@ -425,6 +428,7 @@ export class Runtime {
     if (attr === null && o.kind !== "variable") return new Ref(id);
     const s = this.slots[id]!.get(attr);
     if (s) return this.get(s);
+    if (attr === "shift" && this.has(id, "shift-x")) return SHIFT.map((part) => this.value(id, part));
     if (attr === "pos") {
       if (fromPoints(o.kind)) return this.mean(id, null);
       return [this.value(id, "x"), this.value(id, "y")];
@@ -632,6 +636,7 @@ export class Runtime {
     const id = Number(target.slice(0, at));
     const attr = target.slice(at + 1) || null;
     const o = this.objects[id]!;
+    if (attr === "shift" && this.has(id, "shift-x")) return SHIFT.map((part) => `${id}:${part}`);
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
       if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.reached(`${m}:${attr}`));
     }
@@ -652,6 +657,7 @@ export class Runtime {
 
   private takes(id: number, attr: string): boolean {
     if (this.has(id, attr)) return true;
+    if (attr === "shift") return this.has(id, "shift-x");
     const o = this.objects[id]!;
     if (o.kind === "group" || o.kind === "instance") {
       if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).length > 0;
@@ -664,6 +670,7 @@ export class Runtime {
    * that is not its own is each member's, at any depth, as writeInto writes it. */
   holders(id: number, attr: string | null): number[] {
     const o = this.objects[id]!;
+    if (attr === "shift" && this.has(id, "shift-x")) return [id];
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
       if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.holders(m, attr));
     }
@@ -687,6 +694,7 @@ export class Runtime {
   /** The free values a write of a target writes, as their keys, worked out as writeInto does. */
   slotsOf(id: number, attr: string | null): string[] {
     const o = this.objects[id]!;
+    if (attr === "shift" && this.has(id, "shift-x")) return SHIFT.map((part) => key(id, part));
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
       if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.slotsOf(m, attr));
     }
@@ -702,6 +710,12 @@ export class Runtime {
 
   private writeInto(id: number, attr: string | null, value: unknown, changed: Set<string>): void {
     const o = this.objects[id]!;
+    if (attr === "shift" && this.has(id, "shift-x")) {
+      const [x, y] = value as number[];
+      this.writeKey(key(id, "shift-x"), x, changed);
+      this.writeKey(key(id, "shift-y"), y, changed);
+      return;
+    }
     // A group's or an instance's attribute that is not its own is each member's (mtp-4cw5).
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
       if (attr !== "pos" || o.kind === "group") {

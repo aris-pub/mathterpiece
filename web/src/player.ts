@@ -380,8 +380,8 @@ export class Player {
   }
 
   private movesAs(m: Move): Moves {
-    // pos is not kept apart from x and y: it is the two of them, a point.
-    if (m.attr === "pos") return "point";
+    // pos is not kept apart from x and y: it is the two of them, a point. So is a shift.
+    if (m.attr === "pos" || m.attr === "shift") return "point";
     const t = this.rt.typeOf(m.id, m.attr) ?? this.memberType(m);
     const core = t === undefined ? "real" : this.rt.core(t);
     if (core === "real" || core === "int" || core === "ratio") return "number";
@@ -399,7 +399,7 @@ export class Player {
   // member is one.
   private holder(m: Move): number {
     let id: number | undefined = m.id;
-    while (id !== undefined && m.attr !== null && m.attr !== "pos" && this.rt.typeOf(id, m.attr) === undefined) {
+    while (id !== undefined && m.attr !== null && m.attr !== "pos" && m.attr !== "shift" && this.rt.typeOf(id, m.attr) === undefined) {
       id = this.rt.objects[id]!.members?.[0];
     }
     return id ?? m.id;
