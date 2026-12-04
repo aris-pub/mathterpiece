@@ -522,11 +522,17 @@ def _is_plain_number(v) -> bool:
     return isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
 
 
-def _is_seed_type(p: Node) -> bool:
-    """Whether a parameter is of type rand-seed, whose argument is a seed (Rule
-    seed-parameters)."""
+def _is_seed_type(p: Node, seed_types: set) -> bool:
+    """Whether a parameter is of type rand-seed, or of a type declared as rand-seed, whose argument
+    is a seed (Rule seed-parameters)."""
+    if not isinstance(p, Form):
+        return False
+    t = p.items[0]
     return (
-        isinstance(p, Form) and isinstance(p.items[0], Name) and p.items[0].parts == ("rand-seed",)
+        isinstance(t, Name)
+        and t.parts == ("rand-seed",)
+        or isinstance(t, Ref)
+        and t.decl in seed_types
     )
 
 
@@ -621,6 +627,8 @@ class _Prover:
         self.clips: set[int] = set()
         self.animation_params: set = set()
         self.seed_params: set = set()
+        # The types declared with (type …) as rand-seed, or as another such type.
+        self.seed_types: set = set()
         self.node_types: dict[int, tuple] = {}
         self.modular_nodes: dict[int, tuple] = {}
         # The declaration of each collection by the key of its name, the ids of those whose body
@@ -1018,6 +1026,8 @@ class _Prover:
                     )
             return
         if label == "type" and len(node.items) >= 3 and isinstance(node.items[1], Def):
+            if _is_seed_type(Form(node.items[2:3], node.pos), self.seed_types):
+                self.seed_types.add(node.items[1].decl)
             self.named_types[node.items[1].decl] = self.refined(
                 self.type_(node.items[2]), self.body_copies(node.items[3:])
             )
@@ -1062,7 +1072,9 @@ class _Prover:
                 self.note_body(node)
             if label == "animation":
                 self.animation_params = {_param_key(p) for p in node.items[2].items}
-                self.seed_params |= {_param_key(p) for p in node.items[2].items if _is_seed_type(p)}
+                self.seed_params |= {
+                    _param_key(p) for p in node.items[2].items if _is_seed_type(p, self.seed_types)
+                }
                 if not body:
                     # (animation NAME PARAMS BODY:movement) (Rule animation-signature).
                     self.fail(
@@ -1468,12 +1480,12 @@ class _Prover:
         if label == "members":
             # The members of a collection, a list of a length known when compiling.
             return ListT(union(*(m.type for m in members)) if members else Obj("shape"), count)
-        if label == "name" or (label == "background" and kind == "scene"):
+        if label == "background" and kind == "scene":
             return UNKNOWN
         own = _own_attributes(form)
         if kind != "scene" and label in own:
             return own[label]
-        if kind == "scene" and label in ("doc", "name"):
+        if label == "name" or (kind == "scene" and label == "doc"):
             return STRING
         if any(m.name is None and m.built for m in members):
             # A copy whose name the prove step does not know may be the one that is named here.
@@ -2720,9 +2732,7 @@ class _Prover:
         if (
             self.in_motif
             and not any(_label(c) == "const" for c in conditions)
-            and (
-                not values or _label(values[0]) == "free" or not self.reads_container(values[0])
-            )
+            and (not values or _label(values[0]) == "free" or not self.reads_container(values[0]))
         ):
             self.fail(
                 "a variable in the body of a motif is never free: write const@X, or make it a"
@@ -4627,8 +4637,10 @@ class _Prover:
         if not self.meets(actual, expected, self.known(node)) and not self.meets_in_each_copy(
             expected, node
         ):
+            r = _rng(actual)
             self.fail(
-                f"{what} may break the conditions of {expected} (its range is {_rng(actual)})",
+                f"{what} may break the conditions of {expected}"
+                + ("" if r is None else f" (its range is {r})"),
                 node,
                 rules=("form-types",),
             )
@@ -5085,7 +5097,7 @@ class _Prover:
                             rules=("names-from-values",),
                         )
                     expected = self.types.get(_param_key(prm), UNKNOWN)
-                    if expected != UNKNOWN and not _is_seed_type(prm):
+                    if expected != UNKNOWN and not _is_seed_type(prm, self.seed_types):
                         self.check(self.expr(x), expected, x, "an argument of an animation")
                 self.use_durations(template, given, node)
                 return Obj("movement")

@@ -807,7 +807,11 @@ class _Resolver:
             type_ = self.type_(p.items[0], outer)
             default = self.values(p.items[2:], outer)
             name = inner.add(_text(p.items[1]), "binding", p.items[1].pos)
-            if _text(p.items[0]) == "rand-seed":
+            if (
+                _text(p.items[0]) == "rand-seed"
+                or isinstance(type_, Ref)
+                and type_.decl in self.seed_types
+            ):
                 # A parameter of type rand-seed stands for the seed that is its argument (Rule
                 # seed-parameters).
                 self.seed_params.add(name.decl)

@@ -213,3 +213,11 @@ def test_a_value_that_may_be_none_goes_only_where_none_is_allowed(src):
 )
 def test_none_where_it_is_allowed_or_proved_away(src):
     prove(resolve(rewrite(parse(src))))
+
+
+def test_a_value_that_may_break_a_condition_and_has_no_range():
+    """The message is "N may break C" (docs/spec/errors.md, Rule unproved-conditions), with no
+    range when the value has none, such as a list."""
+    with pytest.raises(CompileError, match="may break") as e:
+        prove(resolve(rewrite(parse("(real k 1) (list[(real (>= 0))] v {k 2})"))))
+    assert "None" not in str(e.value)
