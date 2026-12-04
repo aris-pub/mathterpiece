@@ -37,3 +37,16 @@ class TestSeedParameters:
     def test_an_argument_that_is_not_the_name_of_a_seed(self, argument):
         accepted(RAND + "(button b (dice-roll s))")
         compile_error(RAND + f"(button b (dice-roll {argument}))")
+
+    @pytest.mark.parametrize("argument", ["k", "(next-seed s)", "1"])
+    def test_an_argument_of_a_declared_animation_that_is_not_the_name_of_a_seed(self, argument):
+        accepted(RAND + REROLL + "(button b (reroll t))")
+        compile_error(RAND + REROLL + f"(button b (reroll {argument}))")
+
+    def test_an_argument_of_a_parameter_of_a_type_declared_as_rand_seed(self):
+        roll = "(type roll rand-seed) (animation reroll ((roll r)) (jump r (next-seed r))) "
+        compile_error(RAND + roll + "(button b (reroll k))")
+
+    def test_a_seed_parameter_passed_on_to_another_animation(self):
+        twice = "(animation twice ((rand-seed q)) (in-order (reroll q) (reroll q))) "
+        accepted(RAND + REROLL + twice + "(button b (twice t))")
