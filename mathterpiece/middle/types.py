@@ -109,6 +109,10 @@ def default_number(t: Refined) -> Fraction | float | None:
     above = t.hi is not None and (t.hi < 0 or t.hi == 0 and t.hi_open)
     if not (below or above):
         return Fraction(0)
+    bound = t.lo if t.lo is not None and not t.lo_open else t.hi
+    if t.base == INT and bound is not None and bound != int(bound):
+        # The bound is not an int, so it is not a value of the type.
+        return None
     if t.lo is not None and not t.lo_open:
         # A bound that breaks another condition of the type is refused (Rule unproved-conditions).
         meets = t.hi is None or t.lo < t.hi or t.lo == t.hi and not t.hi_open

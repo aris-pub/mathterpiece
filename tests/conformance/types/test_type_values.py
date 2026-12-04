@@ -151,6 +151,18 @@ class TestTheDefaultOfANumberTypeThatZeroBreaks:
         compile_error(f"(record p ({t} v {conditions}))")
         accepted(f"({t}|none v {conditions})")
 
+    @pytest.mark.parametrize("conditions", ["(>= 1.5)", "(>= 1/2)", "(<= -1.5)", "(> 0) (<= 2.5)"])
+    def test_an_int_whose_bound_is_not_a_whole_number_has_no_default(self, conditions):
+        # The bound is not an int, so it is not a value of the type.
+        compile_error(f"(int v {conditions})")
+        compile_error(f"(func f (((int {conditions}) k)) 1) (int v (f))")
+        compile_error(f"(motif m (((int {conditions}) k)) (circle c (r 1))) (scene s (m a))")
+        accepted(f"(int v 2 {conditions.replace('<= -', '>= -')})")
+        accepted(f"(real v {conditions})")
+
+    def test_an_int_whose_bound_is_a_whole_number_written_as_a_real(self):
+        assert accepted("(int v (>= 2.0))").get("v").value.value == 2
+
     def test_a_parameter_of_a_motif(self):
         src = "(motif m (((real (> 0) (<= 3)) k)) (circle_ (r k))) (scene s (m d)) (real v d.k)"
         m = accepted(src)
