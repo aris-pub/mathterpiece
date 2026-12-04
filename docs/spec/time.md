@@ -72,12 +72,20 @@ members of a group ({numref}`target-containers`) is the value of that attribute 
 that has it, in the order in which the runtime draws the shapes of the group ({numref}`members`).
 ```
 
-This rule exists because no value lies between `none` and another value, so a movement from or to `none` changes at one instant.
+This rule exists because no value lies between `none` and another value, so a movement from or to `none` has no path.
 
 ```{rule} none-ends
-A movement whose X0 or X1 is `none` ({numref}`movement-value`) does not use its path, and writes X1
-from its start.
+A movement whose duration is above 0 is a compile error when its X0 or its X1 may be `none`, or may
+be a list with an item that is `none` ({numref}`movement-value`). The compiler proves that X0 is not
+`none` when the movement has a `from` that is not `none`, or when no container of the target holds
+`none`: its value or its default is not `none`, and no writer writes `none` to it. A movement of
+duration 0 may write `none`.
 ```
+
+So `(move c.fill (to #'transparent') (duration 1))` fades a fill out, and a `(jump c.fill none)`
+after it removes the fill. `(move c.stroke (to #'red') (duration 1))` is a compile error when the
+stroke of `c` has its default, `none`: give the movement `(from #'transparent')`. A `to` of `none`
+is a compile error for a target whose type does not include `none` ({numref}`written-values`).
 
 This rule exists because a path moves each item of a list to the item at the same index, which needs two lists of one length.
 
@@ -86,9 +94,8 @@ A movement whose X0 and X1 are lists of different lengths ({numref}`movement-val
 path, and writes X1 from its start.
 ```
 
-So `(move m (to none) (duration 1))`, with `(real|none m 2)`, results in a movement that writes
-`none` to `m` from its start. A movement of a fill to `#'transparent'` fades the fill out. A `to` of `none` is a compile error for a target whose type does not
-include `none` ({numref}`written-values`).
+So `(move xs (to {1 2 3}) (duration 1))`, with `(list[real] xs {0 1})`, results in a movement that
+writes `{1 2 3}` to `xs` from its start.
 
 This rule exists because a value that has no values in between, such as a bool or a string, cannot change gradually.
 

@@ -88,10 +88,14 @@ class TestTerms:
     @pytest.mark.parametrize("name", sorted(DEFAULTS))
     def test_a_writer_writes_to_an_attribute_of_a_term(self, name):
         to = {"opacity": "0.5", "outline-width": "2", "padding": "2", "rounding": "2"}.get(
-            name, "#'yellow'"
+            name, "(from #'transparent') (to #'yellow')"
         )
+        if not to.startswith("("):
+            to = f"(to {to})"
+        # A color of a term is none by default, so a movement with a duration needs a from that
+        # is not none (Rule none-ends).
         accepted(
-            f"(formula f $'\\term{{v}}{{x}}') (button b (move f.v.{name} (to {to}) (duration 0.2)))"
+            f"(formula f $'\\term{{v}}{{x}}') (button b (move f.v.{name} {to} (duration 0.2)))"
         )
 
     def test_an_exists_when_of_a_term(self):

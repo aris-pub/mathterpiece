@@ -17,7 +17,7 @@ GRADUAL_TARGETS = [
     ("(int n 0)", "n", "3"),
     ("(point p [0 0])", "p", "[1 1]"),
     (SCENE, "c.fill", "#'blue'"),
-    ("(real|none m 2)", "m", "none"),
+    ("(real|none m 2)", "m", "3"),
     ("(list[real] xs {0 1})", "xs", "{1 2}"),
     ("(list[point] ps {[0 0]})", "ps", "{[1 1]}"),
 ]

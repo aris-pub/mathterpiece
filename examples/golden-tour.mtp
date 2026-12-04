@@ -53,7 +53,7 @@
   (at-once (defaults (duration seconds) (ease easing))
     (move sunflower.spin (to spin))
     (move stop-name (to label))
-    (move halo.fill (to glow))))
+    (jump halo.fill glow)))
 (animation quarter () (turn-to 90 'a quarter turn' 16))
 (animation third () (turn-to 120 'a third of a turn' 10))
 (animation two-fifths () (turn-to 144 'two fifths of a turn' 8))

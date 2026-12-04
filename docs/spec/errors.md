@@ -195,6 +195,8 @@ no message in this spec yet.
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
 | {numref}`movement-arguments` | prove | a movement whose target is `none` has a `to`, an `ease` or a `path` | "a movement of none takes no (H …)" |
+| {numref}`none-ends` | prove | a movement whose duration is above 0 has a `to` that may be `none`, or a list with an item that may be `none` | "a movement with a duration may not end at none: move to a value such as #'transparent', and then jump to none" |
+| {numref}`none-ends` | prove | a movement whose duration is above 0 may start at `none`, or at a list with an item that is `none`: it has no `from` that is not `none`, and a container of its target holds `none`, or may be written `none` | "a movement with a duration may not start at none: give the movement a from, such as (from #'transparent')" |
 | {numref}`discrete-targets` | prove | a movement whose duration is not 0 has a target whose type, with `none` left out, holds a value that is not a number, a point, a color or a list of these | "a movement of a T changes it at once, so its duration is 0" |
 | {numref}`with-lag-signature` | prove | the `(defaults …)` of a movement group holds no item | "the defaults of a movement group hold at least one item" |
 | {numref}`with-lag-signature` | prove | the `(defaults …)` of a movement group holds an item other than `duration`, `ease` and `lag` | "the defaults of a movement group hold only a duration, an ease and a lag" |

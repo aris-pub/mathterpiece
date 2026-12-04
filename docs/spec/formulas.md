@@ -43,7 +43,8 @@ the term N.
 
 So with `\term{v}{}` in the string of a formula `f` and `(real q 1)` in its body,
 `(term v f'{(* 2 q):.2f}')` shows the value of `2q`, typeset again when `q` changes, and
-`(move f.v.background (to #'yellow') (duration 0.2))` fades a box in behind it.
+`(move f.v.background (from #'transparent') (to #'yellow') (duration 0.2))` fades a box in behind
+it.
 
 This rule exists so that a formula can set an attribute once for all its terms.
 
