@@ -1403,3 +1403,20 @@ class TestOneItemOfAListOrAPoint:
         )
         ps = d["names"]["ps"]
         assert written_to(d) == [[ps, None, 1, 0], [ps, None, 0, 1]]
+
+    @pytest.mark.parametrize(
+        "writer",
+        [
+            "(slider sl v[0] (from 0) (to 5))",
+            "(number-field nf v[1])",
+            "(button b (move v[0] (to 4) (duration 1)))",
+        ],
+    )
+    def test_an_item_of_a_list_whose_length_may_change(self, writer):
+        # A target means the container, and the page makes no write when the list has no such
+        # item, so the item is not checked as a value that may be none.
+        d = mtpc("(list[real] v {1 2 3}) " + writer)
+        assert written_to(d)[0][:2] == [d["names"]["v"], None]
+
+    def test_a_value_of_another_type_for_an_item(self):
+        refused_alone("(list[real] v {1 2 3}) (text-field tf v[0])", "form-types")
