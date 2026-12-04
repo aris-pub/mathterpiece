@@ -1,8 +1,9 @@
 // Conformance tests of the size of a font (docs/spec/scene.md, rule font-parts).
 import { describe, expect, it } from "vitest";
+import { corruptProblem } from "../../../src/corrupt.ts";
 import { Runtime } from "../../../src/runtime.ts";
 import { draw } from "../../../src/svg.ts";
-import { compile } from "../compile.ts";
+import { compile, live } from "../compile.ts";
 import { page } from "../controls/shared.ts";
 
 const FONTS = "(font one (size 1)) (font around (size none)) (font big (size 40) (weight 700)) ";
@@ -13,6 +14,35 @@ describe("rule font-parts: the size of a font", () => {
     const svg = draw(rt, rt.id("v"));
     const [a, b] = [...svg.querySelectorAll("text")];
     expect(b!.getAttribute("font-size")).toBe(`${a!.getAttribute("font-size")}em`);
+  });
+
+  it("follows a size that reads a free variable", () => {
+    const source = `(real s 12) (font f (size s)) (scene sc (text a 'a' (face f)) (text b 'b' (face (font_ (size s))))) (canvas v sc)`;
+    expect(corruptProblem(compile(source))).toBe(null);
+    const rt = new Runtime(compile(source));
+    const sizes = () => [...draw(rt, rt.id("v")).querySelectorAll("text")].map((x) => x.getAttribute("font-size"));
+    const before = sizes();
+    expect(before[0]).toBe(before[1]);
+    rt.write(rt.id("s"), null, 24);
+    const after = sizes();
+    expect(after[0]).toBe(after[1]);
+    expect(Number(after[0])).toBeCloseTo(2 * Number(before[0]));
+  });
+
+  it("keeps a const size and follows a family that reads a free variable", () => {
+    const source = `(real s 12) (string fam 'serif') (font f (size const@s) (family fam))`;
+    expect(corruptProblem(compile(source))).toBe(null);
+    const [rt, v] = live(source);
+    expect(v("f")).toEqual({ family: "serif", style: "normal", weight: 400, size: 12 });
+    rt.write(rt.id("s"), null, 30);
+    rt.write(rt.id("fam"), null, "mono");
+    expect(v("f")).toEqual({ family: "mono", style: "normal", weight: 400, size: 12 });
+  });
+
+  it("is none where a size that reads a free variable is below 0", () => {
+    const [rt, v] = live(`(real s 12) (font f (size s))`);
+    rt.write(rt.id("s"), null, -3);
+    expect((v("f") as { size: unknown }).size).toBe(null);
   });
 
   it("draws a readout at the size of its font, or of the text around it when the size is none", () => {

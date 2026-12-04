@@ -76,7 +76,7 @@ const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], 
 const POINT_ATTRS: Record<string, string[]> = { ...CORNERS, curve: ["from", "to"] };
 // The built-ins that decide something with none themselves; every other one gives none when an
 // argument is none (type-system.md 5.c).
-const NONE_AWARE = new Set(["or?", "none?", "some?", "somes", "=", "!="]);
+const NONE_AWARE = new Set(["or?", "none?", "some?", "somes", "=", "!=", "font"]);
 // The types whose values are plain numbers.
 const NUMBERS = new Set(["real", "int", "ratio"]);
 // What the arithmetic built-ins give for two plain numbers, as builtins.ts does: a result is

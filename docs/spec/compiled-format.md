@@ -217,6 +217,7 @@ is the type that the prover worked out, so the type of an expression that may ev
 | `(is X T)` worked out while drawing | `["is", "bool", e, [test…]]`: whether the value of e passes one of the tests. A test is the kind of a value, one of `"none"`, `"bool"`, `"int"`, `"number"`, `"string"`, `"string-not-color"`, `"color"`, `"point"`, `"list"` and `"object"`, or `{"kind": K}` for a shape of kind K, `{"of": N}` for a shape declared with the motif or the variant N, or `{"test": K, "type": T}` for a value of kind K that also meets the conditions of T, and for a list, whose items meet the conditions of the item type of T |
 | a parameter or a `let` binding | `["local", T, name]` |
 | a call of a built-in function, an `or?` or a `color-of` | `["builtin", T, name, arg…]`, with name its name in {doc}`builtins`, such as `"sind"`, `"+"`, `"or?"` or `"color-of"` |
+| a font whose parts are not all known when compiling ({numref}`font-parts`) | `["builtin", "font", "font", family, style, weight, size]`, each part an expression. The family and the size may evaluate to `none` |
 | a call of an entry of `functions` | `["call", T, id, arg…]`, with every argument, the defaults included |
 | a call of a function value | `["apply", T, e, arg…]` |
 | a function as a value | `["func", T, id, [name…]]` for an entry of `functions`, with the names from around a function written with `fn` that its body reads, and `["builtinfunc", T, name]` for a built-in function |
@@ -342,7 +343,7 @@ An entry of kind `variable` has `"value"`, its value, free, started or bound ({n
 and `"token"`, which is `true` for a variable of type `font` and `false` otherwise. A token
 holds its declared value, which the runtime uses where the CSS of the page sets none
 ({numref}`compiler-never-acts-while-drawing`). A variable that holds the value of a binding of a `let`
-whose body holds declarations has `"let"`, the name of that binding, and `"name": null`. Every
+whose body holds declarations has `"let"`, the name of that binding, and `"name": null`. So does a variable that holds a const part of a font that also has a bound part, with `"let"` the name of the font, a dot and the name of the part, such as `"f.size"`. Every
 attribute that reads that binding reads this variable, so the runtime computes the value once each
 time a container that it reads changes.
 ```

@@ -1158,6 +1158,48 @@ class _Lowerer:
             for part in FONT_PARTS
         }
 
+    def font_part(self, part: str, x: Node | None, env: dict) -> Expr:
+        """A part of a font as an expression, held in a check where it may break the conditions
+        of the part, or its default when x is None (Rules font-parts and unproved-conditions)."""
+        spec = _merged("font")["named"][part]
+        if x is None:
+            return _lit(_attr_type(part, spec), self.default(spec, "font", part))
+        return self.checked(self.expr(x, env), x, signature_type(spec["value"]))
+
+    def font_expr(self, parts: list[Expr]) -> Expr:
+        """A font made from its family, its style, its weight and its size while drawing."""
+        return Expr("font", old.FONT, tuple(parts), _deps(*parts))
+
+    def font_attribute(
+        self, node: Form, given: dict, parts: dict, value: dict, parent: int | None
+    ) -> Attribute:
+        """The value of a font declared with a part known only while drawing (Rule records: each
+        part holds its declared value). It is const when every such part is const."""
+        named = _merged("font")["named"]
+        bound = any(a.expr is not None for a in parts.values())
+        exprs = []
+        for part in FONT_PARTS:
+            a = parts.get(part)
+            if a is None or (a.expr is None and a.start is None):
+                exprs.append(_lit(_attr_type(part, named[part]), value[part]))
+            elif a.expr is not None:
+                x = given[part].items[1]
+                exprs.append(self.checked(a.expr, x, signature_type(named[part]["value"])))
+            elif bound:
+                # A const part is computed once, when the page opens (Rule const-value), so it is
+                # held in a variable of its own, which the font reads.
+                held = Obj("variable", None, a.type, attrs={"value": a})
+                held.data["let"] = f"{node.items[1].text}.{part}"
+                held.parent = parent
+                i = self.add(held, None)
+                exprs.append(Expr("read", a.type, (i, None, None), frozenset({(i, None)})))
+            else:
+                exprs.append(a.start)
+        e = self.font_expr(exprs)
+        if bound:
+            return Attribute(old.FONT, None, e)
+        return Attribute(_const_type(old.FONT), None, start=e)
+
     def font(self, node: Form, parent: int | None) -> None:
         """A font: a record of its family, style, weight and size (Rule font-parts)."""
         named = _merged("font")["named"]
@@ -1183,6 +1225,9 @@ class _Lowerer:
             else:
                 value[part] = self.default(named[part], "font", part)
         attr = Attribute(old.Prim("font"), value)
+        parts = {p: self.attribute(given[p].items[1], _attr_type(p, named[p])) for p in given}
+        if any(a.expr is not None or a.start is not None for a in parts.values()):
+            attr = self.font_attribute(node, given, parts, value, parent)
         obj = Obj("variable", node.items[1].text, attr.type, attrs={"value": attr})
         if links:
             obj.data["links"] = links
@@ -2929,7 +2974,8 @@ class _Lowerer:
             try:
                 return _lit(old.FONT, self.known(node, env))
             except NotKnown:
-                pass
+                given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) in FONT_PARTS}
+                return self.font_expr([self.font_part(p, given.get(p), env) for p in FONT_PARTS])
         if isinstance(node, Ref):
             return self.ref(node, t, env)
         i = None
