@@ -105,3 +105,14 @@ class TestAnAttributeIsChosenWhenCompiling:
 
     def test_a_member_of_a_group_may_be_chosen_while_drawing(self):
         accepted(THINGS + "((string (one-of 'a' 'b')) which 'a') (real v (. (. g which) 'r'))")
+
+    def test_a_parameter(self):
+        # The body of a function is checked once, for every value of its parameters (Rule
+        # check-bodies-once), so a parameter that chooses an attribute is const, and each value
+        # of its type names an attribute.
+        before = "(scene s (circle a (r 1))) (string d 'r') "
+        compile_error(before + "(func f ((string k)) (. a k)) (real v (f d))")
+        compile_error(before + "(func f ((string k)) (. a k)) (real v (f 'r'))")
+        compile_error(before + "(func f ((string k const@'r')) (. a k)) (real v (f 'r'))")
+        compile_error(before + "(func f (((string (one-of 'r' 'zzz')) k const@'r')) (. a k))")
+        accepted(before + "(func f (((string (one-of 'r' 'x')) k const@'r')) (. a k)) (real v (f 'x'))")

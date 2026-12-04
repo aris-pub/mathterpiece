@@ -5125,13 +5125,32 @@ class _Prover:
                 texts = dict.fromkeys(self.text_in(key, env) for env in envs)
                 parts = (StrLit(text, key.pos) for text in texts)
                 return union(*(self.dot(Form((*node.items[:2], x), node.pos)) for x in parts))
-            if self.chooses_attribute(whole) and not self.compile_time(key, self.arguments(key)):
+            params = self.arguments(key)
+            if self.chooses_attribute(whole) and not self.compile_time(
+                key, params & self.const_params
+            ):
                 # A string chooses a member of a collection while drawing, but no attribute.
                 self.fail(
-                    "a string that chooses an attribute must be known when compiling",
+                    "a string that chooses an attribute must be known when compiling: make the"
+                    " parameter const"
+                    if params
+                    else "a string that chooses an attribute must be known when compiling",
                     key,
                     rules=("dot-name-part",),
                 )
+            if self.chooses_attribute(whole) and params:
+                # A body is checked once, for every value of its parameters (Rule
+                # check-bodies-once): each value of the type of the key chooses an attribute.
+                t = without_none(self.expr(key))
+                if not isinstance(t, Refined) or not t.one_of:
+                    self.fail(
+                        "a parameter that chooses an attribute takes one of a list of strings,"
+                        " such as (string (one-of 'r' 'x'))",
+                        key,
+                        rules=("dot-name-part", "check-bodies-once"),
+                    )
+                parts = (StrLit(text, key.pos) for text in t.one_of)
+                return union(*(self.dot(Form((*node.items[:2], x), node.pos)) for x in parts))
         nullable = has_none(self.expr(node.items[1]))
         if label is not None and isinstance(whole, Union):
             # K chooses an attribute only when every type in the union has it (Rule form-types).
