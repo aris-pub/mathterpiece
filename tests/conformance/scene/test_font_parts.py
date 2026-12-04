@@ -1,6 +1,17 @@
 """Conformance tests of the rule font-parts (docs/spec/scene.md)."""
 
-from ._shared import accepted, compile_error, examples, free, given, mtpc, rule, same_meaning, st
+from ._shared import (
+    accepted,
+    compile_error,
+    examples,
+    free,
+    given,
+    mtpc,
+    obj,
+    rule,
+    same_meaning,
+    st,
+)
 
 DEFAULT_FONT = {"family": None, "style": "normal", "weight": 400, "size": 16}
 
@@ -40,3 +51,10 @@ class TestFontParts:
 
     def test_the_parts_are_read_as_attributes(self):
         accepted("(font f (size 20)) (real v f.size) (string|none w f.family)")
+
+    def test_a_font_with_no_name_in_an_expression_is_a_value(self):
+        src = "(real a 1) (readout r 'a' (font (if (> a 2) (font_ (size 3)) (font_ (size 4)))))"
+        bound = obj(mtpc(src), "r")["attrs"]["font"]["bound"]
+        assert bound[:2] == ["if", "font"]
+        assert bound[3] == ["lit", "font", {**DEFAULT_FONT, "size": 3}]
+        assert bound[4] == ["lit", "font", {**DEFAULT_FONT, "size": 4}]

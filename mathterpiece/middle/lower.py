@@ -2846,6 +2846,13 @@ class _Lowerer:
                 return _lit(t, v)
         except NotKnown:
             pass
+        if _label(node) == "font" and len(node.items) > 1 and isinstance(node.items[1], NoneLit):
+            # A font with no name is a value, which the check above leaves out with the records
+            # (Rule font-parts).
+            try:
+                return _lit(old.FONT, self.known(node, env))
+            except NotKnown:
+                pass
         if isinstance(node, Ref):
             return self.ref(node, t, env)
         i = None
@@ -2879,6 +2886,9 @@ class _Lowerer:
                 return self.expr(self.written_name(text, node), env)
         if label == "if":
             parts = [self.expr(x, env) for x in items[1:4]]
+            if len(parts) == 3 and parts[1].type == parts[2].type == old.FONT:
+                # The prove step gives a font with no name no type.
+                t = old.FONT
             return Expr("if", t, tuple(parts), _deps(*parts))
         if label == "list-of":
             parts = [self.expr(x, env) for x in items[1:]]
