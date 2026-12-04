@@ -3591,10 +3591,26 @@
               "access",
               "name",
               "shape",
-              "target",
               "conditions",
               "active",
               "in"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "target"
+                ]
+              },
+              {
+                "required": [
+                  "animation"
+                ],
+                "not": {
+                  "required": [
+                    "map"
+                  ]
+                }
+              }
             ],
             "properties": {
               "kind": {
@@ -3661,6 +3677,9 @@
               "doc": {
                 "type": "string"
               },
+              "animation": {
+                "$ref": "#/$defs/id"
+              },
               "map": {
                 "$ref": "#/$defs/attribute"
               }
@@ -3689,10 +3708,26 @@
               "name",
               "shape",
               "view",
-              "target",
               "conditions",
               "active",
               "stop-propagation"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "target"
+                ]
+              },
+              {
+                "required": [
+                  "animation"
+                ],
+                "not": {
+                  "required": [
+                    "map"
+                  ]
+                }
+              }
             ],
             "properties": {
               "kind": {
@@ -3785,6 +3820,9 @@
               },
               "doc": {
                 "type": "string"
+              },
+              "animation": {
+                "$ref": "#/$defs/id"
               },
               "map": {
                 "$ref": "#/$defs/attribute"

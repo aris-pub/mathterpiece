@@ -3,11 +3,14 @@
 // pos follows the pointer, keeping the offset it had at the press; a group moves every member, and
 // a fixed-size group its translate, since its members are in screen pixels (mtp-ggs). Any other
 // target is written by the drag's move: its to reads pointer, where the pointer has moved the
-// shape's position, in the frame that position lives in (mtp-r6al). The listener's conditions
-// clamp each write.
+// shape's position, in the frame that position lives in (mtp-r6al). A drag whose movement is not
+// one move, such as a group of moves, holds an animation. At each motion of the pointer, the drag
+// runs that whole animation with the same pointer (Rule listener-signatures). The listener's
+// conditions clamp each write.
 import { apply, compose, invert } from "./builtins.ts";
 import { heardIn } from "./click.ts";
 import type { Obj } from "./doc.ts";
+import { Player } from "./player.ts";
 import type { Runtime } from "./runtime.ts";
 
 type Point = [number, number];
@@ -15,7 +18,8 @@ type Point = [number, number];
 interface Held {
   listener: Obj;
   shape: number;
-  target: [number, string | null];
+  // null for a drag that runs an animation.
+  target: [number, string | null] | null;
   // Where the pointer and the shape were at the press, in the frame the target lives in.
   grab: Point;
   start: Point;
@@ -24,6 +28,8 @@ interface Held {
   fixed?: boolean;
   // A drag written by a move whose to reads pointer.
   mapped?: boolean;
+  // A drag whose movement is an animation: a player of that animation, kept for its targets.
+  animated?: Player;
   // Whether the pointer has moved since the press.
   moved?: boolean;
   // Cancelled by another writer while held: it writes nothing more until the release.
@@ -67,8 +73,9 @@ export class Drags {
   get targets(): string[] {
     if (!this.held) return [];
     if (this.held.members) return this.held.members.map(([m]) => `${m}:pos`);
+    if (this.held.animated) return this.held.animated.targets;
     if (this.held.fixed) return [`${this.held.shape}:translate`];
-    const [id, attr] = this.held.target;
+    const [id, attr] = this.held.target!;
     return [`${id}:${attr ?? ""}`];
   }
 
@@ -93,9 +100,19 @@ export class Drags {
     const found = this.find(hit, view);
     if (!found) return false;
     const { listener, shape } = found;
+    const rt = this.rt;
+    if (typeof listener.animation === "number") {
+      // The pointer is measured as for a drag of one move whose target is not the shape's
+      // translate.
+      const fixed = Boolean(rt.objects[shape]!["fixed-size"]);
+      const start = (fixed ? rt.value(shape, "translate") : rt.value(shape, "pos")) as Point;
+      const grab = fixed ? this.inFrame(rt.parent(shape), scene) : this.ownFrame(shape, scene);
+      const animated = new Player(rt, listener.animation, listener.conditions ?? []);
+      this.held = { listener, shape, target: null, grab, start, fixed, animated };
+      return true;
+    }
     const target = listener.target!;
     const own = target[0] === shape && ["x", "y", "pos"].includes(target[1] ?? "");
-    const rt = this.rt;
     if (listener.map) {
       // Where the shape's position is, and the pointer, in the frame the position lives in: a
       // fixed-size group's translate in its container's, any other shape's in its own.
@@ -134,12 +151,19 @@ export class Drags {
     if (!held) return false;
     held.moved = true;
     if (held.cancelled) return false;
-    const [id, attr] = held.target;
     const rt = this.rt;
+    if (held.animated) {
+      // Every move of an instant takes no time, so the player makes all its writes at time 0, and
+      // each step of an in-order reads what the steps before it wrote.
+      const names = { pointer: this.pointer(held, scene) };
+      const player = new Player(rt, held.listener.animation!, held.listener.conditions ?? [], 0, null, names);
+      player.seek(player.duration);
+      return true;
+    }
+    const [id, attr] = held.target!;
     let changed = false;
     if (held.mapped) {
-      const [px, py] = held.fixed ? this.inFrame(rt.parent(held.shape), scene) : this.ownFrame(held.shape, scene);
-      const pointer: Point = [held.start[0] + px - held.grab[0], held.start[1] + py - held.grab[1]];
+      const pointer = this.pointer(held, scene);
       const value = rt.evaluate(held.listener.map!, { pointer });
       if (attr === "pos" && id === held.shape) {
         const [x, y] = value as Point;
@@ -174,6 +198,14 @@ export class Drags {
 
   release(): void {
     this.held = null;
+  }
+
+  // The position of the shape at the press plus the motion of the pointer since then, in the
+  // frame of that position.
+  private pointer(held: Held, scene: Point): Point {
+    const rt = this.rt;
+    const [px, py] = held.fixed ? this.inFrame(rt.parent(held.shape), scene) : this.ownFrame(held.shape, scene);
+    return [held.start[0] + px - held.grab[0], held.start[1] + py - held.grab[1]];
   }
 
   private clamped(id: number, attr: string | null, v: number): number {

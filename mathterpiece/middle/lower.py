@@ -1888,10 +1888,16 @@ class _Lowerer:
                 data["view"] = view
                 data.pop("in", None)
         if kind in ("on-drag", "on-pointermove"):
-            target, to = self.drag_target(movement, env)
-            data["target"] = target
-            if to is not None:
-                data["map"] = to
+            one = self.drag_target(movement, env)
+            if one is not None or movement is None:
+                target, to = one or ((None, None), None)
+                data["target"] = target
+                if to is not None:
+                    data["map"] = to
+            else:
+                # Any other instant, such as a group of moves, is executed whole at each motion
+                # of the pointer (Rule listener-signatures).
+                data["animation"] = self.animation(movement, env)
         elif kind in CONTROLS_WITH_TARGET:
             if kind == "range-slider":
                 for key, x in zip(("low", "high"), others, strict=False):
@@ -2119,6 +2125,8 @@ class _Lowerer:
         return Form((node.items[0], whole, key), node.pos)
 
     def drag_target(self, movement: Node | None, env: dict):
+        """The target and the to of the movement of an on-drag or an on-pointermove when that
+        movement is one move, and None for any other movement."""
         if (
             isinstance(movement, Form)
             and isinstance(movement.items[0], Ref)
@@ -2127,7 +2135,7 @@ class _Lowerer:
             # A use of an animation is its body (Rule animation-movements).
             return self.drag_target(*self.animation_body(movement, env))
         if movement is None or _label(movement) != "move":
-            return (None, None), None
+            return None
         target = self.target(movement.items[1], env)
         to = next((x.items[1] for x in movement.items[2:] if _label(x) == "to"), None)
         return target, self.attribute_in(to, env) if to is not None else None

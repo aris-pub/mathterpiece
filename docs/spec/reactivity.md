@@ -135,12 +135,12 @@ and have no frame of their own.
 
 :::{admonition} Code differs
 :class: note
-- An `on-drag` in the compiler holds exactly one `(move …)`, written without a duration, and the
-  compiler has no interface `instant`. Beads mtp-rk1i and mtp-idcs.
+- The compiler has no interface `instant`. It checks the duration of the movement of an `on-drag`
+  or an `on-pointermove` instead. Beads mtp-rk1i and mtp-idcs.
 - The compiler takes the movement of a listener as `(animation …)`, a `(move …)` or a use of a
   choreo, anywhere among its arguments, and a listener with no movement compiles
   (`compiler.py:4006`, `animated`). In an `on-drag`, the value of the name is the position of the
-  shape at the press plus the motion of the pointer since (`moveTo` in web/src/drag.ts). Bead
+  shape at the press plus the motion of the pointer since (`pointer` in web/src/drag.ts). Bead
   mtp-ydd4.7.100.
 :::
 

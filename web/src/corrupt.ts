@@ -16,7 +16,8 @@ const FROM_POINTS = new Set(["line", "triangle", "polyline", "polygon", "curve"]
 const CORNERS: Record<string, string[]> = { line: ["from", "to"], triangle: ["a", "b", "c"] };
 const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], curve: ["from", "to", "controls"] };
 const VIEWS = new Set(["canvas", "readout", "display"]);
-// The listeners whose animation may read the position of the pointer.
+// The listeners whose animation may read the position of the pointer when their source is a shape.
+// The animation of an on-drag or an on-pointermove may always read it.
 const POINTED = new Set(["on-click", "on-release", "on-dragstart", "on-dragend", "on-enter", "on-leave"]);
 const FRAMES = new Set(["group", "instance"]);
 const RANDOM = new Set(["rand", "rand-int", "pick", "shuffle"]);
@@ -129,7 +130,8 @@ class Checks {
       const steps = typeof o.animation === "number" ? this.objects[o.animation]?.steps : undefined;
       if (!steps) continue;
       const onShape = typeof o.shape === "number" && this.objects[o.shape]?.kind !== "term";
-      const found = onShape && POINTED.has(o.kind) ? this.pointing : others;
+      const gesture = o.kind === "on-drag" || o.kind === "on-pointermove";
+      const found = gesture || (onShape && POINTED.has(o.kind)) ? this.pointing : others;
       found.add(o.animation!);
       add(found, steps);
     }

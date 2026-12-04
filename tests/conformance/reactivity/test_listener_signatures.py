@@ -1,7 +1,11 @@
 """Conformance tests of the rule listener-signatures (docs/spec/reactivity.md)."""
 
+from mtpc_check import errors
+
+from ..support import raw_mtpc
 from ._shared import (
     MOVE,
+    SCENE,
     STOP_PROPAGATION,
     accepted,
     canvas,
@@ -185,3 +189,45 @@ class TestTheSourceIsKnownWhenCompiling:
         accepted(source.replace("MOVE", shown))
         compile_error(source.replace("MOVE", "(move b.r (to 1))"))
         compile_error(source.replace("MOVE", shown.replace("b.", "a.")))
+
+
+GROUP = "(at-once (move k (to p.x)) (move j (to p.y)))"
+
+
+@rule("listener-signatures")
+@rule("mtpc-listener-entries")
+class TestTheMovementOfAGestureIsAnyInstant:
+    """The movement of an on-drag or an on-pointermove may be any instant, such as a group of
+    moves, and the .mtpc holds it as an animation when it is not one move."""
+
+    @pytest.mark.parametrize(
+        "written", [f"(on-drag c (as p) {GROUP})", f"(on-pointermove c (as p) {GROUP})"]
+    )
+    def test_a_group_of_two_moves_is_an_animation(self, written):
+        d = mtpc(canvas(written))
+        (found,) = [o for o in d["objects"] if o["kind"] == written[1:].split()[0]]
+        assert "target" not in found and "map" not in found
+        steps = d["objects"][found["animation"]]["steps"]
+        assert steps[0] == "at-once"
+        assert [s[1] for s in steps[1:]] == [
+            [d["names"]["k"], None],
+            [d["names"]["j"], None],
+        ]
+        assert errors(raw_mtpc(canvas(written))) == []
+
+    def test_a_use_of_an_animation_of_two_moves_is_an_animation(self):
+        src = (
+            SCENE
+            + "(animation put ((point at)) (at-once (move k (to at.x)) (move j (to at.y))))"
+            + " (canvas v s (on-drag c (as p) (put p)))"
+        )
+        d = mtpc(src)
+        (found,) = [o for o in d["objects"] if o["kind"] == "on-drag"]
+        assert "target" not in found
+        assert d["objects"][found["animation"]]["steps"][0] == "at-once"
+
+    def test_one_move_keeps_its_target_and_its_map(self):
+        d = mtpc(canvas("(on-drag c (as p) (move c.pos (to p)))"))
+        (found,) = [o for o in d["objects"] if o["kind"] == "on-drag"]
+        assert found["target"] == [d["names"]["c"], "pos"]
+        assert "map" in found and "animation" not in found
