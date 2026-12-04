@@ -4697,7 +4697,9 @@ class _Prover:
         shape = _label(head) == "type-union" and any(
             isinstance(x, NoneLit) for x in node.items[1:2]
         )
-        if self.is_type_node(node) and not shape:
+        # The name of a kind of object, such as circle, is a type too (Rule the-types).
+        kind_name = isinstance(node, Name) and node.parts[0] in OBJECT_TYPE_NAMES
+        if (self.is_type_node(node) or kind_name and len(node.parts) == 1) and not shape:
             self.fail(
                 "a type is written where a value is expected",
                 node,
