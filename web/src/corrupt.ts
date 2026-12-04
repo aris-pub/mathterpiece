@@ -504,6 +504,8 @@ class Checks {
       if (op === "one-of" && !(lo as unknown[]).some((w) => JSON.stringify(w) === JSON.stringify(v)))
         fail(where, `the value ${shown(v)} is not one of ${shown(lo)}`);
       if (op === "length" && Array.isArray(v) && v.length !== lo) fail(where, `the list ${shown(v)} does not have the length ${String(lo)}`);
+      if (op === "length" && typeof v === "string" && [...v].length !== lo)
+        fail(where, `the string ${shown(v)} does not have the length ${String(lo)}`);
     }
   }
 
