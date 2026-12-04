@@ -268,8 +268,7 @@ message about another problem, or with a message whose words this spec does not 
   (mtp-ydd4.7.61), a function that evaluates to a function (mtp-ydd4.7.43), a recursive function with
   no result type (mtp-127y), a call deeper than the call depth limit (mtp-ydd4.7.15), an item of a list
   that may break a condition of its item type, a limit of a guard that reads the target through a
-  bound container (mtp-ydd4.7.44), `pointer-events` on a group (mtp-327t), the target `g.x` of an
-  `on-drag` on a group (mtp-67wi), and a shape that reads a view, such as `(real a v.x)`.
+  bound container (mtp-ydd4.7.44), `pointer-events` on a group (mtp-327t), and a shape that reads a view, such as `(real a v.x)`.
 - No such form today: `jump` (mtp-96um), the `parametric` of the spec (mtp-of7a), `lag`
   (mtp-idcs), modular types (mtp-rk1i), and the slider, the dial and the select of
   {doc}`controls` (mtp-9e62).

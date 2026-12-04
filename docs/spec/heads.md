@@ -309,12 +309,6 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 | a guard | core | a call or a special form | {doc}`reactivity` |
 | `doc` on a component | core | a clause | {doc}`compiled-format` |
 
-:::{admonition} Code differs
-:class: note
-The compiler shows a label written `(label $'…')` as typeset LaTeX, and any other label as plain
-text, so the spelling of a string changes its meaning. Bead mtp-z8x5 makes the compiler follow the rule.
-:::
-
 
 ## Bodies
 
