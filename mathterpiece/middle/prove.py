@@ -2718,9 +2718,7 @@ class _Prover:
         if (
             self.in_motif
             and not any(_label(c) == "const" for c in conditions)
-            and (
-                not values or _label(values[0]) == "free" or not self.reads_container(values[0])
-            )
+            and (not values or _label(values[0]) == "free" or not self.reads_container(values[0]))
         ):
             self.fail(
                 "a variable in the body of a motif is never free: write const@X, or make it a"
