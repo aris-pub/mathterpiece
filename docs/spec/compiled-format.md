@@ -138,6 +138,7 @@ A type is written as JSON:
 | `list[T]` | `{"list": T}` |
 | `func[T1 … Tn R]` | `{"func": [T1, …, Tn], "result": R}` |
 | `T\|none` | `{"union": [T, "none"]}` |
+| a union with a string and a color, or with a point and a list whose items may be reals | `{"tagged": [T1, T2, …]}`, the members of the union other than `none`. The runtime holds a string and a color both as strings, and a point and a list both as arrays, so each value of such a union is written with its member ({numref}`mtpc-values`). A union with a member that holds such values, such as `string\|list[string\|color]`, is written in the same way. When the items of the lists of a union need a tag, as in `list[string]\|list[color]`, the lists are written as one list of the union of their items, here `{"list": {"tagged": ["color", "string"]}}` |
 | a refined type `(T C…)` | `{"refine": T, "constraints": [C, …]}` |
 ```
 
@@ -191,6 +192,7 @@ A value is written as JSON and read by its type, which is always written with it
 | `list[T]` | an array of values of type T |
 | `transform` | `[a, b, c, d, e, f]`, the matrix of the affine map that takes `[x y]` to `[ax + cy + e, bx + dy + f]` |
 | `none` | `null` |
+| a union written `{"tagged": [T1, T2, …]}` | `{"tag": i, "value": v}`, with i the index of the member Ti that the value is written as, and v the value written as a value of Ti. A string is written as a string, and a color as a color, even when the text of the string is the text of a color |
 | an object, such as a shape, a `transition` or an `animation` | `{"ref": id}` |
 | a function | `{"func": id}` for an entry of `functions`, and `{"builtin": N}` for the built-in function N |
 ```
@@ -214,7 +216,7 @@ is the type that the prover worked out, so the type of an expression that may ev
 | an entry as a value, such as a group passed to `map` | `["obj", T, id]` |
 | a number brought into an interval | `["wrap", T, e, lo, hi]`: the value of e brought into the interval from lo up to hi ({numref}`modular-types`), and `none` when e evaluates to `none`. It is written wherever a value that may lie outside the interval goes into a type with a `wrap` condition |
 | a value checked against conditions | `["check", T, e, [C, …]]`: the value of e, and `none` when it breaks one of the conditions C. It is written wherever the prover cannot prove a condition of a bound value ({numref}`unproved-conditions`), so T includes `none` |
-| `(is X T)` worked out while drawing | `["is", "bool", e, [test…]]`: whether the value of e passes one of the tests. A test is the kind of a value, one of `"none"`, `"bool"`, `"int"`, `"number"`, `"string"`, `"string-not-color"`, `"color"`, `"point"`, `"list"` and `"object"`, or `{"kind": K}` for a shape of kind K, `{"of": N}` for a shape declared with the motif or the variant N, or `{"test": K, "type": T}` for a value of kind K that also meets the conditions of T, and for a list, whose items meet the conditions of the item type of T |
+| `(is X T)` worked out while drawing | `["is", "bool", e, [test…]]`: whether the value of e passes one of the tests. A test is the kind of a value, one of `"none"`, `"bool"`, `"int"`, `"number"`, `"string"`, `"color"`, `"point"`, `"list"` and `"object"`, or `{"kind": K}` for a shape of kind K, `{"of": N}` for a shape declared with the motif or the variant N, `{"list": [test…]}` for a list whose every item passes one of the tests, or `{"test": K, "type": T}` for a value of kind K that also meets the conditions of T, and for a list, whose items meet the conditions of the item type of T. A value of a tagged union passes `"string"`, `"color"`, `"point"` or `"list"` only when it is written as a value of that kind |
 | a parameter or a `let` binding | `["local", T, name]` |
 | a call of a built-in function, an `or?` or a `color-of` | `["builtin", T, name, arg…]`, with name its name in {doc}`builtins`, such as `"sind"`, `"+"`, `"or?"` or `"color-of"` |
 | a font whose parts are not all known when compiling ({numref}`font-parts`) | `["builtin", "font", "font", family, style, weight, size]`, each part an expression. The family and the size may evaluate to `none` |

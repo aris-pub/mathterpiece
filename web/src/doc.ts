@@ -10,6 +10,7 @@ export type Type =
   | { list: Type }
   | { func: Type[]; result: Type }
   | { union: [Type, "none"] }
+  | { tagged: Type[] }
   | { refine: Type; constraints: Constraint[] };
 
 export type Constraint = [string, ...unknown[]];

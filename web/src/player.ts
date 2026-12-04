@@ -1,8 +1,8 @@
 // Plays an animation: its steps laid out in time (in-order one after another, at-once together,
 // each as long as its longest part), and each move written to its variable or attribute as time passes or as a
 // slider scrubs through it (docs/reference.md, "Transitions and animations" and "Controls").
-import type { Attribute, Clamp, Step } from "./doc.ts";
-import { equal } from "./builtins.ts";
+import type { Attribute, Clamp, Step, Type } from "./doc.ts";
+import { Tagged, equal } from "./builtins.ts";
 import { same } from "./same.ts";
 import type { FnValue, Runtime } from "./runtime.ts";
 import { type Ease, type HeldFn, type Moves, along, applyEase, listEnds, noneEnds } from "./transitions.ts";
@@ -434,26 +434,48 @@ export class Player {
     // A movement whose target is none writes to nothing (docs/spec/time.md, rule
     // movement-arguments), even if the copy of its target comes back while it runs.
     if (m.absent) return;
-    const [kind, e] = noneEnds(m.from, m.to, m.ease, applyEase(m.ease, p, () => m.easeFn!), this.movesAs(m));
+    const [from, to, moves, kinded] = this.ends(m);
+    const [kind, e] = noneEnds(from, to, m.ease, applyEase(m.ease, p, () => m.easeFn!), moves);
     const tr = rt.objects[m.transition]!;
     // A path runs between two values, so a move between two lists of different lengths jumps
     // instead. So does a move to or from none, which only a file that breaks the rule none-ends
     // holds.
-    const jumps = m.from === null || m.to === null || listEnds(m.from, m.to);
+    const jumps = from === null || to === null || listEnds(from, to);
     const path = jumps ? null : m.pathFn!;
-    const v = this.clamped(m, path === null ? along(m.from, m.to, e, kind) : path([m.from, m.to, e], null));
+    const v = this.clamped(m, kinded(path === null ? along(from, to, e, kind) : path([from, to, e], null)));
     if (this.into) {
-      const move = { from: m.from, to: m.to, fromGiven: Boolean(tr.from), toGiven: Boolean(tr.to), along: e, moves: kind };
+      const moved = from === m.from ? kind : "jump";
+      const move = { from: m.from, to: m.to, fromGiven: Boolean(tr.from), toGiven: Boolean(tr.to), along: e, moves: moved };
       this.into.write(m.id, m.attr, v, move);
       return;
     }
     rt.write(m.id, m.attr, v);
   }
 
+  /**
+   * The ends of a move as they are blended, the kind of move, and a function that gives the result
+   * the kind of the ends. Two values of a tagged union of the same kind, such as two points of
+   * point|list[real], move as two values of that member (docs/spec/compiled-format.md, rule
+   * mtpc-values). Two of different kinds jump.
+   */
+  private ends(m: Move): [unknown, unknown, Moves, (v: unknown) => unknown] {
+    const { from, to } = m;
+    if (!(from instanceof Tagged) && !(to instanceof Tagged)) return [from, to, this.movesAs(m), (v) => v];
+    if (!(from instanceof Tagged) || !(to instanceof Tagged) || from.kind !== to.kind) return [from, to, "jump", (v) => v];
+    const t = this.rt.typeOf(m.id, m.attr) ?? this.memberType(m);
+    const core = t === undefined ? undefined : this.rt.core(t);
+    const member = typeof core === "object" && "tagged" in core ? core.tagged.find((x) => this.rt.kindOf(x) === from.kind) : undefined;
+    const moves = member === undefined ? "jump" : this.movesOfType(member);
+    return [from.value, to.value, moves, (v) => (v === null ? v : new Tagged(from.kind, v))];
+  }
+
   private movesAs(m: Move): Moves {
     // pos is not kept apart from x and y: it is the two of them, a point. So is a shift.
     if (m.attr === "pos" || m.attr === "shift") return "point";
-    const t = this.rt.typeOf(m.id, m.attr) ?? this.memberType(m);
+    return this.movesOfType(this.rt.typeOf(m.id, m.attr) ?? this.memberType(m));
+  }
+
+  private movesOfType(t: Type | undefined): Moves {
     const core = t === undefined ? "real" : this.rt.core(t);
     if (core === "real" || core === "int" || core === "ratio") return "number";
     if (core === "point" || core === "transform") return "point";

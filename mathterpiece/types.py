@@ -112,7 +112,26 @@ def _show(c: Constraint) -> str:
     return "(" + " ".join(str(p) for p in c) + ")"
 
 
-Type = Prim | ListT | FuncT | Maybe | ShapeT | Interface | Refine | ComponentT
+@dataclass(frozen=True)
+class Tagged:
+    """A union with two members whose values the runtime holds the same way, such as a string
+    and a color. Each of its values is written with its kind (Rule mtpc-types)."""
+
+    members: tuple["Type", ...]
+
+    def __str__(self) -> str:
+        return "|".join(str(m) for m in self.members)
+
+
+@dataclass(frozen=True)
+class KindedValue:
+    """A value of a Tagged type with its kind: "string", "color", "point" or "list"."""
+
+    kind: str
+    value: object
+
+
+Type = Prim | ListT | FuncT | Maybe | ShapeT | Interface | Refine | ComponentT | Tagged
 
 INT, RATIO, REAL, COMPLEX = Prim("int"), Prim("ratio"), Prim("real"), Prim("complex")
 BOOL, STRING, COLOR, FONT = Prim("bool"), Prim("string"), Prim("color"), Prim("font")

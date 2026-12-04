@@ -2,6 +2,7 @@
 docs/spec/mtpc.schema.json checks. The same model always gives the same bytes."""
 
 import json
+import re
 from fractions import Fraction
 
 from mathterpiece.model import Attribute, BuiltinRef, Expr, FuncDef, Model, Obj, ObjRef, Param
@@ -15,15 +16,18 @@ from mathterpiece.types import (
     RATIO,
     REAL,
     SHAPES,
+    STRING,
     TRANSFORM,
     ComponentT,
     FuncT,
     Interface,
+    KindedValue,
     ListT,
     Maybe,
     Prim,
     Refine,
     ShapeT,
+    Tagged,
     Type,
 )
 
@@ -131,6 +135,8 @@ class Writer:
             return {"func": [self.type(p) for p in t.params], "result": self.type(t.result)}
         if isinstance(t, Maybe):
             return {"union": [self.type(t.inner), "none"]}
+        if isinstance(t, Tagged):
+            return {"tagged": [self.type(m) for m in t.members]}
         if isinstance(t, Refine):
             if t.name and not own:
                 return {"named": t.name}
@@ -152,6 +158,11 @@ class Writer:
             return {"builtin": v.name}
         while isinstance(t, (Maybe, Refine)):
             t = t.inner if isinstance(t, Maybe) else t.base
+        if isinstance(t, Tagged):
+            i = _member(t, v)
+            return {"tag": i, "value": self.value(t.members[i], v)}
+        if isinstance(v, KindedValue):
+            v = v.value
         if t == RATIO:
             f = Fraction(v)
             return [_int(f.numerator), _int(f.denominator)]
@@ -578,6 +589,43 @@ def _only_used(doc: dict) -> dict:
         "objects": renumber(doc["objects"]),
         "functions": [renumber(functions[old]) for old in sorted(used_f)],
     }
+
+
+def _member(t: Tagged, v) -> int:
+    """The index of the member of a Tagged type that a value is written as. A str known when
+    compiling with no kind is taken for a color when its text is the text of a color, as the
+    compiler takes it for (is X T) (Rule membership)."""
+    cores = [_core(m) for m in t.members]
+    if isinstance(v, KindedValue):
+        kind = v.kind
+    elif isinstance(v, str):
+        looks = bool(re.fullmatch(r"#[0-9a-f]{8}", v)) or v.startswith("light-dark(")
+        kind = "color" if looks and COLOR in cores or STRING not in cores else "string"
+    elif isinstance(v, tuple) and POINT in cores:
+        kind = "point"
+    elif isinstance(v, (list, tuple)):
+        kind = "list"
+    elif isinstance(v, bool):
+        kind = "bool"
+    elif isinstance(v, (int, float, Fraction, complex)):
+        kind = "number"
+    else:
+        kind = None
+    for i, c in enumerate(cores):
+        if _kind_of(c) == kind:
+            return i
+    return next((i for i, c in enumerate(cores) if _kind_of(c) is None), 0)
+
+
+def _kind_of(t: Type) -> str | None:
+    """The kind of the values of a type, as _member names it, None for objects and the rest."""
+    if isinstance(t, ListT):
+        return "list"
+    if t in (STRING, COLOR, POINT, BOOL):
+        return t.name
+    if t in (INT, RATIO, REAL, COMPLEX):
+        return "number"
+    return None
 
 
 def _core(t: Type) -> Type:

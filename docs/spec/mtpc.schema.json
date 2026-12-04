@@ -388,6 +388,24 @@
     "value": {
       "oneOf": [
         {
+          "description": "A value of a tagged union: the index of the member that it is written as, and the value.",
+          "type": "object",
+          "required": [
+            "tag",
+            "value"
+          ],
+          "properties": {
+            "tag": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "value": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
           "type": [
             "number",
             "string",
@@ -929,36 +947,7 @@
               },
               {
                 "type": "array",
-                "items": {
-                  "anyOf": [
-                    {
-                      "enum": ["none", "bool", "int", "number", "string", "string-not-color", "color", "point", "list", "object"]
-                    },
-                    {
-                      "type": "object",
-                      "required": ["test", "type"],
-                      "properties": {
-                        "test": {
-                          "enum": ["bool", "int", "number", "string", "string-not-color", "color", "point", "list"]
-                        },
-                        "type": {"$ref": "#/$defs/type"}
-                      },
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "required": ["kind"],
-                      "properties": {"kind": {"type": "string"}},
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "required": ["of"],
-                      "properties": {"of": {"type": "string"}},
-                      "additionalProperties": false
-                    }
-                  ]
-                }
+                "items": {"$ref": "#/$defs/isTest"}
               }
             ]
           }
@@ -4875,6 +4864,47 @@
       },
       "minItems": 2
     },
+    "isTest": {
+      "anyOf": [
+        {
+          "enum": ["none", "bool", "int", "number", "string", "color", "point", "list", "object"]
+        },
+        {
+          "type": "object",
+          "required": ["test", "type"],
+          "properties": {
+            "test": {
+              "anyOf": [
+                {"enum": ["bool", "int", "number", "string", "color", "point", "list"]},
+                {"$ref": "#/$defs/isTestOfList"}
+              ]
+            },
+            "type": {"$ref": "#/$defs/type"}
+          },
+          "additionalProperties": false
+        },
+        {"$ref": "#/$defs/isTestOfList"},
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {"kind": {"type": "string"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["of"],
+          "properties": {"of": {"type": "string"}},
+          "additionalProperties": false
+        }
+      ]
+    },
+    "isTestOfList": {
+      "description": "A list whose every item passes one of the tests.",
+      "type": "object",
+      "required": ["list"],
+      "properties": {"list": {"type": "array", "items": {"$ref": "#/$defs/isTest"}}},
+      "additionalProperties": false
+    },
     "typeEntry": {
       "oneOf": [
         {
@@ -5069,6 +5099,23 @@
               ],
               "minItems": 2,
               "maxItems": 2
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A union with two members whose values the runtime holds the same way, whose values are written with a tag.",
+          "type": "object",
+          "required": [
+            "tagged"
+          ],
+          "properties": {
+            "tagged": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/typeEntry"
+              },
+              "minItems": 2
             }
           },
           "additionalProperties": false

@@ -1,3 +1,4 @@
+import { Tagged } from "./builtins.ts";
 import { isBig, toReal } from "./exact.ts";
 
 // Whether two values are the same for reading a play's or a stepper's step from the scene, and a
@@ -9,6 +10,9 @@ const TOLERANCE = 1e-6;
 const FLOOR = 1e-12;
 
 export function same(a: unknown, b: unknown): boolean {
+  if (a instanceof Tagged || b instanceof Tagged) {
+    return a instanceof Tagged && b instanceof Tagged && a.kind === b.kind && same(a.value, b.value);
+  }
   if (isBig(a) || isBig(b)) return same(toReal(a), toReal(b));
   if (typeof a === "number" && typeof b === "number") {
     const d = Math.abs(a - b);

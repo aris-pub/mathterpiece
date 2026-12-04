@@ -9,6 +9,7 @@ import {
   Complex,
   LIMIT,
   Ref,
+  Tagged,
   Undefined,
   apply,
   compose,
@@ -331,6 +332,7 @@ export class Runtime {
       for (const m of o.members ?? []) this.parents[m] = i;
       if (o.clip !== undefined) this.parents[o.clip] = i;
     });
+    for (const f of doc.functions) for (const p of f.params) this.localTypes.set(p.name, p.type);
     this.functions = doc.functions.map((f) => this.compileFor(f.result ?? f.body[1], f.body));
     doc.objects.forEach((o, i) => {
       if (o.value) this.load(i, null, o.value);
@@ -435,6 +437,9 @@ export class Runtime {
   }
 
   private readonly conditions = new Map<Type, Condition[]>();
+
+  /** The type of each parameter and let name, by its name, as its value is held. */
+  private readonly localTypes = new Map<string, Type>();
 
   private load(id: number, attr: string | null, p: Attribute): void {
     const k = key(id, attr);
@@ -981,6 +986,7 @@ export class Runtime {
     if (this.constraints(t).some(([op]) => op === "const")) return undefined;
     if (value === null) return value;
     const base = this.core(t);
+    if (typeof base === "object" && "tagged" in base) return this.constrainTagged(base, value, old);
     // A real holds a real whatever the writer writes (docs/spec/evaluation.md, rule number-types).
     if (base === "complex") value = asComplex(value);
     else if (this.holdsReals(t)) value = asReals(value);
@@ -1027,6 +1033,27 @@ export class Runtime {
       if (op === "length" && !holds(op, v, choices)) return old;
     }
     return v;
+  }
+
+  /**
+   * A write into a tagged union. A value written with no kind, as a text field or the pointer
+   * writes it, is a string where the union has a string, and a point where it has a point and the
+   * value is two numbers.
+   */
+  private constrainTagged(t: { tagged: Type[] }, value: unknown, old: unknown): unknown {
+    let kind: string | null = null;
+    if (value instanceof Tagged) kind = value.kind;
+    else if (typeof value === "string") kind = this.memberOfKind(t, "string") ? "string" : "color";
+    else if (Array.isArray(value)) {
+      const point = value.length === 2 && value.every((x) => typeof x === "number");
+      kind = point && this.memberOfKind(t, "point") ? "point" : "list";
+    }
+    const m = kind === null ? undefined : this.memberOfKind(t, kind);
+    if (m === undefined) return value;
+    const before = old instanceof Tagged && old.kind === kind ? old.value : undefined;
+    const v = this.constrain(m, untag(value), before);
+    if (v === undefined) return undefined;
+    return v === before && before !== untag(value) ? old : new Tagged(kind!, v);
   }
 
   /** A writer's clamp: the value its condition allows for this write. */
@@ -1189,6 +1216,13 @@ export class Runtime {
       return new Complex(re, im);
     }
     if (typeof c === "object" && "list" in c) return (v as unknown[]).map((x) => this.decode(c.list, x));
+    if (typeof c === "object" && "tagged" in c) {
+      const { tag, value } = v as { tag: number; value: unknown };
+      const m = c.tagged[tag]!;
+      const kind = this.kindOf(m);
+      const inner = this.decode(m, value);
+      return kind === null || inner === null ? inner : new Tagged(kind, inner);
+    }
     if (typeof v === "object" && !Array.isArray(v)) {
       const o = v as Record<string, unknown>;
       if ("ref" in o) return new Ref(o.ref as number);
@@ -1230,10 +1264,88 @@ export class Runtime {
    * and with each int and ratio as a real when t holds reals (docs/spec/evaluation.md, rule
    * number-types). */
   private compileFor(t: Type, e: Expr): Compiled {
+    const f = this.compileForKind(t, e);
+    const fit = this.fitter(t, e[1]);
+    return fit ? (ctx) => fit(f(ctx)) : f;
+  }
+
+  private compileForKind(t: Type, e: Expr): Compiled {
     if (this.isExact(t) && this.isExact(e[1])) return this.compileExact(e);
     const f = this.compile(e);
     if (this.core(t) === "complex" && this.core(e[1]) !== "complex") return (ctx) => asComplex(f(ctx));
     return this.holdsReals(t) && this.isExactList(e[1]) ? (ctx) => asReals(f(ctx)) : f;
+  }
+
+  /** The kind that a Tagged value of type t has: "string", "color", "point" or "list", and null for
+   * a type whose values the runtime tells apart by themselves. */
+  kindOf(t: Type): string | null {
+    const c = this.core(t);
+    if (c === "string" || c === "color" || c === "point") return c;
+    return typeof c === "object" && "list" in c ? "list" : null;
+  }
+
+  /** Whether a value of type t is a Tagged value, or a list that holds some at any depth. */
+  private holdsTags(t: Type): boolean {
+    const c = this.core(t);
+    if (typeof c !== "object") return false;
+    return "tagged" in c || ("list" in c && this.holdsTags(c.list));
+  }
+
+  /** The first member of a tagged union whose values have the given kind. */
+  private memberOfKind(c: { tagged: Type[] }, kind: string): Type | undefined {
+    return c.tagged.find((m) => this.kindOf(m) === kind);
+  }
+
+  /**
+   * A function that brings a value of the type from into the way that the type t holds it: with
+   * its kind where t is a tagged union and from is not, and without it where from is a tagged union
+   * and t is not, such as a read of x in the branch of (if (is x color) …) (docs/spec/types.md, rule
+   * membership). null when the two types hold their values the same way.
+   */
+  private fitter(t: Type, from: Type): ((v: unknown) => unknown) | null {
+    if (!this.holdsTags(t) && !this.holdsTags(from)) return null;
+    const ct = this.core(t);
+    const cf = this.core(from);
+    const isTagged = (c: Type): c is { tagged: Type[] } => typeof c === "object" && "tagged" in c;
+    if (isTagged(ct) && isTagged(cf)) return null;
+    if (isTagged(ct)) {
+      const kind = this.kindOf(cf);
+      if (kind === null) return null;
+      const inner = this.fitter(this.memberOfKind(ct, kind) ?? from, from);
+      return (v) => (v === null || v instanceof Tagged ? v : new Tagged(kind, inner ? inner(v) : v));
+    }
+    if (isTagged(cf)) {
+      const inner = new Map<string, ((v: unknown) => unknown) | null>();
+      for (const m of cf.tagged) {
+        const kind = this.kindOf(m);
+        if (kind !== null && !inner.has(kind)) inner.set(kind, this.fitter(t, m));
+      }
+      return (v) => {
+        if (!(v instanceof Tagged)) return v;
+        const f = inner.get(v.kind);
+        return f ? f(v.value) : v.value;
+      };
+    }
+    if (typeof ct === "object" && "list" in ct && typeof cf === "object" && "list" in cf) {
+      const item = this.fitter(ct.list, cf.list);
+      return item && ((v) => (Array.isArray(v) ? v.map(item) : v));
+    }
+    return null;
+  }
+
+  /** The type of a variable or an attribute as the .mtpc declares it, also before it is loaded. */
+  private declaredType(id: number, attr: string | null): Type | undefined {
+    const item = itemOf(attr);
+    if (item) {
+      let t = this.declaredType(id, item[0]);
+      for (const _ of item[1]) {
+        const c = t === undefined ? undefined : this.core(t);
+        t = c === "point" ? "real" : typeof c === "object" && "list" in c ? c.list : undefined;
+      }
+      return t;
+    }
+    const o = this.doc.objects[id];
+    return (attr === null ? o?.value : o?.attrs?.[attr])?.type;
   }
 
   /** Whether the values of a type are reals, or lists of them at any depth. */
@@ -1394,6 +1506,9 @@ export class Runtime {
         return this.compileFormat(parts);
       case "read": {
         const [id, attr, frame] = parts as [number, string | null, number | null | "caller"];
+        const held = this.declaredType(id, attr);
+        const fit = held === undefined ? null : this.fitter(t, held);
+        if (fit) return (ctx) => fit(this.read(id, attr, frame === "caller" ? ctx.frame : frame));
         return (ctx) => this.read(id, attr, frame === "caller" ? ctx.frame : frame);
       }
       case "obj": {
@@ -1429,6 +1544,9 @@ export class Runtime {
       }
       case "local": {
         const name = parts[0] as string;
+        const held = this.localTypes.get(name);
+        const fit = held === undefined ? null : this.fitter(t, held);
+        if (fit) return (ctx) => fit(ctx.locals[name]);
         return (ctx) => ctx.locals[name];
       }
       case "call": {
@@ -1491,6 +1609,7 @@ export class Runtime {
         };
       }
       case "let":
+        for (const [n, x] of parts[0] as [string, Expr][]) this.localTypes.set(n, x[1]);
         return this.compileLet(parts, this.compileFor(t, parts[1] as Expr));
       case "rand":
       case "rand-int":
@@ -1559,7 +1678,14 @@ export class Runtime {
   }
 
   private compilePart(parts: unknown[]): Compiled {
-    const whole = this.compile(parts[0] as Expr);
+    const held = this.compile(parts[0] as Expr);
+    // A part of a point or a list of a tagged union is a part of the point or the list.
+    const whole = this.holdsTags((parts[0] as Expr)[1])
+      ? (ctx: Ctx) => {
+          const w = held(ctx);
+          return w instanceof Tagged ? w.value : w;
+        }
+      : held;
     const k = parts[1];
     if (typeof k === "string") return (ctx) => this.partOf(whole(ctx), k, ctx.frame);
     const index = this.compile(k as Expr);
@@ -1585,6 +1711,7 @@ export class Runtime {
   /** Whether a value of the kind of a type meets its conditions, and each item of a list those of
    * the item type. */
   private meetsConditions(t: Type, v: unknown): boolean {
+    if (v instanceof Tagged) v = v.value;
     if (v === null) return this.mayBeNone(t);
     if (this.holdsReals(t)) v = asReals(v);
     const c = this.core(t);
@@ -1601,11 +1728,20 @@ export class Runtime {
     const color = (x: unknown) => typeof x === "string" && (/^#[0-9a-f]{8}$/.test(x) || x.startsWith("light-dark("));
     if (typeof test === "object" && test !== null) {
       if ("test" in test) return this.isOf(v, test.test) && this.meetsConditions((test as unknown as { type: Type }).type, v);
+      if ("list" in test) {
+        // A list whose every item passes one of the tests.
+        if (!this.isOf(v, "list")) return false;
+        const tests = test.list as unknown[];
+        return ((v instanceof Tagged ? v.value : v) as unknown[]).every((x) => tests.some((k) => this.isOf(x, k)));
+      }
       if (!(v instanceof Ref)) return false;
       const o = this.objects[v.id]!;
       if ("kind" in test) return o.kind === (test as { kind: string }).kind;
       return o.kind === "instance" && o.of === (test as { of: string }).of;
     }
+    // A string, a color, a point or a list in a tagged union is held as a Tagged value, with its kind.
+    const kind = v instanceof Tagged ? v.kind : null;
+    if (v instanceof Tagged) v = v.value;
     switch (test) {
       case "none":
         return v === null;
@@ -1616,15 +1752,13 @@ export class Runtime {
       case "int":
         return Number.isInteger(v) || typeof v === "bigint";
       case "string":
-        return typeof v === "string";
-      case "string-not-color":
-        return typeof v === "string" && !color(v);
+        return kind === null ? typeof v === "string" : kind === "string";
       case "color":
-        return color(v);
+        return kind === null ? color(v) : kind === "color";
       case "point":
-        return Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number");
+        return (kind === null || kind === "point") && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number");
       case "list":
-        return Array.isArray(v);
+        return kind === null ? Array.isArray(v) : kind === "list";
       default:
         return v instanceof Ref;
     }
@@ -1642,7 +1776,7 @@ export class Runtime {
         return holds(exact.compare(a, b));
       };
     }
-    const args = (parts.slice(1) as Expr[]).map((p) => this.compile(p));
+    const args = this.compileArgs(name, t, parts.slice(1) as Expr[]);
     if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) {
       const f = LISTS.has(name) ? this.compileList(name, args) : this.compileCollection(name, args);
       // A list of reals joined with one of ints, say, has items of both, each held as a real.
@@ -1724,6 +1858,25 @@ export class Runtime {
         throw err;
       }
     };
+  }
+
+  /**
+   * The arguments of a built-in, where one of them or the result holds Tagged values. = and !=
+   * compare a value of a tagged union with the kind of each side, so a string is never equal to a
+   * color. A list function keeps the kinds of the items that it gives back. Every other built-in
+   * takes its arguments without their kinds.
+   */
+  private compileArgs(name: string, t: Type, exprs: Expr[]): Compiled[] {
+    const tagged = exprs.find((x) => this.holdsTags(x[1]));
+    if (tagged === undefined && !this.holdsTags(t)) return exprs.map((p) => this.compile(p));
+    return exprs.map((p) => {
+      const f = this.compile(p);
+      let fit: ((v: unknown) => unknown) | null = null;
+      if ((name === "=" || name === "!=") && tagged !== undefined) fit = this.fitter(tagged[1], p[1]);
+      else if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) fit = this.fitter(t, p[1]);
+      else if (this.holdsTags(p[1])) fit = untag;
+      return fit ? (ctx: Ctx) => fit(f(ctx)) : f;
+    });
   }
 
   /** The list functions of docs/spec/builtins.md whose arguments are not all functions. */
@@ -2274,6 +2427,13 @@ function sameAround(a?: Record<string, unknown>, b?: Record<string, unknown>): b
 const builtinValues = new Map<string, FnValue>();
 
 /** A value of a type of reals: each int and ratio that it holds as a real. */
+/** A value with the kind of each Tagged value in it taken off. */
+function untag(v: unknown): unknown {
+  if (v instanceof Tagged) return untag(v.value);
+  if (Array.isArray(v) && v.some((x) => x instanceof Tagged || Array.isArray(x))) return v.map(untag);
+  return v;
+}
+
 function asReals(v: unknown): unknown {
   if (Array.isArray(v)) return v.some((x) => isBig(x) || Array.isArray(x)) ? v.map(asReals) : v;
   return toReal(v);
@@ -2305,6 +2465,7 @@ function makeBuiltinValue(name: string): FnValue {
 
 /** A value shown in a string: by its format spec, or as Python shows it with none. */
 export function show(v: unknown, t: Type, spec: string): string {
+  v = untag(v);
   const kind = typeof t === "string" ? t : "real";
   // A ratio, and an int beyond 2^53, is shown with every digit, as the compiler shows it, unless a
   // format spec rounds it.
@@ -2323,6 +2484,15 @@ export function show(v: unknown, t: Type, spec: string): string {
  */
 export function literal(v: unknown, t: Type, core: (t: Type) => Type): string {
   if (v === null) return "none";
+  if (v instanceof Tagged) {
+    const c = core(t);
+    const kinds = (m: Type) => {
+      const k = core(m);
+      return typeof k === "object" && "list" in k ? "list" : k;
+    };
+    const member = typeof c === "object" && "tagged" in c ? c.tagged.find((m) => kinds(m) === v.kind) : undefined;
+    return literal(v.value, member ?? t, core);
+  }
   if (typeof v === "boolean") return v ? "true" : "false";
   if (typeof v === "string") return v;
   if (typeof v === "bigint") return String(v);
