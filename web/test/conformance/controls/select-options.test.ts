@@ -4,7 +4,7 @@ import type { Attribute, Type } from "../../../src/doc.ts";
 import { compile } from "../compile.ts";
 import { control, free, input, mtpc, page, str, valueOf, variable } from "./shared.ts";
 
-type Option = { value: Attribute; label?: Attribute; "label-tex"?: true };
+type Option = { value: Attribute; label?: Attribute };
 
 function select(type: Type, value: unknown, options: Option[], as = "buttons") {
   const obj = control("select", "pick", { target: [0, null], as, options, attrs: { label: str("mean") } });
@@ -12,7 +12,7 @@ function select(type: Type, value: unknown, options: Option[], as = "buttons") {
 }
 
 const MEANS: Option[] = [
-  { value: str("arithmetic"), label: str("\\frac{a+b}{2}"), "label-tex": true },
+  { value: str("arithmetic"), label: str("\\frac{a+b}{2}") },
   { value: str("geometric"), label: str("the geometric mean") },
   { value: str("harmonic") },
 ];
@@ -23,7 +23,7 @@ const checked = () => [1, 2, 3].map((i) => option(i).getAttribute("aria-checked"
 describe("rule select-options: a select's options, each a value with an optional label", () => {
   it("shows each option's label, or its value when it has none", () => {
     select("string", "arithmetic", MEANS);
-    expect(option(1).querySelector('[role="img"]')!.getAttribute("aria-label")).toBe("\\frac{a+b}{2}");
+    expect(option(1).textContent).toBe("\\frac{a+b}{2}");
     expect(option(2).textContent).toBe("the geometric mean");
     expect(option(3).textContent).toBe("harmonic");
   });
@@ -58,7 +58,7 @@ describe("rule select-options: a source that the compiler compiles", () => {
 
   it("shows each option's label or value, and writes the chosen value", () => {
     const model = compiled(`(string m 'x') (select pick m (kind 'buttons') (opt 'x' $'\\frac{a}{b}') (opt 'y' 'why') (opt 'z'))`);
-    expect(option(1).querySelector('[role="img"]')!.getAttribute("aria-label")).toBe("\\frac{a}{b}");
+    expect(option(1).textContent).toBe("\\frac{a}{b}");
     expect([option(2).textContent, option(3).textContent]).toEqual(["why", "z"]);
     expect(checked()).toEqual([true, false, false]);
     option(3).click();

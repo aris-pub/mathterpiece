@@ -361,8 +361,6 @@ class Writer:
             d["attrs"] = attrs
             d["conditions"] = self.conditions(o)
             d["active"] = self.attribute(o.data["active"]) if o.data["active"] is not None else None
-            if o.data.get("label-tex"):
-                d["label-tex"] = True
             if o.data.get("canvases"):
                 d["canvases"] = o.data["canvases"]
         elif kind in ("slider", "button", "play", "stepper"):
@@ -375,8 +373,6 @@ class Writer:
             d["attrs"] = attrs
             d["conditions"] = self.conditions(o)
             d["active"] = self.attribute(o.data["active"]) if o.data["active"] is not None else None
-            if o.data.get("label-tex"):
-                d["label-tex"] = True
             if o.data.get("canvases"):
                 d["canvases"] = o.data["canvases"]
         elif kind == "toggle":
@@ -386,8 +382,6 @@ class Writer:
             d["attrs"] = attrs
             d["conditions"] = self.conditions(o)
             d["active"] = self.attribute(o.data["active"]) if o.data["active"] is not None else None
-            if o.data.get("label-tex"):
-                d["label-tex"] = True
             if o.data.get("canvases"):
                 d["canvases"] = o.data["canvases"]
         elif kind == "on-drag":

@@ -105,11 +105,9 @@ export interface Obj {
   high?: [number, string | null];
   // A select's or a multi-select's options, in the order of the source: each a value, with a
   // label, plain or a TeX string, when it has one.
-  options?: { value: Attribute; label?: Attribute; "label-tex"?: true }[];
+  options?: { value: Attribute; label?: Attribute }[];
   // on-view, on-ready, on-live, on-quiet: the view it listens to.
   view?: number;
-  // A control whose label is LaTeX, given as a TeX string, (label $'…').
-  "label-tex"?: boolean;
   rest?: number;
   // A listener or a control: the views it belongs to, when its source names them (mtp-2juu.1).
   in?: number[];

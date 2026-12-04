@@ -33,7 +33,7 @@ const JUMPERS: Record<string, object> = {
   select: control("select", "c", {
     target: [2, null],
     as: "buttons",
-    options: [{ value: str("a"), label: str("\\frac{a+b}{2}"), "label-tex": true }, { value: str("b") }],
+    options: [{ value: str("a"), label: str("\\frac{a+b}{2}") }, { value: str("b") }],
     attrs: { label: str("") },
   }),
   "multi-select": control("multi-select", "c", {

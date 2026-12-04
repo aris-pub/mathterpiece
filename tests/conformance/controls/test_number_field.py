@@ -34,10 +34,9 @@ class TestNumberField:
         for a, i in (("step", 1), ("buttons", 2), ("typing", 2)):
             assert o["attrs"][a]["deps"] == [[i, None]]
 
-    def test_a_label_that_is_a_tex_string(self):
+    def test_a_label_that_is_a_tex_string_is_an_ordinary_string(self):
         o = control(N + r"(number-field f n (label $'\alpha'))")
-        assert o["label-tex"] is True
-        assert "label-tex" not in control(N + r"(number-field f n (label 'a'))")
+        assert "label-tex" not in o and given(o["attrs"]["label"]) == r"\alpha"
 
     @pytest.mark.parametrize("step", ["0", "-1", "(- n 4)"])
     def test_a_step_that_may_be_0_or_below_is_an_error(self, step):

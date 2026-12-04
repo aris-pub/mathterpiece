@@ -12,13 +12,12 @@ This rule exists so that a screen reader names each control as the page shows it
 ```{rule} control-names
 A screen reader reads the label of a control ({numref}`control-arguments`) as the name of the
 control, and the label of an option of a select or a multi-select as the name of the option
-({numref}`select-options`). Each label is read as the text of its string, so a label that
-holds LaTeX is read as that LaTeX. An option with no label is read as its value, written as
-`(fmt V)` writes it.
+({numref}`select-options`). Each label is read as the text of its string. An option with no label is
+read as its value, written as `(fmt V)` writes it.
 ```
 
-So with `(label $'\frac{a+b}{2}')`, the page shows the formula, and a screen reader reads
-`\frac{a+b}{2}`. The names of the inputs that have no label of their own are stated in
+The page shows a label as the text of its string too, so `(label $'\frac{a+b}{2}')` is shown and
+read as `\frac{a+b}{2}`. The names of the inputs that have no label of their own are stated in
 {numref}`jumper-roles`, {numref}`mover-roles` and {numref}`view-reading`.
 
 ## What a screen reader gets

@@ -95,11 +95,6 @@ describe("rule control-arguments: every control takes a label, active, in, prior
       expect(document.querySelector(`${tag} .mtp-error`)).toBe(null);
     });
 
-    it(`a ${kind} typesets a label given as a TeX string`, () => {
-      page(`<${tag} model="m" name="c"></${tag}>`, mtpc(...VARS, make("x^2", { "label-tex": true })));
-      expect(document.querySelector(`${tag} [role="img"][aria-label="x^2"]`)).toBeTruthy();
-    });
-
     it(`a ${kind} whose active is false takes no input`, () => {
       page(`<${tag} model="m" name="c"></${tag}>`, mtpc(...VARS, make("l", { active: bool(false) })));
       expect(document.querySelector(tag)!.hasAttribute("data-mtp-inactive")).toBe(true);

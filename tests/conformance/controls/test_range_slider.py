@@ -41,7 +41,7 @@ class TestRangeSlider:
 
     def test_a_label_that_is_a_tex_string(self):
         o = control(VARS + r"(range-slider f lo hi (from 0) (to 1) (label $'\alpha'))")
-        assert o["label-tex"] is True and given(o["attrs"]["label"]) == r"\alpha"
+        assert "label-tex" not in o and given(o["attrs"]["label"]) == r"\alpha"
 
     @pytest.mark.parametrize("targets", ["lo b", "b lo"])
     def test_a_bound_target_is_an_error(self, targets):

@@ -1819,8 +1819,6 @@ class _Lowerer:
                 data["stop-propagation"] = self.attribute(x.items[1], old.BOOL)
             elif label == "label":
                 attrs["label"] = self.attribute(x.items[1], old.STRING)
-                if kind in TEX_LABELS and _is_tex(x.items[1]):
-                    data["label-tex"] = True
             elif label == "in":
                 data["in"] = [
                     self.ids[v.decl]
@@ -1954,8 +1952,6 @@ class _Lowerer:
         out: dict = {"value": self.attribute(value, t)}
         if len(node.items) > 2:
             out["label"] = self.attribute(node.items[2], old.STRING)
-            if _is_tex(node.items[2]):
-                out["label-tex"] = True
         return out
 
     def guard(self, g: Form, env: dict) -> dict:
@@ -3371,13 +3367,6 @@ CONTROL_ATTRIBUTES = {
         "typing": (old.BOOL, True),
     },
 }
-# The controls for which the compiler writes label-tex.
-TEX_LABELS = frozenset("range-slider number-field select multi-select".split())
-
-
-def _is_tex(x: Node) -> bool:
-    return isinstance(x, StrLit) and x.tex
-
 
 def _without_conditions(t: old.Type) -> old.Type:
     """A type without none and without its conditions."""

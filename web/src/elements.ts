@@ -1163,38 +1163,22 @@ function labelOf(rt: Runtime, id: number): string {
   return String(rt.value(id, "label"));
 }
 
-/** What a control shows as its label: its text, or, for one given as a TeX string, (label $'…'),
- * its LaTeX typeset as a formula is, named for a screen reader by the LaTeX. follow() brings it up
- * to date with the expression it is given. */
+/** What a control shows as its label, as text. follow() brings it up to date with the expression
+ * it is given. */
 function labelPart(rt: Runtime, id: number): { node: Node; follow: () => void } {
-  return textPart(() => labelOf(rt, id), Boolean(rt.objects[id]!["label-tex"]));
+  return textPart(() => labelOf(rt, id));
 }
 
-/** A text that follow() brings up to date with what text() gives: plain, or LaTeX typeset. */
-function textPart(text: () => string, tex: boolean): { node: Node; follow: () => void } {
-  if (!tex) {
-    const node = document.createTextNode(text());
-    return {
-      node,
-      follow: () => {
-        const now = text();
-        if (node.data !== now) node.data = now;
-      },
-    };
-  }
-  const math = document.createElement("span");
-  math.className = "mtp-label-math";
-  math.setAttribute("role", "img");
-  let shown: string | null = null;
-  const follow = () => {
-    const latex = text();
-    if (latex === shown) return;
-    shown = latex;
-    math.replaceChildren(typeset(latex, false));
-    math.setAttribute("aria-label", latex);
+/** A text that follow() brings up to date with what text() gives. */
+function textPart(text: () => string): { node: Node; follow: () => void } {
+  const node = document.createTextNode(text());
+  return {
+    node,
+    follow: () => {
+      const now = text();
+      if (node.data !== now) node.data = now;
+    },
   };
-  follow();
-  return { node: math, follow };
 }
 
 /** The copy of each play or stepper that moved it last. Two copies of one control on a page, such
@@ -2628,7 +2612,7 @@ function choicesOf(rt: Runtime, obj: Obj): Choice[] {
     const value = () => rt.evaluate(o.value);
     const label = o.label;
     const shown = label ? () => String(rt.evaluate(label)) : () => literal(value(), o.value.type, (t) => rt.core(t));
-    return { value, text: () => textPart(shown, Boolean(label && o["label-tex"])) };
+    return { value, text: () => textPart(shown) };
   });
 }
 

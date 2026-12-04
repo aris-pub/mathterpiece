@@ -91,8 +91,9 @@ describe("rule range-slider: a source that the compiler compiles", () => {
     expect(valueOf(model, "hi")).toBe(0.5);
   });
 
-  it("shows a label that is a TeX string as TeX", () => {
+  it("shows a label that is a TeX string as its text, as any string", () => {
     compiled("(real lo 0) (real hi 1) (range-slider r lo hi (from 0) (to 1) (label $'\\frac{a}{b}'))");
-    expect(document.querySelector('mtp-range-slider [role="img"]')!.getAttribute("aria-label")).toBe("\\frac{a}{b}");
+    expect(document.querySelector("mtp-range-slider")!.textContent).toContain("\\frac{a}{b}");
+    expect(document.querySelector('mtp-range-slider [role="img"]')).toBeNull();
   });
 });

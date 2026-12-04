@@ -112,7 +112,6 @@ def test_the_jumpers_of_the_controls_page():
     option = {
         "value": {"type": "string", "free": "a"},
         "label": {"type": "string", "free": "x"},
-        "label-tex": True,
     }
     k = variable({"type": "real", "free": 0})
     for c in (

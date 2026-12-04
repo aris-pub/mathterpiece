@@ -374,7 +374,7 @@ This rule exists to list the members of each control.
 
 ```{rule} mtpc-control-entries
 Every control has `"conditions"` ({numref}`mtpc-writer-conditions`), `"active"`, a bool, free,
-started or bound, or `null`, `"label-tex": true` when its label is a {term}`TeX string`, and, when
+started or bound, or `null`, and, when
 there are some, `"canvases"`: the ids of the canvases that draw a shape that depends on a value that
 the control writes to, each of which must be ready before the reader may use the control
 ({doc}`lifecycle`).
@@ -388,7 +388,7 @@ the control writes to, each of which must be ready before the reader may use the
 | `dial` | `"target"`: `[id, attr]`, a number whose type has a `wrap` condition, which states the interval of one turn. `"attrs"`: `label`, `step` and `ticks`, as for a slider |
 | `number-field` | `"target"`: `[id, attr]`. `"attrs"`: `label`, `step`, 1 when the source has none, and `buttons` and `typing`, `true` when the source has none |
 | `text-field` | `"target"`: `[id, attr]`, the string that it writes to. `"attrs"`: `label` |
-| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"as"`: its `kind`, `"menu"` when the source has none. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L, "label-tex": true}`, with V and L free, started or bound, `"label"` only when the option has a label, and `"label-tex"` only when that label is a TeX string. `"attrs"`: `label` |
+| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"as"`: its `kind`, `"menu"` when the source has none. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L}`, with V and L free, started or bound, and `"label"` only when the option has a label. `"attrs"`: `label` |
 ```
 
 This rule exists to list the members of each listener.

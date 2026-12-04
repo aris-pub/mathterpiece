@@ -17,8 +17,8 @@ class TestSelectOptions:
         assert o["target"] == [0, None]
         first, second, third = o["options"]
         assert given(first["value"]) == "x" and given(first["label"]) == r"\frac{a}{b}"
-        assert first["label-tex"] is True
-        assert given(second["label"]) == "why" and "label-tex" not in second
+        assert "label-tex" not in first
+        assert given(second["label"]) == "why"
         assert set(third) == {"value"} and given(third["value"]) == "z"
 
     def test_its_attributes(self):
