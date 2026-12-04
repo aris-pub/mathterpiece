@@ -151,7 +151,9 @@ a compile error.
 ```
 
 So `(move k (to 1) (duration (* 2 a)))` is a compile error when `a` is free, and the `to` of a
-movement may read any container.
+movement may read any container. `(if t (move k (to 1) (duration 1)) (move k (to 0) (duration 2)))`
+is a compile error when `t` is free, since the movement lasts 1 second or 2 seconds, depending on
+`t`. It compiles when both branches last the same time.
 
 This rule exists to place each member of a movement group in time, as each member of a group is placed in space by its position.
 

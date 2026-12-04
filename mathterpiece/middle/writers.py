@@ -855,11 +855,44 @@ class _Writers:
         for x in node.items[1:]:
             self.writers(x, stand_in)
 
+    def branch_taken(self, node: Form, args: dict | None = None) -> Node | None:
+        """The branch of an if whose test is known when compiling, and None when the test is
+        known only while drawing (Rule known-condition-takes-one-branch)."""
+        from mathterpiece.middle.prove import NOT_KNOWN
+
+        if self.prover is None or _label(node) != "if" or len(node.items) != 4:
+            return None
+        test = self.prover.known(_replaced(node.items[1], args or {}))
+        if test is NOT_KNOWN or not isinstance(test, bool):
+            return None
+        return node.items[2] if test else node.items[3]
+
+    def walk(self, node: Node):
+        """Each node inside a node, as _walk gives them, but without the branch that is not
+        taken of an if whose test is known when compiling (Rule
+        known-condition-takes-one-branch)."""
+        yield node
+        if not isinstance(node, Form):
+            return
+        taken = self.branch_taken(node)
+        for x in node.items if taken is None else (*node.items[:2], taken):
+            yield from self.walk(x)
+
+    def is_movement(self, node: Node) -> bool:
+        """Whether an item of a writer is a movement, such as an if whose branches are
+        movements (Rule the-types)."""
+        from mathterpiece.middle.prove import _is_movement_type
+
+        if self.prover is None:
+            return False
+        t = without_none(self.prover.type_of_node(node))
+        return t != UNKNOWN and _is_movement_type(t)
+
     def uses(self, node: Node) -> list[Form]:
         """Each use of an animation in a node."""
         return [
             x
-            for x in _walk(node)
+            for x in self.walk(node)
             if isinstance(x, Form)
             and x.items
             and isinstance(x.items[0], Ref)
@@ -893,7 +926,7 @@ class _Writers:
 
     def animation_targets(self, template: Form, given: dict, stand_in: bool) -> None:
         for x in template.items[3:]:
-            for m in _walk(x):
+            for m in self.walk(x):
                 if _label(m) != "move" or len(m.items) < 2 or isinstance(m.items[1], NoneLit):
                     continue
                 for target in self.plain(_replaced(m.items[1], given), {}):
@@ -1002,6 +1035,7 @@ class _Writers:
                 kind in WRITERS
                 and (isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond"))
                 and not self.is_source(x)
+                and not self.is_movement(x)
             ):
                 # Rule writer-guards: a guard is one comparison (OP A B).
                 self.fail(
@@ -1024,7 +1058,7 @@ class _Writers:
                             x,
                             rules=("writer-guards",),
                         )
-            elif label in ("move", "with-lag"):
+            elif label in ("move", "with-lag", "if"):
                 self.timeline(x, {}, stand_in)
             elif kind in JUMPERS and (isinstance(x, Ref) or label == "." or self.keys_read(x)):
                 self.target(x, node, stand_in)
@@ -1177,7 +1211,7 @@ class _Writers:
         out = set()
         loops = [n for n in _walk(node) if _label(n) == "foreach" and len(n.items) > 2]
         inside = inside | {f.items[1].decl for f in loops if isinstance(f.items[1], Def)}
-        for n in _walk(node):
+        for n in self.walk(node):
             if _label(n) == "move" and len(n.items) > 1:
                 out |= self.stands_for(_replaced(n.items[1], args), inside)
             elif isinstance(n, Ref) and n.decl in self.movements:
@@ -1271,6 +1305,17 @@ class _Writers:
             if d is None:
                 return None
             return ([(Fraction(0), d, writes, node)] if writes else []), d
+        if _label(node) == "if" and len(node.items) == 4:
+            taken = self.branch_taken(node, args)
+            if taken is not None:
+                return self.timeline(taken, defaults, stand_in, args)
+            # Either branch may run, so the writes of both are compared with those of the other
+            # members of a group. The prove step checks that both branches last the same time.
+            first = self.timeline(node.items[2], defaults, stand_in, args)
+            second = self.timeline(node.items[3], defaults, stand_in, args)
+            if first is None or second is None or first[1] != second[1]:
+                return None
+            return first[0] + second[0], first[1]
         if _label(node) != "with-lag":
             return None
         inner, rounds, members, known = {}, Fraction(1), [], True

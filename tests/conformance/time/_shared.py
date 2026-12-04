@@ -29,6 +29,8 @@ def moves(step: list) -> list:
         return []
     if step[0] == "loop":
         return moves(step[2])
+    if step[0] == "if":
+        return moves(step[2]) + moves(step[3])
     return [m for s in step[1:] for m in moves(s)]
 
 

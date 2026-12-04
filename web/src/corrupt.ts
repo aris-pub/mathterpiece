@@ -123,7 +123,10 @@ class Checks {
     const add = (found: Set<number>, s: Step): void => {
       if (s[0] === "move") found.add(s[2]);
       else if (s[0] === "loop") add(found, s[2]);
-      else if (s[0] !== "wait") for (const x of s.slice(1) as Step[]) add(found, x);
+      else if (s[0] === "if") {
+        add(found, s[2]);
+        add(found, s[3]);
+      } else if (s[0] !== "wait") for (const x of s.slice(1) as Step[]) add(found, x);
     };
     for (const o of this.objects) {
       const steps = typeof o.animation === "number" ? this.objects[o.animation]?.steps : undefined;
@@ -352,6 +355,12 @@ class Checks {
       }
       case "loop":
         return this.step(s[2], `${where}/2`, animation);
+      case "if": {
+        const names = this.pointing.has(animation) ? ["pointer"] : [];
+        this.containers.push({ id: animation, attr: null, p: s[1], where: `${where}/1`, names });
+        this.step(s[2], `${where}/2`, animation);
+        return this.step(s[3], `${where}/3`, animation);
+      }
       case "at-once":
       case "in-order":
         for (let j = 1; j < s.length; j++) this.step(s[j] as Step, `${where}/${j}`, animation);

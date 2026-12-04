@@ -265,7 +265,15 @@ class Evaluator:
                 raise NotKnown
             return told
         if label == "if":
-            test = self.evaluate(items[1], env)
+            try:
+                test = self.evaluate(items[1], env)
+            except NotKnown:
+                # A movement chosen while drawing has a known duration when both of its
+                # branches last the same time (Rule known-durations).
+                a, b = self.evaluate(items[2], env), self.evaluate(items[3], env)
+                if isinstance(a, tuple) and a[:1] == ("movement",) and a == b:
+                    return a
+                raise
             if test is None:
                 return None
             return self.evaluate(items[2] if test else items[3], env)

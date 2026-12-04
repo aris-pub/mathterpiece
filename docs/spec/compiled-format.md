@@ -454,6 +454,7 @@ An entry of kind `animation` has `"steps"`, one step, which is one of these:
     ["at-once", step, …]
     ["in-order", step, …]
     ["loop", n | null, step]
+    ["if", test, step, step]
 
 A `move` has its own `duration` and `ease`, which the compiler works out from the `transition` and
 from the nearest default around the movement. A `(move …)` with a `from` is an `in-order` of two
@@ -462,7 +463,12 @@ from the nearest default around the movement. A `(move …)` with a `from` is an
 `(move none …)` is a `wait`. The movement of a slider is an animation of one `move`, of duration 1.
 An animation with `(loop n)` or `(loop)` has a `loop` around its body, with n the number of rounds,
 or `null` for no end, and each round starts again from the start of its step, reading the ends of
-every `move` again.
+every `move` again. An `if` whose test is known only while drawing is an `if` step: its test is a
+bool, free, started or bound, and its two steps are the two branches. Each time that the `if` step
+starts, the runtime evaluates the test, then runs the first step when the test is true and the
+second step when it is false. The step that does not run writes nothing. An `if` whose test is known
+when compiling is the step of the branch taken ({numref}`known-condition-takes-one-branch`). A
+`when` and a `cond` are written as the `if` forms that they stand for ({numref}`sugar-rewrites`).
 ```
 
 The steps of a play are the items of the `in-order` at the top of its animation, inside a `loop`

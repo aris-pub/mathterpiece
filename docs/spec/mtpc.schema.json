@@ -1767,6 +1767,25 @@
           "type": "array",
           "prefixItems": [
             {
+              "const": "if"
+            },
+            {
+              "$ref": "#/$defs/attribute"
+            },
+            {
+              "$ref": "#/$defs/step"
+            },
+            {
+              "$ref": "#/$defs/step"
+            }
+          ],
+          "minItems": 4,
+          "maxItems": 4
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
               "const": "loop"
             },
             {

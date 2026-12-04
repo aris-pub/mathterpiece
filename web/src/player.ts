@@ -1,7 +1,7 @@
 // Plays an animation: its steps laid out in time (in-order one after another, at-once together,
 // each as long as its longest part), and each move written to its variable or attribute as time passes or as a
 // slider scrubs through it (docs/reference.md, "Transitions and animations" and "Controls").
-import type { Clamp, Step } from "./doc.ts";
+import type { Attribute, Clamp, Step } from "./doc.ts";
 import { equal } from "./builtins.ts";
 import { same } from "./same.ts";
 import type { FnValue, Runtime } from "./runtime.ts";
@@ -29,6 +29,26 @@ interface Move {
   // The top-level step it is in.
   top: number;
   rounds?: string;
+  // The branches of the if steps around it: it runs only when each if takes its branch.
+  when: Branch[];
+}
+
+// An if step: its test is evaluated each time that the step starts (Rule mtpc-steps).
+interface Choice {
+  test: Attribute;
+  start: number;
+  stage: number;
+  loops: Loop[];
+  top: number;
+  when: Branch[];
+  // The branch taken, true for the first, and the rounds it was taken in.
+  picked?: boolean;
+  rounds?: string;
+}
+
+interface Branch {
+  choice: Choice;
+  side: boolean;
 }
 
 interface Loop {
@@ -70,6 +90,9 @@ export class Player {
   readonly duration: number;
   readonly spans: Span[];
   private moves: Move[] = [];
+  private choices: Choice[] = [];
+  // The branches of the if steps around the step being laid out.
+  private when: Branch[] = [];
   private stage = 0;
   private at = 0;
   // A loop around the whole body: the step buttons are its body's items.
@@ -120,10 +143,24 @@ export class Player {
   private layout(step: Step, start: number, loops: Loop[]): number {
     if (step[0] === "move") {
       const [, [id, attr], transition, duration, ease] = step;
-      this.moves.push({ id, attr, transition, start, stage: this.stage, duration, ease: ease as Ease, loops, top: this.topNow });
+      this.moves.push({ id, attr, transition, start, stage: this.stage, duration, ease: ease as Ease, loops, top: this.topNow, when: this.when });
       return duration;
     }
     if (step[0] === "wait") return step[1];
+    if (step[0] === "if") {
+      const choice: Choice = { test: step[1], start, stage: this.stage, loops, top: this.topNow, when: this.when };
+      this.choices.push(choice);
+      const [outer, first] = [this.when, this.stage];
+      this.when = [...outer, { choice, side: true }];
+      const a = this.layout(step[2], start, loops);
+      const last = this.stage;
+      this.stage = first;
+      this.when = [...outer, { choice, side: false }];
+      const b = this.layout(step[3], start, loops);
+      this.stage = Math.max(last, this.stage);
+      this.when = outer;
+      return Math.max(a, b);
+    }
     if (step[0] === "loop") {
       const loop = { start, round: length(step[2]), times: step[1] ?? Number.POSITIVE_INFINITY };
       this.layout(step[2], start, [...loops, loop]);
@@ -189,7 +226,8 @@ export class Player {
     const back = time < this.at;
     this.at = time;
     const shown = this.moves;
-    const held = (m: Move) => m.top >= this.upTo;
+    const held = (m: { top: number }) => m.top >= this.upTo;
+    const taken = (when: Branch[]) => when.every((b) => b.choice.picked === b.side);
     if (back || shown.some((m) => held(m) && m.from !== undefined)) {
       // A move that has not started by then puts back the value it started from, the latest
       // first, so each thing moved ends at how it stood before the first of them; it reads its
@@ -199,12 +237,15 @@ export class Player {
         this.write(m, 0);
         forgetEnds(m);
       }
+      // An if step that has not started by then chooses again when it starts.
+      for (const c of this.choices) if (held(c) || !begun(inRound(c.loops, time)[0], c.start)) delete c.picked;
     }
     // A new round: the last one ends first, every move in the order it ends, so a later move's
     // end is not undone by an earlier one's; then each reads its ends again.
     const ending = shown.filter((m) => m.rounds !== undefined && m.from !== undefined && inRound(m.loops, time)[1] !== m.rounds);
     for (const m of ending.sort((a, b) => a.start + a.duration - (b.start + b.duration))) this.write(m, 1);
     for (const m of ending) forgetEnds(m);
+    for (const c of this.choices) if (c.picked !== undefined && inRound(c.loops, time)[1] !== c.rounds) delete c.picked;
     const now = shown.map((m) => {
       const [t, rounds] = inRound(m.loops, time);
       m.rounds = rounds;
@@ -213,18 +254,36 @@ export class Player {
     // Each move reads its ends at the instant it starts (mtp-lm24), however late the frame comes:
     // the moves under way are first brought to that instant, so a move sees what the moves that
     // ended before it left, and then every move starting then reads, before any of them writes.
-    const starting = now
-      .filter(({ m, t }) => m.from === undefined && begun(t, m.start) && !held(m))
-      .sort((a, b) => (Math.abs(a.at - b.at) <= eps(a.at) ? a.m.stage - b.m.stage : a.at - b.at));
+    // An if step starting at the same instant as moves evaluates its test with their ends, and
+    // before them, since the moves of its branches need its choice.
+    const choosing = this.choices.flatMap((c) => {
+      const [t, rounds] = inRound(c.loops, time);
+      return c.picked === undefined && begun(t, c.start) && !held(c) ? [{ c, at: time - (t - c.start), stage: c.stage, rounds }] : [];
+    });
+    const starting = [
+      ...choosing,
+      ...now.filter(({ m, t }) => m.from === undefined && begun(t, m.start) && !held(m)).map(({ m, at }) => ({ m, at, stage: m.stage })),
+    ].sort((a, b) => (Math.abs(a.at - b.at) <= eps(a.at) ? a.stage - b.stage : a.at - b.at));
     for (let i = 0; i < starting.length; ) {
-      const { at, m: lead } = starting[i]!;
+      const { at, stage } = starting[i]!;
       for (const { m } of now) {
         if (m.from === undefined) continue;
         const [t, rounds] = inRound(m.loops, at);
         if (rounds === m.rounds) this.write(m, progress(m, t));
       }
-      const together = (x: (typeof starting)[number]) => x.at - at <= eps(at) && x.m.stage === lead.stage;
-      for (; i < starting.length && together(starting[i]!); i++) this.read(starting[i]!.m);
+      const together = (x: (typeof starting)[number]) => x.at - at <= eps(at) && x.stage === stage;
+      let j = i;
+      for (; j < starting.length && together(starting[j]!); j++) {
+        const x = starting[j]!;
+        if ("c" in x && taken(x.c.when)) {
+          x.c.picked = this.rt.evaluate(x.c.test, this.names) === true;
+          x.c.rounds = x.rounds;
+        }
+      }
+      for (; i < j; i++) {
+        const x = starting[i]!;
+        if ("m" in x && taken(x.m.when)) this.read(x.m);
+      }
     }
     for (const { m, t } of now) if (m.from !== undefined) this.write(m, progress(m, t));
   }
@@ -320,7 +379,7 @@ export class Player {
   private stateOf(j: number): [Move, unknown][] {
     const rt = this.rt;
     const out = new Map<string, [Move, unknown]>();
-    const order = [...this.moves].sort((a, b) => a.top - b.top || a.start - b.start || a.stage - b.stage);
+    const order = this.moves.filter((m) => this.takenNow(m)).sort((a, b) => a.top - b.top || a.start - b.start || a.stage - b.stage);
     const target = (m: Move) => `${m.id}:${m.attr ?? ""}`;
     order.forEach((m, i) => {
       const tr = rt.objects[m.transition]!;
@@ -333,6 +392,11 @@ export class Player {
       if (j > 0 && m.top < j && tr.to) out.set(k, [m, rt.evaluate(tr.to)]);
     });
     return [...out.values()];
+  }
+
+  // Whether each if step around a move takes its branch, with its test evaluated now.
+  private takenNow(m: Move): boolean {
+    return m.when.every((b) => (this.rt.evaluate(b.choice.test, this.names) === true) === b.side);
   }
 
   private clamped(m: Move, v: unknown): unknown {
@@ -456,6 +520,7 @@ function length(step: Step): number {
   if (step[0] === "move") return step[3];
   if (step[0] === "wait") return step[1];
   if (step[0] === "loop") return length(step[2]) * (step[1] ?? Number.POSITIVE_INFINITY);
+  if (step[0] === "if") return Math.max(length(step[2]), length(step[3]));
   const parts = (step.slice(1) as Step[]).map(length);
   return step[0] === "in-order" ? parts.reduce((a, b) => a + b, 0) : Math.max(0, ...parts);
 }
