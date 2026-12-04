@@ -1,6 +1,7 @@
 // Conformance tests of the rule slider-and-dial (docs/spec/controls.md).
 import { describe, expect, it } from "vitest";
 import type { Attribute, Type } from "../../../src/doc.ts";
+import { compile } from "../compile.ts";
 import { ANGLE, HOUR, REAL_0_1, control, input, key, maybe, mtpc, none, num, page, place, pointer, press, str, valueOf, variable } from "./shared.ts";
 
 type Opts = { step?: number; ticks?: number; from?: number; to?: number; type?: Type; value?: number };
@@ -87,6 +88,17 @@ describe("rule slider-and-dial: a slider and a dial are one control on two kinds
     expect(ticksOf("mtp-slider")).toEqual([0, 0.5, 1]);
     slider();
     expect(ticksOf("mtp-slider")).toEqual([]);
+  });
+
+  it("a slider follows a step and ticks known only while drawing", () => {
+    const source = "(real st 0.25 (> 0)) (real k 0 (>= 0) (<= 1)) (slider s k (from 0) (to 1) (step st) (ticks st))";
+    const model = page(`<mtp-slider model="m" name="s"></mtp-slider>`, compile(source));
+    const rt = model.runtime!;
+    expect(ticksOf("mtp-slider")).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    rt.write(rt.id("st"), null, 0.5);
+    expect(ticksOf("mtp-slider")).toEqual([0, 0.5, 1]);
+    key(input("mtp-slider", "thumb"), "ArrowRight");
+    expect(valueOf(model, "k")).toBe(0.5);
   });
 
   it("a slider shows its target's value when another writer changes it", () => {
