@@ -356,6 +356,8 @@ class _Resolver:
         self.seed_typed: set[int] = set()
         self.seed_params: set[int] = set()
         self.seed_types: set[int] = set()
+        # The places of the parameters of type rand-seed of each animation, by its key.
+        self.seed_places: dict[int, list[int]] = {}
         self.rand_imported = False
         self.builtins: dict[str, int] = {}
         self.open: set[int] = set()
@@ -852,6 +854,12 @@ class _Resolver:
         body = _Scope(scope, self)
         body.motif = head in ("motif", "variant")
         params = self.params(node.items[2], scope, body)
+        if head == "animation" and isinstance(name, Def):
+            self.seed_places[name.decl] = [
+                k
+                for k, p in enumerate(params.items)
+                if isinstance(p, Form) and p.items[1].decl in self.seed_params
+            ]
         items = []
         for x in node.items[3:]:
             if _head(x) == "as" and len(x.items) == 2 and _text(x.items[1]):
@@ -1447,6 +1455,7 @@ class _Resolver:
         provided = kind == "builtin" or isinstance(fn, Ref) and fn.decl in rand.values()
         labels = _merged(head)["named"] if head in SIGNATURES and provided else {}
         args = []
+        positional = []
         for x in items[1:]:
             if (
                 _head(x) in labels
@@ -1457,6 +1466,19 @@ class _Resolver:
                 args.append(self.named_argument(x, scope))
             else:
                 args.append(self.expr(x, scope))
+                positional.append(args[-1])
+        for k in self.seed_places.get(fn.decl, []) if kind == "animation" else []:
+            given = positional[k] if k < len(positional) else None
+            if given is not None and not (
+                isinstance(given, Ref)
+                and (given.decl in self.seeds or given.decl in self.seed_params)
+                or self.seed_through_file(given)
+            ):
+                raise CompileError(
+                    "the argument of a parameter of type rand-seed is the name of a seed",
+                    given.pos,
+                    rules=("seed-parameters",),
+                )
         return Form((fn, *args), node.pos)
 
     def callable(self, x: Form, scope: _Scope) -> bool:

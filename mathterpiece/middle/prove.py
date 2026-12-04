@@ -7034,7 +7034,6 @@ def _substituted(node: Node, key: int, value: Node) -> Node:
     return node
 
 
-
 def _is_condition(x: Node) -> bool:
     """A condition or a doc among the items of a variable: (>= c) and the others take one value,
     while a comparison such as (< a b) is a call."""

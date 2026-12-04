@@ -283,8 +283,10 @@ class _Lowerer:
                     self.motifs[f.items[1].decl] = f
                 if _label(f) == "type" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     base = f.items[2]
-                    if isinstance(base, Name) and base.parts == ("rand-seed",) or (
-                        isinstance(base, Ref) and base.decl in self.seed_types
+                    if (
+                        isinstance(base, Name)
+                        and base.parts == ("rand-seed",)
+                        or (isinstance(base, Ref) and base.decl in self.seed_types)
                     ):
                         self.seed_types.add(f.items[1].decl)
         TYPE_NAMES.clear()
@@ -3429,6 +3431,7 @@ CONTROL_ATTRIBUTES = {
         "typing": (old.BOOL, True),
     },
 }
+
 
 def _without_conditions(t: old.Type) -> old.Type:
     """A type without none and without its conditions."""
