@@ -172,3 +172,27 @@ class TestAStartingValueInACopyOfAForeach:
     )
     def test_no_copy_that_breaks_the_condition(self, src):
         accepted(src)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach i 3 (real @'x-{i}' (mod i 2) (<= 1)))",
+            "(foreach i 3 (real @'x-{i}' (* i (- 2 i)) (<= 1)))",
+            "(foreach i 3 (string @'x-{i}' (fmt i) (one-of '0' '1' '2')))",
+            "(foreach i 2 (foreach j 2 (real @'x-{i}-{j}' (+ i j) (<= 2))))",
+            "(foreach i 3 (let ((k (mod i 2))) (real @'x-{i}' k (<= 1))))",
+        ],
+    )
+    def test_a_type_without_none_that_each_copy_meets(self, src):
+        accepted(src)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach i 3 (real @'x-{i}' i (<= 1)))",
+            "(foreach i 3 (string @'x-{i}' (fmt i) (one-of '0' '1')))",
+            "(real q 2) (foreach i 3 (real @'x-{i}' (* q i) (<= 1)))",
+        ],
+    )
+    def test_a_type_without_none_that_a_copy_breaks(self, src):
+        compile_error(src)

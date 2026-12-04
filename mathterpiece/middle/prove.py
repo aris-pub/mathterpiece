@@ -4522,7 +4522,9 @@ class _Prover:
             )
         if not subtype(without_none(a), e) and not subtype(self.variant_base(without_none(a)), e):
             self.fail(f"{what} is of type {a}, where {e} is expected", node, rules=("form-types",))
-        if not self.meets(actual, expected, self.known(node)):
+        if not self.meets(actual, expected, self.known(node)) and not self.meets_in_each_copy(
+            expected, node
+        ):
             self.fail(
                 f"{what} may break the conditions of {expected} (its range is {_rng(actual)})",
                 node,
@@ -4552,6 +4554,20 @@ class _Prover:
             if v is not NOT_KNOWN and v is not None and not self.meets(t, expected, v):
                 return True
         return False
+
+    def meets_in_each_copy(self, expected: Type, node: Node) -> bool:
+        """Whether the value of a node is known in each copy of the foreach forms around it, and
+        meets the conditions there, as it would with the copies written by hand (Rule
+        unproved-conditions)."""
+        loops = self.loops_read([node])
+        if not loops:
+            return False
+        t = self.type_of_node(node)
+        for values in self.loop_copies(loops, {}):
+            v = self.evaluate_in(node, self.with_lets(node, values))
+            if v is NOT_KNOWN or not self.meets(t, expected, v):
+                return False
+        return True
 
     @staticmethod
     def meets(actual: Type, expected: Type, value=None) -> bool:
