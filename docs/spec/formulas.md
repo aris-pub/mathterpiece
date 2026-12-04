@@ -1,7 +1,8 @@
 (formulas-page)=
 # Formulas
 
-This page defines formulas and their terms.
+This page defines formulas, their terms and displays. A display is a view, and the runtime shows
+its formula on the page.
 
 ## Formulas and terms
 
@@ -66,3 +67,28 @@ term in it: with `(real m const@2)`, `(formula f f'x^{m} + \\term{a}{y}')` is th
 string of a formula is a string known when compiling" (`_Prover.object` in
 mathterpiece/middle/prove.py). `(formula f f'x^{m} + y')` compiles. Bead mtp-33l1.
 :::
+
+## Displays
+
+This rule exists to fix the arguments of a display, so that the compiler can check every display in a source.
+
+````{rule} display-signature
+A display has this signature:
+
+```mtp-sig
+(display NAME FORMULA:formula
+  (kind:(string (one-of 'block' 'inline')) 'block')
+  (doc:string '')
+  LISTENERS:(on-click|on-drag|on-enter|on-leave|on-live|on-quiet|let|foreach)*)
+```
+
+`FORMULA` is the formula that the runtime shows. The `kind` must be known when compiling
+({numref}`known-when-compiling`), and a `kind` that is not known when compiling is a compile error.
+With `'block'`, the runtime shows the formula on its own line, and with `'inline'`, inside the
+sentence around the display. `LISTENERS` are the listeners of the display
+({numref}`listeners-in-views`).
+````
+
+So with `(display d f (kind 'inline'))`, the runtime shows `f` inside a sentence. With
+`(string k 'block')` and a text field that writes to `k`, `(display d f (kind k))` is a compile
+error.

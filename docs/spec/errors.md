@@ -91,6 +91,8 @@ no message in this spec yet.
 | {numref}`the-scene` | prove | the source declares two scenes | "a file has exactly one scene" |
 | {numref}`collection-defaults` | prove | an `A` of a `(defaults …)` on a collection is not an attribute that a collection may set on its members | |
 | {numref}`formula-terms` | prove | the string of a formula is not known when compiling | "a formula's LaTeX is known when compiling" |
+| {numref}`display-signature` | prove | the `kind` of a display is not known when compiling | "the kind of a display is known when compiling" |
+| {numref}`display-signature` | prove | the `kind` of a display is not `'block'` or `'inline'` | "the kind of a display is 'block' or 'inline'" |
 
 ## Names and scope
 

@@ -1,0 +1,40 @@
+"""Conformance tests of the rule display-signature (docs/spec/formulas.md)."""
+
+from mathterpiece.errors import CompileError
+
+from ._shared import accepted, mtpc, obj, pytest, rule
+
+FORMULA = "(formula f $'x') "
+
+
+def refused(src: str) -> CompileError:
+    with pytest.raises(CompileError) as e:
+        accepted(src)
+    return e.value
+
+
+@rule("display-signature")
+class TestDisplaySignature:
+    def test_the_kind_is_block_by_default(self):
+        assert obj(mtpc(FORMULA + "(display d f)"), "d")["as"] == "block"
+
+    @pytest.mark.parametrize("kind", ["block", "inline"])
+    def test_a_kind_written_as_a_literal(self, kind):
+        assert obj(mtpc(FORMULA + f"(display d f (kind '{kind}'))"), "d")["as"] == kind
+
+    def test_a_kind_read_from_a_const_variable(self):
+        src = "(string k const@'inline') " + FORMULA + "(display d f (kind k))"
+        assert obj(mtpc(src), "d")["as"] == "inline"
+
+    def test_a_kind_that_a_control_writes_to_is_an_error(self):
+        e = refused(
+            "(string k 'block') " + FORMULA + "(display d f (kind k)) (text-field t k)"
+        )
+        assert "display-signature" in e.rules
+        assert "known when compiling" in str(e)
+
+    @pytest.mark.parametrize("kind", ["'foo'", "3", "none", "true"])
+    def test_a_kind_that_is_not_block_or_inline_is_an_error(self, kind):
+        e = refused(FORMULA + f"(display d f (kind {kind}))")
+        assert "display-signature" in e.rules
+        assert "'block' or 'inline'" in str(e)
