@@ -835,8 +835,10 @@ export class Runtime {
     const item = itemOf(attr);
     if (item) {
       // A write to an item puts a new list or point into what holds it (docs/spec/well-formedness.md,
-      // rule writable-targets). The x and the y of a point are two containers, so a write to one
-      // of them is decided on that one alone (docs/spec/concurrency.md, rule target-containers).
+      // rule writable-targets). The x and the y of a point that a variable or an attribute holds
+      // are two containers, so a write to one of them is decided on that one alone. An item of a
+      // list is not a container, so a write to its x or its y is decided on the whole list
+      // (docs/spec/concurrency.md, rule target-containers).
       const [held, indices] = item;
       const whole = this.value(id, held);
       // The conditions of the type of the item, such as those of list[(real (>= 0))], are
@@ -849,7 +851,9 @@ export class Runtime {
       const around = withIndices(held, indices.slice(0, -1));
       const last = indices[indices.length - 1]!;
       const was = this.axis;
-      if (this.core(this.typeOf(id, around) ?? "real") === "point") this.axis = last === 0 || last === -2 ? "x" : "y";
+      if (indices.length === 1 && this.core(this.typeOf(id, around) ?? "real") === "point") {
+        this.axis = last === 0 || last === -2 ? "x" : "y";
+      }
       try {
         return this.writeInto(id, held, next, changed);
       } finally {

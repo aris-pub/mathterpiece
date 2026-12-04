@@ -54,7 +54,7 @@ several containers is a write to each of them:
 - The `x` of a line, a triangle, a polyline, a polygon or a bezier stands for the `x` of each of the
   points from which its position is worked out, its `y` for their `y`, and its `pos` for both.
 
-The `x` and the `y` of a point are two containers. Every rule of this page applies to each container
+The `x` and the `y` of a point that a variable or an attribute holds are two containers. An item of a list is not a container, and a write to an item, or to the `x` or the `y` of an item, is a write to the container that holds the list ({numref}`writable-targets`). Every rule of this page applies to each container
 on its own.
 ```
 

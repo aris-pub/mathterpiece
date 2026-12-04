@@ -146,6 +146,46 @@ describe("rule writable-targets: two writers of two items", () => {
     expect(valueOf(model, "v")).toEqual([x, 4]);
   });
 
+  it("a writer of the y of one item of a list of points cancels a writer of the x of another item", () => {
+    const { model, click } = buttons(
+      "(list[point] ps {[0 0] [1 1]})" +
+        " (button a (move ps[0].x (to 100) (duration 100))) (button b (move ps[1].y (to 4) (duration 1)))",
+      "a",
+      "b",
+    );
+    click("a");
+    pass(1);
+    const x = (valueOf(model, "ps") as number[][])[0]![0];
+    expect(x).toBeGreaterThan(0);
+    expect(x).toBeLessThan(100);
+    click("b");
+    pass(2);
+    expect(valueOf(model, "ps")).toEqual([
+      [x, 0],
+      [1, 4],
+    ]);
+  });
+
+  it("a writer of the y of an item of the points of a polyline cancels a writer of its x", () => {
+    const { model, click } = buttons(
+      "(scene s (polyline pl (points {[0 0] [2 2]})))" +
+        " (button a (move pl.x (to 100) (duration 100))) (button b (move pl.points[1].y (to 4) (duration 1)))",
+      "a",
+      "b",
+    );
+    click("a");
+    pass(1);
+    const [first, second] = attr(model, "pl", "points") as number[][];
+    const [x0, x1] = [first![0], second![0]];
+    expect(x0).toBeGreaterThan(0);
+    click("b");
+    pass(2);
+    expect(attr(model, "pl", "points")).toEqual([
+      [x0, 0],
+      [x1, 4],
+    ]);
+  });
+
   it("a writer of the x and a writer of the y of one point do not meet", () => {
     const { model, click } = buttons(
       "(scene s (line ln (from [0 0]) (to [1 1])))" +

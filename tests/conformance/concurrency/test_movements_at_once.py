@@ -82,9 +82,39 @@ class TestMovementsAtOnce:
         compile_error(xs + button("(at-once (move xs[0] (to 5)) (move xs[1] (to 5)))"))
         compile_error(xs + button("(at-once (move xs[0] (to 5)) (move xs (to {0 0 0})))"))
 
+    @pytest.mark.parametrize(
+        "movements",
+        [
+            "(move ps[0] (to [2 2])) (move ps[1] (to [3 3]))",
+            "(move ps[0].x (to 2)) (move ps[1].y (to 3))",
+            "(move ps[0].x (to 2)) (move ps[0].y (to 3))",
+            "(move ps[0][0] (to 2)) (move ps[1][1] (to 3))",
+            "(move ps[1].y (to 2)) (move ps (to {[0 0] [1 1]}))",
+        ],
+    )
+    def test_the_x_and_the_y_of_items_of_one_list(self, movements):
+        # An item of a list is not a container, and a write to its x or its y is a write to the
+        # variable that holds the list (Rule target-containers).
+        ps = "(list[point] ps {[0 0] [1 1]}) "
+        compile_error(ps + button(f"(at-once {movements})"))
+
     def test_an_item_of_the_points_and_the_x_of_a_polyline(self):
         compile_error(button("(at-once (move pl.x (to 3)) (move pl.points[1] (to [2 2])))"))
         compile_error(button("(at-once (move pl.y (to 3)) (move pl.points[0] (to [2 2])))"))
+
+    @pytest.mark.parametrize(
+        "movements",
+        [
+            "(move pl.points[0].x (to 2)) (move pl.points[1].y (to 3))",
+            "(move pl.points[0].x (to 2)) (move pl.points[0].y (to 3))",
+            "(move pl.x (to 2)) (move pl.points[0].y (to 3))",
+            "(move pl.y (to 2)) (move pl.points[1][0] (to 3))",
+        ],
+    )
+    def test_the_x_or_the_y_of_an_item_of_the_points_of_a_polyline(self, movements):
+        # A write to the x or the y of an item of the points is a write to the whole points
+        # (Rule target-containers).
+        compile_error(button(f"(at-once {movements})"))
 
     def test_the_x_and_the_y_of_an_end_of_a_line(self):
         def line(movements: str) -> str:
@@ -181,6 +211,13 @@ class TestTheCopiesOfAForeach:
 
     def test_a_spread(self):
         compile_error(CIRCLES + "(button b (at-once (foreach i 2 (move g.r (to 2)))))")
+
+    @pytest.mark.parametrize("move", ["ps[i] (to [2 2])", "ps[i].x (to 2)", "ps[i][1] (to 2)"])
+    def test_two_copies_that_write_two_items_of_one_list(self, move):
+        # Each copy writes to the variable that holds the list (Rule target-containers).
+        ps = "(list[point] ps {[0 0] [1 1]}) "
+        compile_error(ps + f"(button b (at-once (foreach i 2 (move {move}))))")
+        accepted(ps + f"(button b (in-order (foreach i 2 (move {move}))))")
 
     def test_a_count_known_only_while_drawing(self):
         n = "(int n 1 (>= 0) (<= {})) " + X

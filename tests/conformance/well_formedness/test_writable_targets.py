@@ -994,7 +994,7 @@ class TestComputedIndices:
 
     def test_an_item_chosen_by_the_name_of_a_foreach(self):
         accepted(self.LIST + "(foreach i 2 (button @'b-{i}' (move xs[i] (to 1))))")
-        accepted(self.LIST + "(button b (at-once (foreach i 2 (move xs[(+ i 1)] (to 1)))))")
+        accepted(self.LIST + "(button b (in-order (foreach i 2 (move xs[(+ i 1)] (to 1)))))")
 
     @pytest.mark.parametrize("index, name", [("(- 1 1)", "a"), ("(- 1)", "e"), ("-1", "e")])
     def test_a_member_of_a_group(self, index, name):
