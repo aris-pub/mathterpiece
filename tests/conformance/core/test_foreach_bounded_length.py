@@ -21,12 +21,13 @@ class TestForeachBoundedLength:
         compile_error("(int n 3 (>= 0)) (scene s (foreach k n (circle @'c-{k}' (r 1))))")
 
     def test_a_count_that_is_a_parameter_of_a_motif(self):
+        # The body is checked once, for every value of the parameter (Rule check-bodies-once).
         gauge = "(motif gauge ((int ticks 10)) (foreach i ticks (circle_ (r 1)))) "
-        accepted(gauge + "(scene s (gauge g))")
-        # A writer writes to the parameter, or the argument reads a free variable, so the count
-        # is known only while drawing.
-        compile_error(gauge + "(scene s (gauge g)) (slider sl g.ticks (from 0) (to 20))")
-        compile_error(gauge + "(int n 4) (scene s (gauge g (ticks n)))")
+        compile_error(gauge)
+        compile_error(gauge + "(scene s (gauge g))")
+        const = "(motif gauge ((int ticks const@10)) (foreach i ticks (circle_ (r 1)))) "
+        accepted(const + "(scene s (gauge g) (gauge h (ticks 3)))")
+        compile_error(const + "(int n 4) (scene s (gauge g (ticks n)))")
         bounded = "(motif gauge (((int (<= 20)) ticks 10)) (foreach i ticks (circle_ (r 1)))) "
         d = mtpc(bounded + "(scene s (gauge g)) (slider sl g.ticks (from 0) (to 20))")
         assert sum(o["kind"] == "circle" for o in d["objects"]) == 20
