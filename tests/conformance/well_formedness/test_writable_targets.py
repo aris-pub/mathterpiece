@@ -145,7 +145,9 @@ class TestAPartOfTheShift:
         assert written[0] is not None
 
     def test_a_part_of_the_shift_that_is_bound(self):
-        src = "(real k 1) (scene s (circle c (r 1) (shift-x (* 2 k)))) (slider sl {} (from 0) (to 1))"
+        src = (
+            "(real k 1) (scene s (circle c (r 1) (shift-x (* 2 k)))) (slider sl {} (from 0) (to 1))"
+        )
         compile_error(src.format("c.shift.x"))
         accepted(src.format("c.shift.y"))
 

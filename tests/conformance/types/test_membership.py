@@ -53,7 +53,8 @@ KNOWN = [
     ("(is r below|none)", False),
 ]
 DECLARED = (
-    "(type pos2 real (>= 0)) (type small int (<= 2)) (type below real (< 0)) (real k 1 (>= 0) (<= 5)) (string side 'a' (one-of 'a' 'b'))"
+    "(type pos2 real (>= 0)) (type small int (<= 2)) (type below real (< 0))"
+    " (real k 1 (>= 0) (<= 5)) (string side 'a' (one-of 'a' 'b'))"
     " (list[real] xs {1 2} (length 2)) (real c const@3) (real r 1 (>= 0)) (real u 1)"
     " (string word 'a') (bool on true) (point p [0 0]) (list[real] ys {1 2}) (real|none q 1) "
 )

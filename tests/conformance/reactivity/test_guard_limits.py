@@ -62,7 +62,9 @@ class TestGuardLimits:
             assert [c["limit"]["free"] for c in found] == [10 * n, 10 * n + 1]
 
     def test_the_guards_that_a_foreach_makes_over_a_list_known_only_while_drawing(self):
-        src = "((list[real] (length 2)) js {1 2}) (button b (move k (to 1)) (foreach i js (>= k i)))"
+        src = (
+            "((list[real] (length 2)) js {1 2}) (button b (move k (to 1)) (foreach i js (>= k i)))"
+        )
         d = mtpc(SCENE + src)
         found = [c["limit"] for c in obj(d, "b")["conditions"]]
         assert [c["deps"] for c in found] == [[[d["names"]["js"], None]]] * 2
