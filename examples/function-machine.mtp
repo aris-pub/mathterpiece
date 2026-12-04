@@ -49,8 +49,15 @@
         (r 0.22) (fill ink))
     (circle crossing (pos [0 c]) (r 0.22) (fill blue))))
 
+; What a term adds to the graph fades in and out over a quarter of a second.
+(animation appear ((shape s))
+  doc@'s fades in.'
+  (at-once (move s.drawn (to 1) (duration 0)) (move s.opacity (from 0) (duration 0.25))))
+(animation vanish ((shape s))
+  doc@'s fades out.'
+  (in-order (move s.opacity (to 0) (duration 0.25)) (move s.drawn (to 0) (duration 0))))
+
 (canvas figure (x left) (y bottom) (width (- right left)) (height (- top bottom))
-    (toggle-duration 0.25)
   doc@'The graph of f, and what the term under the pointer adds.'
   grid
   (when (= focus 'a') a-part)
@@ -58,6 +65,9 @@
   (when (= focus 'c') c-part)
   graph
   handles
+  (on-show a-part (appear a-part)) (on-hide a-part (vanish a-part))
+  (on-show b-part (appear b-part)) (on-hide b-part (vanish b-part))
+  (on-show c-part (appear c-part)) (on-hide c-part (vanish c-part))
   (on-drag crossing (as pointer) (move c (to pointer.y)) doc@'Moves the graph up and down.')
   ; The vertex sits at x = -b / 2a, so the pointer's x gives b.
   (on-drag vertex (as pointer) (move b (to (* -2 a pointer.x))) doc@'Slides the vertex along its path, changing b.'))

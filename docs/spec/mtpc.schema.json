@@ -2446,7 +2446,6 @@
               "access",
               "name",
               "shows",
-              "transition",
               "attrs"
             ],
             "properties": {
@@ -2480,16 +2479,6 @@
                     }
                   ]
                 }
-              },
-              "transition": {
-                "oneOf": [
-                  {
-                    "$ref": "#/$defs/id"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
               },
               "attrs": {
                 "$ref": "#/$defs/attrs"

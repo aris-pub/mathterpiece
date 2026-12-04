@@ -58,3 +58,14 @@ class TestCanvasSignature:
 
     def test_a_function_named_label_may_be_called_in_the_body(self):
         accepted(SCENE + "(func label ((bool b)) (if b c none)) (canvas v (label true))")
+
+    @pytest.mark.parametrize("arg", ["(toggle-duration 0.4)", "(toggle-ease cubic-in-out)"])
+    def test_a_canvas_has_no_toggle_duration_or_toggle_ease(self, arg):
+        # The author, 2026-12-04: a shape is shown or hidden at once, unless it has an on-show or
+        # an on-hide.
+        e = refused(SCENE + f"(canvas v {arg} s)")
+        assert "canvas-signature" in e.rules
+        assert f"no argument {arg[1:].split()[0]!r}" in str(e)
+
+    def test_the_mtpc_of_a_canvas_has_no_transition(self):
+        assert "transition" not in canvas(mtpc(SCENE + "(canvas v s)"))

@@ -2136,8 +2136,6 @@ class _Prover:
                 "scale-y",
                 "pan",
                 "zoom",
-                "toggle-duration",
-                "toggle-ease",
             )
         if kind in SELECTS and holds_options(x):
             return True

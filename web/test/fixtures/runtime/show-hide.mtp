@@ -23,7 +23,7 @@
   (group pair (circle left (x -1)) (circle right (x 1)))
   (circle glow (r 1) (y -3))
   (circle dot (r 1) (y 5)))
-(canvas v (pan true) (zoom 1 10) (toggle-duration 1)
+(canvas v (pan true) (zoom 1 10)
   (when show c) label (when show plain)
   (on-show c (draw-on c))
   (on-hide c (draw-off c))

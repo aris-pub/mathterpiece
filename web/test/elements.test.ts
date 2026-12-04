@@ -2,7 +2,7 @@
 // "Controls").
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Doc } from "../src/doc.ts";
-import { type MtpModel, define, frames, markSeen } from "../src/elements.ts";
+import { type MtpCanvas, type MtpModel, define, frames, markSeen } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -190,39 +190,44 @@ describe("a canvas", () => {
 });
 
 describe("a canvas's showing and hiding", () => {
-
-  function opacityOf(rt: Runtime, name: string, canvas = "v"): number | null {
-    const el = document.querySelector(`mtp-canvas[name="${canvas}"] [data-mtp-id="${rt.id(name)}"]`);
-    if (!el) return null;
-    const g = el.closest("[data-mtp-toggle]");
-    return g ? Number(g.getAttribute("opacity")) : 1;
-  }
-
-  it("toggles a when item over the canvas's toggle-duration", () => {
-    const [, rt] = page(`<mtp-canvas model="m" name="v"></mtp-canvas>`, doc("toggle"));
-    expect(opacityOf(rt, "d")).toBeNull();
-    rt.write(rt.id("show"), null, true);
-    pass(0.1);
-    pass(0.5);
-    expect(opacityOf(rt, "d")).toBeCloseTo(0.5);
-    pass(1);
-    expect(opacityOf(rt, "d")).toBe(1);
+  const el = (rt: Runtime, name: string, canvas: string) =>
+    document.querySelector(`mtp-canvas[name="${canvas}"] [data-mtp-id="${rt.id(name)}"]`);
+  const opacityOf = (rt: Runtime, name: string, canvas: string) =>
+    (document.querySelector(`mtp-canvas[name="${canvas}"]`) as MtpCanvas).drawnAs(rt.id(name), "opacity");
+  // The fades below are timed by the clock of this file.
+  const now = frames.now;
+  beforeEach(() => {
+    frames.now = () => clock;
+  });
+  afterEach(() => {
+    frames.now = now;
   });
 
-  it("keeps a shape's element as it fades out, and the other's as it fades in and once it has", () => {
-    const [, rt] = page(`<mtp-canvas model="m" name="swap"></mtp-canvas>`, doc("toggle"));
-    const el = (name: string) => document.querySelector(`mtp-canvas[name="swap"] [data-mtp-id="${rt.id(name)}"]`);
-    const c = el("c");
+  it("shows and hides a shape at once when it has no on-show or on-hide", () => {
+    // The author, 2026-12-04: a canvas has no toggle-duration, and fades nothing by itself.
+    const [, rt] = page(`<mtp-canvas model="m" name="still"></mtp-canvas>`, doc("toggle"));
+    expect(el(rt, "d", "still")).toBeNull();
     rt.write(rt.id("show"), null, true);
-    pass(0.1);
+    expect(el(rt, "d", "still")!.parentElement!.closest("[opacity]")).toBeNull();
     pass(0.5);
-    expect(el("c")).toBe(c);
-    expect(c!.parentElement!.hasAttribute("data-mtp-toggle")).toBe(true);
-    const d = el("d");
-    pass(1);
-    expect(el("d")).toBe(d);
-    expect(d!.parentElement!.hasAttribute("data-mtp-toggle")).toBe(false);
-    expect(el("c")).toBeNull();
+    expect(el(rt, "d", "still")!.parentElement!.closest("[opacity]")).toBeNull();
+    rt.write(rt.id("show"), null, false);
+    expect(el(rt, "d", "still")).toBeNull();
+  });
+
+  it("fades a when item's shape in and out with its on-show and on-hide", () => {
+    const [, rt] = page(`<mtp-canvas model="m" name="v"></mtp-canvas>`, doc("toggle"));
+    expect(el(rt, "d", "v")).toBeNull();
+    rt.write(rt.id("show"), null, true);
+    pass(0.5);
+    expect(opacityOf(rt, "d", "v")).toBeCloseTo(0.5, 1);
+    pass(0.6);
+    expect(opacityOf(rt, "d", "v")).toBe(1);
+    rt.write(rt.id("show"), null, false);
+    pass(0.5);
+    expect(opacityOf(rt, "d", "v")).toBeCloseTo(0.5, 1);
+    pass(0.6);
+    expect(el(rt, "d", "v")).toBeNull();
   });
 
   it("draws its items in the order they are written", () => {
@@ -232,33 +237,26 @@ describe("a canvas's showing and hiding", () => {
     expect(drawn).toEqual([rt.id("d"), rt.id("c")]);
   });
 
-  it("toggles one shape out and the other in when an item changes which shape it gives", () => {
+  it("fades one shape out and the other in when an item changes which shape it gives", () => {
     // (if show d c): the author, 2026-11-04, a canvas shows what an item gives.
     const [, rt] = page(`<mtp-canvas model="m" name="swap"></mtp-canvas>`, doc("toggle"));
     expect(opacityOf(rt, "c", "swap")).toBe(1);
-    expect(opacityOf(rt, "d", "swap")).toBeNull();
+    expect(el(rt, "d", "swap")).toBeNull();
     rt.write(rt.id("show"), null, true);
-    pass(0.1);
     pass(0.5);
-    expect(opacityOf(rt, "c", "swap")).toBeCloseTo(0.5);
-    expect(opacityOf(rt, "d", "swap")).toBeCloseTo(0.5);
-    pass(1);
-    expect(opacityOf(rt, "c", "swap")).toBeNull();
+    expect(opacityOf(rt, "c", "swap")).toBeCloseTo(0.5, 1);
+    expect(opacityOf(rt, "d", "swap")).toBeCloseTo(0.5, 1);
+    pass(0.6);
+    expect(el(rt, "c", "swap")).toBeNull();
     expect(opacityOf(rt, "d", "swap")).toBe(1);
   });
 
   it("shows every shape of a list an item gives", () => {
     const [, rt] = page(`<mtp-canvas model="m" name="pair"></mtp-canvas>`, doc("toggle"));
-    expect(opacityOf(rt, "c", "pair")).toBeNull();
+    expect(el(rt, "c", "pair")).toBeNull();
     rt.write(rt.id("show"), null, true);
-    expect(opacityOf(rt, "c", "pair")).toBe(1);
-    expect(opacityOf(rt, "d", "pair")).toBe(1);
-  });
-
-  it("shows and hides at once with no transition", () => {
-    const [, rt] = page(`<mtp-canvas model="m" name="still"></mtp-canvas>`, doc("toggle"));
-    rt.write(rt.id("show"), null, true);
-    expect(opacityOf(rt, "d", "still")).toBe(1);
+    expect(el(rt, "c", "pair")).not.toBeNull();
+    expect(el(rt, "d", "pair")).not.toBeNull();
   });
 });
 

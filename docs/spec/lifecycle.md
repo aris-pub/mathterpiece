@@ -241,6 +241,12 @@ triggered for the shape ends in that copy.
 
 So each copy of a canvas that is not ready draws exactly the shapes that are in the canvas.
 
+So a canvas shows a shape at once when the shape comes into it, unless the shape has an `on-show`
+in that canvas, and hides a shape at once when the shape leaves it, unless the shape has an
+`on-hide` in that canvas. For example, a canvas whose body holds `(when show d)` draws `d` fully as
+soon as `show` becomes true. An author who wants `d` to fade in and out writes an `on-show` and an
+`on-hide` for `d` that move its `opacity` ({numref}`show-and-hide-movements`).
+
 This rule exists so that the runtime triggers at most one `on-show` and at most one `on-hide` in a canvas for each shape that is the source of one.
 
 ```{rule} one-show-and-hide-per-shape

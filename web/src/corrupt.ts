@@ -311,7 +311,6 @@ class Checks {
     }
     if (o.kind === "display") this.id(o.formula, `${at}/formula`, ["formula"]);
     if (o.kind === "canvas") {
-      if (o.transition !== null && o.transition !== undefined) this.id(o.transition, `${at}/transition`, ["transition"]);
       const box = ["x", "y", "width", "height"].filter((a) => a in this.attrs[i]!);
       if (o.fit && box.length > 0) fail(`${at}/fit`, `a canvas that fits its shapes has no ${box[0]}`);
       if (!o.fit && box.length < 4) fail(at, "a canvas that does not fit its shapes has an x, a y, a width and a height");

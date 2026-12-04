@@ -120,8 +120,16 @@
 (toggle show-euler euler-shown (label 'Euler line'))
 
 ; Switching a family on or off fades it in or out over 0.4 s.
-(canvas figure (x -8) (y -6) (width 16) (height 12.5) (toggle-duration 0.4)
-    (toggle-ease cubic-in-out)
+(animation appear ((shape s))
+  doc@'s fades in.'
+  (at-once (move s.drawn (to 1) (duration 0))
+           (move s.opacity (from 0) (duration 0.4) (ease cubic-in-out))))
+(animation vanish ((shape s))
+  doc@'s fades out.'
+  (in-order (move s.opacity (to 0) (duration 0.4) (ease cubic-in-out))
+            (move s.drawn (to 0) (duration 0))))
+
+(canvas figure (x -8) (y -6) (width 16) (height 12.5)
   doc@'The triangle, and the families of lines switched on.'
   rail
   (when euler-shown euler)
@@ -129,6 +137,9 @@
   (when altitudes-shown altitudes)
   (when medians-shown medians)
   tri names captions ca cb cc
+  (foreach s {euler bisectors altitudes medians}
+    (on-show s (appear s))
+    (on-hide s (vanish s)))
   ; The lower corners move only along the rail, so each drag writes x alone; the conditions keep
   ; each one on the rail and at least 1.5 from the other, so the corners never swap sides.
   (on-drag ca ca.x doc@'Slides the left corner along the rail.' (>= ca.x -7) (<= ca.x (- cb.x 1.5)))

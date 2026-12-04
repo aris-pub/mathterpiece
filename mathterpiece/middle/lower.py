@@ -1752,7 +1752,6 @@ class _Lowerer:
         shows = []
         box = {}
         frame: dict = {}
-        toggle: dict = {}
         listeners = []
         for x in node.items[2:]:
             label = _label(x)
@@ -1773,8 +1772,6 @@ class _Lowerer:
                 attrs["zoom-min"] = Attribute(const, lo)
                 attrs["zoom-max"] = Attribute(const, hi)
                 attrs["zoom"] = Attribute(old.BOOL, lo != hi)
-            elif label in ("toggle-duration", "toggle-ease") and kind == "canvas":
-                toggle[label] = x
             elif label == "font" and kind == "readout":
                 attrs["font"] = self.attribute(x.items[1], old.FONT)
             elif label in ("doc", "kind"):
@@ -1790,18 +1787,7 @@ class _Lowerer:
             elif kind == "canvas":
                 shows.append(self.attribute(x, old.Maybe(old.ShapeT("shape"))))
         if kind == "canvas":
-            obj.data = {"shows": shows, "transition": None}
-            if toggle:
-                # How the canvas shows and hides its when items: a move with no target.
-                duration = self.number_of(toggle.get("toggle-duration"), None, 0)
-                ease = self.ease_of(toggle.get("toggle-ease"), {})
-                attrs_t = {
-                    "duration": Attribute(old.REAL, duration),
-                    "ease": Attribute(old.Prim("ease"), ease),
-                }
-                obj.data["transition"] = self.add(
-                    Obj("transition", None, old.Prim("transition"), attrs=attrs_t), None
-                )
+            obj.data = {"shows": shows}
             if frame:
                 attrs["transform"] = self.canvas_transform(frame, i, attrs)
             if len(box) == 4:

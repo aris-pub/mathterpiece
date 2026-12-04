@@ -70,14 +70,16 @@ describe("on-show", () => {
     expect(rt.clock).toBe(at);
   });
 
-  it("a shape with an on-show is not faded by toggle-duration; one without still is", () => {
+  it("a shape with an on-show plays it; one without is shown at once, and hidden at once", () => {
+    // The author, 2026-12-04: a canvas has no toggle-duration, and fades nothing by itself.
     const [, rt] = page("v");
     markSeen(canvasOf("v"));
     rt.write(rt.id("show"), null, true);
-    pass(0.5);
-    expect(elementOf(rt, "v", "c")!.closest("[data-mtp-toggle]")).toBeNull();
-    const plain = elementOf(rt, "v", "plain")!.closest("[data-mtp-toggle]");
-    expect(Number(plain!.getAttribute("opacity"))).toBeCloseTo(0.5, 1);
+    expect(elementOf(rt, "v", "c")!.closest("[data-mtp-stand-in]")).not.toBeNull();
+    expect(elementOf(rt, "v", "plain")!.closest("[data-mtp-stand-in]")).toBeNull();
+    expect(elementOf(rt, "v", "plain")!.parentElement!.closest("[opacity]")).toBeNull();
+    rt.write(rt.id("show"), null, false);
+    expect(elementOf(rt, "v", "plain")).toBeNull();
   });
 
   it("every copy of a canvas plays its own on-show at the same time, each on its own stand-in", () => {

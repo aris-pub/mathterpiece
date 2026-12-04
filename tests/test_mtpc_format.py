@@ -295,12 +295,10 @@ class TestEasesAndPaths:
         )
         assert self.transition(rest)[1]["ease"] == {"func": 0}
 
-    def test_the_ease_of_a_group_and_of_a_canvas(self):
+    def test_the_ease_of_a_group(self):
         e = "(let ((c (* 0.5 n))) (fn ((unit t)) (* t c)))"
         group = f"(button go (in-order (defaults (ease {e})) (move k (to 5) (duration 1))))"
-        canvas = f"(scene s (circle c (r 1))) (canvas v (toggle-duration 1) (toggle-ease {e}) s)"
-        for rest in (group, canvas):
-            assert self.transition(rest)[1]["ease"]["bound"][0] == "let"
+        assert self.transition(group)[1]["ease"]["bound"][0] == "let"
 
 
 class TestFramesAndDeps:

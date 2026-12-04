@@ -70,13 +70,23 @@
     (text_ 'a' (pos [(/ side-a 2) -0.15]))
     (text_ 'b' (pos [(+ side-a (/ side-b 2)) -0.15]))))
 
+; A square fades in and out over 0.4 seconds as the triangles move.
+(animation appear ((shape s))
+  doc@'s fades in.'
+  (at-once (move s.drawn (to 1) (duration 0)) (move s.opacity (from 0) (duration 0.4))))
+(animation vanish ((shape s))
+  doc@'s fades out.'
+  (in-order (move s.opacity (to 0) (duration 0.4)) (move s.drawn (to 0) (duration 0))))
+
 (canvas figure (x -0.4) (y -0.9) (width 5.8) (height 6.3)
-    (toggle-duration 0.4)
   doc@'The square of side a + b, its four triangles, and the squares they leave uncovered.'
   frame
   (when (>= layout 1) {square-a square-b})
   (when (<= layout 0) square-c)
   triangles legs
+  (foreach s {square-a square-b square-c}
+    (on-show s (appear s))
+    (on-hide s (vanish s)))
   ; Pointing at a square lights it and its term.
   (foreach s {'a' 'b' 'c'}
     (on-enter @'square-{s}' (move lit (to s) (duration 0))

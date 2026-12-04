@@ -128,7 +128,6 @@ export interface Obj {
   "stop-propagation"?: Attribute | null;
   // canvases: what each shows, in drawing order
   shows?: Shown[];
-  transition?: number | null;
   // A canvas that gives no view box: each copy shows the box of its shapes, worked out on the page.
   fit?: true;
 }

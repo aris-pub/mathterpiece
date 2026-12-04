@@ -290,7 +290,6 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 | `on-show`, `on-hide`, listeners that play while a canvas starts or stops drawing a shape | core | a declaration | {doc}`reactivity`, {doc}`lifecycle` |
 | `on-view`, `on-ready`, `on-live`, `on-quiet`, listeners on their own view | core | a declaration | {doc}`lifecycle` |
 | `x`, `y`, `width`, `height`, `shift`, `shift-x`, `shift-y`, `rotate`, `scale-x`, `scale-y`, `pan`, `zoom` on a canvas | core | a clause | {numref}`canvas-signature` |
-| `toggle-duration`, `toggle-ease` | core | a clause | {doc}`time`, {doc}`page-interface` |
 | a name or a compound in a canvas, such as `s`, `{s t}` or `(when c d)` | core | a name or a compound | {numref}`canvas-signature` |
 | `font` on a readout | core | a clause | {numref}`readout-signature` |
 | `kind` on a display | core | a clause | {numref}`display-signature` |
