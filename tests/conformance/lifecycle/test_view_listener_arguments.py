@@ -35,6 +35,14 @@ class TestViewListenerArguments:
         compile_error(canvas(view_listener(kind, " (active 3)")))
 
     @pytest.mark.parametrize("kind", VIEW_LISTENERS)
+    @pytest.mark.parametrize("argument", ["active true", "priority 3", "doc 'a'"])
+    def test_a_named_argument_holds_one_value(self, kind, argument):
+        name, value = argument.split()
+        accepted(canvas(view_listener(kind, f" ({name} {value})")))
+        compile_error(canvas(view_listener(kind, f" ({name})")))
+        compile_error(canvas(view_listener(kind, f" ({name} {value} {value})")))
+
+    @pytest.mark.parametrize("kind", VIEW_LISTENERS)
     def test_doc_is_a_string(self, kind):
         compile_error(canvas(view_listener(kind, " (doc 3)")))
 

@@ -5,6 +5,8 @@ from ._shared import (
     compile_error,
     examples,
     given,
+    mtpc,
+    obj,
     pytest,
     rejected,
     rule,
@@ -47,6 +49,30 @@ class TestGuardForms:
 
     def test_a_guard_that_is_not_a_form(self):
         compile_error(drag("true"))
+
+    @pytest.mark.parametrize(
+        "guard",
+        [
+            "t",
+            "(let ((q true)) q)",
+            "(let ((q (<= k 1))) q)",
+            "(let ((q 1)) (= k q))",
+            "(foreach i 2 (= k i))",
+            "(foreach i 2 t)",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "writer",
+        [
+            "(button b (move k (to 2)) {})",
+            "(slider b k (from 0) (to 1) {})",
+            "(canvas v s (on-click c (move k (to 1)) {}))",
+        ],
+    )
+    def test_a_name_a_let_or_a_foreach_that_holds_no_comparison(self, guard, writer):
+        before = "(real k 0) (bool t true) (scene s (circle c (r 1))) "
+        accepted(before + writer.format("(let ((q 1)) (<= k q)) (foreach i 2 (<= k i))"))
+        compile_error(before + writer.format(guard))
 
     def test_two_comparisons_joined_by_and(self):
         compile_error(drag("(and (<= c.x 5) (>= c.y 0))"))
@@ -152,6 +178,22 @@ class TestParts:
         rejected(src + f"(<= {guard} (* 2 pt.x)))")
         rejected(src + f"(<= {guard} (dist pt [0 0])))")
 
+    @pytest.mark.parametrize("target", ["rc.v.x", "rc.v[0]", "rc.v"])
+    @pytest.mark.parametrize("guard", ["rc.v.x", "rc.v[0]"])
+    def test_the_x_of_a_point_in_a_record(self, target, guard):
+        writer = (
+            f"(button b (move rc.v (to [1 1])) {{}})"
+            if target == "rc.v"
+            else f"(slider sl {target} (from 0) (to 1) {{}})"
+        )
+        src = "(record rc (point v [0 0]) (real w 1)) " + writer
+        accepted(src.format(f"(<= {guard} 1)"))
+        accepted(src.format(f"(<= {guard} rc.v.y)"))
+        rejected(src.format(f"(<= {guard} (* 2 rc.v.x))"))
+        rejected(src.format("(<= rc.w 1)"))
+        if target != "rc.v":
+            rejected(src.format("(<= rc.v.y 1)"))
+
     def test_a_movement_of_a_whole_point(self):
         src = "(point pt [0 0]) (button b (move pt (to [1 1])) {})"
         accepted(src.format("(<= pt.x 1) (<= pt.y 1)"))
@@ -207,6 +249,17 @@ class TestParts:
         src = SHAPES + "(foreach i 2 (button @'b-{i}' (move TARGET (to 2)) (<= g[i].r 3)))"
         accepted(src.replace("TARGET", "g.r"))
         rejected(src.replace("TARGET", "g[0].r"))
+
+    def test_a_foreach_of_guards_over_the_members_of_a_group(self):
+        accepted(SHAPES + "(button b (move g.r (to 2)) (foreach p g.members (>= p.r 1)))")
+        rejected(SHAPES + "(button b (move c.r (to 2)) (foreach p g.members (>= p.r 1)))")
+        rejected(SHAPES + "(button b (move g.r (to 2)) (foreach p g.members (>= p.r p.r)))")
+
+    def test_a_foreach_of_guards_over_the_members_is_written_as_each_guard(self):
+        src = SHAPES + "(button b (move g.r (to 2)) {})"
+        each = mtpc(src.format("(foreach p g.members (>= p.r 1))"))
+        by_hand = mtpc(src.format("(>= a.r 1) (>= e.r 1)"))
+        assert obj(each, "b")["conditions"] == obj(by_hand, "b")["conditions"]
 
     def test_a_member_by_an_index_that_is_known_only_while_drawing(self):
         src = SHAPES + "(int i 0 (>= 0) (<= 1)) (button b (move g.r (to 2)) (<= {} {}))"

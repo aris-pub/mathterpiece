@@ -63,7 +63,7 @@ from mathterpiece.middle.types import (
     union,
     without_none,
 )
-from mathterpiece.middle.writers import JUMPERS, SELECTS, holds_guards, holds_options
+from mathterpiece.middle.writers import JUMPERS, SELECTS, WRITERS, holds_guards, holds_options
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -2374,9 +2374,20 @@ class _Prover:
                     )
             if kind in CONTROLS and any(_label(y) == "opt" for y in _body_items(x)):
                 self.fail(f"the body of a {kind} holds no options", x, rules=("contexts",))
-            if isinstance(x, Form) and self.is_declaration(x):
+            effect = False
+            if label in ("let", "foreach") and kind in WRITERS and not holds_guards(x):
+                slot = slots[min(k, len(slots) - 1)] if slots else None
+                if slot is not None and slot["name"] == "CONDITIONS":
+                    self.not_a_guard(x)
+                # A let in the place of the effect is an expression, whose value is the effect.
+                effect = label == "let" and slot is not None and slot["name"] == "EFFECT"
+            if isinstance(x, Form) and self.is_declaration(x) and not effect:
                 self.item(x)
-            elif label in ("let", "foreach") and not self.let_source(x, kind, slots, k):
+            elif (
+                label in ("let", "foreach")
+                and not effect
+                and not self.let_source(x, kind, slots, k)
+            ):
                 self.item(x)
             elif label in SIGNATURES and label not in named and label in LISTENER_HEADS:
                 # A listener in the body of a view, which has no name.
@@ -2454,6 +2465,8 @@ class _Prover:
                 spec = named[label]
                 if kind in CONTROLS and len(x.items) != 2:
                     self.wrong_control(f"({label} …) holds one value", x, kind)
+                if kind in WRITERS and label != "as" and len(x.items) != 2:
+                    self.one_value(x, kind, label)
                 values = [self.expr(v) for v in x.items[1:]]
                 if kind == "bezier" and label == "controls" and values:
                     # A bezier has one control or two, a number known when compiling (Rule
@@ -2481,6 +2494,9 @@ class _Prover:
                         written.append(self.control_target(y, slot, kind))
                     k += 1
                     continue
+                if kind in WRITERS and slot is not None and slot["name"] == "CONDITIONS":
+                    if not holds_guards(x):
+                        self.not_a_guard(x)
                 t = self.expr(x)
                 while (
                     slot is not None
@@ -2503,6 +2519,11 @@ class _Prover:
                     # A listener on a shape that may not exist hears nothing while it does not.
                     t = without_none(t)
                 if slot is not None and slot["name"] == "EFFECT":
+                    template = self.templates.get(x.decl) if isinstance(x, Ref) else None
+                    if template is not None and _label(template) == "animation":
+                        # The name of an animation is a use of it with no arguments (Rule
+                        # animation-movements), so it is checked as one.
+                        t = self.expr(Form((x,), x.pos))
                     effect = _strip(t)
                     if t != UNKNOWN and getattr(effect, "kind", None) not in MOVEMENT_KINDS:
                         self.fail(
@@ -2549,6 +2570,26 @@ class _Prover:
         missing += needed[len(given) :]
         if missing:
             self.wrong_control(f"a {kind} takes {missing[0]}", node, kind)
+
+    def one_value(self, node: Form, kind: str, label: str) -> None:
+        """A named argument of a listener that does not hold exactly one value, with the rule
+        that gives that argument."""
+        msg = f"({label} …) holds one value"
+        if label == "stop-propagation":
+            self.fail(msg, node, rules=("listener-signatures",))
+        if kind in ("on-show", "on-hide"):
+            self.fail(msg, node, rules=("view-listener-signatures",))
+        if kind in ("on-view", "on-ready", "on-live", "on-quiet"):
+            self.fail(msg, node, rules=("view-listener-arguments",))
+        self.fail(msg, node, rules=("listener-arguments",))
+
+    def not_a_guard(self, node: Node) -> None:
+        """An item of the body of a writer that is not a guard (Rule writer-guards)."""
+        self.fail(
+            "a guard is a comparison (OP A B), OP one of <, <=, > and >=",
+            node,
+            rules=("writer-guards",),
+        )
 
     def wrong_control(self, msg: str, node: Node, kind: str) -> None:
         if kind in JUMPERS:
@@ -2598,11 +2639,11 @@ class _Prover:
                 f"a {kind} has one option or more, (opt V L)", node, rules=("jumper-signatures",)
             )
 
-    def option_copies(self, body: list) -> list[Node]:
+    def option_copies(self, body: list, values: dict | None = None) -> list[Node]:
         """The options and the guards of a select, once each let and foreach is replaced."""
         out: list[Node] = []
         for x in body:
-            out += self.body_copies([x], options=not holds_guards(x))
+            out += self.body_copies([x], not holds_guards(x), values)
         return out
 
     def option_part(self, node: Node, expected: Type, what: str) -> None:
@@ -3018,10 +3059,11 @@ class _Prover:
             result = then(x)
         return result
 
-    def body_copies(self, items, options: bool = False) -> list[Node]:
+    def body_copies(self, items, options: bool = False, values: dict | None = None) -> list[Node]:
         """The conditions or the guards of a body, with each let and foreach replaced by its items
         (Rule body-let-foreach): once for each value of a foreach, with that value in place of its
-        name. With options, the items are those of a select, whose number the .mtpc fixes."""
+        name. With options, the items are those of a select, whose number the .mtpc fixes. values
+        holds the values of the names of the foreach forms around the body, in one copy."""
         out: list[Node] = []
         for x in items:
             label = _label(x)
@@ -3033,13 +3075,19 @@ class _Prover:
                 body = x.items[2:]
                 for pair in x.items[1].items:
                     body = [_substituted(y, pair.items[0].decl, pair.items[1]) for y in body]
-                out += self.body_copies(body, options)
+                out += self.body_copies(body, options, values)
                 continue
             name, over = x.items[1], x.items[2]
             if _label(over) == "list-of":
                 given = list(over.items[1:])
             else:
-                given = [self.value_node(v, name) for v in self.copy_values(x, {})]
+                found = self.copy_values(x, values or {})
+                shapes = self.loop_objects(over) if NOT_KNOWN in found else None
+                if shapes:
+                    # Each copy names its shape, as if the copies were written by hand.
+                    given = [Ref(self.decls[v.decl].text, v.decl, name.pos) for v in shapes]
+                else:
+                    given = [self.value_node(v, name) for v in found]
                 t = without_none(self.type_of_node(over))
                 fixed = isinstance(t, ListT) and t.length is not None
                 if not self.compile_time(over) and fixed:
@@ -3056,7 +3104,7 @@ class _Prover:
                     )
             for value in given:
                 copy = [_substituted(y, name.decl, value) for y in x.items[3:]]
-                out += self.body_copies(copy, options)
+                out += self.body_copies(copy, options, values)
         return out
 
     def value_node(self, value, name: Def) -> Ref:
@@ -4750,7 +4798,9 @@ class _Prover:
         shape = _label(head) == "type-union" and any(
             isinstance(x, NoneLit) for x in node.items[1:2]
         )
-        if self.is_type_node(node) and not shape:
+        # The name of a kind of object, such as circle, is a type too (Rule the-types).
+        kind_name = isinstance(node, Name) and node.parts[0] in OBJECT_TYPE_NAMES
+        if (self.is_type_node(node) or kind_name and len(node.parts) == 1) and not shape:
             self.fail(
                 "a type is written where a value is expected",
                 node,
@@ -6945,6 +6995,7 @@ def _substituted(node: Node, key: int, value: Node) -> Node:
     if isinstance(node, Form):
         return Form(tuple(_substituted(x, key, value) for x in node.items), node.pos)
     return node
+
 
 
 def _is_condition(x: Node) -> bool:

@@ -252,6 +252,26 @@ class TestBodyLetForeach:
             [d["names"]["b"], "r"],
         ]
 
+    def test_a_count_of_guards_that_reads_a_name_of_an_outer_foreach(self):
+        d = mtpc(
+            "(real k 0) (foreach i 3 (button @'b-{i}' (move k (to 1)) (foreach j i (<= k j))))"
+        )
+        limits = {
+            o["name"]: [c["limit"]["free"] for c in o["conditions"]]
+            for o in d["objects"]
+            if o["kind"] == "button"
+        }
+        assert limits == {"b-0": [], "b-1": [0], "b-2": [0, 1]}
+
+    def test_a_count_of_options_that_reads_a_name_of_an_outer_foreach(self):
+        d = mtpc("(int k 0) (foreach i (range 1 4) (select @'s-{i}' k (foreach j i (opt j))))")
+        values = {
+            o["name"]: [x["value"]["free"] for x in o["options"]]
+            for o in d["objects"]
+            if o["kind"] == "select"
+        }
+        assert values == {"s-1": [0], "s-2": [0, 1], "s-3": [0, 1, 2]}
+
     def test_a_guard_in_a_foreach_that_limits_nothing_is_an_error(self):
         compile_error("(real k 1) (real j 1) (slider sl k (from 0) (to 1) (foreach i 2 (>= j i)))")
 

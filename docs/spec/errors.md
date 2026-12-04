@@ -201,6 +201,12 @@ no message in this spec yet.
 |---|---|---|---|
 | {numref}`string-functions` | prove | a `fmt` has a FORMAT and an X that is neither a number nor a string | |
 
+## Page interface
+
+| Rule | Step | The source is rejected when | Message |
+|---|---|---|---|
+| {numref}`listeners-in-views` | prove | a listener on a view is written with the name of that view, such as `(on-view v …)` in the body of `v` | |
+
 ## Controls
 
 | Rule | Step | The source is rejected when | Message |

@@ -90,6 +90,11 @@ class TestListenerSignatures:
     def test_stop_propagation(self, kind):
         accepted(canvas(f"({kind} c {MOVE} (stop-propagation true))"))
 
+    @pytest.mark.parametrize("kind", STOP_PROPAGATION)
+    @pytest.mark.parametrize("values", ["", " true true"])
+    def test_stop_propagation_holds_one_value(self, kind, values):
+        compile_error(canvas(f"({kind} c {MOVE} (stop-propagation{values}))"))
+
     def test_stop_propagation_on_an_on_pointermove(self):
         accepted(
             canvas("(on-pointermove c (as p) (move q (to p) (duration 0)) (stop-propagation true))")

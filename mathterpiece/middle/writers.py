@@ -233,7 +233,7 @@ class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
         self.values: dict = {}
-        self.body_copies = list
+        self.body_copies = lambda items, options=False, values=None: list(items)
         self.animations: dict[int, Form] = {}
         self.movements: dict[int, Form] = {}
         self.formulas: dict = {}
@@ -994,9 +994,10 @@ class _Writers:
             if isinstance(x, (Def, NoneLit)):
                 continue
             if holds_guards(x):
-                guards += self.body_copies([x])
+                guards += self.body_copies([x], values=self.copy)
             elif kind in SELECTS and holds_options(x):
-                guards += [y for y in self.body_copies([x]) if _label(y) != "opt"]
+                copies = self.body_copies([x], values=self.copy)
+                guards += [y for y in copies if _label(y) != "opt"]
             elif (
                 kind in WRITERS
                 and (isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond"))
@@ -1428,8 +1429,16 @@ class _Writers:
             if isinstance(part, IntLit) and not self.holds_point(container[1]):
                 return None
             return axis
+        field = self.field_of(target.items[1])
+        if field is not None:
+            return axis if self.holds_point(field) else None
         of_points = self.kinds.get(container[1]) in POINT_SHAPES and container[2] not in ("x", "y")
         return axis if of_points else None
+
+    def field_of(self, node: Node) -> int | None:
+        """The key of the field of a record that a node names, or None."""
+        field = self.prover.with_fields(node) if self.prover is not None else None
+        return field.decl if isinstance(field, Ref) and field.decl in self.fields else None
 
     def holds_point(self, key: int) -> bool:
         t = self.prover.types.get(key) if self.prover is not None else None
@@ -1488,6 +1497,9 @@ class _Writers:
                 if isinstance(whole, Ref) or self.keys_read(whole):
                     return self.target(whole, at, stand_in)
                 self.free_field(whole, stand_in)
+                if self.field_of(whole) is not None:
+                    # An item of a field is a part of the field, as for a variable.
+                    return self.target(whole, at, stand_in, args)
                 return []
             if (
                 _label(whole) == "."
@@ -1506,6 +1518,10 @@ class _Writers:
             if isinstance(whole, Ref) and whole.decl in args and self.prover is not None:
                 self.prover.no_drawn_name(args[whole.decl], "the target of a movement")
             self.free_field(node, stand_in)
+            if part.value in ("x", "y") and self.field_of(whole) is not None:
+                # The x or the y of a field is a part of the field, as for a variable (Rule
+                # target-containers).
+                return self.target(whole, at, stand_in, args)
             for form, name in self.terms_of(whole, args):
                 given = self.term_value(form, name, part.value)
                 status = self.status_of(given, ()) if given is not None else "free"
@@ -1597,17 +1613,20 @@ class _Writers:
 
     def part_of_pos(self, node: Node, args: dict) -> Node:
         """c.pos.x and c.pos[0] of a shape c are c.x, and c.pos.y and c.pos[1] are c.y (Rule
-        writer-guards)."""
+        writer-guards). In the same way, c.shift.x is c.shift-x and c.shift.y is c.shift-y
+        (docs/spec/data-model.md, Objects)."""
         if _label(node) != "." or len(node.items) != 3 or _label(node.items[1]) != ".":
             return node
         inner, part = node.items[1], node.items[2]
-        if len(inner.items) != 3 or inner.items[2] != StrLit("pos"):
+        if len(inner.items) != 3 or inner.items[2] not in (StrLit("pos"), StrLit("shift")):
             return node
         if not isinstance(part, (StrLit, IntLit)) or part.value not in ("x", "y", 0, 1):
             return node
         if not self.owners(inner.items[1], args):
             return node
         axis = "x" if part.value in ("x", 0) else "y"
+        if inner.items[2] == StrLit("shift"):
+            axis = f"shift-{axis}"
         return Form((node.items[0], inner.items[1], StrLit(axis, part.pos)), node.pos)
 
     def free_field(self, node: Form, stand_in: bool) -> None:

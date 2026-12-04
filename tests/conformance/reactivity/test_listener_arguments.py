@@ -58,6 +58,14 @@ class TestListenerArguments:
         compile_error(canvas(ON_SHAPE[kind].format(args=" (active 3)")))
 
     @pytest.mark.parametrize("kind", ON_SHAPE)
+    @pytest.mark.parametrize("argument", ["active true", "priority 3", "doc 'a'"])
+    def test_a_named_argument_holds_one_value(self, kind, argument):
+        name, value = argument.split()
+        accepted(canvas(ON_SHAPE[kind].format(args=f" ({name} {value})")))
+        compile_error(canvas(ON_SHAPE[kind].format(args=f" ({name})")))
+        compile_error(canvas(ON_SHAPE[kind].format(args=f" ({name} {value} {value})")))
+
+    @pytest.mark.parametrize("kind", ON_SHAPE)
     def test_doc_is_a_string(self, kind):
         compile_error(canvas(ON_SHAPE[kind].format(args=" (doc 3)")))
 

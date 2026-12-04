@@ -12,6 +12,18 @@ class TestWhereTypesAreWritten:
     def test_a_type_where_a_value_is_expected(self, src):
         compile_error(src)
 
+    @pytest.mark.parametrize("name", ["circle", "shape", "group", "movement", "button"])
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real a {})",
+            "(real k 0) (button b {})",
+            "(real k 0) (slider s k (from {}) (to 1))",
+        ],
+    )
+    def test_the_name_of_a_kind_of_object_where_a_value_is_expected(self, name, src):
+        compile_error(src.format(name))
+
     @pytest.mark.parametrize("src", ["(func f ((3 x)) x)", "(real a 1) (a b 2)"])
     def test_a_value_where_a_type_is_expected(self, src):
         compile_error(src)

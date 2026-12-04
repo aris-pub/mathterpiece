@@ -40,6 +40,7 @@ from mathterpiece.middle.prove import (
     _Prover,
     _split,
     _strip,
+    _substituted,
     _value_is,
     _verdict,
     _walk_nodes,
@@ -1850,10 +1851,11 @@ class _Lowerer:
             elif label == "doc":
                 data["doc"] = self.known(x.items[1])
             elif kind in SELECTS and holds_options(x):
-                for y in self.with_copy_values(self.prover.option_copies([x])):
+                for y in self.with_copy_values(self.prover.option_copies([x], self.values)):
                     (options if _label(y) == "opt" else data["conditions"]).append(y)
             elif holds_guards(x):
-                data["conditions"] += self.with_copy_values(self.prover.body_copies([x]))
+                copies = self.prover.body_copies([x], values=self.values)
+                data["conditions"] += self.with_copy_values(copies)
             else:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
@@ -2083,6 +2085,9 @@ class _Lowerer:
             point = inner[1] is None and self.container_type(inner) == old.POINT
             if axis is not None and (point or inner[1] == "pos"):
                 return (inner[0], axis)
+            if axis is not None and inner[1] == "translate":
+                # The x of the shift is shift-x, and its y is shift-y.
+                return (inner[0], f"shift-{axis}")
         return (None, None)
 
     def with_known_parts(self, node: Node, env: dict | None) -> Node:
@@ -2133,6 +2138,8 @@ class _Lowerer:
     def step(self, node: Node, env: dict, defaults: dict):
         """A movement as a step of an animation (docs/mtpc.md, Steps)."""
         label = _label(node)
+        if label == "let" and len(node.items) == 3:
+            return self.step(_let_body(node), env, defaults)
         if label == "move":
             return self.move_step(node, env, defaults)
         if label == "with-lag":
@@ -3426,7 +3433,17 @@ def _is_dice_roll(x: Node, lowerer) -> bool:
     )
 
 
+def _let_body(x: Form) -> Node:
+    """The body of a let, with the value of each of its names in place of the name."""
+    body = x.items[-1]
+    for pair in reversed(x.items[1].items):
+        body = _substituted(body, pair.items[0].decl, pair.items[1])
+    return body
+
+
 def _is_movement(x: Node, lowerer) -> bool:
+    if _label(x) == "let" and len(x.items) == 3:
+        return _is_movement(_let_body(x), lowerer)
     if _label(x) in ("move", "with-lag") or _is_dice_roll(x, lowerer):
         return True
     if isinstance(x, Ref):
