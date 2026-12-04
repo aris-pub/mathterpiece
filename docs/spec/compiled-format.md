@@ -328,7 +328,11 @@ Every entry has these members, and the members of its kind:
 
 `access` is `"page"` for a view, a control, a listener, and an entry that reads one, and `"scene"` for
 every other entry ({numref}`what-reads-what`). An entry whose declaration has a docstring
-({numref}`docstrings`) also has `"doc"`, its text.
+({numref}`docstrings`) also has `"doc"`, its text. A variable, a shape or a term declared in a copy
+of a `foreach` whose count or list length is known only while drawing also has `"copy-exists"`, a
+bound bool that is true while the copy exists ({numref}`foreach-bounded-length`). While it is false,
+every read of the entry evaluates to `none`, and every write to the entry or to its members writes
+nothing ({numref}`movement-arguments`).
 ```
 
 This rule exists to list the members of a variable, and to mark the variables that a page may restyle.
