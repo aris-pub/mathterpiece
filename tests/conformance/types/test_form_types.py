@@ -38,6 +38,13 @@ class TestFormTypes:
     def test_an_expression_whose_type_is_a_subtype_of_the_expected_type(self, src):
         accepted(src)
 
+    @pytest.mark.parametrize("src", ["(list z {none})", "(list z {none none})"])
+    def test_a_list_of_only_none_items_with_no_list_type_expected(self, src):
+        compile_error(src)
+
+    def test_a_list_of_only_none_items_with_a_list_type_expected(self):
+        accepted("(list[real|none] z {none none})")
+
     def test_color_of(self):
         accepted("(color v (color-of 'red'))")
         accepted("(string s 'red') (color|none v (color-of s))")

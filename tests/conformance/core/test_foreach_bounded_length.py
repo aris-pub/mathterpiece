@@ -20,6 +20,17 @@ class TestForeachBoundedLength:
     def test_with_no_upper_bound_it_is_an_error(self):
         compile_error("(int n 3 (>= 0)) (scene s (foreach k n (circle @'c-{k}' (r 1))))")
 
+    def test_a_count_that_is_a_parameter_of_a_motif(self):
+        gauge = "(motif gauge ((int ticks 10)) (foreach i ticks (circle_ (r 1)))) "
+        accepted(gauge + "(scene s (gauge g))")
+        # A writer writes to the parameter, or the argument reads a free variable, so the count
+        # is known only while drawing.
+        compile_error(gauge + "(scene s (gauge g)) (slider sl g.ticks (from 0) (to 20))")
+        compile_error(gauge + "(int n 4) (scene s (gauge g (ticks n)))")
+        bounded = "(motif gauge (((int (<= 20)) ticks 10)) (foreach i ticks (circle_ (r 1)))) "
+        d = mtpc(bounded + "(scene s (gauge g)) (slider sl g.ticks (from 0) (to 20))")
+        assert sum(o["kind"] == "circle" for o in d["objects"]) == 20
+
     def test_a_list_with_no_upper_bound_of_its_length_is_an_error(self):
         compile_error("(list[real] xs free@{1 2}) (scene s (foreach x xs (circle_ (r 1))))")
         compile_error("(bool b true) (scene s (foreach x (if b {1 2} {3}) (circle_ (r 1))))")

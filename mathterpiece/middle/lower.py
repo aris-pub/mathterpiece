@@ -235,6 +235,8 @@ class _Lowerer:
         self.evaluator.attribute = self.attribute_value
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
+        # The types declared with (type …) as rand-seed, or as another such type.
+        self.seed_types: set[int] = set()
         self.motifs: dict[int, Form] = {}
         # The names of the file rand by their keys, and the site of the next random call.
         self.rand_names = {k: t for t, k in resolved.rand.items()}
@@ -278,6 +280,12 @@ class _Lowerer:
                     self.animations[f.items[1].decl] = f
                 if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     self.motifs[f.items[1].decl] = f
+                if _label(f) == "type" and len(f.items) > 2 and isinstance(f.items[1], Def):
+                    base = f.items[2]
+                    if isinstance(base, Name) and base.parts == ("rand-seed",) or (
+                        isinstance(base, Ref) and base.decl in self.seed_types
+                    ):
+                        self.seed_types.add(f.items[1].decl)
         TYPE_NAMES.clear()
         TYPE_NAMES.update({key: f.items[1].text for key, f in self.motifs.items()})
         TYPE_NAMES.update({k: d.text for k, d in resolved.decls.items() if d.kind == "interface"})
@@ -975,7 +983,9 @@ class _Lowerer:
         values = [x for x in node.items[2:] if not _is_condition(x)]
         conditions = [x for x in node.items[2:] if _is_condition(x)]
         attr = Attribute(named or old_type(declared))
-        if _label(node) == "rand-seed":
+        if _label(node) == "rand-seed" or (
+            isinstance(node.items[0], Ref) and node.items[0].decl in self.seed_types
+        ):
             # The prove step reads rand-seed as int, and the .mtpc writes it as its own type, so
             # that a random value can be checked to read a seed (Rule mtpc-random-values).
             attr.type = _as_seed(attr.type)
@@ -2531,6 +2541,24 @@ class _Lowerer:
                 attrs[label] = Attribute(t, self.safe_known(default))
             else:
                 attrs[label] = Attribute(t, _default_value(self.prover.types.get(key, new.UNKNOWN)))
+            ends = self.prover.modular_ends(key)
+            if ends is not None:
+                # Rule modular-types: the parameter brings the number that it receives into its
+                # interval.
+                if folded.get(key) is not None:
+                    folded[key] = wrap(folded[key], *ends)
+                if params[-1].value is not None:
+                    brought_in = wrap(params[-1].value, *ends)
+                    params[-1] = dataclasses.replace(params[-1], value=brought_in)
+                held = attrs[label]
+                arg = given[label].items[1] if label in given else None
+                inner = arg.items[1] if _label(arg) == "free" else arg
+                if held.bound and self.prover.modular_ends(inner) != ends:
+                    held.expr = self.wrapped(held.expr, ends)
+                elif held.start is not None and self.prover.modular_ends(inner) != ends:
+                    held.start = self.wrapped(held.start, ends)
+                elif not held.bound and held.value is not None:
+                    held.value = wrap(held.value, *ends)
             if key not in folded:
                 env[key] = Expr("read", t, (i, label, None), frozenset({(i, label)}))
         self.values.update(folded)
@@ -2819,6 +2847,13 @@ class _Lowerer:
                 return _lit(t, v)
         except NotKnown:
             pass
+        if _label(node) == "font" and len(node.items) > 1 and isinstance(node.items[1], NoneLit):
+            # A font with no name is a value, which the check above leaves out with the records
+            # (Rule font-parts).
+            try:
+                return _lit(old.FONT, self.known(node, env))
+            except NotKnown:
+                pass
         if isinstance(node, Ref):
             return self.ref(node, t, env)
         i = None
@@ -2852,6 +2887,9 @@ class _Lowerer:
                 return self.expr(self.written_name(text, node), env)
         if label == "if":
             parts = [self.expr(x, env) for x in items[1:4]]
+            if len(parts) == 3 and parts[1].type == parts[2].type == old.FONT:
+                # The prove step gives a font with no name no type.
+                t = old.FONT
             return Expr("if", t, tuple(parts), _deps(*parts))
         if label == "list-of":
             parts = [self.expr(x, env) for x in items[1:]]
