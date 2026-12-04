@@ -1109,7 +1109,11 @@ class _Writers:
                 break
             source = source.items[2 if test else 3]
         if not isinstance(source, Ref):
-            return
+            # A member named through its group, as g.a, is checked as the shape a is.
+            owners = self.owners(source, {}) if _label(source) == "." else []
+            if len(owners) != 1 or owners[0][1]:
+                return
+            source = Ref("", owners[0][0], source.pos)
         written = self.writes_of(node, {})
 
         def covered(key: int, through: bool) -> bool:
@@ -1896,6 +1900,14 @@ class _Writers:
                 return [
                     ("a", node.items[1].decl, p)
                     for p in (("x", "y") if part.value == "pos" else (part.value,))
+                ]
+        if _label(node) == "." and len(node.items) == 3 and isinstance(node.items[2], StrLit):
+            # An attribute of a member named through its group, as g.a.r.
+            owners = self.owners(node.items[1], args or {}) if self.prover is not None else []
+            if len(owners) == 1 and not owners[0][1]:
+                part = node.items[2].value
+                return [
+                    ("a", owners[0][0], p) for p in (("x", "y") if part == "pos" else (part,))
                 ]
         return []
 
