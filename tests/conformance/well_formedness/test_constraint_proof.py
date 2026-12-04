@@ -64,6 +64,42 @@ class TestASubtype:
     def test_a_number_whose_type_has_the_condition(self):
         accepted(probe("real", "(>= 0)") + "((real (>= 0)) a 1) (real v (probe a))")
 
+    @pytest.mark.parametrize(
+        "t, decl",
+        [
+            ("real", "(ratio a 1/2 (> 0))"),
+            ("real", "(real a 0.5 (> 0))"),
+            ("real", "(int a 1 (> 0))"),
+            ("real", "(int a 1 (>= 1))"),
+            ("ratio", "(ratio a 1/2 (> 0))"),
+            ("ratio", "(int a 1 (> 0))"),
+        ],
+    )
+    def test_a_number_whose_type_is_above_0(self, t, decl):
+        accepted(probe(t, "(> 0)") + decl + " (real v (probe a))")
+
+    @pytest.mark.parametrize(
+        "t, decl",
+        [
+            ("real", "(ratio a -1/2 (< 0))"),
+            ("real", "(real a -0.5 (< 0))"),
+            ("real", "(int a -1 (< 0))"),
+            ("ratio", "(ratio a -1/2 (< 0))"),
+            ("ratio", "(int a -1 (< 0))"),
+        ],
+    )
+    def test_a_number_whose_type_is_below_0(self, t, decl):
+        accepted(probe(t, "(< 0)") + decl + " (real v (probe a))")
+
+    def test_each_condition_on_its_own(self):
+        # (> 0) is met because the type of a is a subtype, and (<= 2) because the range of a lies
+        # inside it.
+        accepted(probe("real", "(> 0) (<= 2)") + "(ratio a 1/2 (> 0) (<= 1)) (real v (probe a))")
+        compile_error(
+            probe("real", "(> 0) (< 1)") + "(ratio a 1/2 (> 0) (<= 1)) (real v (probe a))"
+        )
+        compile_error(probe("real", "(> 0)") + "(ratio a 1/2 (>= 0)) (real v (probe a))")
+
 
 @rule("constraint-proof")
 class TestARange:

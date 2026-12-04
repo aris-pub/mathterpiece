@@ -90,14 +90,23 @@ class TestStepAndTicksNotProvedAbove0:
 
     @pytest.mark.parametrize("label", ["step", "ticks"])
     @pytest.mark.parametrize("src", CASES)
-    @pytest.mark.parametrize("before", ["(real q 0.1) ", "(real q 0.1 (>= 0)) ", "(int q 1) "])
+    @pytest.mark.parametrize(
+        "before", ["(real q 0.1) ", "(real q 0.1 (>= 0)) ", "(int q 1) ", "(ratio q 1/2 (>= 0)) "]
+    )
     def test_refused(self, src, label, before):
         refused(src.format(before=before, label=label), "slider-and-dial")
 
     @pytest.mark.parametrize("label", ["step", "ticks"])
     @pytest.mark.parametrize("src", CASES)
     @pytest.mark.parametrize(
-        "before", ["(real q 0.1 (> 0)) ", "(real q 0.1 (>= 0.01)) ", "(int q 1 (>= 1)) "]
+        "before",
+        [
+            "(real q 0.1 (> 0)) ",
+            "(real q 0.1 (>= 0.01)) ",
+            "(int q 1 (>= 1)) ",
+            "(int q 1 (> 0)) ",
+            "(ratio q 1/2 (> 0)) ",
+        ],
     )
     def test_accepted(self, src, label, before):
         accepted(src.format(before=before, label=label))

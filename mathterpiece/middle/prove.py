@@ -4851,6 +4851,17 @@ class _Prover:
         if isinstance(without_none(actual), NoRange) and not _is_plain_number(value):
             # A number whose range is not worked out is never counted as meeting a comparison.
             return False
+        # A comparison is also met when the type of the value is a subtype of the expected type
+        # with that comparison as its only condition (Rule constraint-proof). The range alone
+        # cannot prove (> c) for a ratio, since the range of a ratio ends at c (Rule ranges).
+        low = Refined(target.base, target.lo, None, target.lo_open, False)
+        high = Refined(target.base, None, target.hi, False, target.hi_open)
+        low_met = target.lo is None or subtype(without_none(actual), low)
+        high_met = target.hi is None or subtype(without_none(actual), high)
+        if low_met and high_met:
+            return True
+        if low_met or high_met:
+            target = high if low_met else low
         have = _rng(without_none(actual))
         if _is_plain_number(value):
             # A value known when compiling meets the comparisons when it lies inside them.
