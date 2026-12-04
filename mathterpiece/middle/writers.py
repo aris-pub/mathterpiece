@@ -68,6 +68,8 @@ SHAPES = frozenset(
 )
 # The shapes whose x, y and pos are worked out from their points (Rule writable-targets).
 POINT_SHAPES = frozenset({"line", "triangle", "polyline", "polygon", "bezier"})
+# The attribute of a shape of POINT_SHAPES that holds some of its points as a list.
+LIST_OF_POINTS = {"polyline": "points", "polygon": "points", "bezier": "controls"}
 WRITERS = frozenset(
     """slider range-slider dial number-field text-field toggle select multi-select button play
     stepper on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave
@@ -1483,10 +1485,11 @@ class _Writers:
 
     def coordinate(self, target: Node, container: tuple) -> str | None:
         """The x or the y of a line, a triangle, a polyline, a polygon or a bezier stands for the
-        x or the y of its points, and not for the whole points (Rule target-containers). The x and
-        the y of a point are also its 0 and its 1 (Values and objects). Only a point that a
-        variable or an attribute holds has an x and a y that are two containers: a write to the
-        x or the y of an item of a list is a write to the whole list."""
+        x or the y of its points (Rule target-containers). The x and the y of a point are also its
+        0 and its 1 (Values and objects). Only a point that a variable or an attribute holds has
+        an x and a y that are two containers: a write to the x or the y of an item of a list,
+        such as the points of a polyline or the controls of a bezier, is a write to the whole
+        list."""
         if _label(target) != "." or len(target.items) != 3:
             return None
         part = target.items[2]
@@ -1502,7 +1505,10 @@ class _Writers:
             held = target.items[1]
             direct = isinstance(held.items[2], StrLit)
             return axis if direct and self.held_kind(held) == "point" else None
-        of_points = self.kinds.get(container[1]) in POINT_SHAPES and container[2] not in ("x", "y")
+        kind = self.kinds.get(container[1])
+        if kind in POINT_SHAPES and container[2] == LIST_OF_POINTS.get(kind):
+            return None
+        of_points = kind in POINT_SHAPES and container[2] not in ("x", "y")
         return axis if of_points else None
 
     def field_of(self, node: Node) -> int | None:

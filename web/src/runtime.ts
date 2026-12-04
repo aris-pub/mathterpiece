@@ -71,6 +71,7 @@ const SHIFT = ["shift-x", "shift-y"];
 const isPoint = (p: unknown): p is number[] => Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number";
 // The attributes a write of such a shape's x, y or pos writes.
 const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], curve: ["from", "to", "controls"] };
+const LISTS_OF_POINTS = new Set(["points", "controls"]);
 // The attributes of each kind that are points in their shape's frame, which a read converts. The from
 // and the to of an arc and of a ring are angles.
 const POINT_ATTRS: Record<string, string[]> = { ...CORNERS, curve: ["from", "to"] };
@@ -724,8 +725,10 @@ export class Runtime {
    * "id:attr": a group's or an instance's attribute that is not its own is each member's, at any
    * depth, as writeInto writes it, and a position is its x and its y. A shape whose position is
    * worked out from its points, ends, controls or corners has its x and y written into those
-   * (mtp-gzs9), so each of those is reached as its x and its y parts, "id:points.x": a writer of
-   * x then meets a writer of points, and does not meet a writer of y.
+   * (mtp-gzs9). Each end or corner is reached as its x and its y parts, "id:from.x", so a writer
+   * of a line's x does not meet a writer of its y. The points and the controls are lists, and an
+   * item of a list is not a container, so each of those is reached whole
+   * (docs/spec/concurrency.md, rule target-containers).
    */
   reached(target: string): string[] {
     const at = target.indexOf(":");
@@ -739,8 +742,9 @@ export class Runtime {
     const held = PLACED_BY[o.kind];
     if (held && attr !== null) {
       const parts = attr === "pos" ? ["x", "y"] : attr === "x" || attr === "y" ? [attr] : null;
-      if (parts) return held.flatMap((c) => parts.map((p) => `${id}:${c}.${p}`));
-      if (held.includes(attr)) return [`${id}:${attr}.x`, `${id}:${attr}.y`];
+      const split = (c: string, axes: string[]) => (LISTS_OF_POINTS.has(c) ? [`${id}:${c}`] : axes.map((p) => `${id}:${c}.${p}`));
+      if (parts) return held.flatMap((c) => split(c, parts));
+      if (held.includes(attr)) return split(attr, ["x", "y"]);
     }
     return attr === "pos" ? [`${id}:x`, `${id}:y`] : [target];
   }
@@ -908,9 +912,9 @@ export class Runtime {
 
   /**
    * What of a write of the slot k is accepted, or undefined when none is. A point is two free
-   * values, its x and its y, and a list of points two for each point, so a writer of a
-   * polyline's x and a writer of its y never meet (the author, 2026-11-13). A part rejected keeps
-   * its old value.
+   * values, its x and its y, and a part rejected keeps its old value. An item of a list is not a
+   * container, so a list of points is one free value, and a writer of a polyline's x and a writer
+   * of its y meet on its points (docs/spec/concurrency.md, rule target-containers).
    */
   private decide(k: string, v: unknown, old: unknown): unknown {
     const gate = this.gate!;
@@ -926,17 +930,6 @@ export class Runtime {
       return any ? out : undefined;
     };
     if (isPoint(v)) return point(v, old, k);
-    if (Array.isArray(v) && v.length > 0 && v.every(isPoint)) {
-      const was = Array.isArray(old) && old.length === v.length ? old : [];
-      let any = false;
-      const out = v.map((p, i) => {
-        const kept = point(p, was[i], `${k}.${i}`);
-        if (kept === undefined) return was[i] ?? null;
-        any = true;
-        return kept;
-      });
-      return any && out.every((p) => p !== null) ? out : undefined;
-    }
     return gate(k) ? v : undefined;
   }
 

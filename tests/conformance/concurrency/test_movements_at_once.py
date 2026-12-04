@@ -71,8 +71,40 @@ class TestMovementsAtOnce:
         )
 
     def test_the_x_and_the_points_of_a_polyline(self):
-        accepted(button("(at-once (move pl.x (to 3)) (move pl.y (to 3)))"))
         compile_error(button("(at-once (move pl.x (to 3)) (move pl.points (to {[0 0] [2 0]})))"))
+
+    @pytest.mark.parametrize(
+        "shape",
+        [
+            "(polyline sh (points {[0 0] [1 1]}))",
+            "(polygon sh (points {[0 0] [1 0] [1 1]}))",
+            "(bezier sh (from [0 0]) (to [2 0]) (controls {[1 1]}))",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "movements",
+        [
+            "(move sh.x (to 1)) (move sh.y (to 2))",
+            "(move sh.y (to 1)) (move sh.x (to 2))",
+            "(move sh.pos (to [1 1])) (move sh.y (to 2))",
+        ],
+    )
+    def test_the_x_and_the_y_of_a_shape_with_a_list_of_points(self, shape, movements):
+        # The points of a polyline or a polygon and the controls of a bezier are items of a list,
+        # so its x, its y and its pos each stand for that list (Rule target-containers).
+        compile_error(f"(scene s {shape}) (button b (at-once {movements}))")
+
+    @pytest.mark.parametrize(
+        "shape",
+        [
+            "(line sh (from [0 0]) (to [2 0]))",
+            "(triangle sh (a [0 0]) (b [3 0]) (c [3 3]))",
+        ],
+    )
+    def test_the_x_and_the_y_of_a_line_or_a_triangle(self, shape):
+        # The ends of a line and the corners of a triangle are attributes, and the x and the y of
+        # a point that an attribute holds are two containers (Rule target-containers).
+        accepted(f"(scene s {shape}) (button b (at-once (move sh.x (to 1)) (move sh.y (to 2))))")
 
     def test_two_items_of_one_list(self):
         # A write to an item puts a new list into the variable, so both write to it (Rule

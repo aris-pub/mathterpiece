@@ -52,7 +52,9 @@ several containers is a write to each of them:
   has it, at any depth, and so does an attribute of a shape S declared with a motif, for each shape
   of the body of S on which {numref}`collection-defaults` lets S set that attribute.
 - The `x` of a line, a triangle, a polyline, a polygon or a bezier stands for the `x` of each of the
-  points from which its position is worked out, its `y` for their `y`, and its `pos` for both.
+  points from which its position is worked out, its `y` for their `y`, and its `pos` for both. When
+  those points are items of a list, as the `points` of a polyline or a polygon and the `controls` of
+  a bezier are, the `x`, the `y` and the `pos` each stand for that list.
 
 The `x` and the `y` of a point that a variable or an attribute holds are two containers. An item of
 a list is not a container, and a write to an item, or to the `x` or the `y` of an item, is a write
@@ -60,10 +62,11 @@ to the container that holds the list ({numref}`writable-targets`). Every rule of
 to each container on its own.
 ```
 
-So a writer of the `x` of a polyline meets a writer of its `points` on the `x` of each point, and
-never meets a writer of its `y`. A writer of `g.r` meets a writer of `c.r` on `c.r` only, for a group
-`g` that has no `r` of its own and a member `c` of `g`. The `shift` of a group is an attribute of its
-own ({doc}`data-model`), so a writer of `g.shift` meets no writer of a member.
+So a writer of the `x` of a line meets a writer of its `from` on `from.x`, and never meets a writer
+of its `y`. A writer of the `x` of a polyline writes its `points`, so it meets a writer of its
+`points` and a writer of its `y`. A writer of `g.r` meets a writer of `c.r` on `c.r` only, for a
+group `g` that has no `r` of its own and a member `c` of `g`. The `shift` of a group is an attribute
+of its own ({doc}`data-model`), so a writer of `g.shift` meets no writer of a member.
 
 ## Owners and priorities
 
@@ -156,8 +159,9 @@ starts before the other ends.
 
 So `(at-once (move k (to 2) (duration 1)) (move k (to 3) (duration 1)))` is a compile error, and
 `(at-once (move k (to 0) (duration 0)) (in-order (wait 2) (move k (to 1))))` is not.
-`(at-once (move pl.x (to 3)) (move pl.points (to {[0 0] [2 0]})))` is a compile error for a polyline
-`pl`, and `(at-once (move pl.x (to 3)) (move pl.y (to 3)))` is not.
+`(at-once (move pl.x (to 3)) (move pl.points (to {[0 0] [2 0]})))` and
+`(at-once (move pl.x (to 3)) (move pl.y (to 3)))` are compile errors for a polyline `pl`, and
+`(at-once (move ln.x (to 3)) (move ln.y (to 3)))` is not for a line `ln`.
 `(at-once (move g.shift (to [1 1])) (move c.x (to 3)))` is not a compile error for a member `c` of
 `g`, since the `shift` of a group is not a container of its members ({numref}`target-containers`).
 `(move k (from 0) (to 1) (duration 1))` is not a compile error, since the movement after its `jump`

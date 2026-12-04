@@ -345,10 +345,13 @@ class TestParts:
         accepted(src)
 
     def test_the_x_of_a_polyline(self):
+        # The x and the y of a polyline both stand for its points, which the slider writes (Rule
+        # target-containers).
         src = "(scene s (polyline p (points {[0 0] [1 1]}))) (slider w p.x (from 0) (to 1) "
         accepted(src + "(<= p.x 1))")
-        rejected(src + "(<= p.y 1))")
+        accepted(src + "(<= p.y 1))")
         rejected(src + "(<= p.x (+ 1 p.x)))")
+        rejected(src + "(<= p.x (+ 1 p.y)))")
 
 
 @rule("writer-guards")

@@ -535,16 +535,17 @@ describe("a shape whose position is worked out from other attributes", () => {
     expect(points.map((x) => Number(x.toFixed(9)))).toEqual([4.5, 0, 5.5, 1]);
   });
 
-  it("a polyline's writer of x and a writer of its y never meet", () => {
+  // The author, 2026-12-04: the points of a polyline are a list, and an item of a list is not a
+  // container, so a writer of its x and a writer of its y both write its points
+  // (docs/spec/concurrency.md, rule target-containers).
+  it("a polyline's writer of y, pressed later, cancels a writer of its x", () => {
     const [, , v] = page(buttons("pl-x", "pl-y"));
     press("pl-x");
     pass(0.5);
     press("pl-y");
     pass(1.5);
-    expect(v("pl", "points")).toEqual([
-      [5, 4],
-      [5, 6],
-    ]);
+    const points = (v("pl", "points") as number[][]).flat();
+    expect(points.map((x) => Number(x.toFixed(9)))).toEqual([2.5, 4, 2.5, 6]);
   });
 
   // mtp-wtwz: a line's and a triangle's x and y are written into their ends and corners, as a
@@ -645,15 +646,15 @@ describe("a shape whose position is worked out from other attributes", () => {
     });
   }
 
-  // The free values are whole: a polyline's x and its y are both written into its points, so a
-  // writer of x now meets a writer of y (docs/concurrency-model.md). A circle's x and y are two
-  // free values, and a line's from and its to.
-  it("a writer of x does not meet a writer of y, and a line's from does not meet its to", () => {
+  // A polyline's x and its y are both written into its points, which are one list, so a writer of
+  // x meets a writer of y (docs/spec/concurrency.md, rule target-containers). A circle's x and y
+  // are two free values, and so are a line's from and its to.
+  it("a polyline's writer of x meets a writer of y, a circle's does not, and a line's from does not meet its to", () => {
     const [model, rt] = page("");
     const pl = rt.id("pl");
     const ln = rt.id("ln");
     const d = rt.id("d");
-    expect(meets(model, rt, `${pl}:x`, `${pl}:y`)).toBe(false);
+    expect(meets(model, rt, `${pl}:x`, `${pl}:y`)).toBe(true);
     expect(meets(model, rt, `${ln}:from`, `${ln}:to`)).toBe(false);
     expect(meets(model, rt, `${pl}:pos`, `${pl}:y`)).toBe(true);
     expect(meets(model, rt, `${d}:x`, `${d}:y`)).toBe(false);
