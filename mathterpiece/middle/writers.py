@@ -116,6 +116,18 @@ def check(resolved: Resolved, prover=None) -> set:
         for f in forms:
             w.writers(f)
     if prover is not None:
+        # An imported body is checked in its own file (Rule check-bodies-once).
+        w.bodies = [
+            n
+            for f in resolved.forms
+            for n in _walk(f)
+            if _function_body(n)
+            or _label(n) == "animation"
+            and len(n.items) > 2
+            and isinstance(n.items[2], Form)
+            and n.items[2].items
+        ]
+        w.body_ends()
         w.check_ends()
     return w.written
 
@@ -224,6 +236,37 @@ def _param(prm: Node) -> int:
     return prm.decl if isinstance(prm, Def) else prm.items[1].decl
 
 
+def _function_body(node: Node) -> tuple:
+    """The body of a func or an fn, with or without a result type, and () for any other node."""
+    if not isinstance(node, Form) or not node.items:
+        return ()
+    head = node.items[0]
+    if _label(head) == "type-apply" and len(head.items) > 1 and isinstance(head.items[1], Name):
+        name = head.items[1].parts
+    else:
+        name = head.parts if isinstance(head, Name) else ()
+    if name == ("func",):
+        return node.items[3:]
+    if name == ("fn",):
+        return node.items[2:]
+    return ()
+
+
+def _members(items) -> list:
+    """The members of a movement group, in order, with the items of each let and foreach in
+    place of it."""
+    out: list = []
+    for x in items:
+        label = _label(x)
+        if label == "let":
+            out += _members(x.items[2:])
+        elif label == "foreach":
+            out += _members(x.items[3:])
+        elif label not in ("defaults", "lag", "rounds", "doc"):
+            out.append(x)
+    return out
+
+
 def _of_copy(container: tuple, env: dict) -> tuple:
     """A container of a copy of a foreach, with the values of the foreach names of the copy."""
     return (*container, repr(sorted(env.items(), key=repr))) if env else container
@@ -300,6 +343,12 @@ class _Writers:
         # Each movement of a movement group that comes right after a jump to the same target,
         # with the to of that jump.
         self.after_jump: dict = {}
+        # The functions, and the animations with parameters. A writer that plays an animation
+        # checks its body with the arguments of that use. The prove step checks the body of a
+        # function, and of an animation that no writer plays, once, for every value of each
+        # parameter (Rules check-bodies-once and none-ends).
+        self.bodies: list = []
+        self.played: set = set()
 
     def fail(self, msg: str, node: Node, rules: tuple[str, ...] = ()) -> None:
         raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos, rules)
@@ -1340,6 +1389,7 @@ class _Writers:
             # (A …) is the body of A, with each parameter replaced by its argument (Rule
             # animation-movements).
             use = node if isinstance(node, Form) else Form((node,), node.pos)
+            self.played.add(use.items[0].decl)
             body = [x for x in self.animations[use.items[0].decl].items[3:] if _label(x) != "doc"]
             if len(body) != 1:
                 return None
@@ -1548,6 +1598,95 @@ class _Writers:
             return self.none_end(given, {})
         spec = _merged(kind)["named"].get(label) if kind is not None else None
         return spec is None or spec.get("default") == "none"
+
+    def body_ends(self) -> None:
+        """Rule none-ends for the movements in the body of a function, and of an animation that
+        no writer plays. Each parameter ranges over every value of its type, and a duration that
+        is not known may be above 0 (Rule check-bodies-once)."""
+        for node in self.bodies:
+            if _label(node) == "animation":
+                if node.items[1].decl in self.played:
+                    continue
+                # Nothing plays the animation, so its movements write to no container.
+                for x in node.items[3:]:
+                    self.body_moves(x, {}, {}, False)
+            else:
+                for x in _function_body(node):
+                    self.body_moves(x, {}, {}, True)
+
+    def body_moves(self, node: Node, defaults: dict, args: dict, runs: bool) -> None:
+        """Notes each movement inside a node of a body, as timeline does for a writer. args holds
+        the arguments of the animation whose body holds the node, and runs whether a writer may
+        play the movements."""
+        if self.is_use(node) or isinstance(node, Ref) and node.decl in self.animations:
+            use = node if isinstance(node, Form) else Form((node,), node.pos)
+            template = self.animations[use.items[0].decl]
+            for x in template.items[3:]:
+                self.body_moves(x, defaults, self.given(use, args), runs)
+            return
+        if _label(node) == "move":
+            self.body_move(node, defaults, args, runs)
+            return
+        if not isinstance(node, Form):
+            return
+        if _label(node) == "with-lag":
+            inner: dict = {}
+            for x in node.items[1:]:
+                if _label(x) == "defaults":
+                    inner.update(
+                        {_label(d): d for d in x.items[1:] if _label(d) and len(d.items) == 2}
+                    )
+            previous = None
+            for m in _members(node.items[1:]):
+                jump = self.jump_to(previous, m, inner)
+                if jump is not None:
+                    self.after_jump[id(m)] = jump
+                previous = m
+                self.body_moves(m, inner if _label(m) != "with-lag" else {}, args, runs)
+            return
+        passed = defaults if _label(node) in ("if", "let", "foreach") else {}
+        for x in node.items[1:]:
+            self.body_moves(x, passed, args, runs)
+
+    def body_move(self, node: Form, defaults: dict, args: dict, runs: bool) -> None:
+        from mathterpiece.middle.prove import NOT_KNOWN
+
+        if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
+            return
+        target = node.items[1]
+        if isinstance(target, Ref) and target.decl in args:
+            target = args[target.decl]
+        writes: set = set()
+        if not any(
+            isinstance(r, Ref)
+            and self.decls.get(r.decl) is not None
+            and self.decls[r.decl].kind == "binding"
+            for r in _walk(target)
+        ):
+            # Only the containers are needed here: the targets of a function body are not
+            # checked to be free, and those of an animation are checked by animation_targets.
+            written = set(self.written)
+            try:
+                for each in self.plain(target, args):
+                    writes |= {(c, None) for c in self.target(each, node, True, args)}
+            except CompileError:
+                writes = set()
+            finally:
+                self.written = written
+        to = _named(node.items[2:], "to")
+        if runs and to is not None and self.none_end(to.items[1], args):
+            self.none_written |= self.end_containers(node, writes, args)
+        given = _named(node.items[2:], "duration") or defaults.get("duration")
+        if given is None:
+            return
+        duration = _replaced(given.items[1], args)
+        d = _known(duration)
+        if d is None and self.prover is not None:
+            d = self.prover.known(duration)
+        if d is not NOT_KNOWN and d == 0:
+            return
+        key = (id(node), tuple(sorted((k, id(v)) for k, v in args.items())))
+        self.ends.setdefault(key, (node, writes, args, self.after_jump.get(id(node))))
 
     def check_ends(self) -> None:
         """Rule none-ends: a movement whose duration is above 0 neither starts nor ends at none,
