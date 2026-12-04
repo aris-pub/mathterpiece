@@ -1294,6 +1294,7 @@ class _Prover:
                         node,
                         rules=("motif-shapes",),
                     )
+        self.seeds_of_instance(node, template)
         base = None
         base_motif = None
         body_sets: set = set()
@@ -1391,6 +1392,36 @@ class _Prover:
                 return False
             self.check_color(v, s)
         return True
+
+    def seeds_of_instance(self, node: Form, template: Form) -> None:
+        """Each parameter that the body of a motif uses as a seed is free in this shape: its
+        argument, or its default, is not const and reads no container unless it is free@X. A
+        parameter is free, bound or const as a variable whose value is its argument (Rule
+        motif-shapes), and a seed is a free variable (Rule seed-variable)."""
+        used = {
+            n.items[1].decl
+            for x in template.items[3:]
+            for n in _walk_nodes(x)
+            if _label(n) in ("seed", "next-seed") and len(n.items) == 2
+            if isinstance(n.items[1], Ref)
+        }
+        given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) == 2}
+        for prm in template.items[2].items:
+            key = _param_key(prm)
+            if key not in used or not isinstance(prm, Form):
+                continue
+            text = self.decls[key].text
+            arg = given.get(text, prm.items[2] if len(prm.items) > 2 else None)
+            if arg is None or _label(arg) == "free":
+                continue
+            if key in self.const_params or _label(arg) == "const" or self.reads_container(arg):
+                self.fail(
+                    f"{text} is used as a seed in the body of {template.items[1].text}, so it must"
+                    f" be free: give it a number, or free@X (a seed is a free variable of type"
+                    f" rand-seed)",
+                    arg,
+                    rules=("seed-variable",),
+                )
 
     def check_colors_of_instance(self, template: Form, given: dict) -> None:
         """Each (color-of S) in the body of a motif, with S known in this instance through its
