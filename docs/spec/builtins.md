@@ -63,8 +63,14 @@ This rule exists to define the light value and the dark value of a color, which 
 A color has two sets of the channels `r`, `g`, `b` and `a`: its light value, which is drawn on a
 part of the page whose CSS `color-scheme` is light, and its dark value, which is drawn on a part
 whose `color-scheme` is dark. A built-in function on colors computes the light value of its result
-from the light values of its arguments, and its dark value from their dark values.
+from the light values of its arguments, and its dark value from their dark values. Reading a
+channel of a color that is known when compiling ({numref}`known-when-compiling`) is a compile error
+when the light value and the dark value of that channel differ.
 ```
+
+So `(color k const@(light-dark #'red' #'blue')) (real v const@k.r)` is a compile error, since `k.r`
+is 1 in the light value and 0 in the dark value. `(color k const@(light-dark #'ff0000' #'ff00ff'))
+(real v const@k.r)` gives `v` the value 1, since both values of `k` have the red channel 1.
 
 This rule exists to define the built-in functions that make colors.
 

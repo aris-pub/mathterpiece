@@ -202,7 +202,9 @@ has, a color its channels `r`, `g`, `b` and `a`, a list and a string a `length`,
 `im`, `mod`, its modulus, and `arg`, its argument, an `angle` in degrees. Writing to `c.arg` puts into
 the container a complex number, or a point, with the same modulus and the new argument. Each item of a list is an attribute whose label is its index, so `xs[0]` is an attribute
 of `xs`. Reading an attribute of a primitive results in a primitive. Writing to one puts a new value into the
-container that holds the primitive, and the old value does not change.
+container that holds the primitive, and the old value does not change. Reading a channel of a color
+that is known when compiling is a compile error when the light value and the dark value of the
+color have different values in that channel ({numref}`light-and-dark-values`).
 
 ## Functions
 
