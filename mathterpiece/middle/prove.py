@@ -2500,6 +2500,8 @@ class _Prover:
                     if not holds_guards(x):
                         self.not_a_guard(x)
                 t = self.expr(x)
+                if kind in WRITERS and slot is not None and slot["name"] == "CONDITIONS":
+                    t = self.guard_type(x, t)
                 while (
                     slot is not None
                     and slot["mult"] == "?"
@@ -2592,6 +2594,17 @@ class _Prover:
             node,
             rules=("writer-guards",),
         )
+
+    def guard_type(self, x: Node, t: Type) -> Type:
+        """The type of a guard (OP A B), whose type t has none only from A. A means the container,
+        so a copy or a shape that may be none does not make the guard none (Rule
+        what-a-name-means)."""
+        if _label(x) in ("let", "foreach") or not holds_guards(x) or not has_none(t):
+            return t
+        a, b = x.items[1], x.items[2]
+        if has_none(self.container_type(a)) or has_none(self.expr(b)):
+            return t
+        return without_none(t)
 
     def wrong_control(self, msg: str, node: Node, kind: str) -> None:
         if kind in JUMPERS:
