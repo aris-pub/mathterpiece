@@ -2725,6 +2725,14 @@ class _Prover:
         seen = self.keys_read.get(id(x))
         if seen is not None and seen[0] is x:
             return union(*(self.types.get(k, UNKNOWN) for k in seen[1]))
+        if _label(x) == "." and len(x.items) == 3 and isinstance(x.items[2], IntLit):
+            # An item of a list whose length may change: the page makes no write when the list
+            # has no such item (Rule writable-targets), so the container holds an item.
+            whole = self.container_type(x.items[1])
+            while isinstance(whole, (Refined, NoRange)):
+                whole = whole.base
+            if isinstance(whole, ListT):
+                return whole.item
         if _label(x) == "." and len(x.items) == 3 and has_none(self.expr(x.items[1])):
             whole = self.container_type(x.items[1])
             if whole == POINT:
@@ -5615,12 +5623,7 @@ class _Prover:
                         x,
                         rules=("pointer-binding",),
                     )
-        movements = [
-            x
-            for x in node.items[1:]
-            if self.is_movement_node(x)
-            and not (kind in ("on-drag", "on-pointermove") and _label(x) == "if")
-        ]
+        movements = [x for x in node.items[1:] if self.is_movement_node(x)]
         if not movements:
             self.fail(
                 f"an {kind} takes a movement",

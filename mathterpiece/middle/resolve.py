@@ -189,6 +189,14 @@ def _head(node: Node) -> str | None:
     return None
 
 
+def _movement_form(node: Node) -> bool:
+    """Whether a form is written as a movement: a move, a group of movements, or an if with a
+    branch that is one (Rule the-types)."""
+    if _head(node) == "if" and len(node.items) == 4:
+        return _movement_form(node.items[2]) or _movement_form(node.items[3])
+    return _head(node) in ("move", "jump", "wait", "with-lag", "in-order", "at-once")
+
+
 def _before(a: Pos, b: Pos) -> bool:
     """Whether a comes before b in one file."""
     return a.file == b.file and (a.line, a.col) < (b.line, b.col)
@@ -1228,7 +1236,7 @@ class _Resolver:
                 and slot["mult"] == "?"
                 and slot["type"] not in ("movement", "instant")
                 and k + 1 < len(slots)
-                and _head(x) in ("move", "with-lag")
+                and _movement_form(x)
             ):
                 # An optional argument left out, such as the source of an on-pointermove, before
                 # the movement.

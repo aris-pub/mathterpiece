@@ -231,3 +231,33 @@ class TestTheMovementOfAGestureIsAnyInstant:
         (found,) = [o for o in d["objects"] if o["kind"] == "on-drag"]
         assert found["target"] == [d["names"]["c"], "pos"]
         assert "map" in found and "animation" not in found
+
+
+CHOICE = "(if (> p.x 0) (move k (to p.x) (duration 0)) (move j (to p.y) (duration 0)))"
+
+
+@rule("listener-signatures")
+class TestAnIfOfInstantsAsTheMovementOfAGesture:
+    """An if whose branches are instants is an instant, so it may be the movement of an on-drag or
+    an on-pointermove, and the .mtpc holds it as an animation whose step is an if."""
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            f"(on-drag c (as p) {CHOICE})",
+            f"(on-pointermove c (as p) {CHOICE})",
+            f"(on-pointermove (as p) {CHOICE})",
+            f"(on-pointermove (as p) {CHOICE} (<= k 5))",
+        ],
+    )
+    def test_an_if_of_two_moves(self, written):
+        d = mtpc(canvas(written))
+        (found,) = [o for o in d["objects"] if o["kind"] == written[1:].split()[0]]
+        assert "target" not in found
+        assert d["objects"][found["animation"]]["steps"][0] == "if"
+        assert errors(raw_mtpc(canvas(written))) == []
+
+    @pytest.mark.parametrize("kind", ["on-drag c", "on-pointermove c", "on-pointermove"])
+    def test_an_if_with_a_branch_that_takes_time(self, kind):
+        slow = CHOICE.replace("(duration 0)", "(duration 1)")
+        compile_error(canvas(f"({kind} (as p) {slow})"))

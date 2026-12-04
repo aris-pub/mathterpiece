@@ -115,4 +115,6 @@ class TestAnAttributeIsChosenWhenCompiling:
         compile_error(before + "(func f ((string k)) (. a k)) (real v (f 'r'))")
         compile_error(before + "(func f ((string k const@'r')) (. a k)) (real v (f 'r'))")
         compile_error(before + "(func f (((string (one-of 'r' 'zzz')) k const@'r')) (. a k))")
-        accepted(before + "(func f (((string (one-of 'r' 'x')) k const@'r')) (. a k)) (real v (f 'x'))")
+        accepted(
+            before + "(func f (((string (one-of 'r' 'x')) k const@'r')) (. a k)) (real v (f 'x'))"
+        )

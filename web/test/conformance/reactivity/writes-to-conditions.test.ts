@@ -109,3 +109,24 @@ describe("rule writes-to-conditions: a string written to a string of a fixed len
     expect(v("n")).toEqual(["ef", "gh"]);
   });
 });
+
+describe("rule writes-to-conditions: a whole list written to a list whose items have conditions", () => {
+  it.each([
+    ["list[(real (>= 0) (<= 3))]", "{1 1}", [5, 5], [3, 3]],
+    ["list[(real (>= 0) (<= 3))]", "{1 1}", [-1, 2], [0, 2]],
+    ["list[(int (>= 0))]", "{1 1}", [2.6, -4], [3, 0]],
+    ["list[(real (> 0))]", "{1 1}", [2, 0], [1, 1]],
+    ["list[(real (one-of 1 2))]", "{1 1}", [2, 3], [1, 1]],
+    ["list[(list[(real (<= 1))])]", "{{0} {0}}", [[5], [0.5]], [[1], [0.5]]],
+  ])("%s that holds %s holds, after a write of %j, %j", (t, held, written, after) => {
+    const [rt, v] = live(`(${t} l ${held})`);
+    rt.write(rt.id("l"), null, written);
+    expect(v("l")).toEqual(after);
+  });
+
+  it("is brought into the conditions when a movement writes it", () => {
+    const [rt, v] = live("(list[(real (>= 0) (<= 3))] l {1 1}) (button b (jump l {5 5}))");
+    new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
+    expect(v("l")).toEqual([3, 3]);
+  });
+});

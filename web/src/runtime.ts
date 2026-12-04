@@ -1012,6 +1012,13 @@ export class Runtime {
     } else {
       v = withinLimit(v);
     }
+    if (Array.isArray(v) && typeof base === "object" && "list" in base) {
+      // The conditions of the item type are brought in on each item. An item that cannot be
+      // brought in stops the whole list from being written, so no old item is kept in its place.
+      const items = v.map((x) => this.constrain(base.list, x, undefined));
+      if (items.some((x) => x === undefined)) return undefined;
+      v = items;
+    }
     for (const [op, choices] of this.constraints(t)) {
       if (op === "one-of") {
         const choice = (choices as unknown[]).find((c) => equal(c, v));
