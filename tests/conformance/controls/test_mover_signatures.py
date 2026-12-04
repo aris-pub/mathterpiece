@@ -1,6 +1,6 @@
 """Conformance tests of the rule mover-signatures (docs/spec/controls.md)."""
 
-from ._shared import accepted, mtpc, pytest, refused, rule
+from ._shared import accepted, compile_error, mtpc, pytest, refused, rule
 
 K = "(real k 0) (animation go () (move k (to 1))) (movement m k (to 1)) "
 MOVERS = ["button", "play", "stepper"]
@@ -38,6 +38,12 @@ class TestTheEffectIsRequired:
             return [o.get("steps") for o in d["objects"] if o["kind"] == "animation"]
 
         assert steps(effect) == steps(plain) != [None]
+
+    @pytest.mark.parametrize("kind", MOVERS)
+    def test_the_name_of_an_animation_whose_parameter_has_no_default(self, kind):
+        src = "(scene s (circle c (r 1))) (animation grow ((circle p)) (move p.r (to 2))) "
+        accepted(f"{src}({kind} b (grow c))")
+        compile_error(f"{src}({kind} b grow)")
 
     @pytest.mark.parametrize("kind", MOVERS)
     def test_a_let_that_is_the_effect_and_holds_no_movement(self, kind):

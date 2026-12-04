@@ -2466,6 +2466,11 @@ class _Prover:
                     # A listener on a shape that may not exist hears nothing while it does not.
                     t = without_none(t)
                 if slot is not None and slot["name"] == "EFFECT":
+                    template = self.templates.get(x.decl) if isinstance(x, Ref) else None
+                    if template is not None and _label(template) == "animation":
+                        # The name of an animation is a use of it with no arguments (Rule
+                        # animation-movements), so it is checked as one.
+                        t = self.expr(Form((x,), x.pos))
                     effect = _strip(t)
                     if t != UNKNOWN and getattr(effect, "kind", None) not in MOVEMENT_KINDS:
                         self.fail(
