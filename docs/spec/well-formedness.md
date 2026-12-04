@@ -140,6 +140,8 @@ proves exactly the following, and nothing else:
    ({numref}`named-arguments-first`), or as an item of its body ({numref}`contexts`).
 7. That the source meets {numref}`no-dependency-cycles` to {numref}`writer-guards` and
    {numref}`movements-at-once`.
+8. That the `step` and the `ticks` of each slider, range slider and dial are above 0
+   ({numref}`slider-and-dial`).
 ```
 
 So the prover never uses a relation between two values: the range of the divisor of

@@ -76,3 +76,34 @@ class TestStepAndTicksOfADial:
     def test_both(self):
         accepted("(angle k 0) (dial s k (step 15) (ticks 90))")
         compile_error("(angle k 0) (dial s k (step 15) (ticks 0))")
+
+
+@rule("slider-and-dial")
+class TestStepAndTicksNotProvedAbove0:
+    # A step or a ticks that may be 0 or below while drawing is refused, as the step of a number
+    # field is: the prover proves that it is above 0 (Rule constraint-proof).
+    CASES = [
+        "(real k 0.5) {before}(slider s k (from 0) (to 1) ({label} q))",
+        "(real a 0) (real b 1) {before}(range-slider s a b (from 0) (to 1) ({label} q))",
+        "(angle k 0) {before}(dial s k ({label} q))",
+    ]
+
+    @pytest.mark.parametrize("label", ["step", "ticks"])
+    @pytest.mark.parametrize("src", CASES)
+    @pytest.mark.parametrize("before", ["(real q 0.1) ", "(real q 0.1 (>= 0)) ", "(int q 1) "])
+    def test_refused(self, src, label, before):
+        refused(src.format(before=before, label=label), "slider-and-dial")
+
+    @pytest.mark.parametrize("label", ["step", "ticks"])
+    @pytest.mark.parametrize("src", CASES)
+    @pytest.mark.parametrize(
+        "before", ["(real q 0.1 (> 0)) ", "(real q 0.1 (>= 0.01)) ", "(int q 1 (>= 1)) "]
+    )
+    def test_accepted(self, src, label, before):
+        accepted(src.format(before=before, label=label))
+
+    @pytest.mark.parametrize("label", ["step", "ticks"])
+    def test_an_expression(self, label):
+        src = "(real k 0.5) (real q 0.1 (>= 0)) (slider s k (from 0) (to 1) ({label} {value}))"
+        refused(src.format(label=label, value="(* q 2)"), "slider-and-dial")
+        accepted(src.format(label=label, value="(+ q 1)"))
