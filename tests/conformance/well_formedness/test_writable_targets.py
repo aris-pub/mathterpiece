@@ -210,16 +210,19 @@ class TestMovementsInTheBodyOfAnAnimation:
         accepted(src.format("3") + "(button b (two))")
         compile_error(src.format("const@3") + "(button b (two))")
 
-    def test_an_attribute_of_the_shape_that_is_an_argument(self):
+    @pytest.mark.parametrize("use", ["(go {})", "(two {})", "(in-order (wait 1) (go {}))"])
+    @pytest.mark.parametrize("scene", ["(circle c (x k))", "(circle c (r const@2))"])
+    def test_an_attribute_of_the_shape_that_is_an_argument(self, scene, use):
+        # The body is checked once, for every circle (Rule check-bodies-once), so it is a compile
+        # error when one circle has an x or an r that is not free, whatever the argument.
         src = (
-            "(real k 1) (scene s (circle c (x k)) (circle d (r const@2)) (circle e))"
+            "(real k 1) (scene s {} (circle e))"
             " (animation go ((circle w)) (at-once (move w.x (to 1)) (move w.r (to 1))))"
             " (animation two ((circle w)) (in-order (go w) (wait 1))) "
         )
-        for use in ("(go {})", "(two {})", "(in-order (wait 1) (go {}))"):
-            accepted(src + f"(button b {use.format('e')})")
-            compile_error(src + f"(button b {use.format('c')})")
-            compile_error(src + f"(button b {use.format('d')})")
+        accepted(src.format("(circle c)") + f"(button b {use.format('e')})")
+        compile_error(src.format(scene) + f"(button b {use.format('e')})")
+        compile_error(src.format(scene) + f"(button b {use.format('c')})")
 
     def test_a_seed_that_is_the_argument(self):
         src = "(import rand dice-roll) (rand-seed s {}) (button b (dice-roll s))"
@@ -236,6 +239,29 @@ class TestMovementsInTheBodyOfAnAnimation:
         )
         accepted(src + f" (canvas v s (on-show c {use}))")
         compile_error(src + f" (canvas v s (on-click c {use}))")
+
+
+@rule("writable-targets")
+@rule("check-bodies-once")
+class TestMovementsInTheBodyOfAFunction:
+    # The body of a function is checked once, whether or not anything calls it.
+    BOUND = "(real k 1 (>= 0)) (scene s (circle c (r (+ k 1))) (circle e (r 1))) "
+
+    @pytest.mark.parametrize("use", ["", "(button b (grow))"])
+    def test_an_attribute_that_is_not_free(self, use):
+        grow = "(func[movement] grow () (move {}.r (to 3) (duration 1))) "
+        compile_error(self.BOUND + grow.format("c") + use)
+        accepted(self.BOUND + grow.format("e") + use)
+
+    def test_a_variable_that_is_not_free(self):
+        compile_error("(real k 1) (real j (* 2 k)) (func[movement] f () (move j (to 1)))")
+        accepted("(real k 1) (func[movement] f () (move k (to 1)))")
+
+    def test_a_shape_that_is_a_parameter(self):
+        # w may be c, whose r is bound, so the body is a compile error even when called with e.
+        g = "(func[movement] g ((circle w)) (move w.r (to 3) (duration 1))) (button b (g e))"
+        compile_error(self.BOUND + g)
+        accepted(self.BOUND.replace("(+ k 1)", "2") + g)
 
 
 COPIES = "(real k 1 (>= 0)) (real fixed const@1) (scene s (group g (foreach i 2 {}))) "
@@ -443,6 +469,11 @@ NAMED = (
     " (scene s (group g (circle a (r 1)) (circle e (r 2))) (circle c (r const@1))"
     " (circle bd (r (* 2 q))) (line ln (to [1 1])) (text tx 'hi')) (canvas v s) "
 )
+
+
+# NAMED with every attribute of its circles free, so that an animation whose parameter may name
+# any circle and any attribute is safe for every value of the parameter.
+FREE = NAMED.replace("(circle c (r const@1)) (circle bd (r (* 2 q)))", "(circle c (r 1))")
 
 
 def same_as(computed: str, plain: str) -> None:
@@ -802,21 +833,28 @@ class TestTargetsChosenByAParameterOfAnAnimation:
             "(animation an ((circle w) ((string (one-of 'x' 'r')) k)) (move (. w k) (to 1)))"
             " (button b (an {} {}))"
         )
-        d = mtpc(NAMED + src.format("a", "'r'"))
+        d = mtpc(FREE + src.format("a", "'r'"))
         assert written_to(d) == [[d["names"]["a"], "r"]]
-        accepted(NAMED + src.format("c", "'x'"))
-        refused(src.format("c", "'r'"), "writable-targets")
+        accepted(FREE + src.format("c", "'x'"))
+        # The body is checked once, for every circle and every string (Rule
+        # check-bodies-once), and the r of c is const in NAMED.
+        refused(src.format("c", "'x'"), "writable-targets")
+        refused(src.format("a", "'x'"), "writable-targets")
 
     def test_a_computed_label_of_a_shape_that_is_a_parameter(self):
         src = "(animation an ((circle w)) (move (. w %s) (to 1))) (button b (an {}))"
-        same_as((src % "(concat 'r' '')").format("a"), (src % "'r'").format("a"))
-        refused((src % "(concat 'r' '')").format("c"), "writable-targets")
+        computed = (src % "(concat 'r' '')").format("a")
+        assert mtpc(FREE + computed) == mtpc(FREE + (src % "'r'").format("a"))
+        refused(computed, "writable-targets")
 
     @pytest.mark.parametrize("use", ["(an {})", "(in-order (an {}) (wait 1))"])
     def test_an_argument_whose_attribute_is_not_free(self, use):
         src = self.ONE.format("c") + f"(button b {use})"
-        accepted(NAMED + src.format("'x'"))
+        accepted(FREE + src.format("'r'"))
+        # k may be 'r', and the r of c is const in NAMED, whatever the argument.
+        refused(src.format("'x'"), "writable-targets")
         refused(src.format("'r'"), "writable-targets")
+        accepted(NAMED + src.format("'x'").replace("(one-of 'x' 'r')", "(one-of 'x')"))
 
     def test_an_argument_known_only_while_drawing(self):
         src = self.DRAWN + self.ONE.format("a") + "(button b (an o))"
@@ -827,8 +865,8 @@ class TestTargetsChosenByAParameterOfAnAnimation:
             "(animation two (((string (one-of 'x' 'r')) j)) (in-order (an j) (wait 1)))"
             " (button b (two {}))"
         )
-        accepted(NAMED + src.format("'x'"))
-        refused(src.format("'r'"), "writable-targets")
+        accepted(FREE + src.format("'r'"))
+        refused(src.format("'x'"), "writable-targets")
         refused(self.DRAWN + src.format("o"), "writable-targets")
 
     def test_an_argument_that_is_a_foreach_name(self):
@@ -837,9 +875,9 @@ class TestTargetsChosenByAParameterOfAnAnimation:
             + self.ONE.format("c")
             + "(foreach k ks (button @'w-{k}' (an k)))"
         )
-        d = mtpc(NAMED + src.replace("S", "'x'"))
+        d = mtpc(FREE + src.replace("S", "'x'"))
         assert written_to(d) == [[d["names"]["c"], "x"]]
-        refused(src.replace("S", "'x' 'r'"), "writable-targets")
+        refused(src.replace("S", "'x'"), "writable-targets")
 
     def test_a_parameter_that_may_be_any_string(self):
         refused(

@@ -127,6 +127,8 @@ def check(resolved: Resolved, prover=None) -> set:
             and isinstance(n.items[2], Form)
             and n.items[2].items
         ]
+        w.body_params = {_param(p): p for n in w.bodies for p in _body_params(n)}
+        w.check_bodies()
         w.body_ends()
         w.check_ends()
     return w.written
@@ -252,6 +254,21 @@ def _function_body(node: Node) -> tuple:
     return ()
 
 
+def _body_params(node: Node) -> tuple:
+    """The parameters of a func, an fn or an animation, and () for any other node."""
+    if _label(node) == "animation":
+        params = node.items[2] if len(node.items) > 2 else None
+    elif _function_body(node):
+        # The parameters come right before the body.
+        params = node.items[len(node.items) - len(_function_body(node)) - 1]
+    else:
+        params = None
+    if isinstance(params, Def):
+        # (fn k …) has one parameter, written with no list around it.
+        return (params,)
+    return params.items if isinstance(params, Form) else ()
+
+
 def _members(items) -> list:
     """The members of a movement group, in order, with the items of each let and foreach in
     place of it."""
@@ -343,12 +360,16 @@ class _Writers:
         # Each movement of a movement group that comes right after a jump to the same target,
         # with the to of that jump.
         self.after_jump: dict = {}
-        # The functions, and the animations with parameters. A writer that plays an animation
-        # checks its body with the arguments of that use. The prove step checks the body of a
-        # function, and of an animation that no writer plays, once, for every value of each
-        # parameter (Rules check-bodies-once and none-ends).
+        # The functions, and the animations with parameters, whose movements the prove step checks
+        # once, for every value of each parameter (Rule check-bodies-once), and the keys of their
+        # parameters, each with its declaration.
         self.bodies: list = []
+        self.body_params: dict = {}
         self.played: set = set()
+        # The keys of the variables declared as seeds.
+        self.seeds: list[int] = []
+        # The functions called in an on-show or an on-hide.
+        self.called_in_stand_ins: set[int] = set()
 
     def fail(self, msg: str, node: Node, rules: tuple[str, ...] = ()) -> None:
         raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos, rules)
@@ -731,6 +752,11 @@ class _Writers:
         if len(node.items) > 2 and key is not None:
             d = self.decls.get(key)
             if d is not None and d.kind == "variable":
+                from mathterpiece.middle.prove import _is_seed_type
+
+                seed_types = self.prover.seed_types if self.prover is not None else set()
+                if _is_seed_type(node, seed_types):
+                    self.seeds.append(key)
                 values = [
                     x
                     for x in node.items[2:]
@@ -998,12 +1024,28 @@ class _Writers:
         another."""
         for x in _walk(node):
             if _label(x) in STAND_INS:
-                todo = self.uses(x)
+                todo = self.uses(x) + self.calls(x)
                 while todo:
                     key = todo.pop().items[0].decl
-                    if key not in self.in_stand_ins:
+                    if key in self.functions:
+                        if key not in self.called_in_stand_ins:
+                            self.called_in_stand_ins.add(key)
+                            body = Form(_function_body(self.functions[key]), x.pos)
+                            todo += self.uses(body) + self.calls(body)
+                    elif key not in self.in_stand_ins:
                         self.in_stand_ins.add(key)
-                        todo += self.uses(self.animations[key])
+                        todo += self.uses(self.animations[key]) + self.calls(self.animations[key])
+
+    def calls(self, node: Node) -> list[Form]:
+        """Each call of a function declared with func in a node."""
+        return [
+            x
+            for x in _walk(node)
+            if isinstance(x, Form)
+            and x.items
+            and isinstance(x.items[0], Ref)
+            and x.items[0].decl in self.functions
+        ]
 
     def animation_use(self, use: Form, args: dict, stand_in: bool) -> None:
         """Rule writable-targets for a use of an animation: its body with each parameter replaced
@@ -1206,11 +1248,15 @@ class _Writers:
         """The targets of the movements of a use of an animation that are attributes of its
         arguments (Rules writable-targets and animation-parameters)."""
         given = self.given(use, args)
-        for m in _walk(Form(self.animations[use.items[0].decl].items[3:], use.pos)):
-            if _label(m) == "move" and len(m.items) > 1 and _label(m.items[1]) == ".":
-                self.target(m.items[1], use, stand_in, given)
-            elif self.is_use(m):
-                self.use_targets(m, given, stand_in)
+        # An argument that reads a parameter of the body that holds the use is checked for every
+        # value of that parameter (Rule check-bodies-once).
+        for choice in self.choices(Form(tuple(given.values()), use.pos)):
+            full = {k: _replaced(v, choice) for k, v in given.items()}
+            for m in _walk(Form(self.animations[use.items[0].decl].items[3:], use.pos)):
+                if _label(m) == "move" and len(m.items) > 1 and _label(m.items[1]) == ".":
+                    self.target(m.items[1], use, stand_in, full)
+                elif self.is_use(m):
+                    self.use_targets(m, full, stand_in)
 
     def use_reads_no_target(self, use: Form, args: dict) -> None:
         """Rule on-view-reads-no-target through a use of an animation: its body with each
@@ -1408,9 +1454,13 @@ class _Writers:
                 if isinstance(target, Ref) and target.decl in args:
                     # A seed that is the argument of a parameter (Rule seed-parameters).
                     target = args[target.decl]
-                for each in self.plain(target, args):
-                    containers = self.target(each, node, stand_in, args)
-                    writes |= {(c, self.coordinate(each, c)) for c in containers}
+                # A target that reads a parameter of the body that is checked writes to the
+                # containers of every value of the parameter (Rule check-bodies-once).
+                for given in self.choices(_replaced(target, args)):
+                    full = {**{k: _replaced(v, given) for k, v in args.items()}, **given}
+                    for each in self.plain(_replaced(target, given), full):
+                        containers = self.target(each, node, stand_in, full)
+                        writes |= {(c, self.coordinate(each, c)) for c in containers}
             given = _named(node.items[2:], "duration") or defaults.get("duration")
             d = Fraction(0) if given is None else _known(_replaced(given.items[1], args))
             to = _named(node.items[2:], "to")
@@ -1599,15 +1649,111 @@ class _Writers:
         spec = _merged(kind)["named"].get(label) if kind is not None else None
         return spec is None or spec.get("default") == "none"
 
+    def check_bodies(self) -> None:
+        """Rules writable-targets and movements-at-once for the movements in the body of each
+        function and each animation with parameters, checked once, with each parameter ranging
+        over every value of its type (Rule check-bodies-once)."""
+        written = set(self.written)
+        try:
+            for node in self.bodies:
+                if _label(node) == "animation":
+                    body = node.items[3:]
+                    stand_in = node.items[1].decl in self.in_stand_ins
+                else:
+                    body = _function_body(node)
+                    name = node.items[1]
+                    stand_in = isinstance(name, Def) and name.decl in self.called_in_stand_ins
+                for x in body:
+                    for m in self.walk(x):
+                        if _label(m) == "move" and len(m.items) > 1:
+                            self.body_target(m, stand_in)
+                        elif _label(m) == "with-lag":
+                            self.timeline(m, {}, stand_in)
+        finally:
+            # Writing to a container for one value of a parameter does not make it written.
+            self.written = written
+
+    def body_target(self, move: Form, stand_in: bool) -> None:
+        if isinstance(move.items[1], NoneLit):
+            return
+        for given in self.choices(move.items[1]):
+            for target in self.plain(_replaced(move.items[1], given), {}):
+                if not any(
+                    isinstance(r, Ref)
+                    and self.decls.get(r.decl) is not None
+                    and self.decls[r.decl].kind == "binding"
+                    for r in _walk(target)
+                ):
+                    # A target that reads the name of a foreach or a let is checked once it is
+                    # expanded.
+                    self.target(target, move, stand_in)
+
+    def choices(self, node: Node) -> list[dict]:
+        """Each way to give a value to the parameters of a body that a node reads, as a dict from
+        the key of each parameter to its value. A parameter whose values cannot be listed keeps
+        its name."""
+        import itertools
+
+        keys = list(
+            dict.fromkeys(
+                r.decl for r in _walk(node) if isinstance(r, Ref) and r.decl in self.body_params
+            )
+        )
+        values = {}
+        for key in keys:
+            found = self.param_values(key, node.pos)
+            if found is not None:
+                values[key] = found
+        return [
+            dict(zip(values, combo, strict=True)) for combo in itertools.product(*values.values())
+        ]
+
+    def param_values(self, key: int, pos) -> list | None:
+        """Each value of the type of a parameter, as a node, when the values can be listed: each
+        shape of the file of that type, or each choice of a type such as (one-of …). None when
+        the values cannot be listed."""
+        from mathterpiece.middle.prove import _enumerated, _is_seed_type
+
+        if self.prover is None:
+            return None
+        if _is_seed_type(self.body_params.get(key), self.prover.seed_types):
+            # A movement may write to a seed that is the argument of a parameter (Rule
+            # seed-parameters), so the values are the seeds.
+            return [Ref(self.decls[k].text, k, pos) for k in self.seeds]
+        t = without_none(self.prover.types.get(key, UNKNOWN))
+        if t == UNKNOWN:
+            return None
+        if subtype(t, Obj("shape")):
+            return [
+                Ref(self.decls[k].text, k, pos)
+                for k in self.kinds
+                if isinstance(k, int)
+                and self.prover.types.get(k, UNKNOWN) != UNKNOWN
+                and subtype(self.prover.types[k], t)
+            ]
+        found = _enumerated(t)
+        if found is None:
+            return None
+        out: list = []
+        for v in found:
+            if isinstance(v, bool):
+                out.append(BoolLit(v, pos))
+            elif isinstance(v, int):
+                out.append(IntLit(v, pos))
+            elif isinstance(v, str):
+                out.append(StrLit(v, pos))
+            else:
+                return None
+        return out
+
     def body_ends(self) -> None:
-        """Rule none-ends for the movements in the body of a function, and of an animation that
-        no writer plays. Each parameter ranges over every value of its type, and a duration that
-        is not known may be above 0 (Rule check-bodies-once)."""
+        """Rule none-ends for the movements in the body of a function or an animation. Each
+        parameter ranges over every value of its type, and a duration that is not known may be
+        above 0 (Rule check-bodies-once)."""
         for node in self.bodies:
             if _label(node) == "animation":
-                if node.items[1].decl in self.played:
-                    continue
-                # Nothing plays the animation, so its movements write to no container.
+                # The containers to which a use writes none are found at that use, with its
+                # arguments.
                 for x in node.items[3:]:
                     self.body_moves(x, {}, {}, False)
             else:
@@ -1653,24 +1799,23 @@ class _Writers:
 
         if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
             return
-        target = node.items[1]
-        if isinstance(target, Ref) and target.decl in args:
-            target = args[target.decl]
         writes: set = set()
-        if not any(
-            isinstance(r, Ref)
-            and self.decls.get(r.decl) is not None
-            and self.decls[r.decl].kind == "binding"
-            for r in _walk(target)
-        ):
-            # Only the containers are needed here: the targets of a function body are not
-            # checked to be free, and those of an animation are checked by animation_targets.
+        for given in self.choices(_replaced(node.items[1], args)):
+            target = _replaced(_replaced(node.items[1], args), given)
+            if any(
+                isinstance(r, Ref)
+                and self.decls.get(r.decl) is not None
+                and self.decls[r.decl].kind == "binding"
+                for r in _walk(target)
+            ):
+                continue
+            # Only the containers are needed here: check_bodies checks that they are free.
             written = set(self.written)
             try:
-                for each in self.plain(target, args):
-                    writes |= {(c, None) for c in self.target(each, node, True, args)}
+                for each in self.plain(target, {}):
+                    writes |= {(c, None) for c in self.target(each, node, True)}
             except CompileError:
-                writes = set()
+                pass
             finally:
                 self.written = written
         to = _named(node.items[2:], "to")

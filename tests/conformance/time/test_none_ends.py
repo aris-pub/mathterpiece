@@ -108,11 +108,13 @@ class TestNoneEnds:
             FILLED + "(bool t true) (button b (move c.fill (to (if t #'red' none)) (duration 1)))"
         )
 
-    def test_the_argument_of_an_animation_that_sets_the_to(self):
+    @pytest.mark.parametrize("use", ["(a #'red')", "(a)", "(a none)"])
+    def test_a_parameter_that_sets_the_to(self, use):
+        # The body is checked once, for every value of the parameter, and not with the argument
+        # of each use (Rule check-bodies-once).
         animation = "(animation a ((color|none to-c none)) (move c.fill (to to-c) (duration 1)))"
-        accepted(FILLED + animation + "(button b (a #'red'))")
-        none_ends_error(FILLED + animation + "(button b (a))")
-        none_ends_error(FILLED + animation + "(button b (a none))")
+        none_ends_error(FILLED + animation + f"(button b {use})")
+        accepted(FILLED + animation.replace("color|none", "color").replace(" none)", " #'red')"))
 
     def test_a_movement_in_an_on_drag(self):
         accepted(
@@ -298,8 +300,18 @@ class TestAnimationsThatNothingPlays:
     def test_a_duration_of_0_that_reads_no_parameter(self):
         accepted(FILLED + "(animation a ((color|none to-c none)) (move c.fill (to to-c)))")
 
-    def test_an_animation_that_a_button_plays_is_checked_at_each_use(self):
-        accepted(
+    def test_an_animation_that_a_button_plays_is_checked_once(self):
+        none_ends_error(
             FILLED + "(animation a ((color|none to-c none)) (move c.fill (to to-c) (duration 1)))"
             " (button b (a #'red'))"
         )
+
+    def test_a_target_that_reads_a_parameter_is_checked_for_each_shape(self):
+        # The stroke of e is none until something writes to it, so a body that may move it is a
+        # compile error, even when the button plays it with c.
+        src = (
+            "(scene s (circle c (r 1) (stroke #'blue')) (circle e (r 1)))"
+            " (animation a ((circle w)) (move w.stroke (to #'red') (duration 1))) (button b (a c))"
+        )
+        none_ends_error(src)
+        accepted(src.replace("(circle e (r 1))", "(circle e (r 1) (stroke #'blue'))"))
