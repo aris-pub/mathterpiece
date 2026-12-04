@@ -449,7 +449,7 @@ expression has no expected type.
 | the body of a function declared with a result type `R` | `R` |
 | the test `C` of `(if C A B)` | `bool` |
 | an item of a list `{X…}` whose expected type is `list[T]` | `T` |
-| a value that a writer writes | the type of its target, without its conditions ({numref}`written-values`) |
+| a value that a writer writes | the type of its target, with its conditions when the value is known when compiling, and without them otherwise ({numref}`written-values`) |
 ```
 
 ## The type of each expression

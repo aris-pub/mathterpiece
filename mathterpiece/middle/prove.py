@@ -481,6 +481,44 @@ def _value_is(v, t: Type, wanted: Type) -> bool | None:
     return _value_decides(v, wanted, STRING in kinds and COLOR in kinds)
 
 
+def _shown(v) -> str:
+    """A value known when compiling, as it is written in a source."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str):
+        return "'" + v + "'"
+    if isinstance(v, list):
+        return "{" + " ".join(_shown(x) for x in v) + "}"
+    if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
+        return str(int(v))
+    return str(v)
+
+
+def _broken_message(v, name: Node, broken: tuple[str, bool]) -> str:
+    """The error for a written value known when compiling that breaks a condition of its target
+    (Rule written-values)."""
+    target = _target_text(name)
+    condition, items = broken
+    whose = f"the items of {target}" if items else target
+    return (
+        f"the value {_shown(v)} is written to {target}, and breaks the condition {condition}"
+        f" of {whose}"
+    )
+
+
+def _target_text(node: Node) -> str:
+    """The name of a target, as it is written in a source."""
+    if isinstance(node, Ref):
+        return node.text
+    if _label(node) == "." and len(node.items) == 3:
+        k = node.items[2]
+        if isinstance(k, StrLit):
+            return f"{_target_text(node.items[1])}.{k.value}"
+        if isinstance(k, IntLit):
+            return f"{_target_text(node.items[1])}[{k.value}]"
+    return "its target"
+
+
 def _walk_nodes(node: Node):
     yield node
     if isinstance(node, Form):
@@ -721,6 +759,9 @@ class _Prover:
         self.collection_of: dict[int, tuple] = {}
         # The value of each variable that is not free, and the keys of the fields of each record.
         self.variable_values: dict[int, Node] = {}
+        # The declared type of each name that the test of an if around the node being checked
+        # narrows. A write checks its value against the declared conditions of its target.
+        self.before_narrowing: dict[int, Type] = {}
         self.field_keys: dict[int, dict] = {}
         self.calling_back: set[int] = set()
         # The functions whose calls may nest as deep as the call depth limit.
@@ -2532,7 +2573,7 @@ class _Prover:
                 slot = slots[min(k, len(slots) - 1)] if slots else None
                 if slot is not None and slot["name"] in ("TARGET", "LOW", "HIGH"):
                     for y in self.in_copies(x, x):
-                        written.append(self.control_target(y, slot, kind))
+                        written.append((self.control_target(y, slot, kind), y))
                     k += 1
                     continue
                 if kind in WRITERS and slot is not None and slot["name"] == "CONDITIONS":
@@ -2680,7 +2721,8 @@ class _Prover:
 
     def select(self, node: Form, kind: str, body: list, written: list) -> None:
         """The options and the guards of a select or a multi-select. written holds the types that
-        an option must have (Rules jumper-signatures and select-options)."""
+        an option must have, each with the target that has it (Rules jumper-signatures and
+        select-options)."""
         options = 0
         for x in self.option_copies(body):
             if _label(x) != "opt":
@@ -2693,9 +2735,11 @@ class _Prover:
                     x,
                     rules=("select-options",),
                 )
-            for t in written:
-                # The conditions of the target are met while drawing (Rule written-values).
+            for t, target in written:
                 self.option_part(x.items[1], _without_conditions(t), "the value of an option")
+                msg = self.known_write(x.items[1], t, target, items=kind == "multi-select")
+                if msg is not None:
+                    self.fail(msg, x.items[1], rules=("select-options", "written-values"))
             for label in x.items[2:]:
                 self.option_part(label, STRING, "the label of an option")
         if not options:
@@ -2755,7 +2799,10 @@ class _Prover:
                         x,
                         rules=("jumper-signatures",),
                     )
-                return _strip(t).item
+                core = t
+                while isinstance(core, (Refined, NoRange)):
+                    core = core.base
+                return core.item
             return t
         expected = signature_type(slot["type"])
         if not _has_letter(expected):
@@ -4457,11 +4504,15 @@ class _Prover:
                 if part is None:
                     out.append(None)
                     continue
+                added = key not in self.before_narrowing
+                self.before_narrowing.setdefault(key, saved)
                 self.types[key] = part
                 try:
                     out.append(self.expr(branch))
                 finally:
                     self.types[key] = saved
+                    if added:
+                        del self.before_narrowing[key]
             return out[0], out[1]
         found = self.narrowing(test)
         if found is None:
@@ -4473,11 +4524,15 @@ class _Prover:
             if part is None:
                 out.append(None)
                 continue
+            added = key not in self.before_narrowing
+            self.before_narrowing.setdefault(key, saved)
             self.types[key] = _ranged(_strip(without_none(saved)), part)
             try:
                 out.append(self.expr(branch))
             finally:
                 self.types[key] = saved
+                if added:
+                    del self.before_narrowing[key]
         return out[0], out[1]
 
     def membership(self, node: Form):
@@ -5233,6 +5288,7 @@ class _Prover:
                     if expected != UNKNOWN and not _is_seed_type(prm, self.seed_types):
                         self.check(self.expr(x), expected, x, "an argument of an animation")
                 self.use_durations(template, given, node)
+                self.use_writes(template, given, node)
                 return Obj("movement")
             if template is not None and _label(template) in ("motif", "variant"):
                 # A declaration has the type of what it declares (Rule form-types).
@@ -5845,6 +5901,9 @@ class _Prover:
                 if self.is_spread(node.items[1]) and isinstance(_strip(held), ListT):
                     held = target
                 self.check(self.expr(value), _strip(held), value, "the value of a to")
+                msg = None if to_none else self.known_write(value, held, node.items[1])
+                if msg is not None:
+                    self.fail(msg, value, rules=("written-values",))
             elif label in ("duration", "lag"):
                 if self.reads_animation_parameter(value):
                     # Known only at each use of the animation, where it is checked with the
@@ -5936,6 +5995,107 @@ class _Prover:
                         f"the {_label(x)} of a movement is a number of at least 0",
                         node,
                         rules=("known-durations",),
+                    )
+
+    def known_write(self, value: Node, target: Type, name: Node, items: bool = False) -> str | None:
+        """The error for a written value that is known when compiling and breaks a condition of
+        its target, or None. The runtime brings into the conditions only the values that it
+        learns while drawing (Rule written-values). items is true when the value is written as an
+        item of the target."""
+        if self.compile_time(name) or isinstance(name, Ref) and name.decl in self.variable_values:
+            # A target that is not free is an error of Rule writable-targets, and its type holds
+            # the range of its value instead of its declared conditions.
+            return None
+        if isinstance(name, Ref) and not items:
+            target = self.before_narrowing.get(name.decl, target)
+        found = [self.known(value)]
+        loops = self.loops_read([value]) if found[0] is NOT_KNOWN else None
+        if loops:
+            # A value known in each copy of a foreach, as with the copies written by hand.
+            found = [
+                self.evaluate_in(value, self.with_lets(value, c))
+                for c in self.loop_copies(loops, {})
+            ]
+        for v in found:
+            if v is NOT_KNOWN or v is None:
+                continue
+            broken = self.broken_condition(self.expr(value), target, v, items)
+            if broken is not None:
+                return _broken_message(v, name, broken)
+        return None
+
+    def broken_condition(
+        self, actual: Type, target: Type, v, items: bool = False
+    ) -> tuple[str, bool] | None:
+        """The first condition of the target that the known value v breaks, and whether it is a
+        condition of the items of the target, or None."""
+        t = without_none(target)
+        if isinstance(t, ListT):
+            if not isinstance(v, list):
+                return None
+            if t.length is not None and len(v) != t.length:
+                return f"(length {t.length})", items
+            have = without_none(actual)
+            item = have.item if isinstance(have, ListT) else UNKNOWN
+            for x in v:
+                broken = self.broken_condition(item, t.item, x, True)
+                if broken is not None:
+                    return broken
+            return None
+        if not isinstance(t, Refined):
+            return None
+        for text, single in (
+            (f"(length {t.length})", Refined(t.base, length=t.length)),
+            (
+                f"({'>' if t.lo_open else '>='} {_shown(t.lo)})",
+                Refined(t.base, lo=t.lo, lo_open=t.lo_open),
+            ),
+            (
+                f"({'<' if t.hi_open else '<='} {_shown(t.hi)})",
+                Refined(t.base, hi=t.hi, hi_open=t.hi_open),
+            ),
+            (
+                f"(one-of {' '.join(_shown(c) for c in t.one_of or ())})",
+                Refined(t.base, one_of=t.one_of),
+            ),
+        ):
+            if single != Refined(t.base) and not self.meets(actual, single, v):
+                return text, items
+        return None
+
+    def use_writes(self, template: Form, given: list, node: Form) -> None:
+        """The to of each movement of the body of an animation that reads its parameters, with
+        the arguments of one use in place of them: when it is known when compiling, it meets the
+        conditions of its target (Rule written-values)."""
+        values = {}
+        for k, prm in enumerate(template.items[2].items):
+            arg = (
+                given[k]
+                if k < len(given)
+                else (prm.items[2] if isinstance(prm, Form) and len(prm.items) > 2 else None)
+            )
+            v = self.known(arg) if arg is not None else NOT_KNOWN
+            if v is not NOT_KNOWN:
+                values[_param_key(prm)] = v
+        if not values:
+            return
+        for m in _walk_nodes(template):
+            if _label(m) != "move" or len(m.items) < 2 or isinstance(m.items[1], NoneLit):
+                continue
+            for x in m.items[2:]:
+                if _label(x) != "to" or len(x.items) != 2:
+                    continue
+                if not any(isinstance(r, Ref) and r.decl in values for r in _walk_nodes(x)):
+                    continue
+                saved = dict(self.values)
+                self.values.update(values)
+                try:
+                    msg = self.known_write(x.items[1], self.container_type(m.items[1]), m.items[1])
+                finally:
+                    self.values = saved
+                if msg is not None:
+                    self.fail(
+                        msg + " in the body of the animation", node, rules=("written-values",)
                     )
 
     def read_while_drawing(self, node: Node) -> bool:

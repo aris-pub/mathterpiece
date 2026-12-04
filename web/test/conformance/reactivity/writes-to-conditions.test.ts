@@ -49,9 +49,12 @@ describe("rule writes-to-conditions: a number written to a real", () => {
   });
 });
 
-/** The text of n after a write of the value of the expression e by a movement. */
+/** The text of n after a movement writes the value of the expression e to it. The movement writes
+ * a free variable w, which has the type of n without its conditions, so the compiler does not know
+ * the value (rule written-values). */
 function moved(declared: string, e: string): unknown {
-  const [rt, v] = live(`${declared} (string shown (fmt n)) (button b (jump n ${e}))`);
+  const type = declared.slice(1, declared.indexOf(" n "));
+  const [rt, v] = live(`${declared} (${type} w ${e}) (string shown (fmt n)) (button b (jump n w))`);
   new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
   return v("shown");
 }
@@ -125,7 +128,7 @@ describe("rule writes-to-conditions: a whole list written to a list whose items 
   });
 
   it("is brought into the conditions when a movement writes it", () => {
-    const [rt, v] = live("(list[(real (>= 0) (<= 3))] l {1 1}) (button b (jump l {5 5}))");
+    const [rt, v] = live("(list[(real (>= 0) (<= 3))] l {1 1}) (list[real] w {5 5}) (button b (jump l w))");
     new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
     expect(v("l")).toEqual([3, 3]);
   });

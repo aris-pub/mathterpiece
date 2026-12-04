@@ -89,17 +89,22 @@ target is a const variable. `(slider s (. g (concat 'shift-' 'x')) (from 0) (to 
 This rule exists to specify which part of a write the compiler checks, and which part the runtime enforces.
 
 ```{rule} written-values
-The compiler checks a written value against the type of its target without its conditions. Each
-write enforces the conditions while drawing ({numref}`writes-to-conditions`). A real that a movement
-or a control writes to a `ratio` is held as the exact fraction of its binary64 number.
+When a written value is known when compiling, the compiler checks it against the type of its target
+with its conditions, so a value that breaks them is a compile error. Otherwise the compiler checks
+it against the type without its conditions, and each write of it enforces the conditions while
+drawing ({numref}`writes-to-conditions`). A real that a movement or a control writes to a `ratio` is
+held as the exact fraction of its binary64 number.
 ```
 
-So with `(real k 1 (>= 0) (<= 2))`, `(move k (to (* 3 a)))` compiles, and a value below 0 is
-written as 0, and a value above 2 as 2. With an {term}`int` `n`, `(move n (to 2.5))` is a compile
-error, since 2.5 is not an int, and the values between the ends of a movement to `n` are rounded.
-With `(ratio q 1/2)`, a movement of `q` to 1 holds 3/4 when it writes the real 0.75. A
-movement to a list declared `(length 2)` with a `to` of length 3 compiles, and no list of length 3 is
-written.
+So with `(real k 1 (>= 0) (<= 2))` and a free variable `a`, `(move k (to (* 3 a)))` compiles, and a
+value below 0 is written as 0, and a value above 2 as 2. `(move k (to 5))`, `(jump k 5)`,
+`(move k (from 5) (to 1))` and `(select s k (opt 1) (opt 5))` are compile errors, since 5 breaks
+`(<= 2)`. With `(animation go ((real v)) (jump k v))`, `(go 5)` is a compile error, and `(go a)`
+compiles. With an {term}`int` `n`, `(move n (to 2.5))` is a compile error, since 2.5 is not an int,
+and the values between the ends of a movement to `n` are rounded. With `(ratio q 1/2)`, a movement
+of `q` to 1 holds 3/4 when it writes the real 0.75. A movement to a list declared `(length 2)` with
+a `to` of length 3 is a compile error when the `to` is known when compiling. When the `to` reads a
+free variable, it compiles, and no list of length 3 is written.
 
 This rule exists because the runtime clamps each write to the guards of its writer, which is possible only when each guard bounds the written container.
 
@@ -287,7 +292,7 @@ compiler does the following:
 | an argument of a call, or of `(M …)` or `(A …)` for a motif `M` or an animation `A` | a compile error |
 | the body of a function declared with a result type R | when R includes `none`, a call evaluates to `none` where the value of the body breaks C, and the .mtpc holds a `check` for it. Otherwise a compile error |
 | an item of a list `{X…}`, where the expected type is a list type and C is a condition of its item type | a compile error |
-| a value that a writer writes | nothing: each write enforces C while drawing ({numref}`written-values`) |
+| a value that a writer writes, and that is known only while drawing | nothing: each write enforces C while drawing ({numref}`written-values`) |
 ```
 
 So `(real k 5 (<= 3))` is a compile error. With `(real a 1)` and
