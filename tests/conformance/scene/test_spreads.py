@@ -35,6 +35,10 @@ class TestSpreads:
     def test_an_attribute_that_the_group_has_is_not_a_spread(self):
         accepted(TWO + " (string v g.name)")
 
+    def test_an_attribute_that_only_the_scene_has(self):
+        compile_error(TWO + " (color|none v g.background)")
+        compile_error(TWO + " (list[color|none] v g.background)")
+
 
 DIE = "(motif die ((int face 1) (string mark 'a')) (circle c (x face))) "
 
