@@ -5537,7 +5537,12 @@ class _Prover:
                 continue
             value = x.items[1]
             if label == "to":
-                self.check(self.expr(value), _strip(target), value, "the value of a to")
+                # A target means its container, whose type has no none from a copy or a shape
+                # that may be none (Rule what-a-name-means).
+                held = self.container_type(node.items[1]) if not to_none else target
+                if self.is_spread(node.items[1]) and isinstance(_strip(held), ListT):
+                    held = target
+                self.check(self.expr(value), _strip(held), value, "the value of a to")
             elif label in ("duration", "lag"):
                 if self.reads_animation_parameter(value):
                     # Known only at each use of the animation, where it is checked with the
