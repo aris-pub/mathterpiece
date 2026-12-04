@@ -235,6 +235,8 @@ class _Lowerer:
         self.evaluator.attribute = self.attribute_value
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
+        # The types declared with (type …) as rand-seed, or as another such type.
+        self.seed_types: set[int] = set()
         self.motifs: dict[int, Form] = {}
         # The names of the file rand by their keys, and the site of the next random call.
         self.rand_names = {k: t for t, k in resolved.rand.items()}
@@ -278,6 +280,12 @@ class _Lowerer:
                     self.animations[f.items[1].decl] = f
                 if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     self.motifs[f.items[1].decl] = f
+                if _label(f) == "type" and len(f.items) > 2 and isinstance(f.items[1], Def):
+                    base = f.items[2]
+                    if isinstance(base, Name) and base.parts == ("rand-seed",) or (
+                        isinstance(base, Ref) and base.decl in self.seed_types
+                    ):
+                        self.seed_types.add(f.items[1].decl)
         TYPE_NAMES.clear()
         TYPE_NAMES.update({key: f.items[1].text for key, f in self.motifs.items()})
         TYPE_NAMES.update({k: d.text for k, d in resolved.decls.items() if d.kind == "interface"})
@@ -975,7 +983,9 @@ class _Lowerer:
         values = [x for x in node.items[2:] if not _is_condition(x)]
         conditions = [x for x in node.items[2:] if _is_condition(x)]
         attr = Attribute(named or old_type(declared))
-        if _label(node) == "rand-seed":
+        if _label(node) == "rand-seed" or (
+            isinstance(node.items[0], Ref) and node.items[0].decl in self.seed_types
+        ):
             # The prove step reads rand-seed as int, and the .mtpc writes it as its own type, so
             # that a random value can be checked to read a seed (Rule mtpc-random-values).
             attr.type = _as_seed(attr.type)
