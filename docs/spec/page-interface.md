@@ -221,6 +221,58 @@ A listener may be written only in the body of a view, and only in these views:
 A listener may not be written at the top level, and has no `(in …)`. A control is written at the
 top level, and may hold `(in …)` with the names of the views that it belongs to.
 
+## The arguments of a canvas and of a readout
+
+This rule exists to fix the arguments of a canvas, so that the compiler can check every canvas in a source.
+
+````{rule} canvas-signature
+A canvas has this signature ({ref}`signatures`):
+
+```mtp-sig
+(canvas NAME
+  (x:real none) (y:real none) (width:real none) (height:real none)
+  (shift-x:real 0) (shift-y:real 0) (rotate:real 0) (scale-x:real 1) (scale-y:real 1)
+  (pan:bool false)
+  (zoom LO:real HI:real)
+  (doc:string '')
+  ITEMS:(shape|scene|list[shape]|none|on-click|on-drag|on-release|on-dragstart|on-dragend|on-enter|on-leave|on-show|on-hide|on-view|on-ready|on-live|on-quiet|on-pointermove|let|foreach)*)
+```
+
+`x`, `y`, `width` and `height` are the view box of the canvas ({numref}`canvas-view-box`), and a
+canvas with none of them fits its shapes ({numref}`canvas-fit`). `shift-x`, `shift-y`, `rotate`,
+`scale-x` and `scale-y` are the frame of the canvas ({numref}`canvas-fit`), and `(shift P)` sets
+`shift-x` and `shift-y` ({numref}`frames`). `pan` and `zoom` are set by
+{numref}`canvas-pan-and-zoom`. `ITEMS` are the shapes that the runtime draws, each written as an
+expression whose value is a shape, the scene, a list of shapes or `none`, and the listeners of the
+canvas ({numref}`listeners-in-views`). A form in the body whose head is not an argument of a
+canvas, and does not name a declaration, is a compile error that names the head.
+````
+
+So `(canvas v (x -3) (y -2) (width 6) (height 4) (pan true) s)` draws the scene `s` in the box from
+-3 to 3 across, and `(canvas v s (label 'figure'))` is the compile error "a canvas has no argument
+'label'".
+
+This rule exists to fix the arguments of a readout, so that the compiler can check every readout in a source.
+
+````{rule} readout-signature
+A readout has this signature:
+
+```mtp-sig
+(readout NAME VALUE:string
+  (font:font none)
+  (doc:string '')
+  LISTENERS:(on-live|on-quiet|let|foreach)*)
+```
+
+`VALUE` is the text that the runtime shows, and a readout with no `VALUE` is a compile error.
+`font` is the font of the text ({numref}`font-parts`). `LISTENERS` are the listeners of the readout ({numref}`listeners-in-views`). A
+form whose head is not an argument of a readout, and does not name a declaration, is a compile
+error that names the head.
+````
+
+So with `(real a 1)`, `(readout r f'a = {a:.2f}')` shows `a = 1.00`, and `(readout r)` and
+`(readout r f'{a}' (label 'a'))` are compile errors.
+
 ## The view box of a canvas
 
 This rule exists so that the runtime always has a whole box to draw, never part of one.

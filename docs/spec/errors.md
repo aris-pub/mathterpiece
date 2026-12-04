@@ -93,6 +93,11 @@ no message in this spec yet.
 | {numref}`formula-terms` | prove | the string of a formula is not known when compiling | "a formula's LaTeX is known when compiling" |
 | {numref}`display-signature` | prove | the `kind` of a display is not known when compiling | "the kind of a display is known when compiling" |
 | {numref}`display-signature` | prove | the `kind` of a display is not `'block'` or `'inline'` | "the kind of a display is 'block' or 'inline'" |
+| {numref}`display-signature` | prove | a display has no `FORMULA` | "a display takes its formula" |
+| {numref}`display-signature` | rewrite | a form in a display has a head that is not an argument of a display and names no declaration, such as `(label …)` | "a display has no argument 'label'" |
+| {numref}`canvas-signature` | rewrite | a form in a canvas has a head that is not an argument of a canvas and names no declaration, such as `(label …)` | "a canvas has no argument 'label'" |
+| {numref}`readout-signature` | prove | a readout has no `VALUE` | "a readout takes its value, a string" |
+| {numref}`readout-signature` | rewrite | a form in a readout has a head that is not an argument of a readout and names no declaration, such as `(label …)` | "a readout has no argument 'label'" |
 
 ## Names and scope
 

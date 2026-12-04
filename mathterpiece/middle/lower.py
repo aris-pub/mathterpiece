@@ -1777,7 +1777,7 @@ class _Lowerer:
                 toggle[label] = x
             elif label == "font" and kind == "readout":
                 attrs["font"] = self.attribute(x.items[1], old.FONT)
-            elif label in ("doc", "label", "kind"):
+            elif label in ("doc", "kind"):
                 continue
             elif kind == "readout" and "value" not in attrs:
                 attrs["value"] = self.attribute(x, old.STRING)

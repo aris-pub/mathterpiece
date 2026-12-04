@@ -122,5 +122,5 @@ class TestARowAndAColumnAreGroups:
     @pytest.mark.parametrize("kind", ["group", "row", "column"])
     def test_a_foreach_over_a_group(self, kind):
         src = ROW.replace("KIND", kind)
-        compile_error(src + "(foreach m g (readout @'r-{m.name}' m.r))")
-        accepted(src + "(foreach m g.members (readout @'r-{m.name}' m.r))")
+        compile_error(src + "(foreach m g (readout @'r-{m.name}' f'{m.r}'))")
+        accepted(src + "(foreach m g.members (readout @'r-{m.name}' f'{m.r}'))")

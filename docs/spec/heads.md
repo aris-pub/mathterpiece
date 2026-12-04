@@ -35,8 +35,8 @@ The top level of a source holds only forms whose heads are in these tables, with
 
 | Head | Kind | Defined in |
 |---|---|---|
-| `canvas` | core | {doc}`page-interface`, {doc}`lifecycle` |
-| `readout` | core | {doc}`page-interface` |
+| `canvas` | core | {numref}`canvas-signature`, {doc}`page-interface`, {doc}`lifecycle` |
+| `readout` | core | {numref}`readout-signature`, {doc}`page-interface` |
 | `display` | core | {numref}`display-signature`, {doc}`page-interface` |
 | `slider` | core | {doc}`page-interface`, {doc}`reactivity` |
 | `button` | core | {doc}`page-interface`, {doc}`reactivity` |
@@ -289,10 +289,10 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 | `on-drag`, `on-click`, `on-release`, `on-dragstart`, `on-dragend`, `on-enter`, `on-leave`, `on-pointermove` | core | a declaration | {doc}`reactivity`, {doc}`concurrency` |
 | `on-show`, `on-hide`, listeners that play while a canvas starts or stops drawing a shape | core | a declaration | {doc}`reactivity`, {doc}`lifecycle` |
 | `on-view`, `on-ready`, `on-live`, `on-quiet`, listeners on their own view | core | a declaration | {doc}`lifecycle` |
-| `x`, `y`, `width`, `height`, `shift`, `shift-x`, `shift-y`, `rotate`, `scale-x`, `scale-y`, `pan`, `zoom` on a canvas | core | a clause | {doc}`page-interface` |
+| `x`, `y`, `width`, `height`, `shift`, `shift-x`, `shift-y`, `rotate`, `scale-x`, `scale-y`, `pan`, `zoom` on a canvas | core | a clause | {numref}`canvas-signature` |
 | `toggle-duration`, `toggle-ease` | core | a clause | {doc}`time`, {doc}`page-interface` |
-| a name or a compound in a canvas, such as `s`, `{s t}` or `(when c d)` | core | a name or a compound | {doc}`page-interface` |
-| `font` on a readout | core | a clause | {doc}`page-interface` |
+| a name or a compound in a canvas, such as `s`, `{s t}` or `(when c d)` | core | a name or a compound | {numref}`canvas-signature` |
+| `font` on a readout | core | a clause | {numref}`readout-signature` |
 | `kind` on a display | core | a clause | {numref}`display-signature` |
 | a movement on a control or a listener | core | a positional argument of a writer | {doc}`reactivity`, {doc}`time` |
 | the target of `toggle` | core | a name | {doc}`reactivity` |

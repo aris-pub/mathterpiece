@@ -150,13 +150,9 @@ VIEW_HEADS = frozenset({"canvas", "readout", "display"})
 LISTENER_HEADS = frozenset(
     h for h, sigs in SIGNATURES.items() if any("listener" in s["like"] for s in sigs)
 ) | frozenset({"on-view", "on-ready", "on-live", "on-quiet", "on-show", "on-hide"})
-# The named arguments of the heads that have no signature block (docs/spec/heads.md).
-CANVAS_LABELS = frozenset(
-    """x y width height shift shift-x shift-y rotate scale-x scale-y pan zoom toggle-duration
-    toggle-ease doc label""".split()
-)
-READOUT_LABELS = frozenset({"font", "doc", "label"})
-DISPLAY_LABELS = frozenset({"kind", "doc", "label"})
+# Named arguments of a canvas that the compiler takes but that no text of docs/spec describes, so
+# they are not in its signature (Rule canvas-signature).
+CANVAS_UNSPECIFIED = frozenset({"toggle-duration", "toggle-ease"})
 # Forms whose body is a scope of its own (Rule scopes).
 CONDITION_HEADS = frozenset({">=", ">", "<=", "<", "length", "one-of", "const"})
 # (like positioned) stands for (x:real 0) (y:real 0) (docs/spec/scene.md).
@@ -934,18 +930,39 @@ class _Resolver:
         return result
 
     def view(self, node: Form, scope: _Scope, head: str) -> Form:
-        labels = {"canvas": CANVAS_LABELS, "readout": READOUT_LABELS, "display": DISPLAY_LABELS}[
-            head
-        ]
+        labels = set(_merged(head)["named"]) | (CANVAS_UNSPECIFIED if head == "canvas" else set())
         name = self.define(node.items[1], scope, head)
         out = []
         for x in node.items[2:]:
             h = _head(x)
             if h in LISTENER_HEADS:
                 out.append(self.item(x, scope))
+            elif h is not None and h not in labels and not self.known_head(x, scope):
+                message = f"a {head} has no argument {h!r}"
+                if head == "canvas":
+                    raise CompileError(message, x.pos, rules=("canvas-signature",))
+                if head == "readout":
+                    raise CompileError(message, x.pos, rules=("readout-signature",))
+                raise CompileError(message, x.pos, rules=("display-signature",))
             else:
                 out.append(self.named_or_expr(x, scope, labels))
         return Form((node.items[0], name, *out), node.pos)
+
+    def known_head(self, x: Form, scope: _Scope) -> bool:
+        """Whether the head of a form names a declaration, a built-in or a form of the language,
+        so that the form is an expression and not a named argument."""
+        h = _head(x)
+        return (
+            self.kind_of(x.items[0], scope) is not None
+            or h in KEYWORDS
+            or h in OPERATORS
+            or h in BUILTIN_FUNCTIONS
+            or h in CONSTANTS
+            or h in RAND_NAMES
+            or h in SIGNATURES
+            or h in ("concat", "fmt")
+            or self.built_names
+        )
 
     def named_or_expr(self, x: Node, scope: _Scope, labels) -> Node:
         if _head(x) in labels:

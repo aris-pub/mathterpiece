@@ -38,3 +38,17 @@ class TestDisplaySignature:
         e = refused(FORMULA + f"(display d f (kind {kind}))")
         assert "display-signature" in e.rules
         assert "'block' or 'inline'" in str(e)
+
+    def test_a_display_with_no_formula_is_an_error(self):
+        e = refused(FORMULA + "(display d)")
+        assert "display-signature" in e.rules
+        assert "formula" in str(e)
+
+    def test_a_display_with_only_a_kind_is_an_error(self):
+        e = refused(FORMULA + "(display d (kind 'inline'))")
+        assert "display-signature" in e.rules
+
+    def test_a_display_has_no_argument_label(self):
+        e = refused(FORMULA + "(display d f (label 'the formula'))")
+        assert "display-signature" in e.rules
+        assert "no argument 'label'" in str(e)
