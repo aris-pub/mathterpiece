@@ -1,6 +1,7 @@
 """Conformance tests of the rule writer-guards (docs/spec/well-formedness.md)."""
 
 from ._shared import (
+    CompileError,
     accepted,
     compile_error,
     examples,
@@ -296,6 +297,24 @@ class TestParts:
 
     def test_a_guard_in_a_foreach_compares_numbers(self):
         compile_error(button("(foreach i 1 (<= k 'a'))"))
+
+    @pytest.mark.parametrize(
+        "declared", ["(list[int] l {1 2})", "((list[int] (length 2)) l {1 2})"]
+    )
+    @pytest.mark.parametrize(
+        "writer",
+        [
+            "(int n 0 (>= 0) (<= 1)) (button b (move l (to {2 2})) (<= l[n] 3))",
+            "(select se l[0] (opt 1) (opt 2) (<= l[0] 3))",
+            "(button b (move l (to {2 2})) (<= l[0] 3))",
+        ],
+    )
+    def test_an_item_of_a_list(self, declared, writer):
+        # An item of a list is not a container, whether or not the length of the list can change.
+        with pytest.raises(CompileError) as e:
+            accepted(f"{declared} {writer}")
+        assert e.value.rules == ("writer-guards",)
+        assert "a guard compares a container that the writer writes to" in str(e.value)
 
     def test_the_x_of_a_polyline(self):
         src = "(scene s (polyline p (points {[0 0] [1 1]}))) (slider w p.x (from 0) (to 1) "
