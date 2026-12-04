@@ -44,8 +44,8 @@ class TestAnArgumentLeftOut:
     @pytest.mark.parametrize(
         "src, expected",
         [
-            ("(func f ((font k)) k.size) (real v (f))", 16),
-            ("(func f ((font k)) k.size) (real v (f (font_ (size 3))))", 3),
+            ("(func f ((font k)) k.size) (real|none v (f))", 16),
+            ("(func f ((font k)) k.size) (real|none v (f (font_ (size 3))))", 3),
             ("(func f ((color k)) k.r) (real v (f))", 0),
         ],
     )
@@ -70,7 +70,7 @@ class TestAnArgumentLeftOut:
 
     def test_a_font_written_as_an_argument(self):
         before = "(real a 1) (func f ((real t) (font k)) (+ t k.size)) "
-        given = arguments(before + "(real v (f a (font_ (size 3))))")[1]
+        given = arguments(before + "(real|none v (f a (font_ (size 3))))")[1]
         assert given == ["lit", "font", FONT | {"size": 3}]
 
     def test_a_font_parameter_of_a_motif(self):

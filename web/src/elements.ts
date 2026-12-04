@@ -975,6 +975,9 @@ export class MtpReadout extends MtpPart {
     this.say = () => {
       text.data = String(rt.value(readout, "value"));
       for (const [part, css] of Object.entries(fontCss(rt, readout))) this.style.setProperty(`font-${part}`, css);
+      const size = (rt.value(readout, "font") as Record<string, unknown> | null)?.size;
+      if (typeof size === "number") this.style.setProperty("font-size", `${size}px`);
+      else this.style.removeProperty("font-size");
     };
     this.say();
   }

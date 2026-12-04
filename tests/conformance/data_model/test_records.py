@@ -12,7 +12,7 @@ class TestRecords:
         assert (m.id("style.width"), None) in m.get("v").value.deps
 
     def test_an_attribute_of_a_font_is_read(self):
-        accepted(FONT + "(real v serif.size)")
+        accepted(FONT + "(real|none v serif.size)")
 
     @pytest.mark.parametrize(
         "src",

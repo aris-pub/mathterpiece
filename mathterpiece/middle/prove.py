@@ -5257,6 +5257,11 @@ class _Prover:
         elif isinstance(whole, Obj) and whole.kind == "term" and label not in (None, "tex", "name"):
             self.shape_attribute("term", label, key)
             t = signature_type(_merged("term")["named"][label]["value"])
+        elif whole == Obj("font") and label is not None:
+            named = _merged("font")["named"]
+            if label not in named:
+                self.fail(f"a font has no attribute {label!r}", key, rules=("font-parts",))
+            t = signature_type(named[label]["value"])
         return t
 
     def shape_attribute(self, kind: str, label: str, at: Node) -> None:

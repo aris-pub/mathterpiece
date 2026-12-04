@@ -548,7 +548,10 @@
               "maximum": 1000
             },
             "size": {
-              "type": "number"
+              "type": [
+                "number",
+                "null"
+              ]
             }
           },
           "additionalProperties": false

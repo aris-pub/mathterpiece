@@ -469,9 +469,11 @@ export function zoom(rt: Runtime, canvas: number, svg: SVGSVGElement, look: Look
   }
 }
 
-// Font sizes are in screen pixels, whatever the view box.
+// Font sizes are in screen pixels, whatever the view box. A size of none is the size of the text
+// around the canvas, which an em of the SVG element is.
 function fontSize(rt: Runtime, i: number, unitsPerPx: number): string {
-  return String(((rt.value(i, "font") as Record<string, unknown>).size as number) * unitsPerPx);
+  const size = (rt.value(i, "font") as Record<string, unknown>).size as number | null;
+  return size === null ? `${unitsPerPx}em` : String(size * unitsPerPx);
 }
 
 // SVG has no background of its own, so the scene's background is the SVG element's.

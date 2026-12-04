@@ -77,12 +77,14 @@ A font is a record ({numref}`records`) with this signature:
   (family:string|none none)
   (style:(string (one-of 'normal' 'italic' 'oblique')) 'normal')
   (weight:(real (>= 1) (<= 1000)) 400)
-  (size:nonneg 16)
+  (size:nonneg|none 16)
   (doc:string ''))
 ```
 
 A `family` of `none` is the font family of the page where the runtime draws the text, and `size` is
-in screen pixels.
+in screen pixels. A `size` of `none` is the font size of the text around the readout, or around the
+canvas that draws the text. A readout uses the family, the style, the weight and the size of its
+font.
 ````
 
 ## Shapes

@@ -39,4 +39,14 @@ class TestFontParts:
         accepted("(font f (size 12) (doc 'the font of the labels'))")
 
     def test_the_parts_are_read_as_attributes(self):
-        accepted("(font f (size 20)) (real v f.size) (string|none w f.family)")
+        accepted("(font f (size 20)) (real|none v f.size) (string|none w f.family)")
+
+    def test_a_size_of_none(self):
+        assert free(mtpc("(font f (size none))"), "f") == DEFAULT_FONT | {"size": None}
+        accepted("(font f (size none)) (real|none v f.size)")
+        compile_error("(font f (size none)) (real v f.size)")
+
+    def test_the_type_of_a_part(self):
+        compile_error("(font f) (string v f.family)")
+        accepted("(font f) (string|none v f.family) (real w f.weight)")
+        compile_error("(font f) (real v f.width)")

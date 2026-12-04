@@ -186,7 +186,7 @@ A value is written as JSON and read by its type, which is always written with it
 | `bool` | `true`, `false` |
 | `string`, a choice type | a string |
 | `color` | the string `"#rrggbbaa"`. A color whose value is not the same on a light page and on a dark page is the string `"light-dark(#rrggbbaa, #rrggbbaa)"`, with one space after the comma, and the runtime passes it to the browser as written ({numref}`color-functions`) |
-| `font` | `{"family": F, "style": S, "weight": W, "size": Z}`, with F `null` for the font of the page |
+| `font` | `{"family": F, "style": S, "weight": W, "size": Z}`, with F `null` for the font of the page, and Z `null` for the size of the text around it |
 | `point` | `[x, y]` |
 | `list[T]` | an array of values of type T |
 | `transform` | `[a, b, c, d, e, f]`, the matrix of the affine map that takes `[x y]` to `[ax + cy + e, bx + dy + f]` |

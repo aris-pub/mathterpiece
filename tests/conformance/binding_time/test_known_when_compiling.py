@@ -67,7 +67,7 @@ class TestKnownWhenCompiling:
         assert is_bound("(real a 1) (real v (let ((k (* 2 a))) (+ k 1)))", "v")
 
     def test_a_font_is_known_only_while_drawing(self):
-        assert is_bound("(font f (size 12)) (real v f.size)", "v")
+        assert is_bound("(font f (size 12)) (real|none v f.size)", "v")
 
     def test_a_random_call_is_known_only_while_drawing(self):
         assert is_bound("(import rand rand) (rand-seed sd 1) (real v (rand 0 1))", "v")
