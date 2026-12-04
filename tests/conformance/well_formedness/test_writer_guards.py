@@ -168,6 +168,23 @@ class TestAnimationsAndDeclaredMovements:
 
 
 @rule("writer-guards")
+class TestFunctionCalls:
+    # A writer that calls a function writes to what the movements of the function's body write
+    # to, with each parameter taken as its argument.
+
+    @pytest.mark.parametrize("effect", ["(grow)", "(in-order (grow) (wait 1))"])
+    def test_the_container_that_a_function_writes_to(self, effect):
+        src = f"{PLAYED}(func[movement] grow () (move k (to 2))) (button b {effect} "
+        accepted(src + "(<= k 1))")
+        rejected(src + "(<= j 1))")
+
+    def test_an_attribute_of_an_argument(self):
+        src = SHAPES + "(func[movement] grow ((circle q)) (move q.r (to 2))) (button b (grow c) {})"
+        accepted(src.format("(<= c.r 3)"))
+        rejected(src.format("(<= d.r 3)"))
+
+
+@rule("writer-guards")
 class TestParts:
     @pytest.mark.parametrize("target", ["pt.x", "pt[0]"])
     @pytest.mark.parametrize("guard", ["pt.x", "pt[0]"])

@@ -365,18 +365,57 @@ class TestTheBodyOfAnAnimation:
         compile_error("(real k 0) (real j 0) " + f"(animation a () {two.format('k')})")
         accepted("(real k 0) (real j 0) " + f"(animation a () {two.format('j')})")
 
+    @pytest.mark.parametrize("call", ["", "(button b (f))"])
+    def test_a_group_in_the_body_of_a_function(self, call):
+        # The body of a function is checked once, whether or not anything calls it (Rule
+        # check-bodies-once).
+        two = "(at-once (move k (to 1) (duration 1)) (move {} (to 2) (duration 1)))"
+        compile_error(f"(real k 0) (real j 0) (func[movement] f () {two.format('k')}) {call}")
+        accepted(f"(real k 0) (real j 0) (func[movement] f () {two.format('j')}) {call}")
+
     def test_a_parameter_in_the_body_of_an_animation(self):
         src = (
             "(real k 0) (real j 0) (scene s (circle c (r 1)) (circle e (r 1)))"
-            " (animation a ((circle who) (real d 1))"
+            " (animation a ((circle who) (nonneg d 1))"
             " (at-once (move who.r (to 2) (duration d)) (move c.r (to 3) (duration 1))))"
         )
+        # The body is checked once, for every circle (Rule check-bodies-once), and who may be c.
         compile_error(src + " (button b (a c))")
-        accepted(src + " (button b (a e))")
+        compile_error(src + " (button b (a e))")
+        accepted(src.replace("(move c.r", "(move k"))
+
+    @pytest.mark.parametrize("use", ["", "(button b (a 1))"])
+    def test_a_duration_that_reads_a_parameter(self, use):
+        # The first movement of c.r lasts d seconds, and the second starts at 2 seconds, so the
+        # two overlap when d may be above 2.
+        src = (
+            "(scene s (circle c (r 1))) (animation a (({} d 1))"
+            " (at-once (move c.r (to 2) (duration d))"
+            " (in-order (wait 2) (move c.r (to 3) (duration 1)))))"
+        )
+        compile_error(src.format("nonneg") + use)
+        accepted(src.format("(real (>= 0) (<= 2))") + use)
+
+    def test_a_duration_that_reads_a_parameter_in_order(self):
+        # Each movement starts when the one before it ends, whatever d is.
+        accepted(
+            "(scene s (circle c (r 1))) (animation a ((nonneg d 1))"
+            " (in-order (move c.r (to 2) (duration d)) (move c.r (to 3) (duration d))))"
+        )
+
+    def test_a_lag_that_reads_a_parameter(self):
+        # With a lag below 1, the second movement of c.r starts before the first ends.
+        src = (
+            "(scene s (circle c (r 1))) (animation a (({} l 1))"
+            " (with-lag (defaults (lag l))"
+            " (move c.r (to 2) (duration 1)) (move c.r (to 3) (duration 1))))"
+        )
+        compile_error(src.format("nonneg"))
+        accepted(src.format("(real (>= 1))"))
 
     def test_a_duration_given_as_an_argument(self):
         src = (
-            "(real k 0) (animation a ((real d 1)) (move k (to 1) (duration d)))"
+            "(real k 0) (animation a ((nonneg d 1)) (move k (to 1) (duration d)))"
             " (button b (at-once (move k (to 2) (duration %s)) (in-order (wait 2) (a 1))))"
         )
         accepted(src % "1")

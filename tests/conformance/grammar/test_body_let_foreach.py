@@ -75,7 +75,7 @@ class TestBodyLetForeach:
 
     def test_an_animation_in_a_let_keeps_its_values_where_it_is_used(self):
         m = accepted(
-            "(real a 0) (let ((k 2)) (animation go ((real d k)) (move a (to k) (duration d))))"
+            "(real a 0) (let ((k 2)) (animation go ((nonneg d k)) (move a (to k) (duration d))))"
             " (real k const@5) (real v (let ((m (go))) m.duration))"
         )
         assert m.get("v").value.value == 2

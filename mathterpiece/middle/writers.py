@@ -7,9 +7,12 @@ the shape declared with that key."""
 
 from __future__ import annotations
 
+import math
+from dataclasses import dataclass
 from fractions import Fraction
 
 from mathterpiece.errors import CompileError
+from mathterpiece.middle import numbers as num
 from mathterpiece.middle.evaluate import ObjectValue
 from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
 from mathterpiece.middle.types import (
@@ -127,6 +130,8 @@ def check(resolved: Resolved, prover=None) -> set:
             and isinstance(n.items[2], Form)
             and n.items[2].items
         ]
+        w.body_params = {_param(p): p for n in w.bodies for p in _body_params(n)}
+        w.check_bodies()
         w.body_ends()
         w.check_ends()
     return w.written
@@ -252,6 +257,21 @@ def _function_body(node: Node) -> tuple:
     return ()
 
 
+def _body_params(node: Node) -> tuple:
+    """The parameters of a func, an fn or an animation, and () for any other node."""
+    if _label(node) == "animation":
+        params = node.items[2] if len(node.items) > 2 else None
+    elif _function_body(node):
+        # The parameters come right before the body.
+        params = node.items[len(node.items) - len(_function_body(node)) - 1]
+    else:
+        params = None
+    if isinstance(params, Def):
+        # (fn k …) has one parameter, written with no list around it.
+        return (params,)
+    return params.items if isinstance(params, Form) else ()
+
+
 def _members(items) -> list:
     """The members of a movement group, in order, with the items of each let and foreach in
     place of it."""
@@ -307,6 +327,42 @@ def _holds_none(t) -> bool:
     return isinstance(t, ListT) and _holds_none(t.item)
 
 
+@dataclass(frozen=True)
+class _Sum:
+    """A time in seconds that reads durations or lags not known when compiling: const plus the
+    sum of factor * unknown for each pair in terms. Each unknown is at least 0, and its range is
+    kept by _Writers.ranges."""
+
+    const: Fraction
+    terms: tuple = ()
+
+    def __add__(self, other):
+        other = other if isinstance(other, _Sum) else _Sum(Fraction(other))
+        factors = dict(self.terms)
+        for unknown, factor in other.terms:
+            factors[unknown] = factors.get(unknown, 0) + factor
+        terms = tuple(sorted(((u, f) for u, f in factors.items() if f != 0), key=repr))
+        return _Sum(self.const + other.const, terms)
+
+    __radd__ = __add__
+
+    def __mul__(self, number):
+        if isinstance(number, _Sum):
+            return NotImplemented
+        number = Fraction(number)
+        if number == 0:
+            return _Sum(Fraction(0))
+        return _Sum(self.const * number, tuple((u, f * number) for u, f in self.terms))
+
+    __rmul__ = __mul__
+
+    def __sub__(self, other):
+        return self + other * -1
+
+    def __rsub__(self, other):
+        return self * -1 + other
+
+
 # Stands for a built-in constant among the reads of an expression.
 CONSTANT = ("constant",)
 
@@ -355,12 +411,19 @@ class _Writers:
         # Each movement of a movement group that comes right after a jump to the same target,
         # with the to of that jump.
         self.after_jump: dict = {}
-        # The functions, and the animations with parameters. A writer that plays an animation
-        # checks its body with the arguments of that use. The prove step checks the body of a
-        # function, and of an animation that no writer plays, once, for every value of each
-        # parameter (Rules check-bodies-once and none-ends).
+        # The functions, and the animations with parameters, whose movements the prove step checks
+        # once, for every value of each parameter (Rule check-bodies-once), and the keys of their
+        # parameters, each with its declaration.
         self.bodies: list = []
-        self.played: set = set()
+        self.body_params: dict = {}
+        # Whether timeline is checking a body once, so that a duration or a lag that reads a
+        # parameter is an unknown (a _Sum), and the range of each unknown, as (lowest, highest).
+        self.symbolic = False
+        self.ranges: dict = {}
+        # The keys of the variables declared as seeds.
+        self.seeds: list[int] = []
+        # The functions called in an on-show or an on-hide.
+        self.called_in_stand_ins: set[int] = set()
 
     def fail(self, msg: str, node: Node, rules: tuple[str, ...] = ()) -> None:
         raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos, rules)
@@ -743,6 +806,11 @@ class _Writers:
         if len(node.items) > 2 and key is not None:
             d = self.decls.get(key)
             if d is not None and d.kind == "variable":
+                from mathterpiece.middle.prove import _is_seed_type
+
+                seed_types = self.prover.seed_types if self.prover is not None else set()
+                if _is_seed_type(node, seed_types):
+                    self.seeds.append(key)
                 values = [
                     x
                     for x in node.items[2:]
@@ -1010,12 +1078,28 @@ class _Writers:
         another."""
         for x in _walk(node):
             if _label(x) in STAND_INS:
-                todo = self.uses(x)
+                todo = self.uses(x) + self.calls(x)
                 while todo:
                     key = todo.pop().items[0].decl
-                    if key not in self.in_stand_ins:
+                    if key in self.functions:
+                        if key not in self.called_in_stand_ins:
+                            self.called_in_stand_ins.add(key)
+                            body = Form(_function_body(self.functions[key]), x.pos)
+                            todo += self.uses(body) + self.calls(body)
+                    elif key not in self.in_stand_ins:
                         self.in_stand_ins.add(key)
-                        todo += self.uses(self.animations[key])
+                        todo += self.uses(self.animations[key]) + self.calls(self.animations[key])
+
+    def calls(self, node: Node) -> list[Form]:
+        """Each call of a function declared with func in a node."""
+        return [
+            x
+            for x in _walk(node)
+            if isinstance(x, Form)
+            and x.items
+            and isinstance(x.items[0], Ref)
+            and x.items[0].decl in self.functions
+        ]
 
     def animation_use(self, use: Form, args: dict, stand_in: bool) -> None:
         """Rule writable-targets for a use of an animation: its body with each parameter replaced
@@ -1220,11 +1304,15 @@ class _Writers:
         """The targets of the movements of a use of an animation that are attributes of its
         arguments (Rules writable-targets and animation-parameters)."""
         given = self.given(use, args)
-        for m in _walk(Form(self.animations[use.items[0].decl].items[3:], use.pos)):
-            if _label(m) == "move" and len(m.items) > 1 and _label(m.items[1]) == ".":
-                self.target(m.items[1], use, stand_in, given)
-            elif self.is_use(m):
-                self.use_targets(m, given, stand_in)
+        # An argument that reads a parameter of the body that holds the use is checked for every
+        # value of that parameter (Rule check-bodies-once).
+        for choice in self.choices(Form(tuple(given.values()), use.pos)):
+            full = {k: _replaced(v, choice) for k, v in given.items()}
+            for m in _walk(Form(self.animations[use.items[0].decl].items[3:], use.pos)):
+                if _label(m) == "move" and len(m.items) > 1 and _label(m.items[1]) == ".":
+                    self.target(m.items[1], use, stand_in, full)
+                elif self.is_use(m):
+                    self.use_targets(m, full, stand_in)
 
     def use_reads_no_target(self, use: Form, args: dict) -> None:
         """Rule on-view-reads-no-target through a use of an animation: its body with each
@@ -1318,12 +1406,18 @@ class _Writers:
                 )
 
     def written_by(
-        self, node: Node, args: dict, inside: frozenset = frozenset(), each: list | None = None
+        self,
+        node: Node,
+        args: dict,
+        inside: frozenset = frozenset(),
+        called: frozenset = frozenset(),
+        each: list | None = None,
     ) -> set:
-        """What the movements in a node write to, through the animations that it uses and the
-        movements that it names, as pairs of a container and a coordinate. args holds the
-        arguments of the animation whose body holds the node. each, when given, gets each target
-        with what it writes to."""
+        """What the movements in a node write to, through the animations that it uses, the
+        functions that it calls and the movements that it names, as pairs of a container and a
+        coordinate. args holds the arguments of the animation or the function whose body holds
+        the node, and called holds the functions already entered, so that a function that calls
+        itself is entered once. each, when given, gets each target with what it writes to."""
         out = set()
         loops = [n for n in _walk(node) if _label(n) == "foreach" and len(n.items) > 2]
         inside = inside | {f.items[1].decl for f in loops if isinstance(f.items[1], Def)}
@@ -1338,7 +1432,25 @@ class _Writers:
             elif self.is_use(n):
                 given = {k: _replaced(v, args) for k, v in self.given(n, {}).items()}
                 for x in self.animations[n.items[0].decl].items[3:]:
-                    out |= self.written_by(x, given, inside, each)
+                    out |= self.written_by(x, given, inside, called, each)
+            elif (
+                isinstance(n, Form)
+                and n.items
+                and isinstance(n.items[0], Ref)
+                and n.items[0].decl in self.functions
+                and n.items[0].decl not in called
+            ):
+                key = n.items[0].decl
+                function = self.functions[key]
+                given = {}
+                params = _body_params(function)
+                for prm in params:
+                    if isinstance(prm, Form) and len(prm.items) > 2:
+                        given[_param(prm)] = prm.items[2]
+                for prm, arg in zip(params, n.items[1:], strict=False):
+                    given[_param(prm)] = _replaced(arg, args)
+                for x in _function_body(function):
+                    out |= self.written_by(x, given, inside, called | {key}, each)
             out |= found
             if target is not None and each is not None:
                 each.append((target, found))
@@ -1412,7 +1524,6 @@ class _Writers:
             # (A …) is the body of A, with each parameter replaced by its argument (Rule
             # animation-movements).
             use = node if isinstance(node, Form) else Form((node,), node.pos)
-            self.played.add(use.items[0].decl)
             body = [x for x in self.animations[use.items[0].decl].items[3:] if _label(x) != "doc"]
             if len(body) != 1:
                 return None
@@ -1431,11 +1542,15 @@ class _Writers:
                 if isinstance(target, Ref) and target.decl in args:
                     # A seed that is the argument of a parameter (Rule seed-parameters).
                     target = args[target.decl]
-                for each in self.plain(target, args):
-                    containers = self.target(each, node, stand_in, args)
-                    writes |= {(c, self.coordinate(each, c)) for c in containers}
+                # A target that reads a parameter of the body that is checked writes to the
+                # containers of every value of the parameter (Rule check-bodies-once).
+                for given in self.choices(_replaced(target, args)):
+                    full = {**{k: _replaced(v, given) for k, v in args.items()}, **given}
+                    for each in self.plain(_replaced(target, given), full):
+                        containers = self.target(each, node, stand_in, full)
+                        writes |= {(c, self.coordinate(each, c)) for c in containers}
             given = _named(node.items[2:], "duration") or defaults.get("duration")
-            d = Fraction(0) if given is None else _known(_replaced(given.items[1], args))
+            d = Fraction(0) if given is None else self.time(given.items[1], args)
             to = _named(node.items[2:], "to")
             if to is not None and self.none_end(to.items[1], args):
                 self.none_written |= self.end_containers(node, writes, args)
@@ -1467,7 +1582,7 @@ class _Writers:
                 if isinstance(x.items[1], NoneLit):
                     rounds = None
                 else:
-                    rounds = _known(_replaced(x.items[1], args))
+                    rounds = self.time(x.items[1], args)
                     known = rounds is not None
             elif label not in ("lag", "doc"):
                 members.append(x)
@@ -1502,20 +1617,20 @@ class _Writers:
                 continue
             own = _named(m.items[1:], "lag") if isinstance(m, Form) else None
             own = own or inner.get("lag")
-            lag = Fraction(1, 2) if own is None else _known(_replaced(own.items[1], args))
+            lag = Fraction(1, 2) if own is None else self.time(own.items[1], args)
             if result is None or lag is None:
                 known = False
             if not known or not starts:
                 continue
             if placed:
                 before = placed[-1][3]
-                if before is None and lag != 0:
+                if before is None and self.lowest(lag) > 0:
                     # A member after a member that never ends, with a lag, never starts, and
                     # neither does any member after it (Rule lag-starts).
                     starts = False
                     continue
                 if before is not None:
-                    start += lag * before
+                    start = start + self.product(lag, before)
             placed.append((start, result[0], lag, result[1]))
         if not known:
             return None
@@ -1528,7 +1643,13 @@ class _Writers:
             return ([(Fraction(0), None, writes, node)] if writes else []), None
         # Rule group-rounds: each round starts when the round before it ends, at the latest end
         # of its members.
-        length = max((s + d for s, _, _, d in placed), default=Fraction(0))
+        length = self.latest([s + d for s, _, _, d in placed])
+        if isinstance(rounds, _Sum):
+            # The number of rounds reads a parameter, so the group is taken to write to all
+            # its containers from its start to its end.
+            writes = set().union(*(w for _, entries, _, _ in placed for _, _, w, _ in entries))
+            total = self.product(rounds, length)
+            return ([(Fraction(0), total, writes, node)] if writes else []), total
         entries = [
             (k * length + s + a, k * length + s + b, w, move)
             for k in range(int(rounds))
@@ -1622,15 +1743,113 @@ class _Writers:
         spec = _merged(kind)["named"].get(label) if kind is not None else None
         return spec is None or spec.get("default") == "none"
 
+    def check_bodies(self) -> None:
+        """Rules writable-targets and movements-at-once for the movements in the body of each
+        function and each animation with parameters, checked once, with each parameter ranging
+        over every value of its type (Rule check-bodies-once)."""
+        written = set(self.written)
+        self.symbolic = True
+        try:
+            for node in self.bodies:
+                if _label(node) == "animation":
+                    body = node.items[3:]
+                    stand_in = node.items[1].decl in self.in_stand_ins
+                else:
+                    body = _function_body(node)
+                    name = node.items[1]
+                    stand_in = isinstance(name, Def) and name.decl in self.called_in_stand_ins
+                for x in body:
+                    for m in self.walk(x):
+                        if _label(m) == "move" and len(m.items) > 1:
+                            self.body_target(m, stand_in)
+                        elif _label(m) == "with-lag":
+                            self.timeline(m, {}, stand_in)
+        finally:
+            # Writing to a container for one value of a parameter does not make it written.
+            self.written = written
+            self.symbolic = False
+
+    def body_target(self, move: Form, stand_in: bool) -> None:
+        if isinstance(move.items[1], NoneLit):
+            return
+        for given in self.choices(move.items[1]):
+            for target in self.plain(_replaced(move.items[1], given), {}):
+                if not any(
+                    isinstance(r, Ref)
+                    and self.decls.get(r.decl) is not None
+                    and self.decls[r.decl].kind == "binding"
+                    for r in _walk(target)
+                ):
+                    # A target that reads the name of a foreach or a let is checked once it is
+                    # expanded.
+                    self.target(target, move, stand_in)
+
+    def choices(self, node: Node) -> list[dict]:
+        """Each way to give a value to the parameters of a body that a node reads, as a dict from
+        the key of each parameter to its value. A parameter whose values cannot be listed keeps
+        its name."""
+        import itertools
+
+        keys = list(
+            dict.fromkeys(
+                r.decl for r in _walk(node) if isinstance(r, Ref) and r.decl in self.body_params
+            )
+        )
+        values = {}
+        for key in keys:
+            found = self.param_values(key, node.pos)
+            if found is not None:
+                values[key] = found
+        return [
+            dict(zip(values, combo, strict=True)) for combo in itertools.product(*values.values())
+        ]
+
+    def param_values(self, key: int, pos) -> list | None:
+        """Each value of the type of a parameter, as a node, when the values can be listed: each
+        shape of the file of that type, or each choice of a type such as (one-of …). None when
+        the values cannot be listed."""
+        from mathterpiece.middle.prove import _enumerated, _is_seed_type
+
+        if self.prover is None:
+            return None
+        if _is_seed_type(self.body_params.get(key), self.prover.seed_types):
+            # A movement may write to a seed that is the argument of a parameter (Rule
+            # seed-parameters), so the values are the seeds.
+            return [Ref(self.decls[k].text, k, pos) for k in self.seeds]
+        t = without_none(self.prover.types.get(key, UNKNOWN))
+        if t == UNKNOWN:
+            return None
+        if subtype(t, Obj("shape")):
+            return [
+                Ref(self.decls[k].text, k, pos)
+                for k in self.kinds
+                if isinstance(k, int)
+                and self.prover.types.get(k, UNKNOWN) != UNKNOWN
+                and subtype(self.prover.types[k], t)
+            ]
+        found = _enumerated(t)
+        if found is None:
+            return None
+        out: list = []
+        for v in found:
+            if isinstance(v, bool):
+                out.append(BoolLit(v, pos))
+            elif isinstance(v, int):
+                out.append(IntLit(v, pos))
+            elif isinstance(v, str):
+                out.append(StrLit(v, pos))
+            else:
+                return None
+        return out
+
     def body_ends(self) -> None:
-        """Rule none-ends for the movements in the body of a function, and of an animation that
-        no writer plays. Each parameter ranges over every value of its type, and a duration that
-        is not known may be above 0 (Rule check-bodies-once)."""
+        """Rule none-ends for the movements in the body of a function or an animation. Each
+        parameter ranges over every value of its type, and a duration that is not known may be
+        above 0 (Rule check-bodies-once)."""
         for node in self.bodies:
             if _label(node) == "animation":
-                if node.items[1].decl in self.played:
-                    continue
-                # Nothing plays the animation, so its movements write to no container.
+                # The containers to which a use writes none are found at that use, with its
+                # arguments.
                 for x in node.items[3:]:
                     self.body_moves(x, {}, {}, False)
             else:
@@ -1676,24 +1895,23 @@ class _Writers:
 
         if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
             return
-        target = node.items[1]
-        if isinstance(target, Ref) and target.decl in args:
-            target = args[target.decl]
         writes: set = set()
-        if not any(
-            isinstance(r, Ref)
-            and self.decls.get(r.decl) is not None
-            and self.decls[r.decl].kind == "binding"
-            for r in _walk(target)
-        ):
-            # Only the containers are needed here: the targets of a function body are not
-            # checked to be free, and those of an animation are checked by animation_targets.
+        for given in self.choices(_replaced(node.items[1], args)):
+            target = _replaced(_replaced(node.items[1], args), given)
+            if any(
+                isinstance(r, Ref)
+                and self.decls.get(r.decl) is not None
+                and self.decls[r.decl].kind == "binding"
+                for r in _walk(target)
+            ):
+                continue
+            # Only the containers are needed here: check_bodies checks that they are free.
             written = set(self.written)
             try:
-                for each in self.plain(target, args):
-                    writes |= {(c, None) for c in self.target(each, node, True, args)}
+                for each in self.plain(target, {}):
+                    writes |= {(c, None) for c in self.target(each, node, True)}
             except CompileError:
-                writes = set()
+                pass
             finally:
                 self.written = written
         to = _named(node.items[2:], "to")
@@ -2492,6 +2710,81 @@ class _Writers:
                 todo.extend(self.reads.get(shared, ()))
         return out
 
+    def time(self, node: Node, args: dict):
+        """The number of seconds of a duration or a lag, or None when it is not known. While a
+        body is checked once, one that reads a parameter is an unknown, whose range is the range
+        of its type (Rule check-bodies-once)."""
+        from mathterpiece.middle.prove import NOT_KNOWN, _rng
+
+        node = _replaced(node, args)
+        known = _known(node)
+        if known is not None or not self.symbolic:
+            return known
+        v = self.prover.known(node)
+        if v is not NOT_KNOWN:
+            plain = isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
+            return Fraction(v) if plain else None
+        try:
+            r = _rng(self.prover.type_of_node(node))
+        except CompileError:
+            r = None
+        # The prove step checks that a duration and a lag are at least 0.
+        lo = max(Fraction(0), Fraction(r[0])) if r is not None else Fraction(0)
+        hi = Fraction(r[1]) if r is not None and r[1] < num.REAL_LIMIT else math.inf
+        self.ranges[node] = (lo, hi)
+        return _Sum(Fraction(0), ((node, Fraction(1)),))
+
+    def lowest(self, t):
+        """The lowest value that a time may have."""
+        if not isinstance(t, _Sum):
+            return t
+        ends = [self.ranges[u][0 if f > 0 else 1] * f for u, f in t.terms]
+        return t.const + sum(ends, Fraction(0))
+
+    def highest(self, t):
+        """The highest value that a time may have, math.inf when it has no limit."""
+        if not isinstance(t, _Sum):
+            return t
+        ends = [self.ranges[u][1 if f > 0 else 0] * f for u, f in t.terms]
+        return t.const + sum(ends, Fraction(0))
+
+    def product(self, a, b):
+        """a times b, for two times. The product of two unknowns is a new unknown."""
+        if not isinstance(a, _Sum) or not isinstance(b, _Sum):
+            return a * b
+        if not a.terms or not b.terms:
+            return a.const * b if not a.terms else b.const * a
+        unknown = ("product", a, b)
+        highs = (self.highest(a), self.highest(b))
+        # Both times are at least 0, so a highest value of 0 makes the product 0, even when the
+        # other has no limit.
+        high = 0 if 0 in highs else highs[0] * highs[1]
+        self.ranges[unknown] = (self.lowest(a) * self.lowest(b), high)
+        return _Sum(Fraction(0), ((unknown, Fraction(1)),))
+
+    def latest(self, times: list):
+        """The latest of some times: one that is never below any of the others, or a new unknown
+        whose range covers all of them."""
+        if not times:
+            return Fraction(0)
+        for t in times:
+            if all(self.lowest(t - other) >= 0 for other in times):
+                return t
+        unknown = ("latest", tuple(times))
+        self.ranges[unknown] = (
+            max(self.lowest(t) for t in times),
+            max(self.highest(t) for t in times),
+        )
+        return _Sum(Fraction(0), ((unknown, Fraction(1)),))
+
+    def may_be_before(self, a, b) -> bool:
+        """Whether a may be before b, for some values of the unknowns."""
+        return self.lowest(a - b) < 0
+
+    def may_be_equal(self, a, b) -> bool:
+        """Whether a and b may be the same time, for some values of the unknowns."""
+        return self.lowest(a - b) <= 0 <= self.highest(a - b)
+
     def at_once(self, placed: list) -> None:
         """Rule movements-at-once: two movements in two members of one group that write the same
         container may not write at times that overlap. Pairs inside one member are checked with
@@ -2504,15 +2797,17 @@ class _Writers:
                 sj, second, _, _ = placed[j]
                 # A member with a lag of 1 or more starts after the member before it, and so
                 # does every movement inside it (Rule start-order).
-                after = any(placed[m][2] >= 1 for m in range(i + 1, j + 1))
+                after = any(self.lowest(placed[m][2]) >= 1 for m in range(i + 1, j + 1))
                 for a0, a1, aw, _ in first:
                     for b0, b1, bw, move in second:
                         x0, y0 = si + a0, sj + b0
                         x1 = None if a1 is None else si + a1
                         y1 = None if b1 is None else sj + b1
-                        together = x0 == y0 and not after
+                        together = self.may_be_equal(x0, y0) and not after
                         if (
-                            together or (y1 is None or x0 < y1) and (x1 is None or y0 < x1)
+                            together
+                            or (y1 is None or self.may_be_before(x0, y1))
+                            and (x1 is None or self.may_be_before(y0, x1))
                         ) and _same_container(aw, bw):
                             self.fail(
                                 "two movements of one group write the same container at the same"

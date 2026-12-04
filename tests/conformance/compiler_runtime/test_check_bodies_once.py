@@ -55,3 +55,42 @@ class TestProveBodiesOnce:
     def test_the_names_of_the_copies_do_not_make_a_call_known(self):
         down = "(func[int] down ((int m)) (if (<= m 0) 0 (+ 1 (down (- m 1))))) "
         accepted(down + "(foreach i 2 (int @'v{i}' (down (+ 300 i))))")
+
+
+BODY_SCENE = "(real k 1 (>= 0)) (scene s (circle c (r (+ k 1)) (fill #'blue')) (circle e (r 1)))\n"
+
+
+@rule("check-bodies-once")
+class TestTheMovementsOfABody:
+    # An animation is checked once, as a function is, and not again at each use.
+
+    def test_a_to_that_may_be_none_in_an_animation_that_is_played(self):
+        play = (
+            "(animation a (({} to-c)) (move c.fill (to to-c) (duration 1))) (button b (a #'red'))"
+        )
+        compile_error(BODY_SCENE + play.format("color|none"))
+        accepted(BODY_SCENE + play.format("color"))
+
+    def test_a_target_that_is_not_free_in_a_function(self):
+        grow = "(func[movement] grow () (move {}.r (to 3) (duration 1))) (button b (grow))"
+        compile_error(BODY_SCENE + grow.format("c"))
+        accepted(BODY_SCENE + grow.format("e"))
+
+    def test_a_duration_in_an_animation_that_nothing_plays(self):
+        a = "(animation a (({} d 1)) (move c.fill (to #'red') (duration d)))"
+        compile_error(BODY_SCENE + a.format("real"))
+        compile_error(BODY_SCENE + a.format("real") + "(button b (a 2))")
+        accepted(BODY_SCENE + a.format("nonneg") + "(button b (a 2))")
+
+    @pytest.mark.parametrize("body", ["(animation a", "(func[movement] a"])
+    def test_a_target_that_reads_a_parameter_is_checked_for_each_shape_of_its_type(self, body):
+        src = f"{body} ((circle w)) (move w.r (to 3) (duration 1))) (button b (a e))"
+        compile_error(BODY_SCENE + src)
+        accepted(BODY_SCENE.replace("(+ k 1)", "2") + src)
+
+    def test_two_parameters_that_may_name_one_shape(self):
+        src = (
+            "(animation a ((circle p) (circle q)) (at-once (move p.r (to 3) (duration 1))"
+            " (move q.r (to 2) (duration 1)))) (button b (a c e))"
+        )
+        compile_error(BODY_SCENE.replace("(+ k 1)", "2") + src)
