@@ -429,7 +429,7 @@ class TestNamesBuiltFromValues:
     @pytest.mark.parametrize("k", [0, 1])
     def test_two_movements_at_once(self, k):
         src = REALS.format(0) + (
-            "(button b (at-once (move @'v-{0}' (to 1)) (move @'v-{%d}' (to 2))))" % k
+            f"(button b (at-once (move @'v-{{0}}' (to 1)) (move @'v-{{{k}}}' (to 2))))"
         )
         compile_error(src) if k == 0 else accepted(src)
 

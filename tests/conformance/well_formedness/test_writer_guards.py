@@ -182,7 +182,7 @@ class TestParts:
     @pytest.mark.parametrize("guard", ["rc.v.x", "rc.v[0]"])
     def test_the_x_of_a_point_in_a_record(self, target, guard):
         writer = (
-            f"(button b (move rc.v (to [1 1])) {{}})"
+            "(button b (move rc.v (to [1 1])) {})"
             if target == "rc.v"
             else f"(slider sl {target} (from 0) (to 1) {{}})"
         )
