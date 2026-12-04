@@ -2414,6 +2414,10 @@ class _Prover:
                 spec = named[label]
                 if kind in CONTROLS and len(x.items) != 2:
                     self.wrong_control(f"({label} …) holds one value", x, kind)
+                if kind in WRITERS and label != "as" and len(x.items) != 2:
+                    self.fail(
+                        f"({label} …) holds one value", x, rules=(_listener_arguments(kind, label),)
+                    )
                 values = [self.expr(v) for v in x.items[1:]]
                 if kind == "bezier" and label == "controls" and values:
                     # A bezier has one control or two, a number known when compiling (Rule
@@ -6889,6 +6893,17 @@ def _substituted(node: Node, key: int, value: Node) -> Node:
     if isinstance(node, Form):
         return Form(tuple(_substituted(x, key, value) for x in node.items), node.pos)
     return node
+
+
+def _listener_arguments(kind: str, label: str) -> str:
+    """The label of the rule that gives a named argument of a listener of this kind."""
+    if label == "stop-propagation":
+        return "listener-signatures"
+    if kind in ("on-show", "on-hide"):
+        return "view-listener-signatures"
+    if kind in ("on-view", "on-ready", "on-live", "on-quiet"):
+        return "view-listener-arguments"
+    return "listener-arguments"
 
 
 def _is_condition(x: Node) -> bool:
