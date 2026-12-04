@@ -1570,6 +1570,18 @@ class _Writers:
             owners += self.shapes_in(self.nodes[owner], env)
         for one, values in owners:
             self.body_targets(one, values, label, node, stand_in)
+            template = self.templates.get(self.template_of.get(one))
+            if (
+                template is not None
+                and self.prover is not None
+                and self.prover.counts_with(template, label)
+            ):
+                self.fail(
+                    f"a foreach in the {_label(template)} counts with {label}, which has no upper"
+                    f" bound, so no writer may write to {label}",
+                    node,
+                    rules=("foreach-bounded-length",),
+                )
         out = []
         for one, values in owners:
             for each in labels:

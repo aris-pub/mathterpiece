@@ -616,6 +616,10 @@ class _Prover:
         self.with_default: set[int] = set()
         # The parameters whose default is written const@D (Rule const-value).
         self.const_params: set[int] = set()
+        # The parameters of motifs that the count of a foreach reads when the count has no upper
+        # bound, so that each shape declared with the motif must know them when compiling (Rule
+        # foreach-bounded-length).
+        self.counted_params: set[int] = set()
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
@@ -1316,8 +1320,28 @@ class _Prover:
                 self.check(values[0], expected, x.items[1], f"the argument {label}")
             if values and label in self.const_param_labels(template):
                 self.known_argument(x.items[1], label)
+            if values and self.counts_with(template, label) and self.read_while_drawing(x.items[1]):
+                self.fail(
+                    f"a foreach in the {kind} counts with {label}, which has no upper bound, so"
+                    f" the argument {label} must be known when compiling",
+                    x.items[1],
+                    rules=("foreach-bounded-length",),
+                )
         given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) > 1}
         self.check_colors_of_instance(template, given)
+
+    def counts_with(self, template: Form, label: str) -> bool:
+        """Whether a foreach in the body of a motif, or of the motif of a variant, counts with the
+        parameter label, and the count has no upper bound (Rule foreach-bounded-length)."""
+        for prm in template.items[2].items:
+            if self.decls[_param_key(prm)].text == label:
+                return _param_key(prm) in self.counted_params
+        body = next((x for x in template.items[3:] if _label(x) not in ("as", "doc")), None)
+        if _label(template) == "variant" and isinstance(body, Form):
+            base = body.items[0]
+            if isinstance(base, Ref) and base.decl in self.templates:
+                return self.counts_with(self.templates[base.decl], label)
+        return False
 
     def const_param_labels(self, template: Form) -> set:
         """The labels of the const parameters of a motif, a variant or the motif that a variant
@@ -2932,6 +2956,14 @@ class _Prover:
                         node.items[2],
                         rules=("foreach-bounded-length",),
                     )
+                if r is None or r[1] >= num.REAL_LIMIT:
+                    self.counted_params |= {
+                        x.decl
+                        for x in _walk_nodes(node.items[2])
+                        if isinstance(x, Ref)
+                        and x.decl in self.motif_params
+                        and x.decl not in self.const_params
+                    }
                 self.types[name.decl] = (
                     _ranged(INT, (0, max(r[1] - 1, 0))) if r is not None else NoRange(INT)
                 )
