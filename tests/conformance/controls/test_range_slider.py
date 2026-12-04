@@ -60,3 +60,29 @@ class TestRangeSlider:
             f"(range-slider f {targets} (from 0) (to 1))"
         )
         broken_rule(src, "names-from-values")
+
+
+GROUPS = (
+    "(scene s (group g (circle a (r 1)) (circle b (r 2))) "
+    "(group h (circle c (r 2)) (circle d (r 3)))) "
+)
+
+
+@rule("range-slider")
+@rule("spreads")
+class TestARangeSliderOnSpreads:
+    @pytest.mark.parametrize("targets", ["g.r h.r", "g.r c.r", "c.r h.r"])
+    def test_low_and_high_may_each_be_a_spread(self, targets):
+        o = control(GROUPS + f"(range-slider f {targets} (from 0) (to 3))")
+        assert [o["low"][1], o["high"][1]] == ["r", "r"]
+
+    def test_a_spread_writes_to_the_group(self):
+        o = control(GROUPS + "(range-slider f g.r h.r (from 0) (to 3))")
+        assert o["low"][0] != o["high"][0]
+
+    def test_a_spread_with_a_bound_member_is_an_error(self):
+        src = (
+            "(scene s (group g (circle a (r 1)) (circle b (r (+ a.r 1)))) (circle c (r 2))) "
+            "(range-slider f c.r g.r (from 0) (to 3))"
+        )
+        broken_rule(src, "writable-targets")

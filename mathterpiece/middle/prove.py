@@ -2742,7 +2742,7 @@ class _Prover:
         chooses: that of the target, and for a multi-select that of its items."""
         t = self.container_type(x)
         self.no_drawn_name(x, f"the {slot['name']} of a writer")
-        if slot["name"] == "TARGET":
+        if slot["name"] in ("TARGET", "LOW", "HIGH"):
             if self.is_spread(x) and isinstance(_strip(without_none(t)), ListT):
                 # A control that writes to a spread writes to each member (Rule spreads).
                 t = self.written_type(x, without_none(t))

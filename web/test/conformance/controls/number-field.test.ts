@@ -203,3 +203,42 @@ describe("rule number-field: a source that the compiler compiles", () => {
     expect(valueOf(model, "n")).toBe(3);
   });
 });
+
+describe("rule number-field: a number field whose target stands for several containers", () => {
+  function spread(radii: [number, number], args = "") {
+    const source = `(scene sc (group g (circle a (r ${radii[0]})) (circle b (r ${radii[1]})))) (number-field f g.r ${args})`;
+    const model = page(`<mtp-number-field model="m" name="f"></mtp-number-field>`, compile(source));
+    const rt = model.runtime!;
+    return { rt, radii: () => ["a", "b"].map((n) => rt.value(rt.id(n), "r")) };
+  }
+
+  it("is empty, and gives a screen reader no value, while they hold different values (rule jumper-roles)", () => {
+    spread([1, 2]);
+    expect(document.querySelector("mtp-number-field .mtp-error")).toBeNull();
+    expect(box().value).toBe("");
+    expect(box().hasAttribute("aria-valuenow")).toBe(false);
+    expect(box().hasAttribute("aria-valuetext")).toBe(false);
+  });
+
+  it("is empty with (typing false) too", () => {
+    spread([1, 2], "(typing false)");
+    expect(input("mtp-number-field", "value").textContent).toBe("");
+  });
+
+  it("writes a committed value to each of them, and then shows it", () => {
+    const { radii } = spread([1, 2]);
+    typeInto(box(), "1.5");
+    enter(box());
+    expect(radii()).toEqual([1.5, 1.5]);
+    expect(box().value).toBe("1.5");
+    expect(box().getAttribute("aria-valuenow")).toBe("1.5");
+    expect(outlined()).toBe(false);
+  });
+
+  it("shows their value while they all hold the same one", () => {
+    const { rt } = spread([2, 2]);
+    expect(box().value).toBe("2.0");
+    rt.write(rt.id("b"), "r", 1);
+    expect(box().value).toBe("");
+  });
+});

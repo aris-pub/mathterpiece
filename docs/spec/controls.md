@@ -105,6 +105,10 @@ interval, so it wraps. On both:
   and none when there is no step.
 - A slider or a dial with no `(priority …)` has the priority 700 while the reader holds its thumb, and
   the priority of {numref}`control-arguments` at every other moment.
+
+When the target of a slider stands for several containers ({numref}`writable-targets`), the slider
+shows no thumb while they hold different values, and shows their value while they all hold the same
+one. A value that the reader sets is written to each of them, and the slider then shows it.
 ```
 
 This rule exists to specify how the runtime keeps the two values of a range slider in order.
@@ -112,7 +116,9 @@ This rule exists to specify how the runtime keeps the two values of a range slid
 ```{rule} range-slider
 A range slider has two thumbs on one straight track and writes to `LOW` and `HIGH`. A thumb dragged into
 the other stops there, so `LOW` is never above `HIGH`. A press on the track away from both thumbs
-moves the nearer one there.
+moves the nearer one there. When `LOW` or `HIGH` stands for several containers
+({numref}`writable-targets`), its thumb works as the thumb of a slider does
+({numref}`slider-and-dial`): it is not shown while they hold different values.
 ```
 
 This rule exists to specify every way in which the reader changes a number field, and when the runtime writes the value.
@@ -129,6 +135,9 @@ its label (scrubbing), one step every few pixels. The mouse wheel does not chang
 - A committed value is written by {numref}`writes-to-conditions`. When it is refused or brought into
   range, the field shows the target's value, its box shows a red outline for a moment, and a screen
   reader is told the same.
+- When the target stands for several containers ({numref}`writable-targets`), the field is empty
+  while they hold different values, and shows their value while they all hold the same one. A
+  committed value is written to each of them, and the field then shows it.
 ```
 
 This rule exists to specify when the runtime writes the text of a text field, and what it shows when the text is refused.

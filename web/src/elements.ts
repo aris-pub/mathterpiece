@@ -1964,6 +1964,24 @@ function targetType(rt: Runtime, [id, attr]: Target): Type {
   return rt.typeOf(rt.holders(id, attr)[0] ?? id, attr) ?? "real";
 }
 
+/** The numbers held by the containers of a target. A spread such as g.r has one container for
+ * each shape that it writes to (docs/spec/scene.md, rule spreads), and rt.value cannot read it. */
+function numbersOf(rt: Runtime, [id, attr]: Target): number[] {
+  return rt
+    .holders(id, attr)
+    .map((h) => rt.value(h, attr))
+    .filter((v): v is number => typeof v === "number");
+}
+
+/** The number that every container of a target holds, or null while they hold different numbers
+ * (docs/spec/controls.md, rules slider-and-dial and number-field). Gives the fallback when no
+ * container holds a number. */
+function sharedNumber(rt: Runtime, target: Target, fallback: number): number | null {
+  const values = numbersOf(rt, target);
+  if (values.length === 0) return fallback;
+  return values.every((v) => v === values[0]) ? values[0]! : null;
+}
+
 /** A value brought into the writer's guards on its target (docs/spec/well-formedness.md, rule
  * writer-guards). */
 function guarded(rt: Runtime, writer: Obj, [id, attr]: Target, v: unknown): unknown {
@@ -2055,11 +2073,20 @@ function makeThumb(input: string): HTMLSpanElement {
   return thumb;
 }
 
-function setThumb(thumb: HTMLElement, v: number, min: number, max: number, text: string, on: boolean): void {
-  thumb.setAttribute("aria-valuenow", String(v));
+/** Sets a thumb's value for a screen reader. A null value is a target whose containers hold
+ * different values: the thumb is then not drawn and has no value (docs/spec/accessibility.md, rule
+ * jumper-roles), but it keeps the focus and the keys. */
+function setThumb(thumb: HTMLElement, v: number | null, min: number, max: number, text: string, on: boolean): void {
+  if (v === null) {
+    thumb.removeAttribute("aria-valuenow");
+    thumb.removeAttribute("aria-valuetext");
+  } else {
+    thumb.setAttribute("aria-valuenow", String(v));
+    thumb.setAttribute("aria-valuetext", text);
+  }
+  thumb.toggleAttribute("data-mtp-mixed", v === null);
   thumb.setAttribute("aria-valuemin", String(min));
   thumb.setAttribute("aria-valuemax", String(max));
-  thumb.setAttribute("aria-valuetext", text);
   thumb.tabIndex = on ? 0 : -1;
   if (on) thumb.removeAttribute("aria-disabled");
   else thumb.setAttribute("aria-disabled", "true");
@@ -2119,33 +2146,41 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     const int = targets.every((t) => rt.core(targetType(rt, t)) === "int");
     return { lo: rt.value(id, "from") as number, hi: rt.value(id, "to") as number, step, int, wrap: false };
   };
-  const valueOfTarget = (k: number): number => {
-    const v = rt.value(targets[k]![0], targets[k]![1]);
-    return typeof v === "number" ? v : scale().lo;
+  // The value of a target, or null while its containers hold different values.
+  const valueOfTarget = (k: number): number | null => sharedNumber(rt, targets[k]!, scale().lo);
+  const valuesOfTarget = (k: number): number[] => {
+    const values = numbersOf(rt, targets[k]!);
+    return values.length ? values : [scale().lo];
   };
   let held = false;
   const refresh = () => {
     const s = scale();
     const on = usable(rt, id);
     const name = labelOf(rt, id);
-    const u = targets.map((_, k) => fractionOf(s, valueOfTarget(k)));
+    const values = targets.map((_, k) => valueOfTarget(k));
+    const u = values.map((v) => fractionOf(s, v ?? s.lo));
     thumbs.forEach((thumb, k) => {
-      const v = valueOfTarget(k);
+      const v = values[k] ?? null;
+      const text = v === null ? "" : shownNumber(rt, targetType(rt, targets[k]!), v);
       thumb.style.setProperty("--u", String(u[k]));
-      setThumb(thumb, v, Math.min(s.lo, s.hi), Math.max(s.lo, s.hi), shownNumber(rt, targetType(rt, targets[k]!), v), on);
+      setThumb(thumb, v, Math.min(s.lo, s.hi), Math.max(s.lo, s.hi), text, on);
       if (ranged) thumb.setAttribute("aria-label", `${name}${name ? ", " : ""}${k === 0 ? "low" : "high"}`);
     });
-    track.style.setProperty("--a", String(ranged ? Math.min(u[0]!, u[1]!) : 0));
-    track.style.setProperty("--b", String(ranged ? Math.max(u[0]!, u[1]!) : u[0]!));
+    // The fill runs up to the thumbs, so there is none while a thumb is not drawn.
+    const mixed = values.includes(null);
+    track.style.setProperty("--a", String(ranged && !mixed ? Math.min(u[0]!, u[1]!) : 0));
+    track.style.setProperty("--b", String(mixed ? 0 : ranged ? Math.max(u[0]!, u[1]!) : u[0]!));
     track.toggleAttribute("data-disabled", !on);
     ticks.set(s, tickValues(s, rt.value(id, "ticks") as number | null));
     label.follow();
     state({ inactive: !activeOf(rt, id), held });
   };
-  // A range slider's low thumb stops at the high one, and the high one at the low one.
+  // A range slider's low thumb stops at the high one, and the high one at the low one. When the
+  // containers of the other target hold different values, the thumb stops at the nearest of them,
+  // so that LOW is never above HIGH in any container.
   const kept = (k: number, v: number): number => {
     if (!ranged) return v;
-    return k === 0 ? Math.min(v, valueOfTarget(1)) : Math.max(v, valueOfTarget(0));
+    return k === 0 ? Math.min(v, ...valuesOfTarget(1)) : Math.max(v, ...valuesOfTarget(0));
   };
   const write = (k: number, v: number) => {
     // A held thumb becomes a writer at its first change of value (the author, 2026-11-12), so a
@@ -2164,7 +2199,7 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     // A press on a range slider's track off its thumbs moves the nearer thumb there (the
     // author, 2026-11-26).
     const s = scale();
-    const k = hit >= 0 ? hit : ranged ? pressedThumb(valueOfTarget(0), valueOfTarget(1), s.lo + along(e) * (s.hi - s.lo)) : 0;
+    const k = hit >= 0 ? hit : ranged ? pressedThumb(Math.max(...valuesOfTarget(0)), Math.min(...valuesOfTarget(1)), s.lo + along(e) * (s.hi - s.lo)) : 0;
     e.preventDefault();
     thumbs[k]!.focus();
     held = true;
@@ -2187,7 +2222,8 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
       e.preventDefault();
       if (!usable(rt, id)) return;
       const s = scale();
-      write(k, move === "start" ? snap(s, s.lo) : move === "end" ? snap(s, s.hi) : stepFrom(s, valueOfTarget(k), move));
+      // A thumb that shows no value steps from the start of the track.
+      write(k, move === "start" ? snap(s, s.lo) : move === "end" ? snap(s, s.hi) : stepFrom(s, valueOfTarget(k) ?? s.lo, move));
     }),
   );
   refresh();
@@ -2407,10 +2443,10 @@ export class MtpNumberField extends MtpPart {
     wrap.append(label.span, box, live);
     this.replaceChildren(wrap);
 
-    const now = (): number => {
-      const v = rt.value(target[0], target[1]);
-      return typeof v === "number" ? v : 0;
-    };
+    // The target's value, or null while its containers hold different values.
+    const shown = (): number | null => sharedNumber(rt, target, 0);
+    // A field that shows no value steps from 0.
+    const now = (): number => shown() ?? 0;
     const step = () => rt.value(id, "step") as number;
     // Whether the box holds text typed and not yet committed: it then shows that text.
     let dirty = false;
@@ -2444,13 +2480,18 @@ export class MtpNumberField extends MtpPart {
     };
     this.refresh = () => {
       const field = follow();
-      const v = now();
-      const text = shownNumber(rt, type, v);
+      const v = shown();
+      const text = v === null ? "" : shownNumber(rt, type, v);
       if (field instanceof HTMLInputElement) {
         if (!dirty && field.value !== text) field.value = text;
       } else field.textContent = text;
-      field.setAttribute("aria-valuenow", String(v));
-      field.setAttribute("aria-valuetext", text);
+      if (v === null) {
+        field.removeAttribute("aria-valuenow");
+        field.removeAttribute("aria-valuetext");
+      } else {
+        field.setAttribute("aria-valuenow", String(v));
+        field.setAttribute("aria-valuetext", text);
+      }
       const on = usable(rt, id);
       if (field instanceof HTMLInputElement) field.disabled = !on;
       else {
@@ -2479,9 +2520,12 @@ export class MtpNumberField extends MtpPart {
       const v = parseNumber(typed);
       if (v !== null && usable(rt, id)) jumpTo(rt, scheduler, this, obj, target, v);
       this.refresh();
-      const text = shownNumber(rt, type, now());
+      const after = shown();
+      const text = after === null ? "" : shownNumber(rt, type, after);
       if (field instanceof HTMLInputElement) field.value = text;
-      if (v === null || !equal(now(), v)) refuse(box, live, `${typed.trim()} is not allowed. The value is ${text}.`);
+      if (v === null || after === null || !equal(after, v)) {
+        refuse(box, live, `${typed.trim()} is not allowed.${after === null ? "" : ` The value is ${text}.`}`);
+      }
     };
     const press = (e: KeyboardEvent) => {
       if (e.key === "Enter" && field instanceof HTMLInputElement) {

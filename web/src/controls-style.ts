@@ -345,6 +345,10 @@ mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width:
 :is(${JUMPERS})[data-mtp-held] .mtp-thumb:focus::after, :is(${JUMPERS}) .mtp-thumb:active::after { width: 10px; height: 10px; }
 :is(${JUMPERS})[data-mtp-held] .mtp-thumb:focus { cursor: grabbing; }
 :is(${JUMPERS}) .mtp-thumb:focus-visible { outline: 2px solid var(--border-action, Highlight); outline-offset: 2px; }
+/* A thumb whose target's containers hold different values is not drawn. It keeps its focus
+   outline, so that a reader who uses the keyboard can still find it. */
+:is(${JUMPERS}) .mtp-thumb[data-mtp-mixed] { background: none; box-shadow: none; }
+:is(${JUMPERS}) .mtp-thumb[data-mtp-mixed]::after { display: none; }
 :is(${JUMPERS}) [data-disabled], :is(${JUMPERS}) :disabled { cursor: not-allowed; opacity: 0.5; }
 :is(${JUMPERS}) [data-disabled] .mtp-thumb { cursor: not-allowed; }
 
