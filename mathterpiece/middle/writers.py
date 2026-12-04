@@ -399,9 +399,20 @@ class _Writers:
         of its copy."""
         if not self.keys_read(node):
             return []
-        copies = self.prover.copies_read[id(node)][1]
         values = self.prover.copy_values_of
-        return [(k, values.get((k, text), {})) for k, text in copies if k in self.kinds]
+        return [
+            (k, values.get((k, text), {})) for k, text in self.copies_named(node) if k in self.kinds
+        ]
+
+    def copies_named(self, node: Node) -> list:
+        """Each (key, name) that a name built from values may name. In a copy of a foreach in
+        which the string of a (name S) is known, only the declaration of that name."""
+        copies = list(self.prover.copies_read[id(node)][1])
+        if self.copy and _label(node) == "name" and len(node.items) == 2:
+            text = self.prover.text_in(node.items[1], self.copy)
+            if isinstance(text, str) and "." not in text:
+                return [(k, first) for k, first in copies if first == text]
+        return copies
 
     def copy_containers(self, node: Node) -> list:
         """The containers of the copies of a foreach that a name built from values names, or the
@@ -420,7 +431,7 @@ class _Writers:
             ]
         return [
             ("v", k, text)
-            for k, text in (self.prover.copies_read[id(node)][1] if self.keys_read(node) else ())
+            for k, text in (self.copies_named(node) if self.keys_read(node) else ())
             if k in self.decls and self.decls[k].kind == "variable"
         ]
 
@@ -833,6 +844,14 @@ class _Writers:
             # A movement of an on-show or an on-hide may write to a bound attribute, so the body
             # of an animation used in one is checked at each use only.
             self.animation_targets(node, {}, node.items[1].decl in self.in_stand_ins)
+            if isinstance(node.items[2], Form) and not node.items[2].items:
+                # The body of an animation with no parameters is the same at each use, so it is
+                # checked once here, used or not (Rule movements-at-once).
+                self.timeline(
+                    Ref(node.items[1].text, node.items[1].decl, node.pos),
+                    {},
+                    node.items[1].decl in self.in_stand_ins,
+                )
         for x in node.items[1:]:
             self.writers(x, stand_in)
 
@@ -991,6 +1010,7 @@ class _Writers:
                 )
             elif self.is_use(x):
                 self.use_targets(x, {}, stand_in)
+                self.timeline(x, {}, stand_in)
             elif isinstance(x, Form) and isinstance(x.items[0], Ref) and kind in WRITERS:
                 # A guard must be one of the four comparisons (Rule writer-guards).
                 if (
@@ -1215,23 +1235,43 @@ class _Writers:
             out += self.attribute_target(owner, env, label, node, True)
         return out
 
-    def timeline(self, node: Form, defaults: dict, stand_in: bool):
+    def timeline(self, node: Node, defaults: dict, stand_in: bool, args: dict | None = None):
         """The writes of a movement, each (start, end, writes, move) relative to the start of the
         movement, and its duration. An end or a duration is None when it never comes. The writes
         are pairs (container, coordinate), with the coordinate None for the whole container. The
         result is None when a duration, a lag or a rounds is not a known number. Rule
-        movements-at-once is checked for each movement group inside the movement."""
+        movements-at-once is checked for each movement group inside the movement. args holds the
+        arguments of the animation whose body holds the movement."""
+        args = args or {}
+        if self.is_use(node) or isinstance(node, Ref) and node.decl in self.animations:
+            # (A …) is the body of A, with each parameter replaced by its argument (Rule
+            # animation-movements).
+            use = node if isinstance(node, Form) else Form((node,), node.pos)
+            body = [x for x in self.animations[use.items[0].decl].items[3:] if _label(x) != "doc"]
+            if len(body) != 1:
+                return None
+            return self.timeline(body[0], defaults, stand_in, self.given(use, args))
+        if isinstance(node, Ref) and node.decl in self.movements:
+            form = self.movements[node.decl]
+            move = Form((Name(("move",), form.pos), *form.items[2:]), form.pos)
+            return self.timeline(move, defaults, stand_in)
         if _label(node) == "move":
             writes = set()
             if len(node.items) > 1 and not isinstance(node.items[1], NoneLit):
-                for target in self.plain(node.items[1], {}):
-                    containers = self.target(target, node, stand_in)
-                    writes |= {(c, self.coordinate(target, c)) for c in containers}
+                target = node.items[1]
+                if isinstance(target, Ref) and target.decl in args:
+                    # A seed that is the argument of a parameter (Rule seed-parameters).
+                    target = args[target.decl]
+                for each in self.plain(target, args):
+                    containers = self.target(each, node, stand_in, args)
+                    writes |= {(c, self.coordinate(each, c)) for c in containers}
             given = _named(node.items[2:], "duration") or defaults.get("duration")
-            d = Fraction(0) if given is None else _known(given.items[1])
+            d = Fraction(0) if given is None else _known(_replaced(given.items[1], args))
             if d is None:
                 return None
             return ([(Fraction(0), d, writes, node)] if writes else []), d
+        if _label(node) != "with-lag":
+            return None
         inner, rounds, members, known = {}, Fraction(1), [], True
         for x in node.items[1:]:
             label = _label(x)
@@ -1241,7 +1281,7 @@ class _Writers:
                 if isinstance(x.items[1], NoneLit):
                     rounds = None
                 else:
-                    rounds = _known(x.items[1])
+                    rounds = _known(_replaced(x.items[1], args))
                     known = rounds is not None
             elif label not in ("lag", "doc"):
                 members.append(x)
@@ -1249,23 +1289,29 @@ class _Writers:
         # them (Rule lag-starts).
         placed: list = []
         starts, start = True, Fraction(0)
-        members, counted = self.copied_members(members, frozenset())
+        members, counted = self.copied_members(members, frozenset(), {})
         found: dict = {}
-        for m, names in members:
-            if _label(m) not in ("move", "with-lag"):
-                known = False
-                if self.is_use(m):
-                    self.use_targets(m, {}, stand_in)
-                continue
+        for m, names, env in members:
+            if self.is_use(m):
+                self.use_targets(m, args, stand_in)
             # The defaults of a group apply to its members only (Rule movement-defaults).
-            if id(m) not in found:
-                result = self.timeline(m, inner if _label(m) == "move" else {}, stand_in)
-                found[id(m)] = self.in_each_copy(result, names)
-            result = found[id(m)]
+            here = (id(m), repr(sorted(env.items(), key=repr)))
+            if here not in found:
+                outside = self.copy
+                self.copy = {**outside, **env}
+                try:
+                    result = self.timeline(
+                        m, inner if _label(m) != "with-lag" else {}, stand_in, args
+                    )
+                    found[here] = self.in_each_copy(result, names)
+                finally:
+                    self.copy = outside
+            result = found[here]
             if names is None:
                 continue
-            own = _named(m.items[1:], "lag") or inner.get("lag")
-            lag = Fraction(1, 2) if own is None else _known(own.items[1])
+            own = _named(m.items[1:], "lag") if isinstance(m, Form) else None
+            own = own or inner.get("lag")
+            lag = Fraction(1, 2) if own is None else _known(_replaced(own.items[1], args))
             if result is None or lag is None:
                 known = False
             if not known or not starts:
@@ -1300,11 +1346,12 @@ class _Writers:
         ]
         return entries, rounds * length
 
-    def copied_members(self, members: list, names: frozenset | None) -> tuple[list, bool]:
+    def copied_members(
+        self, members: list, names: frozenset | None, env: dict
+    ) -> tuple[list, bool]:
         """The members of a movement group with each let and foreach replaced by the copies of its
-        items, each with the names of the foreach forms around it, and whether the number of
-        copies is known. names holds the foreach names around the members, and is None for a
-        member that has no copy."""
+        items, each with the names of the foreach forms around it and their values in its copy,
+        and whether the number of copies is known. names is None for a member that has no copy."""
         from mathterpiece.middle.prove import NOT_KNOWN
 
         out: list = []
@@ -1312,30 +1359,60 @@ class _Writers:
         for m in members:
             label = _label(m)
             if label == "let":
-                inner, known = self.copied_members(list(m.items[2:]), names)
+                inner, known = self.copied_members(list(m.items[2:]), names, env)
                 out, counted = out + inner, counted and known
             elif label == "foreach" and self.prover is not None:
                 inside = None if names is None else names | {m.items[1].decl}
-                inner, known = self.copied_members(list(m.items[3:]), inside)
-                count = len(self.prover.copy_values(m, self.copy))
-                counted = counted and known and count <= MOST_COPIES
+                values = self.prover.copy_values(m, {**self.copy, **env})
+                counted = counted and len(values) <= MOST_COPIES
                 counted = counted and self.prover.known(m.items[2]) is not NOT_KNOWN
-                out += inner * min(count, MOST_COPIES) if count else [(x, None) for x, _ in inner]
+                if not values:
+                    inner, _ = self.copied_members(list(m.items[3:]), None, env)
+                    out += inner
+                for v in values[:MOST_COPIES]:
+                    copy = env if v is NOT_KNOWN else {**env, m.items[1].decl: v}
+                    inner, known = self.copied_members(list(m.items[3:]), inside, copy)
+                    out, counted = out + inner, counted and known
             else:
-                out.append((m, names))
+                out.append((m, names, env))
         return out, counted
 
     def in_each_copy(self, result, names: frozenset | None):
         """What timeline gives for a member of a foreach with these names, without the writes to a
-        target that reads one of them, which may be another container in each copy."""
+        target that reads one of them and that names no single container in this copy."""
         if result is None or not names:
             return result
         entries = []
         for start, end, writes, node in result[0]:
             targets = [m.items[1] for m in _walk(node) if _label(m) == "move" and len(m.items) > 1]
             read = set().union(*(set().union(*self.prover.names_read(t)) for t in targets))
-            entries.append((start, end, set() if read & names else writes, node))
+            exact = all(self.exact_in_copy(t) for t in targets)
+            entries.append((start, end, set() if read & names and not exact else writes, node))
         return entries, result[1]
+
+    def exact_in_copy(self, target: Node) -> bool:
+        """Whether each string and each index by which a target names a container is known with
+        the values of the foreach names of this copy."""
+        from mathterpiece.middle.prove import NOT_KNOWN
+
+        for n in _walk(target):
+            if isinstance(n, Ref) and self.prover.foreach_of.get(n.decl) is not None:
+                if n.decl not in self.copy:
+                    return False
+            part = None
+            if _label(n) == "name" and len(n.items) == 2:
+                part = n.items[1]
+            elif _label(n) == "." and len(n.items) == 3:
+                part = n.items[2]
+            if part is not None and not isinstance(part, (StrLit, IntLit)):
+                value = self.prover.text_in(part, self.copy)
+                if value is NOT_KNOWN or not isinstance(value, (str, int)):
+                    return False
+                if isinstance(value, int) and self.is_variable(n.items[1]):
+                    # Two copies that write to items of one list are not compared, since what a
+                    # write to an item of a list does is not decided yet.
+                    return False
+        return True
 
     def coordinate(self, target: Node, container: tuple) -> str | None:
         """The x or the y of a line, a triangle, a polyline, a polygon or a bezier stands for the
@@ -1906,9 +1983,7 @@ class _Writers:
             owners = self.owners(node.items[1], args or {}) if self.prover is not None else []
             if len(owners) == 1 and not owners[0][1]:
                 part = node.items[2].value
-                return [
-                    ("a", owners[0][0], p) for p in (("x", "y") if part == "pos" else (part,))
-                ]
+                return [("a", owners[0][0], p) for p in (("x", "y") if part == "pos" else (part,))]
         return []
 
     def depends(self, node: Node) -> set:
