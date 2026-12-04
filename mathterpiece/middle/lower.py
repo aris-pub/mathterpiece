@@ -2147,6 +2147,19 @@ class _Lowerer:
             return self.step(_let_body(node), env, defaults)
         if label == "move":
             return self.move_step(node, env, defaults)
+        if label == "if" and len(node.items) == 4:
+            test = self.expr(node.items[1], env)
+            if test.known:
+                # Only the branch taken is written (Rule known-condition-takes-one-branch).
+                return self.step(node.items[2] if test.value else node.items[3], env, defaults)
+            # The defaults of a group reach both branches, since the if is the member and its
+            # value is the movement of one branch (Rule movement-defaults).
+            return (
+                "if",
+                Attribute(test.type, None, test),
+                self.step(node.items[2], env, defaults),
+                self.step(node.items[3], env, defaults),
+            )
         if label == "with-lag":
             # The defaults of a group reach its members, and not the members of its members
             # (Rule movement-defaults).
@@ -3458,6 +3471,9 @@ def _is_movement(x: Node, lowerer) -> bool:
         return _is_movement(_let_body(x), lowerer)
     if _label(x) in ("move", "with-lag") or _is_dice_roll(x, lowerer):
         return True
+    if _label(x) == "if" and len(x.items) == 4:
+        # A guard is never an if (Rule writer-guards), so an if here has movements as branches.
+        return _is_movement(x.items[2], lowerer) or _is_movement(x.items[3], lowerer)
     if isinstance(x, Ref):
         return x.decl in lowerer.movements or x.decl in lowerer.animations
     return (
@@ -3479,6 +3495,9 @@ def _duration(step) -> float:
         return max((_duration(s) for s in step[1:]), default=0.0)
     if step[0] == "loop":
         return _duration(step[2]) * (step[1] or 1)
+    if step[0] == "if":
+        # Both branches last the same time (Rule known-durations).
+        return _duration(step[2])
     return 0.0
 
 

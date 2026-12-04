@@ -52,7 +52,8 @@ export type Step =
   | ["move", [number, string | null], number, number, unknown]
   | ["wait", number]
   | ["at-once" | "in-order", ...Step[]]
-  | ["loop", number | null, Step];
+  | ["loop", number | null, Step]
+  | ["if", Attribute, Step, Step];
 
 export interface Obj {
   kind: string;

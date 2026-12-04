@@ -4336,6 +4336,21 @@ class _Prover:
             return value is not None and self.compile_time(value, local)
         return True
 
+    def same_durations(self, then: Node, other: Node) -> None:
+        """The two branches of an if whose test is known only while drawing, when both are
+        movements: the duration of the if must be known when compiling, so both branches last
+        the same time (Rule known-durations)."""
+        a, b = self.known(then), self.known(other)
+        if not (isinstance(a, tuple) and isinstance(b, tuple)):
+            return
+        if a[:1] == b[:1] == ("movement",) and a[1] != b[1]:
+            self.fail(
+                "the two branches of an if whose test is known only while drawing last the same"
+                f" time, not {_seconds(a[1])} and {_seconds(b[1])} seconds",
+                then,
+                rules=("known-durations",),
+            )
+
     def branches(self, test: Node, then: Node, other: Node):
         """The types of the two branches of an if, each checked with the range of the name of its
         test narrowed to the values for which it runs, and None for a branch that never runs
@@ -4896,6 +4911,8 @@ class _Prover:
                 return b
             if b is None:
                 return a
+            if _is_movement_type(a) and _is_movement_type(b):
+                self.same_durations(items[2], items[3])
             ra, rb = _rng(a), _rng(b)
             if ra is not None and rb is not None and None not in (_number(a), _number(b)):
                 # From the smaller of the lower ends to the larger of the upper ends, in the
@@ -5586,11 +5603,23 @@ class _Prover:
                         x,
                         rules=("pointer-binding",),
                     )
-        movements = [x for x in node.items[1:] if self.is_movement_node(x)]
+        movements = [
+            x
+            for x in node.items[1:]
+            if self.is_movement_node(x)
+            and not (kind in ("on-drag", "on-pointermove") and _label(x) == "if")
+        ]
         if not movements:
             self.fail(
                 f"an {kind} takes a movement",
                 node,
+                rules=("listener-signatures",),
+            )
+        if has_none(self.type_of_node(movements[0])):
+            # A when whose test is known only while drawing may be none, which is no movement.
+            self.fail(
+                f"the movement of an {kind} is a movement, not none",
+                movements[0],
                 rules=("listener-signatures",),
             )
         if kind in ("on-drag", "on-pointermove"):
@@ -5605,6 +5634,9 @@ class _Prover:
     def is_movement_node(self, x: Node) -> bool:
         if _label(x) in MOVEMENT_HEADS:
             return True
+        if _label(x) == "if" and len(x.items) == 4:
+            # An if whose branches are movements is a movement (Rule the-types).
+            return self.is_movement_node(x.items[2]) or self.is_movement_node(x.items[3])
         head = x.items[0] if isinstance(x, Form) and x.items else x
         if isinstance(head, Ref):
             d = self.decls.get(head.decl)
@@ -6788,6 +6820,22 @@ NAMED_KINDS = frozenset(
 CONTROLS = JUMPERS | {"button", "play", "stepper"}
 
 MOVEMENT_KINDS = ("movement", "movement-group")
+
+
+def _is_movement_type(t: Type) -> bool:
+    """Whether every value of a type is a movement: a movement, a movement group, or a union of
+    the two, as the type of an if whose branches are a move and a movement group is."""
+    t = _strip(t)
+    if isinstance(t, Union):
+        return all(_is_movement_type(m) for m in t.members)
+    return isinstance(t, Obj) and t.kind in MOVEMENT_KINDS
+
+
+def _seconds(d) -> str:
+    """A duration for a message: none when it never ends."""
+    return "none" if d is None else f"{float(d):g}"
+
+
 CLIP_KINDS = frozenset({"circle", "rect", "ellipse", "triangle", "polygon", "ring"})
 TOP_LEVEL_HEADS = frozenset(
     """type interface motif variant animation scene formula record font palette parametric

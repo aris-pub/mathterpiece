@@ -450,6 +450,8 @@ class Writer:
             return ["wait", _number(step[1])]
         if step[0] == "loop":
             return ["loop", step[1], self.step(step[2])]
+        if step[0] == "if":
+            return ["if", self.attribute(step[1]), self.step(step[2]), self.step(step[3])]
         return [step[0], *(self.step(s) for s in step[1:])]
 
     def stop(self, o: Obj):
