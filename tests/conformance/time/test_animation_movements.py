@@ -11,9 +11,9 @@ from ._shared import (
     same_meaning,
 )
 
-PULSE = "(animation pulse ((real t) (real u 1)) (move k (to u) (duration t))) "
+PULSE = "(animation pulse ((nonneg t) (real u 1)) (move k (to u) (duration t))) "
 GROW = "(animation grow ((real t)) (move k (to t) (duration 1))) "
-SLOW = "(animation slow ((real t)) (move k (to 1) (duration t))) "
+SLOW = "(animation slow ((nonneg t)) (move k (to 1) (duration t))) "
 
 
 @rule("animation-movements")

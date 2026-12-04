@@ -113,3 +113,29 @@ class TestMovementToNone:
 
     def test_a_target_of_a_shape(self):
         accepted(button("(move c.r (to 2) (duration 1))", SCENE))
+
+
+@rule("movement-arguments")
+@rule("check-bodies-once")
+class TestDurationsInTheBodyOfAnAnimation:
+    # The body of an animation is checked once, with each parameter ranging over every value of
+    # its type, so a duration or a lag that reads a parameter is at least 0 for every value.
+
+    @pytest.mark.parametrize("use", ["", "(button b (a 2))"])
+    @pytest.mark.parametrize(
+        "movement",
+        [
+            "(move k (to 1) (duration d))",
+            "(move k (to 1) (duration 1) (lag d))",
+            "(at-once (defaults (duration d)) (move k (to 1)))",
+            "(with-lag (lag d) (move k (to 1) (duration 1)) (move j (to 1) (duration 1)))",
+        ],
+    )
+    def test_a_parameter_that_may_be_below_0(self, movement, use):
+        src = f"(real k 0) (real j 0) (animation a ((real d 1)) {movement}) {use}"
+        compile_error(src)
+        accepted(src.replace("(real d 1)", "(nonneg d 1)"))
+
+    def test_a_duration_of_the_defaults_of_a_group_below_0(self):
+        compile_error(button("(at-once (defaults (duration -1)) (move k (to 1)))"))
+        compile_error(button("(with-lag (defaults (lag -1)) (move k (to 1)) (move j (to 1)))"))

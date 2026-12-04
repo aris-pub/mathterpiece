@@ -368,7 +368,7 @@ class TestTheBodyOfAnAnimation:
     def test_a_parameter_in_the_body_of_an_animation(self):
         src = (
             "(real k 0) (real j 0) (scene s (circle c (r 1)) (circle e (r 1)))"
-            " (animation a ((circle who) (real d 1))"
+            " (animation a ((circle who) (nonneg d 1))"
             " (at-once (move who.r (to 2) (duration d)) (move c.r (to 3) (duration 1))))"
         )
         compile_error(src + " (button b (a c))")
@@ -376,7 +376,7 @@ class TestTheBodyOfAnAnimation:
 
     def test_a_duration_given_as_an_argument(self):
         src = (
-            "(real k 0) (animation a ((real d 1)) (move k (to 1) (duration d)))"
+            "(real k 0) (animation a ((nonneg d 1)) (move k (to 1) (duration d)))"
             " (button b (at-once (move k (to 2) (duration %s)) (in-order (wait 2) (a 1))))"
         )
         accepted(src % "1")

@@ -5600,8 +5600,9 @@ class _Prover:
                             rules=("with-lag-signature",),
                         )
                     if isinstance(d, Form) and len(d.items) == 2:
-                        self.expr(d.items[1])
+                        t = self.expr(d.items[1])
                         if _label(d) != "ease":
+                            self.check(t, NONNEG, d.items[1], f"the {_label(d)}")
                             self.known_time(d.items[1], f"the {_label(d)} of a movement")
             elif label == "doc":
                 continue
@@ -5846,13 +5847,11 @@ class _Prover:
                     held = target
                 self.check(self.expr(value), _strip(held), value, "the value of a to")
             elif label in ("duration", "lag"):
-                if self.reads_animation_parameter(value):
-                    # Known only at each use of the animation, where it is checked with the
-                    # arguments (Rules known-durations and animation-movements).
-                    self.expr(value)
-                    continue
+                # A duration that reads a parameter of an animation is checked here for every
+                # value of the parameter (Rule check-bodies-once). Whether it is known when
+                # compiling is checked at each use, with the arguments (Rule known-durations).
                 self.check(self.expr(value), NONNEG, value, f"the {label}")
-                if self.read_while_drawing(value):
+                if not self.reads_animation_parameter(value) and self.read_while_drawing(value):
                     self.fail(
                         f"the {label} of a movement is known when compiling",
                         value,
