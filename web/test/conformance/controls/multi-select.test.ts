@@ -93,11 +93,37 @@ describe("rule multi-select: a multi-select whose target stands for several cont
     expect(chosen()).toEqual([false, false, false]);
   });
 
-  it("writes to each of them the list with only the option chosen, since none was shown chosen, and then shows it", () => {
+  it("adds the chosen option to each list that does not hold it, and each keeps what it held", () => {
     const { lists } = spread(["[0 0]", "[0 0] [1 1]"]);
-    option(3).click();
-    expect(lists()).toEqual([[[2, 2]], [[2, 2]]]);
-    expect(chosen()).toEqual([false, false, true]);
+    option(2).click();
+    expect(lists()).toEqual([
+      [
+        [0, 0],
+        [1, 1],
+      ],
+      [
+        [0, 0],
+        [1, 1],
+      ],
+    ]);
+    expect(chosen()).toEqual([true, true, false]);
+  });
+
+  it("adds the option in the options' order, before the values that are no option", () => {
+    const { lists } = spread(["[5 5] [2 2]", "[0 0]"]);
+    option(2).click();
+    expect(lists()).toEqual([
+      [
+        [1, 1],
+        [2, 2],
+        [5, 5],
+      ],
+      [
+        [0, 0],
+        [1, 1],
+      ],
+    ]);
+    expect(chosen()).toEqual([false, false, false]);
   });
 
   it("shows their list while they all hold the same one", () => {

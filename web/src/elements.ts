@@ -2710,8 +2710,7 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
   wrap.append(label.span);
   part.replaceChildren(wrap);
 
-  // While the containers of the target hold different values, no option is shown chosen, and a
-  // multi-select adds the chosen option to an empty list.
+  // While the containers of the target hold different values, no option is shown chosen.
   const list = (): unknown[] => {
     const v = sharedValue(rt, target);
     return Array.isArray(v) ? v : [];
@@ -2727,15 +2726,29 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
   };
   // A multi-select counts only the options that are shown, so the value of an option that is
   // not shown stays in the list after the chosen ones, as any value that is no option does.
-  const toggled = (i: number) => {
+  const toggled = (i: number, now: unknown[] = list()) => {
     const shown = here();
     const values = choices.filter((_, j) => shown[j]).map((c) => c.value());
-    return toggledList(list(), values, shown.slice(0, i).filter(Boolean).length);
+    return toggledList(now, values, shown.slice(0, i).filter(Boolean).length);
+  };
+  // While the containers hold different lists, the chosen option is added to each list that does
+  // not hold it, and each container keeps what it held (the author, 2026-12-04).
+  const addToEach = (i: number) => {
+    const v = choices[i]!.value();
+    scheduler.instant(part, howOf(obj, true), () =>
+      rt.together(() => {
+        for (const h of rt.holders(target[0], target[1])) {
+          const now = rt.value(h, target[1]);
+          const held = Array.isArray(now) ? now : [];
+          if (!held.some((x) => equal(x, v))) rt.write(h, target[1], toggled(i, held));
+        }
+      }),
+    );
   };
   const choose = (i: number) => {
     if (!usable(rt, id) || !choices[i]!.exists()) return;
-    const v = many ? toggled(i) : choices[i]!.value();
-    jumpTo(rt, scheduler, part, obj, target, v);
+    if (many && sharedValue(rt, target) === MIXED) addToEach(i);
+    else jumpTo(rt, scheduler, part, obj, target, many ? toggled(i) : choices[i]!.value());
     refresh();
   };
   const follows: (() => void)[] = [label.follow];
