@@ -37,3 +37,9 @@ class TestShowAndHideMovements:
                 " (move a.opacity (to 1) (duration 1))))"
             )
         )
+
+    @KINDS
+    def test_a_member_named_through_its_group(self, kind):
+        accepted(shown(f"({kind} g.a {appear('g.a')})"))
+        compile_error(shown(f"({kind} g.a (move g.a.r (to 1) (duration 1)))"))
+        compile_error(shown(f"({kind} g.a (move g.a.drawn (to 1) (duration 1)))"))

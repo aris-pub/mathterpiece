@@ -13,3 +13,12 @@ class TestWhatANameMeans:
         accepted("(real a 1) " + target)
         # A const container cannot be written to, so the name as a target is refused.
         compile_error("(real a const@1) " + target)
+
+    def test_a_target_that_may_be_none_means_a_container_of_its_declared_type(self):
+        # t-3 is none while n is below 4, and the container t-3 is a real.
+        src = (
+            "(int n 4 (>= 0) (<= 5)) (foreach i n (real @'t-{i}' 0))"
+            " (button b (move t-3 (to %s)))"
+        )
+        accepted(src % "1")
+        compile_error(src % "none")

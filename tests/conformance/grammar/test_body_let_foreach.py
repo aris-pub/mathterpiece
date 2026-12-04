@@ -166,6 +166,12 @@ class TestBodyLetForeach:
     def test_never_among_the_arguments_of_a_form(self, src):
         compile_error(src)
 
+    def test_a_let_as_the_source_of_a_listener_is_an_expression(self):
+        src = "(real k 0) (scene s (circle c (r 1)) (circle d (r 1)))"
+        d = mtpc(src + " (canvas v s (on-click (let ((q d)) q) (move k (to 1))))")
+        (listener,) = [o for o in d["objects"] if o["kind"] == "on-click"]
+        assert d["objects"][listener["shape"]]["name"] == "d"
+
     def test_never_in_the_body_of_a_function(self):
         rejected("(func f ((real x)) (let ((k 2)) (real a k)))")
 

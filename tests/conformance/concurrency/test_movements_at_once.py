@@ -185,6 +185,20 @@ class TestTheCopiesOfAForeach:
     def test_a_container_of_each_copy(self, effect):
         accepted(CIRCLES + REALS + f"(button b {effect})")
 
+    @pytest.mark.parametrize(
+        "effect",
+        [
+            "(at-once (foreach k {'a' 'a'} (move @'{k}'.r (to 2))))",
+            "(at-once (move a.r (to 3)) (foreach k {'a' 'c'} (move @'{k}'.r (to 2))))",
+            "(at-once (foreach i {1 1} (move @'t-{i}' (to 2))))",
+            "(at-once (foreach k {'r' 'r'} (move (. a k) (to 2))))",
+            "(at-once (foreach i {0 0} (move g[i].r (to 2))))",
+        ],
+    )
+    def test_two_copies_whose_targets_read_the_name_and_name_one_container(self, effect):
+        # A foreach is the same as its copies written out one after the other.
+        compile_error(CIRCLES + REALS + f"(button b {effect})")
+
 
 MEMBERS = "(scene s (group h (group g (circle a (r 1)) (circle e (r 1))))) "
 
@@ -227,3 +241,45 @@ class TestAMemberOfAGroup:
         compile_error(src.replace("TARGET", "g[i].r"))
         accepted(src.replace("TARGET", "g[i].x"))
         accepted(src.replace("TARGET", "g[(- 1 i)].r"))
+
+
+ANIMATION = "(real k 0) (real j 0) (animation pulse () (move k (to 1) (duration 1))) "
+
+
+@rule("movements-at-once")
+class TestTheBodyOfAnAnimation:
+    """(A …) is replaced by the body of A, with each parameter replaced by its argument (Rule
+    animation-movements)."""
+
+    @pytest.mark.parametrize("use", ["(pulse)", "pulse"])
+    def test_a_use_of_an_animation_in_a_group(self, use):
+        compile_error(ANIMATION + f"(button b (at-once {use} (move k (to 2) (duration 1))))")
+        accepted(ANIMATION + f"(button b (at-once {use} (move j (to 2) (duration 1))))")
+        accepted(ANIMATION + f"(button b (in-order {use} (move k (to 2) (duration 1))))")
+
+    def test_a_movement_named_in_a_group(self):
+        src = "(real k 0) (real j 0) (movement m k (to 1) (duration 1)) (button b (at-once m {}))"
+        compile_error(src.format("(move k (to 2) (duration 1))"))
+        accepted(src.format("(move j (to 2) (duration 1))"))
+
+    def test_a_group_in_the_body_of_an_animation(self):
+        two = "(at-once (move k (to 1) (duration 1)) (move {} (to 2) (duration 1)))"
+        compile_error("(real k 0) (real j 0) " + f"(animation a () {two.format('k')})")
+        accepted("(real k 0) (real j 0) " + f"(animation a () {two.format('j')})")
+
+    def test_a_parameter_in_the_body_of_an_animation(self):
+        src = (
+            "(real k 0) (real j 0) (scene s (circle c (r 1)) (circle e (r 1)))"
+            " (animation a ((circle who) (real d 1))"
+            " (at-once (move who.r (to 2) (duration d)) (move c.r (to 3) (duration 1))))"
+        )
+        compile_error(src + " (button b (a c))")
+        accepted(src + " (button b (a e))")
+
+    def test_a_duration_given_as_an_argument(self):
+        src = (
+            "(real k 0) (animation a ((real d 1)) (move k (to 1) (duration d)))"
+            " (button b (at-once (move k (to 2) (duration %s)) (in-order (wait 2) (a 1))))"
+        )
+        accepted(src % "1")
+        compile_error(src % "3")

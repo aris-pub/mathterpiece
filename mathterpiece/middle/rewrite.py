@@ -593,7 +593,11 @@ class _Rewriter:
         return Form((form.items[0], shape, _form(pos, "as", p), move, *form.items[3:]), pos)
 
     def sugar_on_pointermove(self, form: Form) -> Node:
-        if len(form.items) < 2 or not isinstance(form.items[1], Name):
+        if len(form.items) < 2:
+            return form
+        first = form.items[1]
+        # A target is a name, a qualified name or a (. X K) (Rule writable-targets).
+        if not isinstance(first, Name) and not (_head(first) == "." and len(first.items) == 3):
             return form
         if any(_head(x) in MOVEMENT_HEADS or _head(x) == "as" for x in form.items[2:]):
             # The name is the source of a listener that has its own movement, not a target.
