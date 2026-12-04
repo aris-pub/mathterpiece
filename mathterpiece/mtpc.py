@@ -444,8 +444,8 @@ class Writer:
 
     def step(self, step: tuple) -> list:
         if step[0] == "move":
-            _, (i, attr), tid, duration, ease = step
-            return ["move", [i, attr], tid, _number(duration), self.ease(ease)]
+            _, target, tid, duration, ease = step
+            return ["move", list(target), tid, _number(duration), self.ease(ease)]
         if step[0] == "wait":
             return ["wait", _number(step[1])]
         if step[0] == "loop":

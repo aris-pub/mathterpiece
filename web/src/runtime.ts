@@ -153,6 +153,72 @@ function key(id: number, attr: string | null): string {
   return `${id}:${attr ?? ""}`;
 }
 
+// A target of the file that is one item of a list or of a point, [id, attr, i, ...], is held in
+// the page as [id, attr] with each index written after attr, such as "from[0]" or "[1]" for a
+// variable. So every part of the page that reads or writes [id, attr] also takes an item.
+type FileTarget = [number, string | null, ...number[]];
+
+function asPair(t: FileTarget): [number, string | null] {
+  const [id, attr, ...indices] = t;
+  return [id, withIndices(attr, indices)];
+}
+
+function withIndices(attr: string | null, indices: number[]): string | null {
+  return indices.length === 0 ? attr : `${attr ?? ""}${indices.map((i) => `[${i}]`).join("")}`;
+}
+
+/** The attribute and the indices of an item, or null when attr names no item. */
+export function itemOf(attr: string | null): [string | null, number[]] | null {
+  const at = attr?.indexOf("[") ?? -1;
+  if (at < 0) return null;
+  const indices = attr!.slice(at + 1, -1).split("][").map(Number);
+  return [attr!.slice(0, at) || null, indices];
+}
+
+// An index below 0 counts back from the end (docs/spec/builtins.md, slice).
+function place(list: unknown[], i: number): number | null {
+  const j = i < 0 ? i + list.length : i;
+  return j >= 0 && j < list.length ? j : null;
+}
+
+/** The item of a value at the indices, or null when there is no such item. */
+export function itemAt(v: unknown, indices: number[]): unknown {
+  for (const i of indices) {
+    const j = Array.isArray(v) ? place(v, i) : null;
+    if (j === null) return null;
+    v = (v as unknown[])[j];
+  }
+  return v;
+}
+
+/** A copy of a value with the item at the indices replaced, or undefined when there is no such
+ * item. */
+export function withItem(whole: unknown, indices: number[], v: unknown): unknown {
+  if (indices.length === 0) return v;
+  const j = Array.isArray(whole) ? place(whole, indices[0]!) : null;
+  if (j === null) return undefined;
+  const item = withItem((whole as unknown[])[j], indices.slice(1), v);
+  if (item === undefined) return undefined;
+  const out = [...(whole as unknown[])];
+  out[j] = item;
+  return out;
+}
+
+/** Writes each target of an object that is one item, in its steps, its guards and its own
+ * targets, as [id, attr] (see FileTarget). */
+function holdItemsAsPairs(o: Obj): void {
+  const pair = (t: unknown) => (Array.isArray(t) && t.length > 2 ? asPair(t as FileTarget) : t);
+  const own = o as unknown as Record<string, unknown>;
+  for (const k of ["target", "low", "high"]) if (own[k]) own[k] = pair(own[k]);
+  for (const c of o.conditions ?? []) c.target = pair(c.target) as [number, string | null];
+  const steps = (step: unknown): void => {
+    if (!Array.isArray(step)) return;
+    if (step[0] === "move") step[1] = pair(step[1]);
+    else for (const x of step.slice(1)) steps(x);
+  };
+  if (o.kind === "animation") steps((o as { steps?: unknown }).steps);
+}
+
 /** A condition of a type or of a check, with the values in it. */
 type Condition = [string, ...unknown[]];
 
@@ -250,6 +316,7 @@ export class Runtime {
       for (const [attr, p] of Object.entries(table)) if (!(attr in o.attrs!)) o.attrs![attr] = structuredClone(p);
     }
     this.objects = doc.objects;
+    for (const o of doc.objects) holdItemsAsPairs(o);
     for (const d of doc.types as { name: string; kind: string; type?: Type }[]) {
       if (d.kind === "type") this.named.set(d.name, d.type!);
     }
@@ -423,6 +490,8 @@ export class Runtime {
 
   /** A variable's or an attribute's value as stored, in its shape's own frame; pos is x and y. */
   value(id: number, attr: string | null = null): unknown {
+    const item = itemOf(attr);
+    if (item) return itemAt(this.value(id, item[0]), item[1]);
     const o = this.objects[id]!;
     if (attr !== "exists" && !this.exists(id)) return null;
     if (attr === null && o.kind !== "variable") return new Ref(id);
@@ -440,7 +509,7 @@ export class Runtime {
   }
 
   has(id: number, attr: string | null): boolean {
-    return this.slots[id]!.has(attr);
+    return this.slots[id]!.has(itemOf(attr)?.[0] ?? attr);
   }
 
   private get(s: Slot): unknown {
@@ -546,7 +615,14 @@ export class Runtime {
 
   /** The type of a variable or an attribute. */
   typeOf(id: number, attr: string | null): Type | undefined {
-    return this.slots[id]!.get(attr)?.type;
+    const item = itemOf(attr);
+    if (!item) return this.slots[id]!.get(attr)?.type;
+    let t = this.typeOf(id, item[0]);
+    for (const _ of item[1]) {
+      const c = t === undefined ? undefined : this.core(t);
+      t = c === "point" ? "real" : typeof c === "object" && "list" in c ? c.list : undefined;
+    }
+    return t;
   }
 
   /**
@@ -680,6 +756,16 @@ export class Runtime {
   /** A value as a write of it to a free variable or attribute would keep it, brought into its
    * type's constraints; as given when that is not a free one. */
   fitted(id: number, attr: string | null, value: unknown): unknown {
+    const item = itemOf(attr);
+    if (item) {
+      // Worked out in the same way as writeInto keeps a write to an item.
+      const now = this.value(id, item[0]);
+      const t = this.typeOf(id, attr);
+      const fit = t === undefined ? value : this.constrain(t, value, itemAt(now, item[1]));
+      if (fit === undefined) return itemAt(now, item[1]);
+      const whole = withItem(now, item[1], fit);
+      return whole === undefined ? value : itemAt(this.fitted(id, item[0], whole), item[1]);
+    }
     const s = this.slots[id]!.get(attr);
     if (!s || s.state !== FREE) return value;
     const v = this.constrain(s.type, value, s.value);
@@ -693,6 +779,8 @@ export class Runtime {
 
   /** The free values a write of a target writes, as their keys, worked out as writeInto does. */
   slotsOf(id: number, attr: string | null): string[] {
+    const item = itemOf(attr);
+    if (item) return this.slotsOf(id, item[0]);
     const o = this.objects[id]!;
     if (attr === "shift" && this.has(id, "shift-x")) return SHIFT.map((part) => key(id, part));
     if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
@@ -721,6 +809,30 @@ export class Runtime {
       if (attr !== "pos" || o.kind === "group") {
         for (const m of this.membersWith(o, attr)) this.writeInto(m, attr, value, changed);
         return;
+      }
+    }
+    const item = itemOf(attr);
+    if (item) {
+      // A write to an item puts a new list or point into what holds it (docs/spec/well-formedness.md,
+      // rule writable-targets). The x and the y of a point are two containers, so a write to one
+      // of them is decided on that one alone (docs/spec/concurrency.md, rule target-containers).
+      const [held, indices] = item;
+      const whole = this.value(id, held);
+      // The conditions of the type of the item, such as those of list[(real (>= 0))], are
+      // conditions of the type of the list too.
+      const t = this.typeOf(id, attr);
+      const fit = t === undefined ? value : this.constrain(t, value, itemAt(whole, indices));
+      if (fit === undefined) return;
+      const next = withItem(whole, indices, fit);
+      if (next === undefined) return;
+      const around = withIndices(held, indices.slice(0, -1));
+      const last = indices[indices.length - 1]!;
+      const was = this.axis;
+      if (this.core(this.typeOf(id, around) ?? "real") === "point") this.axis = last === 0 || last === -2 ? "x" : "y";
+      try {
+        return this.writeInto(id, held, next, changed);
+      } finally {
+        this.axis = was;
       }
     }
     // A shape whose position is worked out from its points, ends, corners or controls has no x or

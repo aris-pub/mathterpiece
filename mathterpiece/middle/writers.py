@@ -16,8 +16,10 @@ from mathterpiece.middle.types import (
     NONE,
     POINT,
     UNKNOWN,
+    ListT,
     Obj,
     Union,
+    base,
     has_none,
     subtype,
     without_none,
@@ -1485,6 +1487,9 @@ class _Writers:
         field = self.field_of(target.items[1])
         if field is not None:
             return axis if self.holds_point(field) else None
+        if _label(target.items[1]) == "." and self.holds_items(target.items[1]):
+            # An item of a list that an attribute holds is a part of the whole list.
+            return axis if self.held_kind(target.items[1]) == "point" else None
         of_points = self.kinds.get(container[1]) in POINT_SHAPES and container[2] not in ("x", "y")
         return axis if of_points else None
 
@@ -1496,6 +1501,17 @@ class _Writers:
     def holds_point(self, key: int) -> bool:
         t = self.prover.types.get(key) if self.prover is not None else None
         return t is not None and without_none(t) == POINT
+
+    def holds_items(self, node: Node) -> bool:
+        """Whether a node holds a point or a list, whose items a writer may write to."""
+        return self.held_kind(node) is not None
+
+    def held_kind(self, node: Node) -> str | None:
+        """What a node holds: "point" for a point, "list" for a list, and otherwise None."""
+        if self.prover is None:
+            return None
+        t = base(without_none(self.prover.type_of_node(node)))
+        return "point" if t == POINT else "list" if isinstance(t, ListT) else None
 
     def is_variable(self, node: Node) -> bool:
         d = self.decls.get(node.decl) if isinstance(node, Ref) else None
@@ -1553,6 +1569,10 @@ class _Writers:
                 if self.field_of(whole) is not None:
                     # An item of a field is a part of the field, as for a variable.
                     return self.target(whole, at, stand_in, args)
+                if _label(whole) == "." and self.holds_items(whole):
+                    # An item of a list or of a point that an attribute holds is a part of that
+                    # attribute.
+                    return self.target(whole, at, stand_in, args)
                 return []
             if (
                 _label(whole) == "."
@@ -1603,6 +1623,10 @@ class _Writers:
                 # An attribute of a shape that a binding names, as d.value in a foreach over
                 # shapes: its container is known only after the expand step.
                 return [("a", whole.decl, part.value)]
+            if part.value in ("x", "y") and _label(whole) == "." and self.holds_items(whole):
+                # The x or the y of a point that an attribute holds is a part of that attribute,
+                # written with the coordinate that coordinate() gives (Rule target-containers).
+                return self.target(whole, at, stand_in, args)
             return []
         if isinstance(node, Form) and _label(node) != "name":
             self.fail(

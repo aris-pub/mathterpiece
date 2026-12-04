@@ -1,90 +1,188 @@
-// Conformance tests of the rule writable-targets (docs/spec/well-formedness.md), for a target that
-// stands for several containers: the shift of a shape is its shift-x and its shift-y
-// (docs/spec/data-model.md, the part "Objects").
-import { describe, expect, it } from "vitest";
-import { type MtpCanvas, type MtpModel, define, frames, markSeen } from "../../../src/elements.ts";
-import { Player } from "../../../src/player.ts";
-import type { Runtime } from "../../../src/runtime.ts";
-import { compile, live } from "../compile.ts";
+// Conformance tests of the rule writable-targets (docs/spec/well-formedness.md): a write to one
+// item of a list or of a point puts a new list or point, with only that item changed, into the
+// variable or the attribute that holds it.
+import { describe, expect, it, vi } from "vitest";
+import type { Doc } from "../../../src/doc.ts";
+import { type MtpCanvas, frames, markSeen } from "../../../src/elements.ts";
+import { compile } from "../compile.ts";
+import { control, guard, input, mtpc, none, num, page, pass, place, press, str, valueOf } from "../controls/shared.ts";
 
-define();
+// The page times its frames from performance.now() when it wakes: here that is the clock of
+// these tests, so every frame is exactly one step long.
+vi.spyOn(performance, "now").mockImplementation(() => frames.now());
 
-let queued: ((ms: number) => void)[] = [];
-let clock = 0;
-frames.request = (callback) => {
-  queued.push(callback);
-};
-
-/** Moves the page's clock on, frame by frame. */
-function pass(seconds: number, step = 0.05): void {
-  for (let t = 0; t < seconds - 1e-9; t += step) {
-    clock += step * 1000;
-    const now = queued;
-    queued = [];
-    for (const f of now) f(clock);
-  }
+function slider(source: string) {
+  const model = page(`<mtp-slider model="m" name="w"></mtp-slider>`, compile(source));
+  const track = input("mtp-slider", "track");
+  place(track, 0, 0, 116, 24);
+  return { model, track, thumb: input("mtp-slider", "thumb") };
 }
 
-/** The live model of a source with a button b, after its movement has run to the end. */
-function pressed(source: string) {
-  const [rt, v] = live(source);
-  new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(1);
-  return { rt, v };
+function buttons(source: string, ...names: string[]) {
+  const html = names.map((n) => `<mtp-button model="m" name="${n}"></mtp-button>`).join("");
+  const model = page(html, compile(source));
+  const click = (name: string) => document.querySelector<HTMLElement>(`mtp-button[name="${name}"] [data-mtp-input="button"]`)!.click();
+  return { model, click };
 }
 
-describe("rule writable-targets: a write to the shift of a shape", () => {
-  it("a movement of the shift moves the shift-x and the shift-y, and a slider writes the shift-x", () => {
-    const { rt, v } = pressed(
-      "(scene s (circle c (r 1)))\n(button b (move c.shift (to [2 3]) (duration 1)))\n" +
-        "(slider f c.shift-x (from 0) (to 5))",
-    );
-    expect([v("c", "shift-x"), v("c", "shift-y")]).toEqual([2, 3]);
-    expect(v("c", "translate")).toEqual([2, 3]);
-    rt.write(rt.id("c"), "shift-x", 4);
-    expect([v("c", "shift-x"), v("c", "shift-y")]).toEqual([4, 3]);
-    expect(v("c", "translate")).toEqual([4, 3]);
+function attr(model: ReturnType<typeof page>, name: string, a: string): unknown {
+  const rt = model.runtime!;
+  return rt.value(rt.id(name), a);
+}
+
+describe("rule writable-targets: a write to one item of a list", () => {
+  it("a slider writes one item of a list, and shows the value of that item", () => {
+    const { model, track, thumb } = slider("((list[real] (length 2)) l {1 2}) (slider w l[0] (from 0) (to 5))");
+    expect(thumb.getAttribute("aria-valuenow")).toBe("1");
+    press(track, 83);
+    expect(valueOf(model, "l")).toEqual([3.75, 2]);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("3.75");
   });
 
-  it("a movement of the shift of a group moves the group and leaves its members as they are", () => {
-    const { v } = pressed(
-      "(scene s (group g (circle c (x 1) (r 1))))\n(button b (move g.shift (to [2 3]) (duration 1)))",
-    );
-    expect([v("g", "shift-x"), v("g", "shift-y")]).toEqual([2, 3]);
-    expect(v("g", "translate")).toEqual([2, 3]);
-    expect([v("c", "shift-x"), v("c", "shift-y")]).toEqual([0, 0]);
-    expect(v("c", "pos")).toEqual([1, 0]);
+  it("a movement moves one item of a list, and leaves the others", () => {
+    const { model, click } = buttons("(list[real] v {1 2 3}) (button b (move v[1] (to 7) (duration 1)))", "b");
+    click("b");
+    pass(0.5);
+    const [a, b, c] = valueOf(model, "v") as number[];
+    expect([a, c]).toEqual([1, 3]);
+    expect(b).toBeGreaterThan(2);
+    expect(b).toBeLessThan(7);
+    pass(0.6);
+    expect(valueOf(model, "v")).toEqual([1, 7, 3]);
   });
 
-  it("a read of the shift is the point of the shift-x and the shift-y", () => {
-    const { v } = pressed(
-      "(scene s (circle c (r 1)))\n(point p c.shift)\n(button b (move c.shift (to [2 3]) (duration 1)))",
+  it("an index below 0 counts back from the end", () => {
+    const { model, click } = buttons("(list[real] v {1 2 3}) (button b (move v[-1] (to 7) (duration 0)))", "b");
+    click("b");
+    pass(0.1);
+    expect(valueOf(model, "v")).toEqual([1, 2, 7]);
+  });
+
+  it("an item of a list of points", () => {
+    const { model, click } = buttons(
+      "((list[point] (length 2)) ps {[0 0] [1 1]}) (button b (move ps[1] (to [2 3]) (duration 0)))",
+      "b",
     );
-    expect(v("p")).toEqual([2, 3]);
+    click("b");
+    pass(0.1);
+    expect(valueOf(model, "ps")).toEqual([
+      [0, 0],
+      [2, 3],
+    ]);
+  });
+
+  it("the new list is brought into the conditions of the type of the list", () => {
+    const { model, track } = slider("((list[(real (>= 0) (<= 3))] (length 2)) l {1 2}) (slider w l[1] (from 0) (to 5))");
+    press(track, 83);
+    expect(valueOf(model, "l")).toEqual([1, 3]);
   });
 });
 
-describe("rule writable-targets: an on-show that moves the shift of its shape", () => {
-  it("moves the stand-in, and leaves the shape where it is", () => {
-    queued = [];
-    document.body.innerHTML = `<mtp-model id="m"></mtp-model><mtp-canvas model="m" name="v"></mtp-canvas>`;
-    const model = document.querySelector("mtp-model") as MtpModel;
-    model.doc = compile(
-      "(bool show false)\n(scene s (circle c (r 1)))\n" +
-        "(canvas v (when show c) (on-show c (at-once (move c.drawn (to 1) (duration 0))\n" +
-        "  (move c.opacity (to 1) (duration 0)) (move c.shift (from [-4 0]) (duration 1)))))",
+describe("rule writable-targets: a write to the x or the y of a point", () => {
+  it("a slider writes the x of an end of a line, and leaves its y", () => {
+    const { model, track } = slider("(scene s (line ln (from [0 0.5]) (to [1 1]))) (slider w ln.from.x (from 0) (to 1))");
+    press(track, 83);
+    expect(attr(model, "ln", "from")).toEqual([0.75, 0.5]);
+    expect(attr(model, "ln", "to")).toEqual([1, 1]);
+  });
+
+  it("a movement moves the y of an end of a line", () => {
+    const { model, click } = buttons("(scene s (line ln (from [0 0]) (to [1 1]))) (button b (move ln.from.y (to 2) (duration 1)))", "b");
+    click("b");
+    pass(1.1);
+    expect(attr(model, "ln", "from")).toEqual([0, 2]);
+  });
+
+  it("a slider writes the x of one point of a list of points", () => {
+    const { model, track } = slider("((list[point] (length 2)) ps {[0 0] [1 1]}) (slider w ps[1][0] (from 0) (to 1))");
+    press(track, 83);
+    expect(valueOf(model, "ps")).toEqual([
+      [0, 0],
+      [0.75, 1],
+    ]);
+  });
+
+  it("a slider writes the x of a point variable", () => {
+    const { model, track } = slider("(point p [0 0.5]) (slider w p.x (from 0) (to 1))");
+    press(track, 83);
+    expect(valueOf(model, "p")).toEqual([0.75, 0.5]);
+  });
+});
+
+describe("rule writable-targets: a guard of a writer of one item", () => {
+  it("clamps the item that the writer writes", () => {
+    const list = { refine: { list: "real" }, constraints: [["length", 2]] };
+    const doc = mtpc(
+      { kind: "variable", type: list, access: "scene", name: "l", token: false, value: { type: list, free: [1, 2] } },
+      control("slider", "w", {
+        target: [0, null, 0],
+        attrs: { label: str("w"), from: num(0), to: num(5), step: none(), ticks: none() },
+        conditions: [guard([0, null, 0] as unknown as [number, null], "<=", 3)],
+      }),
+    ) as Doc;
+    const model = page(`<mtp-slider model="m" name="w"></mtp-slider>`, doc);
+    const track = input("mtp-slider", "track");
+    place(track, 0, 0, 116, 24);
+    press(track, 83);
+    expect(valueOf(model, "l")).toEqual([3, 2]);
+  });
+});
+
+// Rules target-containers and write-decision (docs/spec/concurrency.md).
+describe("rule writable-targets: two writers of two items", () => {
+  it("two writers of two items of one list both write the list, so the later one cancels the earlier", () => {
+    const { model, click } = buttons(
+      "(list[real] v {0 0}) (button a (move v[0] (to 100) (duration 100))) (button b (move v[1] (to 4) (duration 1)))",
+      "a",
+      "b",
     );
-    const rt = model.runtime as Runtime;
+    click("a");
+    pass(1);
+    const [x] = valueOf(model, "v") as number[];
+    expect(x).toBeGreaterThan(0);
+    expect(x).toBeLessThan(100);
+    click("b");
+    pass(2);
+    expect(valueOf(model, "v")).toEqual([x, 4]);
+  });
+
+  it("a writer of the x and a writer of the y of one point do not meet", () => {
+    const { model, click } = buttons(
+      "(scene s (line ln (from [0 0]) (to [1 1])))" +
+        " (button a (move ln.from.x (to 100) (duration 100))) (button b (move ln.from.y (to 4) (duration 1)))",
+      "a",
+      "b",
+    );
+    click("a");
+    pass(1);
+    const [x] = attr(model, "ln", "from") as number[];
+    click("b");
+    pass(2);
+    const [after, y] = attr(model, "ln", "from") as number[];
+    expect(after).toBeGreaterThan(x!);
+    expect(y).toBe(4);
+  });
+});
+
+describe("rule writable-targets: an on-show that moves the x of an end of a line", () => {
+  it("moves the x of that end of the stand-in, and the scene does not change", () => {
+    const source =
+      "(bool on false) (scene s (line|none ln (from [0 0]) (to [1 1])) (exists-when ln on))" +
+      " (canvas v s (on-show ln (at-once (move ln.drawn (to 1) (duration 0)) (move ln.opacity (to 1) (duration 0))" +
+      " (move ln.from.x (from 2) (duration 1)))))";
+    const model = page(`<mtp-canvas model="m" name="v"></mtp-canvas>`, compile(source));
+    const rt = model.runtime!;
     const canvas = document.querySelector("mtp-canvas") as MtpCanvas;
     markSeen(canvas);
     pass(0.05);
-    rt.write(rt.id("show"), null, true);
+    rt.write(rt.id("on"), null, true);
     pass(0.5);
-    const [x, y] = canvas.drawnAs(rt.id("c"), "translate") as number[];
-    expect(x).toBeCloseTo(-2, 0);
+    const [x, y] = canvas.drawnAs(rt.id("ln"), "from") as number[];
+    expect(x).toBeGreaterThan(0.5);
+    expect(x).toBeLessThan(1.5);
     expect(y).toBe(0);
-    expect(canvas.drawnAs(rt.id("c"), "shift")).toEqual([x, y]);
-    expect(rt.value(rt.id("c"), "shift")).toEqual([0, 0]);
+    expect(rt.value(rt.id("ln"), "from")).toEqual([0, 0]);
     pass(0.6);
-    expect(canvas.drawnAs(rt.id("c"), "translate")).toEqual([0, 0]);
+    expect(canvas.drawnAs(rt.id("ln"), "from")).toEqual([0, 0]);
   });
 });

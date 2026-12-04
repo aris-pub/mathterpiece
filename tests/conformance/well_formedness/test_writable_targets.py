@@ -1337,3 +1337,69 @@ class TestAnOrAsTheShapeOfATarget:
     def test_a_shape_that_is_not_the_result_is_not_written(self):
         scene = "(real w 1 (>= 0)) (scene s (circle e (r 1)) (circle d (r w))) "
         accepted(scene + button("(. (or? e d) 'r')"))
+
+
+@rule("writable-targets")
+class TestOneItemOfAListOrAPoint:
+    """A target that is one item of a list or of a point is written as the variable or the
+    attribute that holds it, with the index of the item added."""
+
+    def test_an_item_of_a_list_with_a_slider(self):
+        d = mtpc("((list[real] (length 2)) l {1 2}) (slider sl l[0] (from 0) (to 5))")
+        assert written_to(d) == [[d["names"]["l"], None, 0]]
+
+    def test_an_item_of_a_list_with_a_movement(self):
+        d = mtpc("(list[real] v {1 2 3}) (button b (move v[1] (to 7) (duration 1)))")
+        assert written_to(d) == [[d["names"]["v"], None, 1]]
+
+    def test_an_item_counted_from_the_end(self):
+        d = mtpc("(list[real] v {1 2 3}) " + button("v[-1]"))
+        assert written_to(d) == [[d["names"]["v"], None, -1]]
+
+    @pytest.mark.parametrize("part, index", [(".x", 0), ("[0]", 0), (".y", 1), ("[1]", 1)])
+    def test_an_end_of_a_line_with_a_slider(self, part, index):
+        d = mtpc(
+            f"(scene s (line ln (from [0 0]) (to [1 1]))) (slider sl ln.from{part} (from 0) (to 1))"
+        )
+        assert written_to(d) == [[d["names"]["ln"], "from", index]]
+
+    def test_an_end_of_a_line_with_a_movement(self):
+        d = mtpc("(scene s (line ln (from [0 0]) (to [1 1]))) " + button("ln.from.x", "1"))
+        assert written_to(d) == [[d["names"]["ln"], "from", 0]]
+
+    @pytest.mark.parametrize("part, index", [(".x", 0), ("[1]", 1)])
+    def test_a_point_variable(self, part, index):
+        d = mtpc(f"(point p [0 0]) (slider sl p{part} (from 0) (to 1))")
+        assert written_to(d) == [[d["names"]["p"], None, index]]
+
+    def test_an_item_of_a_field_of_a_record(self):
+        d = mtpc(
+            "(record rr (list[real] xs (length 2) {1 2}) (point p [0 0])) "
+            "(slider sl rr.xs[1] (from 0) (to 1)) " + button("rr.p.y")
+        )
+        xs, p = written_to(d)
+        assert xs[1:] == [None, 1] and p[1:] == [None, 1]
+        assert d["objects"][xs[0]]["kind"] == d["objects"][p[0]]["kind"] == "variable"
+
+    @pytest.mark.parametrize("part", [".x", "[1]"])
+    def test_an_end_of_a_line_that_is_bound(self, part):
+        src = "(real k 0) (scene s (line ln (from F) (to [1 1]))) "
+        accepted(src.replace("F", "[0 0]") + button(f"ln.from{part}", "1"))
+        refused_alone(src.replace("F", "[k 0]") + button(f"ln.from{part}", "1"), "writable-targets")
+        refused_alone(
+            src.replace("F", "const@[0 0]") + button(f"ln.from{part}", "1"), "writable-targets"
+        )
+
+    def test_an_item_of_the_points_of_a_polyline_that_are_bound(self):
+        src = "(real k 0) (scene s (polyline pl (points {P [1 1]}))) "
+        write = button("pl.points[1]", "[2 2]")
+        accepted(src.replace("P", "[0 0]") + write)
+        refused_alone(src.replace("P", "[k 0]") + write, "writable-targets")
+
+    def test_the_x_or_the_y_of_an_item_of_a_list_of_points(self):
+        d = mtpc(
+            "((list[point] (length 2)) ps {[0 0] [1 1]}) (slider sl ps[1][0] (from 0) (to 1)) "
+            + button("ps[0].y")
+        )
+        ps = d["names"]["ps"]
+        assert written_to(d) == [[ps, None, 1, 0], [ps, None, 0, 1]]

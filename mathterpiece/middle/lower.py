@@ -418,7 +418,7 @@ class _Lowerer:
             return ids, deps
 
         def values_of(target: tuple) -> set:
-            i, attr = target
+            i, attr = target[:2]
             o = objects[i]
             out = {(i, attr)}
             if attr == "pos":
@@ -1909,8 +1909,10 @@ class _Lowerer:
             data["animation"] = None
             if kind == "toggle":
                 # The value of a toggle reads its target, so that the box shows the bool.
-                tid, tattr = data["target"]
-                if tid is not None and self.model.objects[tid].kind != "group":
+                tid, tattr = data["target"][:2]
+                if len(data["target"]) > 2:
+                    attrs["value"] = self.attribute(target_node, old.BOOL)
+                elif tid is not None and self.model.objects[tid].kind != "group":
                     read = Expr("read", old.BOOL, (tid, tattr, None), frozenset({(tid, tattr)}))
                     attrs["value"] = Attribute(old.BOOL, None, read)
                 else:
@@ -1974,18 +1976,37 @@ class _Lowerer:
         }
 
     def container_type(self, target: tuple) -> old.Type | None:
-        """The type of a written container, without none and without its conditions."""
-        i, attr = target
+        """The type of a written container, without none and without its conditions. For a
+        target with indices, the type of the item that they choose."""
+        i, attr, *indices = target
         if i is None:
             return None
         obj = self.model.objects[i]
         attribute = obj.attrs.get("value" if attr is None and obj.kind == "variable" else attr)
         if attribute is None:
             return None
-        t = attribute.type
-        while isinstance(t, (old.Maybe, old.Refine)):
-            t = t.inner if isinstance(t, old.Maybe) else t.base
+        t = _plain_type(attribute.type)
+        for _ in indices:
+            if isinstance(t, old.ListT):
+                t = _plain_type(t.item)
+            elif t == old.POINT:
+                t = old.REAL
+            else:
+                return None
         return t
+
+    def item_target(self, inner: tuple, key) -> tuple | None:
+        """One item of the list or the point that a target holds, chosen by an index or by x
+        or y known when compiling, as that target with the index added (Rule
+        writable-targets)."""
+        t = self.container_type(inner)
+        if t == old.POINT:
+            index = {"x": 0, "y": 1, 0: 0, 1: 1, -2: 0, -1: 1}.get(key)
+        elif isinstance(t, old.ListT) and isinstance(key, int) and not isinstance(key, bool):
+            index = key
+        else:
+            index = None
+        return None if index is None else (*inner, index)
 
     def object_id(self, node: Node, env: dict | None = None) -> int | None:
         """The id of the object that an expression refers to, such as a name that a foreach of a
@@ -2060,6 +2081,11 @@ class _Lowerer:
         if _label(node) == "." and self.object_id(node.items[1], env) is not None:
             key = node.items[2]
             i = self.object_id(node.items[1], env)
+            if isinstance(key, StrLit) and self.model.objects[i].kind == "variable":
+                # The x or the y of a point variable is its item 0 or 1.
+                item = self.item_target((i, None), key.value)
+                if item is not None:
+                    return item
             if isinstance(key, StrLit):
                 return (i, key.value)
         if _label(node) == ".":
@@ -2076,14 +2102,16 @@ class _Lowerer:
                 key = self.known(node.items[2], env)
             except NotKnown:
                 key = None
-            # p.x and p[0] of a point are its x, and p.y and p[1] its y.
+            # p.x and p[0] of a pos are its x, and p.y and p[1] its y.
             axis = {"x": "x", "y": "y", 0: "x", 1: "y", -1: "y", -2: "x"}.get(key)
-            point = inner[1] is None and self.container_type(inner) == old.POINT
-            if axis is not None and (point or inner[1] == "pos"):
+            if axis is not None and len(inner) == 2 and inner[1] == "pos":
                 return (inner[0], axis)
-            if axis is not None and inner[1] == "shift":
+            if axis is not None and len(inner) == 2 and inner[1] == "shift":
                 # The x of the shift is shift-x, and its y is shift-y.
                 return (inner[0], f"shift-{axis}")
+            item = self.item_target(inner, key)
+            if item is not None:
+                return item
         return (None, None)
 
     def with_known_parts(self, node: Node, env: dict | None) -> Node:
@@ -3689,6 +3717,13 @@ def _locals(e: Expr) -> set:
         # outside this let.
         out -= {name for name, _ in e.args[0]}
     return out
+
+
+def _plain_type(t: old.Type) -> old.Type:
+    """A type without none and without its conditions."""
+    while isinstance(t, (old.Maybe, old.Refine)):
+        t = t.inner if isinstance(t, old.Maybe) else t.base
+    return t
 
 
 def _move_targets(step) -> list:

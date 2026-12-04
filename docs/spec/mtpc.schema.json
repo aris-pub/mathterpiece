@@ -1732,8 +1732,10 @@
                   ]
                 }
               ],
-              "minItems": 2,
-              "maxItems": 2
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2
             },
             {
               "$ref": "#/$defs/id"
@@ -2814,8 +2816,10 @@
                     ]
                   }
                 ],
-                "minItems": 2,
-                "maxItems": 2
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2
               },
               "attrs": {
                 "$ref": "#/$defs/attrs"
@@ -3666,8 +3670,10 @@
                     ]
                   }
                 ],
-                "minItems": 2,
-                "maxItems": 2
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2
               },
               "conditions": {
                 "type": "array",
@@ -3800,8 +3806,10 @@
                     ]
                   }
                 ],
-                "minItems": 2,
-                "maxItems": 2
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2
               },
               "conditions": {
                 "type": "array",
@@ -4851,8 +4859,10 @@
           ]
         }
       ],
-      "minItems": 2,
-      "maxItems": 2
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2
     },
     "typeEntry": {
       "oneOf": [
