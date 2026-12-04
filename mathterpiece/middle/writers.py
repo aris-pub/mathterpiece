@@ -404,7 +404,6 @@ class _Writers:
         # parameters, each with its declaration.
         self.bodies: list = []
         self.body_params: dict = {}
-        self.played: set = set()
         # Whether timeline is checking a body once, so that a duration or a lag that reads a
         # parameter is an unknown (a _Sum), and the range of each unknown, as (lowest, highest).
         self.symbolic = False
@@ -1392,10 +1391,18 @@ class _Writers:
                     rules=("show-and-hide-targets",),
                 )
 
-    def written_by(self, node: Node, args: dict, inside: frozenset = frozenset()) -> set:
-        """What the movements in a node write to, through the animations that it uses and the
-        movements that it names, as pairs of a container and a coordinate. args holds the
-        arguments of the animation whose body holds the node."""
+    def written_by(
+        self,
+        node: Node,
+        args: dict,
+        inside: frozenset = frozenset(),
+        called: frozenset = frozenset(),
+    ) -> set:
+        """What the movements in a node write to, through the animations that it uses, the
+        functions that it calls and the movements that it names, as pairs of a container and a
+        coordinate. args holds the arguments of the animation or the function whose body holds
+        the node, and called holds the functions already entered, so that a function that calls
+        itself is entered once."""
         out = set()
         loops = [n for n in _walk(node) if _label(n) == "foreach" and len(n.items) > 2]
         inside = inside | {f.items[1].decl for f in loops if isinstance(f.items[1], Def)}
@@ -1407,7 +1414,25 @@ class _Writers:
             elif self.is_use(n):
                 given = {k: _replaced(v, args) for k, v in self.given(n, {}).items()}
                 for x in self.animations[n.items[0].decl].items[3:]:
-                    out |= self.written_by(x, given, inside)
+                    out |= self.written_by(x, given, inside, called)
+            elif (
+                isinstance(n, Form)
+                and n.items
+                and isinstance(n.items[0], Ref)
+                and n.items[0].decl in self.functions
+                and n.items[0].decl not in called
+            ):
+                key = n.items[0].decl
+                function = self.functions[key]
+                given = {}
+                params = _body_params(function)
+                for prm in params:
+                    if isinstance(prm, Form) and len(prm.items) > 2:
+                        given[_param(prm)] = prm.items[2]
+                for prm, arg in zip(params, n.items[1:], strict=False):
+                    given[_param(prm)] = _replaced(arg, args)
+                for x in _function_body(function):
+                    out |= self.written_by(x, given, inside, called | {key})
         return out
 
     def stands_for(
@@ -1478,7 +1503,6 @@ class _Writers:
             # (A …) is the body of A, with each parameter replaced by its argument (Rule
             # animation-movements).
             use = node if isinstance(node, Form) else Form((node,), node.pos)
-            self.played.add(use.items[0].decl)
             body = [x for x in self.animations[use.items[0].decl].items[3:] if _label(x) != "doc"]
             if len(body) != 1:
                 return None
