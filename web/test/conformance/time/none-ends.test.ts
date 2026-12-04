@@ -19,3 +19,19 @@ describe("rule none-ends: a color", () => {
     expect(halfway(start, to)).toBe(expected);
   });
 });
+
+// A list of colors moves along its path, lerp, and lerp is none for an item that is none at either
+// end (docs/spec/builtins.md, rule number-functions, and docs/spec/evaluation.md, rule
+// none-propagates). The last write is the value of the path at 1 (rule movement-value).
+describe("rule movement-value: an item of a list of colors that is none", () => {
+  const SOURCE = `(list[color|none] cs {#'red' none #'000000'}) (button z (move cs (to {none #'blue' #'ffffff'}) (duration 1)))`;
+
+  it.each([
+    [0.5, [null, null, "#808080ff"]],
+    [1, [null, null, "#ffffffff"]],
+  ])("at %s of the way", (u, expected) => {
+    const [rt, v] = live(SOURCE);
+    new Player(rt, rt.objects[rt.id("z")]!.animation!).seek(u);
+    expect(v("cs")).toEqual(expected);
+  });
+});
