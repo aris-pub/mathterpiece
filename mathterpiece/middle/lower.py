@@ -1843,10 +1843,11 @@ class _Lowerer:
             elif label == "doc":
                 data["doc"] = self.known(x.items[1])
             elif kind in SELECTS and holds_options(x):
-                for y in self.with_copy_values(self.prover.option_copies([x])):
+                for y in self.with_copy_values(self.prover.option_copies([x], self.values)):
                     (options if _label(y) == "opt" else data["conditions"]).append(y)
             elif holds_guards(x):
-                data["conditions"] += self.with_copy_values(self.prover.body_copies([x]))
+                copies = self.prover.body_copies([x], values=self.values)
+                data["conditions"] += self.with_copy_values(copies)
             else:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)

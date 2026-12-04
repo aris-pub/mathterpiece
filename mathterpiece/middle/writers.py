@@ -233,7 +233,7 @@ class _Writers:
     def __init__(self, decls: dict[int, Decl]):
         self.written: set = set()
         self.values: dict = {}
-        self.body_copies = list
+        self.body_copies = lambda items, options=False, values=None: list(items)
         self.animations: dict[int, Form] = {}
         self.movements: dict[int, Form] = {}
         self.formulas: dict = {}
@@ -975,9 +975,10 @@ class _Writers:
             if isinstance(x, (Def, NoneLit)):
                 continue
             if holds_guards(x):
-                guards += self.body_copies([x])
+                guards += self.body_copies([x], values=self.copy)
             elif kind in SELECTS and holds_options(x):
-                guards += [y for y in self.body_copies([x]) if _label(y) != "opt"]
+                copies = self.body_copies([x], values=self.copy)
+                guards += [y for y in copies if _label(y) != "opt"]
             elif (
                 kind in WRITERS
                 and (isinstance(x, BoolLit) or label in ("and", "or", "not", "if", "when", "cond"))

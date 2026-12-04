@@ -2578,11 +2578,11 @@ class _Prover:
                 f"a {kind} has one option or more, (opt V L)", node, rules=("jumper-signatures",)
             )
 
-    def option_copies(self, body: list) -> list[Node]:
+    def option_copies(self, body: list, values: dict | None = None) -> list[Node]:
         """The options and the guards of a select, once each let and foreach is replaced."""
         out: list[Node] = []
         for x in body:
-            out += self.body_copies([x], options=not holds_guards(x))
+            out += self.body_copies([x], not holds_guards(x), values)
         return out
 
     def option_part(self, node: Node, expected: Type, what: str) -> None:
@@ -2984,10 +2984,11 @@ class _Prover:
             result = then(x)
         return result
 
-    def body_copies(self, items, options: bool = False) -> list[Node]:
+    def body_copies(self, items, options: bool = False, values: dict | None = None) -> list[Node]:
         """The conditions or the guards of a body, with each let and foreach replaced by its items
         (Rule body-let-foreach): once for each value of a foreach, with that value in place of its
-        name. With options, the items are those of a select, whose number the .mtpc fixes."""
+        name. With options, the items are those of a select, whose number the .mtpc fixes. values
+        holds the values of the names of the foreach forms around the body, in one copy."""
         out: list[Node] = []
         for x in items:
             label = _label(x)
@@ -2999,19 +3000,19 @@ class _Prover:
                 body = x.items[2:]
                 for pair in x.items[1].items:
                     body = [_substituted(y, pair.items[0].decl, pair.items[1]) for y in body]
-                out += self.body_copies(body, options)
+                out += self.body_copies(body, options, values)
                 continue
             name, over = x.items[1], x.items[2]
             if _label(over) == "list-of":
                 given = list(over.items[1:])
             else:
-                values = self.copy_values(x, {})
-                shapes = self.loop_objects(over) if NOT_KNOWN in values else None
+                found = self.copy_values(x, values or {})
+                shapes = self.loop_objects(over) if NOT_KNOWN in found else None
                 if shapes:
                     # Each copy names its shape, as if the copies were written by hand.
                     given = [Ref(self.decls[v.decl].text, v.decl, name.pos) for v in shapes]
                 else:
-                    given = [self.value_node(v, name) for v in values]
+                    given = [self.value_node(v, name) for v in found]
                 t = without_none(self.type_of_node(over))
                 fixed = isinstance(t, ListT) and t.length is not None
                 if not self.compile_time(over) and fixed:
@@ -3028,7 +3029,7 @@ class _Prover:
                     )
             for value in given:
                 copy = [_substituted(y, name.decl, value) for y in x.items[3:]]
-                out += self.body_copies(copy, options)
+                out += self.body_copies(copy, options, values)
         return out
 
     def value_node(self, value, name: Def) -> Ref:
