@@ -945,8 +945,8 @@ export class Runtime {
     if (!s || s.state !== FREE) throw new Error(`${k} is not a free variable or attribute`);
     const old = s.value;
     let v = this.constrain(s.type, value, old);
-    // A write its constraints skip is not made. Every other is decided, free value by free value,
-    // and takes ownership whether or not it changes anything (docs/concurrency-model.md).
+    // A write to a const is not made. Every other is decided, free value by free value, and takes
+    // ownership whether or not it changes anything (docs/spec/concurrency.md, rule write-decision).
     if (v === undefined) return;
     if (this.gate) {
       const kept = this.decide(k, v, old);
@@ -978,9 +978,11 @@ export class Runtime {
   }
 
   /**
-   * A write brought into a type: a range clamps (a strict bound that is broken skips the
-   * write), an int rounds, a choice holds its last valid value, and every number stays within
-   * ±10^150. undefined means the write is skipped.
+   * A write brought into a type: a range clamps, an int rounds, and every number stays within
+   * ±10^150. A value that breaks a strict bound, a choice or a length is not written, and old is
+   * returned, so the write is still decided and takes the container from its old owner
+   * (docs/spec/concurrency.md, rule write-decision). undefined means the target is const and
+   * there is no write.
    */
   private constrain(t: Type, value: unknown, old: unknown): unknown {
     if (this.constraints(t).some(([op]) => op === "const")) return undefined;
@@ -998,7 +1000,7 @@ export class Runtime {
         if (op === "wrap") x = exact.wrap(x, limit as number, top as number);
         const c = op === "wrap" || op === "one-of" || op === "length" ? 0 : exact.compare(x, limit as number);
         if ((op === ">=" && c < 0) || (op === "<=" && c > 0)) x = toExact(limit) as Exact;
-        if ((op === ">" && c <= 0) || (op === "<" && c >= 0)) return undefined;
+        if ((op === ">" && c <= 0) || (op === "<" && c >= 0)) return old;
       }
       v = x;
     } else if (typeof v === "number") {
@@ -1010,7 +1012,7 @@ export class Runtime {
         if (!(op in COMPARE)) continue;
         const c = exact.compare(v as Exact, limit as Exact);
         if ((op === ">=" && c < 0) || (op === "<=" && c > 0)) v = limit;
-        if ((op === ">" && c <= 0) || (op === "<" && c >= 0)) return undefined;
+        if ((op === ">" && c <= 0) || (op === "<" && c >= 0)) return old;
       }
       if (base === "int") v = isBig(v) ? exact.round(v) : roundHalfAway(v as number);
     } else {
@@ -1020,7 +1022,7 @@ export class Runtime {
       // The conditions of the item type are brought in on each item. An item that cannot be
       // brought in stops the whole list from being written, so no old item is kept in its place.
       const items = v.map((x) => this.constrain(base.list, x, undefined));
-      if (items.some((x) => x === undefined)) return undefined;
+      if (items.some((x) => x === undefined)) return old;
       v = items;
     }
     for (const [op, choices] of this.constraints(t)) {
@@ -1029,7 +1031,7 @@ export class Runtime {
         if (choice === undefined) return old;
         v = choice;
       }
-      if (op === "length" && !holds(op, v, choices)) return undefined;
+      if (op === "length" && !holds(op, v, choices)) return old;
     }
     return v;
   }
