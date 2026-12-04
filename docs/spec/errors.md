@@ -189,6 +189,25 @@ no message in this spec yet.
 | {numref}`unproved-conditions` | prove | the prover cannot count the body of a function as meeting a condition of its result type, which does not include `none` | "N's result may break C: constrain what it reads so this can be proved, or declare it T\|none" |
 | {numref}`unproved-conditions` | prove | the prover cannot count an item of a list `{X…}` as meeting a condition of the item type of the expected list type | |
 
+## Time and animation
+
+| Rule | Step | The source is rejected when | Message |
+|---|---|---|---|
+| {numref}`movement-arguments` | prove | a movement whose target is `none` has a `to`, an `ease` or a `path` | "a movement of none takes no (H …)" |
+| {numref}`discrete-targets` | prove | a movement whose duration is not 0 has a target whose type, with `none` left out, holds a value that is not a number, a point, a color or a list of these | "a movement of a T changes it at once, so its duration is 0" |
+| {numref}`with-lag-signature` | prove | the `(defaults …)` of a movement group holds no item | "the defaults of a movement group hold at least one item" |
+| {numref}`with-lag-signature` | prove | the `(defaults …)` of a movement group holds an item other than `duration`, `ease` and `lag` | "the defaults of a movement group hold only a duration, an ease and a lag" |
+| {numref}`known-durations` | prove | the duration of a movement is not known when compiling | |
+| {numref}`known-durations` | prove | the lag of a movement is not known when compiling | |
+| {numref}`known-durations` | prove | the `rounds` of a movement group is not known when compiling | "the rounds of a movement group is known when compiling" |
+| {numref}`group-rounds` | prove | a movement group with `(rounds none)`, or with `(rounds n)` for an n above 1, has a round that lasts 0 seconds | "a movement group that plays its rounds again lasts more than 0 seconds a round" |
+| {numref}`animation-movements` | prove | an `(A X1 … Xk)` has fewer arguments than the position of the last parameter of `A` with no default, and `A` is not `dice-roll` | |
+| {numref}`animation-movements` | prove | an `(A X1 … Xk)` has more arguments than `A` has parameters | |
+| {numref}`animation-movements` | prove | the type of an argument of an `(A …)` is not a subtype of the type of its parameter | |
+| {numref}`animation-parameters` | prove | a movement in the body of an animation writes to a parameter of the animation | "a movement writes to no parameter of its animation" |
+| {numref}`seed-parameters` | rewrite | the argument of a parameter of type `rand-seed` of an animation is not the name of a seed | "the argument of a parameter of type rand-seed is the name of a seed" |
+| {numref}`movement-names` | prove | a member of a movement group is the name of an animation that has parameters | "the animation N has parameters, so a movement group holds it as (N …), not as its name" |
+
 ## Concurrency model
 
 | Rule | Step | The source is rejected when | Message |
@@ -259,4 +278,8 @@ message about another problem, or with a message whose words this spec does not 
   and the message for two movements at once holds "move" for a movement (`compiler.py:3418`).
 - The messages for a random function with no `(seed …)` hold the word "follows" where this page
   has "uses".
+- Another rule cited: a duration or a lag of a `(move …)` that is not known when compiling cites
+  {numref}`expected-types`, an `(A …)` with too few or too many arguments cites
+  {numref}`parameters`, and an argument of the wrong type cites {numref}`form-types`. A
+  `(dice-roll X)` whose X is not the name of a seed cites {numref}`seed-variable`.
 :::
