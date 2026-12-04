@@ -108,7 +108,9 @@ interval, so it wraps. On both:
 
 When the target of a slider stands for several containers ({numref}`writable-targets`), the slider
 shows no thumb while they hold different values, and shows their value while they all hold the same
-one. A value that the reader sets is written to each of them, and the slider then shows it.
+one. A value that the reader sets is written to each of them, and the slider then shows it. A dial
+whose target stands for several containers shows no thumb and no value in the same way, and a value
+that the reader sets is written to each of them.
 ```
 
 This rule exists to specify how the runtime keeps the two values of a range slider in order.
@@ -147,7 +149,9 @@ A text field shows its target's string. A typed string is written only when comm
 field, and a string that breaks the target's conditions is not written, with a red outline on the box
 for a moment. In a number field and a text field, while typed text is not committed, the arrow keys
 move the text cursor as in any text box, and Escape drops the typed text and shows the target's value
-again.
+again. When the target stands for several containers ({numref}`writable-targets`), the text field is
+empty while they hold different strings, and a committed string is written to each of them, as in a
+number field.
 ```
 
 This rule exists to specify what a toggle writes, and that it always shows the current value of its target.
@@ -163,7 +167,9 @@ This rule exists to specify how the options of a select are written, and how the
 A select's body is its options. `(opt V L?)` is the value V with an optional label L, a string, and an
 option without one shows its value. Each V must be of a {term}`subtype` of the target's type, or, in a
 multi-select, of its item type. Choosing an option writes it to the target at once. When the target
-holds no option's value, no option is shown chosen.
+holds no option's value, no option is shown chosen. When the target stands for several containers
+({numref}`writable-targets`), no option is shown chosen while they hold different values, and the
+chosen option is written to each of them.
 ```
 
 This rule exists to fix the ways in which the runtime may draw a select.
@@ -180,7 +186,9 @@ This rule exists so that the list that a multi-select writes has one order, what
 Choosing an option of a multi-select adds its value to the target list, and choosing it again removes it.
 The list keeps the options' order in the source, and may hold any number of them, none included. A value
 in the list that is no option, which another writer may have put there, is shown as nothing chosen,
-never as an error, and stays in the list after the chosen options.
+never as an error, and stays in the list after the chosen options. When the target stands for several
+containers ({numref}`writable-targets`), no option is shown chosen while they hold different lists,
+and choosing an option writes to each of them a list that holds only that option.
 ```
 
 For example:

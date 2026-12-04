@@ -108,3 +108,38 @@ describe("rule select-options: a source that the compiler compiles", () => {
     expect([1, 2].map((i) => option(i).textContent)).toEqual(texts);
   });
 });
+
+describe("rule select-options: a select whose target stands for several containers", () => {
+  function spread(radii: [number, number], kind = "buttons") {
+    const source = `(scene sc (group g (circle a (r ${radii[0]})) (circle b (r ${radii[1]})))) (select pick g.r (kind '${kind}') (opt 1) (opt 2) (opt 3))`;
+    const model = page(`<mtp-select model="m" name="pick"></mtp-select>`, compile(source));
+    const rt = model.runtime!;
+    return { rt, radii: () => ["a", "b"].map((n) => rt.value(rt.id(n), "r")) };
+  }
+
+  it("shows no option chosen while they hold different values", () => {
+    spread([1, 2]);
+    expect(document.querySelector("mtp-select .mtp-error")).toBeNull();
+    expect(checked()).toEqual([false, false, false]);
+  });
+
+  it("shows the control's label on a menu while they hold different values", () => {
+    spread([1, 2], "menu");
+    expect(document.querySelector("mtp-select .mtp-menu-text .mtp-placeholder")).not.toBeNull();
+  });
+
+  it("writes the chosen option to each of them, and then shows it chosen", () => {
+    const { radii } = spread([1, 2]);
+    option(3).click();
+    expect(radii()).toEqual([3, 3]);
+    expect(checked()).toEqual([false, false, true]);
+  });
+
+  it("shows their value chosen while they all hold the same one", () => {
+    const { rt } = spread([2, 2], "radio");
+    const marks = () => [1, 2, 3].map((i) => (option(i) as HTMLInputElement).checked);
+    expect(marks()).toEqual([false, true, false]);
+    rt.write(rt.id("a"), "r", 1);
+    expect(marks()).toEqual([false, false, false]);
+  });
+});

@@ -198,3 +198,49 @@ describe("rule slider-and-dial: a slider whose target stands for several contain
     expect(thumb.hasAttribute("aria-valuenow")).toBe(false);
   });
 });
+
+describe("rule slider-and-dial: a dial whose target stands for several containers", () => {
+  // No attribute of a shape has a modular type, so the containers are parameters of two instances.
+  function spread(angles: [number, number], args = "") {
+    const gauges = `(gauge a (h ${angles[0]})) (gauge b (h ${angles[1]}))`;
+    const source = `(motif gauge (((modular real 0 360) h 0)) (circle c (r 1))) (scene sc (row g ${gauges})) (dial d g.h ${args})`;
+    const model = page(`<mtp-dial model="m" name="d"></mtp-dial>`, compile(source));
+    const rt = model.runtime!;
+    // A face 100px across, with its center at (50, 50).
+    place(document.querySelector("mtp-dial svg")!, 0, 0, 100, 100);
+    const held = () => ["a", "b"].map((n) => rt.value(rt.id(n), "h"));
+    return { rt, ring: input("mtp-dial", "ring"), thumb: input("mtp-dial", "thumb"), angles: held };
+  }
+  const shownValue = () => document.querySelector("mtp-dial .mtp-dial-value")!.textContent;
+
+  it("shows no thumb and no value, and gives a screen reader no value, while they hold different values (rule jumper-roles)", () => {
+    const { thumb } = spread([10, 20]);
+    expect(document.querySelector("mtp-dial .mtp-error")).toBeNull();
+    expect(thumb.hasAttribute("data-mtp-mixed")).toBe(true);
+    expect(thumb.hasAttribute("aria-valuenow")).toBe(false);
+    expect(thumb.hasAttribute("aria-valuetext")).toBe(false);
+    expect(shownValue()).toBe("");
+    expect(document.querySelector("mtp-dial .mtp-arc")!.getAttribute("d")).toBe("");
+  });
+
+  it("writes the value that the reader sets to each of them, and then shows it", () => {
+    const { ring, thumb, angles } = spread([10, 20]);
+    press(ring, 100, 50);
+    expect(angles()).toEqual([90, 90]);
+    expect(thumb.hasAttribute("data-mtp-mixed")).toBe(false);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("90");
+  });
+
+  it("steps from the start of the ring with an arrow key", () => {
+    const { thumb, angles } = spread([10, 20], "(step 15)");
+    key(thumb, "ArrowRight");
+    expect(angles()).toEqual([15, 15]);
+  });
+
+  it("shows their value while they all hold the same one", () => {
+    const { rt, thumb } = spread([30, 30]);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("30");
+    rt.write(rt.id("a"), "h", 40);
+    expect(thumb.hasAttribute("data-mtp-mixed")).toBe(true);
+  });
+});
