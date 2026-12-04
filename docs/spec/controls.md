@@ -188,7 +188,8 @@ The list keeps the options' order in the source, and may hold any number of them
 in the list that is no option, which another writer may have put there, is shown as nothing chosen,
 never as an error, and stays in the list after the chosen options. When the target stands for several
 containers ({numref}`writable-targets`), no option is shown chosen while they hold different lists,
-and choosing an option writes to each of them a list that holds only that option.
+and choosing an option adds it to each of their lists that does not hold it, in the order given above.
+Each container keeps everything else that it held.
 ```
 
 For example:
