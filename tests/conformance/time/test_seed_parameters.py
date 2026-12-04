@@ -27,6 +27,12 @@ class TestSeedParameters:
         (step,) = moves(effect(d))
         assert target(d, step) == ("t", None)
 
+    def test_a_parameter_of_a_type_declared_as_rand_seed(self):
+        roll = "(type roll rand-seed) (animation reroll ((roll r)) (jump r (next-seed r))) "
+        d = mtpc(RAND + roll + "(button b (reroll t))")
+        (step,) = moves(effect(d))
+        assert target(d, step) == ("t", None)
+
     @pytest.mark.parametrize("argument", ["k", "(next-seed s)", "1"])
     def test_an_argument_that_is_not_the_name_of_a_seed(self, argument):
         accepted(RAND + "(button b (dice-roll s))")
