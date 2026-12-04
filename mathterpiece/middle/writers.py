@@ -765,6 +765,13 @@ class _Writers:
             return not self.prover.compile_time(
                 node.items[1], frozenset(self.prover.animation_params)
             ) or any(self.drawn_whole(x) for x in node.items[2:])
+        if _label(node) == "or?" and len(node.items) > 2:
+            # The or? chooses its object while drawing when that is when its first shape is
+            # known to exist or not.
+            local = frozenset(self.prover.animation_params)
+            return not self.prover.exists_known(node.items[1], local) or any(
+                self.drawn_whole(x) for x in node.items[1:]
+            )
         if _label(node) in (".", "as") and len(node.items) == 3:
             return self.drawn_whole(node.items[1 if _label(node) == "." else 2])
         return False

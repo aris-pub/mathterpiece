@@ -1069,6 +1069,7 @@
                   "scale",
                   "translate",
                   "transform",
+                  "font",
                   "mix",
                   "lighten",
                   "darken",

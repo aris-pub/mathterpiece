@@ -600,6 +600,8 @@ export const BUILTINS: Record<string, Impl> = {
   scale: (sx, sy) => [sx, 0, 0, sy ?? sx, 0, 0],
   translate: (dx, dy) => [1, 0, 0, 1, dx, dy],
   transform: (...ts) => compose(...(ts as Transform[])),
+  // A font made from its parts while drawing. Its family and its size may be none.
+  font: (family, style, weight, size) => ({ family, style, weight, size }),
   mix: (a, b, t) => mix(a as string, b as string, t as number),
   lighten: (c, t) => mix(c as string, "#ffffffff", t as number),
   darken: (c, t) => mix(c as string, "#000000ff", t as number),

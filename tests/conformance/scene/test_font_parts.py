@@ -1,5 +1,7 @@
 """Conformance tests of the rule font-parts (docs/spec/scene.md)."""
 
+import pytest
+
 from ._shared import (
     accepted,
     compile_error,
@@ -68,3 +70,36 @@ class TestFontParts:
         assert bound[:2] == ["if", "font"]
         assert bound[3] == ["lit", "font", {**DEFAULT_FONT, "size": 3}]
         assert bound[4] == ["lit", "font", {**DEFAULT_FONT, "size": 4}]
+
+
+def _id(d: dict, name: str) -> int:
+    return next(i for i, o in enumerate(d["objects"]) if o.get("name") == name)
+
+
+@rule("font-parts")
+class TestAPartKnownOnlyWhileDrawing:
+    # Every attribute of a font holds its declared value (Rule records), so a part that reads a
+    # free variable follows it.
+    @pytest.mark.parametrize(
+        "decl, part",
+        [("(real s 12)", "(size s)"), ("(string s 'serif')", "(family s)")],
+    )
+    def test_a_part_that_reads_a_free_variable(self, decl, part):
+        d = mtpc(f"{decl} (font f {part})")
+        value = obj(d, "f")["value"]
+        assert value["bound"][:3] == ["builtin", "font", "font"]
+        assert [_id(d, "s"), None] in value["deps"]
+
+    def test_a_font_with_no_name(self):
+        d = mtpc("(real s 12) (scene sc (text t 'hi' (face (font_ (size s)))))")
+        font = obj(d, "t")["attrs"]["font"]
+        assert font["bound"][:3] == ["builtin", "font", "font"]
+        assert [_id(d, "s"), None] in font["deps"]
+
+    def test_a_const_part(self):
+        value = obj(mtpc("(real s 12) (font f (size const@s))"), "f")["value"]
+        assert value["start"][:3] == ["builtin", "font", "font"]
+
+    def test_a_size_that_may_break_its_conditions_is_checked(self):
+        value = obj(mtpc("(real s -3) (font f (size s))"), "f")["value"]
+        assert value["bound"][6][0] == "check"

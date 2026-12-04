@@ -150,6 +150,7 @@ no message in this spec yet.
 | {numref}`none-for-known-arguments` | prove | a `rand` or a `rand-int` has both bounds known and `lo` above `hi` | |
 | {numref}`none-never-a-condition` | prove | an expression that can be `none` is the test of an `if`, an `(active …)`, or an item of the list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce` | "this value may be none: give it a default with (or? value default)" |
 | {numref}`number-limit` | prove | a {term}`literal` is beyond the number limit | "V is beyond ±10^150, the limit of every number" |
+| {numref}`seed-variable` | prove | the body of a motif uses a parameter of type `rand-seed` as a seed, and its argument or its default is const or reads a container without `free@` | "S is used as a seed in the body of M, so it must be free: give it a number, or free@X (a seed is a free variable of type rand-seed)" |
 | {numref}`default-seed` | prove | a random function has no `(seed …)` in a file with several seeds | "this file declares several seeds: name the one this uses, as (rand 0 1 (seed dots))" |
 | {numref}`default-seed` | prove | the {term}`default seed` is declared after a random function that uses it | "the seed N is declared after this: a random value uses a seed declared before it" |
 | {numref}`default-seed` | prove | the only variables of type `rand-seed` are const | "N is const, so it is not a seed: a random value uses a seed that is not const" |

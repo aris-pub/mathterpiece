@@ -52,25 +52,26 @@ export function noneEnds(from: unknown, to: unknown, ease: Ease, u: number, move
 
 /** The value u of the way from a to b along a straight line. */
 export function along(from: unknown, to: unknown, u: number, moves: Moves): unknown {
+  if (moves === "list") {
+    const ends = to as unknown[];
+    // The path is lerp, and lerp gives none for an item that is none at either end, at 1 too
+    // (docs/spec/evaluation.md, none-propagates).
+    return (from as unknown[]).map((x, i) => (x === null || ends[i] === null ? null : along(x, ends[i], u, itemMoves(x, ends[i]))));
+  }
   // Exactly the end at 1, whatever rounding would give. A number or a point goes past its ends
   // when the ease does, as a spring overshoots; a color or a jump stops at them.
   if (u === 1) return to;
   if (moves === "jump") return u >= 1 ? to : from;
   if (moves === "color") {
     if (u >= 1) return to;
-    // Only an item of a list may be none here.
     return mix((from as string | null) ?? "#00000000", (to as string | null) ?? "#00000000", Math.max(u, 0));
   }
   if (moves === "point") return (from as number[]).map((x, i) => x + ((to as number[])[i]! - x) * u);
-  if (moves === "list") {
-    const ends = to as unknown[];
-    return (from as unknown[]).map((x, i) => along(x, ends[i], u, itemMoves(x, ends[i])));
-  }
   return (from as number) + ((to as number) - (from as number)) * u;
 }
 
-// How an item of a moved list moves. A color item may be none, which is mixed as transparent.
+// How an item of a moved list moves.
 function itemMoves(from: unknown, to: unknown): Moves {
-  if (typeof from === "string" || typeof to === "string" || from === null || to === null) return "color";
+  if (typeof from === "string" || typeof to === "string") return "color";
   return Array.isArray(from) ? "point" : "number";
 }

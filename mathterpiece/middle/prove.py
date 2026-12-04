@@ -661,6 +661,8 @@ class _Prover:
         self.scenes = 0
         self.absent = 0
         self.nullable_shapes: set[int] = set()
+        # The condition C of each (exists-when S C), by the key of S.
+        self.exists_conditions: dict[int, Node] = {}
         self.decided: set[int] = set()
         self.template_attrs: dict[int, dict] = {}
         self.templates: dict[int, Form] = {}
@@ -1292,6 +1294,7 @@ class _Prover:
                         node,
                         rules=("motif-shapes",),
                     )
+        self.seeds_of_instance(node, template)
         base = None
         base_motif = None
         body_sets: set = set()
@@ -1389,6 +1392,36 @@ class _Prover:
                 return False
             self.check_color(v, s)
         return True
+
+    def seeds_of_instance(self, node: Form, template: Form) -> None:
+        """Each parameter that the body of a motif uses as a seed is free in this shape: its
+        argument, or its default, is not const and reads no container unless it is free@X. A
+        parameter is free, bound or const as a variable whose value is its argument (Rule
+        motif-shapes), and a seed is a free variable (Rule seed-variable)."""
+        used = {
+            n.items[1].decl
+            for x in template.items[3:]
+            for n in _walk_nodes(x)
+            if _label(n) in ("seed", "next-seed") and len(n.items) == 2
+            if isinstance(n.items[1], Ref)
+        }
+        given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) == 2}
+        for prm in template.items[2].items:
+            key = _param_key(prm)
+            if key not in used or not isinstance(prm, Form):
+                continue
+            text = self.decls[key].text
+            arg = given.get(text, prm.items[2] if len(prm.items) > 2 else None)
+            if arg is None or _label(arg) == "free":
+                continue
+            if key in self.const_params or _label(arg) == "const" or self.reads_container(arg):
+                self.fail(
+                    f"{text} is used as a seed in the body of {template.items[1].text}, so it must"
+                    f" be free: give it a number, or free@X (a seed is a free variable of type"
+                    f" rand-seed)",
+                    arg,
+                    rules=("seed-variable",),
+                )
 
     def check_colors_of_instance(self, template: Form, given: dict) -> None:
         """Each (color-of S) in the body of a motif, with S known in this instance through its
@@ -1859,6 +1892,7 @@ class _Prover:
             if target.decl in self.decided:
                 self.fail("a shape has one exists-when", node, rules=("exists-when",))
             self.decided.add(target.decl)
+            self.exists_conditions[target.decl] = node.items[2]
         if isinstance(node.items[1], Ref) and node.items[1].decl in self.clips:
             self.fail(
                 "the shape of a clip always exists (Rule clips)", node.items[1], rules=("clips",)
@@ -4084,6 +4118,8 @@ class _Prover:
             return True
         if label == "if" and len(items) == 4 and isinstance(self.known(items[1]), bool):
             return self.compile_time(items[2] if self.known(items[1]) else items[3], local)
+        if label == "or?" and len(items) > 2 and not self.exists_known(items[1], local):
+            return False
         if label == "fn" and len(items) == 3:
             params = [items[1]] if isinstance(items[1], Def) else items[1].items
             return self.compile_time(items[2], local | {_param_key(p) for p in params})
@@ -4328,6 +4364,15 @@ class _Prover:
             return self.the_evaluator().evaluate(value, inner)
         finally:
             self.working_out.discard((key, label))
+
+    def exists_known(self, node: Node, local: frozenset) -> bool:
+        """Whether it is known when compiling if a shape that may not exist exists, for the first
+        argument of an or? (Rule exists-when). Any other argument counts as known here."""
+        t = self.types.get(node.decl, UNKNOWN) if isinstance(node, Ref) else UNKNOWN
+        if not has_none(t) or not isinstance(_strip(without_none(t)), Obj):
+            return True
+        condition = self.exists_conditions.get(node.decl)
+        return condition is not None and self.compile_time(condition, local)
 
     def compile_time_name(self, key: int, local: frozenset = frozenset()) -> bool:
         if key in self.values:

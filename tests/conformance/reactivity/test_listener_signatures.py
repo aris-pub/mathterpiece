@@ -148,6 +148,16 @@ class TestTheSourceIsKnownWhenCompiling:
         accepted(TWO + "(canvas v s (let ((p g[c])) (on-click p (move x (to 1)))))")
         compile_error(TWO + "(canvas v s (let ((p g[n])) (on-click p (move x (to 1)))))")
 
+    @pytest.mark.parametrize("kind", KINDS)
+    def test_an_or_whose_first_shape_may_be_none(self, kind):
+        # Whether a exists is known only while drawing, so the or? chooses its shape then.
+        src = (
+            "(real x 0) (bool on true)"
+            " (scene s (circle|none a (r 1)) (exists-when a on) (circle b (r 1)))"
+        )
+        compile_error(src + f" (canvas v s ({kind} (or? a b) (move x (to 1))))")
+        accepted(src + f" (canvas v s ({kind} a (move x (to 1))))")
+
     def test_a_copy_that_may_be_none_is_known(self):
         accepted(
             "(int n 3 (>= 0) (<= 5)) (real x 0)"
