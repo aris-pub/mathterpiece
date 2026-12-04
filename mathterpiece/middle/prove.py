@@ -5471,6 +5471,19 @@ class _Prover:
         """A member of a movement group, or the body of an animation, which is a movement."""
         if isinstance(x, Form) and _label(x) in SHAPE_ATTRIBUTES:
             self.fail(f"{what} is a movement, not a shape", x, rules=("movement-arguments",))
+        template = self.templates.get(x.decl) if isinstance(x, Ref) else None
+        if (
+            what == "a member of a movement group"
+            and template is not None
+            and _label(template) == "animation"
+            and template.items[2].items
+        ):
+            self.fail(
+                f"the animation {x.text} has parameters, so a movement group holds it as"
+                f" ({x.text} …), not as its name",
+                x,
+                rules=("movement-names",),
+            )
         t = self.expr(x)
         kind = getattr(_strip(without_none(t)), "kind", None)
         if t != UNKNOWN and kind not in ("movement", "movement-group"):
