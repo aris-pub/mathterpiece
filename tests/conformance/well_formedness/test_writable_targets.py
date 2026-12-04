@@ -979,6 +979,23 @@ class TestTargetsChosenWhileDrawing:
         refused_alone(src.replace("T", "true"), "writable-targets")
         accepted(src.replace("T", "const@true"))
 
+    MAYBE = "(bool on true) (scene s (circle|none b (r 1)) (exists-when b on) (circle d (r 1))) "
+
+    @pytest.mark.parametrize(
+        "writer", ["(button q (move W (to 2)))", "(slider q W (from 0) (to 2))"]
+    )
+    def test_an_or_whose_first_shape_may_be_none(self, writer):
+        # Whether b exists is known only while drawing, so the or? chooses its shape then.
+        refused_alone(self.MAYBE + writer.replace("W", "(. (or? b d) 'r')"), "writable-targets")
+        src = self.MAYBE + "(let ((e (or? b d))) (button q (move e.r (to 2))))"
+        refused_alone(src, "writable-targets")
+
+    def test_an_if_known_when_compiling_whose_shape_may_be_none(self):
+        d = mtpc(self.MAYBE + "(slider q (. (if true b d) 'r') (from 0) (to 2))")
+        (slider,) = [o for o in d["objects"] if o["kind"] == "slider"]
+        (b,) = [i for i, o in enumerate(d["objects"]) if o.get("name") == "b"]
+        assert slider["target"] == [b, "r"]
+
 
 @rule("writable-targets")
 class TestComputedIndices:
