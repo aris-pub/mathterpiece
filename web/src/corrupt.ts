@@ -287,9 +287,11 @@ class Checks {
     o.options?.forEach((opt, j) => {
       add(null, opt.value, `${at}/options/${j}/value`);
       add(null, opt.label, `${at}/options/${j}/label`);
+      add(null, opt["copy-exists"], `${at}/options/${j}/copy-exists`);
     });
     o.conditions?.forEach((c, j) => {
       add(null, c.limit, `${at}/conditions/${j}/limit`);
+      add(null, c["copy-exists"], `${at}/conditions/${j}/copy-exists`);
       this.target(c.target, `${at}/conditions/${j}/target`);
     });
     o.shows?.forEach((s, j) => {

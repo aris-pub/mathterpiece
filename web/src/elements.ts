@@ -2605,6 +2605,9 @@ export class MtpTextField extends MtpPart {
 interface Choice {
   value: () => unknown;
   text: () => { node: Node; follow: () => void };
+  // False while the copy of a foreach that made the option does not exist (Rule
+  // foreach-bounded-length): the option is then not shown.
+  exists: () => boolean;
 }
 
 function choicesOf(rt: Runtime, obj: Obj): Choice[] {
@@ -2612,7 +2615,8 @@ function choicesOf(rt: Runtime, obj: Obj): Choice[] {
     const value = () => rt.evaluate(o.value);
     const label = o.label;
     const shown = label ? () => String(rt.evaluate(label)) : () => literal(value(), o.value.type, (t) => rt.core(t));
-    return { value, text: () => textPart(shown) };
+    const copy = o["copy-exists"];
+    return { value, text: () => textPart(shown), exists: copy ? () => rt.evaluate(copy) === true : () => true };
   });
 }
 
@@ -2623,6 +2627,18 @@ function choicesOf(rt: Runtime, obj: Obj): Choice[] {
  * option's value shows no option chosen. Gives what brings it up to date.
  */
 function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: number, many: boolean, state: PageState): () => void {
+  // A kind may be known only while drawing, so the control is made again when its kind changes.
+  let kind = rt.value(id, "kind");
+  let refresh = choiceParts(part, rt, scheduler, id, many, state, kind);
+  return () => {
+    if (rt.value(id, "kind") === kind) return refresh();
+    kind = rt.value(id, "kind");
+    refresh = choiceParts(part, rt, scheduler, id, many, state, kind);
+  };
+}
+
+/** The parts of a select or a multi-select of the given kind. Gives what brings them up to date. */
+function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: number, many: boolean, state: PageState, as: unknown): () => void {
   const obj = rt.objects[id]!;
   const target = obj.target!;
   const choices = choicesOf(rt, obj);
@@ -2636,22 +2652,32 @@ function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id:
     const v = rt.value(target[0], target[1]);
     return Array.isArray(v) ? v : [];
   };
+  const here = () => choices.map((c) => c.exists());
   const chosen = (): boolean[] => {
+    const shown = here();
     const values = choices.map((c) => c.value());
-    if (many) return chosenIn(list(), values);
+    if (many) return chosenIn(list(), values).map((c, i) => c && shown[i]!);
     const now = rt.value(target[0], target[1]);
-    const at = values.findIndex((v) => equal(v, now));
+    const at = values.findIndex((v, i) => shown[i] && equal(v, now));
     return values.map((_, i) => i === at);
   };
+  // A multi-select counts only the options that are shown, so the value of an option that is
+  // not shown stays in the list after the chosen ones, as any value that is no option does.
+  const toggled = (i: number) => {
+    const shown = here();
+    const values = choices.filter((_, j) => shown[j]).map((c) => c.value());
+    return toggledList(list(), values, shown.slice(0, i).filter(Boolean).length);
+  };
   const choose = (i: number) => {
-    if (!usable(rt, id)) return;
-    const v = many ? toggledList(list(), choices.map((c) => c.value()), i) : choices[i]!.value();
+    if (!usable(rt, id) || !choices[i]!.exists()) return;
+    const v = many ? toggled(i) : choices[i]!.value();
     jumpTo(rt, scheduler, part, obj, target, v);
     refresh();
   };
   const follows: (() => void)[] = [label.follow];
-  const as = obj.as ?? "menu";
   let paint: (on: boolean, picked: boolean[]) => void;
+  // The element of each option, hidden while the option is not shown.
+  const items: HTMLElement[] = [];
 
   if (as === "menu") {
     const menu = document.createElement("div");
@@ -2707,11 +2733,18 @@ function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id:
       return o;
     });
     box.append(...options);
+    items.push(...options);
     menu.append(button, box);
     wrap.append(menu);
     let active = 0;
-    const activate = (i: number) => {
-      active = Math.min(Math.max(i, 0), options.length - 1);
+    // The keys move only through the options that are shown: to the first one at i or after
+    // it, or with by -1 at i or before it.
+    const activate = (i: number, by = 1) => {
+      const shown = options.flatMap((o, j) => (o.hidden ? [] : [j]));
+      if (shown.length === 0) return;
+      const after = shown.find((j) => j >= i);
+      const before = [...shown].reverse().find((j) => j <= i);
+      active = (by > 0 ? (after ?? before) : (before ?? after))!;
       options.forEach((o, j) => o.classList.toggle("mtp-active", j === active));
       box.setAttribute("aria-activedescendant", options[active]!.id);
     };
@@ -2751,7 +2784,7 @@ function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id:
       const moves: Record<string, number> = { ArrowDown: active + 1, ArrowUp: active - 1, Home: 0, End: options.length - 1 };
       if (e.key in moves) {
         e.preventDefault();
-        activate(moves[e.key]!);
+        activate(moves[e.key]!, e.key === "ArrowUp" || e.key === "End" ? -1 : 1);
       } else if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         pick(active);
@@ -2797,21 +2830,25 @@ function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id:
           const by = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
           if (!by) return;
           e.preventDefault();
-          const j = (i + by + segments.length) % segments.length;
+          let j = i;
+          do j = (j + by + segments.length) % segments.length;
+          while (segments[j]!.hidden && j !== i);
           segments[j]!.focus();
           choose(j);
         }),
       );
     row.append(...segments);
+    items.push(...segments);
     wrap.append(row);
     paint = (on, picked) => {
-      const first = picked.indexOf(true);
+      const at = picked.indexOf(true);
+      const first = at < 0 ? segments.findIndex((b) => !b.hidden) : at;
       segments.forEach((b, i) => {
         b.disabled = !on;
         if (many) b.setAttribute("aria-pressed", String(picked[i]));
         else {
           b.setAttribute("aria-checked", String(picked[i]));
-          b.tabIndex = i === (first < 0 ? 0 : first) ? 0 : -1;
+          b.tabIndex = i === first ? 0 : -1;
         }
       });
     };
@@ -2836,6 +2873,7 @@ function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id:
       text.append(t.node);
       line.append(mark, text);
       group.append(line);
+      items.push(line);
       return mark;
     });
     wrap.append(group);
@@ -2849,6 +2887,8 @@ function choiceControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id:
 
   const refresh = () => {
     for (const f of follows) f();
+    const shown = here();
+    items.forEach((el, i) => (el.hidden = !shown[i]));
     paint(usable(rt, id), chosen());
     state({ inactive: !activeOf(rt, id) });
   };

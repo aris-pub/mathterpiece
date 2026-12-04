@@ -355,7 +355,6 @@ class Writer:
                 if key in o.data:
                     d[key] = list(o.data[key])
             if "options" in o.data:
-                d["as"] = o.data["as"]
                 d["options"] = [
                     {k: x if x is True else self.attribute(x) for k, x in option.items()}
                     for option in o.data["options"]
@@ -461,10 +460,13 @@ class Writer:
         return self.attribute(stop) if stop is not None else None
 
     def conditions(self, o: Obj) -> list:
-        return [
-            {"target": list(c["target"]), "op": c["op"], "limit": self.attribute(c["limit"])}
-            for c in o.data["conditions"]
-        ]
+        out = []
+        for c in o.data["conditions"]:
+            d = {"target": list(c["target"]), "op": c["op"], "limit": self.attribute(c["limit"])}
+            if "copy-exists" in c:
+                d["copy-exists"] = self.attribute(c["copy-exists"])
+            out.append(d)
+        return out
 
     def function(self, f: FuncDef) -> dict:
         assert f.body is not None

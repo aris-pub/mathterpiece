@@ -47,6 +47,22 @@ class TestStepAndTicksOfASlider:
 
 
 @rule("slider-and-dial")
+class TestStepAndTicksOfARangeSlider:
+    # A range slider is a slider with two thumbs, and Rule slider-and-dial is the only rule that
+    # gives its step and its ticks a meaning.
+    RANGE = "(real a 0) (real b 1) (range-slider s a b (from 0) (to 1) {arg})"
+
+    @pytest.mark.parametrize("label", ["step", "ticks"])
+    @pytest.mark.parametrize("value", BAD)
+    def test_0_or_below(self, label, value):
+        refused(self.RANGE.format(arg=f"({label} {value})"), "slider-and-dial")
+
+    @pytest.mark.parametrize("label", ["step", "ticks"])
+    def test_above_0(self, label):
+        accepted(self.RANGE.format(arg=f"({label} 0.1)"))
+
+
+@rule("slider-and-dial")
 class TestStepAndTicksOfADial:
     @pytest.mark.parametrize("label", ["step", "ticks"])
     @pytest.mark.parametrize("value", BAD)

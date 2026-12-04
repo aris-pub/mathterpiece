@@ -2526,7 +2526,7 @@ class _Prover:
                     expected = union(expected, NONE) if nullable else expected
                     expected = self.unless_checked(expected, x.items[1])
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
-                if kind in ("slider", "dial") and label in ("step", "ticks") and values:
+                if kind in TRACKS and label in ("step", "ticks") and values:
                     self.above_0(x.items[1], values[0], label, kind)
             else:
                 slot = slots[min(k, len(slots) - 1)] if slots else None
@@ -2676,14 +2676,8 @@ class _Prover:
             self.fail(f"the {label} of a {kind} is above 0", node, rules=("slider-and-dial",))
 
     def select(self, node: Form, kind: str, body: list, written: list) -> None:
-        """The kind, the options and the guards of a select or a multi-select. written holds the
-        types that an option must have (Rules jumper-signatures and select-options)."""
-        for x in node.items:
-            if _label(x) == "kind" and len(x.items) == 2 and not self.compile_time(x.items[1]):
-                # The .mtpc holds the kind itself (Rule mtpc-control-entries).
-                self.fail(
-                    f"the kind of a {kind} is known when compiling", x, rules=("select-kinds",)
-                )
+        """The options and the guards of a select or a multi-select. written holds the types that
+        an option must have (Rules jumper-signatures and select-options)."""
         options = 0
         for x in self.option_copies(body):
             if _label(x) != "opt":
@@ -2706,11 +2700,14 @@ class _Prover:
                 f"a {kind} has one option or more, (opt V L)", node, rules=("jumper-signatures",)
             )
 
-    def option_copies(self, body: list, values: dict | None = None) -> list[Node]:
-        """The options and the guards of a select, once each let and foreach is replaced."""
+    def option_copies(
+        self, body: list, values: dict | None = None, copies: list | None = None
+    ) -> list[Node]:
+        """The options and the guards of a select, once each let and foreach is replaced. copies
+        is as for body_copies."""
         out: list[Node] = []
         for x in body:
-            out += self.body_copies([x], not holds_guards(x), values)
+            out += self.body_copies([x], not holds_guards(x), values, copies)
         return out
 
     def option_part(self, node: Node, expected: Type, what: str) -> None:
@@ -3135,25 +3132,38 @@ class _Prover:
             result = then(x)
         return result
 
-    def body_copies(self, items, options: bool = False, values: dict | None = None) -> list[Node]:
+    def body_copies(
+        self,
+        items,
+        options: bool = False,
+        values: dict | None = None,
+        copies: list | None = None,
+        around: tuple = (),
+    ) -> list[Node]:
         """The conditions or the guards of a body, with each let and foreach replaced by its items
         (Rule body-let-foreach): once for each value of a foreach, with that value in place of its
-        name. With options, the items are those of a select, whose number the .mtpc fixes. values
-        holds the values of the names of the foreach forms around the body, in one copy."""
+        name. With options, the items are those of a select. values holds the values of the names
+        of the foreach forms around the body, in one copy. When copies is a list, it gets one entry
+        for each item given: the pairs (k, count) of the foreach forms around the item whose count
+        is known only while drawing, since copy k of each is none while k is not below its count
+        (Rule foreach-bounded-length)."""
         out: list[Node] = []
         for x in items:
             label = _label(x)
             if label not in ("let", "foreach"):
                 out.append(x)
+                if copies is not None:
+                    copies.append(around)
                 continue
             self.binder(x, lambda y: UNKNOWN)
             if label == "let":
                 body = x.items[2:]
                 for pair in x.items[1].items:
                     body = [_substituted(y, pair.items[0].decl, pair.items[1]) for y in body]
-                out += self.body_copies(body, options, values)
+                out += self.body_copies(body, options, values, copies, around)
                 continue
             name, over = x.items[1], x.items[2]
+            count = None
             if _label(over) == "list-of":
                 given = list(over.items[1:])
             else:
@@ -3165,22 +3175,23 @@ class _Prover:
                 else:
                     given = [self.value_node(v, name) for v in found]
                 t = without_none(self.type_of_node(over))
-                fixed = isinstance(t, ListT) and t.length is not None
-                if not self.compile_time(over) and fixed:
-                    # The number of the items is known, and each item only while drawing.
+                listed = isinstance(t, ListT)
+                fixed = listed and t.length is not None
+                unknown = listed and not shapes and NOT_KNOWN in found
+                if not self.compile_time(over) and (fixed or unknown):
+                    # Each item is known only while drawing.
                     given = [
                         Form((Name((".",), x.pos), over, IntLit(k, x.pos)), x.pos)
-                        for k in range(t.length)
+                        for k in range(t.length if fixed else len(found))
                     ]
-                elif options and not self.compile_time(over):
-                    self.fail(
-                        "a foreach of options runs over a list or a count known when compiling",
-                        over,
-                        rules=("body-let-foreach",),
-                    )
-            for value in given:
+                if not self.compile_time(over) and not fixed:
+                    count = over
+                    if listed:
+                        count = Form((Name((".",), x.pos), over, StrLit("length", x.pos)), x.pos)
+            for k, value in enumerate(given):
                 copy = [_substituted(y, name.decl, value) for y in x.items[3:]]
-                out += self.body_copies(copy, options, values)
+                here = around if count is None else (*around, (k, count))
+                out += self.body_copies(copy, options, values, copies, here)
         return out
 
     def value_node(self, value, name: Def) -> Ref:
@@ -6848,6 +6859,9 @@ MOVING_LISTENERS = frozenset(
     "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
 )
 DISPLAY_LISTENERS = frozenset("on-click on-drag on-enter on-leave on-live on-quiet".split())
+# The controls whose step and ticks Rule slider-and-dial sets: a range slider is a slider with two
+# thumbs.
+TRACKS = frozenset({"slider", "range-slider", "dial"})
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 # The attributes of each kind of shape, beside its position, that are points in its frame.
 POINTS_OF = {

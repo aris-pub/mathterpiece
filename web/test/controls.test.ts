@@ -161,7 +161,7 @@ describe("a menu with nothing chosen", () => {
 
   function menu(many: boolean, label: string, value: unknown) {
     const kind = many ? "multi-select" : "select";
-    const obj = control(kind, "pick", { target: [0, null], as: "menu", options: OPTIONS, attrs: { label: str(label) } });
+    const obj = control(kind, "pick", { target: [0, null], options: OPTIONS, attrs: { label: str(label), kind: str("menu") } });
     const type = many ? { list: "string" as const } : "string";
     page(`<mtp-${kind} model="m" name="pick"></mtp-${kind}>`, mtpc(variable("curve", type, value), obj));
     return input(`mtp-${kind}`, "menu");

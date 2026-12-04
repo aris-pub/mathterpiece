@@ -120,7 +120,7 @@ describe("the jumpers in a browser", () => {
     const model = await open(
       "mtp-select",
       variable("w", "string", "a"),
-      control("select", { target: [0, null], as: "menu", options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w") } }),
+      control("select", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "menu") } }),
     );
     const button = document.querySelector("mtp-select .mtp-menu-button")!;
     await tap(center(button));
@@ -136,7 +136,7 @@ describe("the jumpers in a browser", () => {
     await open(
       "mtp-select",
       variable("w", "string", "z"),
-      control("select", { target: [0, null], as: "menu", options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w") } }),
+      control("select", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "menu") } }),
     );
     expect(getComputedStyle(document.querySelector("mtp-select .mtp-placeholder")!).color).toBe(SUBTLE);
     expect(getComputedStyle(document.querySelector("mtp-select .mtp-menu-text")!).color).toBe(ACTIVE);
@@ -183,7 +183,7 @@ describe("the jumpers in a browser", () => {
     await open(
       "mtp-multi-select",
       variable("l", { list: "string" }, []),
-      control("multi-select", { target: [0, null], as: "checkbox", options: [{ value: free("string", "a") }], attrs: { label: free("string", "l") } }),
+      control("multi-select", { target: [0, null], options: [{ value: free("string", "a") }], attrs: { label: free("string", "l"), kind: free("string", "checkbox") } }),
     );
     const line = document.querySelector("mtp-multi-select .mtp-mark")!;
     expect(getComputedStyle(line, "::before").outlineStyle).toBe("none");
@@ -200,7 +200,7 @@ describe("the jumpers in a browser", () => {
     const model = await open(
       "mtp-select",
       variable("w", "string", "a"),
-      control("select", { target: [0, null], as: "radio", options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w") } }),
+      control("select", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "radio") } }),
     );
     const [first, second] = [...document.querySelectorAll("mtp-select .mtp-mark")];
     expect(getComputedStyle(first!.querySelector("input")!).opacity).toBe("0");

@@ -3384,7 +3384,6 @@
               "access",
               "name",
               "target",
-              "as",
               "options",
               "attrs",
               "conditions",
@@ -3412,7 +3411,8 @@
               "attrs": {
                 "type": "object",
                 "required": [
-                  "label"
+                  "label",
+                  "kind"
                 ],
                 "additionalProperties": {
                   "$ref": "#/$defs/attribute"
@@ -3455,13 +3455,6 @@
               "target": {
                 "$ref": "#/$defs/target"
               },
-              "as": {
-                "enum": [
-                  "menu",
-                  "buttons",
-                  "radio"
-                ]
-              },
               "options": {
                 "type": "array",
                 "minItems": 1,
@@ -3475,6 +3468,9 @@
                       "$ref": "#/$defs/attribute"
                     },
                     "label": {
+                      "$ref": "#/$defs/attribute"
+                    },
+                    "copy-exists": {
                       "$ref": "#/$defs/attribute"
                     }
                   },
@@ -3506,7 +3502,6 @@
               "access",
               "name",
               "target",
-              "as",
               "options",
               "attrs",
               "conditions",
@@ -3534,7 +3529,8 @@
               "attrs": {
                 "type": "object",
                 "required": [
-                  "label"
+                  "label",
+                  "kind"
                 ],
                 "additionalProperties": {
                   "$ref": "#/$defs/attribute"
@@ -3577,13 +3573,6 @@
               "target": {
                 "$ref": "#/$defs/target"
               },
-              "as": {
-                "enum": [
-                  "menu",
-                  "buttons",
-                  "checkbox"
-                ]
-              },
               "options": {
                 "type": "array",
                 "minItems": 1,
@@ -3597,6 +3586,9 @@
                       "$ref": "#/$defs/attribute"
                     },
                     "label": {
+                      "$ref": "#/$defs/attribute"
+                    },
+                    "copy-exists": {
                       "$ref": "#/$defs/attribute"
                     }
                   },
@@ -4659,6 +4651,9 @@
           ]
         },
         "limit": {
+          "$ref": "#/$defs/attribute"
+        },
+        "copy-exists": {
           "$ref": "#/$defs/attribute"
         }
       }

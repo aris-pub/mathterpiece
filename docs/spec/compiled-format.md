@@ -394,7 +394,7 @@ the control writes to, each of which must be ready before the reader may use the
 | `dial` | `"target"`: `[id, attr]`, a number whose type has a `wrap` condition, which states the interval of one turn. `"attrs"`: `label`, `step` and `ticks`, as for a slider |
 | `number-field` | `"target"`: `[id, attr]`. `"attrs"`: `label`, `step`, 1 when the source has none, and `buttons` and `typing`, `true` when the source has none |
 | `text-field` | `"target"`: `[id, attr]`, the string that it writes to. `"attrs"`: `label` |
-| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"as"`: its `kind`, `"menu"` when the source has none. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L}`, with V and L free, started or bound, and `"label"` only when the option has a label. `"attrs"`: `label` |
+| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L}`, with V and L free, started or bound, and `"label"` only when the option has a label. An option made by a copy of a `foreach` whose count or list length is known only while drawing also has `"copy-exists"`, as an entry has ({numref}`mtpc-entry-keys`), and is not shown while it is false. `"attrs"`: `label`, and `kind`, `"menu"` when the source has none |
 ```
 
 This rule exists to list the members of each listener.
@@ -446,7 +446,10 @@ This rule exists so that the runtime can clamp each write of a writer to its gua
 ```{rule} mtpc-writer-conditions
 The `"conditions"` of a writer is a list of clamps, one for each of its guards ({numref}`writer-guards`):
 `{"target": [id, attr], "op": ">=" | ">" | "<=" | "<", "limit": L}`, with L free, started or bound.
-Before the runtime makes a write to that target, it clamps the value to the limit.
+Before the runtime makes a write to that target, it clamps the value to the limit. A clamp
+made by a copy of a `foreach` whose count or list length is known only while drawing also has
+`"copy-exists"`, as an entry has ({numref}`mtpc-entry-keys`), and clamps nothing while it is
+false.
 ```
 
 In every `[id, attr]` that a control, a listener, a clamp or a `move` writes to, attr is `null` for a

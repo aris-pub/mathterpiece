@@ -32,15 +32,13 @@ const JUMPERS: Record<string, object> = {
   }),
   select: control("select", "c", {
     target: [2, null],
-    as: "buttons",
     options: [{ value: str("a"), label: str("\\frac{a+b}{2}") }, { value: str("b") }],
-    attrs: { label: str("") },
+    attrs: { label: str(""), kind: str("buttons") },
   }),
   "multi-select": control("multi-select", "c", {
     target: [3, null],
-    as: "checkbox",
     options: [{ value: str("a") }, { value: str("b"), label: str("bee") }],
-    attrs: { label: str("") },
+    attrs: { label: str(""), kind: str("checkbox") },
   }),
 };
 
@@ -79,16 +77,12 @@ describe("rule jumper-signatures: each jumper has the arguments of its signature
     for (const attr of ["step", "buttons", "typing"]) expect(problem(without("number-field", ["attrs", attr]))).not.toBe(null);
   });
 
-  it("a select has at least one option, and its kind is one of its three", () => {
+  it("a select has at least one option, and a kind", () => {
     const empty = structuredClone(JUMPERS["select"]) as Record<string, unknown>;
     empty["options"] = [];
     expect(problem(mtpc(...VARS, empty))).not.toBe(null);
-    const checkbox = structuredClone(JUMPERS["select"]) as Record<string, unknown>;
-    checkbox["as"] = "checkbox";
-    expect(problem(mtpc(...VARS, checkbox))).not.toBe(null);
-    const radio = structuredClone(JUMPERS["multi-select"]) as Record<string, unknown>;
-    radio["as"] = "radio";
-    expect(problem(mtpc(...VARS, radio))).not.toBe(null);
+    expect(problem(without("select", ["attrs", "kind"]))).not.toBe(null);
+    expect(problem(without("multi-select", ["attrs", "kind"]))).not.toBe(null);
   });
 
   it("a slider in today's form, which plays an animation, still loads", () => {

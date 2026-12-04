@@ -1,5 +1,8 @@
 """Conformance tests of the rule foreach-bounded-length (docs/spec/core.md)."""
 
+from mtpc_check import errors
+
+from ..support import raw_mtpc
 from ._shared import accepted, compile_error, mtpc, obj, pytest, rule
 
 
@@ -223,3 +226,55 @@ class TestNoBoundBelowTheNumberLimit:
         compile_error(
             f"(scene s (circle c (r 3)) (foreach i {over} (rect_ (x i) (width 1) (height 1))))"
         )
+
+
+def _below(k: int, count: list, n: int) -> dict:
+    """The copy-exists of copy k of a foreach over the count n."""
+    return {
+        "bound": ["builtin", "bool", "<", ["lit", "int", k], count],
+        "deps": [[n, None]],
+        "type": "bool",
+    }
+
+
+@rule("foreach-bounded-length")
+class TestOptionsAndGuardsOfACopy:
+    # A copy of an option or of a guard is none while k is not below the count, so it is then no
+    # option and no guard.
+    N = "(int n 2 (>= 0) (<= 4)) "
+
+    def test_the_options_of_a_foreach_over_a_count_known_only_while_drawing(self):
+        d = mtpc(self.N + "(int m 0) (select f m (opt 9) (foreach i n (opt i)))")
+        options = obj(d, "f")["options"]
+        assert [o["value"]["free"] for o in options] == [9, 0, 1, 2, 3]
+        assert "copy-exists" not in options[0]
+        n = d["names"]["n"]
+        count = ["read", "int", n, None, None]
+        assert [o["copy-exists"] for o in options[1:]] == [_below(k, count, n) for k in range(4)]
+
+    def test_the_options_of_a_foreach_over_a_list_known_only_while_drawing(self):
+        src = "(int m 0) (select f m (foreach v (range 1 n) (opt (* 2 v))))"
+        options = obj(mtpc(self.N + src), "f")["options"]
+        assert [o["value"]["free"] for o in options] == [2, 4, 6]
+        assert all("bound" in o["copy-exists"] for o in options)
+
+    def test_the_guards_of_a_foreach_over_a_count_known_only_while_drawing(self):
+        src = "(real m 0) (slider f m (from 0) (to 1) (foreach i n (> m (* i 1/4))))"
+        d = mtpc(self.N + src)
+        guards = obj(d, "f")["conditions"]
+        assert [g["limit"]["free"] for g in guards] == [0, 0.25, 0.5, 0.75]
+        n = d["names"]["n"]
+        count = ["read", "int", n, None, None]
+        assert [g["copy-exists"] for g in guards] == [_below(k, count, n) for k in range(4)]
+
+    def test_a_foreach_over_a_count_known_when_compiling_has_no_copy_exists(self):
+        d = mtpc("(int m 0) (select f m (foreach i 2 (opt i)) (foreach i 2 (>= m i)))")
+        assert all("copy-exists" not in x for x in obj(d, "f")["options"])
+        assert all("copy-exists" not in x for x in obj(d, "f")["conditions"])
+
+    def test_the_mtpc_matches_the_schema(self):
+        src = "(int m 0) (select f m (foreach i n (opt i) (>= m i)))"
+        assert errors(raw_mtpc(self.N + src)) == []
+
+    def test_a_foreach_of_options_with_no_upper_bound_is_an_error(self):
+        compile_error("(int n 2 (>= 0)) (int m 0) (select f m (foreach i n (opt i)))")
