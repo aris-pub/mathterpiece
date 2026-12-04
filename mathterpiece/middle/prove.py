@@ -1468,12 +1468,12 @@ class _Prover:
         if label == "members":
             # The members of a collection, a list of a length known when compiling.
             return ListT(union(*(m.type for m in members)) if members else Obj("shape"), count)
-        if label == "name" or (label == "background" and kind == "scene"):
+        if label == "background" and kind == "scene":
             return UNKNOWN
         own = _own_attributes(form)
         if kind != "scene" and label in own:
             return own[label]
-        if kind == "scene" and label in ("doc", "name"):
+        if label == "name" or (kind == "scene" and label == "doc"):
             return STRING
         if any(m.name is None and m.built for m in members):
             # A copy whose name the prove step does not know may be the one that is named here.

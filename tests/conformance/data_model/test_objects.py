@@ -1,6 +1,6 @@
 """Conformance tests of the rule objects (docs/spec/data-model.md)."""
 
-from ._shared import accepted, rule
+from ._shared import accepted, compile_error, pytest, rule
 
 
 @rule("objects")
@@ -11,6 +11,12 @@ class TestObjects:
 
     def test_a_shape_has_its_name(self):
         assert accepted("(scene s (circle c (r 1))) (string v c.name)").get("v").value.value == "c"
+
+    @pytest.mark.parametrize("kind", ["group", "row", "column"])
+    def test_a_collection_has_its_name_a_string(self, kind):
+        src = f"(scene s ({kind} g (circle c (r 1))))"
+        assert accepted(src + " (string v g.name)").get("v").value.value == "g"
+        compile_error(src + " (real v g.name)")
 
     def test_a_function_has_its_name(self):
         accepted("(func f ((real x)) x) (string v f.name)")
