@@ -106,8 +106,9 @@ This rule exists because the runtime clamps each write to the guards of its writ
 (writer-conditions)=
 ```{rule} writer-guards
 Each guard of a control or a listener ({numref}`bodies-table`) is a comparison `(OP A B)`, with OP one
-of `<`, `<=`, `>` and `>=`. A is a container that the writer writes to. B is the limit, which must not
-depend on A, directly or through bound containers. Any other guard is a compile error.
+of `<`, `<=`, `>` and `>=`. A is the target of the writer, or a container that the target stands for
+({numref}`target-containers`). B is the limit, which must not depend on A, directly or through bound
+containers. Any other guard is a compile error.
 ```
 
 What a guard does to a write is defined in {doc}`reactivity`. A writer that writes to the `pos` of a

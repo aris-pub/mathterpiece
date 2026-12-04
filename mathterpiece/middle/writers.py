@@ -278,6 +278,18 @@ def _same_container(first: set, second: set) -> bool:
     return any(c == d and (k is None or m is None or k == m) for c, k in first for d, m in second)
 
 
+def _spelled(node: Node) -> str:
+    """A target or the first side of a guard as it is written, such as p.x or g[0].r."""
+    if isinstance(node, (Ref, Def)):
+        return node.text
+    if isinstance(node, IntLit):
+        return str(node.value)
+    if _label(node) == "." and len(node.items) == 3:
+        whole, part = _spelled(node.items[1]), node.items[2]
+        return f"{whole}.{part.value}" if isinstance(part, StrLit) else f"{whole}[{_spelled(part)}]"
+    return f"({_label(node) or _call(node) or '...'} ...)"
+
+
 def _is_func(head: Node) -> bool:
     """Whether a head is func[R]."""
     f = head.items[1] if isinstance(head, Form) and len(head.items) > 1 else None
@@ -1163,7 +1175,9 @@ class _Writers:
                 ):
                     self.none_written |= set(containers)
         if guards:
-            written = self.written_by(node, {}).union(*(self.stands_for(x) for x in targets))
+            written: list = []
+            self.written_by(node, {}, each=written)
+            written += [(x, self.stands_for(x)) for x in targets]
             for g in guards:
                 self.guard(g, written)
         if kind == "on-view":
@@ -1303,22 +1317,31 @@ class _Writers:
                     rules=("show-and-hide-targets",),
                 )
 
-    def written_by(self, node: Node, args: dict, inside: frozenset = frozenset()) -> set:
+    def written_by(
+        self, node: Node, args: dict, inside: frozenset = frozenset(), each: list | None = None
+    ) -> set:
         """What the movements in a node write to, through the animations that it uses and the
         movements that it names, as pairs of a container and a coordinate. args holds the
-        arguments of the animation whose body holds the node."""
+        arguments of the animation whose body holds the node. each, when given, gets each target
+        with what it writes to."""
         out = set()
         loops = [n for n in _walk(node) if _label(n) == "foreach" and len(n.items) > 2]
         inside = inside | {f.items[1].decl for f in loops if isinstance(f.items[1], Def)}
         for n in self.walk(node):
+            target, found = None, set()
             if _label(n) == "move" and len(n.items) > 1:
-                out |= self.stands_for(_replaced(n.items[1], args), inside)
+                target = _replaced(n.items[1], args)
+                found = self.stands_for(target, inside)
             elif isinstance(n, Ref) and n.decl in self.movements:
-                out |= self.stands_for(self.movements[n.decl].items[2])
+                target = self.movements[n.decl].items[2]
+                found = self.stands_for(target)
             elif self.is_use(n):
                 given = {k: _replaced(v, args) for k, v in self.given(n, {}).items()}
                 for x in self.animations[n.items[0].decl].items[3:]:
-                    out |= self.written_by(x, given, inside)
+                    out |= self.written_by(x, given, inside, each)
+            out |= found
+            if target is not None and each is not None:
+                each.append((target, found))
         return out
 
     def stands_for(
@@ -2208,10 +2231,10 @@ class _Writers:
                 out += self.members(form, env)
         return out
 
-    def guard(self, g: Form, written: set) -> None:
-        """Rule writer-guards: (OP A B), A a container that the writer writes to, and B a limit
-        that does not depend on A. written holds what the writer writes to, as pairs of a
-        container and a coordinate."""
+    def guard(self, g: Form, written: list) -> None:
+        """Rule writer-guards: (OP A B), A the target of the writer or a container that the target
+        stands for, and B a limit that does not depend on A. written holds each target of the
+        writer, with what it writes to as pairs of a container and a coordinate."""
         a, b = g.items[1], g.items[2]
         if self.prover is not None:
             if _label(a) == "name" and id(a) not in self.prover.copies_read:
@@ -2221,10 +2244,27 @@ class _Writers:
             self.prover.no_drawn_name(a, "the container that a guard limits")
         # An item of a list, and the x or the y of an item, is not a container (Rule
         # target-containers).
-        limited = set() if self.in_list_item(a) else self.stands_for(a)
-        if not _same_container(limited, written):
+        if self.in_list_item(a):
             self.fail(
                 "a guard compares a container that the writer writes to with a limit",
+                g,
+                rules=("writer-guards",),
+            )
+        limited = self.stands_for(a)
+        if self.of_points(a):
+            # The x and the y of a shape with points are not containers (Rule target-containers),
+            # so a guard on one limits only the target itself.
+            same = {c for c, _ in limited}
+            ok = any(
+                {c for c, _ in s} == same and self.labels(t) == self.labels(a) for t, s in written
+            )
+        else:
+            ok = _same_container(limited, set().union(*(s for _, s in written)))
+        if not ok:
+            targets = ", ".join(dict.fromkeys(_spelled(t) for t, _ in written)) or "none"
+            self.fail(
+                f"the guard limits {_spelled(a)}, which is neither the target of the writer"
+                f" ({targets}) nor a container that the target stands for",
                 g,
                 rules=("writer-guards",),
             )
@@ -2234,6 +2274,27 @@ class _Writers:
                 b,
                 rules=("writer-guards",),
             )
+
+    def of_points(self, node: Node) -> bool:
+        """Whether a node names the x or the y of a line, a triangle, a polyline, a polygon or a
+        bezier, which stands for the x or the y of its points (Rule target-containers)."""
+        for each in self.plain(node, {}):
+            each = self.part_of_pos(each, {})
+            if self.labels(each) not in ({"x"}, {"y"}):
+                continue
+            owners = self.owners(each.items[1], {})
+            if owners and all(self.kinds.get(o) in POINT_SHAPES for o, _ in owners):
+                return True
+        return False
+
+    def labels(self, node: Node) -> set:
+        """The attributes that a target names, such as {'x'} for p.x and for p.pos.x."""
+        out = set()
+        for each in self.plain(node, {}):
+            each = self.part_of_pos(each, {})
+            if _label(each) == "." and len(each.items) == 3 and isinstance(each.items[2], StrLit):
+                out.add(each.items[2].value)
+        return out
 
     def limit_depends(self, node: Node) -> set:
         """What the limit of a guard reads, directly or through bound containers, as pairs of a
