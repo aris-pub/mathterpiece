@@ -1,7 +1,17 @@
 """Conformance tests of the rules select-options and select-kinds (docs/spec/controls.md): the
 options of a select, which the compiler checks and writes."""
 
-from ._shared import accepted, broken_rule, control, given, pytest, rule
+from ._shared import (
+    CompileError,
+    accepted,
+    broken_rule,
+    control,
+    given,
+    parse,
+    prove_forms,
+    pytest,
+    rule,
+)
 
 M = "(string m 'x') "
 
@@ -75,6 +85,33 @@ class TestSelectOptions:
     )
     def test_a_value_of_another_type_is_an_error(self, src):
         broken_rule(src, "select-options")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(int m 1 (>= 0) (<= 3)) (select f m (opt 1) (opt 5))",
+            "(int m 1 (>= 0) (<= 3)) (select f m (foreach i 5 (opt i)))",
+            "(int m 1 (>= 0) (<= 3)) (int k const@-1) (select f m (opt k))",
+            "(string m 'x' (one-of 'x' 'y')) (select f m (opt 'x') (opt 'z'))",
+            "(scene s (circle c (r 1))) (select f c.opacity (opt 1) (opt 2))",
+        ],
+    )
+    def test_a_known_value_that_breaks_the_conditions_of_the_target_is_an_error(self, src):
+        broken_rule(src, "select-options")
+
+    def test_the_error_names_the_value_the_target_and_the_condition(self):
+        with pytest.raises(CompileError, match=r"\b5\b.*\bm\b.*\(<= 3\)"):
+            prove_forms(parse("(int m 1 (>= 0) (<= 3)) (select f m (opt 1) (opt 5))"))
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(int a 5) (int m 1 (>= 0) (<= 3)) (select f m (opt 1) (opt a))",
+            "(int m 1 (>= 0) (<= 3)) (select f m (foreach i 4 (opt i)))",
+        ],
+    )
+    def test_a_value_known_only_while_drawing_or_inside_the_conditions(self, src):
+        assert control(src)["options"]
 
     @pytest.mark.parametrize("opt", ["(opt)", "(opt 'x' 'y' 'z')", "(opt 'x' 3)", "(opt 'x' none)"])
     def test_an_option_is_a_value_and_an_optional_string(self, opt):

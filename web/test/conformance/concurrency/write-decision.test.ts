@@ -34,7 +34,8 @@ describe("rule write-decision: a button writes a list that is not written while 
     ["(list[real] l {0 0} (length 2))", "{1 2 3}"],
     ["(list[(real (> -1))] l {0 0})", "{-5 0}"],
   ])("%s keeps its value at the write of %s, and the movement stops", (declared, written) => {
-    const source = `${declared} (button go (move l (to {4 4}) (duration 2))) (button b (jump l ${written}))`;
+    // b writes a free variable, so the compiler does not know the value (rule written-values).
+    const source = `${declared} (list[real] w ${written}) (button go (move l (to {4 4}) (duration 2))) (button b (jump l w))`;
     const model = page(button("go") + button("b"), compile(source));
     press("go");
     pass(0.6);

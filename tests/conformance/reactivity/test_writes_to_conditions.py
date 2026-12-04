@@ -21,13 +21,18 @@ class TestWritesToConditions:
     def test_the_mtpc_holds_the_conditions_of_each_container(self, decl, name, conditions):
         assert obj(mtpc(decl), name)["type"]["constraints"] == conditions
 
+    # Each written value reads a free variable, so that it is known only while drawing. A known
+    # value that breaks the conditions is a compile error (Rule written-values).
     @pytest.mark.parametrize(
         "decl,movement",
         [
-            ("(real p 0.5 (>= 0) (<= 1))", "(move p (to 1.4) (duration 0))"),
-            ("(real p 0.5 (> 0) (< 1))", "(move p (to 1) (duration 1))"),
-            ("(string w 'a' (one-of 'a' 'b'))", "(move w (to 'c') (duration 0))"),
-            ("(list[real] xs {1 2} (length 2))", "(move xs (to {1 2 3}) (duration 0))"),
+            ("(real a 1.4) (real p 0.5 (>= 0) (<= 1))", "(move p (to a) (duration 0))"),
+            ("(real a 1) (real p 0.5 (> 0) (< 1))", "(move p (to a) (duration 1))"),
+            ("(string a 'c') (string w 'a' (one-of 'a' 'b'))", "(move w (to a) (duration 0))"),
+            (
+                "(list[real] a {1 2 3}) (list[real] xs {1 2} (length 2))",
+                "(move xs (to a) (duration 0))",
+            ),
         ],
     )
     def test_a_writer_may_write_a_value_that_breaks_the_conditions(self, decl, movement):

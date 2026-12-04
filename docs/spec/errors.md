@@ -185,6 +185,7 @@ no message in this spec yet.
 | {numref}`writable-targets` | prove | the target stands for several containers, and one of them is not free | "N is bound: only a free variable or attribute can be written" |
 | {numref}`writable-targets` | prove | the target is an item of a list, or a member of a group, chosen by an index that is not known when compiling | "the index of a member to write must be known when compiling" |
 | {numref}`writable-targets` | prove | the target is an attribute of a collection with no members | "N.A cannot be written: the group is empty" |
+| {numref}`written-values` | prove | a value that a movement or a control writes is known when compiling, and breaks a condition of its target: the `to` or the `from` of a movement, a `jump`, the value of an option of a select or a multi-select, or an argument of `(A …)` that the body of the animation `A` writes | "the value V is written to N, and breaks the condition C of N" |
 | {numref}`writer-guards` | prove | a {term}`guard` is not a comparison with `<`, `<=`, `>` or `>=` of a container that the writer writes to | |
 | {numref}`writer-guards` | prove | the limit of a guard depends on the container that the guard compares | |
 | {numref}`unproved-conditions` | prove | a value known in the prove step breaks a condition of the type expected there | "V breaks C" |
@@ -240,6 +241,7 @@ no message in this spec yet.
 | {numref}`mover-signatures` | prove | a mover has no EFFECT | |
 | {numref}`slider-and-dial` | prove | the `step` or the `ticks` of a slider or a dial is 0 or below | |
 | {numref}`select-options` | prove | the value of an option is not of a subtype of the type of the target, or, in a multi-select, of its item type | |
+| {numref}`select-options` | prove | the value of an option is known when compiling, and breaks a condition of the target, or, in a multi-select, of its items ({numref}`written-values`) | "the value V is written to N, and breaks the condition C of N" |
 
 ## Built-ins and the standard library
 

@@ -6,12 +6,15 @@
 (list[real] ys {0 1})
 (list[real] zs {0 1})
 (list[real] ws {1 2} (length 2))
+; A free variable, so that the compiler does not know the value that wrong writes to ws (Rule
+; written-values).
+(list[real] three {1 2 3})
 (animation grow () (move xs (to {2 3}) (duration 1)))
 (animation slide () (move ps (to {[2 2] [4 4]}) (duration 1)))
 (animation fade () (move cs (to {#'#0000ff' #'#ff0000'}) (duration 1)))
 (animation longer () (move ys (to {5 6 7}) (duration 1)))
 (animation shorter () (move zs (to {5}) (duration 1)))
-(animation wrong () (move ws (to {1 2 3}) (duration 1)))
+(animation wrong () (move ws (to three) (duration 1)))
 (button run-grow (grow))
 (button run-slide (slide))
 (button run-fade (fade))

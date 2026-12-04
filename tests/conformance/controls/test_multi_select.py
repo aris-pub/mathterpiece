@@ -59,6 +59,16 @@ class TestMultiSelect:
     def test_a_value_that_is_no_item_of_the_target_is_an_error(self, src):
         broken_rule(src, "select-options")
 
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(list[(int (<= 3))] c {1}) (multi-select f c (opt 1) (opt 5))",
+            "(list[(string (one-of 'x' 'y'))] c {}) (multi-select f c (opt 'x') (opt 'z'))",
+        ],
+    )
+    def test_a_known_value_that_breaks_the_conditions_of_the_items_is_an_error(self, src):
+        broken_rule(src, "select-options")
+
     def test_a_multi_select_with_no_options_is_an_error(self):
         broken_rule(C + "(multi-select f c)", "jumper-signatures")
 
