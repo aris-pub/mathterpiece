@@ -46,7 +46,8 @@ This rule exists to define which containers a write reaches, since writers meet 
 Two writers meet when both emit writes to one free container. A write to a target that stands for
 several containers is a write to each of them:
 
-- The `pos` of a shape stands for its `x` and its `y`.
+- The `pos` of a shape stands for its `x` and its `y`, and its `shift` for its `shift-x` and its
+  `shift-y` ({doc}`data-model`).
 - An attribute that a group does not have of its own stands for that attribute of each member that
   has it, at any depth, and so does an attribute of a shape S declared with a motif, for each shape
   of the body of S on which {numref}`collection-defaults` lets S set that attribute.

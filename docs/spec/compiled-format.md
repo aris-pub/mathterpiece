@@ -309,7 +309,8 @@ This rule exists so that the runtime reads every attribute of every shape from t
 
 ```{rule} mtpc-shape-attributes
 Every attribute of a shape is written, also when it has its default value, in the shape or in
-`shared`. `pos` is not written, since it is `x` and `y`. The attributes of a line are its `from` and
+`shared`. `pos` is not written, since it is `x` and `y`, and neither is `shift`, since it is
+`shift-x` and `shift-y`. A target `[id, "shift"]` writes to both. The attributes of a line are its `from` and
 its `to`, of a triangle its corners, of a polyline and of a polygon its `points`, and of a curve its
 `from`, its `to` and its `controls`. The runtime computes their `x` and `y`: the midpoint, the
 centroid, the mean of the points, and the mean of the ends and the controls. A write to that `x` or

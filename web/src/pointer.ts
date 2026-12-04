@@ -120,8 +120,8 @@ export class Pointer {
     }
     // A file of an older compiler holds no map: its listeners write the position of the pointer.
     if (rt.objects[id]!.kind === "variable") return rt.write(id, attr, scene);
-    // A translate moves its shape within its container's frame.
-    if (attr === "translate") return rt.write(id, attr, apply(invert(rt.toScene(rt.parent(id))), scene));
+    // A shift moves its shape within its container's frame.
+    if (attr === "shift" || attr === "translate") return rt.write(id, attr, apply(invert(rt.toScene(rt.parent(id))), scene));
     if (attr !== "pos") return rt.write(id, attr, scene);
     // A shape's own position, in the frame its x and y live in, so the shape lands under the
     // pointer; each is limited by its own conditions.

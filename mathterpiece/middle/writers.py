@@ -38,8 +38,12 @@ from mathterpiece.nodes import (
 
 # The attributes of a group itself, which its members may read, and its own named arguments.
 GROUP_ATTRIBUTES = frozenset(
-    """shift-x shift-y rotate scale-x scale-y x y pos name length gap align fixed-size""".split()
+    """shift shift-x shift-y rotate scale-x scale-y x y pos name length gap align
+    fixed-size""".split()
 )
+# The attributes that stand for two containers each (Rule target-containers): a pos is an x and a
+# y, and a shift a shift-x and a shift-y (docs/spec/data-model.md, the part "Objects").
+JOINT = {"pos": ("x", "y"), "shift": ("shift-x", "shift-y")}
 GROUP_OWN = frozenset(
     {
         "defaults",
@@ -80,6 +84,10 @@ VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"
 
 # The most copies of a foreach that are compared with each other in a movement group.
 MOST_COPIES = 50
+
+
+def _parts(label: str) -> tuple:
+    return JOINT.get(label, (label,))
 
 
 def check(resolved: Resolved, prover=None) -> set:
@@ -283,7 +291,7 @@ class _Writers:
             if _label(n) == "." and len(n.items) == 3 and isinstance(n.items[1], Ref):
                 key, part = n.items[1].decl, n.items[2]
                 if isinstance(part, StrLit):
-                    for label in ("x", "y") if part.value == "pos" else (part.value,):
+                    for label in _parts(part.value):
                         out.add(("a", key, label))
             if (
                 _label(n) == "."
@@ -298,7 +306,7 @@ class _Writers:
                 k = n.items[1].items[2].value
                 if -len(members) <= k < len(members):
                     label = n.items[2].value
-                    for one in ("x", "y") if label == "pos" else (label,):
+                    for one in _parts(label):
                         out.add(("a", members[k], one))
         return out
 
@@ -427,7 +435,7 @@ class _Writers:
             return [
                 _of_copy(("a", owner, label), env)
                 for owner, env in self.named_copies(node.items[1])
-                for label in (("x", "y") if part == "pos" else (part,))
+                for label in _parts(part)
             ]
         return [
             ("v", k, text)
@@ -1228,7 +1236,7 @@ class _Writers:
         if isinstance(whole, Ref):
             if whole.decl in self.kinds or self.is_variable(whole):
                 return []
-            out = [("a", whole.decl, each) for each in (("x", "y") if label == "pos" else (label,))]
+            out = [("a", whole.decl, each) for each in _parts(label)]
             known = len(owners) == 1 or whole.decl in inside
         else:
             known = len(owners) == 1 or any_member or inside
@@ -1660,7 +1668,7 @@ class _Writers:
                 node,
                 rules=("writable-targets",),
             )
-        labels = ("x", "y") if label == "pos" else (label,)
+        labels = _parts(label)
         if kind in POINT_SHAPES and label in ("x", "y", "pos"):
             labels = ("points", "from", "to", "a", "b", "c", "controls")
         owners = [(owner, env)]
@@ -1993,16 +2001,13 @@ class _Writers:
         if _label(node) == "." and len(node.items) == 3 and isinstance(node.items[1], Ref):
             part = node.items[2]
             if isinstance(part, StrLit):
-                return [
-                    ("a", node.items[1].decl, p)
-                    for p in (("x", "y") if part.value == "pos" else (part.value,))
-                ]
+                return [("a", node.items[1].decl, p) for p in _parts(part.value)]
         if _label(node) == "." and len(node.items) == 3 and isinstance(node.items[2], StrLit):
             # An attribute of a member named through its group, as g.a.r.
             owners = self.owners(node.items[1], args or {}) if self.prover is not None else []
             if len(owners) == 1 and not owners[0][1]:
                 part = node.items[2].value
-                return [("a", owners[0][0], p) for p in (("x", "y") if part == "pos" else (part,))]
+                return [("a", owners[0][0], p) for p in _parts(part)]
         return []
 
     def depends(self, node: Node) -> set:

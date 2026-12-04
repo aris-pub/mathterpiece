@@ -1,6 +1,6 @@
 // A fixed-size group (mtp-ggs): its members are measured in screen pixels around its position.
 // Only the scale changes; whatever reads it sees one point, its position, with a box of no size,
-// and a drag moves its translate.
+// and a drag moves its shift.
 import { describe, expect, it } from "vitest";
 import { Drags } from "../src/drag.ts";
 import { draw, zoom } from "../src/svg.ts";
@@ -10,10 +10,10 @@ import { load } from "./helpers.ts";
 const PIXEL = 20 / 640;
 
 describe("a fixed-size group", () => {
-  it("is where its translate puts it, for whatever reads it", () => {
+  it("is where its shift puts it, for whatever reads it", () => {
     const rt = load("fixed-size");
     expect(rt.read(rt.id("follower"), "pos", null)).toEqual([1, 2]);
-    rt.write(rt.id("grip"), "translate", [3, -1]);
+    rt.write(rt.id("grip"), "shift", [3, -1]);
     expect(rt.read(rt.id("follower"), "pos", null)).toEqual([3, -1]);
   });
 
@@ -47,12 +47,12 @@ describe("a fixed-size group", () => {
     expect(g.querySelector("text")!.getAttribute("font-size")).toBe("16");
   });
 
-  it("is dragged by its translate, from a press on any member", () => {
+  it("is dragged by its shift, from a press on any member", () => {
     const rt = load("fixed-size");
     const drags = new Drags(rt);
     const tip = rt.id("tip");
     expect(drags.grab(tip, [1, 2])).toBe(true);
-    expect(drags.targets).toEqual([`${rt.id("grip")}:translate`]);
+    expect(drags.targets).toEqual([`${rt.id("grip")}:shift`]);
     drags.move([4, 0]);
     expect(rt.value(rt.id("grip"), "translate")).toEqual([4, 0]);
     expect(rt.read(rt.id("follower"), "pos", null)).toEqual([4, 0]);

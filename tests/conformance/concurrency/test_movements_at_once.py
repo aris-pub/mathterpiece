@@ -92,6 +92,15 @@ class TestMovementsAtOnce:
     def test_the_shift_of_a_group_and_the_x_of_a_member(self):
         accepted(button("(at-once (move g.shift (to [1 1])) (move a.x (to 3)))"))
 
+    @pytest.mark.parametrize("shape", ["c", "g"])
+    def test_the_shift_and_the_shift_x_of_a_shape(self, shape):
+        # The shift of a shape stands for its shift-x and its shift-y (Rule target-containers).
+        shift = f"(move {shape}.shift (to [1 1]) (duration 1))"
+        accepted(button(f"(at-once {shift} (move {shape}.rotate (to 2) (duration 1)))"))
+        accepted(button(f"(at-once {shift} (move a.shift-x (to 2) (duration 1)))"))
+        for part in ("shift-x", "shift-y"):
+            compile_error(button(f"(at-once {shift} (move {shape}.{part} (to 2) (duration 1)))"))
+
     def test_a_member_that_starts_before_the_member_before_it_ends(self):
         accepted(
             button(

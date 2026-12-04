@@ -400,6 +400,8 @@ class Checks {
       return [o.value!];
     }
     const has = this.slot(id, attr) !== undefined;
+    if (!has && attr === "shift" && this.slot(id, "shift-x") !== undefined)
+      return ["shift-x", "shift-y"].map((part) => this.slot(id, part) ?? fail(where, `the target is the shift of the entry ${id}, which has no ${part}`));
     if (!has && (o.kind === "group" || o.kind === "instance") && (attr !== "pos" || o.kind === "group"))
       return (o.members ?? []).filter((m) => this.takes(m, attr)).flatMap((m) => this.written(m, attr, where));
     if (!has && FROM_POINTS.has(o.kind) && (attr === "x" || attr === "y")) return this.written(id, "pos", where);
