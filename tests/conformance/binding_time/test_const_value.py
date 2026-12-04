@@ -194,7 +194,7 @@ class TestConstValue:
         # The runtime draws a canvas with one transform. The const part is computed once, so
         # the transform reads it and not k.
         bound = "(shift-y t)" if attr != "shift-y" else "(rotate t)"
-        d = mtpc(f"(real k 2) (real t 0) (scene s) (canvas v s ({attr} const@k) {bound})")
+        d = mtpc(f"(real k 2) (real t 0) (scene s) (canvas v ({attr} const@k) {bound} s)")
         a = obj(d, "v")["attrs"]
         assert "start" in a[attr] and is_const(a[attr])
         k = next(i for i, o in enumerate(d["objects"]) if o.get("name") == "k")

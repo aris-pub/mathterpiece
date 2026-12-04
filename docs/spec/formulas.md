@@ -82,13 +82,16 @@ A display has this signature:
   LISTENERS:(on-click|on-drag|on-enter|on-leave|on-live|on-quiet|let|foreach)*)
 ```
 
-`FORMULA` is the formula that the runtime shows. The `kind` must be known when compiling
+`FORMULA` is the formula that the runtime shows, and a display with no `FORMULA` is a compile
+error. The `kind` must be known when compiling
 ({numref}`known-when-compiling`), and a `kind` that is not known when compiling is a compile error.
 With `'block'`, the runtime shows the formula on its own line, and with `'inline'`, inside the
 sentence around the display. `LISTENERS` are the listeners of the display
-({numref}`listeners-in-views`).
+({numref}`listeners-in-views`). A form whose head is not an argument of a display, and does not
+name a declaration, is a compile error that names the head.
 ````
 
 So with `(display d f (kind 'inline'))`, the runtime shows `f` inside a sentence. With
 `(string k 'block')` and a text field that writes to `k`, `(display d f (kind k))` is a compile
-error.
+error. `(display d)` and `(display d f (label 'f'))` are compile errors too, the second with the
+message "a display has no argument 'label'".

@@ -2096,7 +2096,6 @@ class _Prover:
                 "zoom",
                 "toggle-duration",
                 "toggle-ease",
-                "label",
             )
         if kind in SELECTS and holds_options(x):
             return True
@@ -2206,6 +2205,8 @@ class _Prover:
             for x in node.items[2:]:
                 if _label(x) == "zoom":
                     self.zoom(x)
+        if kind in ("readout", "display"):
+            self.view_value(node, kind)
         if kind in ("canvas", "readout", "display"):
             for x in node.items[2:]:
                 if _label(x) in MOVEMENT_HEADS:
@@ -2320,6 +2321,19 @@ class _Prover:
             self.check(self.expr(x.items[1]), Obj("font"), x.items[1], "the font of a readout")
         finally:
             self.in_page -= 1
+
+    def view_value(self, node: Form, kind: str) -> None:
+        """A display has its FORMULA and a readout its VALUE (Rules display-signature and
+        readout-signature)."""
+        named = _merged(kind)["named"]
+        body = LISTENER_HEADS | ({"let", "foreach"} if kind == "display" else set())
+        if not any(
+            not (isinstance(x, Form) and (_label(x) in named or _label(x) in body))
+            for x in node.items[2:]
+        ):
+            if kind == "display":
+                self.fail("a display takes its formula", node, rules=("display-signature",))
+            self.fail("a readout takes its value, a string", node, rules=("readout-signature",))
 
     def display_kind(self, x: Form) -> None:
         """(kind K) of a display: 'block' or 'inline', known when compiling (Rule
@@ -2593,6 +2607,11 @@ class _Prover:
                         )
                 if slot is not None and slot["name"] != "NAME":
                     expected = signature_type(slot["type"])
+                    if kind == "canvas" and slot["name"] == "ITEMS":
+                        # The listeners in the type of ITEMS are heads, not types, so the
+                        # expressions of the body are checked against the types alone (Rule
+                        # canvas-signature).
+                        expected = signature_type("(shape|scene|list[shape]|none)")
                     if not _has_letter(expected) and not (
                         isinstance(expected, Obj)
                         and expected.kind in ("movement", "movement-group")
