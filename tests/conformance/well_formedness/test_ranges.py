@@ -68,7 +68,9 @@ class TestRangesOfTypes:
     def test_a_ratio_between_two_bounds_that_it_does_not_reach(self, lo, width):
         hi = lo + width
         q = f"(ratio q {_ratio((lo + hi) / 2)} (> {_ratio(lo)}) (< {_ratio(hi)}))"
-        expr_range_is(q, "q", Fraction(lo), Fraction(hi), "ratio")
+        # A read of q alone meets (> lo) and (< hi) because its type is a subtype (Rule
+        # constraint-proof), so the range is measured on (+ q 0), whose type has no conditions.
+        expr_range_is(q, "(+ q 0)", Fraction(lo), Fraction(hi), "ratio")
 
 
 def _ratio(x: Fraction) -> str:

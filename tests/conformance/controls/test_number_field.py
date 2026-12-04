@@ -42,6 +42,10 @@ class TestNumberField:
     def test_a_step_that_may_be_0_or_below_is_an_error(self, step):
         broken_rule(N + f"(number-field f n (step {step}))", "form-types")
 
+    @pytest.mark.parametrize("q", ["(real q 0.5 (> 0))", "(int q 1 (> 0))", "(ratio q 1/2 (> 0))"])
+    def test_a_step_whose_type_is_above_0(self, q):
+        control(N + q + " (number-field f n (step q))")
+
     @pytest.mark.parametrize("arg", ["(buttons 1)", "(typing 'x')"])
     def test_an_argument_that_is_no_bool_is_an_error(self, arg):
         broken_rule(N + f"(number-field f n {arg})", "form-types")

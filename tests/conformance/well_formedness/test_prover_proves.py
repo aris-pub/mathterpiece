@@ -40,6 +40,11 @@ class TestWhatTheProverProves:
     def test_a_source_that_breaks_a_rule_of_well_formedness(self):
         compile_error("(real a 0) (real k (* 2 a)) (button b (move k (to 1) (duration 0)))")
 
+    @pytest.mark.parametrize("q", ["(real q 0.5 (> 0))", "(int q 1 (> 0))", "(ratio q 1/2 (> 0))"])
+    def test_a_step_whose_type_is_above_0(self, q):
+        accepted(q + " (real k 0.5) (slider s k (from 0) (to 1) (step q) (ticks q))")
+        accepted(q + " (real k 0.5) (number-field s k (step q))")
+
 
 @rule("prover-proves")
 class TestNothingElse:
