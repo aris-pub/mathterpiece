@@ -2117,6 +2117,13 @@ class _Lowerer:
         return Form((node.items[0], whole, key), node.pos)
 
     def drag_target(self, movement: Node | None, env: dict):
+        if (
+            isinstance(movement, Form)
+            and isinstance(movement.items[0], Ref)
+            and movement.items[0].decl in self.animations
+        ):
+            # A use of an animation is its body (Rule animation-movements).
+            return self.drag_target(*self.animation_body(movement, env))
         if movement is None or _label(movement) != "move":
             return (None, None), None
         target = self.target(movement.items[1], env)
@@ -2358,6 +2365,11 @@ class _Lowerer:
     def animation_use(self, node: Form, env: dict, defaults: dict):
         """A use of an animation, written out as its body with each parameter replaced by its
         argument (Rule animation-movements)."""
+        body, inner = self.animation_body(node, env)
+        return self.step(body, inner, defaults) if body is not None else ("wait", 0)
+
+    def animation_body(self, node: Form, env: dict) -> tuple:
+        """The body of the animation of a use, and the names that its parameters stand for."""
         decl = node.items[0].decl
         form = self.animations[decl]
         params = form.items[2].items
@@ -2386,7 +2398,7 @@ class _Lowerer:
                     # A shape, which the .mtpc refers to by its id.
                     inner[key] = self.expr(p.items[2], {})
         body = [x for x in form.items[3:] if _label(x) != "doc"]
-        return self.step(body[0], inner, defaults) if body else ("wait", 0)
+        return (body[0] if body else None), inner
 
     # Expressions.
 
