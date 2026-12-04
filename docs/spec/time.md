@@ -82,10 +82,12 @@ be a list with an item that is `none` ({numref}`movement-value`). The compiler p
 duration 0 may write `none`.
 ```
 
-So `(move c.fill (to #'transparent') (duration 1))` fades a fill out, and a `(jump c.fill none)`
-after it removes the fill. `(move c.stroke (to #'red') (duration 1))` is a compile error when the
-stroke of `c` has its default, `none`: give the movement `(from #'transparent')`. A `to` of `none`
-is a compile error for a target whose type does not include `none` ({numref}`written-values`).
+So `(in-order (move c.fill (from #'red') (to #'transparent') (duration 1)) (jump c.fill none))`
+fades a red fill out and then removes the fill. The movement needs its `from`, since the jump writes
+`none` to the fill, so the fill may be `none` when the movement starts again. `(move c.stroke (to
+#'red') (duration 1))` is a compile error when the stroke of `c` has its default, `none`: give the
+movement `(from #'transparent')`. A `to` of `none` is a compile error for a target whose type does
+not include `none` ({numref}`written-values`).
 
 This rule exists because a path moves each item of a list to the item at the same index, which needs two lists of one length.
 
