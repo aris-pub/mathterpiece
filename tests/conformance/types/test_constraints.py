@@ -28,6 +28,9 @@ class TestConstraints:
             "(func f (((circle (>= 0)) c)) 1)",
             "(real a 1) (real k 1 (>= a))",
             "(list[int] xs {} (length -1))",
+            "((list (real (>= 0))) v {1 2})",
+            "(real k 1) ((list (real (>= 0))) v {k 2})",
+            "((real (int 1)) v 1)",
         ],
     )
     def test_any_other_condition_is_an_error(self, src):

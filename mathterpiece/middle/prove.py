@@ -786,7 +786,20 @@ class _Prover:
                         c,
                         rules=("constraints",),
                     )
-            return self.refined(self.type_(node.items[0]), self.body_copies(node.items[1:]))
+            conditions = self.body_copies(node.items[1:])
+            for c in conditions:
+                head = _label(c)
+                takes_one = head in (">=", ">", "<=", "<", "length")
+                condition = takes_one and len(c.items) == 2 or head == "one-of"
+                if isinstance(c, Form) and not condition:
+                    # Checked before the conditions are read, since another form there may not
+                    # take the number of items that a condition takes.
+                    self.fail(
+                        "a condition is (>= c), (> c), (<= c), (< c), (length n) or (one-of v …)",
+                        c,
+                        rules=("constraints",),
+                    )
+            return self.refined(self.type_(node.items[0]), conditions)
         return UNKNOWN
 
     def refined(self, t: Type, conditions) -> Type:
