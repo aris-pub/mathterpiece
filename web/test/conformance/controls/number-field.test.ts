@@ -188,4 +188,18 @@ describe("rule number-field: a source that the compiler compiles", () => {
     expect(valueOf(model, "n")).toBe(4);
     expect(box().value).toBe("4");
   });
+
+  it("writes no text that is typed and not committed when typing is turned off", () => {
+    // A typed value is written only when the reader commits it. Turning typing off is not a
+    // commit, so the text is dropped and the target keeps its value.
+    const model = compiled(`${N}(bool b true) (number-field f n (typing b))`);
+    typeInto(box(), "7");
+    model.runtime!.write(model.runtime!.id("b"), null, false);
+    expect(valueOf(model, "n")).toBe(3);
+    expect(input("mtp-number-field", "value").textContent).toBe("3");
+    model.runtime!.write(model.runtime!.id("b"), null, true);
+    expect(box().value).toBe("3");
+    enter(box());
+    expect(valueOf(model, "n")).toBe(3);
+  });
 });
