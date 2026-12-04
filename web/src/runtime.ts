@@ -279,6 +279,8 @@ export class Runtime {
   private starts: Slot[] = [];
   // For each object, the exists slots of it and of the containers around it.
   private existsChain: Slot[][] = [];
+  // For each object, the copy-exists slots of it and of the containers around it.
+  private copyChain: Slot[][] = [];
   // Each frame transform worked out since the last write, by shape and frame.
   private frames = new Map<number, number[] | null>();
   // Each box worked out since the last write, by shape and frame.
@@ -331,11 +333,17 @@ export class Runtime {
     this.functions = doc.functions.map((f) => this.compileFor(f.result ?? f.body[1], f.body));
     doc.objects.forEach((o, i) => {
       if (o.value) this.load(i, null, o.value);
+      if (o["copy-exists"]) this.load(i, "copy-exists", o["copy-exists"]);
       for (const [attr, p] of Object.entries(o.attrs ?? {})) this.load(i, attr, p);
     });
     // While a shape does not exist every read of it, and of its members when it is a container,
     // is none, so each of their attributes follows its exists-when (mtp-b9g0).
     doc.objects.forEach((o, i) => {
+      if (o.kind === "variable" && o["copy-exists"]) {
+        const ck = key(i, "copy-exists");
+        if (!this.dependents.has(ck)) this.dependents.set(ck, new Set());
+        this.dependents.get(ck)!.add(key(i, null));
+      }
       if (!o.attrs?.exists) return;
       const ek = key(i, "exists");
       if (!this.dependents.has(ek)) this.dependents.set(ek, new Set());
@@ -347,14 +355,18 @@ export class Runtime {
       };
       follow(i);
     });
-    this.existsChain = doc.objects.map((_, id) => {
+    const chainOf = (id: number, attrs: string[]) => {
       const chain: Slot[] = [];
       for (let i: number | null = id; i !== null; i = this.parent(i)) {
-        const s = this.slots[i]!.get("exists");
-        if (s) chain.push(s);
+        for (const attr of attrs) {
+          const s = this.slots[i]!.get(attr);
+          if (s) chain.push(s);
+        }
       }
       return chain;
-    });
+    };
+    this.existsChain = doc.objects.map((_, id) => chainOf(id, ["exists", "copy-exists"]));
+    this.copyChain = doc.objects.map((_, id) => chainOf(id, ["copy-exists"]));
     // A start may read another, which is then read first.
     for (const s of this.starts) if (s.state === START) this.started(s);
     this.starts = [];
@@ -454,6 +466,14 @@ export class Runtime {
    * not hold. */
   exists(id: number): boolean {
     for (const s of this.existsChain[id]!) if (!this.get(s)) return false;
+    return true;
+  }
+
+  /** Whether an object takes writes now. An object in a copy of a foreach that does not exist
+   * takes none, so the copy holds what it had when it comes back (docs/spec/core.md, rule
+   * foreach-bounded-length). An exists-when alone does not stop writes. */
+  writable(id: number): boolean {
+    for (const s of this.copyChain[id]!) if (!this.get(s)) return false;
     return true;
   }
 
@@ -797,6 +817,7 @@ export class Runtime {
   }
 
   private writeInto(id: number, attr: string | null, value: unknown, changed: Set<string>): void {
+    if (!this.writable(id)) return;
     const o = this.objects[id]!;
     if (attr === "shift" && this.has(id, "shift-x")) {
       const [x, y] = value as number[];

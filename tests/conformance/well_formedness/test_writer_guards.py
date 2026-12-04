@@ -275,6 +275,28 @@ class TestParts:
             rejected(here.replace("GUARD", "p-0.y"))
             rejected(here.replace("GUARD", "p-1.x"))
 
+    @pytest.mark.parametrize(
+        "guard",
+        ["(foreach i 1 (<= t-3 1))", "(let ((q 1)) (<= t-3 q))", "(foreach i 1 (<= @'t-{3}' 1))"],
+    )
+    def test_a_let_or_a_foreach_of_guards_that_names_a_copy(self, guard):
+        src = "(foreach i 4 (real @'t-{i}' 0)) (button b (move t-3 (to 2)) GUARD)"
+        by_hand = mtpc(src.replace("GUARD", "(<= t-3 1)"))
+        each = mtpc(src.replace("GUARD", guard))
+        assert obj(each, "b")["conditions"] == obj(by_hand, "b")["conditions"]
+
+    def test_a_foreach_of_guards_over_the_copies(self):
+        src = (
+            "(foreach i 4 (real @'t-{i}' 0))"
+            " (button b (at-once (foreach i 4 (move @'t-{i}' (to 2)))) GUARD)"
+        )
+        each = mtpc(src.replace("GUARD", "(foreach i 4 (<= @'t-{i}' (+ i 1)))"))
+        by_hand = mtpc(src.replace("GUARD", "(<= t-0 1) (<= t-1 2) (<= t-2 3) (<= t-3 4)"))
+        assert obj(each, "b")["conditions"] == obj(by_hand, "b")["conditions"]
+
+    def test_a_guard_in_a_foreach_compares_numbers(self):
+        compile_error(button("(foreach i 1 (<= k 'a'))"))
+
     def test_the_x_of_a_polyline(self):
         src = "(scene s (polyline p (points {[0 0] [1 1]}))) (slider w p.x (from 0) (to 1) "
         accepted(src + "(<= p.x 1))")

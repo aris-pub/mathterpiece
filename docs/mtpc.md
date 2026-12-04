@@ -128,7 +128,11 @@ Every object has these keys:
 
     {"kind": …, "type": T, "access": "scene" | "page", "name": "theta" | null, …}
 
-It also has `"doc"`, a string, when its declaration has a docstring ({numref}`docstrings`), and the keys of its kind:
+It also has `"doc"`, a string, when its declaration has a docstring ({numref}`docstrings`).
+
+Some `foreach` forms have a count, or a list length, that is known only while drawing. A variable, a shape or a term declared in a copy of such a `foreach` has `"copy-exists"`, a bound bool that is true while the copy exists ({numref}`foreach-bounded-length`). While it is false, every read of the object evaluates to `none`, and every write to the object or to its members writes nothing. A movement whose target does not exist when the movement starts writes nothing until it ends, even if the copy comes back while it runs ({numref}`movement-arguments`). So a copy that comes back holds the values that it held before. An `exists-when` does not stop writes: a shape that does not exist only because of its `exists-when` still takes writes.
+
+An object also has the keys of its kind:
 
 | Kind | Further keys |
 |---|---|

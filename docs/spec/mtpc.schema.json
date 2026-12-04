@@ -1959,6 +1959,9 @@
               "let": {
                 "type": "string"
               },
+              "copy-exists": {
+                "$ref": "#/$defs/attribute"
+              },
               "links": {
                 "type": "object",
                 "additionalProperties": {
@@ -2100,6 +2103,9 @@
               "attrs": {
                 "$ref": "#/$defs/attrs"
               },
+              "copy-exists": {
+                "$ref": "#/$defs/attribute"
+              },
               "of": {
                 "$ref": "#/$defs/name"
               },
@@ -2159,6 +2165,9 @@
               },
               "attrs": {
                 "$ref": "#/$defs/attrs"
+              },
+              "copy-exists": {
+                "$ref": "#/$defs/attribute"
               },
               "of": {
                 "$ref": "#/$defs/name"
@@ -2252,6 +2261,9 @@
               },
               "attrs": {
                 "$ref": "#/$defs/attrs"
+              },
+              "copy-exists": {
+                "$ref": "#/$defs/attribute"
               },
               "clip": {
                 "$ref": "#/$defs/id"
@@ -4612,6 +4624,9 @@
               },
               "attrs": {
                 "$ref": "#/$defs/attrs"
+              },
+              "copy-exists": {
+                "$ref": "#/$defs/attribute"
               },
               "doc": {
                 "type": "string"

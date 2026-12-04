@@ -3,6 +3,8 @@
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from mathterpiece.errors import CompileError
+
 from ..support import examples, mtpc
 from ._shared import (
     FREE,
@@ -238,6 +240,14 @@ class TestSugarRewrites:
             "(real k 0) (animation pulse ((real t)) (move k (to t) (duration 1)))"
             " (button b (pulse))"
         )
+
+    def test_a_use_of_an_animation_with_too_many_arguments(self):
+        with pytest.raises(CompileError) as e:
+            accepted(
+                "(real k 0) (animation pulse ((real t)) (move k (to t) (duration 1)))"
+                " (button b (pulse 2 3 4))"
+            )
+        assert "too many" in str(e.value)
 
     def test_an_argument_of_an_animation_may_be_any_expression_allowed_in_its_place(self):
         accepted(
