@@ -161,3 +161,40 @@ describe("rule slider-and-dial: a slider and a dial are one control on two kinds
     expect(ticksOf("mtp-dial")).toEqual([]);
   });
 });
+
+describe("rule slider-and-dial: a slider whose target stands for several containers", () => {
+  function spread(radii: [number, number]) {
+    const source = `(scene sc (group g (circle a (r ${radii[0]})) (circle b (r ${radii[1]})))) (slider s g.r (from 0) (to 3))`;
+    const model = page(`<mtp-slider model="m" name="s"></mtp-slider>`, compile(source));
+    const rt = model.runtime!;
+    const track = input("mtp-slider", "track");
+    // The thumb's center runs from 8px to 108px: u = (x - 8) / 100.
+    place(track, 0, 0, 116, 24);
+    return { rt, track, thumb: input("mtp-slider", "thumb"), radii: () => ["a", "b"].map((n) => rt.value(rt.id(n), "r")) };
+  }
+
+  it("shows no thumb, and gives a screen reader no value, while they hold different values (rule jumper-roles)", () => {
+    const { thumb } = spread([1, 2]);
+    expect(document.querySelector("mtp-slider .mtp-error")).toBeNull();
+    expect(thumb.hasAttribute("data-mtp-mixed")).toBe(true);
+    expect(thumb.hasAttribute("aria-valuenow")).toBe(false);
+    expect(thumb.hasAttribute("aria-valuetext")).toBe(false);
+  });
+
+  it("writes the value that the reader sets to each of them, and then shows it", () => {
+    const { track, thumb, radii } = spread([1, 2]);
+    press(track, 58);
+    expect(radii()).toEqual([1.5, 1.5]);
+    expect(thumb.hasAttribute("data-mtp-mixed")).toBe(false);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("1.5");
+  });
+
+  it("shows their value while they all hold the same one", () => {
+    const { rt, thumb } = spread([2, 2]);
+    expect(thumb.hasAttribute("data-mtp-mixed")).toBe(false);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("2");
+    rt.write(rt.id("a"), "r", 1);
+    expect(thumb.hasAttribute("data-mtp-mixed")).toBe(true);
+    expect(thumb.hasAttribute("aria-valuenow")).toBe(false);
+  });
+});

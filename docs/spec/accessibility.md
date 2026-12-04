@@ -31,8 +31,8 @@ Each input of a jumper has the role, the name and the state of its row. A value 
 | Input | Role | Name, and state |
 |---|---|---|
 | the `box` of a toggle | `checkbox` | the label, and checked while its target is true. When the target stands for several containers ({numref}`writable-targets`), mixed while some of them are true and the others false |
-| the `thumb` of a slider and of a dial, and the `low` and `high` of a range slider | `slider` | the label of the control, followed by `, low` and `, high` on a range slider. Its value is its target's value, its least and greatest values are the smaller and the larger of `from` and `to`, or the ends of the modular type of a dial ({numref}`modular-types`), and its value text is the value of its target written |
-| the `box` or the `value` of a number field | `spinbutton` | the label. Its value is its target's value, and its value text the value written |
+| the `thumb` of a slider and of a dial, and the `low` and `high` of a range slider | `slider` | the label of the control, followed by `, low` and `, high` on a range slider. Its value is its target's value, its least and greatest values are the smaller and the larger of `from` and `to`, or the ends of the modular type of a dial ({numref}`modular-types`), and its value text is the value of its target written. When the target of a slider or a range slider stands for several containers ({numref}`writable-targets`), the thumb has no value and no value text while they hold different values |
+| the `box` or the `value` of a number field | `spinbutton` | the label. Its value is its target's value, and its value text the value written. When the target stands for several containers ({numref}`writable-targets`), it has no value and no value text while they hold different values |
 | the `minus` and the `plus` of a number field | `button` | `decrease` and `increase` |
 | the `box` of a text field | `textbox` | the label |
 | the `menu` of a select or a multi-select | `button`, which opens a `listbox` | the label and the options chosen. Each option in the list has the role `option`, and is selected while it is chosen |

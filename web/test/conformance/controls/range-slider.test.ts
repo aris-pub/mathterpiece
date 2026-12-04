@@ -97,3 +97,41 @@ describe("rule range-slider: a source that the compiler compiles", () => {
     expect(document.querySelector('mtp-range-slider [role="img"]')).toBeNull();
   });
 });
+
+describe("rule range-slider: LOW or HIGH that stands for several containers", () => {
+  function spread(low: [number, number], high: [number, number]) {
+    const source =
+      `(scene sc (group g (circle a (r ${low[0]})) (circle b (r ${low[1]}))) (group h (circle c (r ${high[0]})) (circle d (r ${high[1]})))) ` +
+      "(range-slider r g.r h.r (from 0) (to 4))";
+    const model = page(`<mtp-range-slider model="m" name="r"></mtp-range-slider>`, compile(source));
+    const rt = model.runtime!;
+    // The thumbs' centers run from 8px to 108px: u = (x - 8) / 100.
+    place(document.querySelector("mtp-range-slider .mtp-track")!, 0, 0, 116, 24);
+    const radii = (names: string[]) => names.map((n) => rt.value(rt.id(n), "r"));
+    return { rt, low: input("mtp-range-slider", "low"), high: input("mtp-range-slider", "high"), radii };
+  }
+
+  it("shows no thumb for a target while its containers hold different values (rule jumper-roles)", () => {
+    const { low, high } = spread([1, 2], [3, 3]);
+    expect(document.querySelector("mtp-range-slider .mtp-error")).toBeNull();
+    expect(low.hasAttribute("data-mtp-mixed")).toBe(true);
+    expect(low.hasAttribute("aria-valuenow")).toBe(false);
+    expect(high.hasAttribute("data-mtp-mixed")).toBe(false);
+    expect(high.getAttribute("aria-valuenow")).toBe("3");
+  });
+
+  it("writes the value that the reader sets to each container of the target, and then shows it", () => {
+    const { low, radii } = spread([1, 2], [3, 3]);
+    key(low, "Home");
+    expect(radii(["a", "b"])).toEqual([0, 0]);
+    expect(low.hasAttribute("data-mtp-mixed")).toBe(false);
+    expect(low.getAttribute("aria-valuenow")).toBe("0");
+  });
+
+  it("keeps LOW from going above any value of HIGH", () => {
+    const { low, high, radii } = spread([1, 1], [2, 3]);
+    expect(high.hasAttribute("data-mtp-mixed")).toBe(true);
+    key(low, "End");
+    expect(radii(["a", "b"])).toEqual([2, 2]);
+  });
+});
