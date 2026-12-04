@@ -4613,8 +4613,10 @@ class _Prover:
         if not self.meets(actual, expected, self.known(node)) and not self.meets_in_each_copy(
             expected, node
         ):
+            r = _rng(actual)
             self.fail(
-                f"{what} may break the conditions of {expected} (its range is {_rng(actual)})",
+                f"{what} may break the conditions of {expected}"
+                + ("" if r is None else f" (its range is {r})"),
                 node,
                 rules=("form-types",),
             )
