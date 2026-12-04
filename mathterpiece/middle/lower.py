@@ -129,6 +129,9 @@ def old_type(t: new.Type) -> old.Type:
         if all(isinstance(m, new.Obj) and m.kind in shapes for m in t.members):
             # A shape of one of several kinds (Rule mtpc-types).
             return old.ShapeT("shape")
+        tagged = _tagged(t)
+        if tagged is not None:
+            return tagged
         return old_type(sorted(t.members, key=str)[0])
     if isinstance(t, new.Modular):
         return old.Refine(old_type(t.base), (("wrap", _plain(t.lo), _plain(t.hi)),))
@@ -146,6 +149,144 @@ def old_type(t: new.Type) -> old.Type:
             return old.ShapeT("shape" if t.kind in ("motif", "variant") else t.kind)
         return old.ComponentT(t.kind) if t.kind in COMPONENTS else old.Prim(t.kind)
     return old.REAL
+
+
+def _tagged(t: new.Union) -> old.Type | None:
+    """A union, none left out, as a Tagged type when the runtime holds the values of two of its
+    members the same way: a string and a color, or a point and a list of numbers. The lists of the
+    union are written as one list of the union of their items when those items are tagged, so that
+    each item has its kind (Rule mtpc-types). None when no value needs a tag."""
+    members = sorted(t.members, key=str)
+    lists = [m for m in members if isinstance(_strip(m), new.ListT)]
+    written = [old_type(m) for m in members]
+    if len(lists) > 1:
+        item = old_type(new.union(*(_strip(m).item for m in lists)))
+        if _holds_tags(item):
+            written = [old_type(m) for m in members if m not in lists] + [old.ListT(item)]
+    kinds = [_kind(w) for w in written]
+    alike = {"string", "color"} <= set(kinds) or (
+        "point" in kinds
+        and any(isinstance(_strip(m), new.ListT) and _may_be_real(_strip(m).item) for m in lists)
+    )
+    if not alike and not any(_holds_tags(w) for w in written):
+        return None
+    return written[0] if len(written) == 1 else old.Tagged(tuple(written))
+
+
+def _may_be_real(t: new.Type) -> bool:
+    """Whether a value of t may be a real, as an item of a list that may look like a point."""
+    t = _strip(t)
+    if isinstance(t, new.Union):
+        return any(_may_be_real(m) for m in t.members)
+    return isinstance(t, (new.Modular, new.Unknown)) or new._number_rank(t) in (0, 1, 2)
+
+
+def _kind(t: old.Type) -> str | None:
+    """The kind of the values of a member of a Tagged type that the runtime cannot tell from
+    others by the value alone, None for every other type."""
+    while isinstance(t, old.Refine):
+        t = t.base
+    if isinstance(t, old.ListT):
+        return "list"
+    if t in (old.STRING, old.COLOR, old.POINT):
+        return t.name
+    return None
+
+
+def _holds_tags(t: old.Type) -> bool:
+    """Whether a value of t is written with a tag, or holds one in a list."""
+    while isinstance(t, (old.Refine, old.Maybe)):
+        t = t.base if isinstance(t, old.Refine) else t.inner
+    if isinstance(t, old.ListT):
+        return _holds_tags(t.item)
+    return isinstance(t, old.Tagged)
+
+
+def _kinded(v, given: old.Type, t: old.Type):
+    """A value known when compiling, of the type given, as a value of the type t: with its kind
+    where t is a Tagged type, since a string and a color are both held as a Python str."""
+    while isinstance(t, (old.Refine, old.Maybe)):
+        t = t.base if isinstance(t, old.Refine) else t.inner
+    while isinstance(given, (old.Refine, old.Maybe)):
+        given = given.base if isinstance(given, old.Refine) else given.inner
+    if v is None or isinstance(v, old.KindedValue):
+        return v
+    if isinstance(t, old.Tagged):
+        kind = _kind(given)
+        if kind is None:
+            return v
+        member = next((m for m in t.members if _kind(m) == kind), None)
+        return old.KindedValue(kind, _kinded(v, given, member) if member is not None else v)
+    if isinstance(t, old.ListT) and isinstance(given, old.ListT) and isinstance(v, list):
+        return [_kinded(x, given.item, t.item) for x in v]
+    return v
+
+
+def _tests(t: new.Type, wanted: new.Type, outside: new.Type) -> list:
+    """The tests of (is X T) while drawing, for X of type t and T wanted, with outside the part of t
+    outside T. Each lists a kind of value in T that X may hold, with its type in T when that has
+    conditions (Rule mtpc-expressions). The runtime tells a list of one type from a list of another
+    only by its items, so a list is tested item by item unless every item of every list in t is in
+    the item type of T."""
+    out_members = list(outside.members) if isinstance(outside, new.Union) else [outside]
+    numbers_outside = any(new._number_rank(_strip(m)) is not None for m in out_members)
+    lists = [_strip(m) for m in _members(t) if isinstance(_strip(m), new.ListT)]
+    items = new.union(*(m.item for m in lists)) if lists else None
+    pairs = []
+    for m in _members(t):
+        for w in _members(wanted):
+            if _verdict(m, w) != "out":
+                pairs.append((m if new.subtype(_strip(m), _strip(w)) else w, w))
+    tests: list = []
+
+    def add(kind, w: new.Type) -> None:
+        test = {"test": kind, "type": old_type(w)} if _has_conditions(w) else kind
+        if test not in tests:
+            tests.append(test)
+
+    for m, w in pairs:
+        m = _strip(m)
+        rank = new._number_rank(m)
+        if rank is not None:
+            add("int" if numbers_outside and rank == 0 else "number", w)
+        elif m == new.NONE:
+            add("none", w)
+        elif m == new.BOOL:
+            add("bool", w)
+        elif m == new.COLOR:
+            add("color", w)
+        elif m == new.STRING:
+            add("string", w)
+        elif m == new.POINT:
+            add("point", w)
+        elif isinstance(m, new.FuncT):
+            add("function", w)
+        elif isinstance(m, new.ListT):
+            item = _strip(w).item if isinstance(_strip(w), new.ListT) else new.UNKNOWN
+            point = any(_strip(x) == new.POINT for x in _members(t))
+            add(_list_test(items, item, point), w)
+        elif isinstance(m, new.Obj) and m.kind in ("motif", "variant") and m.key in TYPE_NAMES:
+            add({"of": TYPE_NAMES[m.key]}, w)
+        elif isinstance(m, new.Obj) and m.kind in old.SHAPES:
+            add({"kind": m.kind}, w)
+        else:
+            add("object", w)
+    return tests
+
+
+def _list_test(items: new.Type, wanted: new.Type, point: bool) -> object:
+    """The test of a list whose items are of type items, to be a list of the type wanted: "list"
+    when every such item is in wanted, and otherwise a test of each item. Where X may also be a
+    point, which the runtime holds as a list too, each item is tested, since no item of such a list
+    is a number (Rule mtpc-types)."""
+    if items == new.UNKNOWN or wanted == new.UNKNOWN:
+        return "list"
+    inside, outside = _split(items, wanted)
+    if outside is None and point:
+        return {"list": _tests(items, items, new.NONE)}
+    if outside is None:
+        return "list"
+    return {"list": [] if inside is None else _tests(items, wanted, outside)}
 
 
 def _const_type(t: old.Type) -> old.Type:
@@ -833,44 +974,7 @@ class _Lowerer:
         told = _value_is(e.value, t, wanted) if e.known else None
         if told is not None:
             return _lit(old.BOOL, told)
-        out_members = list(outside.members) if isinstance(outside, new.Union) else [outside]
-        numbers_outside = any(new._number_rank(_strip(m)) is not None for m in out_members)
-        color_outside = any(_strip(m) == new.COLOR for m in out_members)
-        pairs = []
-        for m in _members(t):
-            for w in _members(wanted):
-                if _verdict(m, w) != "out":
-                    pairs.append((m if new.subtype(_strip(m), _strip(w)) else w, w))
-        tests = []
-
-        def add(kind, w: new.Type) -> None:
-            test = {"test": kind, "type": old_type(w)} if _has_conditions(w) else kind
-            if test not in tests:
-                tests.append(test)
-
-        for m, w in pairs:
-            m = _strip(m)
-            rank = new._number_rank(m)
-            if rank is not None:
-                add("int" if numbers_outside and rank == 0 else "number", w)
-            elif m == new.NONE:
-                add("none", w)
-            elif m == new.BOOL:
-                add("bool", w)
-            elif m == new.COLOR:
-                add("color", w)
-            elif m == new.STRING:
-                add("string-not-color" if color_outside else "string", w)
-            elif m == new.POINT:
-                add("point", w)
-            elif isinstance(m, new.ListT):
-                add("list", w)
-            elif isinstance(m, new.Obj) and m.kind in ("motif", "variant") and m.key in TYPE_NAMES:
-                add({"of": TYPE_NAMES[m.key]}, w)
-            elif isinstance(m, new.Obj) and m.kind in old.SHAPES:
-                add({"kind": m.kind}, w)
-            else:
-                add("object", w)
+        tests = _tests(t, wanted, outside)
         return Expr("is", old.BOOL, (e, tuple(tests)), e.deps)
 
     def exists_when_built(self, node: Form) -> None:
@@ -1051,6 +1155,9 @@ class _Lowerer:
             and (self.reads(values[0]) or self.reads_const(values[0]))
         ):
             attr.folded = True
+        if values and attr.value is not None and _holds_tags(attr.type):
+            given = old_type(self.prover.type_of_node(value))
+            attr.value = _kinded(attr.value, given, attr.type)
         if const and not attr.bound and isinstance(attr.type, old.Refine):
             attr.type = old.Refine(attr.type.base, (*attr.type.constraints, ("const",)))
         elif const and not attr.bound:
@@ -1586,6 +1693,8 @@ class _Lowerer:
                 # A record stays the namespace object whose fields it reads. A font is a value.
                 raise NotKnown
             folded = self.reads(node) or self.reads_const(node)
+            if _holds_tags(t):
+                v = _kinded(v, old_type(self.prover.type_of_node(node)), t)
             return Attribute(t, v, folded=not starting and folded)
         except NotKnown:
             e = self.expr(node, {})
@@ -2297,7 +2406,11 @@ class _Lowerer:
             t = self.container_type(where)
             if t is not None and not attrs["to"].bound and attrs["to"].value is not None:
                 # A known end is a value of the type of what the move writes.
-                attrs["to"] = Attribute(t, attrs["to"].value)
+                given = attrs["to"]
+                attrs["to"] = Attribute(t, _kinded(given.value, given.type, t))
+            elif t is not None and attrs["to"].bound and _holds_tags(t):
+                # The runtime gives the end its kind as it computes it (Rule mtpc-values).
+                attrs["to"] = Attribute(t, None, attrs["to"].expr)
         path = self.function_value(named["path"].items[1], env) if "path" in named else None
         if path is not None and not (
             isinstance(path, Attribute) and path.value == BuiltinRef("lerp")

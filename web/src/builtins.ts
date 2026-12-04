@@ -15,6 +15,16 @@ export class Complex {
   ) {}
 }
 
+/** A value of a tagged union, with its kind: "string", "color", "point" or "list". The runtime holds
+ * a string and a color both as strings, and a point and a list both as arrays, so a value of a union
+ * that has both keeps its kind here (docs/spec/compiled-format.md, rule mtpc-values). */
+export class Tagged {
+  constructor(
+    readonly kind: string,
+    readonly value: unknown,
+  ) {}
+}
+
 /** An object given as a value: a shape, a transition, an animation. */
 export class Ref {
   constructor(readonly id: number) {}
@@ -328,6 +338,9 @@ function equalLong(a: unknown[], b: unknown[]): boolean {
 /** Two values of one type equal: colors as colors, points and lists item by item. */
 export function equal(a: unknown, b: unknown): boolean {
   if (a === null || b === null) return a === b;
+  if (a instanceof Tagged || b instanceof Tagged) {
+    return a instanceof Tagged && b instanceof Tagged && a.kind === b.kind && equal(a.value, b.value);
+  }
   if (isBig(a) || isBig(b)) {
     const number = (x: unknown) => typeof x === "number" || isBig(x);
     return number(a) && number(b) && compare(a as Exact, b as Exact) === 0;
