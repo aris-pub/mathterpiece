@@ -63,7 +63,7 @@ from mathterpiece.middle.types import (
     union,
     without_none,
 )
-from mathterpiece.middle.writers import JUMPERS, SELECTS, holds_guards, holds_options
+from mathterpiece.middle.writers import JUMPERS, SELECTS, WRITERS, holds_guards, holds_options
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -2327,6 +2327,10 @@ class _Prover:
                     )
             if kind in CONTROLS and any(_label(y) == "opt" for y in _body_items(x)):
                 self.fail(f"the body of a {kind} holds no options", x, rules=("contexts",))
+            if label in ("let", "foreach") and kind in WRITERS and not holds_guards(x):
+                slot = slots[min(k, len(slots) - 1)] if slots else None
+                if slot is not None and slot["name"] == "CONDITIONS":
+                    self.not_a_guard(x)
             if isinstance(x, Form) and self.is_declaration(x):
                 self.item(x)
             elif label in ("let", "foreach"):
@@ -2434,6 +2438,9 @@ class _Prover:
                         written.append(self.control_target(y, slot, kind))
                     k += 1
                     continue
+                if kind in WRITERS and slot is not None and slot["name"] == "CONDITIONS":
+                    if not holds_guards(x):
+                        self.not_a_guard(x)
                 t = self.expr(x)
                 while (
                     slot is not None
@@ -2502,6 +2509,14 @@ class _Prover:
         missing += needed[len(given) :]
         if missing:
             self.wrong_control(f"a {kind} takes {missing[0]}", node, kind)
+
+    def not_a_guard(self, node: Node) -> None:
+        """An item of the body of a writer that is not a guard (Rule writer-guards)."""
+        self.fail(
+            "a guard is a comparison (OP A B), OP one of <, <=, > and >=",
+            node,
+            rules=("writer-guards",),
+        )
 
     def wrong_control(self, msg: str, node: Node, kind: str) -> None:
         if kind in JUMPERS:

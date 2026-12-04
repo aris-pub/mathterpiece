@@ -50,6 +50,30 @@ class TestGuardForms:
     def test_a_guard_that_is_not_a_form(self):
         compile_error(drag("true"))
 
+    @pytest.mark.parametrize(
+        "guard",
+        [
+            "t",
+            "(let ((q true)) q)",
+            "(let ((q (<= k 1))) q)",
+            "(let ((q 1)) (= k q))",
+            "(foreach i 2 (= k i))",
+            "(foreach i 2 t)",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "writer",
+        [
+            "(button b (move k (to 2)) {})",
+            "(slider b k (from 0) (to 1) {})",
+            "(canvas v s (on-click c (move k (to 1)) {}))",
+        ],
+    )
+    def test_a_name_a_let_or_a_foreach_that_holds_no_comparison(self, guard, writer):
+        before = "(real k 0) (bool t true) (scene s (circle c (r 1))) "
+        accepted(before + writer.format("(let ((q 1)) (<= k q)) (foreach i 2 (<= k i))"))
+        compile_error(before + writer.format(guard))
+
     def test_two_comparisons_joined_by_and(self):
         compile_error(drag("(and (<= c.x 5) (>= c.y 0))"))
 
