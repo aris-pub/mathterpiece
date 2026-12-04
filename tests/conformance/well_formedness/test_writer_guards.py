@@ -154,6 +154,22 @@ class TestParts:
         rejected(src + f"(<= {guard} (* 2 pt.x)))")
         rejected(src + f"(<= {guard} (dist pt [0 0])))")
 
+    @pytest.mark.parametrize("target", ["rc.v.x", "rc.v[0]", "rc.v"])
+    @pytest.mark.parametrize("guard", ["rc.v.x", "rc.v[0]"])
+    def test_the_x_of_a_point_in_a_record(self, target, guard):
+        writer = (
+            f"(button b (move rc.v (to [1 1])) {{}})"
+            if target == "rc.v"
+            else f"(slider sl {target} (from 0) (to 1) {{}})"
+        )
+        src = "(record rc (point v [0 0]) (real w 1)) " + writer
+        accepted(src.format(f"(<= {guard} 1)"))
+        accepted(src.format(f"(<= {guard} rc.v.y)"))
+        rejected(src.format(f"(<= {guard} (* 2 rc.v.x))"))
+        rejected(src.format("(<= rc.w 1)"))
+        if target != "rc.v":
+            rejected(src.format("(<= rc.v.y 1)"))
+
     def test_a_movement_of_a_whole_point(self):
         src = "(point pt [0 0]) (button b (move pt (to [1 1])) {})"
         accepted(src.format("(<= pt.x 1) (<= pt.y 1)"))

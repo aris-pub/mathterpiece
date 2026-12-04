@@ -1347,8 +1347,16 @@ class _Writers:
             if isinstance(part, IntLit) and not self.holds_point(container[1]):
                 return None
             return axis
+        field = self.field_of(target.items[1])
+        if field is not None:
+            return axis if self.holds_point(field) else None
         of_points = self.kinds.get(container[1]) in POINT_SHAPES and container[2] not in ("x", "y")
         return axis if of_points else None
+
+    def field_of(self, node: Node) -> int | None:
+        """The key of the field of a record that a node names, or None."""
+        field = self.prover.with_fields(node) if self.prover is not None else None
+        return field.decl if isinstance(field, Ref) and field.decl in self.fields else None
 
     def holds_point(self, key: int) -> bool:
         t = self.prover.types.get(key) if self.prover is not None else None
@@ -1407,6 +1415,9 @@ class _Writers:
                 if isinstance(whole, Ref) or self.keys_read(whole):
                     return self.target(whole, at, stand_in)
                 self.free_field(whole, stand_in)
+                if self.field_of(whole) is not None:
+                    # An item of a field is a part of the field, as for a variable.
+                    return self.target(whole, at, stand_in, args)
                 return []
             if (
                 _label(whole) == "."
@@ -1425,6 +1436,10 @@ class _Writers:
             if isinstance(whole, Ref) and whole.decl in args and self.prover is not None:
                 self.prover.no_drawn_name(args[whole.decl], "the target of a movement")
             self.free_field(node, stand_in)
+            if part.value in ("x", "y") and self.field_of(whole) is not None:
+                # The x or the y of a field is a part of the field, as for a variable (Rule
+                # target-containers).
+                return self.target(whole, at, stand_in, args)
             for form, name in self.terms_of(whole, args):
                 given = self.term_value(form, name, part.value)
                 status = self.status_of(given, ()) if given is not None else "free"
