@@ -5091,10 +5091,17 @@ class _Prover:
                     for prm in template.items[2].items
                     if not (isinstance(prm, Form) and len(prm.items) > 2)
                 )
-                if len(given) < needed or len(given) > len(template.items[2].items):
+                if len(given) < needed:
                     # Rule sugar-rewrites: (A …) gives each parameter with no default.
                     self.fail(
                         f"the animation takes {needed} arguments or more",
+                        node,
+                        rules=("parameters",),
+                    )
+                if len(given) > len(template.items[2].items):
+                    self.fail(
+                        "too many arguments: the animation takes at most"
+                        f" {len(template.items[2].items)}",
                         node,
                         rules=("parameters",),
                     )
