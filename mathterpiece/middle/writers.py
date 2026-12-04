@@ -17,7 +17,9 @@ from mathterpiece.middle.types import (
     POINT,
     UNKNOWN,
     ListT,
+    NoRange,
     Obj,
+    Refined,
     Union,
     base,
     has_none,
@@ -113,6 +115,8 @@ def check(resolved: Resolved, prover=None) -> set:
     for forms in (*resolved.imported, resolved.forms):
         for f in forms:
             w.writers(f)
+    if prover is not None:
+        w.check_ends()
     return w.written
 
 
@@ -237,6 +241,17 @@ def _is_func(head: Node) -> bool:
     return isinstance(f, Name) and f.parts == ("func",)
 
 
+def _holds_none(t) -> bool:
+    """Whether a value of a type may be none, or a list with an item that may be none."""
+    if t == UNKNOWN:
+        return False
+    if has_none(t):
+        return True
+    while isinstance(t, (Refined, NoRange)):
+        t = t.base
+    return isinstance(t, ListT) and _holds_none(t.item)
+
+
 # Stands for a built-in constant among the reads of an expression.
 CONSTANT = ("constant",)
 
@@ -278,6 +293,13 @@ class _Writers:
         self.params: set[int] = set()
         # The values of the foreach names of the copy of a writer that is checked.
         self.copy: dict = {}
+        # The containers to which a writer may write none, and the movements whose duration is
+        # above 0, which are checked once every writer is known (Rule none-ends).
+        self.none_written: set = set()
+        self.ends: dict = {}
+        # Each movement of a movement group that comes right after a jump to the same target,
+        # with the to of that jump.
+        self.after_jump: dict = {}
 
     def fail(self, msg: str, node: Node, rules: tuple[str, ...] = ()) -> None:
         raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos, rules)
@@ -855,6 +877,10 @@ class _Writers:
                 )
         if label == "movement" and len(node.items) > 2:
             self.target(node.items[2], node, False)
+            if isinstance(node.items[1], Def):
+                # A movement that a writer names is not a move of that writer, so its writes
+                # are found here (Rule none-ends).
+                self.timeline(Ref(node.items[1].text, node.items[1].decl, node.pos), {}, False)
         if label == "move" and len(node.items) > 1:
             # A move in the body of an animation is checked here, since target() checks only
             # the moves of writers and declared movements.
@@ -1080,8 +1106,13 @@ class _Writers:
             elif label in ("move", "with-lag", "if"):
                 self.timeline(x, {}, stand_in)
             elif kind in JUMPERS and (isinstance(x, Ref) or label == "." or self.keys_read(x)):
-                self.target(x, node, stand_in)
+                containers = self.target(x, node, stand_in)
                 targets.append(x)
+                if kind in SELECTS and any(
+                    _label(o) == "opt" and len(o.items) > 1 and self.none_end(o.items[1], {})
+                    for o in _walk(node)
+                ):
+                    self.none_written |= set(containers)
         if guards:
             written = self.written_by(node, {}).union(*(self.stands_for(x) for x in targets))
             for g in guards:
@@ -1316,6 +1347,9 @@ class _Writers:
         if isinstance(node, Ref) and node.decl in self.movements:
             form = self.movements[node.decl]
             move = Form((Name(("move",), form.pos), *form.items[2:]), form.pos)
+            jump = self.after_jump.get(id(node))
+            if jump is not None and jump[0] is node:
+                self.after_jump[id(move)] = (move, jump[1])
             return self.timeline(move, defaults, stand_in)
         if _label(node) == "move":
             writes = set()
@@ -1329,8 +1363,14 @@ class _Writers:
                     writes |= {(c, self.coordinate(each, c)) for c in containers}
             given = _named(node.items[2:], "duration") or defaults.get("duration")
             d = Fraction(0) if given is None else _known(_replaced(given.items[1], args))
+            to = _named(node.items[2:], "to")
+            if to is not None and self.none_end(to.items[1], args):
+                self.none_written |= self.end_containers(node, writes, args)
             if d is None:
                 return None
+            if d != 0 and len(node.items) > 1 and not isinstance(node.items[1], NoneLit):
+                key = (id(node), tuple(sorted((k, id(v)) for k, v in args.items())))
+                self.ends[key] = (node, writes, args, self.after_jump.get(id(node)))
             return ([(Fraction(0), d, writes, node)] if writes else []), d
         if _label(node) == "if" and len(node.items) == 4:
             taken = self.branch_taken(node, args)
@@ -1364,9 +1404,14 @@ class _Writers:
         starts, start = True, Fraction(0)
         members, counted = self.copied_members(members, frozenset(), {})
         found: dict = {}
+        previous = None
         for m, names, env in members:
             if self.is_use(m):
                 self.use_targets(m, args, stand_in)
+            jump = self.jump_to(previous, m, inner)
+            if jump is not None:
+                self.after_jump[id(m)] = jump
+            previous = m
             # The defaults of a group apply to its members only (Rule movement-defaults).
             here = (id(m), repr(sorted(env.items(), key=repr)))
             if here not in found:
@@ -1418,6 +1463,129 @@ class _Writers:
             for a, b, w, move in each
         ]
         return entries, rounds * length
+
+    def jump_to(self, previous: Node, m: Node, inner: dict) -> tuple | None:
+        """The member m and the to of the member before it, when that member is a jump to the
+        target of m, as a (from F) is rewritten (Rule sugar-rewrites)."""
+        if _label(previous) != "move" or _label(m) != "move":
+            return None
+        if len(previous.items) < 2 or len(m.items) < 2 or previous.items[1] != m.items[1]:
+            return None
+        given = _named(previous.items[2:], "duration") or inner.get("duration")
+        to = _named(previous.items[2:], "to")
+        if to is None or given is not None and _known(given.items[1]) != 0:
+            return None
+        return m, to.items[1]
+
+    def none_end(self, node: Node, args: dict) -> bool:
+        """Whether the value of an end of a movement may be none, or a list with an item that is
+        none. A parameter of an animation stands for its argument at the use."""
+        if isinstance(node, Ref) and node.decl in args:
+            return self.none_end(args[node.decl], {})
+        if self.prover is None:
+            return False
+        return _holds_none(self.prover.type_of_node(node))
+
+    def end_containers(self, move: Form, writes: set, args: dict) -> set:
+        """The containers that a movement writes to, with each attribute of a term that it writes
+        to as ("term", position of the formula, name of the term, attribute)."""
+        out = {c for c, _ in writes}
+        target = move.items[1] if len(move.items) > 1 else None
+        if _label(target) == "." and len(target.items) == 3 and isinstance(target.items[2], StrLit):
+            for form, name in self.terms_of(target.items[1], args):
+                out.add(("term", form.pos, name, target.items[2].value))
+        return out
+
+    def starts_none(self, c: tuple) -> bool:
+        """Whether a container may hold none, or a list with an item that is none, before any
+        writer writes to it."""
+        from mathterpiece.middle.lower import _merged
+
+        if c[0] == "term":
+            form = next((f for f in self.formulas.values() if f.pos == c[1]), None)
+            given = self.term_value(form, c[2], c[3]) if form is not None else None
+            return given is None or self.none_end(given, {})
+        found = self.expressions.get(c[:2] if c[0] == "v" else c[:3])
+        if found is not None:
+            return self.none_end(found[0], {})
+        if c[0] == "v":
+            return _holds_none(self.prover.types.get(c[1], UNKNOWN))
+        if c[0] != "a":
+            return True
+        key, label = c[1], c[2]
+        kind = self.kinds.get(key)
+        if kind in ("group", "row", "column") and label not in GROUP_ATTRIBUTES:
+            # A write to it writes to each shape of the collection, which are containers of the
+            # movement too (Rule spreads).
+            return False
+        template = self.templates.get(self.template_of.get(key))
+        if kind == "instance" and template is None:
+            return True
+        if kind == "instance":
+            for prm in template.items[2].items:
+                if self.decls[_param(prm)].text == label:
+                    return (
+                        not isinstance(prm, Form)
+                        or len(prm.items) < 3
+                        or self.none_end(prm.items[2], {})
+                    )
+            if _label(template) == "variant":
+                inner = [self.key_of(x) for x in template.items[3:] if isinstance(x, Form)]
+                inner = [("a", k, label) for k in inner if self.kinds.get(k) == "instance"]
+                return len(inner) != 1 or self.starts_none(inner[0])
+            # A write to it writes to each shape of the body (Rule motif-shapes).
+            body: list = []
+            self.body_targets(key, {}, label, Form((), template.pos), True, body)
+            given = self.body_defaults.get(key, {}).get(label)
+            return not body or any(
+                self.none_end(given, {})
+                if given is not None and b not in self.expressions
+                else self.starts_none(b) or b in self.none_written
+                for b in body
+            )
+        given = self.inherited.get(key, {}).get(label)
+        if given is not None:
+            return self.none_end(given, {})
+        spec = _merged(kind)["named"].get(label) if kind is not None else None
+        return spec is None or spec.get("default") == "none"
+
+    def check_ends(self) -> None:
+        """Rule none-ends: a movement whose duration is above 0 neither starts nor ends at none,
+        nor at a list with an item that is none."""
+        for node, writes, args, jump in self.ends.values():
+            to = _named(node.items[2:], "to")
+            if to is not None and self.none_end(to.items[1], args):
+                self.fail(
+                    "a movement with a duration may not end at none: move to a value such as"
+                    " #'transparent', and then jump to none",
+                    to,
+                    rules=("none-ends",),
+                )
+            if jump is not None and jump[0] is node:
+                if self.none_end(jump[1], args):
+                    self.fail(
+                        "a movement with a duration may not start at none: give the movement a"
+                        " from, such as (from #'transparent')",
+                        jump[1],
+                        rules=("none-ends",),
+                    )
+                continue
+            try:
+                held = self.prover.container_type(node.items[1])
+            except CompileError:
+                held = UNKNOWN
+            if not _holds_none(held):
+                continue
+            containers = self.end_containers(node, writes, args)
+            if not containers or any(
+                c in self.none_written or self.starts_none(c) for c in containers
+            ):
+                self.fail(
+                    "a movement with a duration may not start at none: give the movement a"
+                    " from, such as (from #'transparent')",
+                    node.items[1],
+                    rules=("none-ends",),
+                )
 
     def copied_members(
         self, members: list, names: frozenset | None, env: dict
@@ -1777,9 +1945,12 @@ class _Writers:
                 self.written.add(container)
         return list(dict.fromkeys(out))
 
-    def body_targets(self, owner, env: dict, label: str, node: Form, stand_in: bool) -> None:
+    def body_targets(
+        self, owner, env: dict, label: str, node: Form, stand_in: bool, found: list | None = None
+    ) -> None:
         """Rules motif-shapes and writable-targets: a write to an attribute that a collection may
-        set writes to it on each shape of the body of a motif, so it must be free on each."""
+        set writes to it on each shape of the body of a motif, so it must be free on each. Each
+        such attribute is added to found."""
         from mathterpiece.middle.lower import ANY_DEFAULT, default_attributes
 
         template = self.templates.get(self.template_of.get(owner))
@@ -1797,10 +1968,12 @@ class _Writers:
             if kind in ("group", "row", "column"):
                 todo += self.members(self.nodes[key], values)
             elif kind == "instance":
-                self.body_targets(key, values, label, node, stand_in)
+                self.body_targets(key, values, label, node, stand_in, found)
             elif kind is not None and label in default_attributes(kind):
                 what = f"the {label} of a shape of the motif"
                 self.free(("a", key, label), what, node, stand_in, values)
+                if found is not None:
+                    found.append(("a", key, label))
                 given = self.body_defaults.get(owner, {}).get(label)
                 if given is not None and ("a", key, label) not in self.status:
                     if self.status_of(given, (), env) != "free":

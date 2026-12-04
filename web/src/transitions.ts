@@ -38,10 +38,11 @@ export function listEnds(from: unknown, to: unknown): boolean {
 }
 
 /**
- * How a move whose end is none goes (docs/spec/time.md, none-ends): no value lies between none and
- * another, so it jumps as a bool does, at the start unless its ease is a step-ease, which gives the
- * time. A move between two lists of different lengths
- * jumps in the same way (docs/spec/time.md, list-ends). Gives the kind and how far along it is.
+ * How a move between two lists of different lengths goes (docs/spec/time.md, list-ends): it jumps
+ * as a bool does, at the start unless its ease is a step-ease, which gives the time. Gives the kind
+ * and how far along it is. A move with a duration from or to none is a compile error
+ * (docs/spec/time.md, none-ends), but a file that breaks that rule must not stop the page, so such
+ * a move jumps in the same way.
  */
 export function noneEnds(from: unknown, to: unknown, ease: Ease, u: number, moves: Moves): [Moves, number] {
   const jumps = from === null || to === null || (moves === "list" && listEnds(from, to));
@@ -54,8 +55,9 @@ export function noneEnds(from: unknown, to: unknown, ease: Ease, u: number, move
 export function along(from: unknown, to: unknown, u: number, moves: Moves): unknown {
   if (moves === "list") {
     const ends = to as unknown[];
-    // The path is lerp, and lerp gives none for an item that is none at either end, at 1 too
-    // (docs/spec/evaluation.md, none-propagates).
+    // A move with a duration between lists with an item that is none is a compile error
+    // (docs/spec/time.md, none-ends). For a file that breaks that rule, the item stays none, as
+    // lerp gives (docs/spec/evaluation.md, none-propagates), so that the page does not stop.
     return (from as unknown[]).map((x, i) => (x === null || ends[i] === null ? null : along(x, ends[i], u, itemMoves(x, ends[i]))));
   }
   // Exactly the end at 1, whatever rounding would give. A number or a point goes past its ends

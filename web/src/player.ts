@@ -436,8 +436,9 @@ export class Player {
     if (m.absent) return;
     const [kind, e] = noneEnds(m.from, m.to, m.ease, applyEase(m.ease, p, () => m.easeFn!), this.movesAs(m));
     const tr = rt.objects[m.transition]!;
-    // A path runs between two values, so a move to or from none jumps instead, and so does a move
-    // between two lists of different lengths.
+    // A path runs between two values, so a move between two lists of different lengths jumps
+    // instead. So does a move to or from none, which only a file that breaks the rule none-ends
+    // holds.
     const jumps = m.from === null || m.to === null || listEnds(m.from, m.to);
     const path = jumps ? null : m.pathFn!;
     const v = this.clamped(m, path === null ? along(m.from, m.to, e, kind) : path([m.from, m.to, e], null));
