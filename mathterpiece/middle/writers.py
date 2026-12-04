@@ -1464,16 +1464,14 @@ class _Writers:
                 value = self.prover.text_in(part, self.copy)
                 if value is NOT_KNOWN or not isinstance(value, (str, int)):
                     return False
-                if isinstance(value, int) and self.is_variable(n.items[1]):
-                    # Two copies that write to items of one list are not compared, since what a
-                    # write to an item of a list does is not decided yet.
-                    return False
         return True
 
     def coordinate(self, target: Node, container: tuple) -> str | None:
         """The x or the y of a line, a triangle, a polyline, a polygon or a bezier stands for the
         x or the y of its points, and not for the whole points (Rule target-containers). The x and
-        the y of a point are also its 0 and its 1 (Values and objects)."""
+        the y of a point are also its 0 and its 1 (Values and objects). Only a point that a
+        variable or an attribute holds has an x and a y that are two containers: a write to the
+        x or the y of an item of a list is a write to the whole list."""
         if _label(target) != "." or len(target.items) != 3:
             return None
         part = target.items[2]
@@ -1481,15 +1479,14 @@ class _Writers:
             return None
         axis = {"x": "x", "y": "y", 0: "x", 1: "y"}.get(part.value)
         if container[0] == "v":
-            if isinstance(part, IntLit) and not self.holds_point(container[1]):
-                return None
-            return axis
+            return axis if self.holds_point(container[1]) else None
         field = self.field_of(target.items[1])
         if field is not None:
             return axis if self.holds_point(field) else None
         if _label(target.items[1]) == "." and self.holds_items(target.items[1]):
-            # An item of a list that an attribute holds is a part of the whole list.
-            return axis if self.held_kind(target.items[1]) == "point" else None
+            held = target.items[1]
+            direct = isinstance(held.items[2], StrLit)
+            return axis if direct and self.held_kind(held) == "point" else None
         of_points = self.kinds.get(container[1]) in POINT_SHAPES and container[2] not in ("x", "y")
         return axis if of_points else None
 
