@@ -2383,7 +2383,12 @@ class _Prover:
                     self.not_a_guard(x)
                 # A let in the place of the effect is an expression, whose value is the effect.
                 effect = label == "let" and slot is not None and slot["name"] == "EFFECT"
-            if isinstance(x, Form) and self.is_declaration(x) and not effect:
+            if label in ("let", "foreach") and kind in WRITERS and holds_guards(x):
+                # Each guard of a let or a foreach is proved as a guard written by hand, so that
+                # the writer step finds what each name in it names (Rule body-let-foreach).
+                for y in self.body_copies([x]):
+                    self.check(self.guard_type(y, self.expr(y)), BOOL, y, "a guard")
+            elif isinstance(x, Form) and self.is_declaration(x) and not effect:
                 self.item(x)
             elif (
                 label in ("let", "foreach")
@@ -7050,7 +7055,12 @@ def _substituted(node: Node, key: int, value: Node) -> Node:
     if isinstance(node, Ref):
         return value if node.decl == key else node
     if isinstance(node, Form):
-        return Form(tuple(_substituted(x, key, value) for x in node.items), node.pos)
+        items = tuple(_substituted(x, key, value) for x in node.items)
+        if all(x is y for x, y in zip(items, node.items, strict=True)):
+            # The prove step notes what a name built from values names by the node itself, so a
+            # node that does not change stays the same node.
+            return node
+        return Form(items, node.pos)
     return node
 
 

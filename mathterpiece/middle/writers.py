@@ -1807,6 +1807,10 @@ class _Writers:
         container and a coordinate."""
         a, b = g.items[1], g.items[2]
         if self.prover is not None:
+            if _label(a) == "name" and id(a) not in self.prover.copies_read:
+                # The copy of a foreach of guards made here is a new node, and the prove step
+                # notes what a (name S) names by the node itself.
+                self.prover.expr(a)
             self.prover.no_drawn_name(a, "the container that a guard limits")
         limited = self.stands_for(a)
         if not _same_container(limited, written):
