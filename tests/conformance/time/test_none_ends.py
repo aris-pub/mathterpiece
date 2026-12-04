@@ -193,3 +193,113 @@ class TestContainersOfTheTarget:
             FILLED + "(movement gone c.fill (to none)) (button b gone)"
             " (button z (move c.fill (to #'blue') (duration 1)))"
         )
+
+
+@rule("none-ends")
+@rule("check-bodies-once")
+class TestFunctionBodies:
+    # The body of a function is checked once, with each parameter ranging over every value of its
+    # type, whether or not a call uses it (Rule check-bodies-once).
+
+    def test_a_function_that_results_in_a_movement_to_none(self):
+        none_ends_error(
+            FILLED + "(func[movement] fade () (move c.fill (to none) (duration 1)))"
+            " (button b (fade))"
+        )
+
+    def test_a_function_that_no_call_uses(self):
+        none_ends_error(FILLED + "(func[movement] fade () (move c.fill (to none) (duration 1)))")
+
+    def test_an_fn_called_in_a_button(self):
+        none_ends_error(FILLED + "(button b ((fn () (move c.fill (to none) (duration 1)))))")
+
+    def test_a_parameter_that_may_be_none_as_the_to(self):
+        none_ends_error(
+            FILLED + "(func[movement] fade ((color|none k)) (move c.fill (to k) (duration 1)))"
+            " (button b (fade #'red'))"
+        )
+
+    def test_a_parameter_that_is_never_none_as_the_to(self):
+        accepted(
+            FILLED + "(func[movement] fade ((color k)) (move c.fill (to k) (duration 1)))"
+            " (button b (fade #'red'))"
+        )
+
+    def test_a_duration_that_reads_a_parameter(self):
+        none_ends_error(
+            FILLED + "(func[movement] fade ((nonneg d)) (move c.fill (to none) (duration d)))"
+            " (button b (fade 0))"
+        )
+
+    def test_a_movement_of_duration_0_to_none(self):
+        accepted(
+            FILLED + "(func[movement] gone () (move c.fill (to none) (duration 0)))"
+            " (button b (gone))"
+        )
+
+    def test_a_movement_of_a_stroke_that_has_its_default(self):
+        none_ends_error(
+            SCENE + "(func[movement] show () (move c.stroke (to #'red') (duration 1)))"
+            " (button b (show))"
+        )
+
+    def test_a_movement_of_a_stroke_from_transparent(self):
+        accepted(
+            SCENE + "(func[movement] show () (move c.stroke (from #'transparent') (to #'red')"
+            " (duration 1))) (button b (show))"
+        )
+
+    def test_a_duration_from_the_defaults_of_a_group(self):
+        none_ends_error(
+            FILLED + "(func[movement] fade () (at-once (defaults (duration 1))"
+            " (move c.fill (to none))))"
+        )
+
+    def test_a_function_that_makes_a_fill_none_is_a_writer(self):
+        none_ends_error(
+            FILLED + "(func[movement] gone () (move c.fill (to none))) (button z (gone))"
+            " (button b (move c.fill (to #'red') (duration 1)))"
+        )
+
+    def test_an_animation_that_only_a_function_plays(self):
+        none_ends_error(
+            FILLED + "(animation fade ((color|none to-c #'red')) (move c.fill (to to-c)"
+            " (duration 1))) (button z (fade #'red'))"
+            " (func[movement] clear () (fade none))"
+        )
+
+
+@rule("none-ends")
+@rule("check-bodies-once")
+class TestAnimationsThatNothingPlays:
+    # An animation that nothing plays is checked once, with each parameter ranging over every
+    # value of its type (Rule check-bodies-once).
+
+    def test_a_parameter_that_may_be_none_as_the_to(self):
+        none_ends_error(
+            FILLED + "(animation a ((color|none to-c none)) (move c.fill (to to-c) (duration 1)))"
+        )
+
+    def test_a_parameter_that_is_never_none_as_the_to(self):
+        accepted(
+            FILLED + "(animation a ((color to-c #'red')) (move c.fill (to to-c) (duration 1)))"
+        )
+
+    def test_a_duration_that_reads_a_parameter(self):
+        none_ends_error(
+            FILLED + "(animation a ((nonneg d 1)) (move c.fill (to none) (duration d)))"
+        )
+
+    def test_a_stroke_that_has_its_default(self):
+        none_ends_error(
+            SCENE + "(animation fade ((nonneg d 1)) (move c.stroke (to #'red') (duration d)))"
+        )
+
+    def test_a_duration_of_0_that_reads_no_parameter(self):
+        accepted(FILLED + "(animation a ((color|none to-c none)) (move c.fill (to to-c)))")
+
+    def test_an_animation_that_a_button_plays_is_checked_at_each_use(self):
+        accepted(
+            FILLED + "(animation a ((color|none to-c none)) (move c.fill (to to-c) (duration 1)))"
+            " (button b (a #'red'))"
+        )
