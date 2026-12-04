@@ -2666,11 +2666,14 @@ class _Prover:
                 f"a {kind} has one option or more, (opt V L)", node, rules=("jumper-signatures",)
             )
 
-    def option_copies(self, body: list, values: dict | None = None) -> list[Node]:
-        """The options and the guards of a select, once each let and foreach is replaced."""
+    def option_copies(
+        self, body: list, values: dict | None = None, copies: list | None = None
+    ) -> list[Node]:
+        """The options and the guards of a select, once each let and foreach is replaced. copies
+        is as for body_copies."""
         out: list[Node] = []
         for x in body:
-            out += self.body_copies([x], not holds_guards(x), values)
+            out += self.body_copies([x], not holds_guards(x), values, copies)
         return out
 
     def option_part(self, node: Node, expected: Type, what: str) -> None:
@@ -3095,25 +3098,38 @@ class _Prover:
             result = then(x)
         return result
 
-    def body_copies(self, items, options: bool = False, values: dict | None = None) -> list[Node]:
+    def body_copies(
+        self,
+        items,
+        options: bool = False,
+        values: dict | None = None,
+        copies: list | None = None,
+        around: tuple = (),
+    ) -> list[Node]:
         """The conditions or the guards of a body, with each let and foreach replaced by its items
         (Rule body-let-foreach): once for each value of a foreach, with that value in place of its
-        name. With options, the items are those of a select, whose number the .mtpc fixes. values
-        holds the values of the names of the foreach forms around the body, in one copy."""
+        name. With options, the items are those of a select. values holds the values of the names
+        of the foreach forms around the body, in one copy. When copies is a list, it gets one entry
+        for each item given: the pairs (k, count) of the foreach forms around the item whose count
+        is known only while drawing, since copy k of each is none while k is not below its count
+        (Rule foreach-bounded-length)."""
         out: list[Node] = []
         for x in items:
             label = _label(x)
             if label not in ("let", "foreach"):
                 out.append(x)
+                if copies is not None:
+                    copies.append(around)
                 continue
             self.binder(x, lambda y: UNKNOWN)
             if label == "let":
                 body = x.items[2:]
                 for pair in x.items[1].items:
                     body = [_substituted(y, pair.items[0].decl, pair.items[1]) for y in body]
-                out += self.body_copies(body, options, values)
+                out += self.body_copies(body, options, values, copies, around)
                 continue
             name, over = x.items[1], x.items[2]
+            count = None
             if _label(over) == "list-of":
                 given = list(over.items[1:])
             else:
@@ -3125,22 +3141,23 @@ class _Prover:
                 else:
                     given = [self.value_node(v, name) for v in found]
                 t = without_none(self.type_of_node(over))
-                fixed = isinstance(t, ListT) and t.length is not None
-                if not self.compile_time(over) and fixed:
-                    # The number of the items is known, and each item only while drawing.
+                listed = isinstance(t, ListT)
+                fixed = listed and t.length is not None
+                unknown = listed and not shapes and NOT_KNOWN in found
+                if not self.compile_time(over) and (fixed or unknown):
+                    # Each item is known only while drawing.
                     given = [
                         Form((Name((".",), x.pos), over, IntLit(k, x.pos)), x.pos)
-                        for k in range(t.length)
+                        for k in range(t.length if fixed else len(found))
                     ]
-                elif options and not self.compile_time(over):
-                    self.fail(
-                        "a foreach of options runs over a list or a count known when compiling",
-                        over,
-                        rules=("body-let-foreach",),
-                    )
-            for value in given:
+                if not self.compile_time(over) and not fixed:
+                    count = over
+                    if listed:
+                        count = Form((Name((".",), x.pos), over, StrLit("length", x.pos)), x.pos)
+            for k, value in enumerate(given):
                 copy = [_substituted(y, name.decl, value) for y in x.items[3:]]
-                out += self.body_copies(copy, options, values)
+                here = around if count is None else (*around, (k, count))
+                out += self.body_copies(copy, options, values, copies, here)
         return out
 
     def value_node(self, value, name: Def) -> Ref:

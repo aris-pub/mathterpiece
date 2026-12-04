@@ -1854,11 +1854,14 @@ class _Lowerer:
             elif label == "doc":
                 data["doc"] = self.known(x.items[1])
             elif kind in SELECTS and holds_options(x):
-                for y in self.with_copy_values(self.prover.option_copies([x], self.values)):
-                    (options if _label(y) == "opt" else data["conditions"]).append(y)
+                around: list = []
+                ys = self.with_copy_values(self.prover.option_copies([x], self.values, around))
+                for y, here in zip(ys, around, strict=True):
+                    (options if _label(y) == "opt" else data["conditions"]).append((y, here))
             elif holds_guards(x):
-                copies = self.prover.body_copies([x], values=self.values)
-                data["conditions"] += self.with_copy_values(copies)
+                around = []
+                ys = self.prover.body_copies([x], values=self.values, copies=around)
+                data["conditions"] += zip(self.with_copy_values(ys), around, strict=True)
             else:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
@@ -1914,7 +1917,9 @@ class _Lowerer:
                 elif default:
                     attrs[label] = Attribute(t, default[0])
             if kind in SELECTS:
-                data["options"] = [self.option(x, kind, data["target"]) for x in options]
+                data["options"] = [
+                    self.option(x, kind, data["target"], here) for x, here in options
+                ]
             data["animation"] = None
             if kind == "toggle":
                 # The value of a toggle reads its target, so that the box shows the bool.
@@ -1948,7 +1953,7 @@ class _Lowerer:
         attrs.setdefault("label", Attribute(old.STRING, ""))
         if kind not in COMPONENTS:
             obj.attrs = {}
-        data["conditions"] = [self.guard(g, env) for g in data["conditions"]]
+        data["conditions"] = [self.guard(g, env, here) for g, here in data["conditions"]]
         data.setdefault("stop-propagation", None)
         obj.data = data
 
@@ -1960,8 +1965,8 @@ class _Lowerer:
                 self.values.setdefault(key, self.prover.values[key])
         return copies
 
-    def option(self, node: Form, kind: str, target: tuple) -> dict:
-        """An option of a select (Rule mtpc-control-entries)."""
+    def option(self, node: Form, kind: str, target: tuple, around: tuple = ()) -> dict:
+        """An option of a select (Rule mtpc-control-entries). around is as for copy_exists."""
         value = node.items[1]
         t = self.type_of(value)
         held = self.container_type(target)
@@ -1974,15 +1979,27 @@ class _Lowerer:
         out: dict = {"value": self.attribute(value, t)}
         if len(node.items) > 2:
             out["label"] = self.attribute(node.items[2], old.STRING)
+        self.copy_exists(out, around)
         return out
 
-    def guard(self, g: Form, env: dict) -> dict:
+    def guard(self, g: Form, env: dict, around: tuple = ()) -> dict:
         op = g.items[0].text
-        return {
+        out = {
             "target": self.target(g.items[1]),
             "op": op,
             "limit": self.attribute(g.items[2], old.REAL),
         }
+        self.copy_exists(out, around)
+        return out
+
+    def copy_exists(self, out: dict, around: tuple) -> None:
+        """Adds "copy-exists" to an option or a guard that a foreach makes when its count is known
+        only while drawing. around holds one pair (k, count) for each such foreach: copy k is none
+        while k is not below the count, so it is then no option and no guard (Rule
+        foreach-bounded-length)."""
+        for k, count in around:
+            test = Form((self.builtin_ref("<"), IntLit(k, count.pos), count), count.pos)
+            out["copy-exists"] = self.both(test, out.get("copy-exists"))
 
     def container_type(self, target: tuple) -> old.Type | None:
         """The type of a written container, without none and without its conditions. For a

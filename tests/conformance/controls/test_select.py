@@ -88,10 +88,6 @@ class TestSelectOptions:
     def test_another_item_in_the_body_is_an_error(self, item):
         broken_rule(M + f"(select f m (opt 'x') {item})", "contexts")
 
-    def test_a_foreach_over_a_count_known_only_while_drawing_is_an_error(self):
-        src = "(int n 2 (>= 0) (<= 5)) (int m 0) (select f m (foreach i n (opt i)))"
-        broken_rule(src, "body-let-foreach")
-
     def test_a_target_that_is_a_shape_is_an_error(self):
         broken_rule("(scene s (circle c (r 1))) (select f c (opt c))", "jumper-signatures")
 

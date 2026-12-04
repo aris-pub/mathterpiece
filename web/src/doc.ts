@@ -46,6 +46,9 @@ export interface Clamp {
   target: [number, string | null];
   op: ">=" | ">" | "<=" | "<";
   limit: Attribute;
+  // A guard made by a copy of a foreach whose count is known only while drawing: true while the
+  // copy exists. While it is false, the guard limits nothing.
+  "copy-exists"?: Attribute;
 }
 
 export type Step =
@@ -108,8 +111,9 @@ export interface Obj {
   low?: [number, string | null];
   high?: [number, string | null];
   // A select's or a multi-select's options, in the order of the source: each a value, with a
-  // label, plain or a TeX string, when it has one.
-  options?: { value: Attribute; label?: Attribute }[];
+  // label, plain or a TeX string, when it has one. An option made by a copy of a foreach whose
+  // count is known only while drawing has "copy-exists", and is not shown while it is false.
+  options?: { value: Attribute; label?: Attribute; "copy-exists"?: Attribute }[];
   // on-view, on-ready, on-live, on-quiet: the view it listens to.
   view?: number;
   rest?: number;

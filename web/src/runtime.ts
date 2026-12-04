@@ -1036,6 +1036,7 @@ export class Runtime {
 
   /** A writer's clamp: the value its condition allows for this write. */
   clamp(c: Clamp, value: number): number {
+    if (c["copy-exists"] && this.evaluate(c["copy-exists"]) !== true) return value;
     const lim = this.evaluate(c.limit) as number;
     if (c.op === ">=" || c.op === ">") return Math.max(value, lim);
     return Math.min(value, lim);

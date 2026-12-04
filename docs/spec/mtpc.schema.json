@@ -3468,6 +3468,9 @@
                     },
                     "label": {
                       "$ref": "#/$defs/attribute"
+                    },
+                    "copy-exists": {
+                      "$ref": "#/$defs/attribute"
                     }
                   },
                   "additionalProperties": false
@@ -3582,6 +3585,9 @@
                       "$ref": "#/$defs/attribute"
                     },
                     "label": {
+                      "$ref": "#/$defs/attribute"
+                    },
+                    "copy-exists": {
                       "$ref": "#/$defs/attribute"
                     }
                   },
@@ -4644,6 +4650,9 @@
           ]
         },
         "limit": {
+          "$ref": "#/$defs/attribute"
+        },
+        "copy-exists": {
           "$ref": "#/$defs/attribute"
         }
       }
