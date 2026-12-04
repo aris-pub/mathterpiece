@@ -1260,6 +1260,14 @@ class _Writers:
         self.written = written
         return out
 
+    def in_list_item(self, node: Node) -> bool:
+        """Whether a node names an item of a list, or a part of one, such as l[0] or ps[0].x."""
+        while _label(node) == "." and len(node.items) == 3:
+            if not isinstance(node.items[2], StrLit) and self.held_kind(node.items[1]) == "list":
+                return True
+            node = node.items[1]
+        return False
+
     def parts_of_shapes(self, node: Node, inside: frozenset, any_member: bool) -> list:
         """The containers of an attribute of a member, or of a shape that a let or a foreach
         names, which target() leaves to the expand step."""
@@ -1886,7 +1894,9 @@ class _Writers:
                 # notes what a (name S) names by the node itself.
                 self.prover.expr(a)
             self.prover.no_drawn_name(a, "the container that a guard limits")
-        limited = self.stands_for(a)
+        # An item of a list, and the x or the y of an item, is not a container (Rule
+        # target-containers).
+        limited = set() if self.in_list_item(a) else self.stands_for(a)
         if not _same_container(limited, written):
             self.fail(
                 "a guard compares a container that the writer writes to with a limit",
