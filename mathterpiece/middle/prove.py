@@ -2672,6 +2672,12 @@ class _Prover:
                         values[0],
                         rules=("variables",),
                     )
+                if without_none(value).item == NONE:
+                    self.fail(
+                        "an empty list needs its type: write list[T]",
+                        values[0],
+                        rules=("form-types",),
+                    )
                 declared = value
             if _holds_function(declared):
                 # Rule function-types: no variable holds a function.
