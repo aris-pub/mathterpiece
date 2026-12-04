@@ -345,13 +345,70 @@ class TestParts:
         accepted(src)
 
     def test_the_x_of_a_polyline(self):
-        # The x and the y of a polyline both stand for its points, which the slider writes (Rule
-        # target-containers).
+        # The x and the y of a polyline both stand for its points (Rule target-containers), and
+        # neither is a container, so a guard limits only the target itself.
         src = "(scene s (polyline p (points {[0 0] [1 1]}))) (slider w p.x (from 0) (to 1) "
         accepted(src + "(<= p.x 1))")
-        accepted(src + "(<= p.y 1))")
+        accepted(src + "(<= p.pos.x 1))")
+        rejected(src + "(<= p.y 1))")
         rejected(src + "(<= p.x (+ 1 p.x)))")
         rejected(src + "(<= p.x (+ 1 p.y)))")
+
+    @pytest.mark.parametrize(
+        "shape",
+        [
+            "(polyline p (points {[0 0] [1 1]}))",
+            "(polygon p (points {[0 0] [1 0] [1 1]}))",
+            "(bezier p (from [0 0]) (to [1 1]) (controls {[0 1]}))",
+            "(line p (from [0 0]) (to [1 1]))",
+            "(triangle p (a [0 0]) (b [1 0]) (c [1 1]))",
+        ],
+    )
+    def test_the_x_or_the_y_of_a_shape_with_points(self, shape):
+        # The x and the y of these shapes are not containers (Rule target-containers).
+        scene = f"(scene s {shape}) "
+        for target in ["p.x", "p.y"]:
+            src = scene + f"(slider w {target} (from 0) (to 1) GUARD)"
+            other = "p.y" if target == "p.x" else "p.x"
+            accepted(src.replace("GUARD", f"(<= {target} 1)"))
+            with pytest.raises(CompileError) as e:
+                accepted(src.replace("GUARD", f"(<= {other} 1)"))
+            assert e.value.rules == ("writer-guards",)
+        src = scene + "(button b (move p.pos (to [1 1])) GUARD)"
+        rejected(src.replace("GUARD", "(<= p.x 1)"))
+        rejected(src.replace("GUARD", "(<= p.y 1)"))
+
+    @pytest.mark.parametrize("shape", ["line", "bezier"])
+    def test_an_end_of_a_shape_whose_x_is_written(self, shape):
+        src = f"(scene s ({shape} p (from [0 0]) (to [1 1]))) (slider w p.x (from 0) (to 1) "
+        accepted(src + "(<= p.from.x 1))")
+        accepted(src + "(<= p.to.x 1))")
+        rejected(src + "(<= p.from.y 1))")
+
+    @pytest.mark.parametrize(
+        "src, guard, target",
+        [
+            (
+                "(scene s (polyline p (points {[0 0] [1 1]})))"
+                " (slider w p.x (from 0) (to 1) (<= p.y 1))",
+                "p.y",
+                "p.x",
+            ),
+            ("(real k 0) (real j 0) (button b (move k (to 3)) (<= j 2))", "j", "k"),
+            (
+                "(scene s (circle c (r 1)) (circle d (r 1)))"
+                " (animation grow ((circle q)) (move q.r (to 2))) (button b (grow c) (<= d.r 3))",
+                "d.r",
+                "c.r",
+            ),
+        ],
+    )
+    def test_the_error_names_the_guard_and_the_target(self, src, guard, target):
+        with pytest.raises(CompileError) as e:
+            accepted(src)
+        assert e.value.rules == ("writer-guards",)
+        assert f"the guard limits {guard}," in e.value.msg
+        assert f"the target of the writer ({target})" in e.value.msg
 
 
 @rule("writer-guards")
