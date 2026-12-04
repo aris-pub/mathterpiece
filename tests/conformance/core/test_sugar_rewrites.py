@@ -284,6 +284,17 @@ class TestADragOfAShapeNamedByAString:
     def test_any_other_target(self, target):
         compile_error(THREE + f"(canvas v s (foreach k 3 (on-drag @'c-{{k}}' {target})))")
 
+    @pytest.mark.parametrize("target", ["@'c-{k}'.pos", "(. (name f'c-{k}') 'pos')"])
+    def test_the_target_of_an_on_pointermove(self, target):
+        long = "(on-pointermove (as p) (move @'c-{k}'.pos (to p) (duration 0)))"
+        short, written = (
+            mtpc(THREE + f"(canvas v s (foreach k 3 {x}))")
+            for x in (f"(on-pointermove {target})", long)
+        )
+        moves = [o for o in short["objects"] if o["kind"] == "on-pointermove"]
+        assert moves == [o for o in written["objects"] if o["kind"] == "on-pointermove"]
+        assert [o["target"][0] for o in moves] == [short["names"][f"c-{k}"] for k in range(3)]
+
     def test_a_name_known_only_while_drawing(self):
         n = "(int n 0 (>= 0) (<= 2)) "
         compile_error(n + THREE + "(canvas v s (on-drag @'c-{n}' @'c-{n}'.pos))")
