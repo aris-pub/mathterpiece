@@ -2492,7 +2492,7 @@ class _Prover:
                     expected = union(expected, NONE) if nullable else expected
                     expected = self.unless_checked(expected, x.items[1])
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
-                if kind in ("slider", "dial") and label in ("step", "ticks") and values:
+                if kind in TRACKS and label in ("step", "ticks") and values:
                     self.above_0(x.items[1], values[0], label, kind)
             else:
                 slot = slots[min(k, len(slots) - 1)] if slots else None
@@ -6803,6 +6803,9 @@ MOVING_LISTENERS = frozenset(
     "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
 )
 DISPLAY_LISTENERS = frozenset("on-click on-drag on-enter on-leave on-live on-quiet".split())
+# The controls whose step and ticks Rule slider-and-dial sets: a range slider is a slider with two
+# thumbs.
+TRACKS = frozenset({"slider", "range-slider", "dial"})
 NO_TERM_LISTENERS = frozenset({"on-release", "on-dragstart", "on-dragend", "on-pointermove"})
 # The attributes of each kind of shape, beside its position, that are points in its frame.
 POINTS_OF = {
