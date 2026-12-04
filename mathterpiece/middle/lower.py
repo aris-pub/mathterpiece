@@ -2540,6 +2540,24 @@ class _Lowerer:
                 attrs[label] = Attribute(t, self.safe_known(default))
             else:
                 attrs[label] = Attribute(t, _default_value(self.prover.types.get(key, new.UNKNOWN)))
+            ends = self.prover.modular_ends(key)
+            if ends is not None:
+                # Rule modular-types: the parameter brings the number that it receives into its
+                # interval.
+                if folded.get(key) is not None:
+                    folded[key] = wrap(folded[key], *ends)
+                if params[-1].value is not None:
+                    brought_in = wrap(params[-1].value, *ends)
+                    params[-1] = dataclasses.replace(params[-1], value=brought_in)
+                held = attrs[label]
+                arg = given[label].items[1] if label in given else None
+                inner = arg.items[1] if _label(arg) == "free" else arg
+                if held.bound and self.prover.modular_ends(inner) != ends:
+                    held.expr = self.wrapped(held.expr, ends)
+                elif held.start is not None and self.prover.modular_ends(inner) != ends:
+                    held.start = self.wrapped(held.start, ends)
+                elif not held.bound and held.value is not None:
+                    held.value = wrap(held.value, *ends)
             if key not in folded:
                 env[key] = Expr("read", t, (i, label, None), frozenset({(i, label)}))
         self.values.update(folded)
