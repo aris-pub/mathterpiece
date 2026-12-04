@@ -1531,17 +1531,20 @@ class _Writers:
 
     def part_of_pos(self, node: Node, args: dict) -> Node:
         """c.pos.x and c.pos[0] of a shape c are c.x, and c.pos.y and c.pos[1] are c.y (Rule
-        writer-guards)."""
+        writer-guards). In the same way, c.shift.x is c.shift-x and c.shift.y is c.shift-y
+        (docs/spec/data-model.md, Objects)."""
         if _label(node) != "." or len(node.items) != 3 or _label(node.items[1]) != ".":
             return node
         inner, part = node.items[1], node.items[2]
-        if len(inner.items) != 3 or inner.items[2] != StrLit("pos"):
+        if len(inner.items) != 3 or inner.items[2] not in (StrLit("pos"), StrLit("shift")):
             return node
         if not isinstance(part, (StrLit, IntLit)) or part.value not in ("x", "y", 0, 1):
             return node
         if not self.owners(inner.items[1], args):
             return node
         axis = "x" if part.value in ("x", 0) else "y"
+        if inner.items[2] == StrLit("shift"):
+            axis = f"shift-{axis}"
         return Form((node.items[0], inner.items[1], StrLit(axis, part.pos)), node.pos)
 
     def free_field(self, node: Form, stand_in: bool) -> None:

@@ -2072,6 +2072,9 @@ class _Lowerer:
             point = inner[1] is None and self.container_type(inner) == old.POINT
             if axis is not None and (point or inner[1] == "pos"):
                 return (inner[0], axis)
+            if axis is not None and inner[1] == "translate":
+                # The x of the shift is shift-x, and its y is shift-y.
+                return (inner[0], f"shift-{axis}")
         return (None, None)
 
     def with_known_parts(self, node: Node, env: dict | None) -> Node:

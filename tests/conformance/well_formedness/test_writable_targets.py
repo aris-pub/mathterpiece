@@ -103,6 +103,28 @@ class TestTargetsThatStandForSeveralContainers:
         compile_error(f"(real k 0) (scene s {shape}) " + button(f"l.{attr}", to))
 
 
+def slider_target(src: str) -> list:
+    d = mtpc(src)
+    return d["objects"][d["names"]["sl"]]["target"]
+
+
+@rule("writable-targets")
+class TestAPartOfTheShift:
+    @pytest.mark.parametrize("shape", ["(circle c (r 1))", "(group c (circle d (r 1)))"])
+    @pytest.mark.parametrize("part, axis", [("x", "x"), ("[0]", "x"), ("y", "y"), ("[1]", "y")])
+    def test_a_part_of_the_shift_is_the_shift_x_or_the_shift_y(self, shape, part, axis):
+        src = f"(scene s {shape}) (slider sl {{}} (from 0) (to 1))"
+        dot = "" if part.startswith("[") else "."
+        written = slider_target(src.format(f"c.shift{dot}{part}"))
+        assert written == slider_target(src.format(f"c.shift-{axis}"))
+        assert written[0] is not None
+
+    def test_a_part_of_the_shift_that_is_bound(self):
+        src = "(real k 1) (scene s (circle c (r 1) (shift-x (* 2 k)))) (slider sl {} (from 0) (to 1))"
+        compile_error(src.format("c.shift.x"))
+        accepted(src.format("c.shift.y"))
+
+
 @rule("writable-targets")
 class TestItemsAndMembersByIndex:
     @pytest.mark.parametrize("index", ["0", "-1", "i"])
