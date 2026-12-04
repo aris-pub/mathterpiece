@@ -32,8 +32,9 @@ A name means one of three things, by where it is written.
 
 - A name written as the name of a declaration declares the variable,
   the object or the function.
-- A name written as the target of a writer or of a movement means the container, not the value that
-  it holds ({numref}`writable-targets`).
+- A name written as the target of a writer or of a movement, or as the left side A of a guard
+  `(OP A B)` ({numref}`writer-guards`), means the container, not the value that it holds
+  ({numref}`writable-targets`).
 - A name written in any other expression evaluates to what it refers to: the value that a variable
   holds, the value bound to a `let` or `foreach` name, the object, or the function. A name never
   evaluates to a name.
@@ -41,7 +42,9 @@ A name means one of three things, by where it is written.
 
 So `a` in `(r a)` evaluates to 1, `c` in `c.r` evaluates to the circle, and `a` in
 `(slider s a (from 0) (to 2))` means the container `a`, with `(real a 1)` and `(circle c (r a))`. `k` in `(real k 1)` is the name of
-a declaration, and declares the variable `k`.
+a declaration, and declares the variable `k`. With `(int n 4 (>= 0) (<= 5))` and
+`(foreach i n (real @'t-{i}' 0))`, the guard `(<= t-3 1)` compares the container `t-3`, so the
+guard is accepted even though `t-3` is `none` while `n` is below 4.
 
 ## Evaluation order
 
