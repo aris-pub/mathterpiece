@@ -5,6 +5,8 @@ from ._shared import (
     compile_error,
     examples,
     given,
+    mtpc,
+    obj,
     pytest,
     rejected,
     rule,
@@ -207,6 +209,17 @@ class TestParts:
         src = SHAPES + "(foreach i 2 (button @'b-{i}' (move TARGET (to 2)) (<= g[i].r 3)))"
         accepted(src.replace("TARGET", "g.r"))
         rejected(src.replace("TARGET", "g[0].r"))
+
+    def test_a_foreach_of_guards_over_the_members_of_a_group(self):
+        accepted(SHAPES + "(button b (move g.r (to 2)) (foreach p g.members (>= p.r 1)))")
+        rejected(SHAPES + "(button b (move c.r (to 2)) (foreach p g.members (>= p.r 1)))")
+        rejected(SHAPES + "(button b (move g.r (to 2)) (foreach p g.members (>= p.r p.r)))")
+
+    def test_a_foreach_of_guards_over_the_members_is_written_as_each_guard(self):
+        src = SHAPES + "(button b (move g.r (to 2)) {})"
+        each = mtpc(src.format("(foreach p g.members (>= p.r 1))"))
+        by_hand = mtpc(src.format("(>= a.r 1) (>= e.r 1)"))
+        assert obj(each, "b")["conditions"] == obj(by_hand, "b")["conditions"]
 
     def test_a_member_by_an_index_that_is_known_only_while_drawing(self):
         src = SHAPES + "(int i 0 (>= 0) (<= 1)) (button b (move g.r (to 2)) (<= {} {}))"

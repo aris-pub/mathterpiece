@@ -2978,7 +2978,13 @@ class _Prover:
             if _label(over) == "list-of":
                 given = list(over.items[1:])
             else:
-                given = [self.value_node(v, name) for v in self.copy_values(x, {})]
+                values = self.copy_values(x, {})
+                shapes = self.loop_objects(over) if NOT_KNOWN in values else None
+                if shapes:
+                    # Each copy names its shape, as if the copies were written by hand.
+                    given = [Ref(self.decls[v.decl].text, v.decl, name.pos) for v in shapes]
+                else:
+                    given = [self.value_node(v, name) for v in values]
                 t = without_none(self.type_of_node(over))
                 fixed = isinstance(t, ListT) and t.length is not None
                 if not self.compile_time(over) and fixed:
