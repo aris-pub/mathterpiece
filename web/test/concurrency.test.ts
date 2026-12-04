@@ -1,6 +1,6 @@
 // Writers moving the same targets at the same time (docs/reference.md, "Concurrency"; the author,
 // 2026-11-11, mtp-vs5d, mtp-s7z9, mtp-wjtd): whatever the reader is doing now, or did last, wins.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { Scheduler } from "../src/animate.ts";
 import { type MtpModel, define, frames, markSeen } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
@@ -13,6 +13,7 @@ let clock = 0;
 frames.request = (callback) => {
   queued.push(callback);
 };
+frames.now = () => clock;
 
 function pass(seconds: number, step = 0.1): void {
   for (let t = 0; t < seconds - 1e-9; t += step) {
@@ -38,10 +39,6 @@ const playButton = (name: string) => document.querySelector(`mtp-play[name="${na
 beforeEach(() => {
   queued = [];
   clock = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => clock);
-});
-afterEach(() => {
-  vi.restoreAllMocks();
 });
 
 describe("a writer set off by the reader, while it runs", () => {

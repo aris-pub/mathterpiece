@@ -171,7 +171,7 @@ export class MtpModel extends HTMLElement {
   private wake(): void {
     if (this.running) return;
     this.running = true;
-    this.last = performance.now();
+    this.last = frames.now();
     frames.request((ms) => this.frame(ms));
   }
 

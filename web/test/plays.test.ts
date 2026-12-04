@@ -103,7 +103,6 @@ describe("a play", () => {
     it("is the step playing while it plays, and the step paused in while paused", () => {
       const [, , v] = tour();
       button().click();
-      pass(0.1);
       pass(0.5);
       expect(v("tour", "step")).toBe(1);
       expect(el().hasAttribute("data-mtp-playing")).toBe(true);
@@ -120,8 +119,6 @@ describe("a play", () => {
   it("ends when its frames add up to a hair under its end, and reports playing no longer", () => {
     const [, , v] = page(`<mtp-play model="m" name="once"></mtp-play>`);
     (input(document.querySelector("mtp-play")!, "button") as HTMLButtonElement).click();
-    // The first frame starts the clock.
-    pass(0.1);
     pass(1);
     expect(v("j")).toBe(1);
     expect(v("once", "playing")).toBe(false);
@@ -133,7 +130,6 @@ describe("a play", () => {
       const [, , v] = tour();
       button().click();
       expect(v("tour", "playing")).toBe(true);
-      pass(0.1);
       pass(0.5);
       expect(v("k")).toBeCloseTo(1);
       expect(fills()[0]).toBeCloseTo(0.5);
@@ -146,7 +142,6 @@ describe("a play", () => {
     it("pauses a running play, and resumes it", () => {
       const [, , v] = tour();
       button().click();
-      pass(0.1);
       pass(0.5);
       button().click();
       const paused = v("k");
@@ -162,7 +157,6 @@ describe("a play", () => {
       const [, , v] = tour();
       click("set-two");
       button().click();
-      pass(0.1);
       // Step 2 moves k from 2 to 4 in 3 seconds.
       pass(1.5);
       expect(v("k")).toBeCloseTo(3);
@@ -174,7 +168,6 @@ describe("a play", () => {
       expect(button().classList.contains("mtp-replay")).toBe(true);
       button().click();
       expect(button().classList.contains("mtp-replay")).toBe(false);
-      pass(0.1);
       pass(0.5);
       // Step 1 moves k from where it is, 4, to 2.
       expect(v("k")).toBeCloseTo(3);
@@ -185,7 +178,6 @@ describe("a play", () => {
       const [, , v] = page(`<mtp-play model="m" name="froms"></mtp-play>`);
       input(document.querySelector("mtp-play")!, "button").click();
       expect(v("j")).toBe(5);
-      pass(0.1);
       pass(0.5);
       expect(v("j")).toBeCloseTo(5.5);
     });
@@ -197,7 +189,6 @@ describe("a play", () => {
       input(element, "button").click();
       expect(v("j")).toBe(5);
       expect(v("jumped", "step")).toBe(2);
-      pass(0.1);
       pass(0.5);
       expect(v("j")).toBeCloseTo(5.5);
       pass(1);
@@ -211,7 +202,6 @@ describe("a play", () => {
     it("plays across a rest between steps, and stays at the step before during it", () => {
       const [, , v] = page(`<mtp-play model="m" name="rested"></mtp-play>`);
       input(document.querySelector("mtp-play")!, "button").click();
-      pass(0.1);
       pass(1.5);
       expect(v("k")).toBe(2);
       expect(v("rested", "step")).toBe(1);
@@ -230,7 +220,6 @@ describe("a play", () => {
       expect(v("k")).toBe(2);
       expect(v("tour", "playing")).toBe(true);
       expect(v("tour", "step")).toBe(2);
-      pass(0.1);
       pass(1.5);
       expect(v("k")).toBeCloseTo(3);
       pass(2);
@@ -242,7 +231,6 @@ describe("a play", () => {
       lay();
       click("set-three");
       tap(50);
-      pass(0.1);
       pass(0.5);
       // Step 1 moves k from 3 to 2 in a second.
       expect(v("k")).toBeCloseTo(2.5);
@@ -266,7 +254,6 @@ describe("a play", () => {
       expect(v("tour", "step")).toBe(2);
       // The button resumes it.
       button().click();
-      pass(0.1);
       pass(2);
       expect(v("k")).toBe(4);
     });
@@ -379,7 +366,6 @@ describe("a play", () => {
       key(track(), "ArrowRight");
       expect(v("k")).toBe(2);
       expect(v("tour", "step")).toBe(2);
-      pass(0.1);
       pass(0.6);
       key(track(), "ArrowLeft");
       // Step 2 again, from state 1.
@@ -447,7 +433,6 @@ describe("a play", () => {
       const [, , v] = tour();
       click("set-four");
       key(track(), "ArrowLeft");
-      pass(0.1);
       pass(0.4);
       key(track(), "ArrowLeft");
       expect([v("k"), v("tour", "step"), v("tour", "playing")]).toEqual([2, 2, true]);
@@ -456,7 +441,6 @@ describe("a play", () => {
     it("counts from the frame in which a running play enters step k", () => {
       const [, , v] = trio();
       key(bars3(), " ");
-      pass(0.1);
       pass(1);
       expect(v("trio", "step")).toBe(2);
       pass(0.1);
@@ -467,7 +451,6 @@ describe("a play", () => {
     it("does not count a play that entered step k more than 300 ms ago", () => {
       const [, , v] = trio();
       key(bars3(), " ");
-      pass(0.1);
       pass(1);
       expect(v("trio", "step")).toBe(2);
       pass(0.5);
@@ -548,7 +531,6 @@ describe("a play", () => {
       tour();
       lay();
       tap(250);
-      pass(0.1);
       pass(1);
       const told: string[] = [];
       el().addEventListener("mtp-state", () => told.push(el().getAttribute("data-mtp-step")!));
@@ -571,7 +553,6 @@ describe("a play", () => {
       const [, , v] = page(`<mtp-play model="m" name="tour"></mtp-play><mtp-play model="m" name="tour"></mtp-play>${BUTTONS}`);
       const [a, b] = [...document.querySelectorAll("mtp-play")] as HTMLElement[];
       input(a!, "button").click();
-      pass(0.1);
       pass(0.3);
       expect(a!.hasAttribute("data-mtp-playing")).toBe(true);
       expect(b!.hasAttribute("data-mtp-playing")).toBe(false);
@@ -584,7 +565,6 @@ describe("a play", () => {
   it("a paused play stays at its step until another writer writes what it moves", () => {
     const [, , v] = tour();
     button().click();
-    pass(0.1);
     pass(0.5);
     button().click();
     expect(v("tour", "step")).toBe(1);
@@ -593,7 +573,6 @@ describe("a play", () => {
     expect(v("tour", "step")).toBe(0);
     button().click();
     expect(v("tour", "playing")).toBe(true);
-    pass(0.1);
     pass(0.5);
     expect(v("tour", "step")).toBe(1);
   });
@@ -613,7 +592,6 @@ describe("a stepper", () => {
     expect(v("k")).toBe(2);
     expect(v("hints", "playing")).toBe(true);
     expect(v("hints", "step")).toBe(2);
-    pass(0.1);
     pass(0.5);
     expect(v("k")).toBeCloseTo(3);
     pass(1);
@@ -628,7 +606,6 @@ describe("a stepper", () => {
     const told: string[] = [];
     el().addEventListener("mtp-state", () => told.push(`${el().getAttribute("data-mtp-step")}${el().hasAttribute("data-mtp-playing") ? " playing" : ""}`));
     dot(1).click();
-    pass(0.1);
     // Ten frames of 0.1 s add up to 0.9999999999999999 s, not to the step's end at 1 s.
     pass(1);
     expect(v("k")).toBe(2);
@@ -640,17 +617,14 @@ describe("a stepper", () => {
   it("› at step k is dot k + 1, and ‹ is dot k, which plays step k again", () => {
     const [, , v] = hints();
     next().click();
-    pass(0.1);
     pass(1.1);
     expect([v("k"), v("hints", "step")]).toEqual([2, 1]);
     next().click();
-    pass(0.1);
     pass(1.1);
     expect([v("k"), v("hints", "step")]).toEqual([4, 2]);
     back().click();
     expect(v("k")).toBe(2);
     expect(v("hints", "playing")).toBe(true);
-    pass(0.1);
     pass(1.1);
     expect(v("k")).toBe(4);
   });
@@ -658,7 +632,6 @@ describe("a stepper", () => {
   it("writes a step's last move when its start and the step's end differ only by rounding", () => {
     const [, , v] = page(`<mtp-stepper model="m" name="rounded"></mtp-stepper>`);
     input(el(), "dot-2").click();
-    pass(0.1);
     pass(1);
     expect(v("k")).toBe(7);
     expect(v("rounded", "step")).toBe(2);
@@ -688,10 +661,8 @@ describe("a stepper", () => {
   it("› while a step plays reports the next step from the press on", () => {
     hints();
     next().click();
-    pass(0.1);
     pass(1.1);
     next().click();
-    pass(0.1);
     pass(0.3);
     const told: string[] = [];
     el().addEventListener("mtp-state", () => told.push(el().getAttribute("data-mtp-step")!));
@@ -703,7 +674,6 @@ describe("a stepper", () => {
   it("› while a step plays sets the state at its end and plays the next", () => {
     const [, , v] = hints();
     next().click();
-    pass(0.1);
     pass(0.3);
     next().click();
     expect(v("k")).toBe(2);
@@ -752,7 +722,6 @@ describe("a stepper", () => {
   it("the right and left arrows are › and ‹", () => {
     const [, , v] = hints();
     key(el(), "ArrowRight");
-    pass(0.1);
     pass(1.1);
     expect(v("hints", "step")).toBe(1);
     // Step 1 again, from state 0, where k stays.
@@ -764,7 +733,6 @@ describe("a stepper", () => {
   // The author, 2026-11-13: "‹" and the left arrow work as a music player's back button.
   describe("‹ pressed soon after a step starts", () => {
     const finish = () => {
-      pass(0.1);
       pass(1.1);
     };
 
@@ -803,7 +771,6 @@ describe("a stepper", () => {
       dot(2).click();
       finish();
       back().click();
-      pass(0.1);
       pass(0.4);
       back().click();
       expect([v("k"), v("hints", "step"), v("hints", "playing")]).toEqual([2, 2, true]);
