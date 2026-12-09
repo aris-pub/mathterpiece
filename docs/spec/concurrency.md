@@ -2,10 +2,10 @@
 # Concurrency model
 
 Several {term}`writers <writer>` may write to one {term}`container` at the same time, for example a
-play that moves a shape while the reader drags that shape. This page defines what each writer emits,
-which containers each write reaches, and which writes the runtime accepts when two writers write to
-one container. The runtime reads the step of a play or a stepper from the containers by
-{term}`matching <match>` ({numref}`matching`), so no rule of this page decides it.
+play that moves a shape while the reader drags that shape. This page defines when each writer emits
+writes, which containers each target stands for, and which writes the runtime accepts when two
+writers write to one container. The runtime reads the step of a play or a stepper from the
+containers by {term}`matching <match>` ({numref}`matching`), and by no rule of this page.
 
 ## Writers and their effects
 
@@ -15,12 +15,12 @@ This rule exists to define when a writer emits writes, which every other rule of
 A writer is triggered, and then emits writes to containers until its effect ends or it is
 cancelled. Its effect is one of these:
 
-- A movement, known when the writer is triggered: the effect of a mover ({numref}`jumpers-and-movers`)
-  and the movement of every listener but `on-drag` and `on-pointermove`. It ends when the movement
-  ends ({doc}`time`).
-- A gesture that the reader holds: an `on-drag`, and the thumb of a slider or a dial while the reader
-  holds it. The writer emits a write at each motion of the pointer from the press on, and the gesture
-  ends at the release.
+- A movement, known when the writer is triggered: the effect of a mover
+  ({numref}`jumpers-and-movers`) and the movement of every listener but `on-drag` and
+  `on-pointermove`. It ends when the movement ends ({doc}`time`).
+- A gesture that the reader holds: an `on-drag`, and the thumb of a slider or a dial while the
+  reader holds it. The writer emits a write at each motion of the pointer from the press on, and the
+  gesture ends at the release.
 - One write that takes no time: each motion of the pointer for an `on-pointermove`, and every other
   action of the reader on a jumper. It ends once the writer has emitted that write.
 ```
@@ -28,19 +28,21 @@ cancelled. Its effect is one of these:
 So a button emits writes for as long as its movement runs, and a click on a toggle is one write that
 takes no time.
 
-This rule exists so that an `on-show` or an `on-hide` meets no writer of the live model.
+This rule exists so that an `on-show` or an `on-hide` and a writer of the live model never write to
+one container.
 
 ```{rule} stand-in-writers
 `on-show` and `on-hide` emit writes only to the stand-ins of a canvas
 ({numref}`runtime-adds-no-objects`), and no other writer emits writes to a stand-in.
 ```
 
-So an `on-show` and an `on-hide` meet only each other, on the stand-in of one shape, and the one
-triggered later ends the other by {numref}`show-and-hide-reversed`.
+So the only writers that write to one stand-in are the `on-show` and the `on-hide` triggered for its
+shape, and the one triggered later ends the other by {numref}`show-and-hide-reversed`.
 
 ## Containers
 
-This rule exists to define which containers a write reaches, since writers meet only on containers.
+This rule exists to define which containers a target stands for, since writers meet only on
+containers.
 
 ```{rule} target-containers
 Two writers meet when both emit writes to one free container. A write to a target that stands for
@@ -50,11 +52,12 @@ several containers is a write to each of them:
   `shift-y` ({doc}`data-model`).
 - An attribute that a group does not have of its own stands for that attribute of each member that
   has it, at any depth, and so does an attribute of a shape S declared with a motif, for each shape
-  of the body of S on which {numref}`collection-defaults` lets S set that attribute.
-- The `x` of a line, a triangle, a polyline, a polygon or a bezier stands for the `x` of each of the
-  points from which its position is worked out, its `y` for their `y`, and its `pos` for both. When
-  those points are items of a list, as the `points` of a polyline or a polygon and the `controls` of
-  a bezier are, the `x`, the `y` and the `pos` each stand for that list.
+  of the body of S on which a `(defaults …)` on S would set that attribute
+  ({numref}`collection-defaults`).
+- The `x` of a shape that has no `x` and no `y` of its own ({numref}`positions`) stands for the `x`
+  of each of the points from which its position is worked out, its `y` for their `y`, and its `pos`
+  for both. The `x`, the `y` and the `pos` each stand for the list when those points are items of a
+  list, as the `points` of a polyline or a polygon and the `controls` of a bezier are.
 
 The `x` and the `y` of a point that a variable or an attribute holds are two containers. An item of
 a list is not a container, and a write to an item, or to the `x` or the `y` of an item, is a write
@@ -62,20 +65,22 @@ to the container that holds the list ({numref}`writable-targets`). Every rule of
 to each container on its own.
 ```
 
-So a writer of the `x` of a line meets a writer of its `from` on `from.x`, and never meets a writer
-of its `y`. A writer of the `x` of a polyline writes its `points`, so it meets a writer of its
-`points` and a writer of its `y`. A writer of `g.r` meets a writer of `c.r` on `c.r` only, for a
+So a writer that writes to the `x` of a line meets a writer that writes to its `from` on `from.x`,
+and never meets a writer that writes to its `y`. A writer that writes to the `x` of a polyline
+writes to its `points`, so it meets a writer that writes to its `points` and a writer that writes to
+its `y`. A writer that writes to `g.r` meets a writer that writes to `c.r` on `c.r` only, for a
 group `g` that has no `r` of its own and a member `c` of `g`. The `shift` of a group is an attribute
-of its own ({doc}`data-model`), so a writer of `g.shift` meets no writer of a member.
+of its own ({doc}`data-model`), so a writer that writes to `g.shift` meets no writer that writes to
+an attribute of a member.
 
 ## Owners and priorities
 
 This rule exists to define the owner of a container, by which the runtime decides each write.
 
 ```{rule} owners
-Each container has at most one owner: the writer whose write to it the runtime accepted last, until
-that writer ends, is paused or is cancelled. The write makes the writer the owner whether or not it
-changes the value of the container.
+Each container has at most one owner: the writer that emitted the last write to it that the runtime
+accepted, until that writer ends, is paused or is cancelled. The write makes the writer the owner
+whether or not it changes the value of the container.
 ```
 
 So an `on-drag` whose press comes with no motion of the pointer emits no write and owns nothing, and
@@ -125,13 +130,14 @@ The runtime decides each write of a writer A to a container v, after the guards 
 
 So the runtime accepts the writes of a button and cancels a play, when both have priority 500, both
 write to one container, and the reader presses the button while the play runs. A write of the writer
-that was triggered later is accepted at the same priority, even when the other writer writes after it.
-The runtime never cancels an `on-view` for a writer that the reader triggers, and cancels an
-`on-ready` that loops forever at the first write to one of its containers by a writer that the reader
-triggers, when no writer has a `(priority …)`. The runtime cancels a drag that owns `k` at the first
-write of `(button b (move k (to 1) (duration 2)) (priority 800))` to `k`.
+that was triggered later is accepted at the same priority, even when the other writer writes after
+it. The runtime never cancels an `on-view` for a writer that the reader triggers, and cancels an
+`on-ready` whose movement never ends at the first write to one of its containers by a writer that
+the reader triggers, when no writer has a `(priority …)`. The runtime cancels a drag that owns `k`
+at the first write of `(button b (move k (to 1) (duration 2)) (priority 800))` to `k`.
 
-This rule exists to define what a cancelled writer and a rejected write each do to the rest of a writer's effect.
+This rule exists to define which writes a writer still emits after the runtime cancels it or rejects
+one of its writes.
 
 ```{rule} cancelled-writers
 A cancelled writer emits no more writes, to any container, and the values that it wrote stay. A
@@ -141,20 +147,21 @@ starts a new effect, in which it emits writes to every container of that effect 
 ```
 
 So a writer whose write to a container is rejected never becomes the owner of that container during
-that effect. A play that is pressed while the reader holds a drag on `k` writes to every container of
-its movement but `k`, and goes on without `k` when the drag ends. A press on a button while its
+that effect. A play that is pressed while the reader holds a drag on `k` writes to every container
+of its movement but `k`, and goes on without `k` when the drag ends. A press on a button while its
 movement runs starts the movement again.
 
 ## Movements of one movement group that write to one container
 
-This rule exists because two movements of one movement group that write to the same container at once would leave the container with no single value.
+This rule exists because two movements of one movement group that write to the same container at
+once would leave the container with no single value.
 
 ```{rule} movements-at-once
-Two movements of one movement group that write to the same container ({numref}`target-containers`) at
-times that overlap are a compile error. A movement writes from its start up to its start plus its
-duration ({numref}`movement-value`), and a movement whose duration is `none` writes from its start on.
-Two times overlap when the two movements start together ({numref}`start-order`), or when each
-starts before the other ends.
+Two movements of one movement group that write to the same container ({numref}`target-containers`)
+at times that overlap are a compile error. A movement writes from its start up to its start plus its
+duration ({numref}`movement-value`), and a movement whose duration is `none` writes from its start
+on. The times of two movements overlap when the two start together ({numref}`start-order`), or when
+each starts before the other ends.
 ```
 
 So `(at-once (move k (to 2) (duration 1)) (move k (to 3) (duration 1)))` is a compile error, and
@@ -166,9 +173,3 @@ So `(at-once (move k (to 2) (duration 1)) (move k (to 3) (duration 1)))` is a co
 `g`, since the `shift` of a group is not a container of its members ({numref}`target-containers`).
 `(move k (from 0) (to 1) (duration 1))` is not a compile error, since the movement after its `jump`
 starts after it ({numref}`sugar-rewrites`).
-
-:::{admonition} Code differs
-:class: note
-The compiler checks only the members of an `at-once` (compiler.py:3402-3422), and has no
-`with-lag`. Bead mtp-idcs.
-:::
