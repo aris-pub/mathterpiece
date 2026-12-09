@@ -1,9 +1,9 @@
 # Accessibility
 
 This page defines what the {term}`runtime` provides to a screen reader and the keyboard for each
-{term}`component`, and what it does when the reader asks the browser for reduced motion. The roles,
-names and states below are those of WAI-ARIA 1.2. The inputs of each element are named in
-{numref}`input-names`, and what each control writes is defined in {doc}`controls`.
+{term}`component`, and what it does when the {term}`reader` asks the browser for reduced motion. The
+roles, names and states below are those of WAI-ARIA 1.2. The inputs of each element are named in
+{numref}`input-names`, and what each {term}`control` writes is defined in {doc}`controls`.
 
 ## Names
 
@@ -30,9 +30,9 @@ Each input of a jumper has the role, the name and the state of its row. A value 
 
 | Input | Role | Name, and state |
 |---|---|---|
-| the `box` of a toggle | `checkbox` | the label, and checked while its target is true. When the target stands for several containers ({numref}`writable-targets`), mixed while some of them are true and the others false |
-| the `thumb` of a slider and of a dial, and the `low` and `high` of a range slider | `slider` | the label of the control, followed by `, low` and `, high` on a range slider. Its value is its target's value, its least and greatest values are the smaller and the larger of `from` and `to`, or the ends of the modular type of a dial ({numref}`modular-types`), and its value text is the value of its target written. When the target of a slider, a dial or a range slider stands for several containers ({numref}`writable-targets`), the thumb has no value and no value text while they hold different values |
-| the `box` or the `value` of a number field | `spinbutton` | the label. Its value is its target's value, and its value text the value written. When the target stands for several containers ({numref}`writable-targets`), it has no value and no value text while they hold different values |
+| the `box` of a toggle | `checkbox` | the label, and checked while its target is true. When the target stands for several containers ({numref}`target-containers`), mixed while some of them are true and the others false |
+| the `thumb` of a slider and of a dial, and the `low` and `high` of a range slider | `slider` | the label of the control, followed by `, low` and `, high` on a range slider. Its value is its target's value, its least and greatest values are the smaller and the larger of `from` and `to`, or the ends of the modular type of a dial ({numref}`modular-types`), and its value text is the value of its target written. When the target of a slider, a dial or a range slider stands for several containers ({numref}`target-containers`), the thumb has no value and no value text while they hold different values |
+| the `box` or the `value` of a number field | `spinbutton` | the label. Its value is its target's value, and its value text the value written. When the target stands for several containers ({numref}`target-containers`), it has no value and no value text while they hold different values |
 | the `minus` and the `plus` of a number field | `button` | `decrease` and `increase` |
 | the `box` of a text field | `textbox` | the label |
 | the `menu` of a select or a multi-select | `button`, which opens a `listbox` | the label and the options chosen. Each option in the list has the role `option`, and is selected while it is chosen |
@@ -41,15 +41,15 @@ Each input of a jumper has the role, the name and the state of its row. A value 
 | an option of a select of kind `'radio'`, or of a multi-select of kind `'checkbox'` | `radio` in a `radiogroup`, or `checkbox` in a `group` | checked while it is chosen |
 ```
 
-The `track` of a slider and the `ring` of a dial have no role, and the thumb holds the value of the
-target. The ticks of a slider and of a dial, and the value in the middle of a dial, are
-hidden from a screen reader, since the value text of the thumb holds the value.
+The `track` of a slider and the `ring` of a dial have no role. The ticks of a slider and of a dial,
+and the value in the middle of a dial, are hidden from a screen reader, since the value text of the
+thumb holds the value.
 
 This rule exists to fix what a screen reader gets for each input of a mover.
 
 ```{rule} mover-roles
 Each input of a mover has the role, the name and the state of its row. k is the step of the play or
-the stepper, and N its number of steps ({doc}`time`).
+the stepper, and N its number of steps ({numref}`movement-steps`).
 
 | Input | Role | Name, and state |
 |---|---|---|
@@ -74,24 +74,27 @@ formula of a display, with no name. The `switch` of a view with a quiet mode is 
 live.
 ```
 
-This rule exists so that a screen reader hears what the red outline of a refused commit shows.
+This rule exists so that a reader who uses a screen reader is told of a refused commit, which the
+page marks only with a red outline.
 
 ```{rule} refused-commit-message
-When the runtime refuses a committed value of a number field or a text field, or brings it into the
-conditions of the target ({numref}`number-field`, {numref}`text-field`), it puts a message in a part
-of the control that a screen reader reads when it changes, and that the page does not show. With T the typed text
-and V the value that the field shows after the commit, the message of a number field is
-`T is not allowed. The value is V.`, and that of a text field is `“T” is not allowed.`.
+The runtime puts a message in a part of the control that a screen reader reads when it changes, and
+that the page does not show, each time that it refuses a committed value of a number field or a text
+field, or brings it into the conditions of the target ({numref}`number-field`,
+{numref}`text-field`). The message of a number field is `T is not allowed. The value is V.`, and
+that of a text field is `“T” is not allowed.`, with T the typed text and V the value that the field
+shows after the commit.
 ```
 
-This rule exists so that a screen reader and the keyboard treat an input that the reader may not use as turned off.
+This rule exists so that a screen reader and the keyboard treat an input that the reader may not
+use as turned off.
 
 ```{rule} inputs-turned-off
-While a control is inactive ({numref}`page-state-attributes`), or belongs to a canvas on the page
-that is not ready ({doc}`lifecycle`), each of its inputs is turned off: a press on it does nothing,
-the keyboard cannot move the focus to it, except the row of the bars of a play, and a screen reader
-reads it as turned off. A `back` at step 0 and a `next` at the last step of a stepper are turned off
-too.
+Each input of a control is turned off while the control is inactive
+({numref}`page-state-attributes`), or belongs to a canvas on the page that is not ready
+({doc}`lifecycle`): a press on it does nothing, the keyboard cannot move the focus to it, except the
+row of the bars of a play, and a screen reader reads it as turned off. A `back` at step 0 and a
+`next` at the last step of a stepper are turned off too.
 ```
 
 ## The keyboard
@@ -118,10 +121,10 @@ A press on the `track` of a slider moves the focus to the thumb that it moves, a
 This rule exists to fix what each key does on each control.
 
 ```{rule} control-keys
-With the focus on an input of a control, these keys act as the table lists. On a thumb and a number
-field, no arrow key acts while Alt, Control or Meta is held. On a play and a stepper, no key of the
-table acts then, nor a key that repeats because it is held down. Enter and Space press a button, and
-the browser's own keys act on a checkbox and a radio button.
+The keys of the table below act while the focus is on an input of a control. No arrow key acts on a
+thumb or a number field while Alt, Control or Meta is held. No key of the table acts on a play or a
+stepper then, nor does a key that repeats because it is held down. Enter and Space press a button,
+and the keys of the browser act on a checkbox and a radio button.
 
 | Control | Keys |
 |---|---|
@@ -142,16 +145,17 @@ play with the arrow keys while reading.
 This rule exists to fix what the keyboard does to a view.
 
 ```{rule} view-keys
-The `switch` of a view is a button. With the focus in a live view, Escape acts as a press of its
-`switch`. No key drags a shape, clicks a shape or a term, pans a canvas or zooms it: the reader does
-these only with the pointer.
+Escape acts as a press of the `switch` of a live view while the focus is in that view. No key drags
+a shape, clicks a shape or a term, pans a canvas or zooms it: the reader does these only with the
+pointer.
 ```
 
 :::{admonition} Code differs
 :class: note
-The runtime draws the older slider ({numref}`input-names`) as a native range input inside a label,
-which a screen reader reads by the label and the browser moves with its own keys
-(web/src/elements.ts:1236-1330). Bead mtp-9e62.
+The runtime still reads a slider of the older form, which has an animation and no target, and draws
+it as a native range input inside a label, which a screen reader reads by the label and the browser
+moves with its own keys (`MtpSlider.setup` in web/src/elements.ts:1192-1317). The compiler writes no
+slider of that form: `(slider s (move k (from 0) (to 1)))` is a compile error. Bead mtp-9e62.
 :::
 
 ## Reduced motion
@@ -159,10 +163,10 @@ which a screen reader reads by the label and the browser moves with its own keys
 This rule exists to fix what the runtime does when the reader asks the browser for reduced motion.
 
 ```{rule} reduced-motion
-While the browser of the reader matches the CSS media query `(prefers-reduced-motion: reduce)`, the
-runtime folds and unfolds a control at once ({numref}`control-folding`), and draws each change of
-the look of a button, a box or a thumb of a control at once, with no CSS transition. It plays every
-movement as it does otherwise.
+The runtime folds and unfolds a control at once ({numref}`control-folding`), and draws each change
+of the look of a button, a box or a thumb of a control at once, with no CSS transition, while the
+browser of the reader matches the CSS media query `(prefers-reduced-motion: reduce)`. It plays every
+{term}`movement` as it does otherwise.
 ```
 
 So an `on-view` or an `on-ready` plays its movement over its duration whatever the setting of the

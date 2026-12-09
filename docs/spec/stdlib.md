@@ -5,10 +5,11 @@ are defined in {doc}`builtins`.
 
 ## The files
 
-This rule exists to name the files that come with mtp, so that every compiler assigns the same names to an import of one of them.
+This rule exists to name the files that come with mtp, so that every compiler assigns the same
+names to an import of one of them.
 
 ```{rule} library-files
-The {term}`standard library` has the files `style`, `colors`, `eases`, `marks`, `math`,
+The standard library has the files `style`, `colors`, `eases`, `marks`, `math`,
 `geometry`, `strings`, `animations` and `rand`, and no others. Each of these files but `rand` is a
 {term}`file to import` written in mtp. A source has none of the names of these files without an
 import ({numref}`import-puts-in`).
@@ -20,7 +21,8 @@ So `(import math clamped)` makes the name `clamped` usable, and `(import eases)`
 (stdlib-style)=
 ### The file style
 
-This rule exists to list the colors of the default look of mtp, each with a value for a light page and one for a dark page, and its fonts.
+This rule exists to list the colors of the default look of mtp, each with a value for a light page
+and one for a dark page, and its fonts.
 
 ````{rule} style-file
 The file `style` holds exactly these declarations:
@@ -67,13 +69,15 @@ The file `style` holds exactly these declarations:
 ````
 
 Each of the eight colors from `red` to `pink` has a contrast of at least 3:1 with `paper`, on a
-light page and on a dark page. The grays run from `gray-0`, which is `paper`, to `gray-1000`, which
-has the most contrast with it: black on a light page and a near-white on a dark one.
+light page and on a dark page. The grays are listed from `gray-0`, which is the color of `paper`,
+to `gray-1000`, which has the most contrast with it: black on a light page and a near-white on a
+dark one.
 
 (stdlib-colors)=
 ### The file colors
 
-This rule exists to list palettes for telling series and categories apart, and colormaps for showing a number as a color.
+This rule exists to list palettes for telling series and categories apart, and colormaps for
+showing a number as a color.
 
 ````{rule} colors-file
 The file `colors` holds exactly these declarations:
@@ -128,15 +132,13 @@ and cyan are faint.'
 ```
 ````
 
-Each palette is a record whose attributes are its colors, so a variable `(var pal tab10 okabe-ito)`
-can hold one palette and then the other. The colors of `viridis`, `magma` and `cividis` are 17
-colors evenly apart, taken from the colormaps of matplotlib of the same names. A source calls a
-colormap with a number of its own, as in `(viridis (/ depth 50))`.
+The colors of `viridis`, `magma` and `cividis` are 17 colors evenly apart, taken from the colormaps
+of matplotlib of the same names.
 
 (stdlib-eases)=
 ### The file eases
 
-This rule exists to list the eases that are used most in movements.
+This rule exists to list the eases that are used most in {term}`movements <movement>`.
 
 ````{rule} eases-file
 The file `eases` holds exactly these declarations:
@@ -211,10 +213,10 @@ The file `eases` holds exactly these declarations:
 Each ease takes the progress t of a movement, a `unit`, and evaluates to how far along the movement
 is: 0 at its start and 1 at its end. An ease E whose name ends in `-out` has its effect at the end
 of the movement. The ease whose name ends in `-in` in place of `-out` is `(- 1 (E (- 1 t)))`, and
-the one whose name ends in `-in-out` follows the `-in` ease over the first half of the movement and
-the `-out` ease over the second. The `min` and the `max` in each `-in-out` ease change no value.
-They make the range of the argument of each half lie within 0 to 1 ({numref}`range-rules`), as the
-type `unit` of the parameter of the ease requires.
+the one whose name ends in `-in-out` is made of the `-in` ease over the first half of the movement
+and the `-out` ease over the second. The `min` and the `max` in each `-in-out` ease change no
+value. They make the range of the argument of each half lie within 0 to 1
+({numref}`range-rules`), as the type `unit` of the parameter of the ease requires.
 
 So `(move k (to 1) (ease cubic-in-out))`, after `(import eases cubic-in-out)`, starts and ends
 slowly.
@@ -222,10 +224,12 @@ slowly.
 (stdlib-marks)=
 ### The file marks
 
-This rule exists to list the marks that are most common in figures, each of which can be declared with no arguments.
+This rule exists to list the marks that are most common in figures, each of which can be declared
+with no arguments.
 
 ````{rule} marks-file
-The file `marks` holds exactly `(import style ink)`, the function `tick-gap`, and the motifs
+The file `marks` holds exactly `(import style ink)`, the function `tick-gap`, and the
+{term}`motifs <motif>`
 `axes`, `grid`, `angle-mark` and `measure`. `tick-gap` is declared as follows:
 
 ```mtp
@@ -275,9 +279,10 @@ The parameters of the motifs are these:
 ````
 
 Each of these motifs also takes the named arguments of every shape declared with a motif, such as
-`x`, `y` and `defaults` ({doc}`scene`).
+`x`, `y` and `defaults` ({numref}`motif-shapes`).
 
-This rule exists to define the shapes of each motif of the file marks, whose source is not on this page.
+This rule exists to define the shapes of each motif of the file marks, whose source is not on this
+page.
 
 ```{rule} marks-shapes
 | Motif | Its shapes |
@@ -344,7 +349,8 @@ gives d. none when a is b.'
 (stdlib-geometry)=
 ### The file geometry
 
-This rule exists to list the functions on points, segments and circles that are used most in figures.
+This rule exists to list the functions on points, segments and circles that are used most in
+figures.
 
 ````{rule} geometry-file
 The file `geometry` holds exactly these declarations:
@@ -434,14 +440,13 @@ numbers are.'
 ````
 
 The source above reads `p.mod`, which is the distance of a point `p` from `[0 0]`
-({doc}`data-model`). Each of these functions that divides by a number that can be 0 evaluates to
-`none` when that number is 0 ({numref}`expressions-that-evaluate-to-none`). For example,
-`line-meet` evaluates to `none` for two parallel segments, because their cross product is 0.
+({doc}`data-model`).
 
 (stdlib-strings)=
 ### The file strings
 
-This rule exists to list the functions that evaluate to an int written in subscript or superscript digits, for plain text, which is not typeset.
+This rule exists to list the functions that evaluate to an int written in subscript or superscript
+digits, for plain text, which is not typeset.
 
 ````{rule} strings-file
 The file `strings` holds exactly these declarations:
@@ -470,7 +475,8 @@ So `(subscript 12)` is `'₁₂'`, and `f'x{(superscript 2)}'` is `'x²'`.
 (stdlib-animations)=
 ### The file animations
 
-This rule exists to list the animations that are used most in figures, each of which moves attributes of one shape.
+This rule exists to list the {term}`animations <animation>` that are used most in figures, each of
+which moves attributes of one shape.
 
 ````{rule} animations-file
 The file `animations` holds exactly these declarations:
@@ -534,10 +540,11 @@ This rule exists to state the arguments, the result type and the range of each r
 A call of `rand` has both LO and HI or neither.
 ````
 
-This rule exists to list the names of the file rand, which has no .mtp file because random functions need a seed and a site that the compiler provides.
+This rule exists to list the names of the file rand, which has no .mtp file because random
+functions need a {term}`seed` and a {term}`site` that the compiler provides.
 
 ```{rule} rand-module
-The file `rand` of the {term}`standard library` has no .mtp file. The compiler provides its names,
+The file `rand` of the standard library has no .mtp file. The compiler provides its names,
 which are these and only these:
 
 | Name | What it is |
@@ -547,8 +554,6 @@ which are these and only these:
 | `dice-roll` | an animation, as if declared `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`. The `s` of a `(dice-roll)` with no argument is the {term}`default seed` of the file that holds the `(dice-roll)` |
 ```
 
-So `(import rand rand-int dice-roll)` makes the names `rand-int` and `dice-roll` usable, and
-`(import rand)` makes `rand.rand-int`, `rand.dice-roll` and the others usable ({doc}`imports`).
 `(dice-roll s)` creates a `dice-roll`, which is a movement ({ref}`animation-uses`) of one step: a
 write of `(next-seed s)` to the seed `s`.
 
@@ -559,24 +564,15 @@ write of `(next-seed s)` to the seed `s`.
 (button roll (dice-roll) (label 'roll'))
 ```
 
-The source here declares no seed, so `(rand-int 1 6)` uses the seed `seed` of the file rand, which
+This source declares no seed, so `(rand-int 1 6)` uses the seed `seed` of the file rand, which
 starts at 0, and the button `roll` writes the next value of that seed to it.
 
-:::{admonition} Code differs
-:class: note
-The compiler reads the file rand from `mathterpiece/stdlib/rand.mtp`, in which each random
-function is declared with a form `(primitive N)` that only a file of the standard library may hold,
-and it names `choice`, `shuffled` and `dice-roll` `pick`, `shuffle` and `roll-dice`. Beads mtp-o3cc
-and mtp-ydd4.7.89 make the compiler provide the names, and remove that form.
-:::
-
-This rule exists so that each use of a random function is a call with a site of its own.
+This rule exists so that each use of a random function is a call with a site of its own
+({numref}`random-site`).
 
 ```{rule} random-calls
 A name N that refers to a random function is a compile error anywhere but as the head of a call,
 with the message "N is only called, as (N …)".
 ```
 
-Each call of `rand`, `rand-int`, `choice` or `shuffled` has a {term}`site` of its own
-({numref}`random-site`), so a random function is never a value. For example, `(map xs rand)` is a
-compile error after `(import rand rand)`.
+For example, `(map xs rand)` is a compile error after `(import rand rand)`.

@@ -5,9 +5,9 @@ case that the rule rejects. The parse step rejects a source with a {term}`syntax
 rewrite and prove steps with a {term}`compile error` ({numref}`step-rejects-or-passes`). The column
 "Step" names the step that rejects the source ({numref}`compile-steps`).
 
-By {numref}`conformance`, each error carries the label of at least one rule that the source breaks,
-and by {numref}`what-is-normative`, its wording is free. So the messages below are the wording of
-this spec, and a compiler need not use them. In a message, a word in capitals stands for text of
+Each error carries the label of at least one rule that the source breaks ({numref}`conformance`),
+and its wording is free ({numref}`what-is-normative`). So the messages below are the wording of
+this spec, and a compiler need not use them. A word in capitals in a message stands for text of
 the source: N for a name, H for a head, A for an attribute, T and U for types, C for a condition, V
 for a value, and L:C for the line and the column of a declaration. A row with an empty message has
 no message in this spec yet.
@@ -257,41 +257,25 @@ no message in this spec yet.
 
 :::{admonition} Code differs
 :class: note
-The rows below have no message, because today's compiler accepts the source, or rejects it with a
-message about another problem, or with a message whose words this spec does not use.
+Today's compiler differs from the rows above in these cases:
 
-- Accepted today: an empty canvas (bead mtp-ydd4.7.59), a scene, a motif or a function in a
-  `foreach` at the top level (mtp-8qeb), a `let` or a `foreach` among the arguments of a form
-  (mtp-ydd4.7.9), a random call in `(pos P)` (mtp-ydd4.7.25), a member of a group named like an
-  attribute of the group (mtp-g3xb), a variable with no name (mtp-1s8z), a keyword or a built-in
-  type as a name (`compiler.py:99`, mtp-ydd4.7.35), a variant parameter that its shape does not read
-  (mtp-ydd4.7.61), a function that evaluates to a function (mtp-ydd4.7.43), a recursive function with
-  no result type (mtp-127y), a call deeper than the call depth limit (mtp-ydd4.7.15), an item of a list
-  that may break a condition of its item type, a limit of a guard that reads the target through a
-  bound container (mtp-ydd4.7.44), `pointer-events` on a group (mtp-327t), and a shape that reads a view, such as `(real a v.x)`.
-- No such form today: `jump` (mtp-96um), the `parametric` of the spec (mtp-of7a), `lag`
-  (mtp-idcs), modular types (mtp-rk1i), and the slider, the dial and the select of
-  {doc}`controls` (mtp-9e62).
-- Another problem named: the compiler rejects every read of a shape's own attributes in its own
-  declaration (`compiler.py:6596`, mtp-1xob), so a cycle and a read of a whole group get that
-  message. `(none_ 1)` gets "expected none, got int", `(none a none)` gets "none is not a none", a
-  type as a value gets "unknown name", a target that is not a container and a guard that is not a
-  comparison get messages about transitions and choreos (`compiler.py:3136`, `compiler.py:3389`),
-  two scenes get "a file has exactly one scene" (`compiler.py:5141`), and a file to import that
-  holds a free variable gets a message with a list of forms that differs from
-  {numref}`import-file-holds`.
-- Words that this spec does not use: the messages for `"`, for a stray `}` and for a part after a
-  form (parse.py:274, 615, 372), for `when` and for a variable that holds a function
-  (`compiler.py:6758`, `compiler.py:1672`) hold a semicolon. The message for a known argument that
-  evaluates to `none` holds the word "undefined" (`compiler.py:2485`). The message for a const target
-  holds "it is never written" (`compiler.py:3581`). The message for a `(defaults …)` holds
-  "container" for a collection (`compiler.py:5877`), the message for a guard holds "condition"
-  (`compiler.py:4773`), the message for an unknown condition holds "constraint" (types.py:448),
-  and the message for two movements at once holds "move" for a movement (`compiler.py:3418`).
-- The messages for a random function with no `(seed …)` hold the word "follows" where this page
-  has "uses".
+- Accepted today: a form whose head is `none_`, an empty canvas (bead mtp-ydd4.7.59), a
+  `parametric` whose `F` is a number, `none` as the type of a parameter, a variant parameter that
+  its shape does not read (mtp-ydd4.7.61), and a number literal as the target of a movement, of a
+  `jump` or of a slider.
+- Another problem named: a `let` or a `foreach` around a named argument of a shape (mtp-ydd4.7.9),
+  `(none a none)`, and a condition whose head names nothing, such as `(real a 1 (foo 2))`, get the
+  message for a name with no declaration ({numref}`declare-before-use`). A target of a slider or a
+  toggle that is a call, such as `(+ k 1)`, gets the message for a guard that is not a comparison
+  ({numref}`writer-guards`).
+- Words that this spec does not use: the messages for `"`, for a part after a form and for a stray
+  `}` hold a semicolon (mathterpiece/parse.py:265, 363, 636).
 - Another rule cited: a duration or a lag of a `(move …)` that is not known when compiling cites
   {numref}`expected-types`, an `(A …)` with too few or too many arguments cites
   {numref}`parameters`, and an argument of the wrong type cites {numref}`form-types`. A
-  `(dice-roll X)` whose X is not the name of a seed cites {numref}`seed-variable`.
+  `(dice-roll X)` whose X is not the name of a seed cites {numref}`seed-variable`. An `A` of a
+  `(defaults …)` on a collection that is a default attribute of no kind of shape cites
+  {numref}`default-attributes`. An item of a list that may break a condition of its item type
+  cites {numref}`form-types`. A `pointer-events` on a group cites {numref}`declare-before-use`
+  (mtp-327t).
 :::
