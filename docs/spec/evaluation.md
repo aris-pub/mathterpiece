@@ -2,9 +2,9 @@
 # Evaluation
 
 This page defines how an {term}`expression` is computed: the order in which its parts are
-{term}`evaluated <evaluation>`, the {term}`forms <form>` of which only some parts are evaluated,
-the arguments for which an expression evaluates to `none`, how `none` propagates, the numbers and their
-limits, random values, equality, and how deep a chain of calls can go.
+{term}`evaluated <evaluation>`, the {term}`forms <form>` of which only some parts are evaluated, the
+arguments for which an expression evaluates to `none`, how `none` propagates, the numbers and their
+limits, random values, equality, and how deep a chain of {term}`calls <call>` can go.
 
 An expression is computed at one of two times ({doc}`binding-time`). The {term}`compiler` computes
 an expression in the fold step when every value that it reads is known when compiling, and writes
@@ -15,43 +15,48 @@ is stated for one of them.
 
 ## Evaluation changes nothing
 
-This rule exists so that the compiler may compute an expression ahead of time, and the runtime again at any time, and get the same value with no side effects.
+This rule exists so that the compiler may compute an expression ahead of time, and the runtime again
+at any time, and get the same value with no side effects.
 
 ```{rule} evaluation-is-pure
-An expression evaluates to a value, and evaluating it has no {term}`side effects <side effect>`. The value depends only on what the
-expression reads: containers, {term}`bindings <binding>`, random {term}`seeds <seed>`, and, for a read
-of a position, the frames that apply to that position ({doc}`scene`).
+An expression evaluates to a {term}`value`, and evaluating it has no
+{term}`side effects <side effect>`. The value depends only on what the expression reads:
+{term}`containers <container>`, {term}`bindings <binding>`, random {term}`seeds <seed>`, and, for a
+read of a position, the frames that apply to that position ({numref}`frames`).
 ```
 
 ## What a name means
 
-This rule exists so that the place where a name is written determines whether it declares, evaluates to a value or names a container.
+This rule exists so that the place where a name is written determines whether it declares, evaluates
+to a value or names a container.
 
 ```{rule} what-a-name-means
-A name means one of three things, by where it is written.
+A {term}`name` has one of three meanings, by where it is written.
 
-- A name written as the name of a declaration declares the variable,
-  the object or the function.
-- A name written as the target of a writer or of a movement, or as the left side A of a guard
-  `(OP A B)` ({numref}`writer-guards`), means the container, not the value that it holds
-  ({numref}`writable-targets`).
+- A name written as the name of a {term}`declaration` declares the {term}`variable`, the
+  {term}`object` or the {term}`function`.
+- A name written as the target of a {term}`writer` or of a {term}`movement`, or as the left side A
+  of a {term}`guard` `(OP A B)` ({numref}`writer-guards`), means the container, not the value that
+  it holds ({numref}`writable-targets`).
 - A name written in any other expression evaluates to what it refers to: the value that a variable
   holds, the value bound to a `let` or `foreach` name, the object, or the function. A name never
   evaluates to a name.
 ```
 
 So `a` in `(r a)` evaluates to 1, `c` in `c.r` evaluates to the circle, and `a` in
-`(slider s a (from 0) (to 2))` means the container `a`, with `(real a 1)` and `(circle c (r a))`. `k` in `(real k 1)` is the name of
-a declaration, and declares the variable `k`. With `(int n 4 (>= 0) (<= 5))` and
-`(foreach i n (real @'t-{i}' 0))`, the guard `(<= t-3 1)` compares the container `t-3`, so the
-guard is accepted even though `t-3` is `none` while `n` is below 4.
+`(slider s a (from 0) (to 2))` means the container `a`, with `(real a 1)` and `(circle c (r a))`.
+`k` in `(real k 1)` is the name of a declaration, and declares the variable `k`. The guard
+`(<= t-3 1)` compares the container `t-3`, with `(int n 4 (>= 0) (<= 5))` and
+`(foreach i n (real @'t-{i}' 0))`, so the guard is accepted even though `t-3` is `none` while `n`
+is below 4.
 
 ## Evaluation order
 
-This rule exists so that a part that is not evaluated, such as the untaken branch of an `if`, can never make an error or a `none`.
+This rule exists so that a part that is not evaluated, such as the untaken branch of an `if`, can
+never make an error or a `none`.
 
 ```{rule} forms-evaluate-some-parts
-Only some of the parts of these special forms are evaluated:
+Only some of the parts of these {term}`special forms <special form>` are evaluated:
 
 | Form | The parts that are evaluated |
 |---|---|
@@ -64,18 +69,18 @@ Only some of the parts of these special forms are evaluated:
 
 So `walk` is called in `(let ((s (walk k))) (if c s 0))` whether `c` is true or not.
 
-`cond`, `and` and `or` are {term}`syntactic sugar` for `if` forms ({numref}`sugar-rewrites`). So the
-tests of a `cond` are evaluated in order, up to the first that is true, and then only the value of
-that branch. The parts of an `and` are evaluated up to the first that is false, and those of an
-`or` up to the first that is true. `(when c x)` is `(if c x none)` ({numref}`rewrite-when`), and its
-parts are evaluated in the same way.
+`cond`, `and`, `or` and `when` are {term}`syntactic sugar` for `if` forms
+({numref}`sugar-rewrites`). So the tests of a `cond` are evaluated in order, up to the first that is
+true, and then only the value of that branch. The parts of an `and` are evaluated up to the first
+that is false, and those of an `or` up to the first that is true.
 
-A built-in function that takes a list and a function, such as `map`, `where` or `reduce`
-({numref}`list-functions`), calls the function on the items of the list in order. `any` and `all` with a
-function may stop at the first item at which the result is known: the value is the same
+A {term}`built-in` function that takes a {term}`list` and a function, such as `map`, `where` or
+`reduce` ({numref}`list-functions`), calls the function on the items of the list in order. `any` and
+`all` with a function may stop once the result is known: the value is the same
 ({numref}`evaluation-is-pure`).
 
-This rule exists to fix the order of evaluation, so that every compiler and runtime compute a call the same way.
+This rule exists to fix the order of evaluation, so that every compiler and runtime compute a call
+the same way.
 
 ```{rule} arguments-before-call
 A {term}`call` evaluates every argument, then computes its result from their values.
@@ -93,11 +98,11 @@ Only the branch taken is checked and folded when the test of an `if` is known in
 ({numref}`check-bodies-once`).
 ```
 
-So the prove step checks both branches of an `if` that is inside the body of a `foreach` or a motif
-and whose test reads the binding of the `foreach` or a parameter of the motif, since the body is
-checked once for all their values. Each branch is checked for the values for which it runs
-({numref}`if-narrowing`). The same holds for the tests of a `cond` and the parts of an `and` or an
-`or` ({numref}`sugar-rewrites`). `or?` and `let` are checked whole: every part is checked, even a
+So the prove step checks both branches of an `if` that is inside the body of a `foreach` or a
+{term}`motif` and whose test reads the binding of the `foreach` or a parameter of the motif, since
+the body is checked once for all their values. Each branch is checked for the values for which it
+runs ({numref}`if-narrowing`). The same holds for the tests of a `cond` and the parts of an `and` or
+an `or` ({numref}`sugar-rewrites`). `or?` and `let` are checked whole: every part is checked, even a
 part that would not be evaluated because a value before it is known when compiling. An expression
 that evaluates to `none` for known arguments in such a part is a {term}`compile error`
 ({numref}`none-for-known-arguments`):
@@ -112,21 +117,19 @@ that evaluates to `none` for known arguments in such a part is a {term}`compile 
 ```
 
 A folded call is computed by evaluating its body, not by checking it again, so a folded call of a
-function that calls itself ends at its base case. The copies of a `foreach` can form a chain, in
-which copy k reads copy k - 1 through `(name …)`, as in `(if (= k 0) 1 (* 2 (. (name
-f'd-{(- k 1)}') x)))`. {numref}`names-from-values` defines how the prover checks such a name when
-the body is checked once.
+function that calls itself ends at its base case.
 
 ## How none propagates
 
-This rule exists so that the runtime never stops because a value is `none`: each call that uses the value is `none` too, up to an `or?` that replaces it with a default.
+This rule exists so that the runtime never stops because a value is `none`: each call that uses the
+value is `none` too, up to an `or?` that replaces it with a default.
 
 ```{rule} none-propagates
-A {term}`call` with an argument that is `none` is `none`, and
-the body of a function is not evaluated in such a call. A point with a coordinate that is `none`
-and an {term}`interpolated string` with a part that is `none` are `none` too. An `if` is `none`
-only when the branch taken is `none`. A `(list-of …)` with an item that is `none` is a list that
-holds `none` as that item. The first sentence does not apply to these forms:
+A {term}`call` with an argument that is `none` is `none`, and the body of a function is not
+evaluated in such a call. A {term}`point` with a coordinate that is `none` and an
+{term}`interpolated string` with a part that is `none` are `none` too. An `if` is `none` only when
+the branch taken is `none`. A `(list-of …)` with an item that is `none` is a list that holds `none`
+as that item. The first sentence does not apply to these forms:
 
 - `(or? X D)`, which is X when X is not `none`, and D otherwise
 - `(none? X)`, which is true when X is `none` and false otherwise, and `(some? X)`, which is false
@@ -137,29 +140,32 @@ holds `none` as that item. The first sentence does not apply to these forms:
 ```
 
 So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`, and `(or? (f 0) 5)`
-is 5. `{1 (f 0)}` is a list of two items, and its item 1 is `none`. `(map {1 0} f)` is
-`{1 none}`, and `(reversed {1 (f 0)})` is `{none 1}`. A call of `h` with `none` is `none`, with
-`(func h ((real x)) 5)`, and a call of `g` with `none` is 5, with `(func g ((real|none x)) (or? x 5))`.
+is 5. `{1 (f 0)}` is a list of two items, and its item 1 is `none`. `(map {1 0} f)` is `{1 none}`,
+and `(reversed {1 (f 0)})` is `{none 1}`. A call of `h` with `none` is `none`, with
+`(func h ((real x)) 5)`, and a call of `g` with `none` is 5, with
+`(func g ((real|none x)) (or? x 5))`.
 
-This rule exists because the runtime cannot choose a branch, decide whether a writer is active, or combine the items of a list, when the test, the `(active …)` or an item is `none`.
+This rule exists because the runtime cannot choose a branch, decide whether a writer is active, or
+combine the items of a list, when the test, the `(active …)` or an item is `none`.
 
 ```{rule} none-never-a-condition
 The test of an `if` and the `(active …)` of a {term}`writer` are a compile error when their type
-includes `none` ({numref}`none-only-where-allowed`). The list passed to `sum`, `count`, `min`, `max`,
-`any`, `all` or `reduce` is a compile error when the type of its items includes `none`.
+includes `none` ({numref}`none-only-where-allowed`). The list passed to `sum`, `count`, `min`,
+`max`, `any`, `all` or `reduce` is a compile error when the type of its items includes `none`.
 ```
 
-So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c false) 1 2)` compiles.
-`(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1.
+So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c false) 1 2)`
+compiles. `(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1.
 
 ## Expressions that result in none
 
-This rule exists to list where an expression has no value, so that the compiler and the runtime evaluate an expression to `none` for the same arguments.
+This rule exists to list where an expression has no value, so that the compiler and the runtime
+evaluate an expression to `none` for the same arguments.
 
 ```{rule} expressions-that-evaluate-to-none
-Each expression in the table below evaluates to `none` for the arguments that the table lists, when folded
-and while drawing. It also evaluates to `none` for an argument that is `none` ({numref}`none-propagates`),
-and for no other arguments.
+Each expression in the table below evaluates to `none` for the arguments that the table lists. It
+also evaluates to `none` for an argument that is `none` ({numref}`none-propagates`), and for no
+other arguments.
 
 | Expression | Evaluates to `none` for |
 |---|---|
@@ -183,41 +189,37 @@ and for no other arguments.
 | `range` | a gap of 0, a negative count `num`, and more than 1,000,000 items |
 | `xs[i]` | an index outside -n to n - 1, on a list of n items |
 | `g[k]` | a member that the group does not have |
-| a bound variable or attribute with a {term}`condition` | a value that breaks the condition ({doc}`types`) |
+| a bound variable or {term}`attribute` with a {term}`condition` | a value that breaks the condition ({doc}`types`) |
 ```
 
 So no expression results in an infinity or NaN: a real is always finite ({numref}`number-types`).
-The functions of the {term}`standard library` are written in mtp, and result in `none` where the
-built-in functions that they call result in `none` ({doc}`builtins`).
 
-This rule exists so that the compiler reports an expression that can never have a value, instead of the runtime drawing nothing in its place.
+This rule exists so that the compiler reports an expression that can never have a value, instead of
+the runtime drawing nothing in its place.
 
 ```{rule} none-for-known-arguments
-An expression is a compile error when all of its arguments are known when compiling and it evaluates to
-`none` for them ({numref}`expressions-that-evaluate-to-none`). That sentence never applies to `rand` and
-`rand-int`, because their seed is never known when compiling. A call of either one is a compile error
-when its `lo` and `hi` are known when compiling and `lo` is above `hi`, since it then evaluates to `none`
-whatever its seed.
+An expression is a compile error when all of its arguments are known when compiling and it evaluates
+to `none` for them ({numref}`expressions-that-evaluate-to-none`). That sentence never applies to
+`rand` and `rand-int`, because their seed is never known when compiling. A call of either one is a
+compile error when its `lo` and `hi` are known when compiling and `lo` is above `hi`, since it then
+evaluates to `none` whatever its seed.
 ```
 
-So `(sqrt -1)`, `(/ 1 0)`, `(or? (sqrt -1) 0)` and `(rand-int 10 3)` are compile errors. `(/ 1 i)` in
-`(scene s (foreach i 3 (circle_ (r (/ 1 i)))))` results in `none` when `i` is 0, so its type
-includes `none`, and the type of `r` does not include `none`: this is a compile error at
-`(/ 1 i)` in the body. The scene compiles with `(r (or? (/ 1 i) 1))`, and the copy for `i` = 0
-has a radius of 1.
+So `(sqrt -1)`, `(/ 1 0)`, `(or? (sqrt -1) 0)` and `(rand-int 10 3)` are compile errors. `(/ 1 i)`
+in `(scene s (foreach i 3 (circle_ (r (/ 1 i)))))` results in `none` when `i` is 0, so its type
+includes `none`, and the type of `r` does not include `none`: this is a compile error at `(/ 1 i)`
+in the body. The scene compiles with `(r (or? (/ 1 i) 1))`, and the copy for `i` = 0 has a radius of
+1.
 
-A function body is checked once, with each parameter ranging over its declared type
-({numref}`check-bodies-once`). A call whose arguments are all known when compiling is folded: the
-fold step computes the body with those arguments, and an expression in the body that results in
-`none` at those arguments results in `none` there too ({numref}`expressions-that-evaluate-to-none`). So an
-`or?` in the body may replace the `none` with a default. `(f -1)` is 1 with
+A call whose arguments are all known when compiling is folded: the fold step computes the body with
+those arguments, and an expression in the body that results in `none` for those arguments results in
+`none` there too ({numref}`expressions-that-evaluate-to-none`). So an `or?` in the body may replace
+the `none` with a default. `(f -1)` is 1 with
 `(func[real] f ((real t)) (let ((b (or? (sqrt t) 0))) (if (> t 0) b 1)))`. The result type of
 `(func f ((real x)) (/ 1 x))` includes `none`, and `(f 0)` is `none`.
-`(func[real] f ((real x)) (/ 1 x))` is a compile error at `(/ 1 x)`, since its body results in
-`none` when `x` is 0 and its declared result type does not include `none`.
-
-The prover works out, from the ranges of their arguments, which expressions can result in `none`, and
-the type of each such expression includes `none` ({numref}`may-evaluate-to-none`).
+`(func[real] f ((real x)) (/ 1 x))` is a compile error at `(/ 1 x)`
+({numref}`check-bodies-once`), since its body results in `none` when `x` is 0 and its declared
+result type does not include `none`.
 
 ```{mtp-example}
 ; sec θ has no value at 90°, and there the readout holds its default text
@@ -228,11 +230,11 @@ the type of each such expression includes `none` ({numref}`may-evaluate-to-none`
 
 ## Numbers
 
-This rule exists so that the compiler and the runtime hold every number the same way, and so compute the same results.
+This rule exists so that the compiler and the runtime hold every number the same way, and so compute
+the same results.
 
 ```{rule} number-types
-A value of each of the four types of number ({doc}`types`) is held as follows, when folded and while
-drawing:
+A value of each of the four types of number ({numref}`the-types`) is held as the table states:
 
 | Type | Held as |
 |---|---|
@@ -261,18 +263,20 @@ both by r.
 So `(+ [1 2] [3 4])` is `[4 6]`, `(- p)` is the point whose coordinates are minus those of p, and
 the zero of the vector space is `[0 0]`.
 
-This rule exists so that the compiler can assign a type to every arithmetic result before it is computed.
+This rule exists so that the compiler can assign a type to every arithmetic result before it is
+computed.
 
 ```{rule} number-result-types
-The arithmetic functions are the built-in functions `+`, `-`, `*`, `/`, `^`, `mod` and `abs`. An
-int or a ratio in a call of an arithmetic function is first converted to the nearest real when
+The arithmetic functions are the built-in functions `+`, `-`, `*`, `/`, `^`, `mod` and `abs`. An int
+or a {term}`ratio` in a call of an arithmetic function is first converted to the nearest real when
 another argument of the call is a real or a {term}`complex`, ties going to the real whose last bit
-is 0. An arithmetic function of numbers evaluates to a result of the broadest type of its arguments, in
-the order `int`, `ratio`, `real`, `complex`, except that:
+is 0. An arithmetic function of numbers evaluates to a result of the broadest type of its arguments,
+in the order `int`, `ratio`, `real`, `complex`, except that:
 
 - `/` evaluates to a ratio for two ints
-- `^` evaluates to an int for an int to an int power whose {term}`range` holds no negative int, a ratio for
-  an int to any other int power, a complex when an argument is a complex, and a real otherwise
+- `^` evaluates to an int for an int to an int power whose {term}`range` holds no negative int, a
+  ratio for an int to any other int power, a complex when an argument is a complex, and a real
+  otherwise
 - `abs` evaluates to a real for a complex
 ```
 
@@ -281,17 +285,18 @@ the order `int`, `ratio`, `real`, `complex`, except that:
 This rule exists so that every compiler and runtime round a number to the same result.
 
 ```{rule} rounding
-`round` rounds a number to the nearest int, `places` to the nearest number with K decimal places, and
-the {term}`format spec` of an {term}`interpolated string` to the nearest number with the digits that it
-names. A number exactly halfway between the two nearest such values
-is rounded to the one farther from 0. A real is rounded by the decimal with the fewest digits that
-converts back to the same real, and not by its exact binary value.
+`round` rounds a number to the nearest int, `places` to the nearest number with K decimal places,
+and the {term}`format spec` of an {term}`interpolated string` to the nearest number with the digits
+that it names. A number exactly halfway between the two nearest such values is rounded to the one
+farther from 0. A real is rounded by the decimal with the fewest digits that converts back to the
+same real, and not by its exact binary value.
 ```
 
 So `(round 2.5)` is 3, `(round -2.5)` is -3, and `(places 2.675 2)` is 2.68, although the binary64
 number nearest to 2.675 is below 2.675.
 
-This rule exists so that a call of `mix` evaluates to the same color when folded as the color that a browser computes for CSS `color-mix()`.
+This rule exists so that a call of `mix` evaluates to the same color when folded as the color that a
+browser computes for CSS `color-mix()`.
 
 ```{rule} mixed-color-channels
 `mix` rounds each channel of its result to a whole number with halves up, as
@@ -322,17 +327,17 @@ length of `COLORS`, or that has an item below the item before it, is a compile e
 ````
 
 So with `(colormap heat {#'blue' #'white' #'red'})`, `(heat 0.25)` is the color halfway between
-blue and white, and with `(positions {-1 0 1})`, `(heat 0)` is white. With
-`(colormap land {#'navy' #'skyblue' #'tan'} (positions {-1 0 0}))`, the color goes from navy to sky
-blue below 0 and is tan from 0 up.
+blue and white, and with `(positions {-1 0 1})`, `(heat 0)` is white. The color of
+`(colormap land {#'navy' #'skyblue' #'tan'} (positions {-1 0 0}))` goes from navy to sky blue below
+0 and is tan from 0 up.
 
 ## Randomness
 
 This rule exists so that the runtime can compute every random value again from the value of a seed.
 
 ```{rule} seed-variable
-A random value is the value of a call of `rand`, `rand-int`, `choice` or `shuffled`, by any name that
-an import makes usable for them ({numref}`rand-module`). A seed is a free variable of the
+A random value is the value of a call of `rand`, `rand-int`, `choice` or `shuffled`, by any name
+that an import makes usable for them ({numref}`rand-module`). A seed is a free variable of the
 {term}`built-in type` `rand-seed`. Each random value is computed from the value of one seed: the
 seed S of the call's named argument `(seed S)`, or the {term}`default seed` of the file that holds
 the call when the call has no `(seed …)`. An S that is not a seed is a compile error.
@@ -345,8 +350,8 @@ This rule exists so that a call with no `(seed …)` still has exactly one seed.
 ```{rule} default-seed
 The default seed of a file is the seed to which the names of its {term}`file scope` refer
 ({numref}`scopes`), when they refer to exactly one seed. It is the seed `seed` of the file rand
-({ref}`stdlib-rand`) when they refer to no variable of type `rand-seed` and the source imports the
-file rand, directly or not. The file has no default seed in every other case. A call of `rand`,
+({numref}`rand-module`) when they refer to no variable of type `rand-seed` and the source imports
+the file rand, directly or not. The file has no default seed in every other case. A call of `rand`,
 `rand-int`, `choice` or `shuffled` with no `(seed …)`, or a `(dice-roll)` with no argument, in a
 file that has no default seed is a compile error.
 ```
@@ -357,7 +362,8 @@ seed of the file rand. A file that holds `(import rand)` may use the name `rand.
 `(rand-seed dots 7)` its names refer to two seeds. A seed that is declared after a call is still the
 default seed, and the call is then a compile error by {numref}`declare-before-use`.
 
-This rule exists so that two calls that use the same seed evaluate to different random values, except by chance.
+This rule exists so that two calls that use the same seed evaluate to different random values,
+except by chance.
 
 ```{rule} random-site
 Each call of `rand`, `rand-int`, `choice` or `shuffled` ({numref}`seed-variable`) has a
@@ -387,7 +393,8 @@ are 0 for the `r` of `c`, 1 and 2 for the outer and the inner call in its `x`, 3
 copies of the `foreach`, 5 for the `k` of `d`, and 6 for the `rand` in the body of `dot`, where
 `dot` is a motif whose body holds one `rand`.
 
-This rule exists because a call in the body of a function has one site, which every call of the function would share.
+This rule exists because a call in the body of a function has one site, which every call of the
+function would share.
 
 ```{rule} random-not-in-function
 A call of `rand`, `rand-int`, `choice` or `shuffled` in the body of a function is a compile error.
@@ -416,9 +423,9 @@ This rule exists so that every runtime turns the same hash into the same random 
 ```{rule} random-values
 The number u(s, p, k) is h(s, p, k) / 2³² ({numref}`random-hash`), from 0 up to 1, never 1, for a
 seed value s, a site p and a whole number k. A call that does not evaluate to `none` by
-{numref}`expressions-that-evaluate-to-none` has the value below, with s the value of the seed that the
-call uses, or of S for `next-seed`, p the site of the call, lo and hi the values of LO and HI, xs
-the value of XS, and n the length of xs:
+{numref}`expressions-that-evaluate-to-none` has the value below, with s the value of the seed that
+the call uses, or of S for `next-seed`, p the site of the call, lo and hi the values of LO and HI,
+xs the value of XS, and n the length of xs:
 
 - `(rand)` is u(s, p, 0), and `(rand LO HI)` is lo + u(s, p, 0) × (hi - lo).
 - `(rand-int LO HI)` is lo + ⌊u(s, p, 0) × (hi - lo + 1)⌋.
@@ -431,20 +438,20 @@ the value of XS, and n the length of xs:
 So two seed values that are equal modulo 2³², such as 0, 2³² and -2³², result in the same random
 values, since h depends only on each x mod 2³².
 
-This rule exists because a seed may change while drawing, so the compiler must never compute a random value ahead of time.
+This rule exists because a seed may change while drawing, so the compiler must never compute a
+random value ahead of time.
 
 ```{rule} random-never-folded
 A random value is known only while drawing ({doc}`binding-time`).
 ```
 
 So the same values of the seeds result in the same random values of one .mtpc, on every refresh and
-in every browser ({numref}`random-values`). Each random value is computed again when its seed holds
-a new value ({doc}`reactivity`). A change to the source that adds or removes a call of `rand`,
-`rand-int`, `choice` or `shuffled` before another such call changes the site of the later call
-({numref}`random-site`), and so its value, since the compiler counts the sites.
+in every browser ({numref}`random-values`). A change to the source that adds or removes a call of
+`rand`, `rand-int`, `choice` or `shuffled` before another such call changes the site of the later
+call ({numref}`random-site`), and so its value, since the compiler counts the sites.
 
 A roll is a write of `(next-seed s)` to a seed `s`, such as the write by the movement of a
-`(dice-roll s)` ({ref}`stdlib-rand`). So a roll changes the random values that are computed from
+`(dice-roll s)` ({numref}`rand-module`). So a roll changes the random values that are computed from
 `s`, and no others.
 
 ```{mtp-example}
@@ -472,12 +479,13 @@ This rule exists so that the compiler rejects an `=` or a `!=` whose arguments c
 So `(= p xs)`, with `p` a point and `xs` a list of ints, is a compile error, since a list of two
 numbers is not converted to a point.
 
-This rule exists to fix when two values are equal, so that every compiler and runtime reach the same result.
+This rule exists to fix when two values are equal, so that every compiler and runtime reach the same
+result.
 
 ```{rule} equality-by-content
-`=` and `!=` never result in `none`. A variable of type `color` or `font` is compared by the value
-that it holds in the {term}`live model`, never by a value that the page's CSS sets for it. `(= a b)` is
-true for two values `a` and `b` in these cases:
+A variable of type `color` or `font` is compared by the value that it holds in the
+{term}`live model`, never by a value that the page's CSS sets for it. `(= a b)` is true for two
+values `a` and `b` in these cases:
 
 | Type | `(= a b)` is true when |
 |---|---|
@@ -488,7 +496,7 @@ true for two values `a` and `b` in these cases:
 | `string` | the two have the same characters in the same order |
 | `point` | their `x` coordinates are equal, and their `y` coordinates are equal |
 | `list[T]` | they have the same length, and the items at each index are equal |
-| `color` | their channels `r`, `g`, `b` and `a` are equal where the page is light, and also where it is dark ({numref}`color-functions`) |
+| `color` | their channels `r`, `g`, `b` and `a` are equal where the page is light, and also where it is dark ({numref}`light-and-dark-values`) |
 | `font` | their family, style, weight and size are equal |
 | every other object | the two are the same object ({numref}`identity`) |
 ```
@@ -500,7 +508,8 @@ same attributes are not equal, since they are two objects.
 
 ### Matching
 
-This rule exists so that the runtime can recognize a value that a play or a stepper reached, even after small errors of rounding.
+This rule exists so that the runtime can recognize a value that a play or a stepper reached, even
+after small errors of rounding.
 
 ```{rule} matching
 Only the runtime matches values, and no form evaluates to whether two values match. Two values
@@ -522,8 +531,8 @@ The runtime matches values to read the step of a play or a stepper from the cont
 A function may call itself, directly, through other functions, or through a function value
 ({numref}`self-reference`). mtp has no other loops: the number of copies of a `foreach` is known
 when compiling, and `range` results in at most 1,000,000 items
-({numref}`expressions-that-evaluate-to-none`). So a chain of calls is the only computation that could go on
-without end.
+({numref}`expressions-that-evaluate-to-none`). So a chain of calls is the only computation that
+could go on without end.
 
 This rule exists so that folding a call of a function that calls itself always ends.
 
@@ -563,23 +572,26 @@ The spec sets no limit on the time that a computation takes.
 :::{admonition} Code differs
 :class: note
 While drawing, there is no limit on the depth of calls (`Runtime.call` in web/src/runtime.ts). Each
-call uses the JavaScript call stack, and a call that is too deep throws `RangeError: Maximum call
-stack size exceeded`, which is drawn in place of the {term}`view` or the control (`guard` in
-web/src/elements.ts). This happens past a depth of about 1740 in Node 26, and the depth depends on
-the browser. This breaks {numref}`no-errors-after-loading`. Bead mtp-ydd4.7.15.
+call uses the JavaScript call stack, and a call that is too deep throws
+`RangeError: Maximum call stack size exceeded`, which is drawn in place of the {term}`view` or the
+control (`guard` in web/src/elements.ts). With the function `down` above, this happens at a depth
+between 1,020 and 1,040 in Node 26.12, and the depth depends on the browser and on the function.
+This breaks {numref}`no-errors-after-loading`. Bead mtp-ydd4.7.15.
 :::
 
 (folding-and-drawing)=
 ## The same value when folded and while drawing
 
-This rule exists so that the reader sees the same page whether or not the compiler folds an expression.
+This rule exists so that the {term}`reader` sees the same page whether or not the compiler folds an
+expression.
 
 ```{rule} same-value-at-both-times
 An expression evaluates to the same value when it is folded as when it is computed while drawing,
 for the same values of everything that it reads ({numref}`evaluation-is-pure`).
 ```
 
-This rule exists so that the compiler and every runtime compute the result of each built-in function to the same bits.
+This rule exists so that the compiler and every runtime compute the result of each built-in function
+to the same bits.
 
 ```{rule} correctly-rounded-reals
 Each binary64 number in the result of a call of a built-in function is the binary64
@@ -594,9 +606,9 @@ result in exact values for multiples of 90 degrees, and `sum` results in the exa
 not in the result of adding its items one at a time.
 
 Rounding to the nearest binary64 number never puts two numbers in the opposite order, and neither
-does clamping to the number limit ({numref}`number-limit`). So a value computed when folding or while drawing lies
-within the range that the prover works out, when the prover computes each bound of the range in one
-of these two ways:
+does clamping to the {term}`number limit` ({numref}`number-limit`). So a value computed when folding
+or while drawing lies within the range that the {term}`prover` works out, when the prover computes
+each bound of the range in one of these two ways:
 
 - with the same function, for an end of an interval on which the exact function only rises or only
   falls
@@ -613,11 +625,12 @@ The compiler and the runtime differ in these places, which the rules above do no
 | the functions on reals other than `+`, `-`, `*`, `/`, `sqrt`, `sum`, `exp` and `log` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
 | `mod` of reals | exact | `a - b × ⌊a / b⌋`, so `(mod 5.5 0.1)` is 0 and not 0.0999999999999997 | mtp-ydd4.7.38 |
 
-So values of the functions in the second row are wrong in the last bits, which breaks
+So values of the functions in the first row are wrong in the last bits, which breaks
 {numref}`correctly-rounded-reals`. The compiler and the runtime differ for `sind` on 120 of 2,881
-angles from -360 to 360 degrees, a quarter of a degree apart, and for `sin`, `cos`, `tan`,
-`atan`, `asin` and `acos` in the last bits on 4 to 40 percent of 1,031 values from -8 to 8. `exp` and `log` are worked out to 60 decimal
-digits at both times and then rounded to the nearest binary64 number.
+angles from -360 to 360 degrees, a quarter of a degree apart. They differ in the last bits for
+`sin`, `cos`, `tan` and `atan` on 51, 40, 417 and 62 of 1,031 values evenly apart from -8 to 8, and
+for `asin` and `acos` on 7 and 27 of the 129 of those values that lie from -1 to 1. `exp` and `log`
+are worked out to 60 decimal digits at both times and then rounded to the nearest binary64 number.
 :::
 
 ## The number limit
