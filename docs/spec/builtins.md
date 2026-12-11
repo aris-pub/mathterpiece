@@ -16,7 +16,7 @@ the result type in words. The rule's table holds the value of a call and its ran
 - A call is accepted when some choice of types for its letters makes the type of each argument a
   {term}`subtype` of the type of its parameter, and each letter is then the narrowest such type. A
   letter is never a union that no argument's type already holds, so `(joined {1} {'a'})` is a
-  compile error.
+  {term}`compile error`.
 - A range written as "its type" is the range of the result type ({numref}`range-rules`).
 - An empty cell of a Range column stands for a result that has no range.
 - An end of a range written with π is the binary64 number nearest to its exact value.
@@ -28,7 +28,8 @@ state.
 
 ## Operators
 
-This rule exists to define the values of the built-in functions whose names are {term}`operators <operator>`.
+This rule exists to define the values of the built-in functions whose names are
+{term}`operators <operator>`.
 
 ```{rule} operators
 | Function | Arguments | Its value |
@@ -45,8 +46,8 @@ This rule exists to define the values of the built-in functions whose names are 
 The result type of `+`, `-`, `*`, `/`, `^` and `mod` is stated in {numref}`number-result-types`,
 and its range in {numref}`range-rules`. The arguments of `+` and `-` may also be points, and the
 arguments of `*` and `/` may be a point and a real ({numref}`point-arithmetic`). A call of `+`, `-`
-or `*` whose arguments are lists of numbers that all have the same known length evaluates to the
-list of the results for the items at each index. A call of `*` whose arguments are reals and one
+or `*` whose arguments are lists of numbers that all have the same {term}`known length` evaluates to
+the list of the results for the items at each index. A call of `*` whose arguments are reals and one
 list of numbers with a known length evaluates to the list of the items of the list, each multiplied
 by every real. Any other call of `+`, `-` or `*` that has a list among its arguments is a compile
 error. A call of `<`, `<=`, `>`, `>=` or `not` evaluates to a `bool`.
@@ -57,7 +58,8 @@ So `(+ {1 2} {10 20})` is `{11 22}`, `(* 2 {1 2})` is `{2 4}`, and `(mod -1 360)
 
 ## Colors
 
-This rule exists to define the light value and the dark value of a color, which the built-in functions on colors compute apart.
+This rule exists to define the light value and the dark value of a color, which each built-in
+function on colors computes separately.
 
 ```{rule} light-and-dark-values
 A color has two sets of the channels `r`, `g`, `b` and `a`: its light value, which is drawn on a
@@ -65,13 +67,14 @@ part of the page whose CSS `color-scheme` is light, and its dark value, which is
 whose `color-scheme` is dark. A built-in function on colors computes the light value of its result
 from the light values of its arguments, and its dark value from their dark values. Reading a channel
 of a color that is known when compiling ({numref}`known-when-compiling`) is a compile error when the
-light value and the dark value of that channel differ. Reading a channel of any other color gives
-the channel of its light value.
+light value and the dark value of that channel differ. Reading a channel of any other color
+evaluates to the channel of its light value.
 ```
 
 So `(color k const@(light-dark #'red' #'blue')) (real v const@k.r)` is a compile error, since `k.r`
-is 1 in the light value and 0 in the dark value. `(color k const@(light-dark #'ff0000' #'ff00ff'))
-(real v const@k.r)` gives `v` the value 1, since both values of `k` have the red channel 1.
+is 1 in the light value and 0 in the dark value.
+`(color k const@(light-dark #'ff0000' #'ff00ff')) (real v const@k.r)` declares a `v` that holds 1,
+since both values of `k` have the red channel 1.
 
 This rule exists to define the built-in functions that make colors.
 
@@ -87,7 +90,6 @@ This rule exists to define the built-in functions that make colors.
 
 (light-dark L:color D:color):color
 ```
-
 
 | Call | Its value |
 |---|---|
@@ -152,9 +154,9 @@ This rule exists to list the built-in functions on numbers.
 | `(lerp A B T)` | A + (B - A) × T for two numbers or two points, `(mix A B T)` ({numref}`color-functions`) for two colors, and for two lists of one length the list of the `lerp` of the items at each index, U being a type that `lerp` takes, with T clamped to the range 0 to 1 | its type |
 ````
 
-So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1 to 1, and the range of
-`(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`. `(sqrt j)` is a `real` whose range
-is 1 to 3, with `(real j 4 (>= 1) (<= 9))`.
+So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1
+to 1, and the range of `(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`. `(sqrt j)` is
+a `real` whose range is 1 to 3, with `(real j 4 (>= 1) (<= 9))`.
 
 ## Angles
 
@@ -264,13 +266,14 @@ This rule exists to define `polar` and `dist`, the built-in functions on points.
 | `(dist P Q)` | the distance between P and Q | from 0 to the upper end of the number limit |
 ````
 
-So `(polar 2 90)` is the point `[0 2]`. There is no `to-polar`: the attributes `mod` and `arg` of a
-point are its distance from `[0 0]` and its angle in degrees ({doc}`data-model`), so `p.mod` and
-`p.arg` evaluate to the R and the A of `(polar R A)` for the point `p`.
+So `(polar 2 90)` is the point `[0 2]`. There is no `to-polar`: `p.mod` and `p.arg`, the attributes
+`mod` and `arg` of a point `p` ({doc}`data-model`), evaluate to the R and the A of `(polar R A)` for
+the point `p`.
 
 ## Points on the box of a shape
 
-This rule exists to define the built-in functions that evaluate to a point on the box of a shape, so that one shape can be placed against another.
+This rule exists to define the built-in functions that evaluate to a point on the box of a shape, so
+that one shape can be placed against another.
 
 ````{rule} box-points
 ```mtp-sig
@@ -294,13 +297,12 @@ This rule exists to define the built-in functions that evaluate to a point on th
 ```
 
 `(like box-point)` stands for the arguments S and GAP that these functions share, and `box-point` is
-not a function. The top of the box
-of a shape ({numref}`shape-box`) is its side toward the larger y. `(top S)`, `(bottom S)`, `(left
-S)` and `(right S)` evaluate to the middle of the side of the box of S that is in the name of the
-function, and `(top-left S)`, `(top-right S)`, `(bottom-left S)` and `(bottom-right S)` to the
-corner of that box that is in the name of the function. Each result is then moved out from the box
-by GAP, past each side in the name of the function. Each result is a `point` in the frame of the
-expression that holds the call ({numref}`evaluation-is-pure`).
+not a function. The top of the box of a shape ({numref}`shape-box`) is its side toward the larger y.
+`(top S)`, `(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of the side of the box of
+S that is in the name of the function, and `(top-left S)`, `(top-right S)`, `(bottom-left S)` and
+`(bottom-right S)` to the corner of that box that is in the name of the function. Each result is
+then moved out from the box by GAP, past each side in the name of the function. Each result is a
+`point` in the frame of the expression that holds the call ({numref}`evaluation-is-pure`).
 ````
 
 So `(top-right p 0.05)` is 0.05 to the right of the box of `p` and 0.05 above it.
@@ -404,11 +406,12 @@ This rule exists to define the built-in functions that make a list from other li
 | `(repeated X N)` | the list of N items, each X | |
 ````
 
-So `(joined {1 2} {3})` is `{1 2 3}`, `(slice {5 6 7 8} 1 3)` is `{6 7}`, `(slice xs -2 xs.length)` is the
-last two items of `xs`, `(distinct {1 2 1 3})` is `{1 2 3}`, and `(distinct ps (key (fn p p.x)))` keeps the first point of
-`ps` at each x.
+So `(joined {1 2} {3})` is `{1 2 3}`, `(slice {5 6 7 8} 1 3)` is `{6 7}`, `(slice xs -2 xs.length)`
+is the last two items of `xs`, `(distinct {1 2 1 3})` is `{1 2 3}`, and
+`(distinct ps (key (fn p p.x)))` is the list of the first point of `ps` at each x.
 
-This rule exists to define the built-in functions that read the items of a list without calling a function on them.
+This rule exists to define the built-in functions that read the items of a list without calling a
+function on them.
 
 ````{rule} list-reading
 ```mtp-sig
@@ -428,7 +431,8 @@ This rule exists to define the built-in functions that read the items of a list 
 
 So `(has? {1 2 3} 2)` is `true`, and `(index {5 6 7} 7)` is 2.
 
-This rule exists to define `min` and `max`, which find the smallest and the largest of several numbers, or the item of a list with the smallest or the largest key.
+This rule exists to define `min` and `max`, which evaluate to the smallest and the largest of
+several numbers, or to the item of a list with the smallest or the largest key.
 
 ````{rule} min-and-max
 ```mtp-sig
@@ -447,10 +451,12 @@ This rule exists to define `min` and `max`, which find the smallest and the larg
 | `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | the range of the items of XS |
 ````
 
-So `(max g.r)` is the largest radius of the members of a group `g`, and `(min ps (key (fn p (dist p q))))`
-is the point of `ps` nearest to `q`. N is `int`, `ratio` or `real`, since complex numbers have no order.
+So `(max g.r)` is the largest radius of the members of a group `g`, and
+`(min ps (key (fn p (dist p q))))` is the point of `ps` nearest to `q`. N is `int`, `ratio` or
+`real`, since complex numbers have no order.
 
-This rule exists so that the prover can work out the ranges of the parameters of a function that is passed to a built-in function.
+This rule exists so that the {term}`prover` can work out the ranges of the parameters of a function
+that is passed to a built-in function.
 
 ```{rule} list-function-parameter-ranges
 The built-in functions `map`, `where`, `first`, `sorted`, `reduce`, `count`, `any` and `all` take a
@@ -465,7 +471,7 @@ includes `none` is a compile error, since `none` has no order and equals nothing
 This rule exists to state which calls of built-in functions evaluate to lists of a known length.
 
 ```{rule} builtin-known-lengths
-A call of `map`, `sorted` or `reversed` has the {term}`known length` of its list XS when XS has one,
+A call of `map`, `sorted` or `reversed` has the known length of its list XS when XS has one,
 and a call of `range` whose arguments are all known in the prove step has the number of its items as
 its known length. A call of `+`, `-` or `*` on lists has the known length of those lists when they
 have one. A call of `joined` has the sum of the known lengths of its lists when each has one, a call
@@ -478,7 +484,9 @@ So `(map {1 2 3} (fn k (* 2 k)))` has the known length 3.
 
 ## Strings
 
-This rule exists to define the two built-in functions into which every interpolated string is rewritten, so that the compiler and the runtime write the same text for each value.
+This rule exists to define the two built-in functions into which every
+{term}`interpolated string` is rewritten, so that the {term}`compiler` and the {term}`runtime` write
+the same text for each value.
 
 ````{rule} string-functions
 ```mtp-sig
@@ -511,8 +519,7 @@ This rule exists to define `steps`, which evaluates to an ease.
 
 `(steps N (at P))` evaluates to the `ease` ({numref}`the-types`) whose value at a time t is the
 number of the N times P / N, (1 + P) / N, and so on up to (N - 1 + P) / N, that are at t or before
-it, divided by N. A call of `steps`
-whose N or P is not known when compiling is a compile error.
+it, divided by N. A call of `steps` whose N or P is not known when compiling is a compile error.
 ````
 
 So `(steps 1 (at P))` is 0 before P and 1 from P on.
