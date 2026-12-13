@@ -35,9 +35,7 @@ signature is ({ref}`signatures`):
 ```
 
 The runtime draws the scene over its `background` in each canvas. A `background` of `none`, the
-default, is transparent. The frame of the scene applies as {numref}`frames` states.
-A variable declared in the body is not an attribute of the scene: it is read by its name, as a
-variable declared at the top level is ({numref}`scopes`).
+default, is transparent.
 ````
 
 So `(scene s (scale-y -1) …)` has y pointing down, as in SVG, while everything in the scene is
