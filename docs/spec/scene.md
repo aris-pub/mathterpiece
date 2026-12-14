@@ -45,9 +45,8 @@ The compiler rejects a read of a variable through the scene: with `(scene s (rea
 the error "the scene has no attribute 'k'". Bead mtp-ydd4.7.112.
 :::
 
-So `(scene s (scale-y -1) …)` has y pointing down, as in SVG, while everything in the scene is still
-written, read and written to in the coordinates of the scene. With `(scene s (real k 2) (circle
-c))`, `s.k` is 2, as `k` is, and `s.c` is the circle `c` ({numref}`members`).
+So with `(scene s (real k 2) (circle c))`, `s.k` is 2, as `k` is, and `s.c` is the circle `c`
+({numref}`members`).
 
 This rule exists to define the tree of the scene and its groups, which sets what each group holds
 and the order in which the runtime draws shapes.
@@ -341,6 +340,8 @@ from the nearest out, and last the frame of the scene. `(shift P)` sets `shift-x
 ```
 
 So `(group g (shift-x 5) (circle p (x 1)))` draws `p` at x 6, while the attribute `p.x` holds 1.
+With `(scene s (scale-y -1) (circle c (y 1)))`, the runtime draws `c` one unit below the origin,
+where SVG has it, and `c.y` is still 1.
 
 :::{admonition} Open question Q-world-model-1
 :class: warning
