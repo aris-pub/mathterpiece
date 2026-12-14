@@ -35,11 +35,19 @@ signature is ({ref}`signatures`):
 ```
 
 The runtime draws the scene over its `background` in each canvas. A `background` of `none`, the
-default, is transparent.
+default, is transparent. Each variable declared in the body is an attribute of the scene, labelled
+with its name.
 ````
 
-So `(scene s (scale-y -1) …)` has y pointing down, as in SVG, while everything in the scene is
-still written, read and written to in the coordinates of the scene.
+:::{admonition} Code differs
+:class: note
+The compiler rejects a read of a variable through the scene: with `(scene s (real k 2))`, `s.k` is
+the error "the scene has no attribute 'k'". Bead mtp-ydd4.7.112.
+:::
+
+So `(scene s (scale-y -1) …)` has y pointing down, as in SVG, while everything in the scene is still
+written, read and written to in the coordinates of the scene. With `(scene s (real k 2) (circle
+c))`, `s.k` is 2, as `k` is, and `s.c` is the circle `c` ({numref}`members`).
 
 This rule exists to define the tree of the scene and its groups, which sets what each group holds
 and the order in which the runtime draws shapes.
