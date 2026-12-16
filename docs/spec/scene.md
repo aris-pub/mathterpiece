@@ -146,14 +146,20 @@ This rule exists to fix the named arguments of each kind of shape, their types a
 
 ````{rule} shape-signatures
 These are the signatures of the shapes that are not groups. Each named argument in them is an
-attribute of the shape, of the type and with the default in the signature. `(like shape)`
-stands for the arguments of {numref}`shape-arguments`, and `(like positioned)` stands for
-`(x:real 0) (y:real 0)`. The signatures of the first group have `x` and `y` among their arguments.
-The signatures of the second group have points instead, and no `x` or `y`, but the shapes of the
-second group still have the attributes `x` and `y`, which are worked out from their points
-({numref}`positions`):
+attribute of the shape, of the type and with the default in the signature. `(like shape)` stands for
+the arguments of {numref}`shape-arguments`, `(like positioned)` stands for `(x:real 0) (y:real 0)`,
+and `(like headed)` stands for the arguments of `headed` at the top of the listing. The shapes that
+take points have no `x` or `y` among their arguments, but they still have the attributes `x` and
+`y`, which are worked out from their points ({numref}`positions`):
 
 ```mtp-sig
+; the named arguments that (like headed) stands for
+
+(headed NAME
+  (head-start:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
+  (head-end:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
+  (head-size:nonneg 1))
+
 ; the shapes that take x and y
 
 (circle NAME (like shape) (like positioned)
@@ -172,13 +178,10 @@ second group still have the attributes `x` and `y`, which are worked out from th
   (ry:nonneg 1)
   (doc:string ''))
 
-(arc NAME (like shape) (like positioned)
+(arc NAME (like shape) (like positioned) (like headed)
   (r:nonneg 1)
   (from:real 0)
   (to:real 360)
-  (head-start:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
-  (head-end:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
-  (head-size:nonneg 1)
   (doc:string ''))
 
 (ring NAME (like shape) (like positioned)
@@ -196,12 +199,9 @@ second group still have the attributes `x` and `y`, which are worked out from th
 
 ; the shapes that take points
 
-(line NAME (like shape)
+(line NAME (like shape) (like headed)
   (from:point [0 0])
   (to:point [1 0])
-  (head-start:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
-  (head-end:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
-  (head-size:nonneg 1)
   (doc:string ''))
 
 (triangle NAME (like shape)
@@ -210,24 +210,18 @@ second group still have the attributes `x` and `y`, which are worked out from th
   (c:point [0 1])
   (doc:string ''))
 
-(polyline NAME (like shape)
+(polyline NAME (like shape) (like headed)
   (points:list[point] {})
-  (head-start:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
-  (head-end:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
-  (head-size:nonneg 1)
   (doc:string ''))
 
 (polygon NAME (like shape)
   (points:list[point] {})
   (doc:string ''))
 
-(bezier NAME (like shape)
+(bezier NAME (like shape) (like headed)
   (from:point [0 0])
   (to:point [1 0])
   (controls:list[point] {[0.5 1]})
-  (head-start:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
-  (head-end:(string|none (one-of 'dart' 'curved' 'open' 'bar' 'dot')) none)
-  (head-size:nonneg 1)
   (doc:string ''))
 ```
 ````
