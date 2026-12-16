@@ -6,13 +6,22 @@ This page defines formulas, their terms and displays. A display is a {term}`view
 
 ## Formulas and terms
 
-This rule exists so that every term of a formula is known when compiling.
+This rule exists to fix the arguments of a formula, and the terms that its string marks.
 
-```{rule} formula-terms
-A formula's string is its {term}`positional argument`, any {term}`expression` that evaluates to a
-string known when compiling. The formula has a term `N` for each `\term{N}{…}` in it, and terms may
-nest. A string that marks one name twice is a {term}`compile error`.
+````{rule} formula-terms
+A formula has this signature ({ref}`signatures`):
+
+```mtp-sig
+(formula NAME TEX:string
+  (defaults ITEMS:(A V)+)
+  (doc:string '')
+  BODY:(term|exists-when|variable|let|foreach)*)
 ```
+
+`TEX`, the string of the formula, is any {term}`expression` that evaluates to a string known when
+compiling. The formula has a term `N` for each `\term{N}{…}` in `TEX`, and terms may nest. A string
+that marks one name twice is a {term}`compile error`.
+````
 
 So `\term{all}{\frac{\term{top}{a}}{b}}` marks the term `all` and, inside it, the term `top`.
 
@@ -56,11 +65,9 @@ A `(defaults (A V)…)` in a formula sets `A` to `V` on each term whose `(term �
 `A`, or that has no `(term …)` form.
 ```
 
-The `(defaults …)` of a formula is a {term}`named argument`, so it must come after the string and
-before the {term}`body` ({numref}`named-arguments-first`). The body may hold `(term …)` forms,
-`exists-when` forms and {term}`variables <variable>`. So
-`(formula f $'\term{a}{x}' (defaults (padding 3)) (term a (fill #'red')))` is allowed, and the same
-formula with the string after the `(defaults …)`, or after a `(term …)`, is a compile error.
+So by {numref}`named-arguments-first`, `(formula f $'\term{a}{x}' (defaults (padding 3)) (term a
+(fill #'red')))` is allowed, and the same formula with the string after the `(defaults …)`, or after
+a `(term …)`, is a compile error.
 
 :::{admonition} Code differs
 :class: note

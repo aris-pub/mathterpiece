@@ -154,9 +154,8 @@ LISTENER_HEADS = frozenset(
 CONDITION_HEADS = frozenset({">=", ">", "<=", "<", "length", "one-of", "const"})
 # (like positioned) stands for (x:real 0) (y:real 0) (docs/spec/scene.md).
 EXTRA_LIKES = {"positioned": {"x": {"value": "real"}, "y": {"value": "real"}}}
-# Named arguments that a rule states but no signature block lists: the defaults of a formula
-# (Rule formula-defaults).
-EXTRA_NAMED = {"formula": {"defaults": {"args": []}}}
+# Named arguments that a rule states but no signature block lists.
+EXTRA_NAMED: dict = {}
 
 
 def resolve(forms: tuple[Node, ...], path: Path | None = None, library: Path = LIBRARY) -> Resolved:
