@@ -1,4 +1,4 @@
-"""Conformance tests of the rule paint-attributes (docs/spec/scene.md).
+"""Conformance tests of the rule shape-attributes (docs/spec/scene.md).
 
 What the runtime draws for each attribute is tested only through the .mtpc, which holds the value
 of each attribute that the runtime reads."""
@@ -6,7 +6,7 @@ of each attribute that the runtime reads."""
 from ._shared import accepted, compile_error, free, mtpc, pytest, rule, scene, writes
 
 
-@rule("paint-attributes")
+@rule("shape-attributes")
 class TestPaintAttributes:
     def test_dash_sets_dash_and_dash_offset(self):
         d = mtpc(scene("(circle c (stroke #'000000') (dash {4 2} 3))"))

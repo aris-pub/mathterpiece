@@ -120,7 +120,7 @@ an attribute of the shape.
 This rule exists to fix what each attribute of `(like shape)` does to how the runtime draws the
 shape.
 
-```{rule} paint-attributes
+```{rule} shape-attributes
 The attributes of `(like shape)` other than `shift-x`, `shift-y`, `rotate`, `scale-x` and `scale-y`
 mean the following.
 

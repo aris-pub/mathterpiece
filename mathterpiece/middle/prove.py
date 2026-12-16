@@ -5671,7 +5671,7 @@ class _Prover:
         """A shape or a term has only the attributes of its kind (Rule form-types)."""
         named = set(_merged(kind)["named"])
         if kind != "term":
-            # Those that no named argument sets alone (Rules frames, paint-attributes and
+            # Those that no named argument sets alone (Rules frames, shape-attributes and
             # shape-signatures).
             named |= {"shift", "dash-offset"} | ({"value"} if kind == "text" else set())
         if label not in named and label not in SHAPE_ATTRIBUTES.get(kind, ()):
@@ -7390,7 +7390,7 @@ def _shape_attributes() -> dict[str, dict[str, Type]]:
             label: signature_type(spec["value"]) for label, spec in named.items() if "value" in spec
         }
         if "dash" in named:
-            # (dash L O) sets two attributes (Rule paint-attributes).
+            # (dash L O) sets two attributes (Rule shape-attributes).
             lengths, offset = (signature_type(a["type"]) for a in named["dash"]["args"])
             attrs.update({"dash": lengths, "dash-offset": offset})
         attrs.update({"x": REAL, "y": REAL, "pos": POINT, "name": STRING})
