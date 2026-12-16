@@ -321,14 +321,14 @@ heads, so a change of its `drawn` changes nothing on screen.
 
 ## Frames
 
-This rule exists to fix how the frames of a shape and of the collections that hold it place the
-shape in the scene.
+This rule exists to fix how the frames of a shape and of the groups that hold it place the shape in
+the scene.
 
 ```{rule} frames
-The frame of a shape, a collection or the scene is its `shift-x`, `shift-y`, `rotate`, `scale-x`
-and `scale-y` ({doc}`data-model`). The runtime draws a shape by applying its own frame to everything
-that its attributes place, its position included, then the frame of each collection that it is in,
-from the nearest out, and last the frame of the scene. `(shift P)` sets `shift-x` to the x of P and
+The frame of a shape, a group or the scene is its `shift-x`, `shift-y`, `rotate`, `scale-x` and
+`scale-y` ({doc}`data-model`). The runtime draws a shape by applying its own frame to everything
+that its attributes place, its position included, then the frame of each group that it is in, from
+the nearest out, and last the frame of the scene. `(shift P)` sets `shift-x` to the x of P and
 `shift-y` to its y, and a form that has `shift` with `shift-x` or `shift-y` is a compile error.
 ```
 
@@ -342,7 +342,7 @@ The order in which the parts of one frame apply, and the point about which `rota
 apply, are not decided. The options:
 
 - (a) As the compiler does today with a `translate` and a `transform`: the shift first, then the
-  rotation and the scales, about the origin of the frame of the collection.
+  rotation and the scales, about the origin of the frame of the group.
 - (b) As CSS applies its `translate`, `rotate` and `scale` properties: the scales first, then the
   rotation, then the shift, so that a shape turns about its own origin.
 :::
