@@ -328,23 +328,22 @@ the scene.
 The frame of a shape, a group or the scene is its `shift-x`, `shift-y`, `rotate`, `scale-x` and
 `scale-y` ({doc}`data-model`). The runtime draws a shape by applying its own frame to everything
 that its attributes place, its position included, then the frame of each group that it is in, from
-the nearest out, and last the frame of the scene. `(shift P)` sets `shift-x` to the x of P and
-`shift-y` to its y, and a form that has `shift` with `shift-x` or `shift-y` is a compile error.
+the nearest out, and last the frame of the scene. Within one frame, the runtime applies `scale-x`
+and `scale-y` first, then `rotate`, both about the point `[0 0]` of the coordinates of the shape,
+the group or the scene, and then the shift, as CSS applies its `scale`, `rotate` and `translate`
+properties. `(shift P)` sets `shift-x` to the x of P and `shift-y` to its y, and a form that has
+`shift` with `shift-x` or `shift-y` is a compile error.
 ```
 
-So `(group g (shift-x 5) (circle p (x 1)))` draws `p` at x 6, while the attribute `p.x` holds 1.
-With `(scene s (scale-y -1) (circle c (y 1)))`, the runtime draws `c` one unit below the origin,
-where SVG has it, and `c.y` is still 1.
+So `(group g (shift-x 5) (circle p (x 1)))` draws `p` at x 6, while the attribute `p.x` holds 1, and
+`(group g (shift-x 5) (rotate 90) (circle c))` draws `c` at `[5 0]`: the group turns in place, and
+the shift then moves its origin. With `(scene s (scale-y -1) (circle c (y 1)))`, the runtime draws
+`c` one unit below the origin, where SVG has it, and `c.y` is still 1.
 
-:::{admonition} Open question Q-world-model-1
-:class: warning
-The order in which the parts of one frame apply, and the point about which `rotate` and the scales
-apply, are not decided. The options:
-
-- (a) As the compiler does today with a `translate` and a `transform`: the shift first, then the
-  rotation and the scales, about the origin of the frame of the group.
-- (b) As CSS applies its `translate`, `rotate` and `scale` properties: the scales first, then the
-  rotation, then the shift, so that a shape turns about its own origin.
+:::{admonition} Code differs
+:class: note
+The runtime applies the shift of a shape or a group first, then its scales, then its rotation. Bead
+mtp-ydd4.7.113.
 :::
 
 ## Collections
