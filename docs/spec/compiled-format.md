@@ -426,7 +426,7 @@ Every listener has `"conditions"` ({numref}`mtpc-writer-conditions`), except `on
 | `on-pointermove` | `"shape"`: an id or `null`. `"view"`: the id of a canvas or `null`, exactly one of the two not `null`. `"target"` and `"map"`, or `"animation"`, as for `on-drag`. `"active"`. `"stop-propagation"`: a bool, free, started or bound, or `null` |
 | `on-click`, `on-release`, `on-dragstart`, `on-dragend` | `"shape"`: the id of a shape, or for `on-click`, of a term. `"animation"`: an id. `"active"`. `"stop-propagation"`, as for `on-pointermove` |
 | `on-enter`, `on-leave` | `"shape"`: the id of a shape or of a term. `"animation"`: an id. `"active"` |
-| `on-show`, `on-hide` | `"shape"`: the id of a shape, its source ({numref}`show-and-hide`). `"animation"`: an id, whose movements write only to the stand-in of the shape in the canvas of `"in"` ({numref}`stand-ins`). No `"active"` and no `"priority"` |
+| `on-show`, `on-hide` | `"shape"`: the id of a shape, its source ({numref}`show-and-hide-sources`). `"animation"`: an id, whose movements write only to the stand-in of the shape in the canvas of `"in"` ({numref}`stand-ins`). No `"active"` and no `"priority"` |
 | `on-view`, `on-ready` | `"view"`: the id of a canvas. `"animation"`: an id. `"active"` |
 | `on-live`, `on-quiet` | `"view"`: the id of a view. `"animation"`: an id. `"active"`. The view of every `on-quiet` also has an `on-live` ({numref}`on-quiet-needs-on-live`) |
 
