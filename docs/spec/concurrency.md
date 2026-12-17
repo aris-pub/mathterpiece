@@ -129,7 +129,7 @@ container.
 
 ```{rule} write-decision
 The runtime decides each write of a writer A to a container v, after the guards of A have limited it
-({numref}`guard-limits`), as follows:
+({numref}`guard-limits`), by these steps, in order:
 
 1. The runtime rejects the write when v has an owner B other than A ({numref}`owners`), and A has a
    lower priority than B, or the same priority and was triggered before B.

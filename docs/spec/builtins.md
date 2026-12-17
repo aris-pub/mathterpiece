@@ -514,13 +514,13 @@ mtp-ydd4.7.129.
 This rule exists to state which calls of built-in functions evaluate to lists of a known length.
 
 ```{rule} builtin-known-lengths
-A call of `map`, `sorted` or `reversed` has the known length of its list XS when XS has one,
+A call `(map XS F)`, `(sorted XS F)` or `(reversed XS)` has the known length of XS when XS has one,
 and a call of `range` whose arguments are all known in the prove step has the number of its items as
 its known length. A call of `+`, `-` or `*` on lists has the known length of those lists when they
 have one. A call of `joined` has the sum of the known lengths of its lists when each has one, a call
-of `repeated` whose N is known in the prove step has the known length N, and a call of `slice` whose
-XS has a known length and whose FROM and TO are known in the prove step has the number of its items
-as its known length. No other call of a built-in function has a known length.
+`(repeated X N)` whose N is known in the prove step has the known length N, and a call `(slice XS
+FROM TO)` whose XS has a known length and whose FROM and TO are known in the prove step has the
+number of its items as its known length. No other call of a built-in function has a known length.
 ```
 
 So `(map {1 2 3} (fn k (* 2 k)))` has the known length 3.
