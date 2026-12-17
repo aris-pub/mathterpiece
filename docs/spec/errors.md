@@ -94,7 +94,8 @@ no message in this spec yet.
 | {numref}`formula-latex` | prove | the string of a formula, or a `tex` known when compiling, cannot be typeset with the commands of the rule | |
 | {numref}`terms` | prove | a formula has two `(term N …)` forms for one term N | |
 | {numref}`term-exists` | prove | a formula has two `(exists-when N C)` for one term N | |
-| {numref}`term-text` | prove | the `(term N …)` form of a term that holds other terms has a `TEX` | |
+| {numref}`term-text` | prove | the `(term N …)` form of a term that holds other terms has a string | |
+| {numref}`formula-defaults` | prove | a `(defaults …)` in a formula sets an `A` that is not a named argument of a term | "A is not an argument of a term" |
 | {numref}`display-signature` | prove | the `kind` of a display is not known when compiling | "the kind of a display is known when compiling" |
 | {numref}`display-signature` | prove | the `kind` of a display is not `'block'` or `'inline'` | "the kind of a display is 'block' or 'inline'" |
 | {numref}`display-signature` | prove | a display has no `FORMULA` | "a display takes its formula" |

@@ -75,3 +75,7 @@ class TestFormulaTerms:
     )
     def test_a_string_not_known_when_compiling_or_not_a_string(self, src):
         compile_error(src)
+
+    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.117: the .mtpc holds no such term")
+    def test_a_string_read_from_a_const_variable_marks_its_terms(self):
+        assert terms("(string t const@$'\\term{a}{x}') (formula f t)") == ["a"]
