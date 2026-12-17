@@ -110,9 +110,8 @@ the movement starts writes to nothing for its whole duration, also when the shap
 while the movement runs.
 ```
 
-So with `(circle|none c (r 1))` and `(exists-when c on)`, a press of
-`(button b (move c.r (to 3) (duration 1)))` while `on` is false changes nothing, and `c.r` is still
-1 when `on` becomes true.
+So a press of `(button b (move c.r (to 3) (duration 1)))` while `on` is false changes nothing, for
+`(circle|none c (r 1))` and `(exists-when c on)`, and `c.r` is still 1 when `on` becomes true.
 
 This rule exists because the containers that a spread stands for may hold different values, and a
 movement starts at one value.
@@ -123,9 +122,9 @@ containers that the spread stands for ({numref}`target-containers`), in the orde
 runtime draws their shapes ({numref}`members`).
 ```
 
-So with `(group g (rect q) (circle a (r 1)) (circle e (r 2)))`, the movement
-`(move g.r (to 3) (duration 1))` starts at 1, the `r` of `a`, and writes each of its values to `a.r`
-and to `e.r`.
+So the movement `(move g.r (to 3) (duration 1))` starts at 1, the `r` of `a`, for
+`(group g (rect q) (circle a (r 1)) (circle e (r 2)))`, and writes each of its values to `a.r` and
+to `e.r`.
 
 :::{admonition} Code differs
 :class: note
@@ -330,7 +329,7 @@ never ends.
 ```
 
 So `(in-order a b)` lasts as long as `a` and `b` together, and `(at-once a b)` as long as the longer
-of the two. With `(movement grow c.r (to 2) (duration 1))`, `grow.duration` is 1, and
+of the two. `grow.duration` is 1 for `(movement grow c.r (to 2) (duration 1))`, and
 `(. (in-order (rounds none) grow) 'duration')` is `none`, so a variable that holds it is declared
 `real|none`.
 
@@ -488,8 +487,9 @@ those writes is a write of the play or the stepper, limited by its guards
 ({numref}`guard-limits`) and decided by {numref}`write-decision`.
 ```
 
-So for `(play p (in-order (move k (from 0) (to 1) (duration 1)) (move j (to 5) (duration 1))))`,
-state 0 holds 0 for `k`, since a `from` is a jump ({numref}`sugar-rewrites`), state 1 holds 1 for
+So state 0 of
+`(play p (in-order (move k (from 0) (to 1) (duration 1)) (move j (to 5) (duration 1))))` holds 0 for
+`k`, since a `from` is a jump ({numref}`sugar-rewrites`), state 1 holds 1 for
 `k`, and state 2 holds 1 for `k` and 5 for `j`. No state holds a value for a container that the
 movements write to only with no `to`.
 
@@ -565,10 +565,11 @@ This rule exists so that the reader can move a play to any time of its effect by
 
 ```{rule} play-scrub
 A press on the bars of a play, followed by a motion of the pointer that is not part of a tap
-({numref}`play-bars`), is a drag of the bars. The drag triggers the play at that motion, with the
-priority 700 when the play has no `(priority …)`, and the play does not execute its effect with the
-clock while the drag lasts. At each motion of the pointer, the time of the play becomes the time T
-at the share of the width of the bar under the pointer, or nearest to it, where the pointer is.
+({numref}`play-bars`), is a drag of the bars. The drag triggers the play at that motion, as a
+gesture that the reader holds ({numref}`writer-effects`), and the play does not execute its effect
+with the clock while the drag lasts. The time of the play becomes, at each motion of the pointer,
+the time T at the share of the width of the bar under the pointer, or nearest to it, where the
+pointer is.
 `bar-i` of a play with `(buttons true)` runs from the start of step i to its end without its rest
 ({numref}`play-rest`), and the one bar of any other play from the start of the first round of the
 effect to its end. The runtime then sets state i - 1, for the step i that T is in

@@ -123,8 +123,9 @@ and for every other listener, each time that it is triggered.
 ````
 
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
-an `on-drag` is an `instant`, a movement whose duration is 0 ({numref}`interfaces`). With a group
-`g` and a free `n`, `(on-click g[n] …)` is a compile error, and with a const `n` it is not.
+an `on-drag` is an `instant`, a movement whose duration is 0 ({numref}`interfaces`).
+`(on-click g[n] …)` is a compile error for a group `g` and a free `n`, and is not one for a const
+`n`.
 
 :::{admonition} Code differs
 :class: note
