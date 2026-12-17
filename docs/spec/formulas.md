@@ -183,18 +183,17 @@ A display has this signature:
   LISTENERS:(on-click|on-drag|on-enter|on-leave|on-live|on-quiet|let|foreach)*)
 ```
 
-`FORMULA` is the formula that the runtime shows, and a display with no `FORMULA` is a compile
-error. A `kind` that is not known when compiling ({numref}`known-when-compiling`) is a compile
-error. The runtime shows the formula on its own line with `'block'`, and inside the sentence around
-the display with `'inline'`. `LISTENERS` are the {term}`listeners <listener>` of the display
-({numref}`listeners-in-views`). A form whose {term}`head` is not an argument of a display, and does
-not name a {term}`declaration`, is a compile error that names the head.
+`FORMULA` is the formula that the runtime shows. A `kind` that is not known when compiling
+({numref}`known-when-compiling`) is a compile error. The runtime shows the formula on its own line
+with `'block'`, and inside the sentence around the display with `'inline'`. `LISTENERS` are the
+{term}`listeners <listener>` of the display ({numref}`listeners-in-views`).
 ````
 
-So with `(display d f (kind 'inline'))`, the runtime shows `f` inside a sentence. With
-`(string k 'block')` and a text field that writes to `k`, `(display d f (kind k))` is a compile
-error. `(display d)` and `(display d f (label 'f'))` are compile errors too, the second with the
-message "a display has no argument 'label'". With two formulas `f` and `g` and `(bool on true)`,
+So with `(display d f (kind 'inline'))`, the runtime shows `f` inside a sentence. With `(string k
+'block')` and a text field that writes to `k`, `(display d f (kind k))` is a compile error.
+`(display d)` is a compile error, since `FORMULA` has no `?` in the signature and so may not be left
+out ({numref}`form-template`), and `(display d f (label 'f'))` is one, since the body of a display
+holds no `(label …)` ({numref}`contexts`). With two formulas `f` and `g` and `(bool on true)`,
 `(display d (if on f g))` shows `f` while `on` is true and `g` while it is false.
 
 :::{admonition} Code differs

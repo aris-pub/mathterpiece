@@ -245,9 +245,7 @@ A canvas has this signature ({ref}`signatures`):
 ```
 
 `ITEMS` are the listeners of the canvas ({numref}`listeners-in-views`) and the expressions whose
-values the runtime draws: each evaluates to a shape, the scene, a list of shapes or `none`. A form
-in the body whose head is not an argument of a canvas, and does not name a declaration, is a compile
-error that names the head.
+values the runtime draws: each evaluates to a shape, the scene, a list of shapes or `none`.
 ````
 
 So `(canvas v (x -3) (y -2) (width 6) (height 4) (pan true) s)` draws the scene `s`, and
@@ -266,10 +264,8 @@ A readout has this signature:
   LISTENERS:(on-live|on-quiet|let|foreach)*)
 ```
 
-`VALUE` is the text that the runtime shows, and a readout with no `VALUE` is a compile error. `font`
-is the font of the text ({numref}`font-parts`). `LISTENERS` are the listeners of the readout
-({numref}`listeners-in-views`). A form whose head is not an argument of a readout, and does not name
-a declaration, is a compile error that names the head.
+`VALUE` is the text that the runtime shows. `font` is the font of the text ({numref}`font-parts`).
+`LISTENERS` are the listeners of the readout ({numref}`listeners-in-views`).
 ````
 
 So with `(real a 1)`, `(readout r f'a = {a:.2f}')` shows `a = 1.00`, and `(readout r)` and
