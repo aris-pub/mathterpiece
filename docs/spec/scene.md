@@ -512,7 +512,7 @@ evaluates to `none`. Every shape in a group declared with `H|none` is of a type 
 
 So with `(bool on true)`, `(circle|none c (r 1)) (exists-when c on)` is drawn only while `on` is
 true, and `(+ c.r 1)` has the type `real|none`. An `exists-when` in a formula names a term
-({numref}`terms`).
+({numref}`term-exists`).
 
 ## Shapes declared with a motif or a variant
 

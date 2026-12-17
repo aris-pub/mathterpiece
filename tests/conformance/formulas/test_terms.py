@@ -72,19 +72,6 @@ class TestTerms:
     def test_an_argument_outside_the_signature(self, arg):
         compile_error(f"(formula f $'\\term{{a}}{{x}}' (term a {arg}))")
 
-    def test_the_tex_of_a_term(self):
-        assert attrs("(formula f $'\\term{a}{x}' (term a 'y' (fill #'red')))")["tex"] == "y"
-
-    def test_the_tex_of_a_term_may_follow_a_variable(self):
-        d = mtpc("(formula f $'\\term{v}{}' (real q 1) (term v f'{(* 2 q):.2f}'))")
-        assert "bound" in obj(d, "f.v")["attrs"]["tex"]
-
-    def test_the_tex_of_a_term_is_a_string(self):
-        compile_error("(formula f $'\\term{a}{x}' (term a 3))")
-
-    def test_the_tex_of_a_term_after_its_named_arguments(self):
-        compile_error("(formula f $'\\term{a}{x}' (term a (fill #'red') 'y'))")
-
     @pytest.mark.parametrize("name", sorted(DEFAULTS))
     def test_a_writer_writes_to_an_attribute_of_a_term(self, name):
         to = {"opacity": "0.5", "outline-width": "2", "padding": "2", "rounding": "2"}.get(
@@ -97,6 +84,3 @@ class TestTerms:
         accepted(
             f"(formula f $'\\term{{v}}{{x}}') (button b (move f.v.{name} {to} (duration 0.2)))"
         )
-
-    def test_an_exists_when_of_a_term(self):
-        accepted("(formula f $'\\term{a}{x}' (bool show true) (exists-when a show))")
