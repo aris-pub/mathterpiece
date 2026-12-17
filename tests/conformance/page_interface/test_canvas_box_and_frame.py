@@ -41,7 +41,8 @@ class TestCanvasFit:
 @rule("canvas-frame")
 class TestCanvasFrame:
     def test_shift_sets_shift_x_and_shift_y(self):
-        assert canvas("(canvas v (shift [1 2]) s)") == canvas("(canvas v (shift-x 1) (shift-y 2) s)")
+        with_shift = canvas("(canvas v (shift [1 2]) s)")
+        assert with_shift == canvas("(canvas v (shift-x 1) (shift-y 2) s)")
 
     @pytest.mark.parametrize("other", ["(shift-x 2)", "(shift-y 2)"])
     def test_shift_with_shift_x_or_shift_y(self, other):

@@ -5,11 +5,10 @@ writes.
 
 ## What every control takes
 
-This rule exists so that every control takes the same common arguments, which the signatures below
-then need not repeat.
+This rule exists to fix the arguments that every control shares.
 
 ````{rule} control-arguments
-Every control takes these arguments, which the signatures below write as `(like control)`:
+`(like control)` stands for these arguments, which the signature of every control holds:
 
 ```mtp-sig
 (control
@@ -21,28 +20,29 @@ Every control takes these arguments, which the signatures below write as `(like 
   CONDITIONS:bool*)
 ```
 
-`label` is the text shown with the control. `VIEWS` are the views that the control belongs to
-({numref}`listeners-in-views`). `CONDITIONS` are the {term}`guards <guard>` of the control
+`label` is the text that the page shows with the control. `VIEWS` are the views that the control
+belongs to ({numref}`control-folding`). `CONDITIONS` are the {term}`guards <guard>` of the control
 ({numref}`writer-guards`).
 ````
 
 ## Jumpers and movers
 
-This rule exists to separate the controls that write to a container directly from those that play
-a movement, since the runtime handles the two kinds differently.
+This rule exists to separate the controls that write a value at once from those that execute a
+movement.
 
 ```{rule} jumpers-and-movers
-A control is a `jumper` or a `mover` ({numref}`the-types`). A jumper names one {term}`container`,
-its target, and writes a value to it by a jump each time the {term}`reader` acts on it, with no
-{term}`movement`. A mover takes a movement, its effect, and plays it when the reader acts on it.
+A control is a `jumper` or a `mover` ({numref}`the-types`). A jumper has a target, a
+{term}`container` to which it writes a value at once each time that the {term}`reader` acts on it,
+and a range slider has two targets. A mover has an effect, a {term}`movement` that the
+{term}`runtime` executes when the reader acts on the mover.
 ```
 
-So a slider writes its number at once, wherever the reader drags its thumb, and a button plays a
+So a slider writes its number at once, wherever the reader drags its thumb, and a button executes a
 movement that may take any time.
 
 ## The jumpers
 
-This rule exists to fix the arguments of each jumper, so that the compiler can check every control
+This rule exists to fix the arguments of each jumper, so that the compiler can check every jumper
 in a source.
 
 ````{rule} jumper-signatures
@@ -87,127 +87,195 @@ in a source.
   OPTIONS:opt+)
 ```
 
-`TARGET:modular` is a target whose type is a modular type, written with the head `modular`. The
-`TARGET` of a select is a container of any type, and the `TARGET` of a multi-select is a container
-whose type is a list.
+`TARGET` is the target of the jumper, and `LOW` and `HIGH` are the low target and the high target of
+a range slider. `TARGET:modular` is a target whose type is a modular type, written with the head
+`modular`. The `TARGET` of a select is a container of any type, and the `TARGET` of a multi-select
+is a container whose type is a list. `OPTIONS` are the options of the select or the multi-select.
 ````
 
-This rule exists so that the runtime draws and handles a slider and a dial the same way, apart from
-wrapping.
+This rule exists to fix where the thumb of a slider and of a dial stands, and at which values it
+stops.
 
 ```{rule} slider-and-dial
-A slider and a dial are one control on two kinds of number. The thumb of a slider runs along a
-straight track from `from` to `to`. The thumb of a dial runs around a ring, one full turn covering
-the interval of its modular type, so it wraps. On both:
-
-- The reader clicks on the track or the ring to move the thumb there, drags the thumb, or steps it
-  with the arrow keys.
-- A `step` or a `ticks` that is 0 or below is a {term}`compile error`.
-- The thumb of a control with `(step s)` stops every s from the start, and an arrow key moves it one
-  step. The thumb of a control with no `step` moves smoothly when the target is a real, an arrow key
-  moving it 1/100 of the range, and stops at each whole number when the target is an int.
-- A control with `(ticks s)` has a tick every s from the start. A control with no `ticks` has a tick
-  at each step, and none when there is no step.
-- A slider or a dial with no `(priority …)` has the priority 700 while the reader holds its thumb,
-  and the priority of {numref}`control-arguments` at every other moment.
-
-A slider or a dial whose target stands for several containers ({numref}`target-containers`) shows
-no thumb, and a dial no value, while they hold different values, and shows their value while they
-all hold the same one. A value that the reader sets is written to each of them, and the control
-then shows it.
+The thumb of a slider stands on a straight track that runs from `from` to `to`, and the thumb of a
+dial on a ring, one full turn of which is the interval of the modular type of its target
+({numref}`modular-types`). The thumb stands at the value of the target, and the thumb of a slider
+stands at the nearer end of the track while the target holds a value outside the track. The thumb of
+a control with `(step s)` stops only at the values that are a whole number of s away from the start,
+which is `from` on a slider and the lower end of the interval on a dial. The thumb of a control with
+no `step` stops at every value when the target is a real, and at each whole number when the target
+is an int. A `step` or a `ticks` that the compiler cannot prove to be above 0 is a
+{term}`compile error`.
 ```
 
-This rule exists to specify how the runtime keeps the two values of a range slider in order.
+So the thumb of `(slider size k (from 0) (to 1) (step 0.25))` stops at 0, 0.25, 0.5, 0.75 and 1, and
+the thumb of a dial wraps: it passes from the upper end of the interval to the lower end.
+`(slider size k (from 0) (to 1) (step 0))` is a compile error, and so is `(step q)` for a variable
+declared `(real q 0.1)`, which a writer may set to 0.
+
+This rule exists to fix how the reader moves a thumb, and what the control then writes.
+
+```{rule} thumb-moves
+A press on the `track` of a slider or on the `ring` of a dial ({numref}`input-names`) moves the
+thumb to the value nearest to the pointer at which the thumb stops ({numref}`slider-and-dial`), and
+each motion of the pointer from that press to its release moves the thumb again. Each arrow key of
+{numref}`control-keys` moves the thumb by one key step: s with `(step s)`, and otherwise 1 when the
+target is an int and 1/100 of the length of the track or of the interval when the target is a real.
+The control writes the new value of the thumb to its target at each of these moves. A move that
+leaves the thumb where it stands writes nothing.
+```
+
+This rule exists to fix where a slider and a dial have ticks.
+
+```{rule} slider-ticks
+A slider or a dial with `(ticks s)` has a tick at each value that is a whole number of s away from
+the start ({numref}`slider-and-dial`). A slider or a dial with no `ticks` has a tick at each value
+at which its `(step s)` stops the thumb, and no tick when it has no `step`. The runtime draws the
+first 1000 of these ticks, counted from the start.
+```
+
+So `(dial turn theta (step 15) (ticks 90))` stops every 15 degrees and has four ticks, and a slider
+on an int with neither `step` nor `ticks` has no tick.
+
+This rule exists to specify how the two thumbs of a range slider differ from the thumb of a slider.
 
 ```{rule} range-slider
-A range slider has two thumbs on one straight track and writes to `LOW` and `HIGH`. A thumb dragged
-into the other stops there, so `LOW` is never above `HIGH`. A press on the track away from both
-thumbs moves the nearer one there. The thumb of a `LOW` or a `HIGH` that stands for several
-containers ({numref}`target-containers`) works as the thumb of a slider does
-({numref}`slider-and-dial`): it is not shown while they hold different values.
+A range slider has two thumbs on one track, the low thumb for its low target and the high thumb for
+its high target ({numref}`jumper-signatures`). {numref}`slider-and-dial`, {numref}`thumb-moves` and
+{numref}`slider-ticks` hold for a range slider as for a slider, and for each thumb with its target.
+The low thumb stops at the value of the high target when the reader moves it past that value, and
+the high thumb stops at the value of the low target. A press on the track away from both thumbs
+moves the thumb whose value is nearer to the pointer, and the low thumb when the pointer is midway
+between the two.
 ```
 
-This rule exists to specify every way in which the reader changes a number field, and when the
-runtime writes the value.
+So no action of the reader on a range slider makes its low target larger than its high target.
+Another writer may do so, and each thumb then still stands at the value of its target.
+
+This rule exists to specify when the runtime writes the text that the reader types into a number
+field or a text field.
+
+```{rule} typed-commits
+The reader commits the text typed into the `box` of a number field or a text field
+({numref}`input-names`) with Enter, or by moving the focus out of the `box`. A number field then
+writes the number that the text reads as, and writes nothing for a text that is no number. A text
+field writes the text. The runtime brings the written value into the conditions of the target
+({numref}`writes-to-conditions`), and the `box` then shows the value of the target. The `box` has a
+red outline for 1500 milliseconds after a commit that leaves the target with a value other than the
+committed number or text.
+
+Escape drops the text that is not committed, and the `box` shows the value of the target again. The
+arrow keys move the text cursor while the `box` holds text that is not committed.
+```
+
+So a number field on `(int n 3 (>= 3) (<= 12))` shows 12, with a red outline, after the reader
+types 40 and presses Enter, and the target does not change while the reader types. What a screen
+reader is told of such a commit is stated in {numref}`refused-commit-message`.
+
+This rule exists to specify every way in which the reader changes the value of a number field.
 
 ```{rule} number-field
-A number field shows the value of its target. The reader changes it by typing, by the − and +
-buttons, by the up and down arrow keys, which add or subtract the step, or ten steps with Shift, or
-by dragging sideways on its label (scrubbing), one step every few pixels. The mouse wheel does not
-change it.
+A number field shows the value of its target, and the reader changes that value in these ways:
 
-- `(buttons false)` leaves out the buttons, and `(typing false)` turns typing off and shows the
-  value as plain text. The value of a field with both has a dotted underline, since the reader may
-  still scrub it.
-- A typed value is written only when the reader commits it, with Enter, with Tab or by leaving the
-  field.
-- A committed value is written by {numref}`writes-to-conditions`. The field shows the value of the
-  target, and its box shows a red outline for a moment, when the committed value is refused or
-  brought into range.
-- A number field whose target stands for several containers ({numref}`target-containers`) is empty
-  while they hold different values, and shows their value while they all hold the same one. A
-  committed value is written to each of them, and the field then shows it.
+- The reader types a number into the `box` and commits it ({numref}`typed-commits`). A number field
+  with `(typing false)` has no `box`, and shows the value as text.
+- A press on `minus` subtracts `step` from the value, and a press on `plus` adds it. A number field
+  with `(buttons false)` has neither.
+- The up arrow key adds `step` and the down arrow key subtracts it, or ten times `step` while Shift
+  is held, while the `box` or the `value` has the focus and holds no text that is not committed.
+- A drag on the `scrub` adds `step` for every 4 CSS pixels that the pointer has moved to the right
+  of its press, or subtracts it for every 4 pixels to the left, and ten times `step` while Shift is
+  held.
+
+The value of a number field with `(buttons false)` and `(typing false)` has a dotted underline. The
+mouse wheel does not change the value of a number field.
 ```
 
-This rule exists to specify when the runtime writes the text of a text field, and what it shows
-when the text is refused.
+So the reader may still scrub a number field that has neither buttons nor a box, and the underline
+is the sign of it. The inputs `box`, `value`, `minus`, `plus` and `scrub` are named in
+{numref}`input-names`.
+
+This rule exists to specify how the reader changes the string of a text field.
 
 ```{rule} text-field
-A text field shows the string of its target. A typed string is written only when committed, as in
-a number field, and a string that breaks the conditions of the target is not written, with a red
-outline on the box for a moment. The arrow keys move the text cursor, as in any text box, while a
-number field or a text field holds typed text that is not committed, and Escape drops that text and
-shows the value of the target again. A text field whose target stands for several containers
-({numref}`target-containers`) is empty while they hold different strings, and a committed string is
-written to each of them, as in a number field.
+A text field shows the string of its target in its `box`, and the reader changes that string by
+typing into the `box` and committing the text ({numref}`typed-commits`).
 ```
 
-This rule exists to specify what a toggle writes, and that it always shows the current value of
-its target.
+This rule exists to specify what a toggle shows and what a click on it writes.
 
 ```{rule} toggle
-A toggle shows a checkbox with the value of its target and its label, and a click writes
-`(not TARGET)`. It holds no value of its own, so it always shows the current value of the target.
+A toggle shows a checkbox, its `box`, with its label. The checkbox is checked while the target holds
+`true`. A click on the checkbox writes `false` to the target when every container that the target
+stands for ({numref}`target-containers`) holds `true`, and writes `true` otherwise.
 ```
+
+So a toggle holds no value of its own, and always shows the current value of its target.
 
 This rule exists to specify how the options of a select are written, and how the compiler checks
 their values.
 
 ```{rule} select-options
-The body of a select is its options. `(opt V L?)` is the value V with an optional label L, a
-string, and an option without one shows its value. Each V must be of a {term}`subtype` of the type
-of the target, or, in a multi-select, of its item type.
-
-Choosing an option writes it to the target at once. No option is shown chosen when the target holds
-the value of no option. No option of a select whose target stands for several containers
-({numref}`target-containers`) is shown chosen while they hold different values, and the chosen
-option is written to each of them.
+Each option of a select or a multi-select is a form `(opt V L)` in its body, with a value V and a
+label L, a string, which may be left out. The page shows an option by its label, or by its value
+when it has no label. The type of each V must be a {term}`subtype` of the type of the target, or of
+its item type in a multi-select. A V known when compiling that breaks a condition of that type is a
+compile error.
 ```
 
-This rule exists to fix the ways in which the runtime may draw a select.
+So with `(int m 1 (>= 0) (<= 3))`, `(select pick m (opt 1) (opt 5))` is a compile error, and so is
+`(select pick m (opt 'one'))`.
+
+This rule exists to specify what a select writes and which option it shows as chosen.
+
+```{rule} select-choice
+A select writes the value of an option to its target at once when the reader chooses that option. A
+select shows an option as chosen while the target holds the value of that option, and shows no
+option as chosen while the target holds the value of none.
+```
+
+This rule exists to fix the ways in which the runtime may draw a select and a multi-select.
 
 ```{rule} select-kinds
-`kind` sets how a select is drawn:
+`kind` sets how the runtime draws a select or a multi-select:
 
-- `'menu'`: a button that shows the chosen option, or the label of the control when none is chosen,
+- `'menu'`: a button that shows the chosen options, or the label of the control when none is chosen,
   and that opens the list of all the options
-- `'buttons'`: a row of connected buttons
-- `'radio'`: one option on each line, with a round mark.
-
-A multi-select has `'menu'`, `'buttons'` and `'checkbox'`, which is one checkbox for each option.
+- `'buttons'`: a row of connected buttons, one for each option
+- `'radio'`, on a select only: one option on each line, with a round mark
+- `'checkbox'`, on a multi-select only: one option on each line, with a checkbox.
 ```
 
 This rule exists so that the list that a multi-select writes has one order, whatever order the
 reader chose in.
 
 ```{rule} multi-select
-Choosing an option of a multi-select adds its value to the target list, and choosing it again
-removes it. The list keeps the order of the options in the source, and may hold any number of them,
-none included. A value in the list that is no option, which another writer may have put there, is
-shown as nothing chosen, and stays in the list after the chosen options. No option of a multi-select
-whose target stands for several containers ({numref}`target-containers`) is shown chosen while they
-hold different lists, and choosing an option adds it to each of their lists that does not hold it,
-in the order stated above. Each container keeps every other value that it held.
+A multi-select shows an option as chosen while the list that its target holds has the value of that
+option. A multi-select writes a new list to its target when the reader chooses an option: the old
+list with the value of the option added when the list does not have it, and removed otherwise. The
+new list holds the values of the chosen options first, in the order of the options in the source,
+and then every value of the old list that is the value of no option, in the order of the old list.
+```
+
+So the list may hold any number of options, none included. A value that is no option, which another
+writer may have put in the list, is shown as nothing chosen and stays in the list.
+
+This rule exists to specify what a jumper shows and writes when its target stands for several
+containers, which may hold different values.
+
+```{rule} jumpers-on-several-containers
+A jumper whose target stands for several containers ({numref}`target-containers`) shows their value
+while they all hold values that are equal, and shows the following while they do not:
+
+- a slider, a range slider and a dial: no thumb for that target, and no value in the middle of a
+  dial. An arrow key then moves the thumb from the start ({numref}`slider-and-dial`)
+- a number field and a text field: nothing
+- a toggle: a checkbox that is neither checked nor empty
+- a select and a multi-select: no option as chosen.
+
+A jumper writes each value to every container that its target stands for. A multi-select whose
+containers hold different lists adds the value of the option that the reader chooses to each list
+that does not have it, and removes it from none.
 ```
 
 For example:
@@ -233,8 +301,8 @@ For example:
 
 ## The movers
 
-This rule exists to fix the arguments of each mover, so that the compiler can check every control
-in a source.
+This rule exists to fix the arguments of each mover, so that the compiler can check every mover in
+a source.
 
 ````{rule} mover-signatures
 ```mtp-sig
@@ -249,9 +317,13 @@ in a source.
 (stepper NAME EFFECT:movement (like control))
 ```
 
-A press of a button plays its effect from the start. A play plays its effect and lets the reader
-scrub it, and a stepper goes through its steps one at a time ({doc}`time`).
+`EFFECT` is the effect of the mover ({numref}`jumpers-and-movers`). A press on a button triggers the
+button, and the runtime executes its effect from the start. What the reader does with a play and a
+stepper, and what `buttons`, `rest` and `labels` do, is defined in {doc}`time`.
 ````
+
+So a press on the button below moves `k` to 1 over 2 seconds, and a second press during those 2
+seconds starts the movement again ({numref}`cancelled-writers`).
 
 ```mtp
 (real k 0)
