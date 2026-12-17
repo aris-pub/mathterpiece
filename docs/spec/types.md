@@ -270,7 +270,7 @@ writer may write lists of another length to them.
 This rule exists so that a missing value never stops the page: a `none` may go into a call, which then evaluates to `none`, or into a shape, which is then not drawn, and nowhere else.
 
 ```{rule} none-only-where-allowed
-A few built-in functions treat `none` in their own way ({numref}`none-never-a-condition`). A type includes `none` when it is `none` or a union with `none`. A value of such a type may go where the
+A few built-in functions treat `none` in their own way ({numref}`no-none-in-combined-lists`). A type includes `none` when it is `none` or a union with `none`. A value of such a type may go where the
 expected type does not include `none` only:
 
 - as an argument of a call, which then evaluates to `none` whenever that argument is `none`, and whose

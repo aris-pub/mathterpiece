@@ -15,8 +15,8 @@ is stated for one of them.
 
 ## Evaluation changes nothing
 
-This rule exists so that the compiler may compute an expression ahead of time, and the runtime again
-at any time, and get the same value with no side effects.
+This rule exists so that the compiler and the runtime may compute an expression at any time and get
+the same value.
 
 ```{rule} evaluation-is-pure
 An expression evaluates to a {term}`value`, and evaluating it has no
@@ -94,25 +94,25 @@ The order in which the arguments of one call are evaluated does not change the v
 This rule exists so that a branch that can never run does not stop a source from compiling.
 
 ```{rule} known-condition-takes-one-branch
-Only the branch taken is checked and folded when the test of an `if` is known in the prove step
-({numref}`check-bodies-once`).
+The prove step checks only the branch taken of an `if` whose test is known in the prove step
+({numref}`check-bodies-once`), and the fold step folds only that branch. The prove step checks every
+other part of every form, whether or not the part is evaluated
+({numref}`forms-evaluate-some-parts`).
 ```
 
 So the prove step checks both branches of an `if` that is inside the body of a `foreach` or a
 {term}`motif` and whose test reads the binding of the `foreach` or a parameter of the motif, since
 the body is checked once for all their values. Each branch is checked for the values for which it
 runs ({numref}`if-narrowing`). The same holds for the tests of a `cond` and the parts of an `and` or
-an `or` ({numref}`sugar-rewrites`). `or?` and `let` are checked whole: every part is checked, even a
-part that would not be evaluated because a value before it is known when compiling. An expression
-that evaluates to `none` for known arguments in such a part is a {term}`compile error`
-({numref}`none-for-known-arguments`):
+an `or` ({numref}`sugar-rewrites`). Every part of an `or?`, a `let` and a `type-of` is checked, even
+a part that is not evaluated:
 
 ```mtp
 (real x const@0)
 (real a (if (= x 0) 0 (/ 1 x)))              ; compiles, and a is 0
 (real b (cond ((= x 0) 0) (else (/ 1 x))))   ; compiles, and b is 0
 (bool c (and (> x 0) (> (/ 1 x) 2)))         ; compiles, and c is false
-(real d (let ((u (/ 1 x))) 0))               ; division by zero, at (/ 1 x)
+(real d (let ((u (/ 1 x))) 0))               ; a compile error at (/ 1 x), which nothing reads
 (real e (if (= x 0) 0 'not a number'))       ; compiles: the string is never checked
 ```
 
@@ -141,26 +141,46 @@ as that item. The first sentence does not apply to these forms:
 
 So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`, and `(or? (f 0) 5)`
 is 5. `{1 (f 0)}` is a list of two items, and its item 1 is `none`. `(map {1 0} f)` is `{1 none}`,
-and `(reversed {1 (f 0)})` is `{none 1}`. A call of `h` with `none` is `none`, with
-`(func h ((real x)) 5)`, and a call of `g` with `none` is 5, with
-`(func g ((real|none x)) (or? x 5))`.
+and `(reversed {1 (f 0)})` is `{none 1}`. `(h (f 0))` is `none`, with `(func h ((real x)) 5)`, and
+`(g (f 0))` is 5, with `(func g ((real|none x)) (or? x 5))`.
 
-This rule exists because the runtime cannot choose a branch, decide whether a writer is active, or
-combine the items of a list, when the test, the `(active …)` or an item is `none`.
+This rule exists because the runtime cannot decide from a `none` whether a branch is taken or a
+writer is active.
 
 ```{rule} none-never-a-condition
-The test of an `if` and the `(active …)` of a {term}`writer` are a compile error when their type
-includes `none` ({numref}`none-only-where-allowed`). The list passed to `sum`, `count`, `min`,
-`max`, `any`, `all` or `reduce` is a compile error when the type of its items includes `none`.
+The test of an `if` and the `(active …)` of a {term}`writer` are a {term}`compile error` when their
+type includes `none` ({numref}`none-only-where-allowed`).
 ```
 
 So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c false) 1 2)`
-compiles. `(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1.
+compiles.
+
+This rule exists because the runtime cannot combine or order the items of a list when one of them is
+`none`.
+
+```{rule} no-none-in-combined-lists
+The list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce` is a compile error when
+the type of its items includes `none`. `(sorted XS F)` is a compile error when the type of the items
+of XS includes `none` and the type of the parameter of F does not, since `(F x)` is then `none` for
+an item x that is `none` ({numref}`none-propagates`).
+```
+
+So `(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1. With `xs` of type
+`list[real|none]`, `(sorted xs (fn ((real x)) x))` is a compile error, and `(sorted (somes xs) (fn
+((real x)) x))` compiles.
+
+:::{admonition} Code differs
+:class: note
+`(sorted xs (fn ((real x)) x))` compiles for an `xs` of type `list[real|none]`, and the runtime
+sorts `{1 none -2}` to `{-2 none 1}`. The compiler cites {numref}`none-never-a-condition` in the
+error for a list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce`
+(mathterpiece/middle/prove.py). Bead mtp-ydd4.7.120.
+:::
 
 ## Expressions that result in none
 
-This rule exists to list where an expression has no value, so that the compiler and the runtime
-evaluate an expression to `none` for the same arguments.
+This rule exists to list the arguments for which a built-in function, an index or a
+{term}`condition` evaluates to `none`, so that the compiler and the runtime agree on them.
 
 ```{rule} expressions-that-evaluate-to-none
 Each expression in the table below evaluates to `none` for the arguments that the table lists. It
@@ -177,7 +197,7 @@ other arguments.
 | `min`, `max` | no items at all |
 | `tand`, `secd` | 90 + 180k degrees, for every int k |
 | `cscd`, `cotd` | 180k degrees, for every int k |
-| `csc`, `cot` | 0. No {term}`real` is exactly π/2, so `tan` and `sec` evaluate to `none` for no argument |
+| `csc`, `cot` | 0 |
 | `asin`, `acos`, `asind`, `acosd` | an argument below -1 or above 1 |
 | `asec`, `acsc`, `asecd`, `acscd` | an argument strictly between -1 and 1 |
 | `.arg`, the argument of a point or a complex number | the point `[0 0]` and the complex number 0 |
@@ -192,20 +212,27 @@ other arguments.
 | a bound variable or {term}`attribute` with a {term}`condition` | a value that breaks the condition ({doc}`types`) |
 ```
 
-So no expression results in an infinity or NaN: a real is always finite ({numref}`number-types`).
+So `tan` and `sec` evaluate to `none` for no argument, since no {term}`real` is exactly π/2. The
+table lists functions, indexes and conditions only. These reads evaluate to `none` by other rules: a
+read of a shape or of a term that does not exist ({numref}`exists-when`, {numref}`term-exists`), a
+read of a copy of a `foreach` past the length of its list ({numref}`foreach-bounded-length`), an
+item of a spread for a member that lacks the attribute ({numref}`spreads`), and a `(color-of S)`
+whose text names no color ({numref}`color-literals`).
 
 This rule exists so that the compiler reports an expression that can never have a value, instead of
 the runtime drawing nothing in its place.
 
 ```{rule} none-for-known-arguments
-An expression is a compile error when all of its arguments are known when compiling and it evaluates
-to `none` for them ({numref}`expressions-that-evaluate-to-none`). That sentence never applies to
-`rand` and `rand-int`, because their seed is never known when compiling. A call of either one is a
-compile error when its `lo` and `hi` are known when compiling and `lo` is above `hi`, since it then
-evaluates to `none` whatever its seed.
+An expression of the table of {numref}`expressions-that-evaluate-to-none` is a compile error when
+its arguments are known when compiling and are arguments for which the table lists `none`. An
+argument that is `none` is not such an argument: the expression then evaluates to `none`
+({numref}`none-propagates`). A call of `rand`, `rand-int` or `choice` is a compile error when its
+`lo` and `hi`, or its list, are known when compiling and the table lists `none` for them, whatever
+its seed.
 ```
 
-So `(sqrt -1)`, `(/ 1 0)`, `(or? (sqrt -1) 0)` and `(rand-int 10 3)` are compile errors. `(/ 1 i)`
+So `(sqrt -1)`, `(/ 1 0)`, `(or? (sqrt -1) 0)`, `(rand-int 10 3)` and `(choice {})` are compile
+errors. `(sqrt (f 0))` is `none` and compiles, with `(func f ((real x)) (/ 1 x))`. `(/ 1 i)`
 in `(scene s (foreach i 3 (circle_ (r (/ 1 i)))))` results in `none` when `i` is 0, so its type
 includes `none`, and the type of `r` does not include `none`: this is a compile error at `(/ 1 i)`
 in the body. The scene compiles with `(r (or? (/ 1 i) 1))`, and the copy for `i` = 0 has a radius of
@@ -220,6 +247,13 @@ the `none` with a default. `(f -1)` is 1 with
 `(func[real] f ((real x)) (/ 1 x))` is a compile error at `(/ 1 x)`
 ({numref}`check-bodies-once`), since its body results in `none` when `x` is 0 and its declared
 result type does not include `none`.
+
+:::{admonition} Code differs
+:class: note
+The compiler rejects `(/ 1 (f 0))` and `(sqrt (f 0))` with "evaluates to none for these arguments",
+and accepts `(+ (f 0) 1)`. `(int|none a (rand-int 10 3))`, `(real a (or? (rand 10 3) 0))` and
+`(int|none a (choice {}))` compile. Bead mtp-ydd4.7.121.
+:::
 
 ```{mtp-example}
 ; sec θ has no value at 90°, and there the readout holds its default text
@@ -295,6 +329,13 @@ same real, and not by its exact binary value.
 So `(round 2.5)` is 3, `(round -2.5)` is -3, and `(places 2.675 2)` is 2.68, although the binary64
 number nearest to 2.675 is below 2.675.
 
+:::{admonition} Code differs
+:class: note
+The runtime has no `places`: a .mtpc that holds a call of `places` known only while drawing stops
+the runtime with "unknown built-in places" (web/src/builtins.ts has no entry for it). Bead
+mtp-ydd4.7.111.
+:::
+
 This rule exists so that a call of `mix` evaluates to the same color when folded as the color that a
 browser computes for CSS `color-mix()`.
 
@@ -307,29 +348,46 @@ So `(mix #'000000' #'050505' 0.5)` is `#030303ff`, since each channel of the exa
 
 ### Colormaps
 
-This rule exists to define the function from a real to a color that a colormap declares.
+This rule exists to fix the arguments of a colormap and the position of each of its colors.
 
 ````{rule} colormaps
+A colormap has this signature:
+
 ```mtp-sig
 (colormap NAME COLORS:list[color]
   (positions:list[real]|none none)
   (doc:string ''))
 ```
 
-`(colormap NAME COLORS)` declares the function `NAME`, of type `colormap`, that takes a real X and
-evaluates to a color. Each color of `COLORS` has a position, the item of `positions` at the same
-index, and with no `positions` the colors are evenly apart from 0 to 1. `(NAME X)` is the first
-color for an X at or below the first position, the last color for an X at or above the last
-position, and `(mix C D T)` for an X between the positions P and Q of two neighboring colors C and
-D, with T the fraction (X - P) / (Q - P). Two neighboring colors at the same position make an edge:
-at that position and above it, the color is the later one. A `positions` whose length is not the
-length of `COLORS`, or that has an item below the item before it, is a compile error.
+`(colormap NAME COLORS)` declares the function `NAME`, of type `colormap`, that takes a real and
+evaluates to a color. Each color of `COLORS` has a position: the item of `positions` at the same
+index, and with no `positions`, the colors are evenly apart from 0 to 1, a single color at 0. A
+`positions` that is not known when compiling, whose length is not the length of `COLORS`, or that
+has an item below the item before it, is a compile error. A `COLORS` known when compiling that has
+no items is a compile error.
 ````
 
+:::{admonition} Code differs
+:class: note
+`(colormap heat {})` stops the compiler with a Python `IndexError`. Bead mtp-ydd4.7.122.
+:::
+
+This rule exists to fix the color that a call of a colormap evaluates to.
+
+```{rule} colormap-colors
+`(NAME X)`, for a colormap `NAME` ({numref}`colormaps`) and a real X, is the first color of the
+colormap for an X at or below the first position, and otherwise the last color for an X at or above
+the last position. `(NAME X)` for any other X is `(mix C D T)`, with P the last position at or below
+X, C the last color at P, D the color after C, Q the position of D, and T the fraction
+(X - P) / (Q - P).
+```
+
 So with `(colormap heat {#'blue' #'white' #'red'})`, `(heat 0.25)` is the color halfway between
-blue and white, and with `(positions {-1 0 1})`, `(heat 0)` is white. The color of
-`(colormap land {#'navy' #'skyblue' #'tan'} (positions {-1 0 0}))` goes from navy to sky blue below
-0 and is tan from 0 up.
+blue and white, and with `(positions {-1 0 1})`, `(heat 0)` is white. Two neighboring colors at one
+position make an edge: the color of `(colormap land {#'navy' #'skyblue' #'tan'} (positions {-1 0
+0}))` goes from navy to sky blue below 0 and is tan from 0 up. An edge at the first position does
+not show at that position: with `(positions {0 0 1})`, `(heat 0)` is blue, and `(heat 0.5)` is
+halfway between white and red.
 
 ## Randomness
 
@@ -371,8 +429,9 @@ Each call of `rand`, `rand-int`, `choice` or `shuffled` ({numref}`seed-variable`
 {numref}`declare-before-use`, with the source read with these changes too:
 
 - Each `(import …)` is read as the declarations of the imported file, in their order in that file.
-- Each declaration `(M …)` of an `M`, for a motif `M`, is read as itself, followed by the body of
-  `M`. The body of a `motif` declaration is read only in each `M` that the source declares.
+- Each declaration `(M …)` of an `M`, for a motif `M`, and each `(A …)` for an animation `A`, is
+  read as itself, followed by the body of `M` or of `A`. The body of a `motif` or an `animation`
+  declaration is read only in this way.
 ```
 
 So a call in a branch that is not taken has a site too. A call that is written in the arguments of
@@ -391,7 +450,8 @@ in each shape declared with a motif have sites of their own, and so does each co
 
 are 0 for the `r` of `c`, 1 and 2 for the outer and the inner call in its `x`, 3 and 4 for the
 copies of the `foreach`, 5 for the `k` of `d`, and 6 for the `rand` in the body of `dot`, where
-`dot` is a motif whose body holds one `rand`.
+`dot` is a motif whose body holds one `rand`. With `(animation go () (move z (to (rand 0 1))))`,
+the `rand` of each of two buttons that hold `(go)` has a site of its own.
 
 This rule exists because a call in the body of a function has one site, which every call of the
 function would share.
@@ -417,6 +477,13 @@ that differs from x by a multiple of 2³².
         h = h × 0x297a2d39
         h = h xor (h >> 15)
 ```
+
+:::{admonition} Code differs
+:class: note
+The runtime holds the value of a seed as a binary64 number, so a seed value beyond 2⁵³ is not exact:
+for the seed 10³⁰ at site 3, `(rand)` is 0.49885886418633163 in the runtime, and 0.9005455856677145
+by the steps of the rule (`hash` in web/src/random.ts). Bead mtp-ydd4.7.111.
+:::
 
 This rule exists so that every runtime turns the same hash into the same random value.
 
@@ -467,8 +534,6 @@ A roll is a write of `(next-seed s)` to a seed `s`, such as the write by the mov
 
 ## Equality
 
-`(!= a b)` is true exactly when `(= a b)` is false, for any two expressions `a` and `b`.
-
 This rule exists so that the compiler rejects an `=` or a `!=` whose arguments can never be equal.
 
 ```{rule} equality-operands
@@ -483,9 +548,9 @@ This rule exists to fix when two values are equal, so that every compiler and ru
 result.
 
 ```{rule} equality-by-content
-A variable of type `color` or `font` is compared by the value that it holds in the
-{term}`live model`, never by a value that the page's CSS sets for it. `(= a b)` is true for two
-values `a` and `b` in these cases:
+`(!= a b)` is true exactly when `(= a b)` is false. A variable of type `color` or `font` is compared
+by the value that it holds in the {term}`live model`, never by a value that the page's CSS sets for
+it. `(= a b)` is true for two values `a` and `b` in these cases, and false in every other case:
 
 | Type | `(= a b)` is true when |
 |---|---|
@@ -506,6 +571,14 @@ difference is 0. `(= (+ 0.1 0.2) 0.3)` is false, since `=` on reals is exact: th
 0.30000000000000004. `(= ink #'000080')` is true with `(color ink #'navy')`. Two circles with the
 same attributes are not equal, since they are two objects.
 
+:::{admonition} Code differs
+:class: note
+The compiler folds `(= (move k (to 1)) (move k (to 1)))`, and `(= (go 1) (go 1))` for an animation
+`go`, to true, though each is an object of its own ({numref}`identity`). `(= a b)` for two records
+`a` and `b` is the error "= compares values of one type, not record#1 and record#3", though both
+are of type `record` ({numref}`equality-operands`). Bead mtp-ydd4.7.111.
+:::
+
 ### Matching
 
 This rule exists so that the runtime can recognize a value that a play or a stepper reached, even
@@ -524,6 +597,12 @@ Only the runtime matches values, and no form evaluates to whether two values mat
 The runtime matches values to read the step of a play or a stepper from the containers
 ({doc}`concurrency`), and to decide whether to trigger the `on-view` of a canvas
 ({numref}`on-view-trigger`).
+
+:::{admonition} Code differs
+:class: note
+Two equal complex numbers do not match in the runtime (`same` in web/src/same.ts). Bead
+mtp-ydd4.7.111.
+:::
 
 (termination)=
 ## Termination
@@ -595,8 +674,8 @@ to the same bits.
 
 ```{rule} correctly-rounded-reals
 Each binary64 number in the result of a call of a built-in function is the binary64
-number nearest to its exact value for the arguments of the call, ties going to the one whose last
-bit is 0.
+number nearest to its exact value for the arguments of the call, as {numref}`number-result-types`
+converts them, ties going to the one whose last bit is 0.
 ```
 
 For example, this rule applies to `+`, `-`, `*`, `/`, `sqrt`, the trigonometric functions in radians
@@ -643,8 +722,10 @@ a value are the value itself when it is an int, a ratio or a real, the two parts
 two coordinates of a point, and the numbers in each item of a list. The number limit holds because
 of the following:
 
-- Each number in the value of a call of a built-in function is computed exactly, rounded by
-  {numref}`correctly-rounded-reals` when it is a binary64 number, then clamped to the limit.
+- Each number in the value of a call of a built-in function, of a read of the `mod` or the `arg`
+  of a point or a complex, and of a read of a position ({numref}`evaluation-is-pure`) is computed
+  exactly, rounded by {numref}`correctly-rounded-reals` when it is a binary64 number, then clamped
+  to the limit.
 - A {term}`literal` beyond the limit is a compile error.
 - An int or a ratio is clamped to exactly -10¹⁵⁰ or 10¹⁵⁰, and a binary64 number to `-1e150` or
   `1e150`, the binary64 number nearest to 10¹⁵⁰, just below it.
@@ -659,4 +740,12 @@ clamped once.
 A starting value that is known when compiling is a literal or the result of a call, so a starting
 value beyond the number limit is always a literal: `(real k 1e200)` is a compile error, and
 `(real k (* 1e100 1e100))` and `(real k free@(* 1e100 1e100))` start at `1e150`. A literal is not
-clamped, because a literal is not the result of a call.
+clamped, because a literal is not the result of a call. With `(real big 1e150)` and
+`(point p [big big])`, `p.mod` is `1e150`.
+
+:::{admonition} Code differs
+:class: note
+The runtime does not clamp a read of `mod` or a read of a position through frames: with
+`(real big 1e150)` and `(point p [big big])`, `p.mod` is 1.4142135623730951e+150 in the runtime, and
+the compiler folds the same read of a const point to `1e150`. Bead mtp-ydd4.7.123.
+:::
