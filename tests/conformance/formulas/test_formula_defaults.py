@@ -1,6 +1,6 @@
 """Conformance tests of the rule formula-defaults (docs/spec/formulas.md)."""
 
-from ._shared import compile_error, pytest, rule, same_meaning
+from ._shared import compile_error, free, mtpc, pytest, rule, same_meaning
 
 TEX = "$'\\term{a}{x}\\term{b}{y}'"
 
@@ -52,3 +52,12 @@ class TestFormulaDefaults:
     @pytest.mark.parametrize("arg", ["(padding -3)", "(r 3)"])
     def test_a_default_outside_the_signature_of_a_term(self, arg):
         compile_error(f"(formula f {TEX} (defaults {arg}))")
+
+    def test_the_example_of_the_rule(self):
+        d = mtpc(f"(formula f {TEX} (defaults (padding 3)) (term a (padding 1)))")
+        assert free(d, "f.a", "padding") == 1
+        assert free(d, "f.b", "padding") == 3
+
+    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.117: the compiler accepts it")
+    def test_defaults_with_no_items(self):
+        compile_error(f"(formula f {TEX} (defaults))")

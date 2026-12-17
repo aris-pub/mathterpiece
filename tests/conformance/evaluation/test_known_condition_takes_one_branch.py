@@ -1,6 +1,6 @@
 """Conformance tests of the rule known-condition-takes-one-branch (docs/spec/evaluation.md)."""
 
-from ._shared import compile_error, rule, value
+from ._shared import compile_error, pytest, rule, value
 
 
 @rule("known-condition-takes-one-branch")
@@ -27,3 +27,17 @@ class TestKnownConditionTakesOneBranch:
 
     def test_in_a_foreach_both_branches_are_proved(self):
         compile_error("(scene s (foreach i 2 (circle_ (r (if (= i 0) 1 'a')))))")
+
+
+@rule("known-condition-takes-one-branch")
+class TestPartsThatAreNotEvaluatedAreChecked:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real a (or? 3 (sqrt -1)))",
+            "(real a (let ((u (/ 1 0))) 0))",
+            "(string a (type-of (/ 1 0)))",
+        ],
+    )
+    def test_a_part_that_is_not_evaluated(self, src):
+        compile_error(src)

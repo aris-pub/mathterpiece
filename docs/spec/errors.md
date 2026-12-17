@@ -94,7 +94,8 @@ no message in this spec yet.
 | {numref}`formula-latex` | prove | the string of a formula, or a `tex` known when compiling, cannot be typeset with the commands of the rule | |
 | {numref}`terms` | prove | a formula has two `(term N …)` forms for one term N | |
 | {numref}`term-exists` | prove | a formula has two `(exists-when N C)` for one term N | |
-| {numref}`term-text` | prove | the `(term N …)` form of a term that holds other terms has a `TEX` | |
+| {numref}`term-text` | prove | the `(term N …)` form of a term that holds other terms has a string | |
+| {numref}`formula-defaults` | prove | a `(defaults …)` in a formula sets an `A` that is not a named argument of a term | "A is not an argument of a term" |
 | {numref}`display-signature` | prove | the `kind` of a display is not known when compiling | "the kind of a display is known when compiling" |
 | {numref}`display-signature` | prove | the `kind` of a display is not `'block'` or `'inline'` | "the kind of a display is 'block' or 'inline'" |
 | {numref}`display-signature` | prove | a display has no `FORMULA` | "a display takes its formula" |
@@ -159,7 +160,8 @@ no message in this spec yet.
 |---|---|---|---|
 | {numref}`none-for-known-arguments` | prove | an expression whose arguments are known in the prove step evaluates to `none` | |
 | {numref}`none-for-known-arguments` | prove | a `rand` or a `rand-int` has both bounds known and `lo` above `hi` | |
-| {numref}`none-never-a-condition` | prove | an expression that can be `none` is the test of an `if`, an `(active …)`, or an item of the list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce` | "this value may be none: give it a default with (or? value default)" |
+| {numref}`none-never-a-condition` | prove | an expression that can be `none` is the test of an `if` or an `(active …)` | "this value may be none: give it a default with (or? value default)" |
+| {numref}`no-none-in-combined-lists` | prove | an expression that can be `none` is an item of the list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce`, or of the list passed to `sorted` with an F whose parameter is not of a type that includes `none` | "this value may be none: give it a default with (or? value default)" |
 | {numref}`number-limit` | prove | a {term}`literal` is beyond the number limit | "V is beyond ±10^150, the limit of every number" |
 | {numref}`seed-variable` | prove | the body of a motif uses a parameter of type `rand-seed` as a seed, and its argument or its default is const or reads a container without `free@` | "S is used as a seed in the body of M, so it must be free: give it a number, or free@X (a seed is a free variable of type rand-seed)" |
 | {numref}`default-seed` | prove | a random function has no `(seed …)` in a file with several seeds | "this file declares several seeds: name the one this uses, as (rand 0 1 (seed dots))" |
