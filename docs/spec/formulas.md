@@ -84,17 +84,18 @@ mtp-ydd4.7.115.
 This rule exists to fix the text that the runtime shows for a term.
 
 ```{rule} term-text
-The string of a `(term N …)` form is the attribute `tex` of its term. A term with no such string
-has, as its `tex`, the text that the string of the formula marks for the term
+A form `(term N S …)` with a string S sets the attribute `tex` of the term N to S. A term with no
+such string has, as its `tex`, the text that `\term{N}{…}` marks in the string of the formula
 ({numref}`formula-terms`). The runtime shows the `tex` of a term in place of the marked text. A
-string in the `(term N …)` form of a term that holds other terms is a {term}`compile error`. The
-runtime shows the text of a term in the color `fill`, and with a `fill` of `none`, in the color of
-the text around the term.
+string in the form of a term that holds other terms is a {term}`compile error`. The runtime shows
+the text of a term in the color `fill`, and a `fill` of `none` is the color of the text around the
+term.
 ```
 
-So with `\term{v}{}` in the string of a formula `f` and `(real q 1)` in its body, `(term v f'{(* 2
-q):.2f}')` shows the value of `2q`, typeset again when `q` changes. With `\term{a}{x}` in the
-string and no `(term a …)` form, `f.a.tex` is `'x'`.
+So in a formula `f` with the string `$'x + \term{a}{y}'`, `(term a 'z')` makes the runtime show x +
+z, and `f.a.tex` is `'z'`. With no `(term a …)` form, the runtime shows x + y, and `f.a.tex` is
+`'y'`. With `\term{v}{}` in the string and `(real q 1)` in the body, `(term v f'{(* 2 q):.2f}')`
+shows the value of 2q, typeset again when `q` changes.
 
 :::{admonition} Code differs
 :class: note
