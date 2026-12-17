@@ -88,8 +88,8 @@ A form `(term N S …)` with a string S sets the attribute `tex` of the term N t
 such string has, as its `tex`, the text that `\term{N}{…}` marks in the string of the formula
 ({numref}`formula-terms`). The runtime shows the `tex` of a term in place of the marked text. A
 string in the form of a term that holds other terms is a {term}`compile error`. The runtime shows
-the text of a term in the color `fill`, and a `fill` of `none` is the color of the text around the
-term.
+the text of a term in the color of its attribute `fill` ({numref}`terms`), and a `fill` of `none` is
+the color of the text around the term.
 ```
 
 So in a formula `f` with the string `$'x + \term{a}{y}'`, `(term a 'z')` makes the runtime show x +
@@ -107,12 +107,14 @@ ms. Bead mtp-ydd4.7.115.
 This rule exists to fix the box of a term, which the runtime draws and which the pointer reaches.
 
 ```{rule} term-box
-The box of a term is the smallest rectangle around its text, grown by `padding` on each side, with
-corners of radius `rounding`. The runtime fills the box with `background` behind the text, and draws
-`outline` along its edge, `outline-width` wide. A `background` of `none` fills nothing, and an
-`outline` of `none` draws nothing. `outline-width`, `padding` and `rounding` are in screen pixels. A
-box does not change where the runtime shows the text of the formula. The pointer is on a term while
-it is inside the box of the term, or the box of a term that the term holds.
+The box of a term is the smallest rectangle around its text, grown on each side by the attribute
+`padding` of the term ({numref}`terms`), and its corners have the radius in the attribute
+`rounding`. The runtime fills the box with the attribute `background` of the term, behind the text,
+and draws the attribute `outline` along its edge, as wide as the attribute `outline-width`. A
+`background` of `none` fills nothing, and an `outline` of `none` draws nothing. `outline-width`,
+`padding` and `rounding` are in screen pixels. A box does not change where the runtime shows the
+text of the formula. The pointer is on a term while it is inside the box of the term, or the box of
+a term that the term holds.
 ```
 
 So `(move f.v.background (from #'transparent') (to #'yellow') (duration 0.2))` fades a box in behind
@@ -123,8 +125,8 @@ the term `v`. With `\term{all}{\term{top}{a} + b}` in the string of a formula, t
 This rule exists to fix what the `opacity` of a term fades.
 
 ```{rule} term-opacity
-The `opacity` of a term is how opaque the runtime shows the text and the box of the term as a whole,
-with every term that it holds.
+The attribute `opacity` of a term ({numref}`terms`) is how opaque the runtime shows the text and the
+box of the term ({numref}`term-box`) as a whole, with every term that it holds.
 ```
 
 So `(move f.v.opacity (to 0.3) (duration 0.2))` fades the text of the term `v`, its background and
