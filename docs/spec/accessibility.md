@@ -51,7 +51,7 @@ This rule exists to fix what a screen reader gets for each input of a mover.
 
 ```{rule} mover-roles
 Each input of a mover has the role, the name and the state of its row. k is the step of the play or
-the stepper ({doc}`time`), and N its number of steps ({numref}`movement-steps`). The step count
+the stepper ({numref}`step-read`), and N its number of steps ({numref}`movement-steps`). The step count
 beside a play and a stepper, and the pill that reads `Exploring`, are hidden from a screen reader.
 
 | Input | Role | Name, and state |
@@ -128,7 +128,7 @@ The keys of the table below act while the focus is on an input of the control of
 key acts on a thumb or a number field while Alt, Control or Meta is held. No key of the table acts
 on a play or a stepper while one of these three is held, nor does a key that repeats because the
 reader holds it down. Enter and Space press a button, and the keys of the browser act on a checkbox
-and a radio button. k is the step of the play ({doc}`time`), and N its number of steps
+and a radio button. k is the step of the play ({numref}`step-read`), and N its number of steps
 ({numref}`movement-steps`).
 
 | Control | Keys |

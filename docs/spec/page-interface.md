@@ -72,7 +72,7 @@ The page state of each element is made of the attributes of its row:
 | a view | `ready`: the view is ready ({numref}`canvas-ready`). `seen`: this copy has come into view ({numref}`comes-into-view`). `mode`: `quiet` or `live`, only on a view whose body holds an `on-live` ({numref}`quiet-and-live`) |
 | a control | `inactive`: the `active` of the control is false ({numref}`control-arguments`) |
 | a slider, a range slider, a dial, a number field | also `held`: from a press on the `track`, the `ring`, a thumb, or the `scrub` or underlined `value` of a number field ({numref}`input-names`), until its release |
-| a play, a stepper | also `step`, `playing` and `exploring`: its step, 0 in explore mode, whether it plays, and whether it is in explore mode ({doc}`time`) |
+| a play, a stepper | also `step`, `playing` and `exploring`: its step, 0 in explore mode, whether it plays, and whether it is in explore mode ({numref}`step-read`, {numref}`explore-mode`) |
 ```
 
 So a page may show a question once a play reaches its second step, with the CSS

@@ -357,6 +357,6 @@ reached it.
 
 ```{rule} states-drawn-at-once
 The runtime triggers no `on-show` and no `on-hide` while a play or a stepper sets a state
-({doc}`time`), and ends at once the movement of each `on-show` and `on-hide` that is executed at
+({numref}`step-states`), and ends at once the movement of each `on-show` and `on-hide` that is executed at
 that moment ({numref}`stand-ins`).
 ```
