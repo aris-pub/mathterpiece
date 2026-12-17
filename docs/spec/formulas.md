@@ -64,13 +64,28 @@ term:
 ```
 
 `TEX` is the attribute `tex`, which the runtime shows in place of the text that `\term{N}{…}` marks,
-and which is that text when it is left out. A `fill` of `none` is the color of the page around the
-formula. `background` is a box drawn behind the term, and `outline` a line drawn around it, of width
+and which is that text when it is left out. A `fill` of `none` is the color of the text around the
+term. `background` is a box drawn behind the term, and `outline` a line drawn around it, of width
 `outline-width`, each reaching `padding` past the term with corners of radius `rounding`, and
 neither moves the text around the term. `outline-width`, `padding` and `rounding` are in screen
-pixels. The runtime shows the formula without the term N while an `(exists-when N C)` of the formula
-is false.
+pixels. The pointer is on a term while it is inside the box of the term's text, grown by `padding`
+on each side.
+
+A formula has at most one `(term N …)` form and at most one `(exists-when N C)` for each term N. A
+`TEX` in the form of a term that holds other terms is a {term}`compile error`. While an
+`(exists-when N C)` of the formula is false, the term N does not exist: the runtime shows the
+formula without it, the pointer does not reach it, and every read of N or of an attribute of N
+evaluates to `none`, so the type of such a read includes `none`. A term inside a term that does not
+exist does not exist either.
 ````
+
+:::{admonition} Code differs
+:class: note
+A read of `tex` for a term with no `TEX` stops the runtime. A read of an attribute of a term that
+has an `exists-when` has a type without `none`. Two `(term N …)` forms for one term compile, and so
+does a `TEX` on a term that holds other terms. The runtime typesets a formula again at most once
+each 100 ms. Bead mtp-ydd4.7.115.
+:::
 
 So with `\term{v}{}` in the string of a formula `f` and `(real q 1)` in its body,
 `(term v f'{(* 2 q):.2f}')` shows the value of `2q`, typeset again when `q` changes, and
