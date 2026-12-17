@@ -250,7 +250,7 @@ no message in this spec yet.
 | {numref}`jumper-signatures` | prove | the type of the target of a dial is not a modular type | |
 | {numref}`jumper-signatures` | prove | a jumper has no TARGET, LOW or HIGH, no `from` or `to`, or no option, where its signature has one with no default | |
 | {numref}`mover-signatures` | prove | a mover has no EFFECT | |
-| {numref}`slider-and-dial` | prove | the `step` or the `ticks` of a slider or a dial is 0 or below | |
+| {numref}`slider-and-dial` | prove | the compiler cannot prove the `step` or the `ticks` of a slider or a dial to be above 0 | |
 | {numref}`select-options` | prove | the value of an option is not of a subtype of the type of the target, or, in a multi-select, of its item type | |
 | {numref}`select-options` | prove | the value of an option is known when compiling, and breaks a condition of the target, or, in a multi-select, of its items ({numref}`written-values`) | "the value V is written to N, and breaks the condition C of N" |
 
