@@ -179,8 +179,8 @@ A number field shows the value of its target, and the reader changes that value 
 
 - The reader types a number into the `box` and commits it ({numref}`typed-commits`). A number field
   with `(typing false)` has no `box`, and shows the value as text.
-- A press on `minus` subtracts `step` from the value, and a press on `plus` adds it. A number field
-  with `(buttons false)` has neither.
+- A press on `minus` subtracts `step` from the value, and a press on `plus` adds it, or ten times
+  `step` while Shift is held. A number field with `(buttons false)` has neither.
 - The up arrow key adds `step` and the down arrow key subtracts it, or ten times `step` while Shift
   is held, while the `box` or the `value` has the focus and holds no text that is not committed.
 - A drag on the `scrub` adds `step` for every 4 CSS pixels that the pointer has moved to the right
