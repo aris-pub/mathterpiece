@@ -25,6 +25,25 @@ that marks one name twice is a {term}`compile error`.
 
 So `\term{all}{\frac{\term{top}{a}}{b}}` marks the term `all` and, inside it, the term `top`.
 
+This rule exists so that every runtime typesets a formula the same way.
+
+```{rule} formula-latex
+The string of a formula and the `tex` of each term are LaTeX, which the runtime typesets as
+mathematics. Its commands are `\term{N}{…}` ({numref}`formula-terms`) and those that the packages
+base, ams, newcommand, configmacros, html, boldsymbol, braket, cancel, color and mathtools of
+MathJax 3.2.2 define. A string of a formula, or a `tex` known when compiling, that cannot be typeset
+with these commands is a {term}`compile error`. A `tex` known only while drawing that cannot be
+typeset is shown as plain text, as written.
+```
+
+So `(formula f $'\frac{x')` is a compile error, since its brace is not closed.
+
+:::{admonition} Code differs
+:class: note
+The compiler does not check the LaTeX of a formula, and the runtime shows what MathJax shows for a
+string that it cannot typeset. Bead mtp-ydd4.7.114.
+:::
+
 This rule exists to fix the attributes of a term, so that a {term}`writer` may change how a display
 shows part of a formula.
 
