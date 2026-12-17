@@ -10,13 +10,6 @@ that lists it. The signature ends with the result type of the function, except w
 the result type in words. The rule's table holds the value of a call and its range
 ({numref}`ranges`):
 
-- `T`, `U` and `A`, written as a type or within a type, each stand for any one type, which is the
-  same type everywhere in the signature and the table row of one function.
-- `N` stands in the same way for one of the number types `int`, `ratio`, `real` and `complex`.
-- A call is accepted when some choice of types for its letters makes the type of each argument a
-  {term}`subtype` of the type of its parameter, and each letter is then the narrowest such type. A
-  letter is never a union that no argument's type already holds, so `(joined {1} {'a'})` is a
-  {term}`compile error`.
 - A range written as "its type" is the range of the result type ({numref}`range-rules`).
 - An empty cell of a Range column stands for a result that has no range.
 - An end of a range written with π is the binary64 number nearest to its exact value.
@@ -25,6 +18,21 @@ The arguments for which a call evaluates to `none` are listed in
 {numref}`expressions-that-evaluate-to-none`, and the type of a call includes `none` as
 {numref}`none-only-where-allowed`, {numref}`may-evaluate-to-none` and {numref}`none-without-ranges`
 state.
+
+This rule exists to fix the type that each letter in the signature of a built-in function stands for
+in a call.
+
+```{rule} signature-letters
+`T`, `U` and `A`, written as a type or within a type in the signature of a built-in function, each
+stand for any one type, which is the same type everywhere in the signature and the table row of the
+function. `N` stands in the same way for one of the number types `int`, `ratio`, `real` and
+`complex`. A call is a {term}`compile error` unless some choice of types for the letters makes the
+type of each argument a {term}`subtype` of the type of its parameter, and each letter is then the
+narrowest such type. A letter is never a union that no type of an argument already holds.
+```
+
+So `(joined {1} {2.5})` is a `list[real]`, since an `int` is a `real`, and `(joined {1} {'a'})` is a
+compile error, since no argument has the type `int|string`.
 
 ## Operators
 
@@ -45,16 +53,23 @@ This rule exists to define the values of the built-in functions whose names are
 
 The result type of `+`, `-`, `*`, `/`, `^` and `mod` is stated in {numref}`number-result-types`,
 and its range in {numref}`range-rules`. The arguments of `+` and `-` may also be points, and the
-arguments of `*` and `/` may be a point and a real ({numref}`point-arithmetic`). A call of `+`, `-`
-or `*` whose arguments are lists of numbers that all have the same {term}`known length` evaluates to
-the list of the results for the items at each index. A call of `*` whose arguments are reals and one
-list of numbers with a known length evaluates to the list of the items of the list, each multiplied
-by every real. Any other call of `+`, `-` or `*` that has a list among its arguments is a compile
-error. A call of `<`, `<=`, `>`, `>=` or `not` evaluates to a `bool`.
+arguments of `*` and `/` may be a point and a real ({numref}`point-arithmetic`). A call of `<`,
+`<=`, `>`, `>=` or `not` evaluates to a `bool`.
 ```
 
-So `(+ {1 2} {10 20})` is `{11 22}`, `(* 2 {1 2})` is `{2 4}`, and `(mod -1 360)` is 359.
-`(< a b c)` is a compile error, since a call of `<` has two arguments.
+So `(mod -1 360)` is 359, and `(< a b c)` is a compile error, since a call of `<` has two arguments.
+
+This rule exists to define `+`, `-` and `*` on lists of numbers.
+
+```{rule} list-arithmetic
+A call of `+`, `-` or `*` whose arguments are lists of numbers that all have the same
+{term}`known length` evaluates to the list of the results for the items at each index. A call of `*`
+whose arguments are reals and one list of numbers with a known length evaluates to the list of the
+items of the list, each multiplied by every real. Any other call of `+`, `-` or `*` that has a list
+among its arguments is a compile error.
+```
+
+So `(+ {1 2} {10 20})` is `{11 22}`, and `(* 2 {1 2})` is `{2 4}`. `(+ 2 {1 2})` is a compile error.
 
 ## Colors
 
@@ -62,9 +77,10 @@ This rule exists to define the light value and the dark value of a color, which 
 function on colors computes separately.
 
 ```{rule} light-and-dark-values
-A color has two sets of the channels `r`, `g`, `b` and `a`: its light value, which is drawn on a
-part of the page whose CSS `color-scheme` is light, and its dark value, which is drawn on a part
-whose `color-scheme` is dark. A built-in function on colors computes the light value of its result
+A color has two sets of the channels `r`, `g`, `b` and `a`: its light value and its dark value. The
+runtime draws a color as CSS `light-dark(L, D)`, with L its light value and D its dark value, so the
+browser shows the light value where the used color scheme of the element is light, and the dark
+value where it is dark. A built-in function on colors computes the light value of its result
 from the light values of its arguments, and its dark value from their dark values. Reading a channel
 of a color that is known when compiling ({numref}`known-when-compiling`) is a compile error when the
 light value and the dark value of that channel differ. Reading a channel of any other color
@@ -151,12 +167,19 @@ This rule exists to list the built-in functions on numbers.
 | `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | the ends of X, each rounded in the same way |
 | `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
 | `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | from lo to hi |
-| `(lerp A B T)` | A + (B - A) × T for two numbers or two points, `(mix A B T)` ({numref}`color-functions`) for two colors, and for two lists of one length the list of the `lerp` of the items at each index, U being a type that `lerp` takes, with T clamped to the range 0 to 1 | its type |
+| `(lerp A B T)` | with t the value of T clamped to the range 0 to 1: A + (B - A) × t for two numbers or two points, `(mix A B t)` ({numref}`color-functions`) for two colors, and for two lists of one length the list of `(lerp a b t)` for the items a and b at each index. U is a type that `lerp` takes | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1
 to 1, and the range of `(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`. `(sqrt j)` is
-a `real` whose range is 1 to 3, with `(real j 4 (>= 1) (<= 9))`.
+a `real` whose range is 1 to 3, with `(real j 4 (>= 1) (<= 9))`. `(lerp 0 10 2)` is 10.
+
+:::{admonition} Code differs
+:class: note
+`(list[real] v (lerp xs ys 0.5))` compiles for two free lists `xs` and `ys` whose lengths may
+differ, though the call may evaluate to `none` ({numref}`expressions-that-evaluate-to-none`). Bead
+mtp-ydd4.7.110.
+:::
 
 ## Angles
 
@@ -266,9 +289,8 @@ This rule exists to define `polar` and `dist`, the built-in functions on points.
 | `(dist P Q)` | the distance between P and Q | from 0 to the upper end of the number limit |
 ````
 
-So `(polar 2 90)` is the point `[0 2]`. There is no `to-polar`: `p.mod` and `p.arg`, the attributes
-`mod` and `arg` of a point `p` ({doc}`data-model`), evaluate to the R and the A of `(polar R A)` for
-the point `p`.
+So `(polar 2 90)` is the point `[0 2]`, and `(polar -2 90)` is `[0 -2]`. There is no `to-polar`: a
+point has the attributes `mod` and `arg` ({doc}`data-model`).
 
 ## Points on the box of a shape
 
@@ -447,13 +469,18 @@ several numbers, or to the item of a list with the smallest or the largest key.
 
 | Call | Its value | Range |
 |---|---|---|
-| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items, and `none` when there are no items | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
+| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items, and `none` when there are no items. N is `int`, `ratio` or `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
 | `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | the range of the items of XS |
 ````
 
 So `(max g.r)` is the largest radius of the members of a group `g`, and
-`(min ps (key (fn p (dist p q))))` is the point of `ps` nearest to `q`. N is `int`, `ratio` or
-`real`, since complex numbers have no order.
+`(min ps (key (fn p (dist p q))))` is the point of `ps` nearest to `q`. `(min 1+2i 3)` is a compile
+error, since complex numbers have no order.
+
+:::{admonition} Code differs
+:class: note
+The compiler accepts `(min 1+2i 3)`, with the type `complex`. Bead mtp-ydd4.7.129.
+:::
 
 This rule exists so that the {term}`prover` can work out the ranges of the parameters of a function
 that is passed to a built-in function.
@@ -464,9 +491,25 @@ list XS and a function F, and `distinct`, `min` and `max` take a list XS and a f
 `key`. The parameter of F that is passed each item of XS has the range of the items of XS: from the
 smallest to the largest item when XS is known in the prove step, and otherwise the range of the item
 type of XS ({numref}`range-rules`). The first parameter of the F of a `reduce` has the range of the
-type A, since it is passed START and then each result of F. An F in a `key` whose result type
-includes `none` is a compile error, since `none` has no order and equals nothing that is not `none`.
+type A, since it is passed START and then each result of F.
 ```
+
+This rule exists because the runtime cannot order the items of a list by a key that is `none`.
+
+```{rule} keys-without-none
+A function in the `key` of `distinct`, `min` or `max` is a compile error when its result type
+includes `none`.
+```
+
+So `(min ps (key (fn ((real p)) (/ 1 p))))` is a compile error, and
+`(min ps (key (fn ((real p)) (or? (/ 1 p) 0))))` compiles.
+
+:::{admonition} Code differs
+:class: note
+The compiler cites {numref}`list-function-parameter-ranges` in this error, and
+{numref}`operators` in the errors of {numref}`list-arithmetic` (mathterpiece/middle/prove.py). Bead
+mtp-ydd4.7.129.
+:::
 
 This rule exists to state which calls of built-in functions evaluate to lists of a known length.
 
@@ -522,7 +565,14 @@ number of the N times P / N, (1 + P) / N, and so on up to (N - 1 + P) / N, that 
 it, divided by N. A call of `steps` whose N or P is not known when compiling is a compile error.
 ````
 
-So `(steps 1 (at P))` is 0 before P and 1 from P on.
+So `(steps 1 (at 0.5))` is 0 before the time 0.5 and 1 from 0.5 on.
+
+:::{admonition} Code differs
+:class: note
+A call of `steps` that is not the ease of a movement compiles with an N that is not known when
+compiling, or that is not an int: `(real w ((steps n) 0.5))` with `(real n 2)`. Bead
+mtp-ydd4.7.110.
+:::
 
 ## Constants
 
