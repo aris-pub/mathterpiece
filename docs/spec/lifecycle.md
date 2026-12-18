@@ -29,14 +29,17 @@ This rule exists to fix the arguments that `on-view`, `on-ready`, `on-live` and 
   CONDITIONS:bool*)
 ```
 
-D is 1000 for `on-view`, 300 for `on-ready`, and 500 for `on-live` and `on-quiet`. `CONDITIONS` are
-the guards of the listener ({numref}`writer-guards`).
+D is 1000 for `on-view`, 300 for `on-ready`, and 500 for `on-live` and `on-quiet`. `active` is
+defined in {numref}`writer-active`, and `priority` in {numref}`priorities`. `CONDITIONS` are the
+guards of the listener ({numref}`writer-guards`).
 ````
 
 This rule exists to fix the arguments of each listener of this page, so that the compiler can check
 every such listener in a source.
 
 ````{rule} view-listener-signatures
+The listeners of this page have these signatures:
+
 ```mtp-sig
 (on-view MOVEMENT:movement (like view-listener))
 
@@ -54,7 +57,7 @@ every such listener in a source.
 ```
 
 `MOVEMENT` is the movement that the runtime executes each time that the listener is triggered.
-`SOURCE` is the shape for which the listener is triggered, its source.
+`SOURCE` is the source of the listener: the shape for which the runtime triggers the listener.
 ````
 
 ## Quiet and live
@@ -63,9 +66,9 @@ This rule exists so that a view can stay on the page as an image does until the 
 use it.
 
 ```{rule} quiet-and-live
-Each copy of a view whose body holds an `on-live` is quiet or live, and is quiet when the runtime
-first draws it. Each copy of every other view is always live. A view is quiet while every copy of
-it is quiet.
+Each copy of a view has a mode, quiet or live. A copy of a view whose body holds an `on-live` is
+quiet when the runtime first draws it. Each copy of every other view is always live. A view is quiet
+while every copy of it is quiet.
 ```
 
 This rule exists so that the reader chooses when each copy of a view becomes live, and when it
@@ -112,8 +115,8 @@ This rule exists so that a canvas that becomes quiet shows the same part of the 
 runtime first drew it.
 
 ```{rule} quiet-pan-and-zoom
-The runtime sets the pan and the zoom of a copy of a canvas that becomes quiet to those with which
-it first drew the copy.
+A copy of a canvas that becomes quiet draws again the box that it drew before the reader first
+panned or zoomed it.
 ```
 
 ## The shapes in a canvas
@@ -297,9 +300,9 @@ This rule exists because a shape that a canvas does not draw is hidden, with `dr
 0, so the movement of an `on-show` and that of an `on-hide` must both write to these two attributes.
 
 ```{rule} show-and-hide-movements
-An `on-show` or an `on-hide` is a compile error when its movement does not write to the `drawn` and
-the `opacity` of its source and of every shape that the source holds at any depth, either directly
-or through a shape that holds it.
+An `on-show` or an `on-hide` is a compile error when its movement does not write to the attributes
+`drawn` and `opacity` ({numref}`shape-attributes`) of its source and of every shape that the source
+holds at any depth, either directly or through a shape that holds it.
 ```
 
 This rule exists so that an `on-show` or an `on-hide` changes how the canvas draws its source and
@@ -329,12 +332,13 @@ the shape while the movement is executed.
 
 ```{rule} stand-in-values
 Each attribute of a stand-in holds the value of the same attribute of its shape, plus an offset when
-the movement writes to that attribute. A movement made by `(movement …)` or `(move …)` turns its
-`from` and its `to` into offsets from the value of the shape when the movement starts, and writes
-only the offset. An attribute that holds a color, and `drawn`, have no offset. A color of the
-stand-in is the color that the movement writes, with the color of the shape in place of a `from` or
-a `to` that the movement does not have, and `drawn` holds the value that the movement writes. The
-stand-in of a shape that stops existing holds the last values of the shape.
+the movement writes to that attribute. The runtime turns the `from` and the `to` of a movement made
+by `(movement …)` or `(move …)` into offsets from the value that the shape holds when the movement
+starts, and the movement writes only the offset. An attribute that holds a color, and `drawn`, have
+no offset. A color of the stand-in is the color that the movement writes, with the color of the
+shape in place of a `from` or a `to` that the movement does not have, and `drawn` holds the value
+that the movement writes. The stand-in of a shape that stops existing holds the last values of the
+shape.
 ```
 
 So a movement with no `to` ends on the value of the shape. For example, the stand-in of a text
@@ -357,6 +361,6 @@ reached it.
 
 ```{rule} states-drawn-at-once
 The runtime triggers no `on-show` and no `on-hide` while a play or a stepper sets a state
-({numref}`step-states`), and ends at once the movement of each `on-show` and `on-hide` that is executed at
-that moment ({numref}`stand-ins`).
+({numref}`step-states`), and ends at once the movement of each `on-show` and `on-hide` that is
+executed at that moment ({numref}`stand-ins`).
 ```
