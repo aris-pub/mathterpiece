@@ -5084,7 +5084,7 @@ class _Prover:
             test = self.expr(items[1])
             if has_none(_strip(test)):
                 self.fail(
-                    "the test of an if may be none", items[1], rules=("none-never-a-condition",)
+                    "the test of an if may be none", items[1], rules=("none-only-where-allowed",)
                 )
             if not subtype(_strip(test), BOOL):
                 self.fail(
@@ -5415,7 +5415,7 @@ class _Prover:
 
     def check_channel(self, color: Node, label: str, at: Node) -> None:
         """A channel of a color known when compiling is an error when its light value and its
-        dark value differ (Rule light-and-dark-values). A color known in each copy of a foreach
+        dark value differ (Rule color-channels). A color known in each copy of a foreach
         is checked in each copy."""
         found = [self.known(color)]
         loops = self.loops_read([color]) if found[0] is NOT_KNOWN else []
@@ -5436,7 +5436,7 @@ class _Prover:
                 f"the channel '{label}' of this color differs between its light value and its"
                 " dark value, so it has no single value",
                 at,
-                rules=("light-and-dark-values",),
+                rules=("color-channels",),
             )
 
     def chooses_attribute(self, whole: Type) -> bool:
@@ -6301,11 +6301,11 @@ class _Prover:
         if text in ("sum", "count", "min", "max", "any", "all", "reduce") and args:
             first = without_none(args[0])
             if isinstance(first, ListT) and has_none(first.item):
-                # Rule none-never-a-condition.
+                # Rule none-only-where-allowed.
                 self.fail(
                     f"the items of the list passed to {text} may be none",
                     node,
-                    rules=("none-never-a-condition",),
+                    rules=("none-only-where-allowed",),
                 )
         if text == "mod" and any(_number(_strip(without_none(a))) == 3 for a in args):
             # mod takes ints, ratios and reals (Rule operators).

@@ -63,7 +63,8 @@ def clamp(x: Number) -> Number:
 
 def _common(args: tuple[Number, ...]) -> tuple[int, tuple[Number, ...]]:
     """The broadest kind of the arguments, and each argument brought to it (Rule
-    number-result-types): an int or a ratio becomes the nearest real beside a real or a complex."""
+    exact-numbers-to-reals): an int or a ratio becomes the nearest real beside a real or a
+    complex."""
     top = max(kind(a) for a in args)
     if top >= 2:
         args = tuple(to_real(a) if kind(a) < 2 else a for a in args)

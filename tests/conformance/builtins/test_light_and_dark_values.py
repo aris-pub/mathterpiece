@@ -51,10 +51,10 @@ def channel_error(src: str, channel: str) -> None:
     """The prove step rejects the source, with an error that names the channel."""
     with pytest.raises(CompileError, match=rf"'{channel}'.*differ.*light.*dark") as e:
         prove_forms(parse(src))
-    assert "light-and-dark-values" in e.value.rules
+    assert "color-channels" in e.value.rules
 
 
-@rule("light-and-dark-values")
+@rule("color-channels")
 class TestChannelsOfALightDarkColor:
     def test_a_channel_whose_light_and_dark_values_differ_is_a_compile_error(self):
         channel_error(f"(color k const@{RED_BLUE}) (real v const@k.r)", "r")

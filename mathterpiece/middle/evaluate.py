@@ -139,7 +139,7 @@ def known_color(text: str, node: Node) -> str:
 
 def _channel(color: str, label: str) -> float:
     """A channel of a color. It is not known where the light value and the dark value of the color
-    have different channels (Rule light-and-dark-values)."""
+    have different channels (Rule color-channels)."""
     values = [colors.light(color), colors.dark(color)]
     if not all(re.fullmatch("#[0-9a-f]{8}", c) for c in values):
         raise NotKnown

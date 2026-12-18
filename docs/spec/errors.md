@@ -160,7 +160,7 @@ no message in this spec yet.
 |---|---|---|---|
 | {numref}`none-for-known-arguments` | prove | an expression whose arguments are known in the prove step evaluates to `none` | |
 | {numref}`none-for-known-arguments` | prove | a `rand` or a `rand-int` has both bounds known and `lo` above `hi` | |
-| {numref}`none-never-a-condition` | prove | an expression that can be `none` is the test of an `if` or an `(active …)` | "this value may be none: give it a default with (or? value default)" |
+| {numref}`none-only-where-allowed` | prove | an expression that can be `none` is the test of an `if` or an `(active …)` | "this value may be none: give it a default with (or? value default)" |
 | {numref}`no-none-in-combined-lists` | prove | an expression that can be `none` is an item of the list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce`, or of the list passed to `sorted` with an F whose parameter is not of a type that includes `none` | "this value may be none: give it a default with (or? value default)" |
 | {numref}`number-limit` | prove | a {term}`literal` is beyond the number limit | "V is beyond ±10^150, the limit of every number" |
 | {numref}`seed-variable` | prove | the body of a motif uses a parameter of type `rand-seed` as a seed, and its argument or its default is const or reads a container without `free@` | "S is used as a seed in the body of M, so it must be free: give it a number, or free@X (a seed is a free variable of type rand-seed)" |
@@ -259,7 +259,7 @@ no message in this spec yet.
 | Rule | Step | The source is rejected when | Message |
 |---|---|---|---|
 | {numref}`random-calls` | rewrite | a name that refers to a random function is written other than as the head of a call | "N is only called, as (N …)" |
-| {numref}`light-and-dark-values` | prove | a channel A of a color known when compiling has one value in the light value of the color and another in its dark value | "the channel 'A' of this color differs between its light value and its dark value, so it has no single value" |
+| {numref}`color-channels` | prove | a channel A of a color known when compiling has one value in the light value of the color and another in its dark value | "the channel 'A' of this color differs between its light value and its dark value, so it has no single value" |
 
 :::{admonition} Code differs
 :class: note

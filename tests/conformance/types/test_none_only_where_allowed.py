@@ -31,3 +31,14 @@ class TestNoneOnlyWhereAllowed:
         src = "(real k 1) (list[real|none] v {" + items + "})"
         accepted(src)
         compile_error(src.replace("real|none", "real"))
+
+
+@rule("none-only-where-allowed")
+class TestNoneAsACondition:
+    def test_the_condition_of_an_if(self):
+        compile_error("(bool|none c none) (real v (if c 1 2))")
+
+    def test_active(self):
+        compile_error(
+            "(bool|none c none) (real k 0) (button b (active c) (move k (to 1) (duration 1)))"
+        )

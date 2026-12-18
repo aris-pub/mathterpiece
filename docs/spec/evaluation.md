@@ -12,21 +12,6 @@ The {term}`compiler` computes each expression that is known when compiling
 again each time a value that it reads changes ({doc}`reactivity`). Every rule on this page applies
 when folding and while drawing, unless the rule is stated for one of them.
 
-## Evaluation changes nothing
-
-This rule exists so that the compiler and the runtime may compute an expression at any time and get
-the same value.
-
-```{rule} evaluation-is-pure
-An expression evaluates to a {term}`value`, and evaluating it has no
-{term}`side effects <side effect>`. The value depends only on what the expression reads:
-{term}`containers <container>`, {term}`bindings <binding>`, and, for a read of a position, the
-frames that apply to that position ({numref}`frames`).
-```
-
-A {term}`seed` is a variable, so a random value depends only on containers too
-({numref}`seed-variable`).
-
 ## Reads of points
 
 This rule exists to fix the coordinates in which a read of a point evaluates.
@@ -56,6 +41,21 @@ read in an argument of a shape does not undo the frame of that shape. A point va
 of a motif, read from outside the shape declared with the motif, is not converted. Bead
 mtp-ydd4.7.130.
 :::
+
+## Evaluation changes nothing
+
+This rule exists so that the compiler and the runtime may compute an expression at any time and get
+the same value.
+
+```{rule} evaluation-is-pure
+An expression evaluates to a {term}`value`, and evaluating it has no
+{term}`side effects <side effect>`. The value depends only on what the expression reads:
+{term}`containers <container>`, {term}`bindings <binding>`, and, for a read of a point, the frames
+of the container and of the expression ({numref}`point-reads`).
+```
+
+A {term}`seed` is a variable, so a random value depends only on containers too
+({numref}`seed-variable`).
 
 ## What a name means
 
@@ -177,14 +177,6 @@ and `(reversed {1 (f 0)})` is `{none 1}`. `(h (f 0))` is `none`, with `(func h (
 call of `concat` whose arguments are strings and calls of `fmt` ({numref}`parser-sugar`), so
 `f'y = {(f 0)}'` is `none`.
 
-This rule exists because the runtime cannot decide from a `none` whether a branch is taken or a
-writer is active.
-
-```{rule} none-never-a-condition
-The test of an `if` and the `(active …)` of a {term}`writer` are a {term}`compile error` when their
-type includes `none` ({numref}`none-only-where-allowed`).
-```
-
 So with `(bool|none c none)`, `(if c 1 2)` is a compile error, and `(if (or? c false) 1 2)`
 compiles.
 
@@ -205,7 +197,7 @@ So `(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1. Wit
 :::{admonition} Code differs
 :class: note
 `(sorted xs (fn ((real x)) x))` compiles for an `xs` of type `list[real|none]`, and the runtime
-sorts `{1 none -2}` to `{-2 none 1}`. The compiler cites {numref}`none-never-a-condition` in the
+sorts `{1 none -2}` to `{-2 none 1}`. The compiler cites {numref}`none-only-where-allowed` in the
 error for a list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce`
 (mathterpiece/middle/prove.py). Bead mtp-ydd4.7.120.
 :::

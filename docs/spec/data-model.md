@@ -204,7 +204,7 @@ the container a complex number, or a point, with the same modulus and the new ar
 of `xs`. Reading an attribute of a primitive results in a primitive. Writing to one puts a new value into the
 container that holds the primitive, and the old value does not change. Reading a channel of a color
 that is known when compiling is a compile error when the light value and the dark value of the
-color have different values in that channel ({numref}`light-and-dark-values`).
+color have different values in that channel ({numref}`color-channels`).
 
 ## Functions
 
