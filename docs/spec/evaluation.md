@@ -25,6 +25,34 @@ An expression evaluates to a {term}`value`, and evaluating it has no
 read of a position, the frames that apply to that position ({numref}`frames`).
 ```
 
+## Reads of points
+
+This rule exists to fix the coordinates in which a read of a point evaluates.
+
+```{rule} point-reads
+The frames of a container are the frame of the scene, the frame of each group and of each shape
+declared with a motif that holds the container, and, for an attribute of a shape, the frame of that
+shape ({numref}`frames`). The frames of an expression are the frame of the scene and the frame of
+each group and of each shape declared with a motif that holds the expression. An expression in the
+body of a function has the frames of the expression that calls the function. A read of a container
+that holds a point, a list of points or a coordinate of a point evaluates to the value that it
+holds, with each frame of the container that is not a frame of the expression applied, from the
+nearest out, and then each frame of the expression that is not a frame of the container undone, from
+the outermost in. No other read is converted.
+```
+
+So with `(group g (shift-x 5) (circle p (x 1)))`, `p.x` is 6 when read at the top level and 1 when
+read in the body of `g`. With `(circle o (x 1))` in the scene, `o.x` is -4 when read in the body of
+`g`, so `(circle q (pos o.pos))` in `g` is drawn where `o` is. The radius `p.r` is the same
+everywhere.
+
+:::{admonition} Code differs
+:class: note
+The runtime does not undo the frames of the expression: `o.x` read in the body of `g` is 1. A point
+variable in the body of a motif, read from outside the shape declared with the motif, is not
+converted. Bead mtp-ydd4.7.130.
+:::
+
 ## What a name means
 
 This rule exists so that the place where a name is written determines whether it declares, evaluates
