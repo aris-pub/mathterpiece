@@ -107,17 +107,20 @@ This rule exists so that the illustrator can choose which of two writers that me
 goes on writing to it.
 
 ```{rule} priorities
-Every writer but `on-show` and `on-hide` has a priority, an {term}`int` from 1 to 1000, which
-`(priority n)` sets.
+Every writer but `on-show` and `on-hide` has a priority: the value of the argument `priority` of its
+signature ({numref}`listener-arguments`, {numref}`view-listener-arguments`,
+{numref}`control-arguments`).
 ```
 
-This rule exists so that a writer with no `(priority …)` has a priority all the same.
+So `(button b (move k (to 1)) (priority 800))` has the priority 800, and an `on-click` with no
+`(priority …)` has the priority 500, the default in its signature.
+
+This rule exists to fix the priority of a control with no `(priority …)` while the reader holds it.
 
 ```{rule} default-priorities
-A writer with no `(priority …)` has the default priority that its signature lists
-({numref}`listener-arguments`, {numref}`view-listener-arguments`, {numref}`control-arguments`). A
-control with no `(priority …)` has the priority 700 in place of it while its effect is a gesture
-that the reader holds ({numref}`writer-effects`).
+A control with no `(priority …)` has the priority 700, in place of the default of its signature
+({numref}`control-arguments`), while its effect is a gesture that the reader holds
+({numref}`writer-effects`).
 ```
 
 So a slider with no `(priority …)` has the priority 700 from the press on its thumb to the release.
