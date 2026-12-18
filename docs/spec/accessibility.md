@@ -13,7 +13,7 @@ This rule exists so that a screen reader names each control as the page shows it
 A screen reader reads the label of a control ({numref}`control-arguments`) as the name of the
 control, and the label of an option of a select or a multi-select as the name of the option
 ({numref}`select-options`). Each label is read as the text of its string. An option with no label is
-read as its value, written as `fmt` writes it.
+read as its value, as `fmt` writes it ({numref}`string-functions`).
 ```
 
 So `(label $'\frac{a+b}{2}')` is read as `\frac{a+b}{2}`, which is also the text that the page
@@ -25,16 +25,16 @@ This rule exists to fix what a screen reader gets for each input of a jumper.
 
 ```{rule} jumper-roles
 Each input of a jumper has the role, the name and the state of its row, and the `track` of a slider
-and the `ring` of a dial have no role. Each value in the table is written as `fmt` writes it. A
-thumb and a number field have no value and no value text, and the `box` of a toggle is mixed, while
-the jumper shows no value by {numref}`jumpers-on-several-containers`. The ticks of a slider and of a
-dial, and the value in the middle of a dial, are hidden from a screen reader.
+and the `ring` of a dial have no role. A thumb and a number field have no value and no value text,
+and the `box` of a toggle is mixed, while the jumper shows no value by
+{numref}`jumpers-on-several-containers`. The ticks of a slider and of a dial, and the value in the
+middle of a dial, are hidden from a screen reader.
 
 | Input | Role | Name, and state |
 |---|---|---|
 | the `box` of a toggle | `checkbox` | the label, and checked while its target is true |
-| the `thumb` of a slider and of a dial, and the `low` and `high` of a range slider | `slider` | the label of the control, followed by `, low` and `, high` on a range slider. Its value is the value of its target, its least and greatest values are the smaller and the larger of `from` and `to`, or the ends of the modular type of a dial ({numref}`modular-types`), and its value text is the value of its target, written |
-| the `box` or the `value` of a number field | `spinbutton` | the label. Its value is the value of its target, and its value text is that value, written |
+| the `thumb` of a slider and of a dial, and the `low` and `high` of a range slider | `slider` | the label of the control, followed by `, low` and `, high` on a range slider. Its value is the value of its target, its least and greatest values are the smaller and the larger of `from` and `to`, or the ends of the modular type of a dial ({numref}`modular-types`), and its value text is the value of its target, as `fmt` writes it ({numref}`string-functions`) |
+| the `box` or the `value` of a number field | `spinbutton` | the label. Its value is the value of its target, and its value text is that value, as `fmt` writes it |
 | the `minus` and the `plus` of a number field | `button` | `decrease` and `increase` |
 | the `box` of a text field | `textbox` | the label |
 | the `menu` of a select or a multi-select | `button`, which opens a `listbox` | the label and the options chosen. Each option in the list has the role `option`, and is selected while it is chosen |
@@ -51,8 +51,9 @@ This rule exists to fix what a screen reader gets for each input of a mover.
 
 ```{rule} mover-roles
 Each input of a mover has the role, the name and the state of its row. k is the step of the play or
-the stepper ({numref}`step-read`), and N its number of steps ({numref}`movement-steps`). The step count
-beside a play and a stepper, and the pill that reads `Exploring`, are hidden from a screen reader.
+the stepper ({numref}`step-read`), and N its number of steps ({numref}`movement-steps`). The count
+beside a play and a stepper ({numref}`play-labels`), and the word `Exploring`
+({numref}`explore-mode`), are hidden from a screen reader.
 
 | Input | Role | Name, and state |
 |---|---|---|
@@ -64,12 +65,13 @@ beside a play and a stepper, and the pill that reads `Exploring`, are hidden fro
 ```
 
 So a screen reader reads the step from the value text of the row of bars and from the name of the
-group of dots, which hold what the step count and the pill show.
+group of dots, which hold what the count and the word `Exploring` show.
 
 This rule exists to fix what a screen reader gets for each view.
 
 ```{rule} view-reading
-A readout is its text in the line of the page, which a screen reader reads as any text of the page.
+A copy of a readout holds its text as text of the page, which a screen reader reads as any other
+text of the page.
 The runtime sets no role, no name and no description on a canvas, and sets the role `img` on the
 formula of a display, with no name. The `switch` of a copy of a view ({numref}`mode-switch`) is a
 button named `Interactive figure: open it` while the copy is quiet, and `Back to the plain figure`
@@ -80,12 +82,12 @@ This rule exists so that a reader who uses a screen reader is told of a commit t
 not take, which the page marks only with a red outline.
 
 ```{rule} refused-commit-message
-The runtime puts a message in a part of a number field or a text field that a screen reader reads
-when it changes, and that the page does not show, at each commit after which the `box` has a red
-outline ({numref}`typed-commits`). The message of a number field is `T is not allowed. The value is
-V.`, and that of a text field is `“T” is not allowed.`, with T the typed text and V the value that
-the field shows after the commit. The message of a number field that shows no value after the commit
-({numref}`jumpers-on-several-containers`) is `T is not allowed.`.
+A number field and a text field each have a part that the page does not show, and that a screen
+reader reads at each change of its text. The runtime puts a message in that part at each commit
+after which the `box` has a red outline ({numref}`typed-commits`). The message of a number field is
+`T is not allowed. The value is V.`, and that of a text field is `“T” is not allowed.`, with T the
+typed text and V the value that the field shows after the commit. The message of a number field that
+shows no value after the commit ({numref}`jumpers-on-several-containers`) is `T is not allowed.`.
 ```
 
 This rule exists so that a screen reader and the keyboard treat an input that the reader may not
@@ -106,9 +108,7 @@ This rule exists to fix which inputs the keyboard reaches, and in which order.
 
 ```{rule} focus-order
 The Tab key moves the focus through the inputs of this list that are not turned off
-({numref}`inputs-turned-off`), in the order of the page. A press on the `track` of a slider or of a
-range slider moves the focus to the thumb that it moves, and a press on the `ring` of a dial to its
-thumb.
+({numref}`inputs-turned-off`), in the order of the page:
 
 - every input of a view, a button, a toggle, a slider, a range slider, a dial, a text field and a
   stepper, except the `track` and the `ring`
@@ -119,6 +119,9 @@ thumb.
   chosen
 - every option of a multi-select of kind `'buttons'` or `'checkbox'`
 - the `button` of a play and the row of its bars.
+
+A press on the `track` of a slider or of a range slider moves the focus to the thumb that it moves,
+and a press on the `ring` of a dial to its thumb.
 ```
 
 This rule exists to fix what each key does on each control.
@@ -133,11 +136,11 @@ and a radio button. k is the step of the play ({numref}`step-read`), and N its n
 
 | Control | Keys |
 |---|---|
-| a slider, a range slider, a dial | the right and up arrows add one key step to the target of the thumb, and the left and down arrows subtract one ({numref}`thumb-moves`). On a slider and a range slider, Home moves the thumb to `from`, and End to the last value before or at `to` at which the thumb stops ({numref}`slider-and-dial`) |
+| a slider, a range slider, a dial | the right and up arrows add one key step to the target of the thumb, and the left and down arrows subtract one ({numref}`thumb-moves`). Home moves the thumb of a slider and of a range slider to `from`, and End to the last value before or at `to` at which the thumb stops ({numref}`slider-and-dial`) |
 | a number field, a text field | the keys of {numref}`number-field` and {numref}`typed-commits` |
-| a select or a multi-select of kind `'menu'` | on the `menu`, the down and up arrows, Enter and Space open the list, with the chosen option active, or the first option when none is chosen. In the list, the down and up arrows make the next and the previous option active, Home and End the first and the last, Enter and Space choose the active option, Escape closes the list and moves the focus to the `menu`, and Tab closes the list. A select closes its list once an option is chosen, and a multi-select keeps it open |
+| a select or a multi-select of kind `'menu'` | the down and up arrows, Enter and Space open the list while the focus is on the `menu`, with the chosen option active, or the first option when none is chosen. The down and up arrows make the next and the previous option active while the focus is in the list, Home and End the first and the last, Enter and Space choose the active option, Escape closes the list and moves the focus to the `menu`, and Tab closes the list. A select closes its list once an option is chosen, and a multi-select keeps it open |
 | a select of kind `'buttons'` | the right and down arrows choose the next option and move the focus to it, and the left and up arrows the previous one, the last option being followed by the first |
-| a play | Space acts as a press of `button`. With `(buttons true)`, at step k, the right arrow acts as a press of `bar-(k+1)` while k is below N, and the left arrow as a press of `bar-k` while k is above 0, or of `bar-(k-1)` when pressed less than 300 milliseconds after step k started and k is above 1 |
+| a play | Space acts as a press of `button`. The right arrow of a play with `(buttons true)` at step k acts as a press of `bar-(k+1)` while k is below N, and the left arrow as a press of `bar-k` while k is above 0, or of `bar-(k-1)` when pressed less than 300 milliseconds after step k started and k is above 1 |
 | a stepper | the right arrow acts as a press of `next`, and the left arrow of `back` |
 ```
 
@@ -146,7 +149,7 @@ moving the focus to it.
 
 ```{rule} page-keys
 The keys of a play or a stepper ({numref}`control-keys`) act also while the focus is anywhere else
-on the page, on a page that holds exactly one element of a play or a stepper. They do not act while
+on the page, on a page that holds exactly one copy of a play or a stepper. They do not act while
 the focus is on an `input`, `textarea`, `select` or `button` element, on editable text, on an
 element whose role is `slider`, `spinbutton` or `listbox`, or in another control.
 ```
