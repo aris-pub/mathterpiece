@@ -6,12 +6,11 @@ This page defines how an {term}`expression` is computed: the order in which its 
 arguments for which an expression evaluates to `none`, how `none` propagates, the numbers and their
 limits, random values, equality, and how deep a chain of {term}`calls <call>` can go.
 
-An expression is computed at one of two times ({doc}`binding-time`). The {term}`compiler` computes
-an expression in the fold step when every value that it reads is known when compiling, and writes
-the value into the {term}`.mtpc` in place of the expression. This is {term}`folding`. Otherwise the
-{term}`runtime` computes it while drawing, again each time a value that it reads changes
-({doc}`reactivity`). Every rule on this page applies when folding and while drawing, unless the rule
-is stated for one of them.
+The {term}`compiler` computes each expression that is known when compiling
+({numref}`known-when-compiling`) in the fold step ({numref}`compile-steps`). This is
+{term}`folding`. The {term}`runtime` computes every other expression while drawing, and computes it
+again each time a value that it reads changes ({doc}`reactivity`). Every rule on this page applies
+when folding and while drawing, unless the rule is stated for one of them.
 
 ## Evaluation changes nothing
 
@@ -21,9 +20,12 @@ the same value.
 ```{rule} evaluation-is-pure
 An expression evaluates to a {term}`value`, and evaluating it has no
 {term}`side effects <side effect>`. The value depends only on what the expression reads:
-{term}`containers <container>`, {term}`bindings <binding>`, random {term}`seeds <seed>`, and, for a
-read of a position, the frames that apply to that position ({numref}`frames`).
+{term}`containers <container>`, {term}`bindings <binding>`, and, for a read of a position, the
+frames that apply to that position ({numref}`frames`).
 ```
+
+A {term}`seed` is a variable, so a random value depends only on containers too
+({numref}`seed-variable`).
 
 ## Reads of points
 
@@ -63,14 +65,14 @@ to a value or names a container.
 ```{rule} what-a-name-means
 A {term}`name` has one of three meanings, by where it is written.
 
-- A name written as the name of a {term}`declaration` declares the {term}`variable`, the
-  {term}`object` or the {term}`function`.
+- A name written as the name of a {term}`declaration` names what the declaration creates
+  ({numref}`declarations-and-bindings`).
 - A name written as the target of a {term}`writer` or of a {term}`movement`, or as the left side A
   of a {term}`guard` `(OP A B)` ({numref}`writer-guards`), means the container, not the value that
   it holds ({numref}`writable-targets`).
-- A name written in any other expression evaluates to what it refers to: the value that a variable
-  holds, the value bound to a `let` or `foreach` name, the object, or the function. A name never
-  evaluates to a name.
+- A name written in any other expression evaluates to what it refers to ({numref}`name-lookup`):
+  the value that a {term}`variable` holds, the value that a {term}`binding` names, or an
+  {term}`object`. A name never evaluates to a name.
 ```
 
 So `a` in `(r a)` evaluates to 1, `c` in `c.r` evaluates to the circle, and `a` in
@@ -82,8 +84,8 @@ is below 4.
 
 ## Evaluation order
 
-This rule exists so that a part that is not evaluated, such as the untaken branch of an `if`, can
-never make an error or a `none`.
+This rule exists so that a part that is not evaluated, such as the branch of an `if` that is not
+taken, never results in an error or in `none`.
 
 ```{rule} forms-evaluate-some-parts
 Only some of the parts of these {term}`special forms <special form>` are evaluated:
@@ -92,12 +94,13 @@ Only some of the parts of these {term}`special forms <special form>` are evaluat
 |---|---|
 | `(if c a b)` | `c`, then `a` when `c` is true, or `b` when it is false |
 | `(or? x d)` | `x`, then `d` only when `x` is `none` |
-| `(let ((n1 v1) (n2 v2) …) body)` | the expression of each binding that the {term}`body` or a later expression reads, once, in order, then the body. An expression that nothing reads is not evaluated. An expression that is read is evaluated before the body, even when the branch of the body that reads it is not taken |
+| `(let ((n1 v1) (n2 v2) …) body)` | the expression of each binding that the {term}`body` or a later expression reads, once, in order, then the body. An expression that is read is evaluated before the body, even when the branch of the body that reads it is not taken |
 | `(fn params body)` | nothing, until the function is called |
-| `(type-of X)` | nothing: `X` is not evaluated ({numref}`form-types`) |
 ```
 
-So `walk` is called in `(let ((s (walk k))) (if c s 0))` whether `c` is true or not.
+So `walk` is called in `(let ((s (walk k))) (if c s 0))` whether `c` is true or not, and is not
+called in `(let ((s (walk k))) 0)`. The `X` of `(type-of X)` is not evaluated either
+({numref}`form-types`).
 
 `cond`, `and`, `or` and `when` are {term}`syntactic sugar` for `if` forms
 ({numref}`sugar-rewrites`). So the tests of a `cond` are evaluated in order, up to the first that is
@@ -151,15 +154,13 @@ function that calls itself ends at its base case.
 
 ## How none propagates
 
-This rule exists so that the runtime never stops because a value is `none`: each call that uses the
-value is `none` too, up to an `or?` that replaces it with a default.
+This rule exists so that the runtime never stops because a value is `none`.
 
 ```{rule} none-propagates
 A {term}`call` with an argument that is `none` is `none`, and the body of a function is not
-evaluated in such a call. A {term}`point` with a coordinate that is `none` and an
-{term}`interpolated string` with a part that is `none` are `none` too. An `if` is `none` only when
-the branch taken is `none`. A `(list-of …)` with an item that is `none` is a list that holds `none`
-as that item. The first sentence does not apply to these forms:
+evaluated in such a call. A {term}`point` with a coordinate that is `none` is `none` too. An `if` is
+`none` only when the branch taken is `none`. A `(list-of …)` with an item that is `none` is a list
+that holds `none` as that item. The first sentence does not apply to these forms:
 
 - `(or? X D)`, which is X when X is not `none`, and D otherwise
 - `(none? X)`, which is true when X is `none` and false otherwise, and `(some? X)`, which is false
@@ -172,7 +173,9 @@ as that item. The first sentence does not apply to these forms:
 So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`, and `(or? (f 0) 5)`
 is 5. `{1 (f 0)}` is a list of two items, and its item 1 is `none`. `(map {1 0} f)` is `{1 none}`,
 and `(reversed {1 (f 0)})` is `{none 1}`. `(h (f 0))` is `none`, with `(func h ((real x)) 5)`, and
-`(g (f 0))` is 5, with `(func g ((real|none x)) (or? x 5))`.
+`(g (f 0))` is 5, with `(func g ((real|none x)) (or? x 5))`. An {term}`interpolated string` is a
+call of `concat` whose arguments are strings and calls of `fmt` ({numref}`parser-sugar`), so
+`f'y = {(f 0)}'` is `none`.
 
 This rule exists because the runtime cannot decide from a `none` whether a branch is taken or a
 writer is active.
@@ -231,15 +234,15 @@ other arguments.
 | `asin`, `acos`, `asind`, `acosd` | an argument below -1 or above 1 |
 | `asec`, `acsc`, `asecd`, `acscd` | an argument strictly between -1 and 1 |
 | `.arg`, the argument of a point or a complex number | the point `[0 0]` and the complex number 0 |
-| `rand`, `rand-int` | a `lo` above `hi`, whatever the seed |
-| `choice` | an empty {term}`list` |
-| `first` | a list in which no item x makes `(F x)` true |
-| `index` | a list in which no item equals X |
+| `(rand LO HI)`, `(rand-int LO HI)` | an LO above HI, whatever the seed |
+| `(choice XS)` | an XS with no items |
+| `(first XS F)` | an XS in which no item x makes `(F x)` true |
+| `(index XS X)` | an XS in which no item equals X |
 | `lerp` | two lists of different lengths |
-| `range` | a gap of 0, a negative count `num`, and more than 1,000,000 items |
+| `range` | a `gap` of 0, a `num` below 0, and more than 1,000,000 items |
 | `xs[i]` | an index outside -n to n - 1, on a list of n items |
 | `g[k]` | a member that the group does not have |
-| a bound variable or {term}`attribute` with a {term}`condition` | a value that breaks the condition ({doc}`types`) |
+| a bound {term}`container` with a {term}`condition` | a value that breaks the condition ({doc}`types`) |
 ```
 
 So `tan` and `sec` evaluate to `none` for no argument, since no {term}`real` is exactly π/2. The
@@ -254,15 +257,14 @@ the runtime drawing nothing in its place.
 
 ```{rule} none-for-known-arguments
 An expression of the table of {numref}`expressions-that-evaluate-to-none` is a compile error when
-its arguments are known when compiling and are arguments for which the table lists `none`. An
-argument that is `none` is not such an argument: the expression then evaluates to `none`
-({numref}`none-propagates`). A call of `rand`, `rand-int` or `choice` is a compile error when its
-`lo` and `hi`, or its list, are known when compiling and the table lists `none` for them, whatever
-its seed.
+its arguments are known when compiling and are arguments for which the table lists `none`. A call
+`(rand LO HI)`, `(rand-int LO HI)` or `(choice XS)` is a compile error when its LO and HI, or its
+XS, are known when compiling and the table lists `none` for them, whatever its seed.
 ```
 
 So `(sqrt -1)`, `(/ 1 0)`, `(or? (sqrt -1) 0)`, `(rand-int 10 3)` and `(choice {})` are compile
-errors. `(sqrt (f 0))` is `none` and compiles, with `(func f ((real x)) (/ 1 x))`. `(/ 1 i)`
+errors. `(sqrt (f 0))` is `none` and compiles, with `(func f ((real x)) (/ 1 x))`, since the table
+lists no argument that is `none` ({numref}`none-propagates`). `(/ 1 i)`
 in `(scene s (foreach i 3 (circle_ (r (/ 1 i)))))` results in `none` when `i` is 0, so its type
 includes `none`, and the type of `r` does not include `none`: this is a compile error at `(/ 1 i)`
 in the body. The scene compiles with `(r (or? (/ 1 i) 1))`, and the copy for `i` = 0 has a radius of
@@ -294,8 +296,7 @@ and accepts `(+ (f 0) 1)`. `(int|none a (rand-int 10 3))`, `(real a (or? (rand 1
 
 ## Numbers
 
-This rule exists so that the compiler and the runtime hold every number the same way, and so compute
-the same results.
+This rule exists so that the compiler and the runtime hold every number the same way.
 
 ```{rule} number-types
 A value of each of the four types of number ({numref}`the-types`) is held as the table states:
@@ -318,42 +319,51 @@ A value of each of the four types of number ({numref}`the-types`) is held as the
 This rule exists to define arithmetic on points, which the runtime uses for positions.
 
 ```{rule} point-arithmetic
-The points form a vector space over the reals. `+` and `-` of points compute the x coordinate of
-the result from the x coordinates of their arguments, and the y coordinate from the y coordinates.
-`(* r p)` and `(* p r)` multiply both coordinates of a point p by a real r, and `(/ p r)` divides
-both by r.
+`+` and `-` of points compute the x coordinate of the result from the x coordinates of their
+arguments, and the y coordinate from the y coordinates. `(* r p)` and `(* p r)` multiply both
+coordinates of a point p by a real r, and `(/ p r)` divides both by r.
 ```
 
-So `(+ [1 2] [3 4])` is `[4 6]`, `(- p)` is the point whose coordinates are minus those of p, and
-the zero of the vector space is `[0 0]`.
+So `(+ [1 2] [3 4])` is `[4 6]`, and `(- p)` is the point whose coordinates are minus those of p.
+The points form a vector space over the reals, whose zero is `[0 0]`.
 
 This rule exists so that the compiler can assign a type to every arithmetic result before it is
 computed.
 
 ```{rule} number-result-types
-The arithmetic functions are the built-in functions `+`, `-`, `*`, `/`, `^`, `mod` and `abs`. An int
-or a {term}`ratio` in a call of an arithmetic function is first converted to the nearest real when
-another argument of the call is a real or a {term}`complex`, ties going to the real whose last bit
-is 0. An arithmetic function of numbers evaluates to a result of the broadest type of its arguments,
-in the order `int`, `ratio`, `real`, `complex`, except that:
+The arithmetic functions are the built-in functions `+`, `-`, `*`, `/`, `^`, `mod` and `abs`. An
+arithmetic function of numbers evaluates to a result of the broadest type of its arguments, in the
+order `int`, `ratio`, `real`, `complex`, except that:
 
-- `/` evaluates to a ratio for two ints
+- `/` evaluates to a {term}`ratio` for two ints
 - `^` evaluates to an int for an int to an int power whose {term}`range` holds no negative int, a
-  ratio for an int to any other int power, a complex when an argument is a complex, and a real
-  otherwise
+  ratio for an int to any other int power, a {term}`complex` when an argument is a complex, and a
+  real otherwise
 - `abs` evaluates to a real for a complex
 ```
+
+So `(+ 1 1/2)` is a ratio, `(+ 1/2 0.5)` is a real, and `(/ 1 2)` is the ratio 1/2.
+
+This rule exists so that every compiler and runtime convert an int or a ratio to the same real.
+
+```{rule} exact-numbers-to-reals
+An int or a ratio in a call of an arithmetic function ({numref}`number-result-types`) is first
+converted to the nearest real when another argument of the call is a real or a complex, ties going
+to the real whose last bit is 0.
+```
+
+So `(+ 9007199254740993 0.0)` is 9007199254740992.0, since the int is halfway between two reals.
 
 ### Rounding
 
 This rule exists so that every compiler and runtime round a number to the same result.
 
 ```{rule} rounding
-`round` rounds a number to the nearest int, `places` to the nearest number with K decimal places,
-and the {term}`format spec` of an {term}`interpolated string` to the nearest number with the digits
-that it names. A number exactly halfway between the two nearest such values is rounded to the one
-farther from 0. A real is rounded by the decimal with the fewest digits that converts back to the
-same real, and not by its exact binary value.
+`(round X)` rounds X to the nearest int, `(places X K)` rounds X to the nearest number with K
+decimal places, and a {term}`format spec` of an {term}`interpolated string` rounds a number to the
+nearest number with the digits that the format spec names. A number exactly halfway between the two
+nearest such values is rounded to the one farther from 0. A real is rounded by the decimal with the
+fewest digits that converts back to the same real, and not by its exact binary value.
 ```
 
 So `(round 2.5)` is 3, `(round -2.5)` is -3, and `(places 2.675 2)` is 2.68, although the binary64
@@ -389,9 +399,10 @@ A colormap has this signature:
   (doc:string ''))
 ```
 
-`(colormap NAME COLORS)` declares the function `NAME`, of type `colormap`, that takes a real and
-evaluates to a color. Each color of `COLORS` has a position: the item of `positions` at the same
-index, and with no `positions`, the colors are evenly apart from 0 to 1, a single color at 0. A
+`(colormap NAME COLORS)` declares the function `NAME`, of type `colormap` ({numref}`the-types`).
+Each color of `COLORS` has a position: the item of `positions` at the index of the color. The colors
+of a colormap whose `positions` is `none` are evenly apart from 0 to 1, and a single color is at 0.
+A
 `positions` that is not known when compiling, whose length is not the length of `COLORS`, or that
 has an item below the item before it, is a compile error. A `COLORS` known when compiling that has
 no items is a compile error.
@@ -471,7 +482,7 @@ in each shape declared with a motif have sites of their own, and so does each co
 
 ```mtp
 (import rand rand)
-(motif dot ((real k 0)) (circle c (r 1)))
+(motif dot ((real k 0)) (circle c (r (rand 1 2))))
 (scene s
   (circle c (r (rand 1 2)) (x (rand (rand 0 1) 5)))
   (foreach i 2 (circle_ (r (rand 0 1))))
@@ -479,9 +490,9 @@ in each shape declared with a motif have sites of their own, and so does each co
 ```
 
 are 0 for the `r` of `c`, 1 and 2 for the outer and the inner call in its `x`, 3 and 4 for the
-copies of the `foreach`, 5 for the `k` of `d`, and 6 for the `rand` in the body of `dot`, where
-`dot` is a motif whose body holds one `rand`. With `(animation go () (move z (to (rand 0 1))))`,
-the `rand` of each of two buttons that hold `(go)` has a site of its own.
+copies of the `foreach`, 5 for the `k` of `d`, and 6 for the `rand` in the body of `dot`. With
+`(animation go () (move z (to (rand 0 1))))`, the `rand` of each of two buttons that hold `(go)` has
+a site of its own.
 
 This rule exists because a call in the body of a function has one site, which every call of the
 function would share.
@@ -542,10 +553,10 @@ random value ahead of time.
 A random value is known only while drawing ({doc}`binding-time`).
 ```
 
-So the same values of the seeds result in the same random values of one .mtpc, on every refresh and
-in every browser ({numref}`random-values`). A change to the source that adds or removes a call of
-`rand`, `rand-int`, `choice` or `shuffled` before another such call changes the site of the later
-call ({numref}`random-site`), and so its value, since the compiler counts the sites.
+So the same values of the seeds result in the same random values of one {term}`.mtpc`, on every
+refresh and in every browser ({numref}`random-values`). A change to the source that adds or removes
+a call of `rand`, `rand-int`, `choice` or `shuffled` before another such call changes the site of
+the later call ({numref}`random-site`), and so its value, since the compiler counts the sites.
 
 A roll is a write of `(next-seed s)` to a seed `s`, such as the write by the movement of a
 `(dice-roll s)` ({numref}`rand-module`). So a roll changes the random values that are computed from
@@ -584,8 +595,8 @@ it. `(= a b)` is true for two values `a` and `b` in these cases, and false in ev
 
 | Type | `(= a b)` is true when |
 |---|---|
-| `none` | both are `none`. `(= none x)` is false for every `x` that is not `none` |
-| `int`, `ratio`, `real` | the two are the same number, exactly. 0 and -0 are the same number. An int or a ratio compared with a real is first converted to a real by {numref}`number-result-types` |
+| `none` | both are `none` |
+| `int`, `ratio`, `real` | the two are the same number, exactly. 0 and -0 are the same number. An int or a ratio compared with a real is first converted to a real by {numref}`exact-numbers-to-reals` |
 | `complex` | their real parts are equal, and their imaginary parts are equal. A complex whose imaginary part is 0 equals the real that is its real part, and an int or a ratio compared with a complex is first converted to a real |
 | `bool` | both are `true`, or both are `false` |
 | `string` | the two have the same characters in the same order |
@@ -704,8 +715,8 @@ to the same bits.
 
 ```{rule} correctly-rounded-reals
 Each binary64 number in the result of a call of a built-in function is the binary64
-number nearest to its exact value for the arguments of the call, as {numref}`number-result-types`
-converts them, ties going to the one whose last bit is 0.
+number nearest to its exact value for the arguments of the call, as
+{numref}`exact-numbers-to-reals` converts them, ties going to the one whose last bit is 0.
 ```
 
 For example, this rule applies to `+`, `-`, `*`, `/`, `sqrt`, the trigonometric functions in radians
@@ -753,9 +764,9 @@ two coordinates of a point, and the numbers in each item of a list. The number l
 of the following:
 
 - Each number in the value of a call of a built-in function, of a read of the `mod` or the `arg`
-  of a point or a complex, and of a read of a position ({numref}`evaluation-is-pure`) is computed
-  exactly, rounded by {numref}`correctly-rounded-reals` when it is a binary64 number, then clamped
-  to the limit.
+  of a point or a complex, and of a read of a point, a list of points or a coordinate of a point
+  ({numref}`point-reads`) is computed exactly, rounded by {numref}`correctly-rounded-reals` when
+  it is a binary64 number, then clamped to the limit.
 - A {term}`literal` beyond the limit is a compile error.
 - An int or a ratio is clamped to exactly -10¹⁵⁰ or 10¹⁵⁰, and a binary64 number to `-1e150` or
   `1e150`, the binary64 number nearest to 10¹⁵⁰, just below it.

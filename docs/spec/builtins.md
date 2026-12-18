@@ -164,10 +164,10 @@ This rule exists to list the built-in functions on numbers.
 | `(exp X)` | e to the power X | from e to the power of the lower end of X to e to the power of its upper end |
 | `(log X BASE)` | the logarithm of X to the base BASE | from the smallest to the largest of ln x / ln b, for x each end of X and b each end of BASE, or b = e when BASE is left out, when the ranges of X and BASE hold no value for which `log` evaluates to `none`, and otherwise the whole number limit |
 | `(sign X)` | -1 when X is below 0, 0 when X is 0, and 1 when X is above 0 | from the sign of the lower end of X to the sign of its upper end |
-| `(round X)`, `(floor X)`, `(ceil X)` | the int nearest X ({numref}`rounding`), the largest int at most X, and the smallest int at least X | the ends of X, each rounded in the same way |
-| `(places X K)` | X rounded to K decimal places ({numref}`rounding`), which for K below 0 is the nearest multiple of 10 to the power -K | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
+| `(round X)`, `(floor X)`, `(ceil X)` | X rounded by {numref}`rounding`, the largest int at most X, and the smallest int at least X | the ends of X, each rounded in the same way |
+| `(places X K)` | X rounded by {numref}`rounding`. A K below 0 rounds X to the nearest multiple of 10 to the power -K | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
 | `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | from lo to hi |
-| `(lerp A B T)` | with t the value of T clamped to the range 0 to 1: A + (B - A) × t for two numbers or two points, `(mix A B t)` ({numref}`color-functions`) for two colors, and for two lists of one length the list of `(lerp a b t)` for the items a and b at each index. U is a type that `lerp` takes | its type |
+| `(lerp A B T)` | A + (B - A) × t for two numbers or two points, `(mix A B t)` ({numref}`color-functions`) for two colors, and for two lists of one length the list of `(lerp a b t)` for the items a and b at each index, where t is the value of T clamped to the range 0 to 1. U is a type that `lerp` takes | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1
@@ -245,8 +245,7 @@ This rule exists to list the trigonometric functions, in radians and in degrees.
 | `(asind X)`, `(acosd X)`, `(atand X)`, `(acotd X)`, `(asecd X)`, `(acscd X)` | the inverse sine, cosine, tangent, cotangent, secant and cosecant of X, in degrees | its type |
 ````
 
-So `(asind -0.5)` is the angle 330, since an `angle` lies from 0 up to 360 ({numref}`the-types`),
-and `(sind 30)` is exactly 0.5 ({numref}`correctly-rounded-reals`).
+So `(asind -0.5)` is the angle 330, since an `angle` lies from 0 up to 360 ({numref}`the-types`).
 
 This rule exists to list the conversions between degrees, radians and turns.
 
@@ -323,8 +322,8 @@ not a function. The top of the box of a shape ({numref}`shape-box`) is its side 
 `(top S)`, `(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of the side of the box of
 S that is in the name of the function, and `(top-left S)`, `(top-right S)`, `(bottom-left S)` and
 `(bottom-right S)` to the corner of that box that is in the name of the function. Each result is
-then moved out from the box by GAP, past each side in the name of the function. Each result is a
-`point` in the frame of the expression that holds the call ({numref}`evaluation-is-pure`).
+then moved out from the box by GAP, past each side in the name of the function. Each result is in
+the frame of the expression that holds the call ({numref}`point-reads`).
 ````
 
 So `(top-right p 0.05)` is 0.05 to the right of the box of `p` and 0.05 above it.
@@ -384,7 +383,7 @@ This rule exists to define the built-in functions that call a function on each i
 |---|---|---|
 | `(map XS F)` | the list of `(F x)` for each item x of XS, in order. Its items have the type U with `none` added when T includes `none` and the parameter of F does not | the range of the body of F |
 | `(where XS F)` | the items x of XS for which `(F x)` is true, in order | |
-| `(first XS F)` | the first item x of XS for which `(F x)` is true, and `none` when there is none | the range of the items of XS |
+| `(first XS F)` | the first item x of XS for which `(F x)` is true | the range of the items of XS |
 | `(sorted XS F)` | the items x of XS in the order of `(F x)`, smallest first, and items with equal values of `(F x)` in their order in XS | |
 | `(reduce XS START F)` | `(F … (F (F START x₀) x₁) … xₙ₋₁)`, for the items x₀ to xₙ₋₁ of XS, and START when XS is empty | its type |
 | `(count XS F)` | the number of items x of XS for which `(F x)` is true | from 0 to the known length of XS when XS has one, and otherwise from 0 to the upper end of the number limit |
@@ -448,7 +447,7 @@ function on them.
 |---|---|---|
 | `(sum XS)` | the sum of the items, and 0 when XS is empty | its type |
 | `(has? XS X)` | `true` exactly when an item of XS equals X ({numref}`equality-by-content`) | |
-| `(index XS X)` | the index of the first item of XS that equals X, and `none` when there is none | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
+| `(index XS X)` | the index of the first item of XS that equals X | from 0 to the known length of XS minus 1 when XS has one, and otherwise from 0 to the upper end of the number limit |
 ````
 
 So `(has? {1 2 3} 2)` is `true`, and `(index {5 6 7} 7)` is 2.
@@ -469,8 +468,8 @@ several numbers, or to the item of a list with the smallest or the largest key.
 
 | Call | Its value | Range |
 |---|---|---|
-| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items, and `none` when there are no items. N is `int`, `ratio` or `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
-| `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)`, and `none` when XS is empty | the range of the items of XS |
+| `(min ITEMS…)`, `(max ITEMS…)` | the smallest and the largest of the items, each list among the items counting as its own items. N is `int`, `ratio` or `real` | from the smallest lower end to the smallest upper end of the items for `min`, and from the largest lower end to the largest upper end for `max` |
+| `(min XS (key F))`, `(max XS (key F))` | the first item x of XS with the smallest or the largest `(F x)` | the range of the items of XS |
 ````
 
 So `(max g.r)` is the largest radius of the members of a group `g`, and
@@ -486,12 +485,11 @@ This rule exists so that the {term}`prover` can work out the ranges of the param
 that is passed to a built-in function.
 
 ```{rule} list-function-parameter-ranges
-The built-in functions `map`, `where`, `first`, `sorted`, `reduce`, `count`, `any` and `all` take a
-list XS and a function F, and `distinct`, `min` and `max` take a list XS and a function F in their
-`key`. The parameter of F that is passed each item of XS has the range of the items of XS: from the
-smallest to the largest item when XS is known in the prove step, and otherwise the range of the item
-type of XS ({numref}`range-rules`). The first parameter of the F of a `reduce` has the range of the
-type A, since it is passed START and then each result of F.
+The parameter of F that is passed each item of XS, in a call with a list XS and a function F
+({numref}`list-functions`) or a `(key F)` ({numref}`list-building`, {numref}`min-and-max`), has the
+range of the items of XS: from the smallest to the largest item when XS is known in the prove step,
+and otherwise the range of the item type of XS ({numref}`range-rules`). The first parameter of the F
+of a `reduce` has the range of the type A, since it is passed START and then each result of F.
 ```
 
 This rule exists because the runtime cannot order the items of a list by a key that is `none`.
@@ -516,11 +514,12 @@ This rule exists to state which calls of built-in functions evaluate to lists of
 ```{rule} builtin-known-lengths
 A call `(map XS F)`, `(sorted XS F)` or `(reversed XS)` has the known length of XS when XS has one,
 and a call of `range` whose arguments are all known in the prove step has the number of its items as
-its known length. A call of `+`, `-` or `*` on lists has the known length of those lists when they
-have one. A call of `joined` has the sum of the known lengths of its lists when each has one, a call
-`(repeated X N)` whose N is known in the prove step has the known length N, and a call `(slice XS
-FROM TO)` whose XS has a known length and whose FROM and TO are known in the prove step has the
-number of its items as its known length. No other call of a built-in function has a known length.
+its known length. A call of `+`, `-` or `*` on lists has the known length of those lists
+({numref}`list-arithmetic`). A call of `joined` has the sum of the known lengths of its lists when
+each has one, a call `(repeated X N)` whose N is known in the prove step has the known length N, and
+a call `(slice XS FROM TO)` whose XS has a known length and whose FROM and TO are known in the prove
+step has the number of its items as its known length. No other call of a built-in function has a
+known length.
 ```
 
 So `(map {1 2 3} (fn k (* 2 k)))` has the known length 3.
