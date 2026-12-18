@@ -17,11 +17,16 @@ The {term}`controls <control>` are defined in {doc}`controls`, the listeners tha
 This rule exists so that the illustrator can turn a writer on and off with a bool.
 
 ```{rule} writer-active
-The runtime triggers a writer only when its `active` is true at the moment of the event that would
-trigger it, and the reader cannot use a control whose `active` is false. A {term}`movement` that a
-writer has started goes on being executed when the `active` of the writer becomes false. An
-`on-drag` that a press has triggered goes on until the release in the same way.
+The runtime triggers a writer only when the argument `active` of the writer is true at the moment
+of the event that would trigger it, and the reader cannot use a control whose `active` is false. The
+runtime goes on executing a {term}`movement` that a writer has started when the `active` of the
+writer becomes false. An `on-drag` that a press has triggered also goes on until the release when
+its `active` becomes false.
 ```
+
+So with `(bool on true)`, a press of `(button b (move k (to 1) (duration 2)) (active on))` moves `k`
+for 2 seconds, even when a toggle writes `false` to `on` during those 2 seconds. A press of `b`
+while `on` is false does nothing.
 
 This rule exists so that a container always holds a value that meets the conditions of its type,
 whatever a writer writes.
@@ -39,7 +44,7 @@ type of the container ({numref}`constraints`), for a number c and an int n:
 
 The runtime first clamps each number in the written value to the {term}`number limit`
 ({numref}`number-limit`), then rounds a number written to an `int` ({numref}`rounding`), and then
-applies the list above. A value that is not written leaves the container as it was.
+applies the list above. A container keeps its value when a value is not written to it.
 ```
 
 So `p`, declared `(real p 0.5 (>= 0) (<= 1))`, holds exactly 1 after a slider writes 1.4 to it, and
@@ -53,8 +58,7 @@ alone.
 A guard `(OP A B)` of a writer ({numref}`writer-guards`) limits each number that the writer or one
 of its movements writes to the container A, and the runtime evaluates B at the moment of the write.
 A number below B becomes B when OP is `>` or `>=`, and a number above B becomes B when OP is `<` or
-`<=`. The runtime then brings the result into the conditions of A
-({numref}`writes-to-conditions`).
+`<=`.
 ```
 
 So `(on-drag c c.pos (<= c.x 5))` keeps `c.x` at 5 when the reader drags `c` past an `x` of 5, since
@@ -73,8 +77,8 @@ to `c.pos`. Bead mtp-ydd4.7.101.
 This rule exists to fix the arguments that every listener triggered by the pointer shares.
 
 ````{rule} listener-arguments
-Every listener that the reader triggers with the pointer takes these arguments, which the
-signatures of these listeners write as `(like listener)`:
+`(like listener)` stands for these arguments, which the signature of every listener that the reader
+triggers with the pointer holds:
 
 ```mtp-sig
 (listener
@@ -85,14 +89,16 @@ signatures of these listeners write as `(like listener)`:
   CONDITIONS:bool*)
 ```
 
-D is 700 for `on-drag` and `on-pointermove`, and 500 for every other such listener. `CONDITIONS` are
-the guards of the listener ({numref}`writer-guards`).
+D is 700 for `on-drag` and `on-pointermove`, and 500 for every other of these listeners.
+`CONDITIONS` are the guards of the listener ({numref}`writer-guards`).
 ````
 
 This rule exists to fix the arguments of each listener that the reader triggers with the pointer,
 so that the compiler can check each listener against them.
 
 ````{rule} listener-signatures
+The listeners that the reader triggers with the pointer have these signatures:
+
 ```mtp-sig
 (on-drag SOURCE:shape|term MOVEMENT:instant (like listener))
 
@@ -117,9 +123,9 @@ so that the compiler can check each listener against them.
 ```
 
 `SOURCE` is the shape or the term on which the reader acts, and must be known when compiling
-({numref}`known-when-compiling`). `MOVEMENT` is the movement that the runtime executes: for an
-`on-drag`, at each motion of the pointer from the press that triggers the listener to the release,
-and for every other listener, each time that it is triggered.
+({numref}`known-when-compiling`). The runtime executes `MOVEMENT` each time that the listener is
+triggered, and executes the `MOVEMENT` of an `on-drag` at each motion of the pointer from the press
+that triggers the `on-drag` to the release.
 ````
 
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
@@ -139,12 +145,12 @@ This rule exists so that the movement of a listener can read the position of the
 ```{rule} pointer-binding
 `(as N)` in a listener of {numref}`listener-signatures` makes `N` a {term}`binding` in the movement
 of the listener. The value of `N` is the position of the pointer when the movement starts, as a
-point in the coordinates in which the position of the source is measured: the source, with that
-point as its position, is drawn under the pointer. The point for a group is in the coordinates in
-which the positions of its members are measured. The point for an `on-pointermove` without a source
-is in the coordinates of the scene ({numref}`coordinates`). No other expression reads the position
-of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source is a term
-is a {term}`compile error`.
+point in the coordinates in which the position of the source is measured: the runtime draws the
+source under the pointer when that point is its position. The point for a group is in the
+coordinates in which the positions of its members are measured. The point for an `on-pointermove`
+without a source is in the coordinates of the scene ({numref}`coordinates`). No other expression
+reads the position of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave`
+whose source is a term is a {term}`compile error`.
 ```
 
 So `(on-drag p (as ptr) (move a (to ptr.x) (duration 0)))` writes the x of the pointer to `a` at
@@ -162,17 +168,25 @@ the motion of the pointer since (`pointer` in web/src/drag.ts:207). Bead mtp-ydd
 This rule exists to define the shape on which an event of the pointer happens.
 
 ```{rule} shape-hit
-An event of the pointer happens on the shape hit, which is the topmost shape under the pointer that
-the view draws, and on each collection that holds the shape hit.
+The shape hit is the shape under the pointer that the view draws over every other shape under the
+pointer ({numref}`members`). An event of the pointer happens on the shape hit and on each collection
+that holds it.
 ```
+
+So a press on a point where a circle `c` is drawn over a rect `q` happens on `c`, and on the group
+`g` when `c` is a member of `g`. It does not happen on `q`.
 
 This rule exists so that one press drags exactly one shape.
 
 ```{rule} dragged-shape
-A press drags at most one shape: the first shape that is the source of an `on-drag` whose `active`
-is true, from the shape hit ({numref}`shape-hit`) up through the collections that hold it. The press
-triggers only the first written of those `on-drag` listeners on that shape.
+A press drags at most one shape: the first that is the source of an `on-drag` whose `active` is true
+({numref}`writer-active`), among the shape hit ({numref}`shape-hit`) and then each collection that
+holds it, from the nearest out. The press triggers only the first written of those `on-drag`
+listeners on that shape.
 ```
+
+So a press on a circle `c` in a group `g` drags `g` when `g` is the source of an `on-drag` and `c`
+is the source of none, and drags `c` and not `g` when each is the source of one.
 
 This rule exists so that each listener is triggered by the same action of the reader as the event
 of the DOM that has its name.
@@ -220,9 +234,10 @@ This rule exists so that a listener can keep an event from the collections that 
 `stopPropagation` does in the DOM.
 
 ```{rule} stop-propagation
-An event triggers no listener on the collections or the terms that hold the source of a listener
-that it has triggered ({numref}`event-propagation`), and no `on-pointermove` without a source, when
-the `stop-propagation` of that listener is true at the moment of the event.
+An event that triggers a listener whose argument `stop-propagation`
+({numref}`listener-signatures`) is true at the moment of the event triggers no listener on the
+collections or the terms that hold the source of that listener ({numref}`event-propagation`), and no
+`on-pointermove` without a source.
 ```
 
 So a click on a circle `c` in a group `g` triggers only `(on-click c … (stop-propagation true))`,
@@ -264,8 +279,8 @@ This rule exists so that the runtime can find, for each write, the bound contain
 can change.
 
 ```{rule} dependencies
-A bound container depends on each container that its expression may read, directly or through each
-function that it calls. A read that chooses its container by a value known only while drawing may
+A bound container depends on each container that its expression can read, directly or through each
+function that it calls. A read that chooses its container by a value known only while drawing can
 read each container that it can choose. A bound container that reads a position also depends on the
 attributes of each frame that applies to that position ({numref}`frames`). A bound container A also
 depends on a container C when A depends on a container B and B depends on C.

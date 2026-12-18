@@ -13,8 +13,8 @@ This rule exists to fix the arguments that the forms `movement` and `move` share
 {term}`compiler` can check each of them.
 
 ````{rule} movement-arguments
-The forms `movement` and `move` take these arguments, which their signatures write as
-`(like movement-arguments)`:
+`(like movement-arguments)` stands for these arguments, which the signatures of `movement` and
+`move` hold:
 
 ```mtp-sig
 (movement-arguments
@@ -46,6 +46,8 @@ This rule exists to fix the two forms that create one movement: a declaration th
 compound that creates a new movement each time that it is evaluated.
 
 ````{rule} movement-signatures
+The two forms that create one movement have these signatures:
+
 ```mtp-sig
 (movement NAME TARGET:T|none (like movement-arguments))
 
@@ -53,8 +55,7 @@ compound that creates a new movement each time that it is evaluated.
 ```
 
 `(movement NAME …)` is a top-level form that declares the movement `NAME`. `(move …)` is a compound
-that results in a new movement with no name each time that it is evaluated, as `(fn …)` does for a
-function and `(rec …)` for a record ({numref}`functions`, {numref}`records`).
+that evaluates to a new movement with no name ({numref}`identity`).
 ````
 
 So `(move k (to 1) (duration 2))` results in a movement that writes to `k` for 2 seconds and ends
@@ -67,17 +68,27 @@ This rule exists to fix the instants at which the {term}`runtime` executes a mov
 browser draws a page only some tens of times each second.
 
 ```{rule} drawing-instants
-The runtime executes the movement of a writer only at its drawing instants: the instant when the
-writer is triggered, and each later instant at which the browser calls the runtime before it draws
-the page, as it calls a callback of `requestAnimationFrame`. The time of a writer is 0 when the
-writer is triggered, and grows by one second each second while the runtime executes its movement.
-Every start and every end of a movement on this page is a time of its writer. A start or an end
-that falls between two drawing instants happens at the later one, with the values that this page
-states for that start or that end.
+The runtime executes the movement of a writer only at the drawing instants of the writer: the
+instant when the writer is triggered, and each later instant at which the browser calls the runtime
+before it draws the page, as it calls a callback of `requestAnimationFrame`.
 ```
 
 So a movement that lasts 1 second, on a page that the browser draws 60 times each second, is
 executed at about 61 drawing instants.
+
+This rule exists to define the time of a writer, in which this page states every start and every
+end of a movement.
+
+```{rule} writer-time
+The time of a writer is 0 when the writer is triggered, and grows by one second each second while
+the runtime executes its movement. Every start and every end of a movement on this page is a time of
+its writer. A start or an end that falls between two drawing instants ({numref}`drawing-instants`)
+happens at the later one, with the values that this page states for that start or that end.
+```
+
+So the second movement of
+`(button b (in-order (move k (to 1) (duration 0.5)) (move j (to 1) (duration 1))))` starts at the
+time 0.5 of `b`, half a second after the press, or at the first drawing instant after that.
 
 :::{admonition} Code differs
 :class: note
@@ -90,12 +101,13 @@ This rule exists to define the value that a movement writes to its target at eac
 
 ```{rule} movement-value
 A movement made by `(movement …)` or `(move …)` that starts at the time s and lasts d seconds runs
-from s to s + d ({numref}`drawing-instants`). Its progress at a time t is p = (t - s)/d. X0 is the
-value of the target and X1 the value of the `to` when the movement starts, and both stay fixed while
-the movement runs. E is the ease of the movement, and P its path. The movement writes to its target
-the value P(X0, X1, E(p)) at each drawing instant while it runs, and a movement of duration 0 writes
-X1 once, at its start, without its path or its ease. Its last write is the value for p = 1, and it
-writes nothing before s and nothing after its last write.
+from s to s + d ({numref}`writer-time`). Its progress at a time t is p = (t - s)/d. X0 is the value
+of the target and X1 the value of the `to` when the movement starts, both fixed while the movement
+runs, E is its `ease`, and P its `path` ({numref}`movement-arguments`). The movement writes to its
+target the value P(X0, X1, E(p)) at each drawing instant while it runs
+({numref}`drawing-instants`), and its last write is the value for p = 1. A movement of duration 0
+writes X1 once, at its start, without its path or its ease. A movement writes nothing before s and
+nothing after its last write.
 ```
 
 So a movement that starts at 0 seconds and lasts 2 seconds writes P(X0, X1, E(0.5)) at 1 second
@@ -106,7 +118,7 @@ This rule exists because a shape may not exist when a movement to one of its att
 
 ```{rule} absent-target
 A movement whose target is an attribute of a shape that does not exist ({numref}`exists-when`) when
-the movement starts writes to nothing for its whole duration, also when the shape starts to exist
+the movement starts writes to nothing for its whole duration, even when the shape starts to exist
 while the movement runs.
 ```
 
@@ -137,12 +149,12 @@ This rule exists because no value lies between `none` and another value, so a mo
 
 ```{rule} none-ends
 A movement whose duration is above 0 is a {term}`compile error` when the value at which it starts
-or the value at which it ends ({numref}`movement-value`) may be `none`, or may be a list with an
+or the value at which it ends ({numref}`movement-value`) can be `none`, or can be a list with an
 item that is `none`. The compiler proves that the movement does not start at such a value when it
 is written `(move … (from F) …)` with an F that is not such a value ({numref}`sugar-rewrites`), or
-when no container of its target may hold such a value: neither its value nor its default is one,
-and no writer writes one to it. The movement may end at such a value when the type of its `to`
-includes `none`, or is a list type whose items may be `none`. A movement of duration 0 may write
+when no container of its target can hold such a value: neither its value nor its default is one,
+and no writer writes one to it. The movement can end at such a value when the type of its `to`
+includes `none`, or is a list type whose items can be `none`. A movement of duration 0 may write
 `none`.
 ```
 
@@ -159,7 +171,7 @@ two lists of one length.
 
 ```{rule} list-ends
 A movement that starts at a list and ends at a list of another length ({numref}`movement-value`)
-does not use its path, and writes the list at which it ends from its start.
+does not use its path: each of its writes, from its start on, is the list at which it ends.
 ```
 
 So `(move xs (to {1 2 3}) (duration 1))`, with `(list[real] xs {0 1})`, results in a movement that
@@ -182,6 +194,8 @@ This rule exists to fix the arguments of `with-lag`, the form that creates a mov
 the compiler can check each one.
 
 ````{rule} with-lag-signature
+`with-lag` has this signature:
+
 ```mtp-sig
 (with-lag
   (lag:nonneg 0.5)
@@ -208,25 +222,24 @@ This rule exists so that every movement has a duration, an ease and a lag, even 
 ```{rule} movement-defaults
 A member of a movement group that has no `lag` of its own has the `lag` in the `(defaults …)` of
 the group. A member made by `(movement …)` or `(move …)` that has no `duration` or no `ease` of its
-own has the one in that `(defaults …)`. A `(defaults …)` sets nothing on the members of a member
-that is itself a movement group ({numref}`animation-step`). A movement that has neither its own nor
-one from a `(defaults …)` has the default of its signature ({numref}`movement-arguments`,
+own has the one in that `(defaults …)`. A movement with no `duration`, `ease` or `lag` of its own,
+and none from a `(defaults …)`, has the default of its signature ({numref}`movement-arguments`,
 {numref}`with-lag-signature`).
 ```
 
 So `(button b (move k (to 1)))` writes 1 to `k` at once, since the default duration is 0. The first
 movement of `(in-order (defaults (duration 0.5)) (move a (to 1)) (move b (to 1) (duration 2)))`
 lasts 0.5 seconds, and the second 2 seconds. The movement of `c` lasts 0 seconds in
-`(in-order (defaults (duration 3)) (move a (to 1)) (at-once (move c (to 1))))`, and the `at-once`
-starts when the movement of `a` ends, since it has the lag 1 of the `in-order`.
+`(in-order (defaults (duration 3)) (move a (to 1)) (at-once (move c (to 1))))`, since the
+`(defaults …)` of the `in-order` does not apply inside the `at-once` ({numref}`animation-step`). The
+`at-once` starts when the movement of `a` ends, since it has the lag 1 of the `in-order`.
 
 This rule exists so that the compiler can compute the start of every member of a movement group,
 relative to the start of the group.
 
 ```{rule} known-durations
-The duration and the lag of a movement, and the `rounds` of a movement group, must be known when
-compiling ({numref}`known-when-compiling`). A duration, a lag or a `rounds` that is not known when
-compiling is a compile error.
+The `duration` and the `lag` of a movement, and the `rounds` of a movement group, must each be
+known when compiling ({numref}`known-when-compiling`), or it is a compile error.
 ```
 
 So `(move k (to 1) (duration (* 2 a)))` is a compile error when `a` is free, and
@@ -270,7 +283,7 @@ This rule exists to order the movements that start at the same instant, by the o
 of their movement groups.
 
 ```{rule} start-order
-A member of a movement group whose lag is at least 1 starts after the member before it, also when
+A member of a movement group whose lag is at least 1 starts after the member before it, even when
 the two start at the same instant, and every movement inside that member starts after every movement
 inside the member before it. A movement that starts after a second movement also starts after every
 movement that the second one starts after. Two movements that start at the same instant, with
@@ -284,8 +297,8 @@ them.
 ```{rule} ends-read-at-start
 The movements that start together ({numref}`start-order`) read the values at which they start and
 end ({numref}`movement-value`) before any of them writes. A movement that starts at the time s
-reads what every movement of its writer that started before it has written for the time s, also
-when the drawing instant comes after s ({numref}`drawing-instants`).
+reads what every movement of its writer that started before it has written for the time s, even
+when the drawing instant comes after s ({numref}`writer-time`).
 ```
 
 So `(at-once (defaults (duration 1)) (move a (to b)) (move b (to a)))` results in a movement that
@@ -338,7 +351,7 @@ whatever happens to the writes of the group.
 
 ```{rule} start-times-fixed
 The start of every movement inside a movement group is fixed when the group starts, as a time of its
-writer ({numref}`drawing-instants`), by {numref}`lag-starts` and {numref}`group-rounds`. A rejected
+writer ({numref}`writer-time`), by {numref}`lag-starts` and {numref}`group-rounds`. A rejected
 write ({doc}`concurrency`) changes the start of no movement.
 ```
 
@@ -353,6 +366,8 @@ This rule exists to fix the arguments of the form that declares an animation, wh
 movements as a motif is a template of shapes.
 
 ````{rule} animation-signature
+An animation has this signature:
+
 ```mtp-sig
 (animation NAME PARAMS
   (doc:string '')
@@ -373,12 +388,13 @@ for it.
 
 ```{rule} animation-movements
 The form `(A X1 … Xk)`, with an animation `A` and k arguments, results in a new `A`, which is a
-movement. It is a {term}`core form`, and it may be written wherever a movement may be written. k
-must be at least the position of the last parameter with no default, except for `dice-roll`
-({doc}`stdlib`), and at most the number of parameters.
+movement, and it may be written wherever a movement may be written. k must be at least the position
+of the last parameter with no default, except for `dice-roll` ({doc}`stdlib`), and at most the
+number of parameters.
 
-The compiler replaces `(A X1 … Xk)` with the body of `A` in the expand step, with each parameter
-replaced by its argument, or by its default when `(A …)` has no argument for it. The {term}`prover`
+The compiler replaces `(A X1 … Xk)` with the body of `A` in the expand step
+({numref}`compile-steps`), with each parameter replaced by its argument, or by its default when
+`(A …)` has no argument for it. The {term}`prover`
 checks that the type of each argument is a {term}`subtype` of the type of its parameter. An argument
 may be any expression that may be written in each place in the body where its parameter is written.
 ```
@@ -459,7 +475,7 @@ next step starts.
 ({numref}`movement-steps`) and the start of the next step of the same round
 ({numref}`group-rounds`), so each later movement of that round starts t seconds later. Those t
 seconds are part of the step before them. The `rest` must be known when compiling
-({numref}`known-when-compiling`), and a `rest` that is not is a compile error.
+({numref}`known-when-compiling`), or it is a compile error.
 ```
 
 So step 2 of `(play p (in-order a b) (rest 0.5))` starts 0.5 seconds after `a` ends, and a play
@@ -483,8 +499,7 @@ writes to that container starts after it at the same instant: the `to` of the fi
 duration 0. The runtime evaluates each `to` at the moment when it sets or reads the state.
 
 The runtime sets a state by writing each of its values to its container at one instant. Each of
-those writes is a write of the play or the stepper, limited by its guards
-({numref}`guard-limits`) and decided by {numref}`write-decision`.
+those writes is a write of the play or the stepper ({numref}`write-decision`).
 ```
 
 So state 0 of
@@ -499,8 +514,8 @@ writer brought them there.
 ```{rule} step-read
 The step of a play or a stepper with N steps ({numref}`movement-steps`) is an int from 0 to N. It
 is the last step that has started at the time of the play or the stepper
-({numref}`drawing-instants`) while it plays, while the reader drags the bars of the play, and while
-the play is paused at a time that is not the end of a step. At every other moment the step is the
+({numref}`writer-time`) while it plays, while the reader drags the bars of the play, and while the
+play is paused at a time that is not the end of a step. The step at every other moment is the
 highest k from 1 to N for which each container of state k ({numref}`step-states`) holds a value
 that matches ({numref}`matching`) its value in state k after {numref}`writes-to-conditions`, and 0
 when there is no such k. The attribute `step` of a play or a stepper holds its step, and its
@@ -521,10 +536,10 @@ word `Exploring` over its bars or its dots.
 This rule exists to define a paused play, which keeps its time while it writes nothing.
 
 ```{rule} play-pause
-A paused play emits no writes, owns no container ({numref}`owners`), and keeps its time
-({numref}`drawing-instants`). A pause ends when the play is triggered again. A pause also ends, and
-the play with it, when the runtime accepts a write of another writer to a container to which a
-movement of the play writes.
+A paused play writes to no container and keeps its time ({numref}`writer-time`). A pause ends when
+the play is triggered again. A pause also ends, and the play with it, when the runtime accepts a
+write of another writer ({numref}`write-decision`) to a container to which a movement of the play
+writes.
 ```
 
 So a play that the reader pauses halfway through step 2 stays at step 2, and goes to the step that
@@ -552,13 +567,14 @@ the reader has brought the containers to state 1 by other controls plays from st
 This rule exists so that the reader can start a play at the step of their choice.
 
 ```{rule} play-bars
-A tap on `bar-i` of a play with `(buttons true)` triggers the play: the runtime sets state i - 1
+A tap on the bars of a play is a press and a release between which the pointer has moved sideways
+at most 3 CSS pixels for a mouse, and at most 8 CSS pixels for a finger or a pen. A tap on `bar-i`
+of a play with `(buttons true)` triggers the play: the runtime sets state i - 1
 ({numref}`step-states`) and executes the effect from the start of step i of its first round. A tap
 on the one bar of a play without `(buttons true)` sets state 0 and executes the effect from its
-start. A tap on the bars is a press and a release between which the pointer has moved sideways at
-most 3 CSS pixels for a mouse, and at most 8 CSS pixels for a finger or a pen. A press on the bars
-pauses a play that plays ({numref}`play-pause`), and the play resumes, as by a press of its button
-({numref}`play-button`), when the browser cancels the press before the pointer has moved farther.
+start. A press on the bars pauses a play that plays ({numref}`play-pause`), and the play resumes, as
+by a press of its button ({numref}`play-button`), when the browser cancels the press before the
+pointer has moved farther than that.
 ```
 
 This rule exists so that the reader can move a play to any time of its effect by hand.
@@ -566,13 +582,13 @@ This rule exists so that the reader can move a play to any time of its effect by
 ```{rule} play-scrub
 A press on the bars of a play, followed by a motion of the pointer that is not part of a tap
 ({numref}`play-bars`), is a drag of the bars. The drag triggers the play at that motion, as a
-gesture that the reader holds ({numref}`writer-effects`), and the play does not execute its effect
-with the clock while the drag lasts. The time of the play becomes, at each motion of the pointer,
-the time T at the share of the width of the bar under the pointer, or nearest to it, where the
-pointer is.
-`bar-i` of a play with `(buttons true)` runs from the start of step i to its end without its rest
-({numref}`play-rest`), and the one bar of any other play from the start of the first round of the
-effect to its end. The runtime then sets state i - 1, for the step i that T is in
+gesture that the reader holds ({numref}`writer-effects`), and only the motions of the pointer change
+the time of the play while the drag lasts. Each bar stands for a span of time: `bar-i` of a play
+with `(buttons true)` for the time from the start of step i to its end without its rest
+({numref}`play-rest`), and the one bar of any other play for the time from the start of the first
+round of the effect to its end. Each motion of the pointer sets the time of the play to T, the time
+as far into the span of the bar under the pointer, or of the bar nearest to it, as the pointer is
+across the width of that bar. The runtime then sets state i - 1, for the step i that T is in
 ({numref}`step-states`), and writes the value of each movement for T ({numref}`movement-value`). The
 release pauses the play at T ({numref}`play-pause`).
 ```
@@ -582,8 +598,8 @@ This rule exists to fix what each input of a stepper does.
 ```{rule} stepper-inputs
 A press of `dot-i` of a stepper triggers the stepper: the runtime sets state i - 1
 ({numref}`step-states`) and executes the effect from the start of step i to the end of step i,
-where the stepper ends. No movement of a later step starts, also one whose start is at that same
-time. A press of `next` at step k ({numref}`step-read`) acts as a press of `dot-(k+1)`, and does
+where the stepper ends. No movement of a later step starts, not even one whose start is at that
+same time. A press of `next` at step k ({numref}`step-read`) acts as a press of `dot-(k+1)`, and does
 nothing at the last step. A press of `back` at step k acts as a press of `dot-k`, or of `dot-(k-1)`
 when k is above 1 and step k started less than 300 milliseconds before the press, and does nothing
 at step 0.
@@ -592,16 +608,23 @@ at step 0.
 So a press of `back` plays the step of the stepper again, and a second press right after it plays
 the step before.
 
-This rule exists to fix the count and the labels that a play and a stepper show beside their steps.
+This rule exists to fix the count that a play and a stepper show beside their steps.
 
-```{rule} play-labels
+```{rule} step-count
 A stepper, and a play with `(buttons true)`, show the count `k / N` beside their dots or their bars,
 with k the step ({numref}`step-read`) and N the number of steps, and with the character U+2013 in
-place of k in explore mode ({numref}`explore-mode`). `(labels …)` on a play makes its ith string the
-label of step i, and a string after the Nth is the label of no step. A play with `(buttons true)`
-shows ` · ` and the label of step k after the count when step k has a label. Each string of
-`(labels …)` must be known when compiling ({numref}`known-when-compiling`), and one that is not is a
-compile error.
+place of k in explore mode ({numref}`explore-mode`).
+```
+
+So a stepper with 3 steps shows `2 / 3` at step 2.
+
+This rule exists so that a play can show a name for the step that it is at.
+
+```{rule} play-labels
+`(labels …)` on a play with N steps makes its ith string the label of step i, and a string after the
+Nth is the label of no step. A play with `(buttons true)` shows ` · ` and the label of step k after
+the count ({numref}`step-count`) when step k has a label. Each string of `(labels …)` must be known
+when compiling ({numref}`known-when-compiling`), or it is a compile error.
 ```
 
 So `(play p (in-order a b) (buttons true) (labels 'Grow' 'Shrink'))` shows `1 / 2 · Grow` at step 1.
