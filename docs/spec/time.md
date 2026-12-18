@@ -583,12 +583,14 @@ This rule exists so that the reader can move a play to any time of its effect by
 A press on the bars of a play, followed by a motion of the pointer that is not part of a tap
 ({numref}`play-bars`), is a drag of the bars. The drag triggers the play at that motion, as a
 gesture that the reader holds ({numref}`writer-effects`), and only the motions of the pointer change
-the time of the play while the drag lasts. Each bar stands for a span of time: `bar-i` of a play
-with `(buttons true)` for the time from the start of step i to its end without its rest
-({numref}`play-rest`), and the one bar of any other play for the time from the start of the first
-round of the effect to its end. Each motion of the pointer sets the time of the play to T, the time
-as far into the span of the bar under the pointer, or of the bar nearest to it, as the pointer is
-across the width of that bar. The runtime then sets state i - 1, for the step i that T is in
+the time of the play while the drag lasts.
+
+Each bar stands for a span of time: `bar-i` of a play with `(buttons true)` for the time from the
+start of step i to its end without its rest ({numref}`play-rest`), and the one bar of any other play
+for the time from the start of the first round of the effect to its end. Each motion of the pointer
+sets the time of the play to T, which is the same fraction of the way through the span of a bar as
+the pointer is across the width of that bar. That bar is the bar under the pointer, or the bar
+nearest to the pointer. The runtime then sets state i - 1, for the step i that T is in
 ({numref}`step-states`), and writes the value of each movement for T ({numref}`movement-value`). The
 release pauses the play at T ({numref}`play-pause`).
 ```
