@@ -102,10 +102,6 @@ export class Scheduler {
     return this.sources.some((s) => s.source === source && !s.paused && !s.scrubbing);
   }
 
-  playerOf(source: object): Player | null {
-    return this.sources.find((s) => s.source === source)?.player ?? null;
-  }
-
   /** The player of a source that is paused, or null. */
   pausedOf(source: object): Player | null {
     return this.sources.find((s) => s.source === source && s.paused)?.player ?? null;

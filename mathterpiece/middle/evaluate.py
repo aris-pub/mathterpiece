@@ -11,12 +11,13 @@ from __future__ import annotations
 import math
 import sys
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from fractions import Fraction
 
 from mathterpiece import colors
 from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
+from mathterpiece.middle.format import format_real
 from mathterpiece.middle.resolve import Def, Ref
 from mathterpiece.middle.types import ListT, Refined, Type, held
 from mathterpiece.nodes import (
@@ -547,19 +548,6 @@ class Evaluator:
             return min(n, max(0, count)) / n
         raise NotKnown
 
-    def same_object(self, a: Node, b: Node, args: list) -> bool | None:
-        """Whether two expressions evaluate to one object (Rule identity), or None when neither
-        evaluates to a movement or a record. Each evaluation of a (move …) or of a (rec …) creates
-        an object of its own."""
-        if not any(_is_object(v) for v in args):
-            return None
-        if isinstance(a, Ref) and isinstance(b, Ref) and a.decl == b.decl:
-            return True
-        if isinstance(a, Ref) and isinstance(b, Ref):
-            # A let name or a parameter may name what the other names.
-            raise NotKnown
-        return False
-
     def builtin(self, name: str, args: list, named: dict):
         if name in ("none?", "some?", "somes", "=", "!=") and any(map(self.may_vanish, args)):
             raise NotKnown
@@ -872,29 +860,18 @@ def fmt(x, spec: str | None = None) -> str:
         return format(x, spec)
     if isinstance(x, complex):
         return format(x, spec)
-    from decimal import ROUND_HALF_UP, Decimal, localcontext
-
+    if isinstance(x, int) and (not spec or spec[-1] not in "eEfFgG%") and "." not in spec:
+        return format(x, spec)
+    if isinstance(x, (float, Fraction)) and "." not in spec and spec[-1:] not in tuple("eEfFgG%"):
+        # With neither a type nor a precision, Python gives every digit of a real.
+        return format(float(x), spec)
     # The shortest decimal that converts back to the real, which is what a real is rounded by.
-    d = (
-        Decimal(repr(float(x)))
-        if isinstance(x, float)
-        else Decimal(x.numerator) / Decimal(x.denominator)
-        if isinstance(x, Fraction)
-        else Decimal(x)
-    )
-    import re as _re
-
-    m = _re.search(r"\.(\d+)([fe%]?)$", spec)
-    if m and m.group(2) in ("f", "%", ""):
-        places = int(m.group(1))
+    d = Decimal(x) if isinstance(x, int) else Decimal(repr(float(x)))
+    if isinstance(x, Fraction) and spec[-1:] in ("f", "F", "%"):
         with localcontext() as exact:
-            # Enough digits for a number at the number limit with this many places.
-            exact.prec = 400 + places
-            scaled = d * 100 if m.group(2) == "%" else d
-            rounded = scaled.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
-            value = rounded / 100 if m.group(2) == "%" else rounded
-            return format(value, spec)
-    return format(float(x) if isinstance(x, Fraction) else x, spec)
+            exact.prec = 500
+            d = Decimal(x.numerator) / Decimal(x.denominator)
+    return format_real(d, spec)
 
 
 def _literal(x) -> str:

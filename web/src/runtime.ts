@@ -743,11 +743,6 @@ export class Runtime {
     }
   }
 
-  /** Writes a value to each container of a target, as one change. */
-  writeAll(target: Target[], value: unknown): boolean {
-    return this.together(() => target.map(([id, attr]) => this.write(id, attr, value)).some(Boolean));
-  }
-
   /**
    * The shapes' attributes and the variables a write of a target ("id:attr") reaches, as
    * "id:attr": a group's or an instance's attribute that is not its own is each member's, at any
@@ -985,21 +980,6 @@ export class Runtime {
     this.moves.clear();
     this.boxes.clear();
     this.forget(k, changed);
-  }
-
-  /** Forgets every bound value that reads the container k, directly or not, once the page's CSS or
-   * color scheme has changed what a font of the model holds. */
-  fontsChanged(): void {
-    const changed = new Set<string>();
-    this.objects.forEach((o, i) => {
-      if (o.kind !== "font") return;
-      for (const attr of this.slots[i]!.keys()) {
-        this.touched[i] = ++this.clock;
-        changed.add(key(i, attr));
-        this.forget(key(i, attr), changed);
-      }
-    });
-    if (changed.size > 0) this.tell(changed);
   }
 
   private forget(k: string, changed: Set<string>): void {
@@ -2433,9 +2413,5 @@ export function literal(v: unknown, t: Type, core: (t: Type) => Type): string {
   if (typeof v === "number" && c === "ratio") return exact.text(v);
   if (typeof v === "number") return c === "int" && Number.isInteger(v) ? String(v) : pyStr(v);
   return String(v);
-}
-
-export function percent(x: number): string {
-  return `${Number((100 * x).toFixed(6))}%`;
 }
 

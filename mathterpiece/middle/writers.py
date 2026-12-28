@@ -98,7 +98,6 @@ JUMPERS = frozenset(
 # The controls whose body holds options beside guards (Rule select-options).
 SELECTS = frozenset({"select", "multi-select"})
 GUARD_OPS = frozenset({"<", "<=", ">", ">="})
-VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"})
 
 
 # The most copies of a foreach that are compared with each other in a movement group.

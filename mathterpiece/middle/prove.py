@@ -8587,18 +8587,6 @@ def _expanded(head: str) -> list[dict]:
     return out
 
 
-def _has_letters(sig: dict) -> bool:
-    types = [s["type"] for s in sig["positional"]] + [n.get("value") for n in sig["named"].values()]
-    return any(
-        t
-        and any(
-            letter in t.replace("[", " ").replace("]", " ").replace("|", " ").split()
-            for letter in LETTERS
-        )
-        for t in types
-    )
-
-
 def _allows_none(t: Type) -> bool:
     return (
         has_none(t)

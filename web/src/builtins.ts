@@ -58,12 +58,6 @@ export function clamp(v: unknown): unknown {
   return v;
 }
 
-function finiteValue(v: unknown): boolean {
-  if (typeof v === "number") return Number.isFinite(v);
-  if (v instanceof Complex) return Number.isFinite(v.re) && Number.isFinite(v.im);
-  return true;
-}
-
 function complex(x: unknown): Complex {
   return x instanceof Complex ? x : new Complex(x as number, 0);
 }

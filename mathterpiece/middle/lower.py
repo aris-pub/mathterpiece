@@ -405,7 +405,6 @@ class _Lowerer:
         # The parameters of motifs and variants that hold const attributes in the shape whose body
         # is written out.
         self.const_keys: set[int] = set()
-        self.steps_fids: dict[tuple, int] = {}
         # The functions that evaluate to a movement, by the key of their name.
         self.movement_functions: dict[int, Form] = {}
         for forms in (*resolved.imported, resolved.forms):

@@ -136,10 +136,6 @@ interface File {
 
 export const SPEC_VERSION = 1;
 
-export function isBound(p: Attribute): boolean {
-  return "bound" in p;
-}
-
 /** Whether a container rejects every write: it is const or bound. */
 export function isFixed(p: Attribute): boolean {
   return !("free" in p || "free-from" in p);
