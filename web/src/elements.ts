@@ -9,7 +9,7 @@ import { Listeners, heardIn, holds, pointerNames } from "./click.ts";
 import { Lifecycle } from "./lifecycle.ts";
 import { SPEC_VERSION, type Obj, type Target, type Type, load } from "./doc.ts";
 import { Drags } from "./drag.ts";
-import { latexOf, termClass, typeset } from "./math.ts";
+import { latexOf, shownTex, termClass, typeset } from "./math.ts";
 import { guarded } from "./guards.ts";
 import { Player, type Span } from "./player.ts";
 import { Pointer } from "./pointer.ts";
@@ -1058,9 +1058,6 @@ function screenOf(svg: SVGSVGElement): Screen | null {
   return { back: invert(map), aspect: box.width / box.height };
 }
 
-// A formula's LaTeX is typeset again at most this often while a term's content changes, so a
-// value that changes every frame does not typeset every frame.
-const RETYPESET_MS = 100;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Shows a formula (docs/reference.md, "Formulas"): its LaTeX typeset by MathJax, inside a
@@ -1100,7 +1097,7 @@ export class MtpDisplay extends MtpPart {
         // The tex of a term stands in place of what the string marks only when the term has its own.
         (name) => {
           const id = named.get(name);
-          return id !== undefined && rt.objects[id]!.replaces ? String(rt.value(id, "tex") ?? "") : undefined;
+          return id !== undefined && rt.objects[id]!.replaces ? shownTex(String(rt.value(id, "tex") ?? "")) : undefined;
         },
         (name) => {
           const id = named.get(name);
@@ -1165,23 +1162,8 @@ export class MtpDisplay extends MtpPart {
         for (const [k, v] of Object.entries(at)) rect.setAttribute(k, String(v));
       }
     };
-    let last = Number.NEGATIVE_INFINITY;
-    let waiting = false;
-    const again = (ms: number) => {
-      if (ms - last < RETYPESET_MS) {
-        frames.request(again);
-        return;
-      }
-      waiting = false;
-      last = ms;
-      render();
-      look();
-    };
     this.show = () => {
-      if (wanted() !== this.latex && !waiting) {
-        waiting = true;
-        frames.request(again);
-      }
+      if (wanted() !== this.latex) render();
       look();
     };
     render();

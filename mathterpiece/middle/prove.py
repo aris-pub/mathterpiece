@@ -22,6 +22,7 @@ from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
 from mathterpiece.middle.evaluate import BadColor, ObjectValue, known_color
+from mathterpiece.middle.latex import latex_problem
 from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.resolve import (
     LISTENER_HEADS,
@@ -2489,6 +2490,7 @@ class _Prover:
                         node.items[2],
                         rules=("formula-terms",),
                     )
+                self.can_be_typeset(tex, node.items[2])
                 self.formula_marks[node.items[1].decl] = set(marks)
                 self.term_forms(node, tex)
         if kind == "scene":
@@ -2529,6 +2531,12 @@ class _Prover:
                 self.close_scope()
         self.proved_collections.add(id(node))
 
+    def can_be_typeset(self, tex: str, node: Node) -> None:
+        """Rule formula-latex, for a string that is known when compiling."""
+        problem = latex_problem(tex)
+        if problem is not None:
+            self.fail(f"this LaTeX cannot be typeset: {problem}", node, rules=("formula-latex",))
+
     def term_forms(self, node: Form, tex: str) -> None:
         """A formula has at most one form for each term, and a term that holds other terms takes no
         string (Rules terms and term-text)."""
@@ -2552,6 +2560,9 @@ class _Prover:
             seen.add(name)
             named = _merged("term")["named"]
             text = next((y for y in x.items[2:] if _label(y) not in named), None)
+            shown = self.known(text) if text is not None else None
+            if isinstance(shown, str):
+                self.can_be_typeset(shown, text)
             if text is not None and name in marks and marks[name].holds:
                 self.fail(
                     f"the term {name} holds other terms, so its form takes no string",
