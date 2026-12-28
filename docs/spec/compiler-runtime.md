@@ -175,7 +175,7 @@ which the runtime uses where the page sets none.
 ```
 
 So the compiler never draws a random value, since a random value is known only while drawing
-({numref}`random-never-folded`).
+({numref}`known-when-compiling`).
 
 ## From the .mtpc to the open page
 

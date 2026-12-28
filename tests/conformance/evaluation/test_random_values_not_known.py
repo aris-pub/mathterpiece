@@ -1,9 +1,10 @@
-"""Conformance tests of the rule random-never-folded (docs/spec/evaluation.md)."""
+"""Conformance tests of the rule known-when-compiling (docs/spec/binding-time.md) for random
+values."""
 
 from ._shared import RAND, is_bound, pytest, rule
 
 
-@rule("random-never-folded")
+@rule("known-when-compiling")
 class TestRandomNeverFolded:
     @pytest.mark.parametrize(
         "src",

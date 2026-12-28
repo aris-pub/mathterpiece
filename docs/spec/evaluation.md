@@ -538,14 +538,7 @@ xs the value of XS, and n the length of xs:
 So two seed values that are equal modulo 2³², such as 0, 2³² and -2³², result in the same random
 values, since h depends only on each x mod 2³².
 
-This rule exists because a seed may change while drawing, so the compiler must never compute a
-random value ahead of time.
-
-```{rule} random-never-folded
-A random value is known only while drawing ({doc}`binding-time`).
-```
-
-So the same values of the seeds result in the same random values of one {term}`.mtpc`, on every
+The same values of the seeds result in the same random values of one {term}`.mtpc`, on every
 refresh and in every browser ({numref}`random-values`). A change to the source that adds or removes
 a call of `rand`, `rand-int`, `choice` or `shuffled` before another such call changes the site of
 the later call ({numref}`random-site`), and so its value, since the compiler counts the sites.
@@ -628,7 +621,7 @@ Only the runtime matches values, and no form evaluates to whether two values mat
 ```
 
 The runtime matches values to read the step of a play or a stepper from the containers
-({doc}`concurrency`), and to decide whether to trigger the `on-view` of a canvas
+({numref}`step-read`), and to decide whether to trigger the `on-view` of a canvas
 ({numref}`on-view-trigger`).
 
 :::{admonition} Code differs

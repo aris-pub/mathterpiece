@@ -29,7 +29,7 @@ So a free container is known only while drawing, since a writer may write to it,
 expression that reads one. A const container whose X reads one is also known only while drawing,
 though its value never changes. A font is known only while drawing, since the page
 may set other values for it through its CSS ({numref}`mtpc-only-boundary`). A random value is known
-only while drawing ({numref}`random-never-folded`).
+only while drawing.
 
 ```mtp
 (real a 1)              ; free: known only while drawing

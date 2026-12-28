@@ -206,8 +206,8 @@ operator
   ({numref}`literal-words`, {numref}`operators`).
 
 dot
-  The word `.`, read as a name with one name part. `(. X K)` is a special form, which evaluates `X`
-  and not `K` ({numref}`literal-words`, {numref}`dot-name-part`, {numref}`forms-evaluate-some-parts`).
+  The word `.`, read as a name with one name part. `(. X K)` reads the attribute, the item or the
+  member of X that K chooses ({numref}`literal-words`, {numref}`dot-name-part`).
 
 positional argument
   An item of a form that comes right after the name, known by its place ({numref}`form-template`).

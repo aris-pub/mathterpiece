@@ -329,8 +329,8 @@ not a function. The top of the box of a shape ({numref}`shape-box`) is its side 
 `(top S)`, `(bottom S)`, `(left S)` and `(right S)` evaluate to the middle of the side of the box of
 S that is in the name of the function, and `(top-left S)`, `(top-right S)`, `(bottom-left S)` and
 `(bottom-right S)` to the corner of that box that is in the name of the function. Each result is
-then moved out from the box by GAP, past each side in the name of the function. Each result is in
-the frame of the expression that holds the call ({numref}`point-reads`).
+then moved out from the box by GAP, past each side in the name of the function. Each result is converted
+as a read of a point that an attribute of S holds ({numref}`point-reads`).
 ````
 
 So `(top-right p 0.05)` is 0.05 to the right of the box of `p` and 0.05 above it.
