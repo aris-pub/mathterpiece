@@ -115,6 +115,10 @@ class Page:
         """Lets time pass, frame by frame."""
         _worker.ask(op="pass", seconds=seconds, step=step)
 
+    def see(self, view: str) -> None:
+        """The view comes into view for the first time."""
+        _worker.ask(op="seen", name=view)
+
     def text(self, view: str) -> str | None:
         """The text that a readout or a display shows."""
         return _worker.ask(op="text", name=view)

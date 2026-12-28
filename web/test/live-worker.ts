@@ -3,7 +3,7 @@
 // output is its answer. A page holds one model and one element for each view and each control of it.
 import { createInterface } from "node:readline";
 
-import { define, frames, runtimeOf } from "../src/elements.ts";
+import { define, frames, markSeen, runtimeOf } from "../src/elements.ts";
 import { Complex, Ref, Tagged } from "../src/builtins.ts";
 import { Ratio, readRatio } from "../src/exact.ts";
 define();
@@ -141,6 +141,11 @@ const OPS: Record<string, (r: Any) => Any> = {
       queued = [];
       for (const f of now) f(clock);
     }
+    return null;
+  },
+  /** Marks a copy of a view as having come into view, which nothing does where no page scrolls. */
+  seen({ name }) {
+    markSeen(document.querySelector(`[name="${name}"]`)!);
     return null;
   },
   text: ({ name }) => document.querySelector(`[name="${name}"]`)?.textContent ?? null,
