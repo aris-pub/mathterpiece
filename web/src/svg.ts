@@ -6,7 +6,7 @@ import { Ref, apply, compose, invert } from "./builtins.ts";
 import { curvePath } from "./curve.ts";
 import { drawnPart, outlineOf, outlinePath } from "./outline.ts";
 import type { Bounds } from "./bounds.ts";
-import { type Runtime, cssVariable } from "./runtime.ts";
+import { Rec, type Runtime, cssVariable } from "./runtime.ts";
 
 const NS = "http://www.w3.org/2000/svg";
 const FLIP = [1, 0, 0, -1, 0, 0];
@@ -452,7 +452,7 @@ export function zoom(rt: Runtime, canvas: number, svg: SVGSVGElement, look: Look
 // Font sizes are in screen pixels, whatever the view box. A size of none is the size of the text
 // around the canvas, which an em of the SVG element is.
 function fontSize(rt: Runtime, i: number, unitsPerPx: number): string {
-  const size = rt.value(fontOf(rt, i)!, "size") as number | null;
+  const size = fontOf(rt, i)!.part("size") as number | null;
   return size === null ? `${unitsPerPx}em` : String(size * unitsPerPx);
 }
 
@@ -778,16 +778,19 @@ export function paintCss(rt: Runtime, i: number, attr: string): string {
   return v === null ? "none" : String(v);
 }
 
-/** The font of a text or a readout: the entry that its face or its font holds, if any. */
-function fontOf(rt: Runtime, i: number): number | null {
-  const v = rt.value(i, rt.objects[i]!.kind === "text" ? "face" : "font") as Ref | null;
-  return v === null ? null : v.id;
+/** The font of a text or a readout, if it has one: an entry, or a font that an expression makes,
+ * which has no name. */
+function fontOf(rt: Runtime, i: number): { name: string | null; part: (label: string) => unknown } | null {
+  const v = rt.value(i, rt.objects[i]!.kind === "text" ? "face" : "font") as Ref | Rec | null;
+  if (v === null) return null;
+  if (v instanceof Rec) return { name: null, part: (label) => v.read[label]!() };
+  return { name: rt.objects[v.id]!["full-name"], part: (label) => rt.value(v.id, label) };
 }
 
 /** The size of the font of a readout, in pixels, or null for that of the text around it. */
 export function readoutSize(rt: Runtime, i: number): number | null {
   const font = fontOf(rt, i);
-  return font === null ? null : (rt.value(font, "size") as number | null);
+  return font === null ? null : (font.part("size") as number | null);
 }
 
 /** The family, the style and the weight of the font of a text or a readout, each as CSS, when it
@@ -797,9 +800,9 @@ export function fontCss(rt: Runtime, i: number): Record<string, string> {
   const font = fontOf(rt, i);
   const out: Record<string, string> = {};
   if (font === null) return out;
-  const name = rt.objects[font]!["full-name"];
+  const { name } = font;
   for (const part of ["family", "style", "weight"]) {
-    const held = rt.value(font, part);
+    const held = font.part(part);
     if (name !== null) out[part] = `var(${cssVariable(name)}-${part}${held === null ? "" : `, ${String(held)}`})`;
     else if (held !== null) out[part] = String(held);
   }

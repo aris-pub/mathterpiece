@@ -951,7 +951,8 @@ export class Runtime {
 
   private writeKey(k: string, value: unknown, changed: Set<string>): void {
     const s = this.byKey.get(k);
-    if (!s || s.fixed) throw new Error(`${k} is not a free variable or attribute`);
+    if (!s) throw new Error(`there is no variable or attribute ${k}`);
+    if (s.fixed) return;
     const old = s.value;
     let v = this.constrain(s.type, value, old);
     // Every write is decided, free value by free value, and takes ownership whether or not it

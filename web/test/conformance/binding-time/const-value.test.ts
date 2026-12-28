@@ -1,6 +1,6 @@
 // Conformance tests of the rule const-value (docs/spec/binding-time.md): the value of X is computed
 // once, when the page opens, and the container then rejects every attempted write.
-import { FileRuntime } from "../../file-runtime.ts";
+import { FileRuntime, idIn } from "../../file-runtime.ts";
 import { describe, expect, it } from "vitest";
 import { corruptProblem } from "../../../src/corrupt.ts";
 import { Runtime } from "../../../src/runtime.ts";
@@ -40,10 +40,8 @@ describe("rule const-value: a const container whose X is not known when compilin
 
   it("sets the frame of a canvas once", () => {
     const [rt, v] = live(`(real k 2) (scene s (circle c (r 1))) (canvas w (shift-x const@k) (rotate const@(* 45 k)) s)`);
-    const first = v("w", "transform") as number[];
-    expect(first[4]).toBeCloseTo(2);
     rt.write(rt.id("k"), null, 5);
-    expect(v("w", "transform")).toEqual(first);
+    expect([v("w", "shift-x"), v("w", "rotate")]).toEqual([2, 90]);
   });
 
   it("reads a random value once", () => {
@@ -78,35 +76,25 @@ describe("rule const-value: a const container whose X is not known when compilin
     const source = `(real k 2) (real t 0) (scene s) (canvas v (shift-x const@k) (rotate t) s)`;
     expect(corruptProblem(compile(source))).toBe(null);
     const [rt, v] = live(source);
-    expect(v("v", "transform")).toEqual([1, 0, 0, 1, 2, 0]);
     rt.write(rt.id("k"), null, 5);
-    expect(v("v", "transform")).toEqual([1, 0, 0, 1, 2, 0]);
     rt.write(rt.id("t"), null, 90);
-    const [a, b, c, d, e, f] = v("v", "transform") as number[];
-    expect([a, b, c, d].map((x) => Math.round(x!))).toEqual([0, 1, -1, 0]);
-    expect([e, f]).toEqual([2, 0]);
+    expect([v("v", "shift-x"), v("v", "rotate")]).toEqual([2, 90]);
   });
 });
 
 describe("rule mtpc-folded: a const container of a .mtpc", () => {
   const SOURCE = "(real k 2) (real c const@k) (real w 1) (slider s w (from 0) (to 1))";
-  const value = (d: ReturnType<typeof compile>, name: string) => d.objects[d.names[name]!]!.value as unknown as Record<string, unknown>;
+  const value = (d: ReturnType<typeof compile>, name: string) => d.objects[idIn(d, name)]!.value as unknown as Record<string, unknown>;
 
   it("may hold a starting value", () => {
     expect(corruptProblem(compile(SOURCE))).toBe(null);
   });
 
-  it("is corrupt when its starting value is known when compiling", () => {
+  it("is corrupt when its expression is known when compiling", () => {
     const d = compile(SOURCE);
-    value(d, "c").start = ["lit", "real", 2];
-    value(d, "c").deps = [];
+    const c = value(d, "c");
+    c["const-from"] = ["value", c.type, 2];
     expect(corruptProblem(d)).toContain("known when compiling");
-  });
-
-  it("is corrupt when a writer writes to it", () => {
-    const d = compile(SOURCE);
-    (d.objects[d.names.s!] as unknown as { target: unknown }).target = [d.names.c, null];
-    expect(corruptProblem(d)).toContain("is const");
   });
 
   it("is not computed again", () => {

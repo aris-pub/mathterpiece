@@ -1,11 +1,7 @@
-"""Colors: reading color strings and writing them as #rrggbbaa.
+"""Colors, which the compiler holds as CSS text in one form for each color. A channel is a real from 0
+to 1 that is never rounded (Rule color-channel-values). A color with a dark value of its own is
+light-dark(L, D)."""
 
-For now every color is RGBA; the JSON says so, so other color spaces can come later. A color with
-a dark value of its own is written as the CSS that picks between the two by the page's
-color-scheme, light-dark(#rrggbbaa, #rrggbbaa) (mtp-m34w.1).
-"""
-
-import math
 import re
 from fractions import Fraction
 
@@ -194,6 +190,8 @@ def parse_color(text: str) -> str | None:
 
 
 LIGHT_DARK = "light-dark("
+# The start of a color with a channel that is not k / 255.
+REAL = "color(srgb "
 
 
 def light(color: str) -> str:
@@ -222,12 +220,32 @@ def same(a: object, b: object) -> bool:
     return a == b
 
 
-def _channels(color: str) -> tuple[int, int, int, Fraction]:
+def channels(color: str) -> list[float]:
+    """The channels r, g, b and a of a color with one value, each a real from 0 to 1 (Rule
+    color-channel-values)."""
+    if color.startswith(REAL):
+        return [float(c) for c in color[len(REAL) : -1].replace(" /", "").split()]
     rgba = "#00000000" if color == "none" else parse_color(color)
     if rgba is None:
         raise ValueError(f"{color!r} is not a color")
-    r, g, b, a = (int(rgba[k : k + 2], 16) for k in (1, 3, 5, 7))
-    return r, g, b, Fraction(a, 255)
+    return [int(rgba[k : k + 2], 16) / 255 for k in (1, 3, 5, 7)]
+
+
+def from_channels(written: list) -> str:
+    """The color with the channels given, each brought into the range from 0 to 1. A color whose
+    channels are all k / 255 is #rrggbbaa, and every other one color(srgb r g b / a), so that equal
+    colors are always written alike."""
+    cs = [min(max(float(c), 0.0), 1.0) + 0.0 for c in written]
+    steps = [round(c * 255) for c in cs]
+    if all(k / 255 == c for k, c in zip(steps, cs, strict=True)):
+        return "#" + "".join(f"{k:02x}" for k in steps)
+    r, g, b, a = (repr(c) for c in cs)
+    return f"{REAL}{r} {g} {b} / {a})"
+
+
+def is_color(text: str) -> bool:
+    """Whether a text is a color as the compiler holds one."""
+    return text.startswith((LIGHT_DARK, REAL)) or re.fullmatch("#[0-9a-f]{8}", text) is not None
 
 
 def mix(a: str, b: str, t: float) -> str:
@@ -242,14 +260,14 @@ def mix(a: str, b: str, t: float) -> str:
 
 
 def _mix(a: str, b: str, t: float) -> str:
-    ca, cb = _channels(a), _channels(b)
+    if a == b:
+        return a
     # Worked out exactly, so that each channel is rounded once.
+    ca, cb = ([Fraction(c) for c in channels(x)] for x in (a, b))
     t = Fraction(t)
-    alpha = ca[3] * (1 - t) + cb[3] * t
+    wa, wb = ca[3] * (1 - t), cb[3] * t
+    alpha = wa + wb
     if alpha == 0:
         return "#00000000"
-    rgb = [
-        (x * ca[3] * (1 - t) + y * cb[3] * t) / alpha for x, y in zip(ca[:3], cb[:3], strict=True)
-    ]
-    # Halves up. Rule color-channel-values now keeps every channel unrounded (mtp-ydd4.7.133).
-    return "#" + "".join(f"{math.floor(v + Fraction(1, 2)):02x}" for v in [*rgb, alpha * 255])
+    rgb = [(x * wa + y * wb) / alpha for x, y in zip(ca[:3], cb[:3], strict=True)]
+    return from_channels([*rgb, alpha])

@@ -322,6 +322,9 @@ class Check:
             if entry.get("as"):
                 names = {entry["as"]: self.types.index("point")}
             self.expression(f"{where}/movement", entry["movement"], names)
+            view = entry["parent"]
+            if view is None or self.objects[view]["kind"] not in ("canvas", "display", "readout"):
+                self.fail(where, "the parent of a listener is not a view")
         for guard in entry.get("guards", []):
             self.reference(f"{where}/guards", guard["container"])
             self.expression(f"{where}/guards", guard["limit"], {})

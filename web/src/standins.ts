@@ -381,7 +381,13 @@ export class Showings implements Showing {
       }
       return;
     }
-    if (attr === "drawn" || move.moves === "jump" || move.moves === "list") {
+    // A move of duration 0 to a number or a point is an offset too, as every other move of one is.
+    const jumps = move.moves === "jump" && !(typeof v === "number" || isPoint(v));
+    if (jumps && !move.toGiven) {
+      s.own.delete(attr);
+      return;
+    }
+    if (attr === "drawn" || jumps || move.moves === "list") {
       s.own.set(attr, { kind: "value", value: v });
       return;
     }

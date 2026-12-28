@@ -48,7 +48,7 @@ describe("a player", () => {
   it("mixes colors", () => {
     const [, p, v] = setup("fade");
     p.seek(0.5);
-    expect(v("dot", "fill")).toBe("#808080ff");
+    expect(v("dot", "fill")).toBe("color(srgb 0.5 0.5 0.5 / 1)");
   });
 
   it("moves a position along a straight line", () => {
@@ -57,12 +57,13 @@ describe("a player", () => {
     expect(v("dot", "pos")).toEqual([1.5, 0.5]);
   });
 
-  it("scrubs by a slider's position, each part taking a share equal to its duration", () => {
+  it("scrubs to a time from the start of the step that it is in", () => {
     const [, p, v] = setup("a");
-    p.scrub(0.25);
+    p.scrub(1);
     expect(v("k")).toBe(5);
-    p.scrub(0);
-    expect(v("k")).toBe(0);
+    p.scrub(3);
+    p.scrub(0.5);
+    expect(v("k")).toBe(2.5);
   });
 
   it("lists the variables and attributes it writes", () => {
@@ -122,17 +123,14 @@ describe("a player", () => {
     expect(v("k")).toBe(9);
   });
 
-  it("seeks back: what it moves stands as it did then, and plays on from there", () => {
+  it("goes back by setting the state before the step and scrubbing into it, and plays on from there", () => {
     const [, p, v] = setup("stops");
     p.seek(12);
-    p.seek(1);
-    expect(v("k")).toBeCloseTo(0.8);
-    p.seek(3.7 + 1);
+    p.setState(p.stepAt(3.7 + 1));
+    p.scrub(3.7 + 1);
     expect(v("k")).toBeCloseTo(2.5);
     p.seek(p.duration);
     expect(v("k")).toBe(9);
-    p.seek(0);
-    expect(v("k")).toBe(0);
   });
 
   it("rests between a play's steps, in every round of a loop", () => {
@@ -149,14 +147,6 @@ describe("a player", () => {
     expect(p.position).toBeCloseTo(1.25);
   });
 
-  it("seeks back over moves that start one after another", () => {
-    const [, p, v] = setup("chain");
-    p.seek(2);
-    expect([v("left"), v("right")]).toEqual([5, 5]);
-    p.seek(0.5);
-    expect([v("left"), v("right")]).toEqual([3, 2]);
-  });
-
   it("gives a looping body's items as its steps, and the one running in any round", () => {
     const [, p] = setup("rounds");
     expect(p.spans).toEqual([
@@ -164,17 +154,17 @@ describe("a player", () => {
       { start: 1, end: 2 },
     ]);
     p.seek(3.5);
-    expect(p.stepNow()).toBe(1);
+    expect(p.stepNow).toBe(1);
     p.seek(4.5);
-    expect(p.stepNow()).toBe(0);
+    expect(p.stepNow).toBe(0);
   });
 
   it("moves an instance's fill as every member's, through a group inside it", () => {
     // mtp-4cw5: the colors mix, not counted as numbers.
     const [rt, p] = setup("recolor");
     p.seek(0.5);
-    expect(rt.value(rt.id("duo.p"), "fill")).toBe("#808080ff");
-    expect(rt.value(rt.id("duo.q"), "fill")).toBe("#808080ff");
+    expect(rt.value(rt.id("duo.p"), "fill")).toBe("color(srgb 0.5 0.5 0.5 / 1)");
+    expect(rt.value(rt.id("duo.q"), "fill")).toBe("color(srgb 0.5 0.5 0.5 / 1)");
   });
 
   it("reads the ends of moves that start together before any of them writes (mtp-lm24)", () => {

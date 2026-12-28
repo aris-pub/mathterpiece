@@ -6,8 +6,7 @@ import { control, input, mtpc, page, str, valueOf, variable } from "./shared.ts"
 function toggle(value: boolean) {
   const obj = control("toggle", "t", {
     target: [0, null],
-    animation: null,
-    attrs: { label: str("show"), value: { type: "bool", bound: ["read", "bool", 0, null, null], deps: [[0, null]] } },
+    attrs: { label: str("show") },
   });
   return page(`<mtp-toggle model="m" name="t"></mtp-toggle>`, mtpc(variable("b", "bool", value), obj));
 }

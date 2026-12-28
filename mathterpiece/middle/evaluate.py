@@ -9,7 +9,6 @@ whose value is known only while drawing."""
 from __future__ import annotations
 
 import math
-import re
 import sys
 from dataclasses import dataclass, field
 from decimal import Decimal, localcontext
@@ -140,14 +139,11 @@ def known_color(text: str, node: Node) -> str:
 def _channel(color: str, label: str) -> float:
     """A channel of a color. It is not known where the light value and the dark value of the color
     have different channels (Rule color-channels)."""
-    values = [colors.light(color), colors.dark(color)]
-    if not all(re.fullmatch("#[0-9a-f]{8}", c) for c in values):
-        raise NotKnown
-    k = 1 + 2 * "rgba".index(label)
-    light, dark = (int(c[k : k + 2], 16) for c in values)
+    k = "rgba".index(label)
+    light, dark = (colors.channels(c)[k] for c in (colors.light(color), colors.dark(color)))
     if light != dark:
         raise NotKnown
-    return light / 255
+    return light
 
 
 def _is_number(v) -> bool:
@@ -619,10 +615,8 @@ class Evaluator:
         if name == "light-dark":
             return colors.light_dark(args[0], args[1])
         if name == "rgb":
-            channels = [round(min(max(_real(c), 0.0), 1.0) * 255) for c in args]
-            if len(channels) == 3:
-                channels.append(255)
-            return "#" + "".join(f"{c:02x}" for c in channels)
+            channels = [_real(c) for c in args]
+            return colors.from_channels(channels if len(channels) == 4 else [*channels, 1.0])
         if name == "polar":
             # The angle is in degrees: x is R × cos A° and y is R × sin A° (Rule
             # point-functions).

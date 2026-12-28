@@ -165,9 +165,8 @@ describe("copies of a canvas", () => {
     pass(0.1);
     pass(1.5);
     expect(v("spin")).toBeGreaterThan(0);
-    // Both copies come into view while the scene still has the values at page load, so each
-    // copy's on-view is triggered, and the canvas's on-ready plays once.
-    expect(started.length).toBe(3);
+    // The on-view of the canvas is triggered once, by the first copy, and its on-ready once.
+    expect(started.length).toBe(2);
   });
 });
 

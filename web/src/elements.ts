@@ -1318,16 +1318,6 @@ const TAKE_KEYS = [
 // What has the keys of a play: on a page with only one, they work from anywhere on it.
 const KEYED = "mtp-play, mtp-stepper";
 
-/** The step, from 1, that a time along an animation is in: the last one started by then, so a
- * rest after a step is still that step's. */
-function stepAt(spans: Span[], t: number): number {
-  let k = 1;
-  spans.forEach((s, j) => {
-    if (t >= s.start - EPS * Math.max(1, s.start)) k = j + 1;
-  });
-  return k;
-}
-
 // How soon, in milliseconds, after a step starts playing, a press of the left arrow or "‹" goes
 // back one step further, as a music player's back button does (the author, 2026-11-13).
 const BACK_MS = 300;
@@ -1398,14 +1388,14 @@ export class MtpPlay extends MtpPart {
       return p !== null && !p.done && partway(all, p.position);
     };
     const moving = () => scheduler.running(this) || dragging || paused();
-    const stepNow = () => (moving() && player ? stepAt(all, player.position) : layout.stepNowIn());
+    const stepNow = () => (moving() && player ? player.stepNow + 1 : layout.stepNowIn());
     // Set state j, then play steps j + 1 to N.
     const go = (j: number) => {
       if (!usable(rt, id)) return;
       moves(rt, id, this);
       player = playerFor(rt, obj);
       starts.started(j + 1);
-      scheduler.start(player, this, how, all[j]!.start, () => layout.setState(j));
+      scheduler.start(player, this, how, j, () => layout.setState(j));
       this.refresh();
     };
     const press = () => {
@@ -1557,7 +1547,7 @@ export class MtpPlay extends MtpPart {
         });
       }
       const t = timeAt(event.clientX);
-      rt.jump(() => scheduler.scrubTo(this, t, () => layout.setState(stepAt(all, t) - 1)));
+      rt.jump(() => scheduler.scrubTo(this, t));
       this.refresh();
     });
     const release = (event: PointerEvent, tap: boolean) => {
@@ -1671,7 +1661,7 @@ export class MtpStepper extends MtpPart {
     let player: Player | null = null;
     const starts = stepStarts();
 
-    const stepNow = () => (scheduler.running(this) && player ? stepAt(all, player.position) : layout.stepNowIn());
+    const stepNow = () => (scheduler.running(this) && player ? player.stepNow + 1 : layout.stepNowIn());
     // Dot i: set state i - 1, then play step i and stop at its end.
     const go = (i: number) => {
       if (!usable(rt, id) || i < 1 || i > n) return;
@@ -1679,7 +1669,7 @@ export class MtpStepper extends MtpPart {
       player = playerFor(rt, obj);
       player.holdFrom(i);
       starts.started(i);
-      scheduler.start(player, this, how, all[i - 1]!.start, () => layout.setState(i - 1), all[i - 1]!.end);
+      scheduler.start(player, this, how, i - 1, () => layout.setState(i - 1), all[i - 1]!.end);
       this.refresh();
     };
     const forward = () => go(stepNow() + 1);

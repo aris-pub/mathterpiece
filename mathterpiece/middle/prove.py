@@ -457,7 +457,7 @@ def _value_in(v, w: Type, colors: bool) -> bool | None:
     elif _number(b) is not None and number:
         base = v == int(v) if _number(b) == 0 else True
     elif b in (STRING, COLOR) and isinstance(v, str):
-        is_color = bool(re.fullmatch(r"#[0-9a-f]{8}", v)) or v.startswith("light-dark(")
+        is_color = colors.is_color(v)
         base = (b == COLOR) == is_color if colors else True
     elif b == POINT and isinstance(v, tuple):
         base = True
@@ -3094,13 +3094,18 @@ class _Prover:
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 
+    def with_hint(self, node: Node, hints: list) -> Type:
+        """The type of a value passed as a function, whose parameters are passed the types given."""
+        for f in _fns(node):
+            self.hints_seen[id(f)] = hints
+        return self.expr(node)
+
     def hint_for(self, k: int) -> Type | None:
-        """The type that a built-in function passes to parameter k of an fn, by its items (Rule
-        list-function-parameter-ranges): one type, for the first parameter, or a list of them."""
+        """The type of the value that parameter k of an fn is passed (Rule
+        list-function-parameter-ranges)."""
         if not self.in_fn or self.fn_hint is None:
             return None
-        hints = self.fn_hint if isinstance(self.fn_hint, list) else [self.fn_hint]
-        return hints[k] if k < len(hints) else None
+        return self.fn_hint[k] if k < len(self.fn_hint) else None
 
     def params(self, params: Node) -> list[Type]:
         out = []
@@ -5145,11 +5150,9 @@ class _Prover:
                     )
             return union(POINT, NONE) if any(has_none(t) for t in ts) else POINT
         if label == "fn":
-            if self.fn_hint is not None:
-                self.hints_seen[id(node)] = self.fn_hint
             saved_hint = self.fn_hint
             # The lowering asks for the type of an fn again: it keeps the hint of its call.
-            self.fn_hint = self.hints_seen.get(id(node), self.fn_hint)
+            self.fn_hint = self.hints_seen.get(id(node))
             self.in_fn = True
             params = items[1]
             ps = self.params(params) if isinstance(params, Form) else self.params(Form((params,)))
@@ -5331,6 +5334,12 @@ class _Prover:
                     self.expr(x)
                 return Obj(_label(template), fn.decl)
             t = self.types.get(fn.decl, UNKNOWN)
+            takes = (t.params or ()) if isinstance(t, FuncT) else ()
+            for x, want in zip(items[1:], takes, strict=False):
+                want = without_none(want)
+                if isinstance(want, FuncT) and want.params is not None:
+                    for f in _fns(x):
+                        self.hints_seen[id(f)] = list(want.params)
             args = [
                 self.expr(x)
                 for x in items[1:]
@@ -5426,11 +5435,11 @@ class _Prover:
                 for values in self.loop_copies(loops, {})
                 if self.reached(tuple(loops), values, direct, indirect)
             ]
-        k = 1 + 2 * "rgba".index(label)
+        k = "rgba".index(label)
         for v in found:
             if not isinstance(v, str) or not v.startswith(colors.LIGHT_DARK):
                 continue
-            if colors.light(v)[k : k + 2] == colors.dark(v)[k : k + 2]:
+            if colors.channels(colors.light(v))[k] == colors.channels(colors.dark(v))[k]:
                 continue
             self.fail(
                 f"the channel '{label}' of this color differs between its light value and its"
@@ -5719,7 +5728,7 @@ class _Prover:
                             rules=("with-lag-signature",),
                         )
                     if isinstance(d, Form) and len(d.items) == 2:
-                        t = self.expr(d.items[1])
+                        t = self.with_hint(d.items[1], [UNIT])
                         if _label(d) != "ease":
                             self.check(t, NONNEG, d.items[1], f"the {_label(d)}")
                             self.known_time(d.items[1], f"the {_label(d)} of a movement")
@@ -5980,13 +5989,14 @@ class _Prover:
                         rules=("expected-types",),
                     )
             elif label == "ease":
-                t = without_none(self.expr(value))
+                t = without_none(self.with_hint(value, [UNIT]))
                 if t != UNKNOWN and not (
                     isinstance(t, FuncT) and (t.params is None or len(t.params) == 1)
                 ):
                     self.fail("an ease is a function of one unit", value, rules=("expected-types",))
             elif label == "path":
-                t = without_none(self.expr(value))
+                moved = _strip(without_none(target))
+                t = without_none(self.with_hint(value, [moved, moved, REAL]))
                 if t != UNKNOWN and not isinstance(t, FuncT):
                     self.fail(
                         "a path is a function of two values and a real",
@@ -6259,19 +6269,22 @@ class _Prover:
         args = []
         items_type = None
         for x in positional:
-            if _label(x) == "fn" and text in FN_OVER_ITEMS and items_type is not None:
+            if text in FN_OVER_ITEMS and items_type is not None and _fns(x):
                 # The parameter of F that is passed each item of XS has the range of the items,
                 # and the first parameter of the F of reduce the range of A (Rule
                 # list-function-parameter-ranges).
-                self.fn_hint = (
-                    # A is the type of START and of each result of F, so its range is the range
-                    # of the type.
-                    [_strip(without_none(args[1])), items_type]
-                    if text == "reduce" and len(args) > 1
-                    else items_type
-                )
-                args.append(self.expr(x))
-                self.fn_hint = None
+                if text != "reduce" or len(args) < 2:
+                    args.append(self.with_hint(x, [items_type]))
+                    continue
+                # A is the type of START and of each result of F, so its range is the range of the
+                # type.
+                a = _strip(without_none(args[1]))
+                t = self.with_hint(x, [a, items_type])
+                result = _strip(without_none(t.result)) if isinstance(t, FuncT) else a
+                if None not in (_number(a), _number(result)) and _number(result) > _number(a):
+                    args[1] = a = result
+                    t = self.with_hint(x, [a, items_type])
+                args.append(t)
             else:
                 t = self.expr(x)
                 args.append(t)
@@ -6282,13 +6295,9 @@ class _Prover:
             if self.named_arg(x):
                 values = []
                 for v in x.items[1:]:
-                    if _label(v) == "fn" and text in FN_OVER_ITEMS and items_type is not None:
-                        # The F of a (key F) is passed each item too.
-                        self.fn_hint = items_type
-                        values.append(self.expr(v))
-                        self.fn_hint = None
-                    else:
-                        values.append(self.expr(v))
+                    # The F of a (key F) is passed each item too.
+                    over = text in FN_OVER_ITEMS and items_type is not None
+                    values.append(self.with_hint(v, [items_type]) if over else self.expr(v))
                     f = values[-1]
                     if _label(x) == "key" and isinstance(f, FuncT) and has_none(f.result):
                         # Rule list-function-parameter-ranges: a key never evaluates to none.
@@ -7200,6 +7209,16 @@ WHOLE_RANGE = frozenset(
     """tan sec csc cot tand secd cscd cotd asind acosd atand acotd asecd acscd rad turn deg to-rad
     to-turn lerp reduce sum""".split()
 )
+
+
+def _fns(node: Node) -> list[Node]:
+    """The fn forms that a value passed as a function may be: itself, or a branch of it."""
+    label = _label(node)
+    if label == "fn":
+        return [node]
+    if label == "if" and len(node.items) == 4:
+        return _fns(node.items[2]) + _fns(node.items[3])
+    return _fns(node.items[-1]) if label == "let" else []
 
 
 def _with_type_range(t: Type) -> Type:

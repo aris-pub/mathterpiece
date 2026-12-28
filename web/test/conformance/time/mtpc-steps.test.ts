@@ -9,7 +9,7 @@ const GO = "(real k 0) (real j 0) (bool t true) ";
 /** The runtime of a source with a button z, and a player of the effect of z. */
 function button(effect: string) {
   const [rt, v] = live(`${GO}(button z ${effect})`);
-  const play = () => new Player(rt, rt.objects[rt.id("z")]!.animation!);
+  const play = () => new Player(rt, rt.objects[rt.id("z")]!.effect!);
   return { rt, v, play };
 }
 
@@ -51,16 +51,13 @@ describe("rule mtpc-movements: an if", () => {
     expect(v("k")).toBe(10);
   });
 
-  it("chooses again when the player goes back past its start", () => {
+  it("chooses again when it is played again", () => {
     const { rt, v, play } = button("(in-order (wait 1) (if t (move k (to 1) (duration 1)) (move j (to 1) (duration 1))))");
-    const p = play();
-    p.seek(2);
+    play().seek(2);
     expect([v("k"), v("j")]).toEqual([1, 0]);
-    p.seek(0.5);
-    expect([v("k"), v("j")]).toEqual([0, 0]);
     rt.write(rt.id("t"), null, false);
-    p.seek(2);
-    expect([v("k"), v("j")]).toEqual([0, 1]);
+    play().seek(2);
+    expect([v("k"), v("j")]).toEqual([1, 1]);
   });
 
   it("lasts as long as its steps", () => {

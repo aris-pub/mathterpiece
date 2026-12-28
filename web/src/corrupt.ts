@@ -316,6 +316,8 @@ class Check {
     if (o.movement) {
       const names: Names = typeof o.as === "string" ? new Map([[o.as, this.file.types.indexOf("point")]]) : new Map();
       this.expression(`${where}/movement`, o.movement as Json[], names);
+      const view = o.parent === null ? null : this.file.objects[o.parent]!.kind;
+      if (view === null || !["canvas", "display", "readout"].includes(view)) this.fail(where, "the parent of a listener is not a view");
     }
     for (const g of (o.guards ?? []) as Record<string, Json>[]) {
       this.reference(`${where}/guards`, g.container);

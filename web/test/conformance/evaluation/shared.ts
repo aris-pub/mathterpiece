@@ -111,8 +111,8 @@ export function randomLive(source: string) {
   const sites = new Map<string, number>();
   for (const o of doc.objects as { name: string; value?: { bound?: unknown[] } }[]) {
     const bound = o.value?.bound;
-    if (bound && ["rand", "rand-int", "pick", "shuffle"].includes(bound[0] as string)) {
-      sites.set(o.name, bound[2] as number);
+    if (bound?.[0] === "random") {
+      sites.set(o.name, bound[3] as number);
     }
   }
   return { rt, v: (name: string) => rt.value(rt.id(name), null), site: (name: string) => sites.get(name)! };

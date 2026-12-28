@@ -69,12 +69,6 @@ describe("a function whose value follows only from its arguments", () => {
     rt.write(rt.id("k"), null, 1);
     rt.write(rt.id("n"), null, 5);
     expect(all()).toEqual([2, 3, 120, 3, 1]);
-    // Points and short lists are arguments it is kept for too, each list apart.
-    expect(rt.fn(4)([[[7, 1]]], null)).toBe(7);
-    expect(rt.fn(4)([[[8, 1]]], null)).toBe(8);
-    expect(rt.fn(4)([[[-0, 1]]], null)).toBe(-0);
-    expect(rt.fn(4)([[[0, 1]]], null)).toBe(0);
-    expect(rt.fn(4)([[]], null)).toBe(0);
   });
 });
 
@@ -102,7 +96,6 @@ describe("reads and frames", () => {
     expect(rt.value(rt.id("sweep"), null)).toBe(60);
     expect(rt.value(rt.id("width"), null)).toBe(3);
     expect(rt.value(rt.id("end"), null)).toEqual([3, 1]);
-    expect((rt.objects[rt.id("sweep")]!.value as { deps: unknown }).deps).toEqual([[rt.id("r"), "to"]]);
   });
 
   it("converts a position through the transforms not shared with the reader", () => {
@@ -116,18 +109,18 @@ describe("reads and frames", () => {
   it("gives a container's box again after a member or a transform on the way is written", () => {
     const rt = load("frames");
     const g = rt.id("g");
-    const box = rt.box(g, null)!;
+    const box = rt.box(g)!;
     rt.write(rt.id("p"), "x", 3);
     // q stands where p does, so both move.
-    expect(rt.box(g, null)).toEqual([box[0]! + 2, box[1], box[2]! + 2, box[3]]);
-    rt.write(g, "translate", [6, 0]);
-    expect(rt.box(g, null)).toEqual([box[0]! + 3, box[1], box[2]! + 3, box[3]]);
+    expect(rt.box(g)).toEqual([box[0]! + 2, box[1], box[2]! + 2, box[3]]);
+    rt.write(g, "shift", [6, 0]);
+    expect(rt.box(g)).toEqual([box[0]! + 3, box[1], box[2]! + 3, box[3]]);
   });
 
   it("converts again after a transform on the way is written", () => {
     const rt = load("frames");
     expect(rt.value(rt.id("outside"))).toBe(6);
-    rt.write(rt.id("g"), "translate", [7, 0]);
+    rt.write(rt.id("g"), "shift", [7, 0]);
     expect(rt.value(rt.id("outside"))).toBe(8);
     expect(rt.value(rt.id("inside"))).toBe(8);
     expect(rt.value(rt.id("q"), "x")).toBe(1);

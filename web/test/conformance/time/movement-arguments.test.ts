@@ -8,7 +8,7 @@ import { live } from "../compile.ts";
 const COPIES = "(int n 4 (>= 0) (<= 5)) (foreach i n (real @'t-{i}' 0)) ";
 
 function press(rt: ReturnType<typeof live>[0], button: string, at: number): void {
-  new Player(rt, rt.objects[rt.id(button)]!.animation!).seek(at);
+  new Player(rt, rt.objects[rt.id(button)]!.effect!).seek(at);
 }
 
 describe("rule movement-arguments: a target that is none", () => {
@@ -29,7 +29,7 @@ describe("rule movement-arguments: a target that is none", () => {
   it("a move whose copy comes back while it runs writes nothing", () => {
     const [rt, v] = live(COPIES + "(button b (move t-3 (to 2) (duration 1)))");
     rt.write(rt.id("n"), null, 2);
-    const player = new Player(rt, rt.objects[rt.id("b")]!.animation!);
+    const player = new Player(rt, rt.objects[rt.id("b")]!.effect!);
     player.seek(0.25);
     rt.write(rt.id("n"), null, 4);
     player.seek(1);

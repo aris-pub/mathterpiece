@@ -4,7 +4,7 @@
 (bool b true)
 (color live (mix (light-dark #'#000000' #'#ffffff') #'#ff0000' t))
 (real channel (let ((c (mix (light-dark #'#000000' #'#ffffff') #'#ff0000' t))) c.g))
-(bool matches (= (mix (light-dark #'#000000' #'#ffffff') #'#ff0000' t) (light-dark #'#800000' #'#ff8080')))
+(bool matches (= (mix (light-dark #'#000000' #'#ffffff') #'#ff0000' t) (light-dark (rgb 0.5 0 0) (rgb 1 0.5 0.5))))
 (scene s
   (circle plain (fill (light-dark #'#999999' #'#5a5f6b')))
   (circle tok (fill ink))

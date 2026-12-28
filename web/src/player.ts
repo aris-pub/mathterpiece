@@ -93,6 +93,8 @@ export class Player {
   private step = 0;
   private round = 0;
   private known: { duration: number; spans: Span[] } | null = null;
+  // What each container held before this player first wrote to it.
+  private origins = new Map<string, [Target, unknown]>();
 
   constructor(
     private rt: Runtime,
@@ -245,11 +247,10 @@ export class Player {
     return later < 0 ? this.spans.length - 1 : Math.max(later - 1, 0);
   }
 
-  /** Stands at the start of the step that a time of the first round is in, without writing
-   * anything. The moves of the steps before it are left out. */
-  place(time: number): void {
-    this.release();
-    const k = this.stepAt(time);
+  /** Stands at the start of the step k of the first round, without writing anything. The moves of the
+   * steps before it are left out. */
+  place(k: number): void {
+    this.clear();
     this.at = this.spans[k]?.start ?? 0;
     this.step = k;
     const from = this.at;
@@ -265,8 +266,13 @@ export class Player {
     });
   }
 
-  /** Forgets where each move started, so the next run starts from their values then. */
+  /** Forgets all that it has played, so that the next run starts from the values of that moment. */
   release(): void {
+    this.clear();
+    this.origins.clear();
+  }
+
+  private clear(): void {
     this.starts = [];
     this.running = [];
     this.round = 0;
@@ -282,11 +288,18 @@ export class Player {
     });
   }
 
-  /** Stands at a time of the first round as a drag of the bars does: from the start of the step that
-   * the time is in, whose state the caller has set (rule play-scrub). */
+  /** Stands at a time of the first round as a drag of the bars does (rule play-scrub): it sets the
+   * state before the step that the time is in, and plays that step up to the time. A container that the
+   * state does not hold first gets back what it held before the drag, so that the step starts from
+   * the same values wherever the pointer has been. */
   scrub(time: number): void {
-    this.place(time);
-    this.seek(time);
+    const k = this.stepAt(time);
+    this.rt.together(() => {
+      for (const [[id, attr], v] of this.origins.values()) this.rt.write(id, attr, v);
+      this.setState(k);
+      this.place(k);
+      this.seek(time);
+    });
   }
 
   private advance(time: number): void {
@@ -438,6 +451,8 @@ export class Player {
     const plain = jump ? to : r.path === null ? along(from, to, toReal(u) as number, r.moves) : r.path([from, to, u], null);
     const v = kinds === null || plain === null || jump ? (jump ? r.to : plain) : new Tagged(kinds, plain);
     for (const [id, attr] of r.targets) {
+      const key = `${id}:${attr ?? ""}`;
+      if (!this.into && !this.origins.has(key)) this.origins.set(key, [[id, attr], this.rt.value(id, attr)]);
       const kept = guarded(this.rt, this.guards, id, attr, v, this.names);
       if (this.into) this.into.write(id, attr, kept, { from: r.from, to: r.to, toGiven: r.toGiven, along: toReal(u) as number, moves: jump ? "jump" : r.moves });
       else this.rt.write(id, attr, kept);

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Doc } from "../src/doc.ts";
 import { Runtime } from "../src/runtime.ts";
 import { DrawMemo, draw } from "../src/svg.ts";
+import { at } from "./file-runtime.ts";
 import { load } from "./helpers.ts";
 
 // What an element shows, whatever the order its attributes and style were set in. Marker and
@@ -41,16 +42,16 @@ describe("drawing again", () => {
     again();
     rt.write(rt.id("k"), null, 2);
     again();
-    rt.write(rt.id("shown"), null, false);
+    rt.write(...at(rt, "shown"), false);
     again();
-    rt.write(rt.id("g"), "translate", [1, 1]);
+    rt.write(rt.id("g"), "shift", [1, 1]);
     again();
     rt.write(rt.id("ink"), null, "#00ff00ff");
     again();
     rt.write(rt.id("c"), "fill", "#0000ffff");
     rt.write(rt.id("t"), "value", "there");
     again();
-    rt.write(rt.id("shown"), null, true);
+    rt.write(...at(rt, "shown"), true);
     again();
   });
 

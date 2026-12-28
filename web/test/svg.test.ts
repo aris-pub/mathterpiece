@@ -1,6 +1,7 @@
 // Drawing a canvas as SVG (docs/reference.md, "Coordinates" and "The scene and shapes").
 import { describe, expect, it } from "vitest";
 import type { Runtime } from "../src/runtime.ts";
+import { at } from "./file-runtime.ts";
 import { load } from "./helpers.ts";
 import { apply, invert } from "../src/builtins.ts";
 import { draw, paintCss, viewOf } from "../src/svg.ts";
@@ -79,7 +80,7 @@ describe("drawing", () => {
     const maybe = svg.querySelector(`[data-mtp-id="${rt.id("maybe")}"]`);
     expect(maybe?.tagName).toBe("circle");
     expect(maybe?.getAttribute("r")).toBe("1");
-    rt.write(rt.id("shown"), null, false);
+    rt.write(...at(rt, "shown"), false);
     const again = draw(rt, rt.id("v"));
     expect(again.querySelector(`[data-mtp-id="${rt.id("maybe")}"]`)).toBeNull();
   });

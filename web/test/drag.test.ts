@@ -40,7 +40,7 @@ describe("a drag", () => {
     const [rt, drags, v] = setup();
     drags.grab(rt.id("p1"), [0, 0]);
     drags.move([1, 1]);
-    expect(v("pair", "translate")).toEqual([1, 1]);
+    expect(v("pair", "shift")).toEqual([1, 1]);
     expect([v("p1", "pos"), v("p2", "pos")]).toEqual([
       [0, 0],
       [1, 0],
@@ -79,17 +79,17 @@ describe("a drag", () => {
   });
 
   it("gives the move the pointer in the frame the shape's position lives in", () => {
-    // The handle is drawn turned a quarter: at [0, 1] in the scene for start [1, 0].
+    // The handle is drawn turned a quarter: at [0, 1] in the scene for the position [1, 0].
     const [rt, drags, v] = setup();
     drags.grab(rt.id("handle"), [0, 1]);
     drags.move([-1, 1]);
-    expect((v("start") as number[]).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([1, 1]);
+    expect((v("handle", "pos") as number[]).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([1, 1]);
   });
 
   it("gives a fixed-size group's move the pointer in its container's frame", () => {
     const [rt, drags, v] = setup();
     drags.grab(rt.id("grip"), [0, 1]);
     drags.move([-1, 1]);
-    expect((v("corner") as number[]).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([1, 1]);
+    expect((v("grip", "shift") as number[]).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([1, 1]);
   });
 });

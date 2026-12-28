@@ -34,16 +34,17 @@ describe("rule font-parts: the size of a font", () => {
     const source = `(real s 12) (string fam 'serif') (font f (size const@s) (family fam))`;
     expect(corruptProblem(compile(source))).toBe(null);
     const [rt, v] = live(source);
-    expect(v("f")).toEqual({ family: "serif", style: "normal", weight: 400, size: 12 });
+    const font = () => ["family", "style", "weight", "size"].map((part) => v("f", part));
+    expect(font()).toEqual(["serif", "normal", 400, 12]);
     rt.write(rt.id("s"), null, 30);
     rt.write(rt.id("fam"), null, "mono");
-    expect(v("f")).toEqual({ family: "mono", style: "normal", weight: 400, size: 12 });
+    expect(font()).toEqual(["mono", "normal", 400, 12]);
   });
 
   it("is none where a size that reads a free variable is below 0", () => {
     const [rt, v] = live(`(real s 12) (font f (size s))`);
     rt.write(rt.id("s"), null, -3);
-    expect((v("f") as { size: unknown }).size).toBe(null);
+    expect(v("f", "size")).toBe(null);
   });
 
   it("draws a readout at the size of its font, or of the text around it when the size is none", () => {

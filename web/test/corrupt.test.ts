@@ -1,9 +1,9 @@
 // The runtime's checks of a .mtpc that matches the schema but breaks the spec (src/corrupt.ts,
 // docs/spec/compiler-runtime.md, rule corrupt-mtpc). Every file that the compiler writes passes
 // them, and a file changed in one place to break a rule fails them.
+import { type File, idIn } from "./file-runtime.ts";
 import { beforeAll, describe, expect, it } from "vitest";
 import { corruptProblem } from "../src/corrupt.ts";
-import type { Doc, Obj } from "../src/doc.ts";
 import { schemaProblem } from "../src/schema.ts";
 import { compile } from "./conformance/compile.ts";
 
@@ -13,7 +13,7 @@ describe("the runtime's checks of a corrupt .mtpc", () => {
   it("find no problem in any .mtpc that the compiler writes", () => {
     const files = Object.entries(raw);
     if (files.length === 0) throw new Error("the examples are not compiled; run just web-examples");
-    for (const [name, text] of files) expect(corruptProblem(JSON.parse(text as string) as Doc), name).toBe(null);
+    for (const [name, text] of files) expect(corruptProblem(JSON.parse(text as string)), name).toBe(null);
   });
 });
 
@@ -31,231 +31,112 @@ const SOURCE = `(real k 1 (>= 0) (<= 10))
 (readout r f'k = {k:.1f}')
 `;
 
-let figure: Doc;
+let figure: File;
 beforeAll(() => {
   figure = compile(SOURCE);
 });
 
-type Raw = Record<string, any>;
-
-/** A copy of the figure with one change, and what the checks give for it. */
-function problem(change: (doc: Raw, at: (name: string) => Raw, id: (name: string) => number) => void): string | null {
-  const doc = structuredClone(figure) as unknown as Raw;
-  const id = (name: string) => doc["names"][name] as number;
-  change(doc, (name) => doc["objects"][id(name)], id);
-  // Each change must keep the file in the schema, or it tests the schema and not these checks.
-  expect(schemaProblem(doc)).toBe(null);
-  return corruptProblem(doc as unknown as Doc);
+/** A copy of the figure with one change. */
+function changed(change: (doc: File, at: (name: string) => File, type: (written: unknown) => number) => void): File {
+  const doc: File = structuredClone(figure);
+  const type = (written: unknown) => {
+    const found = doc.types.findIndex((t: unknown) => JSON.stringify(t) === JSON.stringify(written));
+    return found >= 0 ? found : doc.types.push(written) - 1;
+  };
+  change(doc, (name) => doc.objects[idIn(doc, name)], type);
+  return doc;
 }
 
-const kindOf = (doc: Raw, kind: string) => (doc["objects"] as Obj[]).findIndex((o) => o.kind === kind);
+const ofKind = (doc: File, kind: string): File => doc.objects.find((o: { kind: string }) => o.kind === kind);
 
 describe("the runtime refuses a .mtpc", () => {
   it("whose figure passes the checks", () => {
-    expect(problem(() => {})).toBe(null);
+    expect(corruptProblem(figure)).toBe(null);
   });
 
-  const cases: [string, string, Parameters<typeof problem>[0]][] = [
-    ["that reads an entry that it does not hold", "names no entry", (_, at) => {
-      at("m")["value"]["bound"] = ["read", "real", 999, null, null];
+  const cases: [string, string, Parameters<typeof changed>[0]][] = [
+    ["that reads an entry that it does not hold", "there is no entry 999", (_, at) => {
+      at("m").value.bound = ["read", 0, 999, null];
     }],
-    ["that reads an attribute that the entry does not have", "has no attribute", (_, at) => {
-      at("d")["attrs"]["x"]["bound"][3] = "nope";
+    ["that reads an attribute that the entry does not have", "has no container", (_, at) => {
+      at("d").attrs.x = { type: 0, bound: ["read", 0, 0, "nope"] };
     }],
-    ["that reads a shape as a variable", "where a variable must be", (_, at, id) => {
-      at("m")["value"]["bound"][4] = ["read", "real", id("c"), null, null];
+    ["that reads a shape as a variable", "has no container null", (doc, at) => {
+      at("m").value.bound = ["read", 0, idIn(doc, "c"), null];
     }],
-    ["whose deps leave out a variable that the expression reads", "which the deps do not hold", (_, at) => {
-      at("m")["value"]["deps"] = [[2, null]];
+    ["with a bound expression known when compiling", "is not folded", (_, at, type) => {
+      at("m").value.bound = ["value", type("real"), 2];
     }],
-    ["whose deps leave out a variable that a function called reads", "which the deps do not hold", (_, at, id) => {
-      at("c")["attrs"]["r"]["deps"] = [[id("m"), null]];
+    ["with a bound entry known when compiling", "is not folded", (doc, at, type) => {
+      at("m").value.bound = ["object", type(["object", "circle"]), idIn(doc, "c")];
     }],
-    ["whose deps name an entry that it does not hold", "names no entry", (_, at) => {
-      at("m")["value"]["deps"].push([999, null]);
+    ["that calls a function with too many arguments", "has other parameters", (_, at, type) => {
+      at("m").value.bound = ["call", type("real"), 0, [["value", type("real"), 1], ["value", type("real"), 1]], {}];
     }],
-    ["with a bound expression known when compiling", "known when compiling", (_, at) => {
-      at("m")["value"]["bound"] = ["builtin", "real", "*", ["lit", "int", 2], ["lit", "int", 3]];
+    ["that calls a function that it does not hold", "there is no function 5", (_, at, type) => {
+      at("m").value.bound = ["call", type("real"), 5, [], {}];
     }],
-    ["with a bound entry known when compiling", "known when compiling", (_, at, id) => {
-      at("m")["value"]["bound"] = ["obj", { shape: "circle" }, id("c")];
+    ["whose function reads a name that is not bound", 'no binding of "zz" is around it', (doc, _, type) => {
+      doc.functions[0].body = ["local", type("real"), "zz"];
     }],
-    ["with a bound item of a list known when compiling", "known when compiling", (_, at) => {
-      at("m")["value"]["bound"] = ["part", "real", ["list", { list: "real" }, ["lit", "real", 1]], ["lit", "int", 0]];
+    ["with a let name bound again inside its binding", "is bound again", (_, at, type) => {
+      const one = ["value", type("real"), 1];
+      at("m").value.bound = ["let", type("real"), [["q", one], ["q", one]], ["local", type("real"), "q"]];
     }],
-    ["with a variable that reads itself", "reads itself", (_, at, id) => {
-      at("m")["value"]["bound"][4] = ["read", "real", id("m"), null, null];
-      at("m")["value"]["deps"] = [[id("m"), null]];
+    ["with an attribute missing", 'the attribute "r" is missing', (doc, at) => {
+      delete at("c").attrs.r;
+      delete doc.defaults.circle?.r;
     }],
-    ["with two attributes that read each other", "reads itself", (_, at, id) => {
-      at("c")["attrs"]["x"] = { type: "real", bound: ["read", "real", id("d"), "x", id("g")], deps: [[id("d"), "x"]] };
+    ["with an entry that is a member of two groups", "is a member and has another parent", (doc, at) => {
+      at("s").members.push(idIn(doc, "c"));
     }],
-    ["that calls a function with too many arguments", "arguments", (_, at) => {
-      at("c")["attrs"]["r"]["bound"].push(["lit", "int", 1]);
+    ["with a member that has another parent", "is a member and has another parent", (doc, at) => {
+      at("g").members.push(idIn(doc, "shown"));
     }],
-    ["that calls a function that it does not hold", "is not in the file", (_, at) => {
-      at("c")["attrs"]["r"]["bound"][2] = 5;
+    ["with an entry that is its own parent", "it is its own parent", (doc, at) => {
+      at("s").parent = idIn(doc, "g");
     }],
-    ["whose function reads a name that is not bound", "is not bound here", (doc) => {
-      doc["functions"][0]["body"] = ["local", "real", "zz"];
+    ["with two entries of one kind and name", "another circle has the name c", (_, at) => {
+      at("d")["full-name"] = "c";
     }],
-    ["with a let name bound twice in one expression", "bound twice", (_, at) => {
-      const x = at("e")["attrs"]["x"];
-      x["bound"] = ["let", "real", [["q#1", ["read", "real", 0, null, null]]], structuredClone(x["bound"])];
-      x["bound"][3][2][0][0] = "q#1";
-      x["bound"][3][3][3][2] = "q#1";
-      x["bound"][3][3][4][2] = "q#1";
+    ["with a target attribute that the entry does not have", "has no container", (doc, at) => {
+      at("ks").target = [[idIn(doc, "c"), "nope"]];
     }],
-    ["with a read in the frame of the caller outside a function", "outside the body of a function", (_, at) => {
-      at("m")["value"]["bound"][4][4] = "caller";
+    ["with a listener that is not in a view", "the parent of a listener is not a view", (doc) => {
+      ofKind(doc, "on-click").parent = idIn(doc, "s");
     }],
-    ["with a read at the top level in the body of a function", `where it is "caller"`, (doc) => {
-      doc["functions"][0]["body"][3][4][4] = null;
+    ["with an ease that is a function that it does not hold", "there is no function 9", (doc, _, type) => {
+      ofKind(doc, "on-click").movement[2].ease = ["function", type(["function", [type("real")], type("real")]), 9];
     }],
-    ["with a read in a frame that is not the innermost collection", "the innermost collection", (_, at) => {
-      at("d")["attrs"]["x"]["bound"][4] = null;
+    ["with a type that it does not hold", "there is no type 999", (_, at) => {
+      at("k").value.type = 999;
     }],
-    ["whose deps name the value of a variable as an attribute", "has no such attribute", (_, at, id) => {
-      at("m")["value"]["deps"].push([id("k"), "value"]);
+    ["with a type written twice", "the type is listed twice", (doc) => {
+      doc.types.push(structuredClone(doc.types[0]));
     }],
-    ["whose deps name an attribute that the entry does not have", "has no such attribute", (_, at, id) => {
-      at("m")["value"]["deps"].push([id("c"), "nope"]);
+    ["with a type before one inside it", "does not come before it", (doc) => {
+      doc.types.push(["list", doc.types.length + 1], "complex");
     }],
-    ["with a read in the frame of an entry that is no collection", "where a group", (_, at, id) => {
-      at("d")["attrs"]["x"]["bound"][4] = id("k");
+    ["with a starting value outside the range of its type", "is not a value of its type", (_, at) => {
+      at("k").value.free = 11;
     }],
-    ["with an entry that is a member of two collections", "is a member of both", (_, at, id) => {
-      at("s")["members"].push(id("c"));
+    ["with a bool that is not a bool", "is not a value of its type", (_, at) => {
+      at("shown").value.free = "yes";
     }],
-    ["with a member that comes before its collection", "must come after it", (_, at, id) => {
-      at("g")["members"].push(id("shown"));
+    ["with a color that is not a color", "is not a value of its type", (_, at, type) => {
+      at("c").attrs.fill = { type: type("color"), free: [2, 0, 0, 1] };
     }],
-    ["with a member of a group that is not a shape", "where a ", (_, at, id) => {
-      at("g")["members"].push(id("r"));
-    }],
-    ["with a name given to another entry", "whose name is", (doc, _, id) => {
-      doc["names"]["c"] = id("d");
-    }],
-    ["with a control whose target is bound", "is bound", (_, at, id) => {
-      at("ks")["target"] = [id("m"), null];
-    }],
-    ["with a control whose target is const", "is const", (_, at) => {
-      at("k")["value"]["type"] = { refine: "real", constraints: [["const"]] };
-    }],
-    ["with a target attribute that the entry does not have", "has no such attribute", (_, at, id) => {
-      at("ks")["target"] = [id("c"), "nope"];
-    }],
-    ["with a listener on an entry that is not a shape", "where a shape or a term must be", (doc, _, id) => {
-      doc["objects"][kindOf(doc, "on-click")]["shape"] = id("k");
-    }],
-    ["with a listener whose animation is not one", "where an animation must be", (doc) => {
-      doc["objects"][kindOf(doc, "on-click")]["animation"] = kindOf(doc, "transition");
-    }],
-    ["with a listener in an entry that is not a view", "where a view must be", (doc, _, id) => {
-      doc["objects"][kindOf(doc, "on-drag")]["in"] = [id("k")];
-    }],
-    ["with a canvas that shows a variable", "where a shape or a scene must be", (_, at, id) => {
-      at("v")["shows"] = [id("k")];
-    }],
-    ["with an ease that is a function that it does not hold", "is not in the file", (doc) => {
-      doc["objects"][kindOf(doc, "animation")]["steps"][4] = { func: 9 };
-    }],
-    ["with a path whose function reads a name that is not bound", "is not bound here", (doc) => {
-      const path = { type: { func: ["real"], result: "real" }, bound: ["func", { func: ["real"], result: "real" }, 0, ["zz"]], deps: [] };
-      doc["objects"][kindOf(doc, "transition")]["path"] = path;
-    }],
-    ["with a move along an entry that is not a transition", "where a transition must be", (doc) => {
-      doc["objects"][kindOf(doc, "animation")]["steps"][2] = kindOf(doc, "animation");
-    }],
-    ["with a type that is not in the type table", "of the type table", (_, at) => {
-      at("k")["value"]["type"] = 999;
-    }],
-    ["with a starting value outside the range of its type", "breaks the condition", (_, at) => {
-      at("k")["value"]["free"] = 11;
-    }],
-    ["with a bool that is not a bool", "is not a bool", (_, at) => {
-      at("shown")["value"] = { type: { union: ["bool", "none"] }, free: "yes" };
-    }],
-    ["with a color that is not a color", "is not a color", (_, at) => {
-      at("c")["attrs"]["fill"] = { type: { refine: "color", constraints: [] }, free: "red" };
-    }],
-    ["with a literal outside the range of its type", "breaks the condition", (_, at) => {
-      at("m")["value"]["bound"][3] = ["lit", { refine: "int", constraints: [[">=", 0]] }, -2];
-    }],
-    ["with a canvas that fits its shapes and has a width in shared", "has no width", (doc) => {
-      doc["shared"] = { ...doc["shared"], canvas: { width: { type: "real", free: 10 } } };
-    }],
-    ["with a canvas that does not fit its shapes and has no height", "has an x, a y, a width and a height", (_, at) => {
-      delete at("v")["fit"];
-      at("v")["attrs"] = { ...at("v")["attrs"], x: { type: "real", free: 0 }, y: { type: "real", free: 0 }, width: { type: "real", free: 10 } };
-    }],
-    ["with a type declared twice", "declared twice", (doc) => {
-      doc["types"].push({ name: "t", kind: "type", type: "real" }, { name: "t", kind: "type", type: "int" });
-    }],
-    ["with a free value of none in a type that does not hold none", "does not hold none", (_, at) => {
-      at("k")["value"]["free"] = null;
-    }],
-    ["with a literal none in a type that does not hold none", "does not hold none", (_, at) => {
-      at("m")["value"]["bound"][3] = ["lit", "real", null];
-    }],
-    ["with a named type that the file does not declare", "is not a type of the file", (_, at) => {
-      at("k")["value"]["type"] = { named: "shape" };
-    }],
-    ["with a type declared as itself", "declared as itself", (doc) => {
-      doc["types"].push({ name: "t", kind: "type", type: { named: "t" } });
-    }],
-    ["with a random value whose seed is not of type rand-seed", "not of type rand-seed", (_, at, id) => {
-      at("m")["value"]["bound"] = ["rand", "real", 0, ["read", "real", id("k"), null, null]];
+    ["with a value of none in a type that does not hold none", "is not a value of its type", (_, at) => {
+      at("k").value.free = null;
     }],
   ];
 
   for (const [what, words, change] of cases)
     it(what, () => {
-      expect(problem(change)).toContain(words);
-    });
-});
-
-/** A copy of the figure with one change, and why the schema refuses it. */
-function schemaRefusal(change: (doc: Raw, at: (name: string) => Raw) => void): string | null {
-  const doc = structuredClone(figure) as unknown as Raw;
-  change(doc, (name) => doc["objects"][doc["names"][name]]);
-  return schemaProblem(doc);
-}
-
-describe("the schema refuses a .mtpc", () => {
-  const cases: [string, string, Parameters<typeof schemaRefusal>[0]][] = [
-    ["with a let name that does not end in # and a number", "/bound/2/0/0,", (_, at) => {
-      at("e")["attrs"]["x"]["bound"][2][0][0] = "q";
-    }],
-    ["with a type in the type table that holds a position in it", "/type-table/", (doc) => {
-      doc["type-table"].push({ list: 0 });
-    }],
-    ["with a plain name in the type table", "/type-table/", (doc) => {
-      doc["type-table"].push("real");
-    }],
-    ["with a type twice in the type table", "are the same", (doc) => {
-      doc["type-table"].push(structuredClone(doc["type-table"][0]));
-    }],
-    ["with a literal bool that is not a bool", "must be true or false", (_, at) => {
-      at("m")["value"]["bound"][3] = ["lit", "bool", 2];
-    }],
-    ["with a color that is not a color", "/fill/free,", (_, at) => {
-      at("c")["attrs"]["fill"] = { type: "color", free: "red" };
-    }],
-    ["with an interpolated string whose type is not a string", "/objects/", (_, at) => {
-      at("r")["attrs"]["value"]["bound"][1] = "real";
-    }],
-    ["with a check whose type does not hold none", "/objects/", (_, at) => {
-      at("m")["value"]["bound"] = ["check", "real", at("m")["value"]["bound"], [[">=", 0]]];
-    }],
-    ["with a named variable that holds the value of a let binding", "must be null", (_, at) => {
-      at("m")["let"] = "q#1";
-    }],
-  ];
-
-  for (const [what, words, change] of cases)
-    it(what, () => {
-      expect(schemaRefusal(change)).toContain(words);
+      const doc = changed(change);
+      // A change that breaks the schema would test the schema and not these checks.
+      expect(schemaProblem(doc)).toBe(null);
+      expect(corruptProblem(doc)).toContain(words);
     });
 });
 
@@ -270,7 +151,7 @@ describe("the runtime's checks of a value against the conditions of its type", (
     const d = compile(source);
     expect(schemaProblem(d)).toBe(null);
     expect(corruptProblem(d)).toBe(null);
-    (d.objects[d.names["n"]!]!.value as { free: unknown }).free = bad;
+    d.objects[idIn(d, "n")].value.free = bad;
     expect(corruptProblem(d)).toContain("the .mtpc is corrupt");
   });
 });

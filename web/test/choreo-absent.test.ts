@@ -1,6 +1,4 @@
-// A use of a choreo given a shape declared T|none plays as the inline move does (mtp-0eha). A
-// move reads its start when it starts: while the shape does not exist that start is none, so the
-// move jumps to its end at once (docs/reference.md, "Transitions and animations").
+// A use of an animation with a shape declared T|none plays as the inline move does.
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
 import { load, played } from "./helpers.ts";
@@ -32,12 +30,13 @@ describe("a use of a choreo given a shape that may not exist", () => {
     ]);
   });
 
-  it("moves the shape as the inline move does while it does not exist", () => {
+  // docs/spec/time.md, rule absent-target.
+  it("writes nothing to a shape that does not exist, as the inline move does", () => {
     expect(run(false)).toEqual([
       [null, null],
       [null, null],
       [null, null],
-      [0, 0],
+      [1, 1],
     ]);
   });
 });

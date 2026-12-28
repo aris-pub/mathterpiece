@@ -3,11 +3,11 @@
 // drawing to the values that the compiler folds.
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
-import { load } from "./helpers.ts";
+import { load, played } from "./helpers.ts";
 
 function setup(animation: string) {
   const rt = load("list-moves");
-  return { p: new Player(rt, rt.objects[rt.id(`run-${animation}`)]!.animation!), v: (name: string) => rt.value(rt.id(name), null) };
+  return { p: new Player(rt, played(rt, animation)), v: (name: string) => rt.value(rt.id(name), null) };
 }
 
 describe("a move of a list", () => {
@@ -31,7 +31,7 @@ describe("a move of a list", () => {
   it("mixes a list of colors item by item", () => {
     const { p, v } = setup("fade");
     p.seek(0.5);
-    expect(v("cs")).toEqual(["#800080ff", "#800080ff"]);
+    expect(v("cs")).toEqual(["color(srgb 0.5 0 0.5 / 1)", "color(srgb 0.5 0 0.5 / 1)"]);
     p.seek(1);
     expect(v("cs")).toEqual(["#0000ffff", "#ff0000ff"]);
   });
@@ -62,12 +62,6 @@ describe("a move of a list", () => {
     expect(rt.value(rt.id("ws"), null)).toEqual([4, 5]);
   });
 
-  it("works out the same value with valueAt", () => {
-    const grow = setup("grow");
-    expect(grow.p.valueAt(0.5)).toEqual([1, 2]);
-    const longer = setup("longer");
-    expect(longer.p.valueAt(0.25)).toEqual([5, 6, 7]);
-  });
 });
 
 describe("lerp of two lists", () => {
@@ -82,7 +76,7 @@ describe("lerp of two lists", () => {
       [1, 1],
       [3, 3],
     ]);
-    expect(v("lc")).toEqual(["#800080ff"]);
+    expect(v("lc")).toEqual(["color(srgb 0.5 0 0.5 / 1)"]);
     expect(v("ld")).toBeNull();
   });
 

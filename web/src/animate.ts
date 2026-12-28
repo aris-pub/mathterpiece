@@ -140,7 +140,8 @@ export class Scheduler {
     s.cancelled?.();
   }
 
-  /** Starts a player for a source, from the time from, and pauses it at until when given.
+  /** Starts a player for a source, from the start of its step from, and pauses it at the time until
+   * when given.
    * reset, when given, writes first, as part of the same effect. Every start is made: a write it
    * makes may be rejected, but the writer is not. */
   start(player: Player, source: object, how: How, from = 0, reset?: () => void, until?: number): boolean {
@@ -161,18 +162,14 @@ export class Scheduler {
     this.sources.push({ ...this.entry(source, player, { ...how, held: true }), scrubbing: true, cancelled });
   }
 
-  /** Moves a scrubbing source's player to a time. reset, when given, writes first. Gives false
-   * when the source no longer scrubs. */
-  scrubTo(source: object, time: number, reset?: () => void): boolean {
+  /** Moves a scrubbing source's player to a time. Gives false when the source no longer scrubs. */
+  scrubTo(source: object, time: number): boolean {
     const s = this.sources.find((r) => r.source === source && r.scrubbing);
     if (!s?.player) return false;
     s.time = time;
     this.heard = false;
     const player = s.player;
-    this.as(s, () => {
-      reset?.();
-      player.scrub(time);
-    });
+    this.as(s, () => player.scrub(time));
     if (!this.heard) this.redraw();
     return true;
   }
@@ -189,18 +186,17 @@ export class Scheduler {
   }
 
   private run(player: Player, source: object, how: How, from: number, reset?: () => void, until?: number): void {
-    const s = this.entry(source, player, how, from);
+    player.place(from);
+    const s = this.entry(source, player, how, player.time);
     s.until = until;
     this.sources.push(s);
     // A seek that writes something tells the views already, as they stand now.
     this.heard = false;
-    // The source counts as running from here, so a play or stepper refreshed by the reset's writes
-    // computes its step from player.position. Setting the time to from first keeps one started at
-    // step i from reporting step 1 for an instant.
-    player.place(from);
+    // The source counts as running from here, and its player already stands at the step from, so a
+    // play or stepper refreshed by the reset's writes shows that step.
     this.as(s, () => {
       reset?.();
-      player.seek(from);
+      player.seek(s.time);
     });
     if (!this.heard) this.redraw();
     this.wake();

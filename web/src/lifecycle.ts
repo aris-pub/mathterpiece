@@ -59,7 +59,7 @@ export class Lifecycle {
     const first = !c.seen;
     c.seen = true;
     const fresh = [...c.atLoad].every(([k, v]) => same(this.rt.freeValue(k), v));
-    if (first && fresh && !this.ready(view)) for (const i of c.views) c.writer = this.play(i);
+    if (first && fresh && !this.ready(view)) for (const i of c.views) this.play(i, (writer) => (c.writer = writer));
     this.check(view);
   }
 
@@ -78,13 +78,14 @@ export class Lifecycle {
     this.changed();
   }
 
-  private play(i: number): object | null {
-    if (!this.active(i)) return null;
+  // begins is told of the writer before it writes anything, since a write may ask whether it runs.
+  private play(i: number, begins: (writer: object) => void = () => {}): void {
+    if (!this.active(i)) return;
     const o = this.rt.objects[i]!;
     const writer = {};
+    begins(writer);
     const priority = o.priority ?? (o.kind === "on-view" ? VIEW : undefined);
     this.scheduler.start(this.player(o), writer, { reader: false, priority });
-    return writer;
   }
 }
 

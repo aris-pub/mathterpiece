@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 // The shared cases (tests/shared/*.mtp, compiled by `just web-examples`): each file's comments
 // say what to write and what to expect, as "; write NAME VALUE" and "; expect NAME VALUE".
-import type { Doc } from "../src/doc.ts";
+import { type File, idIn } from "./file-runtime.ts";
 import type { Runtime } from "../src/runtime.ts";
 
 // just web-examples copies each case's source next to its JSON, inside the web project.
@@ -10,7 +10,7 @@ const docs = import.meta.glob("./data/shared/*.mtpc", { query: "?raw", import: "
 
 export interface Case {
   name: string;
-  doc: Doc;
+  doc: File;
   page: boolean;
   steps: [kind: "expect" | "write", target: string, value: unknown][];
 }
@@ -20,7 +20,7 @@ export function cases(): Case[] {
     const name = path.split("/").pop()!.replace(/\.mtp$/, "");
     const raw = docs[`./data/shared/${name}.mtpc`] as string | undefined;
     if (!raw) throw new Error(`${name} is not compiled; run just web-examples`);
-    const doc = JSON.parse(raw) as Doc;
+    const doc = JSON.parse(raw) as File;
     const lines = (text as string).split("\n");
     const steps = lines.flatMap((line) => {
       const m = /^; (expect|write) (\S+) (.+)$/.exec(line);
@@ -37,14 +37,19 @@ function parseValue(text: string): unknown {
 }
 
 // A variable by its name alone is its value; any other object, its value attribute.
-function target(doc: Doc, path: string): [number, string | null] {
+function target(doc: File, path: string): [number, string | null] {
   // A name may hold dots itself (d1.face), so the attribute is what follows the longest name.
-  const dot = path in doc.names || /\]$/.test(path) ? -1 : path.lastIndexOf(".");
+  const dot = idIn(doc, path) >= 0 || /\]$/.test(path) ? -1 : path.lastIndexOf(".");
   const base = dot < 0 ? path : path.slice(0, dot);
   const attr = dot < 0 ? undefined : path.slice(dot + 1);
   const m = /^(.+?)(?:\[(-?\d+)\])?$/.exec(base);
-  let id = doc.names[m![1]!];
-  if (id === undefined) throw new Error(`no object named ${m![1]}`);
+  let id = idIn(doc, m![1]!);
+  if (id < 0) {
+    // A variable declared in the scene is an attribute of the scene.
+    id = doc.objects.findIndex((o: { kind: string; attrs: object }) => o.kind === "scene" && m![1]! in o.attrs);
+    if (id < 0) throw new Error(`no object named ${m![1]}`);
+    return [id, m![1]!];
+  }
   if (m![2] !== undefined) id = doc.objects[id]!.members!.at(Number(m![2]))!;
   if (attr !== undefined) return [id, attr];
   return [id, doc.objects[id]!.kind === "variable" ? null : "value"];

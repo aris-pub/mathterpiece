@@ -56,8 +56,8 @@ describe("the inventory", () => {
       .map((e) => [e.querySelector("p:not(.mtp-inv-doc)")!.textContent, e.querySelector(".mtp-inv-snippet")]);
     expect(texts).toEqual([
       ["The reader drags c, which moves c.pos.", null],
-      ["When the reader clicks c, it plays an animation that moves k.", null],
-      ["When the canvas v first comes into view, it plays an animation that moves k.", null],
+      ["When the reader clicks c, it plays a movement that moves k.", null],
+      ["When the canvas v first comes into view, it plays a movement that moves k.", null],
     ]);
   });
 
@@ -81,8 +81,8 @@ describe("the inventory", () => {
     inventory(root, text, { model: "m", id: "q", file: "q.mtpc" });
     const said = (head: string) =>
       [...root.querySelectorAll(".mtp-inv-entry")].find((e) => e.querySelector("h3")!.textContent === head)!.querySelector("p")!.textContent;
-    expect(said("on-live left")).toBe("When the reader makes left live, with the hand in its corner, it plays an animation that moves k.");
-    expect(said("on-quiet left")).toBe("When the reader puts left back to quiet, with the cross in its corner, it plays an animation that moves k.");
+    expect(said("on-live left")).toBe("When the reader makes left live, with the hand in its corner, it plays a movement that moves k.");
+    expect(said("on-quiet left")).toBe("When the reader puts left back to quiet, with the cross in its corner, it plays a movement that moves k.");
   });
 });
 

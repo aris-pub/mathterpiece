@@ -13,7 +13,7 @@ const MOTIF = "(motif gg () (group u (circle f (r 1) (fill #'ff0000')))) (scene 
 /** Plays the movement of the button b to its end. */
 function press(source: string) {
   const [rt, v] = live(source);
-  const player = new Player(rt, rt.objects[rt.id("z")]!.animation!);
+  const player = new Player(rt, rt.objects[rt.id("z")]!.effect!);
   player.seek(player.duration);
   return v;
 }
@@ -42,8 +42,7 @@ describe("rule spreads: groups in a group", () => {
     const doc = compile(NESTED + `(slider t h.${attr} (from 0) (to 5))`);
     expect(schemaProblem(doc) ?? corruptProblem(doc)).toBeNull();
     const [rt, v] = live(NESTED + `(slider t h.${attr} (from 0) (to 5))`);
-    const [id, target] = rt.objects[rt.id("t")]!.target!;
-    rt.write(id, target, x);
+    for (const [id, target] of rt.objects[rt.id("t")]!.target!) rt.write(id, target, x);
     expect([v("a", attr), v("b", attr)]).toEqual([x, x]);
   });
 

@@ -5,11 +5,11 @@ import { draw } from "../src/svg.ts";
 import { load } from "./helpers.ts";
 
 describe("a font part read from another font", () => {
-  it("falls back to the other font's CSS variable", () => {
+  it("falls back to the value that the other font holds", () => {
     const rt = load("font-link");
     const text = draw(rt, rt.id("v")).querySelector(`[data-mtp-id="${rt.id("t")}"]`) as SVGElement;
     expect(text.style.getPropertyValue("font-family")).toBe(
-      "var(--mtp-variable-family, var(--mtp-serif-family, Georgia, serif))",
+      "var(--mtp-variable-family, Georgia, serif)",
     );
     expect(text.style.getPropertyValue("font-style")).toBe("var(--mtp-variable-style, italic)");
   });

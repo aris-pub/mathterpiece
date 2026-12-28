@@ -4,15 +4,18 @@ import {
   ANGLE,
   REAL_0_1,
   bool,
+  canvas,
   control,
   guard,
   input,
   mtpc,
   none,
   num,
+  onView,
   page,
   place,
   press,
+  scene,
   str,
   typeInto,
   valueOf,
@@ -63,8 +66,7 @@ const KINDS: [string, (label: string, more?: object) => object, string][] = [
     (label, more = {}) =>
       control("toggle", "c", {
         target: [B, null],
-        animation: null,
-        attrs: { label: str(label), value: { type: "bool", bound: ["read", "bool", B, null, null], deps: [[B, null]] } },
+        attrs: { label: str(label) },
         ...more,
       }),
     "box",
@@ -102,26 +104,9 @@ describe("rule control-arguments: every control takes a label, active, in, prior
     });
 
     it(`a ${kind} that belongs only to a quiet view is folded away`, () => {
-      const transform = { type: "transform", free: [1, 0, 0, 1, 0, 0] };
-      const scene = {
-        kind: "scene",
-        type: "scene",
-        access: "scene",
-        name: "s",
-        members: [],
-        attrs: { background: { type: { union: ["color", "none"] }, free: null }, transform },
-      };
-      const canvas = {
-        kind: "canvas",
-        type: { component: "canvas" },
-        access: "page",
-        name: "v",
-        shows: [VARS.length + 1],
-        fit: true,
-        attrs: { pan: bool(true), zoom: bool(true), "zoom-max": num(10), "zoom-min": num(1), transform },
-      };
-      const live = { kind: "on-live", type: { component: "on-live" }, access: "page", name: null, view: VARS.length + 2, animation: null, conditions: [], active: null };
-      page(`<${tag} model="m" name="c"></${tag}>`, mtpc(...VARS, make("l", { in: [VARS.length + 2] }), scene, canvas, live));
+      const view = VARS.length + 2;
+      const doc = mtpc(...VARS, make("l", { views: [view] }), scene("s"), canvas("v", VARS.length + 1), onView("on-live", view));
+      page(`<${tag} model="m" name="c"></${tag}>`, doc);
       expect(document.querySelector(tag)!.hasAttribute("data-mtp-folded")).toBe(true);
     });
   }
@@ -129,7 +114,7 @@ describe("rule control-arguments: every control takes a label, active, in, prior
   it("a slider's guard clamps what it writes", () => {
     const slider = control("slider", "c", {
       target: [K, null],
-      conditions: [guard([K, null], "<=", 0.6)],
+      guards: [guard([K, null], "<=", 0.6)],
       attrs: { label: str(""), from: num(0), to: num(1), step: none(), ticks: none() },
     });
     const model = page(`<mtp-slider model="m" name="c"></mtp-slider>`, mtpc(...VARS, slider));
@@ -142,7 +127,7 @@ describe("rule control-arguments: every control takes a label, active, in, prior
   it("a number field's guard clamps a typed value", () => {
     const field = control("number-field", "c", {
       target: [K, null],
-      conditions: [guard([K, null], ">=", 0.25)],
+      guards: [guard([K, null], ">=", 0.25)],
       attrs: { label: str(""), step: num(0.1), buttons: bool(true), typing: bool(true) },
     });
     const model = page(`<mtp-number-field model="m" name="c"></mtp-number-field>`, mtpc(...VARS, field));

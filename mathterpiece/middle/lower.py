@@ -1365,8 +1365,9 @@ class _Lowerer:
         # The record is a namespace object, so that a value that holds it reads its fields, and
         # their tokens, while drawing (Rule mtpc-objects).
         full = f"{saved}{name.text}"
-        ns = Obj("namespace", full, old.Prim("namespace"))
+        ns = Obj("namespace", name.text, old.Prim("namespace"))
         ns_id = self.add(ns, name.decl)
+        ns.name = full
         self.prefix = f"{full}."
         known: dict = {}
         try:

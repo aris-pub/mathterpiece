@@ -2,10 +2,9 @@
 // item of a list or of a point puts a new list or point, with only that item changed, into the
 // variable or the attribute that holds it.
 import { describe, expect, it } from "vitest";
-import type { Doc } from "../../../src/doc.ts";
 import { type MtpCanvas, markSeen, runtimeOf } from "../../../src/elements.ts";
 import { compile } from "../compile.ts";
-import { control, guard, input, mtpc, none, num, page, pass, place, press, str, valueOf } from "../controls/shared.ts";
+import { input, page, pass, place, press, valueOf } from "../controls/shared.ts";
 
 function slider(source: string) {
   const model = page(`<mtp-slider model="m" name="w"></mtp-slider>`, compile(source));
@@ -107,15 +106,7 @@ describe("rule writable-targets: a write to the x or the y of a point", () => {
 
 describe("rule writable-targets: a guard of a writer of one item", () => {
   it("clamps the item that the writer writes", () => {
-    const list = { refine: { list: "real" }, constraints: [["length", 2]] };
-    const doc = mtpc(
-      { kind: "variable", type: list, access: "scene", name: "l", token: false, value: { type: list, free: [1, 2] } },
-      control("slider", "w", {
-        target: [0, null, 0],
-        attrs: { label: str("w"), from: num(0), to: num(5), step: none(), ticks: none() },
-        conditions: [guard([0, null, 0] as unknown as [number, null], "<=", 3)],
-      }),
-    ) as Doc;
+    const doc = compile("((list[real] (length 2)) l {1 2}) (slider w l[0] (from 0) (to 5) (<= l[0] 3))");
     const model = page(`<mtp-slider model="m" name="w"></mtp-slider>`, doc);
     const track = input("mtp-slider", "track");
     place(track, 0, 0, 116, 24);

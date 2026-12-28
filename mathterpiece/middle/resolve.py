@@ -329,6 +329,18 @@ class _Scope:
         )
 
 
+# The number of arguments of each argument that is a function, by the function that takes it and the
+# place of the argument, and by the label of a named argument.
+FUNCTION_ARGUMENTS = {
+    (f, k): slot["type"].count(" ")
+    for f in BUILTIN_FUNCTIONS
+    for sig in SIGNATURES.get(f, ())
+    for k, slot in enumerate(sig["positional"])
+    if slot["type"].startswith("func[")
+}
+FUNCTION_LABELS = {"key": 1, "ease": 1, "path": 3}
+
+
 class _Resolver:
     def __init__(self, library: Path = LIBRARY):
         self.library = library
@@ -358,6 +370,10 @@ class _Resolver:
         self.seed_types: set[int] = set()
         # The places of the parameters of type rand-seed of each animation, by its key.
         self.seed_places: dict[int, list[int]] = {}
+        # The number of arguments of each type, parameter and variable that is a function, by the
+        # key of its name, and of each parameter of a function or a template that is one.
+        self.arities: dict[int, int] = {}
+        self.param_arities: dict[int, list[tuple[str, int | None]]] = {}
         self.rand_imported = False
         self.builtins: dict[str, int] = {}
         self.open: set[int] = set()
@@ -807,7 +823,9 @@ class _Resolver:
                     "each parameter is (TYPE NAME DEFAULT?)", p.pos, rules=("parameters",)
                 )
             type_ = self.type_(p.items[0], outer)
+            arity = self.arity(type_)
             default = self.values(p.items[2:], outer)
+            default = [self.as_function(x, arity, outer) for x in default]
             name = inner.add(_text(p.items[1]), "binding", p.items[1].pos)
             if (
                 _text(p.items[0]) == "rand-seed"
@@ -819,6 +837,47 @@ class _Resolver:
                 self.seed_params.add(name.decl)
             out.append(Form((type_, name, *default), p.pos))
         return Form(tuple(out), node.pos)
+
+    def arity(self, type_: Node) -> int | None:
+        """The number of arguments of the functions of a type, or None for any other type."""
+        if _text(type_) in ("ease", "curve", "colormap"):
+            return 1
+        if isinstance(type_, Ref):
+            return self.arities.get(type_.decl)
+        if _head(type_) == "type-apply" and _text(type_.items[1]) == "func":
+            return len(type_.items) - 3
+        if _head(type_) == "type-union":
+            return next((n for t in type_.items[1:] if (n := self.arity(t)) is not None), None)
+        return None
+
+    def keep_arities(self, name: Node, params: Node) -> None:
+        if isinstance(name, Def) and isinstance(params, Form):
+            self.param_arities[name.decl] = [
+                (p.items[1].text, self.arity(p.items[0])) if isinstance(p, Form) else (p.text, None)
+                for p in params.items
+            ]
+
+    def as_function(self, node: Node, arity: int | None, scope: _Scope) -> Node:
+        """A built-in function f named as a value, where a function of arity arguments is expected,
+        as (fn a b (f a b)), so that the prove step finds its type from its arguments."""
+        if arity is None:
+            return node
+        if isinstance(node, Ref):
+            builtin = self.decls[node.decl].kind == "builtin" and node.text in BUILTIN_FUNCTIONS
+            if not builtin or node.text in RAND_NAMES:
+                return node
+            inner = _Scope(scope, self)
+            params = [inner.add(f"x{k + 1}", "binding", node.pos) for k in range(arity)]
+            call = Form((node, *(Ref(p.text, p.decl, node.pos) for p in params)), node.pos)
+            return Form((Name(("fn",), node.pos), Form(tuple(params), node.pos), call), node.pos)
+        head = _head(node)
+        if head in ("free", "const") and len(node.items) == 2 or head == "let":
+            last = self.as_function(node.items[-1], arity, scope)
+            return Form((*node.items[:-1], last), node.pos)
+        if head == "if" and len(node.items) == 4:
+            branches = (self.as_function(x, arity, scope) for x in node.items[2:])
+            return Form((*node.items[:2], *branches), node.pos)
+        return node
 
     def function(self, node: Form, scope: _Scope) -> Form:
         head = node.items[0]
@@ -837,6 +896,7 @@ class _Resolver:
             self.open.add(name.decl)
         body = _Scope(scope, self)
         params = self.params(node.items[2], scope, body)
+        self.keep_arities(name, params)
         rest = [
             self.expr(x, body) if _head(x) != "doc" else self.item(x, scope) for x in node.items[3:]
         ]
@@ -854,6 +914,7 @@ class _Resolver:
         body = _Scope(scope, self)
         body.motif = head in ("motif", "variant")
         params = self.params(node.items[2], scope, body)
+        self.keep_arities(name, params)
         if head == "animation" and isinstance(name, Def):
             self.seed_places[name.decl] = [
                 k
@@ -883,6 +944,9 @@ class _Resolver:
             _text(base) == "rand-seed" or isinstance(base, Ref) and base.decl in self.seed_types
         ):
             self.seed_types.add(name.decl)
+        arity = self.arity(base)
+        if isinstance(name, Def) and arity is not None:
+            self.arities[name.decl] = arity
         return Form(
             (
                 node.items[0],
@@ -965,8 +1029,11 @@ class _Resolver:
             return self.named_argument(x, scope)
         return self.body_expr(x, scope)
 
-    def named_argument(self, x: Form, scope: _Scope) -> Form:
-        return Form((x.items[0], *(self.value(v, scope) for v in x.items[1:])), x.pos)
+    def named_argument(self, x: Form, scope: _Scope, arity: int | None = None) -> Form:
+        if arity is None:
+            arity = FUNCTION_LABELS.get(_head(x))
+        values = (self.as_function(self.value(v, scope), arity, scope) for v in x.items[1:])
+        return Form((x.items[0], *values), x.pos)
 
     def value(self, node: Node, scope: _Scope) -> Node:
         """An expression in a place where free@X and const@X may be written (Rule const-value)."""
@@ -1046,6 +1113,8 @@ class _Resolver:
             if seed_type:
                 self.seed_typed.add(name.decl)
         rest = self.values(node.items[2:], scope)
+        if rest:
+            rest[0] = self.as_function(rest[0], self.arity(type_), scope)
         if isinstance(name, Def):
             self.open.discard(name.decl)
             value = rest[0] if rest else None
@@ -1084,7 +1153,8 @@ class _Resolver:
             elif _head(x) in ("let", "foreach", "exists-when"):
                 out.append(self.item(x, scope))
             elif isinstance(x, Form) and _head(x):
-                out.append(self.named_argument(x, scope))
+                arities = dict(self.param_arities.get(motif, ()))
+                out.append(self.named_argument(x, scope, arities.get(_head(x))))
             else:
                 out.append(self.expr(x, scope))
         for x in likes:
@@ -1477,6 +1547,8 @@ class _Resolver:
         labels = _merged(head)["named"] if head in SIGNATURES and provided else {}
         args = []
         positional = []
+        params = self.param_arities.get(fn.decl, []) if isinstance(fn, Ref) else []
+        by_label = dict(params)
         for x in items[1:]:
             if (
                 _head(x) in labels
@@ -1484,9 +1556,13 @@ class _Resolver:
                 and _head(x)
                 and not self.callable(x, scope)
             ):
-                args.append(self.named_argument(x, scope))
+                args.append(self.named_argument(x, scope, by_label.get(_head(x))))
             else:
-                args.append(self.expr(x, scope))
+                k = len(positional)
+                arity = FUNCTION_ARGUMENTS.get((head, k)) if provided else None
+                if k < len(params):
+                    arity = params[k][1]
+                args.append(self.as_function(self.expr(x, scope), arity, scope))
                 positional.append(args[-1])
         for k in self.seed_places.get(fn.decl, []) if kind == "animation" else []:
             given = positional[k] if k < len(positional) else None

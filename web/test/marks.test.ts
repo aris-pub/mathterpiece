@@ -37,7 +37,7 @@ function visible(el: SVGElement): boolean {
 describe("marks", () => {
   it("are each visible with no arguments", () => {
     const rt = open();
-    const marks = rt.objects.flatMap((o, i) => (o.kind === "instance" && o.name?.startsWith("mark-") ? [i] : []));
+    const marks = rt.objects.flatMap((o, i) => (o.kind === "motif" && o.name?.startsWith("mark-") ? [i] : []));
     expect(marks.length).toBe(4);
     for (const m of marks) expect(drawn(rt, m).some(visible), rt.objects[m]!.name!).toBe(true);
   });

@@ -18,7 +18,7 @@ function played(move: string): [Runtime, (name: string, time: number) => unknown
   expect(schemaProblem(doc)).toBe(null);
   expect(corruptProblem(doc)).toBe(null);
   const rt = new FileRuntime(doc);
-  const player = new Player(rt, rt.objects.findIndex((o) => o.kind === "animation"));
+  const player = new Player(rt, rt.objects[rt.id("go")]!.effect!);
   return [
     rt,
     (name, time) => {

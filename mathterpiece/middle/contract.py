@@ -9,6 +9,7 @@ import math
 import re
 from fractions import Fraction
 
+from mathterpiece import colors
 from mathterpiece import types as old
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.model import Attribute, BuiltinRef, Expr, Model, Obj, ObjRef
@@ -38,7 +39,6 @@ SHAPES = frozenset(
     motif""".split()
 )
 MOVEMENT = old.Prim("movement")
-HEX = re.compile(r"#([0-9a-f]{8})")
 
 
 def write(model: Model) -> str:
@@ -960,7 +960,7 @@ def _member_of(members: list, v) -> int:
         if isinstance(v, bool):
             return core == old.BOOL
         if isinstance(v, str):
-            looks = HEX.search(v) is not None
+            looks = colors.is_color(v)
             return core == (old.COLOR if looks else old.STRING)
         if isinstance(v, tuple):
             return core == old.POINT
@@ -1016,11 +1016,11 @@ def _may_be_none(m: tuple) -> bool:
 
 
 def _color(text: str) -> list:
-    """The channels of a color, which the compiler holds as hex digits (mtp-ydd4.7.133)."""
+    """The channels of a color, or those of its light value and then of its dark value."""
     values = [
-        [_number(int(h[k : k + 2], 16) / 255) for k in (0, 2, 4, 6)] for h in HEX.findall(text)
+        [_number(c) for c in colors.channels(x)] for x in (colors.light(text), colors.dark(text))
     ]
-    if len(values) == 2 and values[0] != values[1]:
+    if values[0] != values[1]:
         return values[0] + values[1]
     return values[0]
 
