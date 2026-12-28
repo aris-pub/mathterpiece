@@ -218,19 +218,32 @@ This rule exists so that the movement of an `on-view` starts from state -1, whil
 the canvas.
 
 ```{rule} on-view-trigger
-The runtime triggers the `on-view` of a canvas in a copy of the canvas when that copy comes into
-view ({numref}`comes-into-view`) while the canvas is not ready ({numref}`canvas-ready`) and every
-free container that the movement of the `on-view` writes to matches ({numref}`matching`) its value
-in state -1. The runtime triggers that `on-view` at no other moment.
+The runtime triggers the `on-view` of a canvas when the first of its copies comes into view
+({numref}`comes-into-view`) while the canvas is not ready ({numref}`canvas-ready`) and every free
+container that the movement of the `on-view` writes to matches ({numref}`matching`) its value in
+state -1. When several copies come into view at the same moment, the runtime triggers the `on-view`
+once. The runtime triggers that `on-view` at no other moment.
 ```
+
+:::{admonition} Code differs
+:class: note
+The runtime triggers the `on-view` once for each copy that comes into view at the same moment
+(`play` in web/src/lifecycle.ts). Bead mtp-ydd4.7.140.
+:::
 
 This rule exists so that the reader acts on a canvas only once it has reached state 0.
 
 ```{rule} before-ready
 The runtime triggers none of the listeners in the table of {numref}`listener-triggers` in a canvas
 that is not ready, and a tap in such a canvas selects no shape ({numref}`drag-by-taps`). A press on
-the switch of a copy of such a canvas ({numref}`mode-switch`) changes nothing.
+the switch of a copy of such a canvas ({numref}`mode-switch`) changes nothing. The reader can
+neither pan nor zoom a copy of such a canvas.
 ```
+
+:::{admonition} Code differs
+:class: note
+The runtime lets the reader pan and zoom a canvas that is not ready. Bead mtp-ydd4.7.139.
+:::
 
 This rule exists so that the reader can change what a canvas draws only once the canvas has reached
 state 0.
