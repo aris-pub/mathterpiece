@@ -3605,6 +3605,7 @@ class _Prover:
             self.check(result, expected, body[0] if body else node, "the body of a function")
             if isinstance(name, Def) and has_none(declared):
                 self.the_evaluator().results[name.decl] = without_none(declared)
+                self.the_evaluator().calls.clear()
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 

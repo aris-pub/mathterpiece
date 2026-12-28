@@ -1143,6 +1143,7 @@ class _Lowerer:
             # there (Rule unproved-conditions).
             f.body = self.checked(f.body, body, declared)
             self.evaluator.results[name.decl] = new.without_none(declared)
+            self.evaluator.calls.clear()
         return fid
 
     def font_value(self, node: Form, part_value) -> dict:

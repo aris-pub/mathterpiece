@@ -168,6 +168,19 @@ def _channel(color: str, label: str) -> float:
     return light
 
 
+def _part_of_key(v):
+    """An argument as a part of the key of a call, or None. Numbers that are equal and of different
+    types, and 0.0 and -0.0, are different arguments."""
+    if isinstance(v, float):
+        return (float, v, math.copysign(1, v))
+    if isinstance(v, (bool, int, str, Fraction)):
+        return (type(v), v)
+    if isinstance(v, tuple) and len(v) <= 4:
+        parts = tuple(map(_part_of_key, v))
+        return None if None in parts else parts
+    return None
+
+
 def _is_number(v) -> bool:
     return isinstance(v, (int, Fraction, float, complex)) and not isinstance(v, bool)
 
@@ -199,6 +212,11 @@ class Evaluator:
         self.functions = functions
         self.type_name = type_name
         self.depth = 0
+        # The values of the calls of declared functions, each with the call depth that it needed,
+        # and the greatest depth reached since the call that is being evaluated began.
+        self.calls: dict = {}
+        self.reads: dict[int, tuple] = {}
+        self.deepest = 0
         # For a function declared inside a foreach, the values of the names that its body reads
         # in that copy.
         self.captured: dict[int, dict] = {}
@@ -510,6 +528,65 @@ class Evaluator:
         raise NotKnown
 
     def apply(self, fn, args: list, named: dict | None = None):
+        key = self.call_key(fn, args)
+        if key is None:
+            return self.applied(fn, args, named)
+        found = self.calls.get(key)
+        if found is not None:
+            v, height = found
+            if self.depth + height > CALL_DEPTH_LIMIT:
+                raise TooDeep
+            self.deepest = max(self.deepest, self.depth + height)
+            return v
+        before, self.deepest = self.deepest, self.depth
+        try:
+            v = self.applied(fn, args, named)
+            self.calls[key] = (v, self.deepest - self.depth)
+        finally:
+            self.deepest = max(self.deepest, before)
+        return v
+
+    def call_key(self, fn, args: list):
+        """What the value of a call of a declared function depends on, or None when the call is not
+        kept. A kept value is given to the next call with the same arguments. Without this, a
+        function that calls itself twice would need a time that doubles with each step."""
+        if not isinstance(fn, Closure) or fn.decl is None:
+            return None
+        parts = tuple(map(_part_of_key, args))
+        if None in parts:
+            return None
+        for k in self.names_read(fn.decl):
+            if k in fn.env:
+                part = _part_of_key(fn.env[k])
+                if part is None:
+                    return None
+                parts += ((k, part),)
+        return (fn.decl, parts)
+
+    def names_read(self, decl: int) -> tuple:
+        """The names, by their keys, that the body of a declared function reads and does not bind,
+        with those that the functions named in it read."""
+        found = self.reads.get(decl)
+        if found is None:
+            seen, names, bound = {decl}, set(), set(self.functions[decl][0])
+            left = [self.functions[decl][1]]
+            left += [d for d in self.defaults.get(decl, {}).values() if isinstance(d, Node)]
+            while left:
+                x = left.pop()
+                if isinstance(x, Form):
+                    left += x.items
+                elif isinstance(x, Def):
+                    bound.add(x.decl)
+                elif isinstance(x, Ref):
+                    if x.decl not in self.functions:
+                        names.add(x.decl)
+                    elif x.decl not in seen:
+                        seen.add(x.decl)
+                        left.append(self.functions[x.decl][1])
+            found = self.reads[decl] = tuple(sorted(names - bound))
+        return found
+
+    def applied(self, fn, args: list, named: dict | None = None):
         named = named or {}
         if isinstance(fn, Closure):
             if self.depth >= CALL_DEPTH_LIMIT:
@@ -531,6 +608,7 @@ class Evaluator:
                 # A parameter with no default holds the default value of its type.
                 env[k] = d[1] if isinstance(d, tuple) else self.evaluate(d, env)
             self.depth += 1
+            self.deepest = max(self.deepest, self.depth)
             try:
                 v = self.evaluate(fn.body, env)
             finally:
