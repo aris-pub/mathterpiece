@@ -117,7 +117,7 @@ This rule exists to define the built-in functions that make colors.
 | Call | Its value |
 |---|---|
 | `(rgb R G B A)` | the color whose channels `r`, `g`, `b` and `a` are R, G, B and A in both its light value and its dark value |
-| `(mix C D T)` | the color that lies the fraction T of the way from C to D, which, for p = 100 × T, is the color of CSS `color-mix(in srgb, C, D p%)` with premultiplied alpha, each channel rounded by {numref}`mixed-color-channels` |
+| `(mix C D T)` | the color that lies the fraction T of the way from C to D, which, for p = 100 × T, is the color of CSS `color-mix(in srgb, C, D p%)` with premultiplied alpha ({numref}`color-channel-values`) |
 | `(tint C T)` | `(mix C #'ffffff' T)` |
 | `(shade C T)` | `(mix C #'000000' T)` |
 | `(light-dark L D)` | the color whose light value is the light value of L, and whose dark value is the dark value of D |

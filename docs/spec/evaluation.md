@@ -368,15 +368,24 @@ the runtime with "unknown built-in places" (web/src/builtins.ts has no entry for
 mtp-ydd4.7.111.
 :::
 
-This rule exists so that a call of `mix` evaluates to the same color when folded as the color that a
-browser computes for CSS `color-mix()`.
+This rule exists so that a color holds the same channels in mtp as in CSS.
 
-```{rule} mixed-color-channels
-`mix` rounds each channel of its result to a whole number with halves up, as
-browsers round the channels of CSS `color-mix()`.
+```{rule} color-channel-values
+Each channel `r`, `g`, `b` and `a` of a color is a real from 0 to 1, as CSS keeps the channels of a
+color as numbers. A built-in function on colors clamps each channel of its result to that range, and
+rounds no channel.
 ```
 
-So `(mix #'000000' #'050505' 0.5)` is `#030303ff`, since each channel of the exact mix is 2.5.
+So `(rgb 0.5 0 0).r` is 0.5, `(= (rgb 0.5 0 0) (rgb 0.501 0 0))` is false, and each of the channels
+`r`, `g` and `b` of `(mix #'000000' #'050505' 0.5)` is 2.5 / 255. The hex digits `80` of `#'800000'`
+stand for the channel 128 / 255.
+
+:::{admonition} Code differs
+:class: note
+The compiler and the runtime hold each channel as one of the 256 values k / 255: `(rgb 0.5 0 0).r`
+is 128 / 255, and `mix` rounds each channel to the nearest such value, with halves up. Bead
+mtp-ydd4.7.133.
+:::
 
 ### Colormaps
 

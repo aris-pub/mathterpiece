@@ -251,5 +251,5 @@ def _mix(a: str, b: str, t: float) -> str:
     rgb = [
         (x * ca[3] * (1 - t) + y * cb[3] * t) / alpha for x, y in zip(ca[:3], cb[:3], strict=True)
     ]
-    # Halves up, as browsers round the channels of color-mix() (Rule mixed-color-channels).
+    # Halves up. Rule color-channel-values now keeps every channel unrounded (mtp-ydd4.7.133).
     return "#" + "".join(f"{math.floor(v + Fraction(1, 2)):02x}" for v in [*rgb, alpha * 255])

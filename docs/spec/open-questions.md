@@ -124,8 +124,8 @@ so folding and drawing never differ, and the prover does not widen ranges
 Q-evaluation-12). Infinity is removed from the language: `infty` is not a name, a real is finite,
 and an overflow gives `none` ({numref}`number-types`, {numref}`expressions-that-evaluate-to-none`)
 (Q-evaluation-4, Q-evaluation-10, Q-evaluation-11). The ±10¹⁵⁰ limit applies to every starting
-value known when compiling ({numref}`number-limit`). The channels of a mixed color round halves up
-at both times, as CSS `color-mix()` does (Q-evaluation-5, {numref}`mixed-color-channels`).
+value known when compiling ({numref}`number-limit`). The channels of a color are reals that are never
+rounded, as in CSS (Q-evaluation-5, decided again 2026-12-28, {numref}`color-channel-values`).
 
 A type `real|infty`, with `real` finite, may be added later, when a figure needs it.
 
