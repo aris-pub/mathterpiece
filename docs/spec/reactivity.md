@@ -125,8 +125,15 @@ The listeners that the reader triggers with the pointer have these signatures:
 `SOURCE` is the shape or the term on which the reader acts, and must be known when compiling
 ({numref}`known-when-compiling`). The runtime executes `MOVEMENT` each time that the listener is
 triggered, and executes the `MOVEMENT` of an `on-drag` at each motion of the pointer from the press
-that triggers the `on-drag` to the release.
+that triggers the `on-drag` to the release. Two listeners of the same kind with the same `SOURCE` in
+the body of one view are a {term}`compile error`.
 ````
+
+:::{admonition} Code differs
+:class: note
+The compiler accepts two listeners of the same kind with the same source, such as `(on-click c (jump
+k 1))` and `(on-click c (jump k 2))`. Bead mtp-ydd4.7.135.
+:::
 
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
 an `on-drag` is an `instant`, a movement whose duration is 0 ({numref}`interfaces`).

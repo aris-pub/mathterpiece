@@ -271,3 +271,13 @@ class TestAnIfOfInstantsAsTheMovementOfAGesture:
     def test_an_if_with_a_branch_that_takes_time(self, kind):
         slow = CHOICE.replace("(duration 0)", "(duration 1)")
         compile_error(canvas(f"({kind} (as p) {slow})"))
+
+
+@rule("listener-signatures")
+class TestOneListenerOfAKindPerSource:
+    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.135: the compiler accepts it")
+    def test_two_clicks_on_one_shape(self):
+        compile_error(
+            "(real k 0) (scene s (circle c (r 1)))"
+            " (canvas v s (on-click c (jump k 1)) (on-click c (jump k 2)))"
+        )
