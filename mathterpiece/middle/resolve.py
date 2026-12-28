@@ -112,6 +112,8 @@ class Resolved:
     # The names that the resolve step left for the copies of a foreach to build, which are errors
     # when no copy builds them.
     left: tuple = ()
+    # Those of them that are written through the scene, as s.k-1.
+    through_scene: tuple = ()
 
 
 # The keywords of Rule keywords (docs/spec/lexical.md).
@@ -147,6 +149,9 @@ SHAPE_HEADS = frozenset(
     column""".split()
 )
 VIEW_HEADS = frozenset({"canvas", "readout", "display"})
+SCENE_ATTRIBUTES = frozenset(
+    "background shift-x shift-y shift rotate scale-x scale-y doc name members".split()
+)
 LISTENER_HEADS = frozenset(
     h for h, sigs in SIGNATURES.items() if any("listener" in s["like"] for s in sigs)
 ) | frozenset({"on-view", "on-ready", "on-live", "on-quiet", "on-show", "on-hide"})
@@ -170,6 +175,7 @@ def resolve(forms: tuple[Node, ...], path: Path | None = None, library: Path = L
         tuple(r.stems),
         r.files.get(Path("rand"), {}),
         tuple(r.left),
+        tuple(r.through_scene),
     )
 
 
@@ -253,6 +259,16 @@ def _let_foreach_items(items):
             yield x
 
 
+def _unwrapped(item: Node, let: Form) -> list[Node]:
+    """The items (A V) that a let of a (defaults …) holds, each with the let around its V."""
+    if _head(item) == "let":
+        return [q for y in item.items[2:] for p in _unwrapped(y, item) for q in _unwrapped(p, let)]
+    if not isinstance(item, Form) or len(item.items) != 2:
+        return [item]
+    value = Form((*let.items[:2], item.items[1]), let.pos)
+    return [Form((item.items[0], value), item.pos)]
+
+
 class _Scope:
     """A scope of Rule scopes. A let or foreach scope holds only its own bindings: the declarations
     in its items go to the body scope around it."""
@@ -306,6 +322,7 @@ class _Scope:
                     "func",
                     *SHAPE_HEADS,
                     "motif",
+                    "scene",
                 ):
                     raise CompileError(f"{text!r} reads itself", pos, rules=("self-reference",))
                 return Ref(text, key, pos)
@@ -382,6 +399,9 @@ class _Resolver:
         self.built_names = False
         # The keys of the names that the scene declares, and whether its body is being resolved.
         self.in_scene: set[int] = set()
+        self.before_scene: set[int] = set()
+        # The names left for the prove step that are written through the scene, as s.k-1.
+        self.through_scene: list = []
         self.scene = False
         self.left: list = []
 
@@ -625,6 +645,7 @@ class _Resolver:
         first = node.items[0]
         if head == "scene" and not self.scene:
             self.scene, before = True, set(scope.file.names.values())
+            self.before_scene = before
             try:
                 return self.item(node, scope)
             finally:
@@ -915,6 +936,10 @@ class _Resolver:
         body.motif = head in ("motif", "variant")
         params = self.params(node.items[2], scope, body)
         self.keep_arities(name, params)
+        if head != "animation":
+            # Only an animation stands for its parameter's argument, a seed: a parameter of a motif
+            # is an attribute of the shape (Rule seed-variable).
+            self.seed_params -= {p.items[1].decl for p in params.items if isinstance(p, Form)}
         if head == "animation" and isinstance(name, Def):
             self.seed_places[name.decl] = [
                 k
@@ -959,25 +984,30 @@ class _Resolver:
 
     def interface(self, node: Form, scope: _Scope) -> Form:
         name = self.define(node.items[1], scope, "interface")
-        out = []
-        for a in node.items[2:]:
+
+        def item(a: Node, scope: _Scope) -> Node:
+            if _head(a) == "let":
+                return self.let(a, scope, item)
+            if _head(a) == "foreach":
+                return self.foreach(a, scope, item)
             if not (isinstance(a, Form) and len(a.items) >= 2):
                 raise CompileError(
                     "each item of an interface is (TYPE ATTRIBUTE CONDITION…)",
                     a.pos,
                     rules=("interfaces",),
                 )
-            out.append(
-                Form(
-                    (
-                        self.type_(a.items[0], scope),
-                        a.items[1],
-                        *(self.condition(c, scope) for c in a.items[2:]),
-                    ),
-                    a.pos,
-                )
+            label = a.items[1]
+            return Form(
+                (
+                    self.type_(a.items[0], scope),
+                    label if isinstance(label, Name) else self.expr(label, scope),
+                    *(self.condition(c, scope) for c in a.items[2:]),
+                ),
+                a.pos,
             )
-        return Form((node.items[0], name, *out), node.pos)
+
+        body = _Scope(scope, self)
+        return Form((node.items[0], name, *(item(a, body) for a in node.items[2:])), node.pos)
 
     def record(self, node: Form, scope: _Scope) -> Form:
         rec = _head(node) == "rec"
@@ -1251,16 +1281,27 @@ class _Resolver:
         return copy
 
     def defaults(self, x: Form, scope: _Scope) -> Form:
-        pairs = []
-        for p in x.items[1:]:
+
+        def pairs(p: Node) -> list[Node]:
+            if _head(p) != "let":
+                return [pair(p)]
+            # Each item of the let reads its names in its own value (Rule body-let-foreach).
+            out = []
+            for y in p.items[2:]:
+                for q in _unwrapped(y, p):
+                    out.append(pair(q))
+            return out
+
+        def pair(p: Node) -> Node:
             if not (isinstance(p, Form) and len(p.items) >= 2 and _head(p)):
                 raise CompileError(
                     "each item of defaults is (ATTRIBUTE VALUE)",
                     getattr(p, "pos", x.pos),
                     rules=("collection-defaults",),
                 )
-            pairs.append(self.named_argument(p, scope))
-        return Form((x.items[0], *pairs), x.pos)
+            return self.named_argument(p, scope)
+
+        return Form((x.items[0], *(q for p in x.items[1:] for q in pairs(p))), x.pos)
 
     def signed(self, node: Form, scope: _Scope, head: str, head_node: Node | None = None) -> Form:
         """A form whose head has a signature: its items are matched to the named arguments by
@@ -1479,6 +1520,19 @@ class _Resolver:
                         key.pos,
                         rules=("import-declares-names",),
                     )
+            if isinstance(whole, Ref) and self.decls[whole.decl].kind == "scene":
+                k = scope.file.names.get(key.value) if isinstance(key, StrLit) else None
+                inside = k in self.in_scene or self.scene and k not in self.before_scene
+                if k is not None and inside and self.decls[k].kind == "variable":
+                    # A variable of the scene, read or written as by its name (Rule the-scene).
+                    return scope.file.lookup(key.value, node.pos)
+                if k is None and self.built_names and isinstance(key, StrLit):
+                    if key.value not in SCENE_ATTRIBUTES:
+                        # The prove step finds the names built from values.
+                        left = Name((key.value,), node.pos)
+                        self.left.append(left)
+                        self.through_scene.append(left)
+                        return left
             return Form((items[0], whole, key), node.pos)
         if head == "let":
             return self.let(node, scope, self.expr)

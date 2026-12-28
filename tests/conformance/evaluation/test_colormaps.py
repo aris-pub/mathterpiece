@@ -8,7 +8,6 @@ LAND = "(colormap land {#'000080' #'87ceeb' #'d2b48c'} (positions {-1 0 0})) "
 
 @rule("colormaps")
 class TestColormaps:
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.122: the compiler stops with an IndexError")
     def test_a_colormap_with_no_colors(self):
         compile_error("(colormap c {})")
 
@@ -38,7 +37,6 @@ class TestColormaps:
 
 @rule("colormaps")
 class TestColorsWithAKnownLength:
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.132: the compiler accepts it")
     def test_colors_whose_length_is_not_known(self):
         compile_error("(list[color] cs {#'blue' #'red'}) (colormap heat cs)")
 

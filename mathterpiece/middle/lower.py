@@ -26,6 +26,7 @@ from mathterpiece.middle.evaluate import (
     holds_object,
     wrap,
 )
+from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.prove import (
     COLLECTION_ATTRIBUTES,
     NOT_KNOWN,
@@ -329,6 +330,8 @@ class _Lowerer:
         # For each variable of a copy of a foreach that may be none, the tests for whether the
         # copy is there (Rule foreach-bounded-length).
         self.below: dict[int, list[Node]] = {}
+        # The key of each record, and its attributes known when compiling, by the id of its object.
+        self.fields: dict[int, tuple[int, dict]] = {}
         # The references that read such a variable from outside its copy, each with the key of
         # the variable.
         self.maybe_absent: dict[int, int] = {}
@@ -485,6 +488,8 @@ class _Lowerer:
 
     def add(self, obj: Obj, key: int | None) -> int:
         i = len(self.model.objects)
+        if obj.pos == NOPOS and key is not None and key in self.resolved.decls:
+            obj.pos = self.resolved.decls[key].pos
         self.model.objects.append(obj)
         if key is not None:
             self.ids[key] = i
@@ -603,6 +608,9 @@ class _Lowerer:
             return
         if len(node.items) > 1 and _label(node.items[1]) == "name":
             node = self.instantiate(node)
+        if parent in self.fields:
+            self.field(node, parent)
+            return
         if self.is_function(node):
             self.function(node)
             return
@@ -1182,39 +1190,45 @@ class _Lowerer:
         ns.name = full
         self.prefix = f"{full}."
         known: dict = {}
+        self.fields[ns_id] = (name.decl, known)
         try:
             for x in node.items[2:]:
-                if not (isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def)):
-                    continue
-                if _label(x) == "record":
-                    # A record in a record is a namespace of its own, named through the outer
-                    # one, as n.m.
-                    self.record(x, ns_id)
-                    i = self.ids[x.items[1].decl]
-                    ns.members.append(i)
-                    self.model.objects[i].parent = ns_id
-                    self.palette_members[(name.decl, x.items[1].text)] = i
-                    known[x.items[1].text] = self.values.get(x.items[1].decl, {})
-                    continue
-                self.variable(x, ns_id)
-                i = self.ids.get(x.items[1].decl)
-                if i is not None:
-                    ns.members.append(i)
-                    self.model.objects[i].name = f"{full}.{x.items[1].text}"
-                    self.palette_members[(name.decl, x.items[1].text)] = i
-                    attr = self.model.objects[i].attrs["value"]
-                    const = any(_label(c) == "const" for c in x.items[2:])
-                    reads = len(x.items) > 2 and any(k in self.ids for k in _refs(x.items[2]))
-                    if not attr.bound and attr.start is None and (const or reads):
-                        # A const field, and a bound one whose expression is known, are known
-                        # when compiling. A writer may change a free one (Rule
-                        # known-when-compiling).
-                        known[x.items[1].text] = attr.value
+                self.item(x, ns_id)
         finally:
             self.prefix = saved
         # A record whose fields hold known values is a value known when compiling, so a palette
         # can give the colors of a colormap.
         self.values[name.decl] = known
+
+    def field(self, x: Form, ns_id: int) -> None:
+        """An item of a record that declares one of its attributes."""
+        if len(x.items) < 2 or not isinstance(x.items[1], Def):
+            return
+        record, known = self.fields[ns_id]
+        ns, text = self.model.objects[ns_id], x.items[1].text
+        if _label(x) == "record":
+            # A record in a record is a namespace of its own, named through the outer one, as n.m.
+            self.record(x, ns_id)
+            i = self.ids[x.items[1].decl]
+            ns.members.append(i)
+            self.model.objects[i].parent = ns_id
+            self.palette_members[(record, text)] = i
+            known[text] = self.values.get(x.items[1].decl, {})
+            return
+        self.variable(x, ns_id)
+        i = self.ids.get(x.items[1].decl)
+        if i is None:
+            return
+        ns.members.append(i)
+        self.model.objects[i].name = f"{ns.name}.{text}"
+        self.palette_members[(record, text)] = i
+        attr = self.model.objects[i].attrs["value"]
+        const = any(_label(c) == "const" for c in x.items[2:])
+        reads = len(x.items) > 2 and any(k in self.ids for k in _refs(x.items[2]))
+        if not attr.bound and attr.start is None and (const or reads):
+            # A const field, and a bound one whose expression is known, are known when compiling.
+            # A writer may change a free one (Rule known-when-compiling).
+            known[text] = attr.value
 
     def colormap(self, node: Form) -> None:
         """A colormap, as the function from a real to a color that it is (docs/spec/types.md):
@@ -1351,6 +1365,12 @@ class _Lowerer:
             # expression it is.
             given["value"] = Form((Name(("value",)), positional[0]))
             rest = [x for x in rest if x is not positional[0]]
+        after = {}
+        if kind in ("group", "row", "column"):
+            # An attribute of a collection that reads its members can be written only after them.
+            after = {k: given.pop(k) for k in (*FRAME, "gap", "align") if k in given}
+            given |= {k: x for k, x in after.items() if _key(name) not in _refs(x)}
+            after = {k: x for k, x in after.items() if k not in given}
         attrs = {}
         frame = {}
         for label, spec in named.items():
@@ -1433,6 +1453,9 @@ class _Lowerer:
         for x in rest:
             if isinstance(x, Form):
                 self.item(x, i, inner_defaults)
+        for label, x in after.items():
+            t = old.REAL if label in FRAME else _attr_type(label, named[label])
+            attrs[label] = self.attribute(x.items[1], t)
 
     def clip(self, node: Form, i: int) -> None:
         """The shape of a (clip …): in the frame of the collection, and not a member (Rule
@@ -2147,6 +2170,9 @@ class _Lowerer:
                 except NotKnown:
                     # A shape, which the .mtpc refers to by its id.
                     inner[key] = self.expr(p.items[2], {})
+            else:
+                # Left out, with no default of its own (Rule type-values).
+                self.values[key] = _default_value(self.prover.types.get(key, new.UNKNOWN))
         body = [x for x in form.items[3:] if _label(x) != "doc"]
         return (body[0] if body else None), inner
 
@@ -2229,12 +2255,15 @@ class _Lowerer:
         obj.data = {"tex": tex, "members": members}
 
     def term_keys(self, node: Form) -> list[int]:
-        """The keys of the terms of a formula, in the order of its string."""
-        keys = []
-        for d in self.resolved.decls.values():
-            if d.kind == "term" and d.pos == node.items[2].pos:
-                keys.append(d.key)
-        return keys
+        """The keys of the terms of a formula, in the order of its string. The resolve step declares
+        the terms of a string literal, and the prove step those of any other string."""
+        here = {
+            d.text: d.key
+            for d in self.resolved.decls.values()
+            if d.kind in ("term", "built-term") and d.pos == node.items[2].pos
+        }
+        names = [m.name for m in marks_of(self.safe_known(node.items[2]) or "")]
+        return [here[name] for name in names if name in here]
 
     def motif_of(self, node: Form) -> Form | None:
         """The declaration of the motif that a shape is declared with, if it is."""
@@ -2471,6 +2500,13 @@ class _Lowerer:
                 return m
         return None
 
+    def scene_variable(self, i: int, label: str) -> int | None:
+        """The variable declared in the body of the scene that has a name (Rule the-scene)."""
+        for j, obj in enumerate(self.model.objects):
+            if obj.parent == i and obj.kind == "variable" and obj.name == label:
+                return j
+        return None
+
     def named_type(self, head: Node, t: new.Type) -> old.Type | None:
         """A type declared with (type …) that the source uses, under the name used for it (Rule
         what-a-world-model-holds)."""
@@ -2661,18 +2697,23 @@ class _Lowerer:
             for pair in items[1].items:
                 key = pair.items[0].decl
                 local = f"{pair.items[0].text}#{key}"
+                value = self.safe_known(pair.items[1])
+                if isinstance(value, tuple) and value[:1] == ("movement",):
+                    # The page has no movement as a value. The body reads only its duration, which
+                    # is known when compiling (Rule movement-duration).
+                    self.values[key] = value
+                    continue
                 e = self.expr(pair.items[1], inner)
                 inner[key] = local
                 bound.append((local, e))
                 # The string of a (name S) in the body may read it.
-                value = self.safe_known(pair.items[1])
                 if value is not None:
                     self.values[key] = value
             body = self.expr(items[2], inner)
             for pair in items[1].items:
                 self.values.pop(pair.items[0].decl, None)
             self.values.update(saved)
-            return Expr("let", t, (tuple(bound), body))
+            return Expr("let", t, (tuple(bound), body)) if bound else body
         if label == "fn":
             return self.fn(node, t, env)
         if label == ".":
@@ -2876,6 +2917,8 @@ class _Lowerer:
         if i is not None:
             obj = self.model.objects[i]
             member = self.member_named(i, key.value)
+            if member is None and obj.kind == "scene":
+                member = self.scene_variable(i, key.value)
             if member is not None and self.model.objects[member].kind == "variable":
                 # A field of a record holds a value.
                 return Expr("read", t, (member, None))
@@ -2915,6 +2958,8 @@ class _Lowerer:
                     and label not in obj.attrs
                     and label not in ("members", "name")
                 ):
+                    if not self.has(i, label):
+                        self.model.early.append((label, node.pos))
                     return self.spread(i, label, t)
                 if label == "members" and obj.kind in ("scene", "group", "row", "column"):
                     # The members of a container are known when compiling (Rule members).
@@ -2923,7 +2968,14 @@ class _Lowerer:
                 if label == "pos":
                     parts = [Expr("read", old.REAL, (i, c)) for c in ("x", "y")]
                     return Expr("list", old.POINT, tuple(parts))
+                if obj.kind == "scene" and label not in (*obj.attrs, *FRAME):
+                    self.model.early.append((label, node.pos))
                 return Expr("read", t, (i, label))
+        if isinstance(key, StrLit) and key.value == "duration":
+            try:
+                return _lit(t, self.known(node))
+            except NotKnown:
+                pass
         whole = self.expr(whole_node, env)
         if isinstance(key, StrLit):
             if key.value == "name" and whole.op == "obj":

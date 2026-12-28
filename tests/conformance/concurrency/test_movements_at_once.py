@@ -349,11 +349,10 @@ class TestTheBodyOfAnAnimation:
     """(A …) is replaced by the body of A, with each parameter replaced by its argument (Rule
     animation-movements)."""
 
-    @pytest.mark.parametrize("use", ["(pulse)", "pulse"])
-    def test_a_use_of_an_animation_in_a_group(self, use):
-        compile_error(ANIMATION + f"(button b (at-once {use} (move k (to 2) (duration 1))))")
-        accepted(ANIMATION + f"(button b (at-once {use} (move j (to 2) (duration 1))))")
-        accepted(ANIMATION + f"(button b (in-order {use} (move k (to 2) (duration 1))))")
+    def test_a_use_of_an_animation_in_a_group(self):
+        compile_error(ANIMATION + "(button b (at-once (pulse) (move k (to 2) (duration 1))))")
+        accepted(ANIMATION + "(button b (at-once (pulse) (move j (to 2) (duration 1))))")
+        accepted(ANIMATION + "(button b (in-order (pulse) (move k (to 2) (duration 1))))")
 
     def test_a_movement_named_in_a_group(self):
         src = "(real k 0) (real j 0) (movement m k (to 1) (duration 1)) (button b (at-once m {}))"

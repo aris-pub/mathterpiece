@@ -58,6 +58,5 @@ class TestDisplaySignature:
         src = "(formula g $'y') (bool on true) " + FORMULA + "(display d (if on f g))"
         assert obj(mtpc(src), "d")["formula"][0] == "if"
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.116: the compiler accepts it")
     def test_a_display_with_two_formulas_is_an_error(self):
         refused("(formula g $'y') " + FORMULA + "(display d f g)")

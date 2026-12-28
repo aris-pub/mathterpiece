@@ -123,3 +123,15 @@ class TestColorOf:
         src = "(string h 'red') (func f ((string s)) s) ({} k (color-of (f h)))"
         compile_error(src.format("color"))
         accepted(src.format("color|none"))
+
+
+@rule("color-literals")
+class TestBracesInAColor:
+    def test_the_value_in_the_braces_is_part_of_the_color(self):
+        assert value("(string h const@'red') (color c #'{h}')", "c") == "#ff0000ff"
+        assert value("(string h const@'ff') (color c #'#{h}0000')", "c") == "#ff0000ff"
+
+    def test_it_is_none_for_a_string_that_names_no_color(self):
+        accepted("(string h 'red') (color|none c #'{h}')")
+        compile_error("(string h 'red') (color c #'{h}')")
+        compile_error("(string h const@'nope') (color c #'{h}')")

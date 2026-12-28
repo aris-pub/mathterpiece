@@ -155,6 +155,10 @@ class Model:
     # objects before it, and its movement as _Lowerer.movement makes it (Rule mtpc-movements).
     movements: dict[int, dict] = field(default_factory=dict)
 
+    # Each read of a member of a group that is not among the members before it: the name that it
+    # reads and its position.
+    early: list[tuple] = field(default_factory=list)
+
     def id(self, name: str) -> int:
         return self.names[name]
 

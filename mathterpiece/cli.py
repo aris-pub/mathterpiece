@@ -13,7 +13,6 @@ from mathterpiece import nodes
 from mathterpiece.errors import CompileError
 from mathterpiece.log import setup
 from mathterpiece.middle.compile import compile_forms as compile_model
-from mathterpiece.middle.compile import prove_forms
 from mathterpiece.middle.contract import write
 from mathterpiece.parse import ParseError, parse
 
@@ -64,9 +63,7 @@ def main(argv: list[str] | None = None):
         return
     try:
         if args.command == "check":
-            # The later steps never reject a source (Rule step-rejects-or-passes), so a check
-            # stops after the prove step.
-            prove_forms(forms, path)
+            compile_model(forms, path)
             print(f"{args.file}: no errors")
             return
         model = compile_model(forms, path)

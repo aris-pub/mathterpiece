@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from fractions import Fraction
 
 from mathterpiece import colors
 from mathterpiece import types as old
 from mathterpiece.middle import shown
+from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.model import Attribute, BuiltinRef, Expr, Model, Obj, ObjRef
 
@@ -590,7 +590,7 @@ class Contract:
     def term(self, i: int, o: Obj) -> tuple[dict, dict, int]:
         assert o.parent is not None
         formula = self.model.objects[o.parent]
-        marks = {m.name: m for m in _marks(formula.data["tex"])}
+        marks = {m.name: m for m in marks_of(formula.data["tex"])}
         attrs = {k: self.container(a) for k, a in o.attrs.items() if k not in ("exists", "tex")}
         attrs["tex"] = self.term_tex(formula, marks, o.data["term"])
         around = marks[o.data["term"]].around if o.data["term"] in marks else None
@@ -889,49 +889,6 @@ def attributes_of(kind: str) -> list[str]:
     names -= {"doc", "defaults", "clip", "in", "priority", "as", "zoom", "labels"}
     extra = {"text": "value", "readout": "value", "formula": "tex", "term": "tex"}
     return sorted(names | ({extra[kind]} if kind in extra else set()))
-
-
-class _Mark:
-    """A term of the string of a formula: its name, the term around it, and its text as strings
-    and the terms inside it."""
-
-    def __init__(self, name: str | None, around: str | None):
-        self.name = name
-        self.around = around
-        self.parts: list = []
-
-
-def _marks(tex: str) -> list[_Mark]:
-    r"""Each \term{N}{…} of a string of LaTeX."""
-    out: list[_Mark] = []
-
-    def read(i: int, into: _Mark, closing: bool) -> int:
-        depth, start = 0, i
-        while i < len(tex):
-            found = re.compile(r"\\term\{([^{}]*)\}\{").match(tex, i)
-            if found:
-                into.parts.append(tex[start:i])
-                mark = _Mark(found[1], into.name)
-                out.append(mark)
-                into.parts.append(mark)
-                i = start = read(found.end(), mark, True)
-                continue
-            if tex[i] == "\\":
-                i += 2
-                continue
-            if tex[i] == "{":
-                depth += 1
-            elif tex[i] == "}":
-                if depth == 0 and closing:
-                    into.parts.append(tex[start:i])
-                    return i + 1
-                depth -= 1
-            i += 1
-        into.parts.append(tex[start:])
-        return i
-
-    read(0, _Mark(None, None), False)
-    return out
 
 
 def _last(name: str | None) -> str | None:

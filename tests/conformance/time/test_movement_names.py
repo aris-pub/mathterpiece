@@ -17,7 +17,6 @@ class TestMovementNames:
         assert target(d, step) == ("c", "r") and step["duration"] == 1
         assert second[2]["target"] is None and second[2]["duration"] == 1
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.136: the compiler accepts it")
     @pytest.mark.parametrize("effect_", ["(in-order pulse (wait 1))", "pulse"])
     def test_the_name_of_an_animation_with_no_parameters(self, effect_):
         compile_error(button(effect_, PULSE))

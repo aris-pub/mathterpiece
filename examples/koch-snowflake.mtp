@@ -77,7 +77,7 @@
   flake
   (on-click flake (grow) doc@'Grows the snowflake again from the triangle.')
   (on-ready
-      (in-order (rounds none) grow
+      (in-order (rounds none) (grow)
         (wait 1.5)
         (move depth (to 0) (duration 3) (ease cubic-in-out))
         (wait 0.8))

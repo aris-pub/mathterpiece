@@ -9,6 +9,7 @@ from ._shared import (
     pytest,
     rejected,
     rule,
+    same_meaning,
     value,
 )
 
@@ -277,3 +278,37 @@ class TestBodyLetForeach:
 
     def test_an_exists_when_names_a_shape_declared_before_it(self):
         compile_error("(scene s (group g (exists-when c true) (circle|none c (r 1))))")
+
+
+@rule("body-let-foreach")
+class TestLetAndForeachInOtherBodies:
+    def test_in_a_palette(self):
+        same_meaning("(palette p (let ((k #'red')) (a k)))", "(palette p (a #'red'))")
+        same_meaning(
+            "(palette p (foreach n {'a' 'b'} (@'c-{n}' #'red'))) (color c p.c-b)",
+            "(palette p (c-a #'red') (c-b #'red')) (color c p.c-b)",
+        )
+
+    def test_in_a_record(self):
+        same_meaning(
+            "(record r (let ((k 2)) (real a k) (real b (* 2 k)))) (real v r.b)",
+            "(record r (real a 2) (real b 4)) (real v r.b)",
+        )
+        same_meaning(
+            "(record r (foreach n 3 (real @'x-{n}' n))) (real v r.x-2)",
+            "(record r (real x-0 0) (real x-1 1) (real x-2 2)) (real v r.x-2)",
+        )
+
+    def test_in_an_interface(self):
+        src = "(interface i (foreach n {'a' 'b'} (real @'c-{n}')))"
+        src += " (record r (real c-a 1) (real c-b 2)) (func[real] f ((i o)) (+ o.c-a o.c-b))"
+        accepted(src + " (real v (f r))")
+        compile_error(src.replace("(real c-b 2)", "") + " (real v (f r))")
+
+    def test_in_the_defaults_of_a_group(self):
+        m = accepted(
+            "(scene s (group g (defaults (let ((k 2)) (stroke-width k) (opacity (/ k 4))))"
+            " (circle c)))"
+        )
+        assert m.get("c").attrs["stroke-width"].value == 2
+        assert m.get("c").attrs["opacity"].value == 0.5

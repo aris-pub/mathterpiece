@@ -438,27 +438,29 @@ class _Writers:
                 d = self.decls.get(n.decl)
                 if d is not None and d.kind in ("variable", "instance", *SHAPES):
                     out.add(("v", n.decl))
-            if _label(n) == "." and len(n.items) == 3 and isinstance(n.items[1], Ref):
-                key, part = n.items[1].decl, n.items[2]
-                if isinstance(part, StrLit):
-                    for label in _parts(part.value):
+            if _label(n) == "." and len(n.items) == 3 and isinstance(n.items[2], StrLit):
+                key = self.shape_named(n.items[1])
+                if key is not None:
+                    for label in _parts(n.items[2].value):
                         out.add(("a", key, label))
-            if (
-                _label(n) == "."
-                and len(n.items) == 3
-                and isinstance(n.items[2], StrLit)
-                and _label(n.items[1]) == "."
-                and isinstance(n.items[1].items[1], Ref)
-                and isinstance(n.items[1].items[2], IntLit)
-            ):
-                # g[k].r: the r of member k of g, when k is known.
-                members = self.children.get(n.items[1].items[1].decl, [])
-                k = n.items[1].items[2].value
-                if -len(members) <= k < len(members):
-                    label = n.items[2].value
-                    for one in _parts(label):
-                        out.add(("a", members[k], one))
         return out
+
+    def shape_named(self, node: Node):
+        """The key of what a name stands for, or of a member read by its name or by a known index,
+        as g.c and g[0], and None for any other expression."""
+        if isinstance(node, Ref):
+            return node.decl
+        if _label(node) != "." or len(node.items) != 3:
+            return None
+        members = self.children.get(self.shape_named(node.items[1]), [])
+        part = node.items[2]
+        if isinstance(part, IntLit):
+            k = part.value
+            return members[k] if -len(members) <= k < len(members) else None
+        if isinstance(part, StrLit):
+            named = (m for m in members if m in self.decls and self.decls[m].text == part.value)
+            return next(named, None)
+        return None
 
     def status_of(self, value: Node, conditions, env: dict | None = None) -> str:
         """Whether a container with this expression is free, bound or const (Rule variables). env
@@ -752,6 +754,8 @@ class _Writers:
                 # variables whose values are their arguments (Rule motif-shapes).
                 kind = "instance"
         key = self.key_of(node)
+        if _label(node) == "scene" and key is not None:
+            self.children[key] = [y for x in node.items[2:] for y in _shapes_in(x)]
         if kind is not None and key is not None:
             self.kinds[key] = kind
             self.nodes[key] = node
@@ -973,7 +977,7 @@ class _Writers:
             if c in stack:
                 self.fail(
                     f"the attribute {c[2]} of a shape reads itself through its other attributes",
-                    Form(()),
+                    self.nodes[key],
                     rules=("no-dependency-cycles",),
                 )
             if seen.get(c) == 1:

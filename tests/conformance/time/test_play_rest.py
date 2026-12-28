@@ -3,7 +3,7 @@
 When each step starts is checked with the runtime. The compiler writes the rest of a play into the
 .mtpc as a number of seconds."""
 
-from ._shared import K, accepted, compile_error, mtpc, obj, pytest, rejected, rule
+from ._shared import K, accepted, compile_error, mtpc, obj, rejected, rule
 
 STEPS = "(in-order (move k (to 1) (duration 1)) (move k (to 2) (duration 1)))"
 
@@ -32,9 +32,5 @@ class TestPlayRest:
         rejected(K + f"(button p {STEPS} (rest 1))")
         accepted(K + f"(stepper p {STEPS})")
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="mtp-ydd4.7.127: a rest that is not known when compiling stops the compiler",
-    )
     def test_a_rest_that_is_not_known_when_compiling(self):
         compile_error(K + f"(real a 1 (>= 0)) (play p {STEPS} (rest a))")

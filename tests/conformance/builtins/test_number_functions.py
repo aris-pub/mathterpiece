@@ -282,6 +282,11 @@ class TestLerp:
         src = "(real|none t const@none) (color|none v (lerp #'red' #'blue' t))"
         assert value(src, "v") is None
 
+    def test_two_known_lists_whose_types_give_no_length(self):
+        src = "(list[real] v (lerp (as list[real] {0 1}) (as list[real] {2 3}) 0.5))"
+        assert value(src, "v") == [1, 2]
+        compile_error(src.replace("{2 3}", "{2 3 4}"))
+
     def test_items_that_are_none_in_the_body_of_a_function(self):
         src = "(func f ((list[color|none] a)) (lerp a a 0.5)) (list[color|none] v (f {none}))"
         assert value(src, "v") == [None]

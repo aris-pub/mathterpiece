@@ -128,7 +128,6 @@ class TestWithAKey:
 
 @rule("min-and-max")
 class TestMinAndMaxOfComplexNumbers:
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.129: the compiler accepts it")
     @pytest.mark.parametrize("f", ["min", "max"])
     def test_a_complex_number_has_no_order(self, f):
         compile_error(f"(complex|none v ({f} 1+2i 3))")

@@ -13,7 +13,7 @@ from helpers import doc as _doc
 from hypothesis import settings
 
 from mathterpiece.errors import CompileError
-from mathterpiece.middle.compile import compile_source, prove_forms
+from mathterpiece.middle.compile import compile_forms, compile_source
 from mathterpiece.middle.contract import write
 from mathterpiece.model import Expr, Model
 from mathterpiece.nodes import Form, Name
@@ -53,17 +53,16 @@ def syntax_error(src: str) -> None:
 
 
 def compile_error(src: str, path: Path | None = None) -> None:
-    """The parse step passes the source, and the rewrite or the prove step rejects it, since the
-    later steps never reject (Rule step-rejects-or-passes)."""
+    """The parse step passes the source, and a later step rejects it."""
     forms = parse(src)
     with pytest.raises(CompileError):
-        prove_forms(forms, path)
+        compile_forms(forms, path)
 
 
 def rejected(src: str, path: Path | None = None) -> None:
-    """The parse, rewrite or prove step rejects the source (Rule step-rejects-or-passes)."""
+    """The compiler rejects the source."""
     with pytest.raises((ParseError, CompileError)):
-        prove_forms(parse(src), path)
+        compile_forms(parse(src), path)
 
 
 def accepted(src: str, path: Path | None = None) -> Model:
@@ -151,15 +150,12 @@ def free(d: dict, name: str, attr: str | None = None):
     return slot["free"]
 
 
-def in_folder(folder: Path, files: dict[str, str], main: str, prove: bool = False) -> Model:
-    """Writes each file into the folder, then compiles the source main from a file there. With
-    prove, only the steps up to the prove step run."""
+def in_folder(folder: Path, files: dict[str, str], main: str) -> Model:
+    """Writes each file into the folder, then compiles the source main from a file there."""
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf-8")
     path = folder / "main.mtp"
     path.write_text(main, encoding="utf-8")
-    if prove:
-        return prove_forms(parse(main), path)
     return compile_source(main, path=path)
 
 

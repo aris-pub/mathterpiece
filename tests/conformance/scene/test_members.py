@@ -89,3 +89,11 @@ class TestMembers:
             compile_error(src + " (real v g[i].t)")
             compile_error(src + " (real v g[i].nothing)")
             accepted(src + " (canvas v s (foreach p g.members (on-click p (move p.t (to 'b')))))")
+
+
+@rule("members")
+class TestAShapeOfAMotif:
+    def test_it_has_no_members(self):
+        src = "(motif m () (circle c (r 1))) (scene s (m d1)) "
+        accepted(src + "(real v d1.c.r)")
+        compile_error(src + "(real v (. (. d1 0) 'r'))")

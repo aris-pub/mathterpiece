@@ -5,7 +5,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import K, accepted, compile_error, rule, value
+from ._shared import K, accepted, compile_error, mtpc, obj, rule, value
 
 A = "(move k (to 1) (duration 1))"
 B = "(move j (to 1) (duration 2))"
@@ -47,10 +47,10 @@ class TestMovementDuration:
         endless = f"(at-once (rounds 2) (in-order (rounds none) {A}) {B})"
         assert duration(endless, "real|none") is None
 
-    @pytest.mark.parametrize("read", ["forever", "(forever)"])
+    @pytest.mark.parametrize("read", ["(forever)"])
     @pytest.mark.parametrize("e", ["{}.duration", "(+ 1 {}.duration)", "(+ k {}.duration)"])
     def test_the_duration_of_an_animation_that_never_ends(self, read, e):
-        e = e.format("X") if read == "forever" else f"(let ((m X)) {e.format('m')})"
+        e = f"(let ((m X)) {e.format('m')})"
         src = f"{K}(animation forever () (in-order (rounds none) {A})) (button b (forever)) "
         src += f"(real|none d {e.replace('X', read)})"
         accepted(src)
@@ -58,14 +58,21 @@ class TestMovementDuration:
 
     def test_a_default_for_the_duration_of_an_animation_that_never_ends(self):
         src = f"{K}(animation forever () (in-order (rounds none) {A})) (button b (forever)) "
-        assert value(src + "(real d (or? forever.duration 10))", "d") == 10
-        accepted(src + "(real d (or? forever.duration k))")
+        assert value(src + "(real d (let ((m (forever))) (or? m.duration 10)))", "d") == 10
+        accepted(src + "(real d (let ((m (forever))) (or? m.duration k)))")
 
-    @pytest.mark.parametrize("read", ["grow", "(grow)"])
+    @pytest.mark.parametrize("read", ["(grow)"])
     def test_the_duration_of_a_use_of_an_animation(self, read):
         e = f"(let ((m {read})) m.duration)"
         assert value(f"{K}(animation grow () {A}) (real d {e})", "d") == 1
-        assert value(f"{K}(animation grow () {A}) (real d grow.duration)", "d") == 1
+
+    def test_the_duration_in_an_expression_that_reads_a_container(self):
+        d = mtpc(f"{K}(real d (let ((m {B})) (+ k m.duration)))")
+        _, _, _, (_, seconds), _ = obj(d, "d")["value"]["bound"]
+        assert seconds[0] == "value" and seconds[-1] == 2
+
+    def test_the_name_of_an_animation_is_no_movement(self):
+        compile_error(f"{K}(animation grow () {A}) (real d grow.duration)")
 
     def test_duration_is_const(self):
         grow = f"{K}(movement grow k (to 1) (duration 3)) "

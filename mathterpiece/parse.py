@@ -557,22 +557,18 @@ class _Parser:
         self.expect_delimiter()
         return StrLit("".join(chars), pos)
 
-    def color_literal(self) -> ColorLit:
-        """#'red', #'#f00' or #'f00': a CSS color name, transparent, or hex digits."""
+    def color_literal(self) -> Node:
+        """#'red', #'#f00' or #'f00': a CSS color name, transparent, or hex digits. With braces,
+        #'{h}' is (color-of f'{h}') (Rule color-literals)."""
         pos = self.pos()
-        self.advance()
-        self.advance()
-        start = self.i
-        while self.peek() and self.peek() != "'":
-            self.advance()
-        if not self.peek():
-            raise ParseError("unterminated string", pos)
-        text = self.src[start : self.i]
-        self.advance()
+        whole = self.interp_string()
+        pieces = whole.items[1:]
+        if not all(isinstance(piece, StrLit) for piece in pieces):
+            return Form((Name(("color-of",), pos), whole), pos)
+        text = "".join(piece.value for piece in pieces)
         value = color_of(text)
         if value is None:
             raise ParseError(f"'{text}' is not a color: write a CSS color name or hex digits", pos)
-        self.expect_delimiter()
         return ColorLit(value, pos)
 
     def tex_string(self) -> StrLit:

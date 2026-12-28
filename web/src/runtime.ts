@@ -3,7 +3,7 @@
 // what depends on it, and a bound one is computed again the next time that it is read
 // (docs/spec/reactivity.md). The compiler has proved every type, so nothing here checks one.
 import { BUILTINS, Complex, LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
-import { arg, hypot, stepped } from "./correct.ts";
+import { type Step, arg, hypot, moved, partsOf, stepped } from "./correct.ts";
 import { type Geometry, type Bounds, boundsOf, cutTo, union } from "./bounds.ts";
 import { channels, light, readColor } from "./colors.ts";
 import type { Attribute, Doc, Expr, GroupParts, Guard, MoveParts, Obj, Param, Target, Type } from "./doc.ts";
@@ -215,6 +215,8 @@ function withPart(whole: unknown, k: string, v: number): unknown {
 /** A condition of a type, with the values in it. */
 type Condition = [string, ...unknown[]];
 
+type Parts = ReturnType<typeof partsOf>;
+
 /** What was worked out since the last write, with the containers that it read. */
 interface Known<T> {
   value: T;
@@ -258,7 +260,7 @@ export class Runtime {
   private reading: Slot[] | null = null;
   // Each transform between two places, each set of bounds, and each row's and column's places,
   // worked out since the last write.
-  private moves = new Map<string, Known<number[] | null>>();
+  private moves = new Map<string, Known<Parts | null>>();
   private boxes = new Map<number, Known<Bounds | null>>();
   private places = new Map<number, Known<Map<number, number[]>>>();
   private made = new WeakMap<Expr, Compiled>();
@@ -542,10 +544,8 @@ export class Runtime {
   /** The matrix of the frame of a shape (docs/spec/scene.md, rule frames): its scales, then its
    * rotation, then its shift. */
   frameOf(id: number): number[] {
-    const v = (attr: string) => this.value(id, attr) as number | null;
-    const [sx, sy] = [v("scale-x") ?? 1, v("scale-y") ?? 1];
-    const [dx, dy] = [v("shift-x") ?? 0, v("shift-y") ?? 0];
-    const turn = v("rotate") ?? 0;
+    const { scale, turn, shift } = this.frameStep(id);
+    const [[sx, sy], [dx, dy]] = [scale, shift];
     if (turn === 0) return [sx, 0, 0, sy, dx, dy];
     const [c, s] = [BUILTINS.cosd!(turn) as number, BUILTINS.sind!(turn) as number];
     return [c * sx, s * sx, -s * sy, c * sy, dx, dy];
@@ -564,13 +564,20 @@ export class Runtime {
     if (members && this.isFixedSize(id)) steps.push([pixel, 0, 0, pixel, 0, 0]);
     if (o.kind === "motif" && members) steps.push(this.origin(id));
     steps.push(this.frameOf(id));
-    // A member of a row or a column is moved last to its place after the members before it.
-    const row = o.parent;
-    if (row !== null && this.isRow(row) && !this.unplaced.has(row)) {
-      const [dx, dy] = this.placesIn(row).get(id) ?? [0, 0];
-      steps.push([1, 0, 0, 1, dx!, dy!]);
-    }
+    steps.push([1, 0, 0, 1, ...this.placeInRow(id)]);
     return compose(...steps);
+  }
+
+  /** How far a member of a row or a column is moved, last, to its place after the members before
+   * it. */
+  private placeInRow(id: number): number[] {
+    const row = this.parent(id);
+    return (row !== null && this.isRow(row) && !this.unplaced.has(row) && this.placesIn(row).get(id)) || [0, 0];
+  }
+
+  private frameStep(id: number): Step {
+    const v = (attr: string, other: number) => (this.value(id, attr) as number | null) ?? other;
+    return { scale: [v("scale-x", 1), v("scale-y", 1)], turn: v("rotate", 0), shift: [v("shift-x", 0), v("shift-y", 0)], undone: false };
   }
 
   /** The x and the y of a shape declared with a motif, which place the origin of its body. */
@@ -2041,28 +2048,30 @@ export class Runtime {
     return id;
   }
 
-  /** The steps from a place to the coordinates of the scene, each a name and its transform. */
-  private steps(at: Place): [string, () => number[]][] {
-    const out: [string, () => number[]][] = [];
+  /** The frames around a place, from the nearest out, each with a name of its own. */
+  private steps(at: Place): [string, () => Step[]][] {
+    const out: [string, () => Step[]][] = [];
+    const moved = (shift: number[]): Step[] => [{ scale: [1, 1], turn: 0, shift: shift as [number, number], undone: false }];
     let inside = at !== null && at < 0;
     for (let j = at === null ? null : at < 0 ? -1 - at : at; j !== null; j = this.parent(j), inside = true) {
       const id = j;
       const { kind } = this.objects[id]!;
       if (!this.slots[id]!.has("shift-x") || kind === "scene" || kind === "canvas") continue;
-      if (inside && kind === "motif") out.push([`origin ${id}`, () => this.origin(id)]);
-      if (inside && this.isFixedSize(id)) out.push([`pixels ${id}`, () => [0, 0, 0, 0, 0, 0]]);
-      out.push([`frame ${id}`, () => this.local(id)]);
+      if (inside && kind === "motif") out.push([`origin ${id}`, () => moved(this.origin(id).slice(4))]);
+      // From outside a fixed-size group, each of its members is at its shift.
+      if (inside && this.isFixedSize(id)) out.push([`pixels ${id}`, () => [{ scale: [0, 0], turn: 0, shift: [0, 0], undone: false }]]);
+      out.push([`frame ${id}`, () => [this.frameStep(id), ...moved(this.placeInRow(id))]]);
     }
     return out;
   }
 
   /**
-   * The transform that converts a point from one place to another (docs/spec/evaluation.md, rule
-   * point-reads): the frames around the container that are not around the expression, from the
-   * nearest out, and then those around the expression that are not around the container undone,
-   * from the outermost in. null when there is nothing to convert.
+   * What converts a point from one place to another (docs/spec/evaluation.md, rule point-reads): the
+   * frames around the container that are not around the expression, from the nearest out, and then
+   * those around the expression that are not around the container undone, from the outermost in. null
+   * when there is nothing to convert.
    */
-  private between(from: Place, to: Place): number[] | null {
+  private between(from: Place, to: Place): Parts | null {
     if (from === to) return null;
     const make = () => {
       const [a, b] = [this.steps(from), this.steps(to)];
@@ -2070,13 +2079,13 @@ export class Runtime {
         a.pop();
         b.pop();
       }
-      if (a.length === 0 && b.length === 0) return null;
       // One pixel has no size in the scene until a canvas draws it, so what a fixed-size group
       // holds reads a point from outside as if its units were those of the scene.
-      const back = b.filter(([name]) => !name.startsWith("pixels")).map(([, step]) => step());
-      const m = compose(...a.map(([, step]) => step()));
-      const undone = back.length === 0 ? m : compose(m, invert(compose(...back)));
-      return undone.every((x, i) => x === [1, 0, 0, 1, 0, 0][i]) || undone.some((x) => !Number.isFinite(x)) ? null : undone;
+      const back = b.filter(([name]) => !name.startsWith("pixels")).flatMap(([, step]) => step());
+      // A frame with a scale of 0 cannot be undone.
+      if (back.some((s) => s.scale[0] === 0 || s.scale[1] === 0)) return null;
+      const parts = partsOf([...a.flatMap(([, step]) => step()), ...back.reverse().map((s) => ({ ...s, undone: true }))]);
+      return parts.length === 0 ? null : parts;
     };
     // While a row is measured its members are not at their places, so nothing is kept then.
     return this.unplaced.size > 0 ? make() : this.keep(this.moves, `${from} ${to}`, make);
@@ -2106,7 +2115,7 @@ export class Runtime {
     const m = this.between(from, to);
     if (m === null) return v;
     if (v instanceof Tagged) return new Tagged(v.kind, this.converted(v.value, from, to));
-    const one = (p: unknown) => (isPoint(p) ? withinLimit(apply(m, p)) : p);
+    const one = (p: unknown) => (isPoint(p) ? withinLimit(moved(m, p as [number, number])) : p);
     return isPoint(v) ? one(v) : (v as unknown[]).map(one);
   }
 

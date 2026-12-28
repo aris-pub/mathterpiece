@@ -58,6 +58,5 @@ class TestFormulaDefaults:
         assert free(d, "f.a", "padding") == 1
         assert free(d, "f.b", "padding") == 3
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.117: the compiler accepts it")
     def test_defaults_with_no_items(self):
         compile_error(f"(formula f {TEX} (defaults))")

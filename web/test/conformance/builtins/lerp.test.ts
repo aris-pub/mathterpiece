@@ -15,7 +15,7 @@ describe("rule none-propagates: lerp", () => {
   });
 
   it("is none for each item that is none", () => {
-    const [, v] = live("(list[color|none] a {none #'red'}) (list[color|none] v (lerp a {none #'red'} 0.5))");
+    const [, v] = live("(list[color|none] a {none #'red'} (length 2)) (list[color|none] v (lerp a {none #'red'} 0.5))");
     expect(v("v")).toEqual([null, "#ff0000ff"]);
   });
 });

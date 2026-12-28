@@ -14,7 +14,6 @@ class TestNoNoneInCombinedLists:
     def test_a_sum_of_the_items_that_are_not_none(self):
         accepted(INVERSE + "(real v (sum (somes {1 (f 0)})))")
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.120: the compiler accepts it")
     def test_sorted_on_a_list_whose_items_may_be_none(self):
         compile_error(XS + "(list[real|none] ys (sorted xs (fn ((real x)) x)))")
 

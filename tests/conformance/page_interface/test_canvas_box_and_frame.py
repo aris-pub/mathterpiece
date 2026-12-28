@@ -23,7 +23,6 @@ class TestCanvasViewBox:
         assert not o.get("fit")
         assert [o["attrs"][a]["free"] for a in BOX] == [-3, -2, 6, 4]
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.119: the compiler accepts part of a box")
     @pytest.mark.parametrize(
         "given", [["x"], ["width"], ["x", "width"], ["x", "y", "width"], ["y", "width", "height"]]
     )

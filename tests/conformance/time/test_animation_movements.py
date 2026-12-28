@@ -25,7 +25,6 @@ class TestAnimationMovements:
     def test_a_parameter_with_no_argument_is_replaced_by_its_default(self):
         same_meaning(button("(pulse 2)", PULSE), button("(move k (to 1) (duration 2))", PULSE))
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.110: (pulse) is a compile error")
     def test_a_parameter_with_no_default_and_no_argument_holds_the_default_of_its_type(self):
         same_meaning(button("(pulse)", PULSE), button("(pulse 0)", PULSE))
 

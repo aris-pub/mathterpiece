@@ -237,7 +237,7 @@ class TestSugarRewrites:
 
     def test_a_use_of_an_animation_with_too_few_arguments(self):
         compile_error(
-            "(real k 0) (animation pulse ((real t)) (move k (to t) (duration 1)))"
+            "(scene s (circle c (r 1))) (animation pulse ((circle d)) (move d.r (to 2)))"
             " (button b (pulse))"
         )
 

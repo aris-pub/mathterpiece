@@ -439,6 +439,11 @@ class Evaluator:
 
     def read(self, node: Form, env):
         whole_node, key = node.items[1], node.items[2]
+        if isinstance(key, StrLit) and key.value == "name" and isinstance(whole_node, Ref):
+            d = self.decls.get(whole_node.decl)
+            if d is not None and d.kind in ("movement", "func"):
+                # The value of a movement or of a function holds no name.
+                return d.text
         try:
             whole = self.evaluate(whole_node, env)
         except NotKnown:
@@ -529,6 +534,19 @@ class Evaluator:
             count = math.floor(Fraction(args[0]) * n - Fraction(at)) + 1
             return min(n, max(0, count)) / n
         raise NotKnown
+
+    def same_object(self, a: Node, b: Node, args: list) -> bool | None:
+        """Whether two expressions evaluate to one object (Rule identity), or None when neither
+        evaluates to a movement or a record. Each evaluation of a (move …) or of a (rec …) creates
+        an object of its own."""
+        if not any(_is_object(v) for v in args):
+            return None
+        if isinstance(a, Ref) and isinstance(b, Ref) and a.decl == b.decl:
+            return True
+        if isinstance(a, Ref) and isinstance(b, Ref):
+            # A let name or a parameter may name what the other names.
+            raise NotKnown
+        return False
 
     def builtin(self, name: str, args: list, named: dict):
         if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
@@ -799,6 +817,12 @@ LIST_FUNCTIONS = frozenset(
     """range map where first sorted reversed reduce sum count any all joined flattened somes has?
     index repeated slice distinct""".split()
 )
+
+
+def _is_object(v) -> bool:
+    if isinstance(v, tuple) and v[:1] == ("movement",):
+        return True
+    return isinstance(v, dict) and v.keys() != {"family", "style", "weight", "size"}
 
 
 def _equal(a, b) -> bool:

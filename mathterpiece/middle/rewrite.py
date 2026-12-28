@@ -506,17 +506,32 @@ class _Rewriter:
         pos = form.pos
         if len(form.items) < 2:
             raise CompileError("a palette takes a name", pos, rules=("sugar-rewrites",))
-        colors = []
-        for item in form.items[2:]:
-            if _head(item) == "doc":
-                colors.append(item)
-                continue
-            if not (isinstance(item, Form) and len(item.items) == 2 and _plain(item.items[0])):
+
+        def colors(items) -> list[Node]:
+            out = []
+            for item in items:
+                head = _head(item)
+                if head == "doc":
+                    out.append(item)
+                elif head == "let" and len(item.items) > 1:
+                    out.append(Form((*item.items[:2], *colors(item.items[2:])), item.pos))
+                elif head == "foreach" and len(item.items) > 2:
+                    # (foreach NAME LIST ITEM…), or (foreach ((NAME LIST) …) ITEM…).
+                    k = 2 if isinstance(item.items[1], Form) else 3
+                    out.append(Form((*item.items[:k], *colors(item.items[k:])), item.pos))
+                else:
+                    out.append(color(item))
+            return out
+
+        def color(item: Node) -> Node:
+            named = isinstance(item, Form) and len(item.items) == 2
+            if not named or not (_plain(item.items[0]) or _head(item.items[0]) == "name"):
                 raise CompileError(
                     "each item of a palette is (NAME COLOR)", item.pos, rules=("sugar-rewrites",)
                 )
-            colors.append(_form(item.pos, "color", *item.items))
-        return _form(pos, "record", form.items[1], *colors)
+            return _form(item.pos, "color", *item.items)
+
+        return _form(pos, "record", form.items[1], *colors(form.items[2:]))
 
     def sugar_parametric(self, form: Form) -> Node:
         pos = form.pos

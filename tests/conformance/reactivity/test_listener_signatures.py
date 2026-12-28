@@ -270,7 +270,6 @@ class TestAnIfOfInstantsAsTheMovementOfAGesture:
 
 @rule("listener-signatures")
 class TestOneListenerOfAKindPerSource:
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.135: the compiler accepts it")
     def test_two_clicks_on_one_shape(self):
         compile_error(
             "(real k 0) (scene s (circle c (r 1)))"

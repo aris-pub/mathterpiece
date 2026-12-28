@@ -42,7 +42,6 @@ class TestNoneAtKnownInputs:
     def test_rand_with_known_bounds_in_the_wrong_order(self, src):
         compile_error(src)
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.121: the compiler accepts it")
     @pytest.mark.parametrize(
         "src",
         [
@@ -54,7 +53,6 @@ class TestNoneAtKnownInputs:
     def test_a_random_call_that_is_none_whatever_its_seed(self, src):
         compile_error(src)
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.121: the compiler rejects it")
     @pytest.mark.parametrize("call", ["(/ 1 (f 0))", "(sqrt (f 0))"])
     def test_an_argument_that_is_none_is_not_an_error(self, call):
         assert value(INVERSE + f"(real|none v {call})", "v") is None

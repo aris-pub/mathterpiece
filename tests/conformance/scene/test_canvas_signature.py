@@ -31,7 +31,7 @@ class TestCanvasSignature:
         accepted(SCENE + "(canvas v (shift [1 2]) s)")
 
     def test_a_canvas_with_no_items(self):
-        assert canvas(mtpc(SCENE + "(canvas v)"))["items"] == []
+        compile_error(SCENE + "(canvas v)")
 
     def test_the_items_and_the_listeners(self):
         accepted(

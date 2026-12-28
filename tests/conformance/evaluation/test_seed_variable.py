@@ -45,37 +45,15 @@ BLOB = (
 
 
 @rule("seed-variable")
-class TestASeedParameterOfAMotif:
-    # A parameter is free, bound or const as a variable whose value is its argument (Rule
-    # motif-shapes), and only a free variable of type rand-seed is a seed.
-    @pytest.mark.parametrize("arg", ["", "(s 3)", "(s free@dots)", "(s free@(+ k 1))"])
-    def test_a_free_parameter_is_a_seed(self, arg):
-        accepted(RAND + BLOB + f" (scene sc (blob b {arg}))")
-
-    def test_a_random_value_follows_the_parameter(self):
-        d = mtpc(RAND + BLOB + " (scene sc (blob b (s 3)))")
-        b, c = (next(i for i, o in enumerate(d["objects"]) if o.get("name") == n) for n in "bc")
-        assert d["objects"][c]["attrs"]["x"]["bound"][4] == [b, "s"]
-
-    @pytest.mark.parametrize("arg", ["(s dots)", "(s (+ k 1))", "(s const@3)", "(s const@k)"])
-    def test_a_bound_or_const_parameter_is_not_a_seed(self, arg):
+class TestAParameterOfAMotif:
+    @pytest.mark.parametrize("arg", ["", "(s 3)", "(s dots)", "(s free@dots)", "(s const@3)"])
+    def test_it_is_not_a_seed(self, arg):
         compile_error(RAND + BLOB + f" (scene sc (blob b {arg}))")
 
-    def test_a_const_default_is_not_a_seed(self):
-        compile_error(
-            RAND + BLOB.replace("(rand-seed s 0)", "(rand-seed s const@0)") + " (scene sc (blob b))"
-        )
-
-    def test_a_parameter_that_is_not_used_as_a_seed_may_be_bound(self):
+    def test_it_may_be_read_as_a_number(self):
         src = "(rand-seed dots 1) (motif m ((rand-seed s 0)) (circle c (r 1) (x s)))"
         accepted(RAND + src + " (scene sc (m b (s dots)))")
 
-
-@rule("seed-variable")
-class TestSeedOfAMotifParameter:
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.134: the compiler accepts it")
-    def test_a_motif_parameter_is_not_a_seed(self):
-        compile_error(
-            RAND + "(motif m ((rand-seed q 1)) (circle c (r (rand 0 1 (seed q)))))"
-            " (scene s (m d)) (canvas v s)"
-        )
+    def test_the_body_uses_a_seed_of_the_file(self):
+        src = "(rand-seed dots 1) (motif m () (circle c (r 1) (x (rand 0 1 (seed dots)))))"
+        accepted(RAND + src + " (scene sc (m b))")

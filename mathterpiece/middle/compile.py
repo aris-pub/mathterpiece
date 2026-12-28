@@ -5,6 +5,7 @@ from pathlib import Path
 
 from mathterpiece.middle.lower import lower
 from mathterpiece.middle.prove import prover
+from mathterpiece.middle.reads import check_reads
 from mathterpiece.middle.resolve import resolve
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.middle.writers import check as check_writers
@@ -27,4 +28,7 @@ def prove_forms(forms: tuple, path: Path | None = None) -> tuple:
 
 def compile_forms(forms: tuple, path: Path | None = None) -> Model:
     """The model of parsed forms, by the steps after parsing."""
-    return lower(*prove_forms(forms, path))
+    model = lower(*prove_forms(forms, path))
+    # A check of the prove step that needs the copies of motifs and foreach forms.
+    check_reads(model)
+    return model

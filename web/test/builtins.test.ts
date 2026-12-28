@@ -89,7 +89,7 @@ describe("sign (mtp-a5np)", () => {
 describe("the product past the largest binary64 number", () => {
   it("is exact, rounded once and clamped once", () => {
     expect(BUILTINS["*"]!(1e150, 1e150, 1e150, 1e-310)).toBe(9.999999999999969e139);
-    expect(BUILTINS["*"]!(1e-200, 1e-200, 1e200, 1e200)).toBe(1);
+    expect(BUILTINS["*"]!(1e-200, 1e-200, 1e200, 1e200)).toBe(0.9999999999999999);
     expect(BUILTINS["*"]!(1e150, 1e150)).toBe(1e150);
   });
 

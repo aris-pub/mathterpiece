@@ -20,3 +20,13 @@ class TestObjects:
 
     def test_a_function_has_its_name(self):
         accepted("(func f ((real x)) x) (string v f.name)")
+
+
+@rule("objects")
+class TestTheNameOfEachObject:
+    def test_a_movement_and_a_record_have_their_names(self):
+        assert (
+            accepted("(movement t none (duration 1)) (string v t.name)").get("v").value.value == "t"
+        )
+        assert accepted("(record r (real a 1)) (string v r.name)").get("v").value.value == "r"
+        compile_error("(record r (real a 1)) (real v r.name)")

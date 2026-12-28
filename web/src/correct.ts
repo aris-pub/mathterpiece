@@ -667,6 +667,120 @@ function wholePower(x: Frac, y: Frac, n: number): [number, number] {
   return [part(re), part([-im[0], im[1]])];
 }
 
+/** One step of the way of a point from the coordinates of one shape to those of another: the frame of a
+ * shape, which scales, turns by degrees and then shifts, or, undone, the reverse. */
+export interface Step {
+  scale: readonly [number, number];
+  turn: number;
+  shift: readonly [number, number];
+  undone: boolean;
+}
+
+/** The steps of one step, each of one kind, in the order in which they apply. */
+type Part = { by: "scale" | "over" | "shift" | "turn"; x: number; y: number };
+
+export function partsOf(steps: Step[]): Part[] {
+  const out: Part[] = [];
+  for (const { scale, turn, shift, undone } of steps) {
+    const own: Part[] = [];
+    if (scale[0] !== 1 || scale[1] !== 1) own.push({ by: undone ? "over" : "scale", x: scale[0], y: scale[1] });
+    if (turn % 360 !== 0) own.push({ by: "turn", x: undone ? -turn : turn, y: 0 });
+    if (shift[0] !== 0 || shift[1] !== 0) own.push({ by: "shift", x: undone ? -shift[0] : shift[0], y: undone ? -shift[1] : shift[1] });
+    out.push(...(undone ? own.reverse() : own));
+  }
+  return out;
+}
+
+function pairOver(a: Pair, b: number): Pair {
+  const q = a[0] / b;
+  const back = productOf(q, b);
+  const rest = addPairs(a, [-back[0], -back[1]]);
+  return sumOf(q, rest[0] / b);
+}
+
+/** A point after some parts, each coordinate exact and rounded once (docs/spec/evaluation.md, rules
+ * point-reads and number-limit). */
+export function moved(parts: Part[], [x, y]: readonly [number, number]): [number, number] {
+  return movedByPairs(parts, x, y) ?? movedExactly(parts, x, y);
+}
+
+function movedByPairs(parts: Part[], x: number, y: number): [number, number] | null {
+  let [px, py]: [Pair, Pair] = [
+    [x, 0],
+    [y, 0],
+  ];
+  // The largest size on the way, which bounds the error of what is left after a difference.
+  let most = 0;
+  for (const p of parts) {
+    if (p.by === "scale") [px, py] = [multiplyPairs(px, [p.x, 0]), multiplyPairs(py, [p.y, 0])];
+    else if (p.by === "over") [px, py] = [pairOver(px, p.x), pairOver(py, p.y)];
+    else if (p.by === "shift") {
+      most = Math.max(most, Math.abs(p.x), Math.abs(p.y));
+      [px, py] = [addPairs(px, [p.x, 0]), addPairs(py, [p.y, 0])];
+    } else {
+      const [s, c] = [turnPart(p.x, 0), turnPart(p.x, 1)];
+      if (!s || !c) return null;
+      const [cx, sx, cy, sy] = [multiplyPairs(c, px), multiplyPairs(s, px), multiplyPairs(c, py), multiplyPairs(s, py)];
+      [px, py] = [addPairs(cx, [-sy[0], -sy[1]]), addPairs(sx, cy)];
+    }
+    const size = Math.max(Math.abs(px[0]), Math.abs(py[0]));
+    if (p.by === "scale" || p.by === "over") most *= p.by === "scale" ? Math.max(Math.abs(p.x), Math.abs(p.y)) : 1 / Math.min(Math.abs(p.x), Math.abs(p.y));
+    most = Math.max(most, size);
+    if (!(most < 1e290) || (size !== 0 && size < 1e-200)) return null;
+  }
+  const e = most * PAIR_ERROR;
+  const done = ([hi, lo]: Pair): number | null => (hi + (lo - e) === hi && hi + (lo + e) === hi ? hi + 0 : null);
+  const [a, b] = [done(px), done(py)];
+  return a === null || b === null ? null : [a, b];
+}
+
+/** The sine or the cosine of an angle as a pair, exact at the multiples of 30 that have one. */
+function turnPart(deg: number, part: number): Pair | null {
+  const twice = halves(deg)[part]!;
+  return twice === null ? pairDegrees(deg, part) : [twice / 2, 0];
+}
+
+function movedExactly(parts: Part[], x: number, y: number): [number, number] {
+  const right = parts.every((p) => p.by !== "turn" || p.x % 90 === 0);
+  if (right) {
+    let [a, b]: [Frac, Frac] = [frac(x), frac(y)];
+    for (const p of parts) {
+      const [u, v] = [frac(p.x), frac(p.y)];
+      if (p.by === "scale") [a, b] = [times(a, u), times(b, v)];
+      else if (p.by === "over") [a, b] = [over(a[0] * u[1], a[1] * u[0]), over(b[0] * v[1], b[1] * v[0])];
+      else if (p.by === "shift") [a, b] = [plus(a, u), plus(b, v)];
+      else for (let k = (((p.x / 90) % 4) + 4) % 4; k > 0; k--) [a, b] = [[-b[0], b[1]], a];
+    }
+    return [toNumber(a), toNumber(b)];
+  }
+  const at = (w: number): [bigint, bigint, bigint] => {
+    let [a, b, e]: [bigint, bigint, bigint] = [fixed(frac(x), w), fixed(frac(y), w), 1n];
+    for (const p of parts) {
+      const [u, v] = [frac(p.x), frac(p.y)];
+      if (p.by === "shift") [a, b, e] = [a + fixed(u, w), b + fixed(v, w), e + 1n];
+      else if (p.by === "turn") {
+        const [s, c, es] = degrees(u, w);
+        const W = BigInt(w);
+        const size = max(abs(a), abs(b)) + e;
+        [a, b, e] = [(c * a - s * b) >> W, (s * a + c * b) >> W, 2n * e + ((2n * size * es) >> W) + 2n];
+      } else {
+        const [m, n]: [Frac, Frac] = p.by === "scale" ? [u, v] : [over(u[1], u[0]), over(v[1], v[0])];
+        const more = max(fixed([abs(m[0]), m[1]], 0), fixed([abs(n[0]), n[1]], 0)) + 1n;
+        [a, b, e] = [floorDiv(a * m[0], m[1]), floorDiv(b * n[0], n[1]), e * more + 1n];
+      }
+    }
+    return [a, b, e];
+  };
+  const one = (k: 0 | 1): number =>
+    rounded((w) => {
+      const found = at(w);
+      // Closer to 0 than this, it is 0: the coordinates are sums of a few products.
+      if (w > 1500 && abs(found[k]) >> BigInt(w - 1200) === 0n) return [[0n, 1n], [0n, 1n]];
+      return span([found[k], found[2]], w);
+    });
+  return [one(0), one(1)];
+}
+
 /** The exact value of an expression on fractions, rounded once. */
 export const once = (value: Frac): number => toNumber(value);
 
