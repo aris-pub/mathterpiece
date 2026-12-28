@@ -411,7 +411,7 @@ class Reading(Transformer):
     def slice_brackets(self, c):
         colon = next(i for i, x in enumerate(c) if isinstance(x, Token) and x.type == "COLON")
         start = next((x for x in c[:colon] if not isinstance(x, Token)), None)
-        end = next((x for x in c[colon + 1:] if not isinstance(x, Token)), None)
+        end = next((x for x in c[colon + 1 :] if not isinstance(x, Token)), None)
         # The parser writes N[A:B] as the part (: A B), with none for an end that is left out.
         return Form((Name((":",)), start or NoneLit(), end or NoneLit()))
 

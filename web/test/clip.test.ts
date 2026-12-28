@@ -31,10 +31,10 @@ describe("clipping a container", () => {
 
   it("cuts the container's box to the clip's, and follows the clip as it changes", () => {
     const rt = load("clip");
-    expect(rt.box(rt.id("g"), null)).toEqual([-1, -1, 3, 1]);
+    expect(rt.box(rt.id("g"))).toEqual([-1, -1, 3, 1]);
     expect(rt.value(rt.id("under"), "pos")).toEqual([1, -1]);
     rt.write(rt.id("h"), null, 4);
-    expect(rt.box(rt.id("g"), null)).toEqual([-1, -2, 3, 2]);
+    expect(rt.box(rt.id("g"))).toEqual([-1, -2, 3, 2]);
     expect(rt.value(rt.id("under"), "pos")).toEqual([1, -2]);
   });
 
@@ -43,7 +43,7 @@ describe("clipping a container", () => {
     // Both circles move to x 24 in the scene, wholly right of the clip, which keeps -1 to 3.
     rt.write(rt.id("a"), "x", 23);
     rt.write(rt.id("b"), "x", 23);
-    expect(rt.box(rt.id("g"), null)).toEqual([3, -1, 3, 1]);
+    expect(rt.box(rt.id("g"))).toEqual([3, -1, 3, 1]);
   });
 });
 
@@ -56,6 +56,6 @@ describe("clipping a shape declared with a motif", () => {
     const rect = svg.querySelector(`clipPath[id="${id}"] rect`)!;
     expect(["x", "y", "width", "height"].map((a) => rect.getAttribute(a))).toEqual(["-2", "-1", "4", "2"]);
     expect(svg.querySelectorAll(`[data-mtp-id="${rt.id("window")}"]`)).toHaveLength(0);
-    expect(rt.box(rt.id("d"), null)).toEqual([-1, -1, 3, 1]);
+    expect(rt.box(rt.id("d"))).toEqual([-1, -1, 3, 1]);
   });
 });

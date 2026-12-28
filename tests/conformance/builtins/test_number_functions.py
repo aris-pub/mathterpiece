@@ -6,6 +6,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from mathterpiece.colors import from_channels
+
 from ..support import examples
 from ._shared import (
     Fraction,
@@ -239,7 +241,8 @@ class TestLerp:
         assert value("(point v (lerp [0 0] [10 20] 3))", "v") == (10, 20)
 
     def test_colors(self):
-        assert value("(color v (lerp #'000000' #'ffffff' 0.5))", "v") == "#808080ff"
+        half = value("(color v (lerp #'000000' #'ffffff' 0.5))", "v")
+        assert half == from_channels([0.5, 0.5, 0.5, 1])
         assert value("(color v (lerp #'000000' #'ffffff' 2))", "v") == "#ffffffff"
 
     def test_a_color_that_is_none_gives_none(self):

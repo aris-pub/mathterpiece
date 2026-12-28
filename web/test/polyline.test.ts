@@ -46,7 +46,7 @@ describe("polylines and polygons", () => {
 
   it("have the box around their points, for placement", () => {
     const rt = load("polyline");
-    expect(rt.box(rt.id("q"), null)).toEqual([0, 0, 4, 2]);
+    expect(rt.box(rt.id("q"))).toEqual([0, 0, 4, 2]);
     expect(rt.value(rt.id("c"), "pos")).toEqual([4, 2]);
   });
 
@@ -54,6 +54,6 @@ describe("polylines and polygons", () => {
     const rt = load("polyline");
     const path = draw(rt, rt.id("v")).querySelector("clipPath")!;
     expect(path.firstElementChild!.tagName).toBe("polygon");
-    expect(rt.box(rt.id("g"), null)).toEqual([0, 0, 2, 2]);
+    expect(rt.box(rt.id("g"))).toEqual([0, 0, 2, 2]);
   });
 });

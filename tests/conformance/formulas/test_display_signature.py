@@ -27,9 +27,7 @@ class TestDisplaySignature:
         assert obj(mtpc(src), "d")["as"] == "inline"
 
     def test_a_kind_that_a_control_writes_to_is_an_error(self):
-        e = refused(
-            "(string k 'block') " + FORMULA + "(display d f (kind k)) (text-field t k)"
-        )
+        e = refused("(string k 'block') " + FORMULA + "(display d f (kind k)) (text-field t k)")
         assert "display-signature" in e.rules
         assert "known when compiling" in str(e)
 

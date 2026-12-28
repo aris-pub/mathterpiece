@@ -94,7 +94,7 @@ describe("drawing again", () => {
         .flatMap((o, i) =>
           Object.entries({ ...(o.value ? { "": o.value } : {}), ...(o.attrs ?? {}) }).map(([a, p]) => [i, a === "" ? null : a, p] as const),
         )
-        .filter(([i, a, p]) => "free" in p && !p.fixed && typeof rt.value(i, a) === "number")
+        .filter(([i, a, p]) => "free" in p && typeof rt.value(i, a) === "number")
         .slice(0, 6);
       for (const [i, a] of free) {
         rt.write(i, a, (rt.value(i, a) as number) + 1);

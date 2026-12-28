@@ -53,9 +53,9 @@ describe("arcs", () => {
 
   it("have the box around the arc itself", () => {
     const { rt } = drawn();
-    expect(close(rt.box(rt.id("quarter"), null)!)).toEqual([0, 0, 2, 2]);
-    expect(close(rt.box(rt.id("slanted"), null)!)).toEqual(close([-Math.SQRT2, Math.SQRT2, Math.SQRT2, 2]));
-    expect(close(rt.box(rt.id("whole"), null)!)).toEqual([-2, -2, 2, 2]);
+    expect(close(rt.box(rt.id("quarter"))!)).toEqual([0, 0, 2, 2]);
+    expect(close(rt.box(rt.id("slanted"))!)).toEqual(close([-Math.SQRT2, Math.SQRT2, Math.SQRT2, 2]));
+    expect(close(rt.box(rt.id("whole"))!)).toEqual([-2, -2, 2, 2]);
   });
 });
 
@@ -82,14 +82,14 @@ describe("rings", () => {
 
   it("have the box around both edges", () => {
     const { rt } = drawn();
-    expect(close(rt.box(rt.id("band"), null)!)).toEqual([0, 0, 2, 2]);
-    expect(close(rt.box(rt.id("thin"), null)!)).toEqual(close([0.5, 0.5, Math.sqrt(3), Math.sqrt(3)]));
-    expect(close(rt.box(rt.id("annulus"), null)!)).toEqual([-2, -2, 2, 2]);
+    expect(close(rt.box(rt.id("band"))!)).toEqual([0, 0, 2, 2]);
+    expect(close(rt.box(rt.id("thin"))!)).toEqual(close([0.5, 0.5, Math.sqrt(3), Math.sqrt(3)]));
+    expect(close(rt.box(rt.id("annulus"))!)).toEqual([-2, -2, 2, 2]);
   });
 
   it("clip a container", () => {
     const { rt, svg } = drawn();
     expect(svg.querySelector("clipPath")!.firstElementChild!.tagName).toBe("path");
-    expect(close(rt.box(rt.id("g"), null)!)).toEqual([-3, -3, 3, 3]);
+    expect(close(rt.box(rt.id("g"))!)).toEqual([-3, -3, 3, 3]);
   });
 });

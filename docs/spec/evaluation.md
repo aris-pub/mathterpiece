@@ -380,13 +380,6 @@ So `(rgb 0.5 0 0).r` is 0.5, `(= (rgb 0.5 0 0) (rgb 0.501 0 0))` is false, and e
 `r`, `g` and `b` of `(mix #'000000' #'050505' 0.5)` is 2.5 / 255. The hex digits `80` of `#'800000'`
 stand for the channel 128 / 255.
 
-:::{admonition} Code differs
-:class: note
-The compiler and the runtime hold each channel as one of the 256 values k / 255: `(rgb 0.5 0 0).r`
-is 128 / 255, and `mix` rounds each channel to the nearest such value, with halves up. Bead
-mtp-ydd4.7.133.
-:::
-
 ### Colormaps
 
 This rule exists to fix the arguments of a colormap and the position of each of its colors.

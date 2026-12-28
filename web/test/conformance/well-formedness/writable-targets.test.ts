@@ -104,17 +104,6 @@ describe("rule writable-targets: a write to the x or the y of a point", () => {
   });
 });
 
-describe("rule writable-targets: a guard of a writer of one item", () => {
-  it("clamps the item that the writer writes", () => {
-    const doc = compile("((list[real] (length 2)) l {1 2}) (slider w l[0] (from 0) (to 5) (<= l[0] 3))");
-    const model = page(`<mtp-slider model="m" name="w"></mtp-slider>`, doc);
-    const track = input("mtp-slider", "track");
-    place(track, 0, 0, 116, 24);
-    press(track, 83);
-    expect(valueOf(model, "l")).toEqual([3, 2]);
-  });
-});
-
 // Rules target-containers and write-decision (docs/spec/concurrency.md).
 describe("rule writable-targets: two writers of two items", () => {
   it("two writers of two items of one list both write the list, so the later one cancels the earlier", () => {

@@ -21,6 +21,7 @@ import {
   valueOf,
   variable,
 } from "./shared.ts";
+import type { Entry } from "../../build.ts";
 
 // The variables that the controls below write, at these positions.
 const VARS = [
@@ -35,7 +36,7 @@ const [K, THETA, WORD, CURVES, B, HI] = [0, 1, 2, 3, 4, 5];
 
 // Each new kind of control, with the given label and further keys, and the input that the reader
 // uses first.
-const KINDS: [string, (label: string, more?: object) => object, string][] = [
+const KINDS: [string, (label: string, more?: object) => Entry, string][] = [
   [
     "slider",
     (label, more = {}) =>

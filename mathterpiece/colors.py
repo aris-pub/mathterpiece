@@ -239,7 +239,7 @@ def from_channels(written: list) -> str:
     steps = [round(c * 255) for c in cs]
     if all(k / 255 == c for k, c in zip(steps, cs, strict=True)):
         return "#" + "".join(f"{k:02x}" for k in steps)
-    r, g, b, a = (repr(c) for c in cs)
+    r, g, b, a = (repr(c).removesuffix(".0") for c in cs)
     return f"{REAL}{r} {g} {b} / {a})"
 
 

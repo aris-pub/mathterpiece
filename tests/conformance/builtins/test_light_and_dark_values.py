@@ -1,9 +1,9 @@
 """Conformance tests of the rule light-and-dark-values (docs/spec/builtins.md).
 
-A color whose light value and dark value differ is written "light-dark(#rrggbbaa, #rrggbbaa)" in
-the .mtpc (docs/spec/compiled-format.md), and a color whose two values are the same as one
-"#rrggbbaa"."""
+The compiler holds a color whose light value L and dark value D differ as "light-dark(L, D)", and a
+color whose two values are the same as that one value."""
 
+from mathterpiece.colors import from_channels
 from mathterpiece.errors import CompileError
 from mathterpiece.middle.compile import prove_forms
 from mathterpiece.parse import parse
@@ -14,22 +14,30 @@ BLACK_WHITE = "(light-dark #'000000' #'ffffff')"
 WHITE_BLACK = "(light-dark #'ffffff' #'000000')"
 
 
+def gray(x: float) -> str:
+    return from_channels([x, x, x, 1])
+
+
+def both(light: str, dark: str) -> str:
+    return f"light-dark({light}, {dark})"
+
+
 @rule("light-and-dark-values")
 class TestLightAndDarkValues:
     def test_mix_mixes_the_light_values_and_the_dark_values_apart(self):
         expr = f"(mix {BLACK_WHITE} {WHITE_BLACK} 0.25)"
-        assert value(f"(color v {expr})", "v") == "light-dark(#404040ff, #bfbfbfff)"
+        assert value(f"(color v {expr})", "v") == both(gray(0.25), gray(0.75))
 
     def test_a_color_with_one_value_is_mixed_with_both(self):
         expr = f"(mix {BLACK_WHITE} #'ffffff' 0.5)"
-        assert value(f"(color v {expr})", "v") == "light-dark(#808080ff, #ffffffff)"
+        assert value(f"(color v {expr})", "v") == both(gray(0.5), gray(1))
 
     @pytest.mark.parametrize(
         "expr, expected",
         [
-            (f"(tint {BLACK_WHITE} 0.5)", "light-dark(#808080ff, #ffffffff)"),
-            (f"(shade {BLACK_WHITE} 0.5)", "light-dark(#000000ff, #808080ff)"),
-            (f"(lerp {BLACK_WHITE} {WHITE_BLACK} 0.25)", "light-dark(#404040ff, #bfbfbfff)"),
+            (f"(tint {BLACK_WHITE} 0.5)", both(gray(0.5), gray(1))),
+            (f"(shade {BLACK_WHITE} 0.5)", both(gray(0), gray(0.5))),
+            (f"(lerp {BLACK_WHITE} {WHITE_BLACK} 0.25)", both(gray(0.25), gray(0.75))),
         ],
     )
     def test_the_other_functions_on_colors(self, expr, expected):
@@ -41,7 +49,7 @@ class TestLightAndDarkValues:
 
     def test_a_mix_whose_two_values_are_the_same_is_one_color(self):
         expr = f"(mix {BLACK_WHITE} {WHITE_BLACK} 0.5)"
-        assert value(f"(color v {expr})", "v") == "#808080ff"
+        assert value(f"(color v {expr})", "v") == gray(0.5)
 
 
 RED_BLUE = "(light-dark #'red' #'blue')"
@@ -77,7 +85,7 @@ class TestChannelsOfALightDarkColor:
 
     def test_a_mix_whose_two_values_are_the_same_has_channels(self):
         src = f"(color k const@(mix {BLACK_WHITE} {WHITE_BLACK} 0.5)) (real v k.r)"
-        assert value(src, "v") == 128 / 255
+        assert value(src, "v") == 0.5
 
     def test_a_copy_of_a_foreach(self):
         src = (

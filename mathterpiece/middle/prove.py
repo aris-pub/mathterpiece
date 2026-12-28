@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from mathterpiece import colors
+from mathterpiece.colors import is_color as holds_color
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
@@ -457,7 +458,7 @@ def _value_in(v, w: Type, colors: bool) -> bool | None:
     elif _number(b) is not None and number:
         base = v == int(v) if _number(b) == 0 else True
     elif b in (STRING, COLOR) and isinstance(v, str):
-        is_color = colors.is_color(v)
+        is_color = holds_color(v)
         base = (b == COLOR) == is_color if colors else True
     elif b == POINT and isinstance(v, tuple):
         base = True
@@ -3094,10 +3095,11 @@ class _Prover:
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 
-    def with_hint(self, node: Node, hints: list) -> Type:
+    def with_hint(self, node: Node, hints: list, over_items: bool = False) -> Type:
         """The type of a value passed as a function, whose parameters are passed the types given."""
         for f in _fns(node):
-            self.hints_seen[id(f)] = hints
+            if over_items or _untyped(f):
+                self.hints_seen[id(f)] = hints
         return self.expr(node)
 
     def hint_for(self, k: int) -> Type | None:
@@ -5338,7 +5340,7 @@ class _Prover:
             for x, want in zip(items[1:], takes, strict=False):
                 want = without_none(want)
                 if isinstance(want, FuncT) and want.params is not None:
-                    for f in _fns(x):
+                    for f in filter(_untyped, _fns(x)):
                         self.hints_seen[id(f)] = list(want.params)
             args = [
                 self.expr(x)
@@ -6274,16 +6276,16 @@ class _Prover:
                 # and the first parameter of the F of reduce the range of A (Rule
                 # list-function-parameter-ranges).
                 if text != "reduce" or len(args) < 2:
-                    args.append(self.with_hint(x, [items_type]))
+                    args.append(self.with_hint(x, [items_type], over_items=True))
                     continue
                 # A is the type of START and of each result of F, so its range is the range of the
                 # type.
                 a = _strip(without_none(args[1]))
-                t = self.with_hint(x, [a, items_type])
+                t = self.with_hint(x, [a, items_type], over_items=True)
                 result = _strip(without_none(t.result)) if isinstance(t, FuncT) else a
                 if None not in (_number(a), _number(result)) and _number(result) > _number(a):
                     args[1] = a = result
-                    t = self.with_hint(x, [a, items_type])
+                    t = self.with_hint(x, [a, items_type], over_items=True)
                 args.append(t)
             else:
                 t = self.expr(x)
@@ -6297,7 +6299,9 @@ class _Prover:
                 for v in x.items[1:]:
                     # The F of a (key F) is passed each item too.
                     over = text in FN_OVER_ITEMS and items_type is not None
-                    values.append(self.with_hint(v, [items_type]) if over else self.expr(v))
+                    values.append(
+                        self.with_hint(v, [items_type], over_items=True) if over else self.expr(v)
+                    )
                     f = values[-1]
                     if _label(x) == "key" and isinstance(f, FuncT) and has_none(f.result):
                         # Rule list-function-parameter-ranges: a key never evaluates to none.
@@ -7219,6 +7223,12 @@ def _fns(node: Node) -> list[Node]:
     if label == "if" and len(node.items) == 4:
         return _fns(node.items[2]) + _fns(node.items[3])
     return _fns(node.items[-1]) if label == "let" else []
+
+
+def _untyped(f: Form) -> bool:
+    """Whether an fn has a parameter written with no type."""
+    params = f.items[1]
+    return isinstance(params, Def) or any(isinstance(p, Def) for p in params.items)
 
 
 def _with_type_range(t: Type) -> Type:

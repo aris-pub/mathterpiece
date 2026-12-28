@@ -71,4 +71,3 @@ class TestButtonsKnownWhenCompiling:
             "(real k 0) (bool b false) (toggle t b)"
             " (play p (move k (to 1) (duration 1)) (buttons b))"
         )
-

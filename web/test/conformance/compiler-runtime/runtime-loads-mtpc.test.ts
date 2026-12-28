@@ -31,7 +31,7 @@ describe("rule runtime-loads-mtpc: the runtime refuses what it cannot run", () =
         doc as unknown as Doc,
       );
     }).not.toThrow();
-    expect(model!.runtime).toBeFalsy();
+    expect(runtimeOf(model!)).toBeFalsy();
     expect(document.querySelector("mtp-canvas circle")).toBe(null);
     expect(document.querySelector("mtp-readout")!.textContent).not.toContain("k =");
     const errors = [errorIn("mtp-canvas")!, errorIn("mtp-readout")!];
@@ -72,7 +72,7 @@ describe("rule runtime-loads-mtpc: the runtime refuses what it cannot run", () =
     expect(() => {
       model = page(`<mtp-canvas model="m" name="v"></mtp-canvas><mtp-readout model="m" name="r"></mtp-readout>`, doc);
     }).not.toThrow();
-    expect(model!.runtime).toBeFalsy();
+    expect(runtimeOf(model!)).toBeFalsy();
     expect(document.querySelector("mtp-canvas circle")).toBe(null);
     for (const error of [errorIn("mtp-canvas")!, errorIn("mtp-readout")!]) {
       expect(error).toContain("corrupt");
