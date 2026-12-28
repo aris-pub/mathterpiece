@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mathterpiece.errors import CompileError
-from mathterpiece.middle.rewrite import BUILTIN_TYPES
+from mathterpiece.middle.rewrite import BUILTIN_TYPES, _walk
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.nodes import NOPOS, Bar, Form, Name, Node, NoneLit, Pos, StrLit
 from mathterpiece.parse import ParseError, parse
@@ -369,6 +369,16 @@ FUNCTION_ARGUMENTS = {
 FUNCTION_LABELS = {"key": 1, "ease": 1, "path": 3}
 
 
+# The kinds of declaration whose name is, or may be, the name of a type.
+TYPE_KINDS = frozenset({"type", "interface", "motif", "variant", "animation", "import", "file"})
+# The heads whose second item is a name (Rule declared-names).
+NAMED_HEADS = frozenset(
+    """func colormap motif variant animation type interface record scene formula font movement
+    canvas readout display slider range-slider dial number-field text-field toggle select
+    multi-select button play stepper""".split()
+)
+
+
 class _Resolver:
     def __init__(self, library: Path = LIBRARY):
         self.library = library
@@ -674,6 +684,10 @@ class _Resolver:
         head = _head(node)
         first = node.items[0]
         self.no_none_head(node)
+        if len(node.items) < 2 and (head in NAMED_HEADS or head in SHAPE_HEADS):
+            raise CompileError(
+                f"a {head} takes a name, or none for no name", node.pos, rules=("declared-names",)
+            )
         if head == "scene" and not self.scene:
             self.scene, before = True, set(scope.file.names.values())
             self.before_scene = before
@@ -850,15 +864,20 @@ class _Resolver:
             self.seeds.add(self.files[Path("rand")]["seed"])
         return self.files[Path("rand")]
 
-    def params(self, node: Node, outer: _Scope, inner: _Scope) -> Node:
+    def params(self, node: Node, outer: _Scope, inner: _Scope, bare: bool = False) -> Node:
         """A list of parameters (T N DEFAULT?). The types and defaults are read in the scope
-        around the form, so a default never reads another parameter."""
+        around the form, so a default never reads another parameter. bare is true for a fn, whose
+        parameters may be bare names."""
         if not isinstance(node, Form):
             raise CompileError(
                 "expected a list of parameters", getattr(node, "pos", NOPOS), rules=("parameters",)
             )
         out = []
         for p in node.items:
+            if _text(p) and not bare:
+                raise CompileError(
+                    "each parameter is (TYPE NAME DEFAULT?)", p.pos, rules=("parameters",)
+                )
             if _text(p):
                 out.append(inner.add(_text(p), "binding", p.pos))
                 continue
@@ -945,8 +964,21 @@ class _Resolver:
         if isinstance(name, Def):
             self.open.add(name.decl)
         body = _Scope(scope, self)
+        if isinstance(name, Def):
+            for p in node.items[2].items if isinstance(node.items[2], Form) else ():
+                for x in _walk(Form(p.items[2:], p.pos)) if isinstance(p, Form) else ():
+                    if _text(x) == name.text:
+                        raise CompileError(
+                            f"the default of a parameter of {name.text} does not read it",
+                            p.pos,
+                            rules=("declare-before-use",),
+                        )
         params = self.params(node.items[2], scope, body)
         self.keep_arities(name, params)
+        if not any(_head(x) != "doc" for x in node.items[3:]):
+            raise CompileError(
+                "a func takes a name, parameters and a body", node.pos, rules=("functions",)
+            )
         rest = [
             self.expr(x, body) if _head(x) != "doc" else self.item(x, scope) for x in node.items[3:]
         ]
@@ -996,8 +1028,9 @@ class _Resolver:
             [node.items[1], *(x for x in node.items[3:] if not _holds_conditions(x))][1:],
             node.items[3:],
         )
-        name = self.define(node.items[1], scope, "type")
+        # The base comes first, since a type does not read its own name.
         base = self.type_(node.items[2], scope)
+        name = self.define(node.items[1], scope, "type")
         if isinstance(name, Def) and (
             _text(base) == "rand-seed" or isinstance(base, Ref) and base.decl in self.seed_types
         ):
@@ -1030,6 +1063,12 @@ class _Resolver:
                     rules=("interfaces",),
                 )
             label = a.items[1]
+            if _text(label) is None and _head(label) != "name":
+                raise CompileError(
+                    "each item of an interface is (TYPE ATTRIBUTE CONDITION…)",
+                    a.pos,
+                    rules=("interfaces",),
+                )
             self.only_conditions([x for x in a.items[2:] if not _holds_conditions(x)], a.items[2:])
             return Form(
                 (
@@ -1196,7 +1235,7 @@ class _Resolver:
         if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
             # Only a shape may go without a name (Rule variables).
             raise CompileError("a variable takes a name", node.pos, rules=("variables",))
-        type_ = self.type_(first, scope)
+        type_ = first if _text(first) == "list" else self.type_(first, scope)
         name = self.define(node.items[1], scope, "variable")
         if isinstance(name, Def):
             self.open.add(name.decl)
@@ -1208,6 +1247,10 @@ class _Resolver:
             const = any(_head(c) == "const" for c in node.items[3:])
             if seed_type:
                 self.seed_typed.add(name.decl)
+            if seed_type and any(_text(x) in self.random_names(scope) for x in _walk(node)):
+                raise CompileError(
+                    "the value of a seed is no random value", node.pos, rules=("seed-variable",)
+                )
         rest = self.values(node.items[2:], scope)
         if rest:
             rest[0] = self.as_function(rest[0], self.arity(type_), scope)
@@ -1219,6 +1262,12 @@ class _Resolver:
                 # (Rule variables, Rule seed-variable).
                 self.seeds.add(name.decl)
         return Form((type_, name, *rest), node.pos)
+
+    def random_names(self, scope: _Scope) -> set:
+        """The names of the random functions that a source imports by name."""
+        rand = self.files.get(Path("rand"), {})
+        functions = {rand[n] for n in ("rand", "rand-int", "choice", "shuffled") if n in rand}
+        return {t for t, k in scope.file.names.items() if k in functions}
 
     def reads(self, node: Node | None) -> bool:
         """Whether a resolved expression reads a variable or an object."""
@@ -1505,9 +1554,19 @@ class _Resolver:
     def type_(self, node: Node, scope: _Scope) -> Node:
         text = _text(node)
         if text is not None:
+            if text == "list":
+                raise CompileError(
+                    "list with no item type is only the head of a variable: write list[T]",
+                    node.pos,
+                    rules=("type-forms",),
+                )
             if text in BUILTIN_TYPES:
                 return node
-            return scope.lookup(text, node.pos)
+            found = scope.lookup(text, node.pos)
+            decl = self.decls.get(found.decl) if isinstance(found, Ref) else None
+            if decl is not None and decl.kind not in TYPE_KINDS:
+                raise CompileError(f"{text!r} is not a type", node.pos, rules=("type-notation",))
+            return found
         if isinstance(node, NoneLit):
             return node
         if isinstance(node, Bar):
@@ -1519,8 +1578,15 @@ class _Resolver:
         if h == ".":
             # A type through a file, as lib.small.
             return self.expr(node, scope)
+        if h == "type-apply" and len(node.items) > 1 and _text(node.items[1]) in ("list", "func"):
+            args = (self.type_(t, scope) for t in node.items[2:])
+            return Form((*node.items[:2], *args), node.pos)
         if h in ("type-apply", "type-union", "type-intersect", "var-type"):
             return Form((node.items[0], *(self.type_(t, scope) for t in node.items[1:])), node.pos)
+        if h == "modular" and len(node.items) != 4:
+            raise CompileError(
+                "a modular type is (modular T LO HI)", node.pos, rules=("modular-types",)
+            )
         if h == "modular":
             return Form(
                 (
@@ -1572,6 +1638,8 @@ class _Resolver:
         head = _head(node)
         items = node.items
         self.no_none_head(node)
+        if head == "." and len(items) != 3:
+            raise CompileError(". is written (. X K)", node.pos, rules=("form-template",))
         if head == ".":
             key = items[2]
             key = key if isinstance(key, StrLit) else self.expr(key, scope)
@@ -1619,7 +1687,7 @@ class _Resolver:
             if _text(params):
                 p = inner.add(_text(params), "binding", params.pos)
             else:
-                p = self.params(params, scope, inner)
+                p = self.params(params, scope, inner, bare=True)
             return Form((items[0], p, *(self.expr(x, inner) for x in items[2:])), node.pos)
         if head in ("type-apply", "type-union", "type-intersect", "modular"):
             return self.type_(node, scope)

@@ -102,7 +102,7 @@ describe("rule listener-signatures: the movement of an on-drag or an on-pointerm
 
   it("a drag with a group holds both targets against a writer of lower priority", () => {
     const p = page(
-      source(`(on-drag c (as p) ${GROUP}) (on-pointermove (priority 100) (at-once (move k (to 50)) (move j (to 50))))`),
+      source(`(on-drag c (as p) ${GROUP}) (on-pointermove (at-once (move k (to 50)) (move j (to 50))) (priority 100))`),
     );
     p.send("c", "pointerdown", 0, 0);
     p.send(null, "pointermove", 2, -3);

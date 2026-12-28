@@ -18,16 +18,19 @@ SPECIAL = {
     "color-of": (1, "(color-of S)"),
     "point-of": (2, "(point-of X Y)"),
     "is": (2, "(is X T)"),
+    ".": (2, "(. X K)"),
 }
 # Where the body of each head that is no signature starts.
-BODIES = {"motif": 3, "variant": 3, "animation": 3, "func": 3, "let": 2, "foreach": 3, "record": 2}
+BODIES = {"motif": 3, "variant": 3, "animation": 3, "func": 3, "let": 2, "record": 2, "fn": 2}
 # The arguments of (A V) that take more than one value, each with the most that it takes.
 SEVERAL = {"dash": 2}
 
 
-def check_counts(forms, decls: dict) -> None:
+def check_counts(forms, decls: dict, arity: dict) -> None:
+    """arity holds the least and the most positional arguments of each built-in function that has
+    no signature, or whose signature repeats an argument."""
     for form in forms:
-        _check(form, decls)
+        _check(form, decls, arity)
 
 
 def _label(node: Node) -> str | None:
@@ -53,22 +56,27 @@ def _head_kind(node: Form) -> str | None:
     return None
 
 
-def _check(node: Node, decls: dict) -> None:
+def _check(node: Node, decls: dict, arity: dict) -> None:
     if not isinstance(node, Form):
         for x in getattr(node, "items", ()):
-            _check(x, decls)
+            _check(x, decls, arity)
         return
     if node.items:
         label = _label(node)
+        if label == "move" and len(node.items) < 2:
+            _fail("a move takes a target", node)
+        if label == "movement" and _declares(node) and len(node.items) < 3:
+            _fail("a movement takes a target", node)
         if label == "or?" and len(node.items) < 3:
             _fail("or? is written (or? X D)", node)
         if label in SPECIAL and len(node.items) - 1 != SPECIAL[label][0]:
             _fail(f"{label} is written {SPECIAL[label][1]}", node)
         kind = _head_kind(node)
         # (func[R] N PARAMS BODY) has its result type at its head.
-        typed = _label(node.items[0]) == "type-apply" and _declares(node)
+        first = node.items[0]
+        typed = _label(first) == "type-apply" and first.items[1] == Name(("func",))
         for x in node.items[3 if typed else BODIES.get(label, 1) :]:
-            if isinstance(x, Form) and not x.items and label not in ("fn", "rec"):
+            if isinstance(x, Form) and not x.items:
                 _fail("() is an empty list of parameters or of bindings, and no value", x)
         # The prove step checks the arguments of a control and of a listener, by the rules of each.
         page = kind in CONTROLS or kind in LISTENER_HEADS
@@ -76,8 +84,54 @@ def _check(node: Node, decls: dict) -> None:
             _named(node, _merged(kind)["named"])
         elif _is_instance(node, decls):
             _parameters(node)
-    for x in node.items:
-        _check(x, decls)
+        elif isinstance(first, Ref):
+            _call(node, decls.get(first.decl), arity)
+    for k, x in enumerate(node.items):
+        decl = decls.get(x.decl) if isinstance(x, Ref) else None
+        if decl is not None and decl.kind == "file" and not (k == 1 and _label(node) == "."):
+            raise CompileError(
+                f"{x.text} is a file: write {x.text}.NAME for a name in it",
+                x.pos,
+                rules=("import-puts-in",),
+            )
+        _check(x, decls, arity)
+
+
+def _call(node: Form, decl, arity: dict) -> None:
+    """The arguments of a call of a built-in function or of a random function."""
+    text = node.items[0].text
+    if decl is not None and decl.kind == "colormap" and len(node.items) != 2:
+        raise CompileError(
+            "a colormap takes one number", node.pos, rules=("form-types", "colormaps")
+        )
+    if decl is None or decl.kind != "builtin" and decl.pos.line != 0:
+        return
+    sig = _merged(text) if text in SIGNATURES else {"named": {}, "positional": []}
+    given = [x for x in node.items[1:] if _label(x) not in sig["named"]]
+    _named(node, sig["named"])
+    least, most = arity.get(text, (None, None))
+    if least is None and decl.kind == "builtin" and text in SIGNATURES:
+        # A function with several signatures takes the arguments of any of them.
+        slots = [
+            [*s["positional"], *(x for name in s["like"] for x in _merged(name)["positional"])]
+            for s in SIGNATURES[text]
+        ]
+        least = min(sum(x["mult"] in ("", "+") for x in s) for s in slots)
+        many = any(x["mult"] in ("*", "+") for s in slots for x in s)
+        most = 99 if many else max(len(s) for s in slots)
+    if least is not None and not least <= len(given) <= max(most, 99 * (most >= 99)):
+        words = (
+            f"{least}"
+            if least == most
+            else f"{least} or more"
+            if most >= 99
+            else f"{least} to {most}"
+        )
+        raise CompileError(
+            f"({text} …) takes {words} argument{'s' * (words != '1')}",
+            node.pos,
+            rules=("built-ins",),
+        )
 
 
 def _declares(node: Form) -> bool:

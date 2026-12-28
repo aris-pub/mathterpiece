@@ -16,6 +16,8 @@ from mathterpiece.middle import numbers as num
 from mathterpiece.middle.evaluate import ObjectValue
 from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
 from mathterpiece.middle.types import (
+    COLOR,
+    COMPLEX,
     NONE,
     POINT,
     UNKNOWN,
@@ -66,6 +68,14 @@ GROUP_OWN = frozenset(
         "align",
     }
 )
+# The parts of a primitive that a writer may write to by a label (docs/spec/data-model.md).
+VALUE_PARTS = {
+    POINT: ("x", "y", "mod", "arg"),
+    COMPLEX: ("re", "im", "mod", "arg"),
+    COLOR: ("r", "g", "b", "a"),
+}
+# The forms that make a value, which no container holds.
+MADE_VALUES = frozenset({"list-of", "point-of", "color-of", "rec"})
 LITERALS = (IntLit, RatioLit, RealLit, ComplexLit, StrLit, BoolLit, ColorLit, NoneLit)
 SHAPES = frozenset(
     """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
@@ -2084,6 +2094,16 @@ class _Writers:
         t = self.prover.types.get(key) if self.prover is not None else None
         return t is not None and without_none(t) == POINT
 
+    def value_part(self, node: Node, label: str) -> bool:
+        """Whether a label chooses a part of the point, the complex number or the color that a node
+        holds, which is no container of its own."""
+        if label in ("x", "y") and (self.prover is None or self.holds_items(node)):
+            return True
+        if self.prover is None:
+            return False
+        t = base(without_none(self.prover.type_of_node(node)))
+        return label in VALUE_PARTS.get(t, ())
+
     def holds_items(self, node: Node) -> bool:
         """Whether a node holds a point or a list, whose items a writer may write to."""
         return self.held_kind(node) is not None
@@ -2131,6 +2151,12 @@ class _Writers:
         if _label(node) == "." and len(node.items) == 3:
             whole, part = node.items[1], node.items[2]
             self.no_font_target(node)
+            if isinstance(whole, LITERALS) or _label(whole) in MADE_VALUES:
+                self.fail(
+                    "a value that no container holds cannot be written to",
+                    whole,
+                    rules=("writable-targets",),
+                )
             if self.drawn_whole(whole):
                 self.fail(
                     "an object whose attribute is written to must be known when compiling",
@@ -2173,7 +2199,8 @@ class _Writers:
             if isinstance(whole, Ref) and whole.decl in args and self.prover is not None:
                 self.prover.no_drawn_name(args[whole.decl], "the target of a movement")
             self.free_field(node, stand_in)
-            if part.value in ("x", "y") and self.field_of(whole) is not None:
+            in_value = self.value_part(whole, part.value)
+            if in_value and self.field_of(whole) is not None:
                 # The x or the y of a field is a part of the field, as for a variable (Rule
                 # target-containers).
                 return self.target(whole, at, stand_in, args)
@@ -2197,7 +2224,7 @@ class _Writers:
                 # A member of a group, a shape of the body of a motif or a name of a let.
                 around = self.motifs_around(whole, args)
                 return [(*c, around) for c in out] if around else out
-            if (self.is_variable(whole) or self.keys_read(whole)) and part.value in ("x", "y"):
+            if (self.is_variable(whole) or self.keys_read(whole)) and in_value:
                 # The x or the y of a point variable is a part of that variable, written with the
                 # coordinate that coordinate() gives (Rule target-containers).
                 return self.target(whole, at, stand_in)
@@ -2205,7 +2232,7 @@ class _Writers:
                 # An attribute of a shape that a binding names, as d.value in a foreach over
                 # shapes: its container is known only after the expand step.
                 return [("a", whole.decl, part.value)]
-            if part.value in ("x", "y") and _label(whole) == "." and self.holds_items(whole):
+            if in_value and _label(whole) == ".":
                 # The x or the y of a point that an attribute holds is a part of that attribute,
                 # written with the coordinate that coordinate() gives (Rule target-containers).
                 return self.target(whole, at, stand_in, args)

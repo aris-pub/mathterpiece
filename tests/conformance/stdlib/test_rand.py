@@ -95,7 +95,7 @@ class TestRandModule:
 def test_a_name_of_a_random_function_is_only_called(name):
     for source in (
         f"(import rand {name}) (list[real] v (map {{1 2}} {name}))",
-        f"(import rand {name}) (var v {name})",
+        f"(import rand {name}) (real v {name})",
     ):
         with pytest.raises(CompileError) as e:
             compile_source(source)

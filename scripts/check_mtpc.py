@@ -325,7 +325,8 @@ class Check:
         if "movement" in entry:
             names = {}
             if entry.get("as"):
-                names = {entry["as"]: self.types.index("point")}
+                # A name that the movement does not read has a type that the file does not hold.
+                names = {entry["as"]: self.types.index("point") if "point" in self.types else -1}
             self.expression(f"{where}/movement", entry["movement"], names)
             view = entry["parent"]
             if view is None or self.objects[view]["kind"] not in ("canvas", "display", "readout"):

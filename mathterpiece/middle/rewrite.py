@@ -467,7 +467,9 @@ class _Rewriter:
         froms = [k for k, a in enumerate(form.items) if _head(a) == "from"]
         if not froms:
             return form
-        if len(froms) > 1 or len(form.items[froms[0]].items) != 2 or len(form.items) < 2:
+        if froms[0] == 1:
+            raise CompileError("a move takes a target", form.pos, rules=("form-template",))
+        if len(froms) > 1 or len(form.items[froms[0]].items) != 2:
             raise CompileError(
                 "a move has at most one (from F)", form.pos, rules=("sugar-rewrites",)
             )

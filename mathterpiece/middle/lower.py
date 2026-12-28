@@ -45,7 +45,7 @@ from mathterpiece.middle.prove import (
     _walk_nodes,
     signature_type,
 )
-from mathterpiece.middle.resolve import NO_NAME, Decl, Def, Ref, Resolved, _merged
+from mathterpiece.middle.resolve import NO_NAME, Decl, Def, Ref, Resolved, _before, _merged
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.writers import SELECTS, holds_guards, holds_options
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
@@ -389,6 +389,7 @@ class _Lowerer:
                     self.file_of[f.items[1].decl] = stem
         self.sites = 0
         self.exists_conditions: dict[int, Node] = {}
+        self.later_exists: set = set()
         for forms in (*resolved.imported, resolved.forms):
             for f in forms:
                 for x in _walk_forms(f):
@@ -836,6 +837,14 @@ class _Lowerer:
             return
         tests = []
         for label, a in obj.attrs.items():
+            if label != "exists" and a.expr is None and not isinstance(a.type, old.Maybe):
+                x = given.get("face" if label == "font" else label)
+                if a.value is None and a.start is None and x is not None:
+                    # The attribute is always none, so the shape never exists. The container holds
+                    # a value of its type, which nothing reads.
+                    a.value = _default_value(self.prover.declared_attribute(node, label))
+                    tests.append(_lit(old.BOOL, False))
+                continue
             if label == "exists" or a.expr is None or isinstance(a.type, old.Maybe):
                 continue
             x = given.get("face" if label == "font" else label)
@@ -851,6 +860,13 @@ class _Lowerer:
                 both = Expr("and", old.BOOL, (both, test))
             obj.attrs["exists"] = Attribute(old.BOOL, None, both)
 
+    def reads_later(self, node: Node, pos) -> bool:
+        """Whether an expression reads a declaration of the same body that comes after a place."""
+        if isinstance(node, Ref):
+            decl = self.resolved.decls.get(node.decl)
+            return decl is not None and _before(pos, decl.pos)
+        return isinstance(node, Form) and any(self.reads_later(x, pos) for x in node.items)
+
     def exists_when_built(self, node: Form) -> None:
         """The exists-when of a shape whose name a copy of a foreach built from a string, which
         the scan of the source before the copies could not find (Rule exists-when)."""
@@ -858,7 +874,9 @@ class _Lowerer:
         key = None
         if isinstance(target, Name) and len(target.parts) == 1:
             key = self.built.get(target.parts[0])
-        elif isinstance(target, Ref) and target.decl not in self.exists_conditions:
+        elif isinstance(target, Ref) and (
+            target.decl not in self.exists_conditions or target.decl in self.later_exists
+        ):
             key = target.decl
         i = self.ids.get(key) if key is not None else None
         if i is None:
@@ -983,11 +1001,16 @@ class _Lowerer:
             if starting:
                 value = value.items[1]
             try:
-                attr.value = new.held(self.known(value), declared)
+                v = self.known(value)
+                if isinstance(v, dict) and new.without_none(declared) != new.Obj("font"):
+                    # A record is an object, and the variable holds that object.
+                    raise NotKnown
+                attr.value = new.held(v, declared)
                 # A free variable holds its value until a writer writes another, so only a const
                 # variable, and a bound one whose inputs are all known, has a known value (Rule
                 # variables).
-                if const or _reads(value) and not starting:
+                reads = self.reads(value) or self.reads_const(value)
+                if const or reads and not starting:
                     self.values[name.decl] = attr.value
             except NotKnown:
                 e = self.expr(value, {})
@@ -1439,6 +1462,10 @@ class _Lowerer:
             # A shape declared H|none exists while the condition of its exists-when holds, and
             # always when it has none (Rule exists-when).
             cond = self.exists_conditions.get(_key(name))
+            if cond is not None and self.reads_later(cond, node.pos):
+                # It reads a member that is not written yet: its value waits for the exists-when.
+                self.later_exists.add(_key(name))
+                cond = None
             attrs["exists"] = (
                 self.attribute(cond, old.BOOL) if cond is not None else Attribute(old.BOOL, True)
             )
@@ -2001,6 +2028,8 @@ class _Lowerer:
                 item = self.item_target((i, None), key.value)
                 if item is not None:
                     return item
+                if key.value in VALUE_PARTS:
+                    return (i, None, key.value)
             if isinstance(key, StrLit):
                 return (i, key.value)
         if _label(node) == ".":
@@ -2027,6 +2056,8 @@ class _Lowerer:
             item = self.item_target(inner, key)
             if item is not None:
                 return item
+            if key in VALUE_PARTS:
+                return (*inner, key)
         return (None, None)
 
     def with_known_parts(self, node: Node, env: dict | None) -> Node:
@@ -2235,7 +2266,6 @@ class _Lowerer:
             elif label != "doc":
                 rest.append(x)
         members = {}
-        # The tex of each term is lowered after the variables of the body, which it may read.
         texts = []
         saved = self.prefix
         self.prefix = f"{saved}{obj.name}." if obj.name else saved
@@ -2250,24 +2280,21 @@ class _Lowerer:
                 attrs = {}
                 for label, spec in named.items():
                     t = _attr_type(label, spec)
-                    if label in given:
-                        attrs[label] = self.attribute(given[label].items[1], t)
-                    elif label in defaults:
-                        attrs[label] = self.attribute(defaults[label].items[1], t)
-                    else:
-                        attrs[label] = Attribute(t, self.default(spec, "term", label))
-                attrs["exists"] = (
-                    self.attribute(exists[decl], old.BOOL)
-                    if decl in exists
-                    else Attribute(old.BOOL, True)
-                )
+                    attrs[label] = Attribute(t, self.default(spec, "term", label))
+                    # The arguments may read the variables of the body, and each other's terms.
+                    x = given.get(label) or defaults.get(label)
+                    if x is not None:
+                        texts.append((attrs, label, x.items[1], t))
+                attrs["exists"] = Attribute(old.BOOL, True)
+                if decl in exists:
+                    texts.append((attrs, "exists", exists[decl], old.BOOL))
                 tex_arg = [
                     a
                     for a in (forms[decl].items[2:] if decl in forms else ())
                     if _label(a) not in named and _label(a) != "doc"
                 ]
                 if tex_arg:
-                    texts.append((attrs, tex_arg[0]))
+                    texts.append((attrs, "tex", tex_arg[0], old.STRING))
                 term = Obj("term", text, old.Prim("term"), attrs=attrs)
                 term.parent = i
                 term.data = {"term": text}
@@ -2278,8 +2305,8 @@ class _Lowerer:
                 members[text] = j
             for x in rest:
                 self.item(x, i)
-            for attrs, node in texts:
-                attrs["tex"] = self.attribute(node, old.STRING)
+            for attrs, label, x, t in texts:
+                attrs[label] = self.attribute(x, t)
         finally:
             self.prefix = saved
         for x in rest:
@@ -3206,6 +3233,8 @@ WRITER_KINDS = frozenset(
     on-show on-hide on-view on-ready on-live on-quiet""".split()
 )
 LISTENERS_ON_VIEWS = frozenset({"on-view", "on-ready", "on-live", "on-quiet"})
+# The parts of a complex number, of a point and of a color that a writer may write to by a label.
+VALUE_PARTS = frozenset({"re", "im", "mod", "arg", "r", "g", "b", "a"})
 FONT_PARTS = ("family", "style", "weight", "size")
 
 CONTROLS_WITH_TARGET = frozenset(
@@ -3438,16 +3467,6 @@ def _named(x: Node) -> bool:
     )
 
 
-def _reads(node: Node) -> bool:
-    """Whether an expression reads a container, and so is bound (Rule variables)."""
-    if isinstance(node, Ref):
-        return True
-    if isinstance(node, Form) and node.items:
-        rest = any(_reads(x) for x in node.items[1:])
-        return rest or isinstance(node.items[0], Form) and _reads(node.items[0])
-    return False
-
-
 def _refs(node: Node) -> set:
     if isinstance(node, Ref):
         return {node.decl}
@@ -3539,6 +3558,8 @@ def _default_value(t: new.Type):
         if v is None:
             return 0
         return float(v) if _strip(base) == new.REAL else _plain(v)
+    if isinstance(base, new.Modular):
+        return wrap(0 if base.base == new.INT else 0.0, base.lo, base.hi)
     core = _strip(base)
     if core == new.Obj("font"):
         return _default_font()

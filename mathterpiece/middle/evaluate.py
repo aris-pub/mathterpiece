@@ -328,7 +328,7 @@ class Evaluator:
                 else [p.decl if isinstance(p, Def) else p.items[1].decl for p in params.items]
             )
             return Closure(keys, items[2], dict(env))
-        if label == "as":
+        if label == "as" and len(items) == 3:
             return self.evaluate(items[2], env)
         if label == "const" and len(items) == 2:
             return self.evaluate(items[1], env)
@@ -683,6 +683,8 @@ class Evaluator:
                 return out
             return [self.arith(name, list(xs)) for xs in zip(*lists, strict=True)]
         if any(isinstance(a, tuple) for a in args):
+            if name in ("*", "+") and len(args) == 1:
+                return args[0]
             if name == "*":
                 p = next(a for a in args if isinstance(a, tuple))
                 r = next(a for a in args if not isinstance(a, tuple))
@@ -870,7 +872,7 @@ def fmt(x, spec: str | None = None) -> str:
         return format(x, spec)
     if isinstance(x, complex):
         return format(x, spec)
-    from decimal import ROUND_HALF_UP, Decimal
+    from decimal import ROUND_HALF_UP, Decimal, localcontext
 
     # The shortest decimal that converts back to the real, which is what a real is rounded by.
     d = (
@@ -885,10 +887,13 @@ def fmt(x, spec: str | None = None) -> str:
     m = _re.search(r"\.(\d+)([fe%]?)$", spec)
     if m and m.group(2) in ("f", "%", ""):
         places = int(m.group(1))
-        scaled = d * 100 if m.group(2) == "%" else d
-        rounded = scaled.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
-        value = rounded / 100 if m.group(2) == "%" else rounded
-        return format(value, spec)
+        with localcontext() as exact:
+            # Enough digits for a number at the number limit with this many places.
+            exact.prec = 400 + places
+            scaled = d * 100 if m.group(2) == "%" else d
+            rounded = scaled.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+            value = rounded / 100 if m.group(2) == "%" else rounded
+            return format(value, spec)
     return format(float(x) if isinstance(x, Fraction) else x, spec)
 
 

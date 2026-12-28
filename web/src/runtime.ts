@@ -5,7 +5,7 @@
 import { BUILTINS, Complex, LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
 import { type Step, arg, hypot, moved, partsOf, stepped } from "./correct.ts";
 import { type Geometry, type Bounds, boundsOf, cutTo, union } from "./bounds.ts";
-import { channels, light, readColor } from "./colors.ts";
+import { channels, colorFrom, dark, light, lightDark, readColor } from "./colors.ts";
 import type { Attribute, Doc, Expr, GroupParts, Guard, MoveParts, Obj, Param, Target, Type } from "./doc.ts";
 import { isFixed } from "./doc.ts";
 import { cssVariable } from "./css.ts";
@@ -196,9 +196,16 @@ export function withItem(whole: unknown, keys: (number | string)[], v: unknown):
   return out;
 }
 
-/** A point or a complex number with its re, im, mod or arg replaced: a new modulus keeps the
+/** A color with a channel replaced, or a point or a complex number with its re, im, mod or arg replaced: a new modulus keeps the
  * argument, and a new argument keeps the modulus (docs/spec/data-model.md). */
 function withPart(whole: unknown, k: string, v: number): unknown {
+  if (typeof whole === "string") {
+    // A channel of a color, in its light value and in its dark value.
+    const c = "rgba".indexOf(k);
+    if (c < 0) return undefined;
+    const put = (color: string) => colorFrom(channels(color).map((x, i) => (i === c ? v : x)));
+    return lightDark(put(light(whole)), put(dark(whole)));
+  }
   const c = whole instanceof Complex ? whole : isPoint(whole) ? new Complex(whole[0]!, whole[1]!) : null;
   if (c === null) return undefined;
   let [re, im] = [c.re, c.im];
