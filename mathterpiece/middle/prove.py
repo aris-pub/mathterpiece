@@ -21,6 +21,7 @@ from mathterpiece.errors import CompileError
 from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
+from mathterpiece.middle.depth import Depths, is_deep, is_fn
 from mathterpiece.middle.evaluate import BadColor, ObjectValue, known_color
 from mathterpiece.middle.latex import latex_problem
 from mathterpiece.middle.marks import marks_of
@@ -790,6 +791,9 @@ class _Prover:
         self.calling_back: set[int] = set()
         # The functions whose calls may nest as deep as the call depth limit.
         self.deep: set[int] = set()
+        self.in_recursive = False
+        # The search for the greatest depth of a call that this copy of the prover works for.
+        self.depths: Depths | None = None
 
     def fail(self, msg: str, node: Node, rules: tuple[str, ...] = ()) -> None:
         raise CompileError(msg, getattr(node, "pos", Pos(0, 0)), rules)
@@ -3415,10 +3419,16 @@ class _Prover:
                 **_param_defaults(params.items),
             }
         self.in_body += 1
+        # A call in the body of a recursive function is a part of the calls from outside (Rule
+        # call-depth-proof).
+        self.in_recursive = isinstance(name, Def) and any(
+            isinstance(x, Ref) and x.decl == name.decl for b in body for x in _walk_nodes(b)
+        )
         try:
             result = self.expr(body[0]) if body else UNKNOWN
         finally:
             self.in_body -= 1
+            self.in_recursive = False
         if isinstance(name, Def):
             self.calling.discard(name.decl)
         if _holds_function(result) or declared is not None and _holds_function(declared):
@@ -3443,7 +3453,41 @@ class _Prover:
         for f in _fns(node):
             if over_items or _untyped(f):
                 self.hints_seen[id(f)] = hints
-        return self.expr(node)
+            if self.depths is not None:
+                self.depths.passed.add(id(f))
+        t = self.expr(node)
+        if isinstance(node, Ref) or is_fn(node) and self.depths is None:
+            self.depth_proof(node, hints, (), node)
+        return t
+
+    def depth_proof(self, f: Node, types: list, args, call: Node) -> None:
+        """Rule call-depth-proof, for a call of the function f with arguments of the types given."""
+        if self.depths is not None:
+            self.depths.call(f, types, args)
+            return
+        if self.in_recursive or not any(
+            isinstance(x, Ref) and x.decl in self.deep for x in (f, *_walk_nodes(call))
+        ):
+            return
+        if self.known(call) is not NOT_KNOWN and f is not call:
+            return
+        if is_deep(self, CALL_DEPTH, f, types, args):
+            self.fail(
+                f"this call may start a chain of more than {CALL_DEPTH} calls: give its arguments"
+                " conditions that end the chain sooner",
+                call,
+                rules=("call-depth-proof",),
+            )
+
+    def with_range(self, declared: Type | None, given: Type) -> Type:
+        """The type of a parameter for one argument: its own, with the range of the argument."""
+        if declared is None or given == UNKNOWN:
+            return given if declared is None else declared
+        a, b = without_none(given), without_none(declared)
+        ra, rb = _rng(a), _rng(b)
+        if ra is not None and rb is not None and _number(b) is not None:
+            return _ranged(_strip(b), rg.meet(ra, rb))
+        return a if subtype(a, b) else declared
 
     def hint_for(self, k: int) -> Type | None:
         """The type of the value that parameter k of an fn is passed (Rule
@@ -5557,10 +5601,20 @@ class _Prover:
             self.in_fn = False
             self.fn_hint = saved_hint
             self.in_body += 1
+            depths = self.depths
+            if depths is not None and id(node) in depths.passed:
+                depths.around += 1
+                depths.calls.append((depths.around, None))
+            elif depths is not None:
+                # It is called where the function that receives it calls it, if at all.
+                self.depths = depths.at_rest()
             try:
                 body = self.expr(items[2]) if len(items) > 2 else UNKNOWN
             finally:
                 self.in_body -= 1
+                if depths is not None and id(node) in depths.passed:
+                    depths.around -= 1
+                self.depths = depths
             return FuncT(tuple(ps), body)
         if label == "const" and len(items) == 2:
             return self.expr(items[1])
@@ -6768,6 +6822,7 @@ class _Prover:
             for k, x in zip(self.bodies[key][0], node.items[1:], strict=False):
                 if k in self.const_params:
                     self.known_argument(x, self.decls[k].text)
+        self.depth_proof(node.items[0], args, node.items[1:], node)
         result = t.result
         if (
             key in self.bodies
@@ -6792,6 +6847,8 @@ class _Prover:
             if ra is not None and rp is not None and _number(p) is not None:
                 self.types[k] = _ranged(_strip(p), rg.meet(ra, rp))
         self.calling.add(key)
+        depths, self.depths = self.depths, self.depths and self.depths.at_rest()
+        inside, self.in_recursive = self.in_recursive, True
         try:
             # The body was checked once already (Rule check-bodies-once): working it out again
             # only narrows the range, and never rejects the source.
@@ -6799,6 +6856,8 @@ class _Prover:
         except CompileError:
             again = t.result
         finally:
+            self.depths = depths
+            self.in_recursive = inside
             self.calling.discard(key)
             for k, v in saved.items():
                 if v is None:
@@ -6838,6 +6897,9 @@ class _Prover:
                 args.append(t)
             else:
                 t = self.expr(x)
+                if text in FN_OVER_ITEMS and items_type is not None and isinstance(x, Ref):
+                    first = [_strip(without_none(args[1]))] if text == "reduce" else []
+                    self.depth_proof(x, [*first, items_type][: 2 if first else 1], (), x)
                 args.append(t)
                 if items_type is None and isinstance(without_none(t), ListT):
                     items_type = without_none(t).item

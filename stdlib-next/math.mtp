@@ -32,6 +32,15 @@ gives d. none when a is b.'
   doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!), and 0 when k is above n.'
   (if (> k n) 0 (floor (/ (factorial n) (* (factorial k) (factorial (max 0 (- n k))))))))
 
+; Euclid's algorithm. It takes at most 720 steps for two numbers within the number limit, and each
+; call of gcd-of takes four of them, so that no chain of calls is longer than 181.
+(type int-pair list[int] (length 2))
+(func[int-pair] euclid ((int-pair p))
+  (if (= p[1] 0) p {(abs p[1]) (mod p[0] (max 1 (abs p[1])))}))
+(func[int] gcd-of ((int-pair p) ((int (>= 0)) left))
+  (cond ((<= left 0) (abs p[0]))
+        ((= p[1] 0) (abs p[0]))
+        (else (gcd-of (euclid (euclid (euclid (euclid p)))) (- left 1)))))
 (func[int] gcd ((int a) (int b))
-  doc@'The greatest common divisor of a and b, by Euclid\'s algorithm. (gcd 0 0) is 0.'
-  (if (= b 0) (abs a) (gcd (abs b) (mod a (max 1 (abs b))))))
+  doc@'The greatest common divisor of a and b. (gcd 0 0) is 0.'
+  (gcd-of {a b} 180))

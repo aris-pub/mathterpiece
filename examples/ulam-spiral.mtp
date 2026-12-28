@@ -7,9 +7,12 @@
 (import eases cubic-in-out)
 
 ; Trial division by 5, 7, 11, 13, 17, 19, …: every prime above 3 is one more or one less than a
-; multiple of 6, so only those divisors need trying, which keeps compiling fast.
-(func[bool] has-divisor ((int n) (int d))
-  (cond ((> (* d d) n) false)
+; multiple of 6, so only those divisors need trying, which keeps compiling fast. The divisors stop
+; at 1500, so that no chain of calls is longer than 256. That is enough for the numbers here, which
+; are all below 1500².
+(func[bool] has-divisor ((int n) ((int (>= 5)) d))
+  (cond ((> d 1500) false)
+        ((> (* d d) n) false)
         ((= (mod n d) 0) true)
         ((= (mod n (+ d 2)) 0) true)
         (else (has-divisor n (+ d 6)))))
