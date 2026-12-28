@@ -574,9 +574,7 @@ This rule exists to fix when two values are equal, so that every compiler and ru
 result.
 
 ```{rule} equality-by-content
-`(!= a b)` is true exactly when `(= a b)` is false. A variable of type `color` or `font` is compared
-by the value that it holds in the {term}`live model`, never by a value that the page's CSS sets for
-it. `(= a b)` is true for two values `a` and `b` in these cases, and false in every other case:
+`(!= a b)` is true exactly when `(= a b)` is false. `(= a b)` is true for two values `a` and `b` in these cases, and false in every other case:
 
 | Type | `(= a b)` is true when |
 |---|---|
@@ -591,6 +589,12 @@ it. `(= a b)` is true for two values `a` and `b` in these cases, and false in ev
 | `font` | their family, style, weight and size are equal |
 | every other object | the two are the same object ({numref}`identity`) |
 ```
+
+:::{admonition} Code differs
+:class: note
+The runtime reads the declared value of an attribute of a font, even where the page's CSS sets
+another value for it ({numref}`records`). Bead mtp-ydd4.7.131.
+:::
 
 So `(= 1/3 0.3333333333333333)` is true, and an int or a ratio equals a real exactly when their
 difference is 0. `(= (+ 0.1 0.2) 0.3)` is false, since `=` on reals is exact: the sum is
