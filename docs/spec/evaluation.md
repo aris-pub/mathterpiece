@@ -396,13 +396,15 @@ Each color of `COLORS` has a position: the item of `positions` at the index of t
 of a colormap whose `positions` is `none` are evenly apart from 0 to 1, and a single color is at 0.
 A
 `positions` that is not known when compiling, whose length is not the length of `COLORS`, or that
-has an item below the item before it, is a compile error. A `COLORS` known when compiling that has
-no items is a compile error.
+has an item below the item before it, is a compile error. A `COLORS` that has no {term}`known
+length <known length>` of at least 1 is a compile error.
 ````
 
 :::{admonition} Code differs
 :class: note
-`(colormap heat {})` stops the compiler with a Python `IndexError`. Bead mtp-ydd4.7.122.
+`(colormap heat {})` stops the compiler with a Python `IndexError` (bead mtp-ydd4.7.122), and
+`(colormap heat cs)` compiles for `(list[color] cs {#'blue' #'red'})`, whose length is not known
+(bead mtp-ydd4.7.132).
 :::
 
 This rule exists to fix the color that a call of a colormap evaluates to.
