@@ -54,7 +54,7 @@ class TestProveBodiesOnce:
 
     def test_the_names_of_the_copies_do_not_make_a_call_known(self):
         down = "(func[int] down ((int m)) (if (<= m 0) 0 (+ 1 (down (- m 1))))) "
-        # Copy 0 calls (down 255), which is within the limit, but i ranges over 0 and 1.
+        # The body is checked once, with i from 0 to 1, so the call may be (down 256).
         compile_error(down + "(foreach i 2 (int @'v{i}' (down (- 256 i))))")
         accepted(down + "(foreach i 2 (int @'v{i}' (down (- 255 i))))")
 

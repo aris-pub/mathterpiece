@@ -1242,6 +1242,10 @@ class _Writers:
             elif self.is_use(x):
                 self.use_targets(x, {}, stand_in)
                 self.timeline(x, {}, stand_in)
+            elif kind in JUMPERS and not targets and x is node.items[2]:
+                # A call, or another expression that is not the name of a container.
+                targets.append(x)
+                self.target(x, node, stand_in)
             elif isinstance(x, Form) and isinstance(x.items[0], Ref) and kind in WRITERS:
                 # A guard must be one of the four comparisons (Rule writer-guards).
                 if (

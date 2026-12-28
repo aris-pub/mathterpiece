@@ -264,27 +264,3 @@ no message in this spec yet.
 | {numref}`random-calls` | rewrite | a name that refers to a random function is written other than as the head of a call | "N is only called, as (N …)" |
 | {numref}`color-channels` | prove | a channel A of a color known when compiling has one value in the light value of the color and another in its dark value | "the channel 'A' of this color differs between its light value and its dark value, so it has no single value" |
 
-:::{admonition} Code differs
-:class: note
-Today's compiler differs from the rows above in these cases:
-
-- Accepted today: a form whose head is `none_`, an empty canvas (bead mtp-ydd4.7.59), a
-  `parametric` whose `F` is a number, `none` as the type of a parameter, a variant parameter that
-  its shape does not read (mtp-ydd4.7.61), and a number literal as the target of a movement, of a
-  `jump` or of a slider.
-- Another problem named: a `let` or a `foreach` around a named argument of a shape (mtp-ydd4.7.9),
-  `(none a none)`, and a condition whose head names nothing, such as `(real a 1 (foo 2))`, get the
-  message for a name with no declaration ({numref}`declare-before-use`). A target of a slider or a
-  toggle that is a call, such as `(+ k 1)`, gets the message for a guard that is not a comparison
-  ({numref}`writer-guards`).
-- Words that this spec does not use: the messages for `"`, for a part after a form and for a stray
-  `}` hold a semicolon (mathterpiece/parse.py:265, 363, 636).
-- Another rule cited: a duration or a lag of a `(move …)` that is not known when compiling cites
-  {numref}`expected-types`, an `(A …)` with too few or too many arguments cites
-  {numref}`parameters`, and an argument of the wrong type cites {numref}`form-types`. A
-  `(dice-roll X)` whose X is not the name of a seed cites {numref}`seed-variable`. An `A` of a
-  `(defaults …)` on a collection that is a default attribute of no kind of shape cites
-  {numref}`default-attributes`. An item of a list that may break a condition of its item type
-  cites {numref}`form-types`. A `pointer-events` on a group cites {numref}`declare-before-use`
-  (mtp-327t).
-:::

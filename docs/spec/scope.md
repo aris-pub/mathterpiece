@@ -210,8 +210,3 @@ they are ordinary declarations of its files ({doc}`stdlib`), which a source brin
 
 
 
-:::{admonition} Code differs
-:class: note
-A call `(none)` after `(func none () 1)` is written in the .mtpc as a call of the literal `none`.
-Bead mtp-ydd4.7.35.
-:::

@@ -166,12 +166,6 @@ them as attributes. No script of the page can read them or write to them
 ({numref}`live-model-access`).
 ```
 
-:::{admonition} Code differs
-:class: note
-A script can read and write the values through the property `runtime` of `<mtp-model>`
-(web/src/elements.ts). Bead mtp-ydd4.7.142.
-:::
-
 ## CSS custom properties
 
 This rule exists so that one stylesheet of a page sets the look of every control.
@@ -299,12 +293,6 @@ So in `(canvas v (x -3) (y -2) (width 6) (height 4) s)`, the runtime draws the b
 across and from -2 to 2 up, and `(canvas v (x -3) (width 6) s)` is a compile error whose message
 holds the names `y` and `height`.
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts a canvas with one, two or three of `x`, `y`, `width` and `height`, and writes
-it as a canvas with none of them: `(canvas v (x -3) (width 6) s)` compiles. Bead mtp-ydd4.7.119.
-:::
-
 This rule exists to fix which shapes a canvas that has no box fits, and the box by which it fits
 each one.
 
@@ -377,12 +365,6 @@ that held the scene would apply. The frame of a canvas changes neither the box o
 So `(canvas v (rotate 90) s)` draws the scene turned a quarter turn about the point `[0 0]`, and a
 frame can move shapes out of the box that the canvas draws.
 
-:::{admonition} Code differs
-:class: note
-The runtime applies the frame of a canvas about the center of the box that the canvas draws, and not
-about the point `[0 0]` (`viewOf` in web/src/svg.ts:44). Bead mtp-ydd4.7.118.
-:::
-
 ## Panning and zooming a canvas
 
 This rule exists so that the reader pans and zooms a canvas only as far as the illustrator allows.
@@ -411,12 +393,5 @@ copy draws, within what {numref}`canvas-pan-and-zoom` allows:
   fingers zooms it about the point midway between them.
 - A double click draws the first box again.
 ```
-
-:::{admonition} Code differs
-:class: note
-The runtime keeps a box that is smaller than the first box inside the first box, and a box that is
-larger than the first box around the first box (`inside` in web/src/elements.ts), so a canvas with
-`(pan true)` and no `zoom` cannot be panned. Bead mtp-ydd4.7.141.
-:::
 
 So the reader cannot pan a copy that draws its first box, and pans only after zooming in or out.

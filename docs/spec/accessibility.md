@@ -167,14 +167,6 @@ in that copy. No key drags a shape, clicks a shape or a term, pans a canvas or z
 
 So the reader drags, clicks, pans and zooms only with the pointer.
 
-:::{admonition} Code differs
-:class: note
-The runtime still reads a slider of the older form, which has an animation and no target, and draws
-it as a native range input inside a label, which a screen reader reads by the label and the browser
-moves with its own keys (`MtpSlider.setup` in web/src/elements.ts:1192-1317). The compiler writes no
-slider of that form: `(slider s (move k (from 0) (to 1)))` is a compile error. Bead mtp-9e62.
-:::
-
 ## Reduced motion
 
 This rule exists to fix what the runtime does when the reader asks the browser for reduced motion.

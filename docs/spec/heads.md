@@ -73,12 +73,6 @@ So a source need not hold a scene: `(real a 1) (readout r f'{a}')` is a world mo
 variable and a readout, and an empty file is a world model with nothing in it. A source with two
 scenes is an error.
 
-:::{admonition} Code differs
-:class: note
-The error for a second scene is "a file has exactly one scene" (`compiler.py:4854`). Bead
-mtp-ydd4.7.59.
-:::
-
 ## Variables and conditions
 
 | Head | Kind | What it is | Defined in |
@@ -240,25 +234,9 @@ These names are built-in functions and constants, except the random functions, w
 | `pi`, `tau`, `euler` | constants |
 | the files `colors`, `eases`, `fonts`, `marks`, `math`, `rand` | the standard library: files written in mtp, and the file `rand`, which the compiler provides ({ref}`stdlib-rand`) |
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts `(range n)` as `(range 0 n (gap 1))`, and rejects a `range` that has
-neither `gap` nor `num`, such as `(range 0 n)`, with "range is (range n), (range start stop (gap g))
-or (range start stop (num n))". Bead mtp-z8i1 makes the compiler follow the rule.
-:::
-
 A call of `steps` evaluates to an ease, which is a function, so `steps` is a built-in function and not a
 keyword. By {numref}`declaration-names`, a declaration or a binding named `steps` takes the place
 of the built-in function from that declaration or binding on.
-
-:::{admonition} Code differs
-:class: note
-The compiler has `(step N)`, whose jumps come at the start of each interval, and `(step-ease P)`,
-with one jump at P, in place of `steps` (compiler.py:3092-3107, web/src/transitions.ts:22). It reads
-them only as the whole value of an `ease`, and not as calls. So after `(real step 3)`,
-`(ease (step 2))` still compiles as the ease of two jumps, and `(step 2)` in any other place is the
-error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler follow the rule.
-:::
 
 ## Movements
 
@@ -343,11 +321,6 @@ error "unknown function". Beads mtp-ydd4.7.40 and mtp-6a4r make the compiler fol
 So `(canvas v)` is an error, because the body of a canvas holds at least one name or compound that evaluates to a shape, the scene, `none` or a list of shapes, and `(canvas v s)`
 and `(canvas v c)` are allowed.
 
-:::{admonition} Code differs
-:class: note
-`(canvas v)` compiles, to a canvas that draws nothing. Bead mtp-ydd4.7.59.
-:::
-
 ## Heads that are errors
 
 These heads were once part of the language, or belong in another context. No body holds them, so
@@ -367,8 +340,3 @@ their place. They are not forms of the language.
 | `term` | at the top level | a term is declared inside its formula |
 | `pointer-events` | on a group or a shape of a motif | write `(defaults (pointer-events B))` |
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts `(pointer-events B)` on a group or a shape of a motif as a default
-for its members (compiler.py:4895-4941, 5395-5443). Bead mtp-327t makes it a compile error.
-:::

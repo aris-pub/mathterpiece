@@ -7258,13 +7258,14 @@ class _Prover:
                 self.fail(
                     f"({text} …) of lists takes lists of one known length",
                     node,
-                    rules=("operators",),
+                    rules=("list-arithmetic",),
                 )
-            if reals and (text != "*" or len(lists) > 1):
+            others = [_number(_strip(without_none(a))) for a in reals]
+            if reals and (text != "*" or len(lists) > 1 or not all(k in (0, 1, 2) for k in others)):
                 self.fail(
                     "a call of +, - or * on lists takes lists, or reals and one list",
                     node,
-                    rules=("operators",),
+                    rules=("list-arithmetic",),
                 )
             item = union(*(_strip(t.item) for t in lists), *(_strip(r) for r in reals))
             return self.propagate(ListT(item, lengths.pop()), args)

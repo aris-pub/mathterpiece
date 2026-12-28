@@ -213,12 +213,6 @@ ends, and is clamped once. The range of each expression is the following:
 | any other expression | the range of its type |
 ```
 
-:::{admonition} Code differs
-:class: note
-The compiler works out the range of `(mod n 10)`, for an int `n`, as 0 to 10 in place of 0 to 9. Bead
-mtp-ydd4.7.143.
-:::
-
 So `(map g (fn p (dist o p)))` is a `list[nonneg]` ({doc}`builtins`). The sum of the lower ends
 in the row for `(+ A B …)` is worked out from several ends, so it is one call of `+` and is clamped
 once.

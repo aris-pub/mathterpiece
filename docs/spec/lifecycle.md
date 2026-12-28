@@ -86,13 +86,6 @@ moment.
 So every container that no `on-quiet` of a view writes to keeps its value when a copy of the view
 becomes quiet. The keys that press the switch are stated in {numref}`view-keys`.
 
-:::{admonition} Code differs
-:class: note
-The runtime keeps one mode for each view, shared by all its copies (`quiet` in
-web/src/runtime.ts:263, and `setLive` in web/src/elements.ts:220), so a press on the switch of one
-copy makes every copy live. Bead mtp-ydd4.7.103.
-:::
-
 This rule exists because a view whose body holds no `on-live` is always live, so the runtime would
 never trigger an `on-quiet` in it.
 
@@ -201,13 +194,6 @@ moments:
 Every other view is ready when the page opens. A view stays ready once it is ready.
 ```
 
-:::{admonition} Code differs
-:class: note
-The runtime makes a canvas ready only once no `on-view` of any of its copies is executed (`check` in
-web/src/lifecycle.ts:74), so a canvas is not ready while the `on-view` of a second copy is executed,
-although the `on-view` of the first copy has ended. Bead mtp-ydd4.7.102.
-:::
-
 This rule exists so that a page is ready only when the reader can use every view on it.
 
 ```{rule} page-ready
@@ -225,12 +211,6 @@ state -1. The runtime triggers the `on-view` once when several copies come into 
 moment. The runtime triggers that `on-view` at no other moment.
 ```
 
-:::{admonition} Code differs
-:class: note
-The runtime triggers the `on-view` once for each copy that comes into view at the same moment
-(`play` in web/src/lifecycle.ts). Bead mtp-ydd4.7.140.
-:::
-
 This rule exists so that the reader acts on a canvas only once it has reached state 0.
 
 ```{rule} before-ready
@@ -239,11 +219,6 @@ that is not ready, and a tap in such a canvas selects no shape ({numref}`drag-by
 the switch of a copy of such a canvas ({numref}`mode-switch`) changes nothing. The reader can
 neither pan nor zoom a copy of such a canvas.
 ```
-
-:::{admonition} Code differs
-:class: note
-The runtime lets the reader pan and zoom a canvas that is not ready. Bead mtp-ydd4.7.139.
-:::
 
 This rule exists so that the reader can change what a canvas draws only once the canvas has reached
 state 0.
