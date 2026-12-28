@@ -6048,6 +6048,8 @@ class _Prover:
                 node,
                 rules=("what-reads-what",),
             )
+        if isinstance(whole, Obj) and whole.kind in PAGE_KINDS and label is not None:
+            return self.page_attribute(whole.kind, label, key)
         t = UNKNOWN
         if whole == COLOR and label in PRIMITIVE_PARTS[COLOR]:
             self.check_channel(use, label, key)
@@ -6237,6 +6239,18 @@ class _Prover:
                 self.fail(f"a font has no attribute {label!r}", key, rules=("font-parts",))
             t = signature_type(named[label]["value"])
         return t
+
+    def page_attribute(self, kind: str, label: str, at: Node) -> Type:
+        """The type of an attribute of a view or of a control: its arguments that hold a value, and
+        the step and the playing of a play or a stepper (Rule step-read)."""
+        if label in ("name", "doc"):
+            return STRING
+        if kind in ("play", "stepper") and label in ("step", "playing"):
+            return _ranged(INT, (0, num.LIMIT)) if label == "step" else BOOL
+        spec = _merged(kind)["named"].get(label) if kind in SIGNATURES else None
+        if spec is None or "value" not in spec:
+            self.fail(f"a {kind} has no attribute {label!r}", at, rules=("form-types",))
+        return signature_type(spec["value"])
 
     def shape_attribute(self, kind: str, label: str, at: Node) -> None:
         """A shape or a term has only the attributes of its kind (Rule form-types)."""

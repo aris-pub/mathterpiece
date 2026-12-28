@@ -144,7 +144,7 @@ export class MtpModel extends HTMLElement {
     const rt = new Runtime(load(file));
     rt.fontPart = fontReader(this);
     const scheduler = new Scheduler(
-      () => this.changed(),
+      () => this.changed(false),
       () => this.wake(),
       (target) => {
         const at = target.indexOf(":");
@@ -164,7 +164,7 @@ export class MtpModel extends HTMLElement {
         scheduler,
         (o) => playerFor(rt, o),
         (i) => activeOf(rt, i),
-        () => this.changed(),
+        () => this.changed(false),
       ),
       drags: new Drags(rt),
       clicks: new Listeners(rt, "on-click"),
@@ -172,20 +172,22 @@ export class MtpModel extends HTMLElement {
       dragstarts: new Listeners(rt, "on-dragstart"),
       dragends: new Listeners(rt, "on-dragend"),
     });
-    rt.onChange(() => this.changed());
+    rt.onChange(() => this.changed(true));
     this.dispatchEvent(new Event(LOADED, { bubbles: true }));
     // The views of the page are there once it is told the model is ready, or, for those added
     // with it, once the HTML being added is all there.
     checkPageReady(this);
     // Once every element of the page is built, the controls show whether the canvases they
     // belong to are ready.
-    queueMicrotask(() => this.changed());
+    queueMicrotask(() => this.changed(false));
   }
 
-  /** Tells every view and control of this model to show the current values. */
-  changed(): void {
+  /** Makes every view and control of this model show the current values, and tells the page when a
+   * value has changed (docs/spec/page-interface.md, rules model-events and step-before-state). */
+  changed(values: boolean): void {
     loaded.get(this)?.scheduler.told();
-    this.dispatchEvent(new Event(CHANGE, { bubbles: true }));
+    for (const part of [...onThePage]) part.showValues(this);
+    if (values) this.dispatchEvent(new Event(CHANGE, { bubbles: true }));
     checkPageReady(this);
   }
 
@@ -257,7 +259,7 @@ function moded(model: MtpModel, view: number, live: boolean): void {
     if (o.kind !== (live ? "on-live" : "on-quiet") || o.parent !== view || !activeOf(rt, i)) return;
     scheduler.start(playerFor(rt, o), o, howOf(o, true));
   });
-  model.changed();
+  model.changed(false);
 }
 
 // The copies of each view with a quiet mode that are live now. A view is quiet while every copy of it
@@ -277,20 +279,24 @@ function setMode(rt: Runtime, view: number, copy: Element, live: boolean): void 
 
 // What views and controls share: finding their model and their object, and hearing when the
 // model loads or changes.
+// The views and the controls on the page, in the order in which they came onto it.
+const onThePage = new Set<MtpPart>();
+
 abstract class MtpPart extends HTMLElement {
   private onReady = (event: Event) => {
     if (this.mine(event)) this.build();
   };
-  private onChange = (event: Event) => {
-    if (!this.mine(event)) return;
+  /** Shows the current values of a model, when this element shows a part of it. */
+  showValues(model: MtpModel): void {
+    if (this.model() !== model) return;
     this.guard(() => this.update());
     this.moded(false);
     this.lifecycle();
-  };
+  }
 
   connectedCallback(): void {
     document.addEventListener(LOADED, this.onReady);
-    document.addEventListener(CHANGE, this.onChange);
+    onThePage.add(this);
     this.addEventListener("keydown", this.onKey);
     const model = this.model();
     if (model && (loaded.has(model) || model.error)) this.build();
@@ -298,7 +304,7 @@ abstract class MtpPart extends HTMLElement {
 
   disconnectedCallback(): void {
     document.removeEventListener(LOADED, this.onReady);
-    document.removeEventListener(CHANGE, this.onChange);
+    onThePage.delete(this);
     this.removeEventListener("keydown", this.onKey);
     const model = this.model();
     const rt = model && runtimeOf(model);

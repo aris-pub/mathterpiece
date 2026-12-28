@@ -1212,6 +1212,15 @@ class _Writers:
             self.writer_copy(node, kind)
         self.copy = {}
 
+    def jumper_target(self, x: Node, node: Form, stand_in: bool) -> None:
+        """A target of a jumper. A select with an option none writes none to it."""
+        containers = self.target(x, node, stand_in)
+        if _label(node) in SELECTS and any(
+            _label(o) == "opt" and len(o.items) > 1 and self.none_end(o.items[1], {})
+            for o in _walk(node)
+        ):
+            self.none_written |= set(containers)
+
     def writer_copy(self, node: Form, kind: str) -> None:
         stand_in = kind in STAND_INS
         for use in self.uses(node):
@@ -1245,7 +1254,7 @@ class _Writers:
             elif kind in JUMPERS and not targets and x is node.items[2]:
                 # A call, or another expression that is not the name of a container.
                 targets.append(x)
-                self.target(x, node, stand_in)
+                self.jumper_target(x, node, stand_in)
             elif isinstance(x, Form) and isinstance(x.items[0], Ref) and kind in WRITERS:
                 # A guard must be one of the four comparisons (Rule writer-guards).
                 if (
@@ -1263,13 +1272,8 @@ class _Writers:
             elif kind in JUMPERS and (
                 isinstance(x, (Ref, *LITERALS)) or label == "." or self.keys_read(x)
             ):
-                containers = self.target(x, node, stand_in)
                 targets.append(x)
-                if kind in SELECTS and any(
-                    _label(o) == "opt" and len(o.items) > 1 and self.none_end(o.items[1], {})
-                    for o in _walk(node)
-                ):
-                    self.none_written |= set(containers)
+                self.jumper_target(x, node, stand_in)
         if guards:
             written: list = []
             self.written_by(node, {}, each=written)
