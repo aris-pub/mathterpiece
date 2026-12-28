@@ -9,6 +9,7 @@ translate from rotate, scale-x, scale-y, shift-x and shift-y)."""
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import math
 from fractions import Fraction
@@ -132,7 +133,11 @@ def old_type(t: new.Type) -> old.Type:
         tagged = _tagged(t)
         if tagged is not None:
             return tagged
-        return old_type(sorted(t.members, key=str)[0])
+        # The older .mtpc writes one member for such a union. The new one writes them all.
+        ordered = sorted(t.members, key=str)
+        first = copy.copy(old_type(ordered[0]))
+        object.__setattr__(first, "union", tuple(old_type(m) for m in ordered))
+        return first
     if isinstance(t, new.Modular):
         return old.Refine(old_type(t.base), (("wrap", _plain(t.lo), _plain(t.hi)),))
     if isinstance(t, new.Obj):
@@ -475,6 +480,10 @@ class _Lowerer:
         deps.complete(self)
         self.mark_folded()
         self.mark_canvases()
+        for key, attrs in self.prover.interfaces.items():
+            name = key if isinstance(key, str) else TYPE_NAMES.get(key)
+            if name is not None:
+                self.model.interfaces[name] = {k: old_type(t) for k, t in attrs.items()}
         return self.model
 
     def mark_folded(self) -> None:
@@ -827,6 +836,13 @@ class _Lowerer:
                 # built for it, whose duration is known when compiling.
                 move = Form((Name(("move",), node.pos), *node.items[2:]), node.pos)
                 self.movements[node.items[1].decl] = move
+                name = node.items[1].text
+                self.model.movements[node.items[1].decl] = {
+                    "name": name,
+                    "full-name": self.prefix + name,
+                    "at": len(self.model.objects),
+                    "tree": self.again(self.movement, move, {}),
+                }
                 try:
                     self.values[node.items[1].decl] = self.known(move)
                 except NotKnown:
@@ -975,7 +991,7 @@ class _Lowerer:
         if told is not None:
             return _lit(old.BOOL, told)
         tests = _tests(t, wanted, outside)
-        return Expr("is", old.BOOL, (e, tuple(tests)), e.deps)
+        return Expr("is", old.BOOL, (e, tuple(tests), old_type(wanted)), e.deps)
 
     def exists_when_built(self, node: Form) -> None:
         """The exists-when of a shape whose name a copy of a foreach built from a string, which
@@ -1891,12 +1907,13 @@ class _Lowerer:
                 obj.data["formula"] = self.ids.get(x.decl) if isinstance(x, Ref) else None
                 given = next((y for y in node.items[2:] if _label(y) == "kind"), None)
                 obj.data["as"] = self.known(given.items[1]) if given is not None else "block"
+                obj.data["shown"] = self.expr(x, {})
             elif isinstance(x, Ref) and x.decl in self.ids:
                 shows.append(self.ids[x.decl])
             elif kind == "canvas":
                 shows.append(self.attribute(x, old.Maybe(old.ShapeT("shape"))))
         if kind == "canvas":
-            obj.data = {"shows": shows}
+            obj.data = {"shows": shows, "frame": self.again(self.frame_parts, frame)}
             if frame:
                 attrs["transform"] = self.canvas_transform(frame, i, attrs)
             if len(box) == 4:
@@ -1910,6 +1927,18 @@ class _Lowerer:
             attrs.setdefault("font", Attribute(old.Maybe(old.FONT), None))
         for x in listeners:
             self.view_item(x, i)
+
+    def again(self, lowering, *args):
+        """What lowering makes of a part of the source that is lowered a second time, for the
+        older .mtpc, with the same sites for its random calls both times (Rule random-site)."""
+        sites = self.sites
+        try:
+            return lowering(*args)
+        finally:
+            self.sites = sites
+
+    def frame_parts(self, frame: dict) -> dict:
+        return {label: self.attribute(x, old.REAL) for label, x in frame.items()}
 
     def view_item(self, x: Form, view: int) -> None:
         """A listener of a view, or the listeners in a foreach or a let of its body, each copy
@@ -1973,6 +2002,7 @@ class _Lowerer:
             if label == "as" and len(x.items) == 2:
                 # The pointer's position, which the runtime gives the map as the local pointer.
                 env[x.items[1].decl] = "pointer"
+                data["as"] = self.resolved.decls[x.items[1].decl].text
             elif label == "priority":
                 data["priority"] = self.known(x.items[1])
             elif label == "active":
@@ -2016,6 +2046,8 @@ class _Lowerer:
         self.add(obj, _key(name))
         movement = next((x for x in positional if _is_movement(x, self)), None)
         others = [x for x in positional if x is not movement]
+        if movement is not None:
+            data["effect"] = self.again(self.movement, movement, env)
         if kind in LISTENERS_ON_VIEWS or kind in ("on-pointermove",) and not others:
             data["view"] = view
         if kind in (
@@ -2342,6 +2374,87 @@ class _Lowerer:
         obj.data = {"steps": steps}
         return self.add(obj, None)
 
+    def movement(self, node: Node, env: dict, of: tuple = ()) -> tuple:
+        """A movement as the source writes it, with each argument that it leaves out as None (Rule
+        mtpc-movements): ("move", parts), ("with-lag", parts), ("if", test, a, b), ("named", key)
+        or ("none",). of names the animations that it is a use of."""
+        label = _label(node)
+        if label == "let" and len(node.items) == 3:
+            return self.movement(_let_body(node), env, of)
+        if label == "move":
+            return ("move", {**self.move_parts(node, env), "of": of})
+        if label == "with-lag":
+            return ("with-lag", {**self.group_parts(node, env), "of": of})
+        if label == "if" and len(node.items) == 4:
+            test = self.expr(node.items[1], env)
+            if test.known:
+                # Only the branch taken is written (Rule known-condition-takes-one-branch).
+                return self.movement(node.items[2] if test.value else node.items[3], env, of)
+            branches = (self.movement(x, env, of) for x in node.items[2:4])
+            return ("if", test, *branches)
+        if isinstance(node, Ref) and node.decl in self.movements:
+            return ("named", node.decl)
+        if isinstance(node, Ref) and node.decl in self.animations:
+            node = Form((node,), node.pos)
+        if (
+            isinstance(node, Form)
+            and isinstance(node.items[0], Ref)
+            and node.items[0].decl in self.animations
+        ):
+            body, inner = self.animation_body(node, env)
+            name = self.qualified(node.items[0])
+            return self.movement(body, inner, (*of, name)) if body is not None else ("none",)
+        if _is_dice_roll(node, self) and len(node.items) > 1:
+            # (dice-roll s) moves s to (next-seed s) at once (docs/spec/stdlib.md).
+            seed = self.expr(node.items[1], env)
+            to = Expr("next-seed", RAND_SEED, (seed,), seed.deps)
+            parts = dict.fromkeys(("duration", "ease", "path", "lag"))
+            target = self.target(node.items[1], env)
+            return ("move", {**parts, "target": target, "to": to, "of": (*of, "dice-roll")})
+        return ("none",)
+
+    def move_parts(self, node: Form, env: dict) -> dict:
+        named = {_label(x): x for x in node.items[2:] if _label(x)}
+
+        def written(label: str) -> Expr | None:
+            return self.expr(named[label].items[1], env) if label in named else None
+
+        target = None if isinstance(node.items[1], NoneLit) else self.target(node.items[1], env)
+        to = written("to")
+        held = self.container_type(target) if target is not None else None
+        if to is not None and to.known and to.value is not None and held is not None:
+            # A known end is a value of the type of what the move writes.
+            end = _strip_const(held)
+            to = _lit(end, _kinded(to.value, to.type, end))
+        return {
+            "target": target,
+            "to": to,
+            "duration": self.number_of(named.get("duration"), None, None),
+            "ease": written("ease"),
+            "path": written("path"),
+            "lag": self.number_of(named.get("lag"), None, None),
+        }
+
+    def group_parts(self, node: Form, env: dict) -> dict:
+        named = {_label(x): x for x in node.items[1:] if _label(x) in ("lag", "rounds", "defaults")}
+        given = {_label(d): d for d in named["defaults"].items[1:]} if "defaults" in named else {}
+        members: list = []
+        for x in node.items[1:]:
+            if _label(x) == "foreach":
+                members += self.movement_copies(x, env, lambda y, inner: self.movement(y, inner))
+            elif _label(x) not in ("lag", "rounds", "defaults", "doc"):
+                members.append(self.movement(x, env))
+        return {
+            "lag": self.number_of(named.get("lag"), None, None),
+            "rounds": self.known(named["rounds"].items[1]) if "rounds" in named else 1,
+            "defaults": {
+                "duration": self.number_of(given.get("duration"), None, None),
+                "ease": self.expr(given["ease"].items[1], env) if "ease" in given else None,
+                "lag": self.number_of(given.get("lag"), None, None),
+            },
+            "members": members,
+        }
+
     def step(self, node: Node, env: dict, defaults: dict):
         """A movement as a step of an animation (docs/mtpc.md, Steps)."""
         label = _label(node)
@@ -2530,7 +2643,11 @@ class _Lowerer:
         steps = []
         for m in members:
             if isinstance(m, tuple):
-                steps.extend(self.movement_copies(m[1], env, inner_defaults))
+                steps.extend(
+                    self.movement_copies(
+                        m[1], env, lambda y, inner: self.step(y, inner, inner_defaults)
+                    )
+                )
             else:
                 steps.append(self.step(m, env, inner_defaults))
         if lag == 0:
@@ -2551,9 +2668,9 @@ class _Lowerer:
             return ("loop", int(rounds), step)
         return step
 
-    def movement_copies(self, node: Form, env: dict, defaults: dict) -> list:
-        """The steps of each copy of a foreach in a movement group, in the order of the copies,
-        each lowered with its own value (Rule with-lag-signature)."""
+    def movement_copies(self, node: Form, env: dict, make) -> list:
+        """What make returns for each member of each copy of a foreach in a movement group, in the
+        order of the copies, each lowered with its own value (Rule with-lag-signature)."""
         name = node.items[1]
         try:
             over = self.known(node.items[2], env)
@@ -2574,7 +2691,7 @@ class _Lowerer:
             try:
                 for x in node.items[3:]:
                     if _label(x) != "doc":
-                        out.append(self.step(self.instantiate(x), inner, defaults))
+                        out.append(make(self.instantiate(x), inner))
             finally:
                 self.values = saved
         return out
@@ -4047,6 +4164,14 @@ def _as_seed(t: old.Type) -> old.Type:
     if isinstance(t, old.Refine):
         return old.Refine(_as_seed(t.base), t.constraints)
     return RAND_SEED
+
+
+def _strip_const(t: old.Type) -> old.Type:
+    """A type without the condition const."""
+    if not isinstance(t, old.Refine):
+        return t
+    kept = tuple(c for c in t.constraints if c != ("const",))
+    return dataclasses.replace(t, constraints=kept) if kept else t.base
 
 
 def _is_const(t: old.Type) -> bool:

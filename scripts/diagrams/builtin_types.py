@@ -294,8 +294,13 @@ def arrange(node: Box) -> None:
     # of them stays clear of the titles of the boxes that hold the first one.
     for k in kids:
         if isinstance(k, Box) and k.align_with is not None and row:
-            target = next(t for c in kids if c is not k for t in subtree(c)
-                          if isinstance(t, Box) and t.title == k.align_with)
+            target = next(
+                t
+                for c in kids
+                if c is not k
+                for t in subtree(c)
+                if isinstance(t, Box) and t.title == k.align_with
+            )
             k.ly = rel_rect(target, node)[1]
 
 
@@ -368,8 +373,9 @@ def draw_lines(out, lines, x, top, anchor) -> None:
 
 def draw(node: Node, depth: int, out: list[str], overlaps: list[Overlap]) -> None:
     if isinstance(node, Text):
-        out.append(text(node.cls, node.x + node.w / 2, node.y + BASELINE[node.cls], node.text,
-                        "middle"))
+        out.append(
+            text(node.cls, node.x + node.w / 2, node.y + BASELINE[node.cls], node.text, "middle")
+        )
         return
     assert isinstance(node, Box)
     overlaps.extend(node.overlaps)
@@ -414,69 +420,127 @@ def draw_overlap(ov: Overlap, container_targets: list[Box], out: list[str]) -> N
 
 
 def motif(name: str) -> Box:
-    return box(f"motif {name}", tiny(f"variant {name}1"), tiny(f"variant {name}2"), dots(),
-               gap=6)
+    return box(f"motif {name}", tiny(f"variant {name}1"), tiny(f"variant {name}2"), dots(), gap=6)
 
 
 def animation(name: str) -> Box:
-    return box(f"animation {name}", tiny(f"variant {name}1"), tiny(f"variant {name}2"), dots(),
-               gap=6)
+    return box(
+        f"animation {name}", tiny(f"variant {name}1"), tiny(f"variant {name}2"), dots(), gap=6
+    )
 
 
-SHAPE_KINDS = ["circle", "rect", "ellipse", "line", "triangle", "polyline", "polygon", "bezier",
-               "arc", "ring", "text", "group"]
+SHAPE_KINDS = [
+    "circle",
+    "rect",
+    "ellipse",
+    "line",
+    "triangle",
+    "polyline",
+    "polygon",
+    "bezier",
+    "arc",
+    "ring",
+    "text",
+    "group",
+]
 
 PRIMITIVES = box(
     "primitives",
-    box("complex",
-        box("real",
-            box("ratio",
-                box("int", sub=("same set:", Code("rand-seed")), align="start")),
-            overlaps=[Band("unit", ("int", "ratio"), ("the reals from 0 to 1",)),
-                      OuterBand("nonneg", ("int", "ratio"), ("the reals 0 or more",),
-                                inner="unit")])),
+    box(
+        "complex",
+        box(
+            "real",
+            box("ratio", box("int", sub=("same set:", Code("rand-seed")), align="start")),
+            overlaps=[
+                Band("unit", ("int", "ratio"), ("the reals from 0 to 1",)),
+                OuterBand("nonneg", ("int", "ratio"), ("the reals 0 or more",), inner="unit"),
+            ],
+        ),
+    ),
     group(
-        group(*(box(t) for t in ["bool", "string", "color", "point", "none"]), direction="row",
-              uniform=True),
+        group(
+            *(box(t) for t in ["bool", "string", "color", "point", "none"]),
+            direction="row",
+            uniform=True,
+        ),
         group(box("list[T1]"), box("list[T2]"), dots(), direction="row"),
-        group(box("angle", sub=("(modular real 0 360)",)), box("(modular int 0 12)"), dots(),
-              direction="row", stretch=True),
-        gap=14),
-    title_cls=NAME, direction="row", gap=16)
+        group(
+            box("angle", sub=("(modular real 0 360)",)),
+            box("(modular int 0 12)"),
+            dots(),
+            direction="row",
+            stretch=True,
+        ),
+        gap=14,
+    ),
+    title_cls=NAME,
+    direction="row",
+    gap=16,
+)
 
 OBJECTS = box(
     "objects",
     group(
-        box("shape",
+        box(
+            "shape",
             group(*(tiny(k) for k in SHAPE_KINDS), direction="grid", cols=4, gap=6),
             group(motif("M1"), motif("M2"), dots(), direction="row"),
-            gap=12),
-        box("movement",
-            group(box("movement-group"), direction="row",
-                  overlaps=[SideBand("instant", ("movement-group",),
-                                 ("the movements that", "take no time"))]),
-            group(animation("A1"), animation("A2"), dots(), direction="row"),
-            gap=12),
-        direction="row", gap=16),
-    group(
-        box("page-object",
+            gap=12,
+        ),
+        box(
+            "movement",
             group(
-                box("component",
-                    box("view", sub=("canvas", "readout", "display"), align="start"),
-                    box("control",
-                        box("jumper", sub=("slider, dial, toggle, …",), align="start"),
-                        box("mover", sub=("button, play, stepper",), align="start")),
-                    direction="row", gap=18),
-                box("listener", sub=("on-drag", "on-click", "…"), align="start",
-                    align_with="control"),
+                box("movement-group"),
                 direction="row",
-                overlaps=[Frame("writer", ("control", "listener"))])),
+                overlaps=[
+                    SideBand("instant", ("movement-group",), ("the movements that", "take no time"))
+                ],
+            ),
+            group(animation("A1"), animation("A2"), dots(), direction="row"),
+            gap=12,
+        ),
+        direction="row",
+        gap=16,
+    ),
+    group(
+        box(
+            "page-object",
+            group(
+                box(
+                    "component",
+                    box("view", sub=("canvas", "readout", "display"), align="start"),
+                    box(
+                        "control",
+                        box("jumper", sub=("slider, dial, toggle, …",), align="start"),
+                        box("mover", sub=("button, play, stepper",), align="start"),
+                    ),
+                    direction="row",
+                    gap=18,
+                ),
+                box(
+                    "listener",
+                    sub=("on-drag", "on-click", "…"),
+                    align="start",
+                    align_with="control",
+                ),
+                direction="row",
+                overlaps=[Frame("writer", ("control", "listener"))],
+            ),
+        ),
         group(
-            group(box("func", tiny("ease"), tiny("curve"), tiny("colormap"), gap=6),
-                  box("record", box("font")), direction="row"),
-            group(box("scene"), box("formula"), box("term"), direction="row", gap=8)),
-        direction="row", gap=16),
-    title_cls=NAME, gap=16)
+            group(
+                box("func", tiny("ease"), tiny("curve"), tiny("colormap"), gap=6),
+                box("record", box("font")),
+                direction="row",
+            ),
+            group(box("scene"), box("formula"), box("term"), direction="row", gap=8),
+        ),
+        direction="row",
+        gap=16,
+    ),
+    title_cls=NAME,
+    gap=16,
+)
 
 VALUES = box("values", PRIMITIVES, OBJECTS, title_cls=LABEL, gap=14)
 

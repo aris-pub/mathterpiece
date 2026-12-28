@@ -166,6 +166,9 @@ class Model:
     interfaces: dict[str, dict[str, Type]] = field(default_factory=dict)
     # The docstrings of what is not an object, by kind and name: ('func', 'clamp') (mtp docstrings).
     docs: dict[tuple[str, str], str] = field(default_factory=dict)
+    # Each movement declared with a name, by the key of its declaration: its name, the number of
+    # objects before it, and its movement as _Lowerer.movement makes it (Rule mtpc-movements).
+    movements: dict[int, dict] = field(default_factory=dict)
 
     def id(self, name: str) -> int:
         return self.names[name]

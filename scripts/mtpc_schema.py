@@ -85,6 +85,42 @@ def many(items: dict, least: int = 0) -> dict:
     return {"type": "array", "items": items, "minItems": least}
 
 
+def by_first_item(forms: list[dict]) -> dict:
+    """An array whose first item chooses the form that it has. An if for each form, and not a
+    oneOf, lets a validator look at one form only, so that its work does not double at each level
+    of an expression."""
+    names = [f["prefixItems"][0] for f in forms]
+    return {
+        "type": "array",
+        "prefixItems": [{"enum": [n["const"] for n in names]}],
+        "minItems": 2,
+        "allOf": [
+            {"if": {"prefixItems": [n]}, "then": f} for n, f in zip(names, forms, strict=True)
+        ],
+    }
+
+
+def by_member(member: str, choices: dict[str, dict]) -> dict:
+    """An object whose member chooses the form that it has, as by_first_item does for an array."""
+    return {
+        "type": "object",
+        "required": [member],
+        "properties": {member: {"enum": list(choices)}},
+        "allOf": [
+            {"if": {"properties": {member: const(k)}}, "then": v} for k, v in choices.items()
+        ],
+    }
+
+
+def by_present(forms: dict[str, dict]) -> dict:
+    """An object that has exactly one of the members that name its forms."""
+    return {
+        "type": "object",
+        "oneOf": [{"required": [k]} for k in forms],
+        "allOf": [{"if": {"required": [k]}, "then": v} for k, v in forms.items()],
+    }
+
+
 def maybe(schema: dict) -> dict:
     return {"anyOf": [schema, {"type": "null"}]}
 
@@ -246,7 +282,7 @@ def schema() -> dict:
                     tuple(known),
                 ),
                 "functions": many(ref("function")),
-                "objects": many({"oneOf": [ref(f"entry-{k}") for k in KINDS]}),
+                "objects": many(by_member("kind", {k: ref(f"entry-{k}") for k in KINDS})),
             }
         ),
         "$defs": {
@@ -261,9 +297,9 @@ def schema() -> dict:
                 ]
             },
             "classes": {"type": "array", "items": STRING, "uniqueItems": True},
-            "container": {
-                "oneOf": [
-                    closed(
+            "container": by_present(
+                {
+                    f: closed(
                         {
                             "type": ref("type"),
                             f: ANY if f in ("free", "const") else EXPR,
@@ -272,11 +308,11 @@ def schema() -> dict:
                         ("doc",),
                     )
                     for f in forms
-                ]
-            },
+                }
+            ),
             "attributes": {"type": "object", "additionalProperties": ref("container")},
             "parameters": many(array(STRING, ref("type"))),
-            "expression": {"oneOf": expressions()},
+            "expression": by_first_item(expressions()),
             "container-ref": array(ref("id"), maybe(STRING), rest={"type": ["string", "integer"]}),
             "target": many(ref("container-ref"), 1),
             "movement": closed(

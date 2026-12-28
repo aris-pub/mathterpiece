@@ -1403,156 +1403,666 @@
   "objects": {
    "type": "array",
    "items": {
-    "oneOf": [
+    "type": "object",
+    "required": [
+     "kind"
+    ],
+    "properties": {
+     "kind": {
+      "enum": [
+       "variable",
+       "scene",
+       "motif",
+       "record",
+       "font",
+       "movement",
+       "formula",
+       "term",
+       "canvas",
+       "readout",
+       "display",
+       "range-slider",
+       "play",
+       "circle",
+       "rect",
+       "ellipse",
+       "line",
+       "triangle",
+       "polyline",
+       "polygon",
+       "bezier",
+       "arc",
+       "ring",
+       "text",
+       "group",
+       "row",
+       "column",
+       "slider",
+       "dial",
+       "number-field",
+       "text-field",
+       "toggle",
+       "select",
+       "multi-select",
+       "button",
+       "stepper",
+       "on-drag",
+       "on-pointermove",
+       "on-click",
+       "on-release",
+       "on-dragstart",
+       "on-dragend",
+       "on-enter",
+       "on-leave",
+       "on-view",
+       "on-ready",
+       "on-live",
+       "on-quiet",
+       "on-show",
+       "on-hide"
+      ]
+     }
+    },
+    "allOf": [
      {
-      "$ref": "#/$defs/entry-variable"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "variable"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-variable"
+      }
      },
      {
-      "$ref": "#/$defs/entry-scene"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "scene"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-scene"
+      }
      },
      {
-      "$ref": "#/$defs/entry-motif"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "motif"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-motif"
+      }
      },
      {
-      "$ref": "#/$defs/entry-record"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "record"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-record"
+      }
      },
      {
-      "$ref": "#/$defs/entry-font"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "font"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-font"
+      }
      },
      {
-      "$ref": "#/$defs/entry-movement"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "movement"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-movement"
+      }
      },
      {
-      "$ref": "#/$defs/entry-formula"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "formula"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-formula"
+      }
      },
      {
-      "$ref": "#/$defs/entry-term"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "term"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-term"
+      }
      },
      {
-      "$ref": "#/$defs/entry-canvas"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "canvas"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-canvas"
+      }
      },
      {
-      "$ref": "#/$defs/entry-readout"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "readout"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-readout"
+      }
      },
      {
-      "$ref": "#/$defs/entry-display"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "display"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-display"
+      }
      },
      {
-      "$ref": "#/$defs/entry-range-slider"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "range-slider"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-range-slider"
+      }
      },
      {
-      "$ref": "#/$defs/entry-play"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "play"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-play"
+      }
      },
      {
-      "$ref": "#/$defs/entry-circle"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "circle"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-circle"
+      }
      },
      {
-      "$ref": "#/$defs/entry-rect"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "rect"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-rect"
+      }
      },
      {
-      "$ref": "#/$defs/entry-ellipse"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "ellipse"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-ellipse"
+      }
      },
      {
-      "$ref": "#/$defs/entry-line"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "line"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-line"
+      }
      },
      {
-      "$ref": "#/$defs/entry-triangle"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "triangle"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-triangle"
+      }
      },
      {
-      "$ref": "#/$defs/entry-polyline"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "polyline"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-polyline"
+      }
      },
      {
-      "$ref": "#/$defs/entry-polygon"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "polygon"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-polygon"
+      }
      },
      {
-      "$ref": "#/$defs/entry-bezier"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "bezier"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-bezier"
+      }
      },
      {
-      "$ref": "#/$defs/entry-arc"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "arc"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-arc"
+      }
      },
      {
-      "$ref": "#/$defs/entry-ring"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "ring"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-ring"
+      }
      },
      {
-      "$ref": "#/$defs/entry-text"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "text"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-text"
+      }
      },
      {
-      "$ref": "#/$defs/entry-group"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "group"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-group"
+      }
      },
      {
-      "$ref": "#/$defs/entry-row"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "row"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-row"
+      }
      },
      {
-      "$ref": "#/$defs/entry-column"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "column"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-column"
+      }
      },
      {
-      "$ref": "#/$defs/entry-slider"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "slider"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-slider"
+      }
      },
      {
-      "$ref": "#/$defs/entry-dial"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "dial"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-dial"
+      }
      },
      {
-      "$ref": "#/$defs/entry-number-field"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "number-field"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-number-field"
+      }
      },
      {
-      "$ref": "#/$defs/entry-text-field"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "text-field"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-text-field"
+      }
      },
      {
-      "$ref": "#/$defs/entry-toggle"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "toggle"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-toggle"
+      }
      },
      {
-      "$ref": "#/$defs/entry-select"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "select"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-select"
+      }
      },
      {
-      "$ref": "#/$defs/entry-multi-select"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "multi-select"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-multi-select"
+      }
      },
      {
-      "$ref": "#/$defs/entry-button"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "button"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-button"
+      }
      },
      {
-      "$ref": "#/$defs/entry-stepper"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "stepper"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-stepper"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-drag"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-drag"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-drag"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-pointermove"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-pointermove"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-pointermove"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-click"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-click"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-click"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-release"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-release"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-release"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-dragstart"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-dragstart"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-dragstart"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-dragend"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-dragend"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-dragend"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-enter"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-enter"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-enter"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-leave"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-leave"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-leave"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-view"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-view"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-view"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-ready"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-ready"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-ready"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-live"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-live"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-live"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-quiet"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-quiet"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-quiet"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-show"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-show"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-show"
+      }
      },
      {
-      "$ref": "#/$defs/entry-on-hide"
+      "if": {
+       "properties": {
+        "kind": {
+         "const": "on-hide"
+        }
+       }
+      },
+      "then": {
+       "$ref": "#/$defs/entry-on-hide"
+      }
      }
     ]
    },
@@ -1755,97 +2265,160 @@
    "uniqueItems": true
   },
   "container": {
+   "type": "object",
    "oneOf": [
     {
-     "type": "object",
-     "properties": {
-      "type": {
-       "$ref": "#/$defs/type"
-      },
-      "free": {},
-      "doc": {
-       "type": "string"
-      }
-     },
      "required": [
-      "type",
       "free"
-     ],
-     "additionalProperties": false
+     ]
     },
     {
-     "type": "object",
-     "properties": {
-      "type": {
-       "$ref": "#/$defs/type"
-      },
-      "free-from": {
-       "$ref": "#/$defs/expression"
-      },
-      "doc": {
-       "type": "string"
-      }
-     },
      "required": [
-      "type",
       "free-from"
-     ],
-     "additionalProperties": false
+     ]
     },
     {
-     "type": "object",
-     "properties": {
-      "type": {
-       "$ref": "#/$defs/type"
-      },
-      "const": {},
-      "doc": {
-       "type": "string"
-      }
-     },
      "required": [
-      "type",
       "const"
-     ],
-     "additionalProperties": false
+     ]
     },
     {
-     "type": "object",
-     "properties": {
-      "type": {
-       "$ref": "#/$defs/type"
-      },
-      "const-from": {
-       "$ref": "#/$defs/expression"
-      },
-      "doc": {
-       "type": "string"
-      }
-     },
      "required": [
-      "type",
       "const-from"
-     ],
-     "additionalProperties": false
+     ]
     },
     {
-     "type": "object",
-     "properties": {
-      "type": {
-       "$ref": "#/$defs/type"
-      },
-      "bound": {
-       "$ref": "#/$defs/expression"
-      },
-      "doc": {
-       "type": "string"
-      }
-     },
      "required": [
-      "type",
       "bound"
-     ],
-     "additionalProperties": false
+     ]
+    }
+   ],
+   "allOf": [
+    {
+     "if": {
+      "required": [
+       "free"
+      ]
+     },
+     "then": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "$ref": "#/$defs/type"
+       },
+       "free": {},
+       "doc": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "free"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "free-from"
+      ]
+     },
+     "then": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "$ref": "#/$defs/type"
+       },
+       "free-from": {
+        "$ref": "#/$defs/expression"
+       },
+       "doc": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "free-from"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "const"
+      ]
+     },
+     "then": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "$ref": "#/$defs/type"
+       },
+       "const": {},
+       "doc": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "const"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "const-from"
+      ]
+     },
+     "then": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "$ref": "#/$defs/type"
+       },
+       "const-from": {
+        "$ref": "#/$defs/expression"
+       },
+       "doc": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "const-from"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "bound"
+      ]
+     },
+     "then": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "$ref": "#/$defs/type"
+       },
+       "bound": {
+        "$ref": "#/$defs/expression"
+       },
+       "doc": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "bound"
+      ],
+      "additionalProperties": false
+     }
     }
    ]
   },
@@ -1873,488 +2446,716 @@
    "minItems": 0
   },
   "expression": {
-   "oneOf": [
+   "type": "array",
+   "prefixItems": [
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "value"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {}
-     ],
-     "items": false,
-     "minItems": 3
+     "enum": [
+      "value",
+      "read",
+      "object",
+      "local",
+      "let",
+      "if",
+      "or?",
+      "list",
+      "point",
+      "text",
+      "rec",
+      "part",
+      "spread",
+      "is",
+      "check",
+      "wrap",
+      "function",
+      "fn",
+      "call",
+      "random",
+      "move",
+      "with-lag"
+     ]
+    }
+   ],
+   "minItems": 2,
+   "allOf": [
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "value"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "value"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {}
+      ],
+      "items": false,
+      "minItems": 3
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "read"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/id"
-      },
-      {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      }
-     ],
-     "items": false,
-     "minItems": 4
+     "if": {
+      "prefixItems": [
+       {
+        "const": "read"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "read"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/id"
+       },
+       {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "object"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/id"
-      }
-     ],
-     "items": false,
-     "minItems": 3
+     "if": {
+      "prefixItems": [
+       {
+        "const": "object"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "object"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/id"
+       }
+      ],
+      "items": false,
+      "minItems": 3
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "local"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "type": "string"
-      }
-     ],
-     "items": false,
-     "minItems": 3
+     "if": {
+      "prefixItems": [
+       {
+        "const": "local"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "local"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "items": false,
+      "minItems": 3
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "let"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "type": "array",
-       "items": {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "let"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "let"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
         "type": "array",
-        "prefixItems": [
+        "items": {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "string"
+          },
+          {
+           "$ref": "#/$defs/expression"
+          }
+         ],
+         "items": false,
+         "minItems": 2
+        },
+        "minItems": 1
+       },
+       {
+        "$ref": "#/$defs/expression"
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "if"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "if"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       }
+      ],
+      "items": false,
+      "minItems": 5
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "or?"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "or?"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "list"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "list"
+       },
+       {
+        "$ref": "#/$defs/type"
+       }
+      ],
+      "items": {
+       "$ref": "#/$defs/expression"
+      },
+      "minItems": 2
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "point"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "point"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "text"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "text"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "type": "array",
+        "items": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "array",
+           "prefixItems": [
+            {
+             "$ref": "#/$defs/expression"
+            },
+            {
+             "type": "string"
+            }
+           ],
+           "items": false,
+           "minItems": 2
+          }
+         ]
+        },
+        "minItems": 0
+       }
+      ],
+      "items": false,
+      "minItems": 3
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "rec"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "rec"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/classes"
+       },
+       {
+        "$ref": "#/$defs/attributes"
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "part"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "part"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       },
+       {
+        "anyOf": [
          {
           "type": "string"
          },
          {
           "$ref": "#/$defs/expression"
          }
-        ],
-        "items": false,
-        "minItems": 2
-       },
-       "minItems": 1
-      },
-      {
-       "$ref": "#/$defs/expression"
-      }
-     ],
-     "items": false,
-     "minItems": 4
+        ]
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "if"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      }
-     ],
-     "items": false,
-     "minItems": 5
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "or?"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      }
-     ],
-     "items": false,
-     "minItems": 4
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "list"
-      },
-      {
-       "$ref": "#/$defs/type"
-      }
-     ],
-     "items": {
-      "$ref": "#/$defs/expression"
+     "if": {
+      "prefixItems": [
+       {
+        "const": "spread"
+       }
+      ]
      },
-     "minItems": 2
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "spread"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "point"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      }
-     ],
-     "items": false,
-     "minItems": 4
+     "if": {
+      "prefixItems": [
+       {
+        "const": "is"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "is"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       },
+       {
+        "$ref": "#/$defs/type"
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "text"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "type": "array",
-       "items": {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "check"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "check"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       }
+      ],
+      "items": false,
+      "minItems": 3
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "wrap"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "wrap"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       }
+      ],
+      "items": false,
+      "minItems": 3
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "function"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "function"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
         "anyOf": [
          {
           "type": "string"
          },
          {
-          "type": "array",
-          "prefixItems": [
-           {
-            "$ref": "#/$defs/expression"
-           },
-           {
-            "type": "string"
-           }
-          ],
-          "items": false,
-          "minItems": 2
+          "type": "integer",
+          "minimum": 0
+         }
+        ]
+       }
+      ],
+      "items": false,
+      "minItems": 3
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "fn"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "fn"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/parameters"
+       },
+       {
+        "$ref": "#/$defs/expression"
+       }
+      ],
+      "items": false,
+      "minItems": 4
+     }
+    },
+    {
+     "if": {
+      "prefixItems": [
+       {
+        "const": "call"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "call"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer",
+          "minimum": 0
+         },
+         {
+          "$ref": "#/$defs/expression"
          }
         ]
        },
-       "minItems": 0
-      }
-     ],
-     "items": false,
-     "minItems": 3
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "rec"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/classes"
-      },
-      {
-       "$ref": "#/$defs/attributes"
-      }
-     ],
-     "items": false,
-     "minItems": 4
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "part"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      },
-      {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
+       {
+        "type": "array",
+        "items": {
          "$ref": "#/$defs/expression"
-        }
-       ]
-      }
-     ],
-     "items": false,
-     "minItems": 4
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "spread"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      },
-      {
-       "type": "string"
-      }
-     ],
-     "items": false,
-     "minItems": 4
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "is"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      },
-      {
-       "$ref": "#/$defs/type"
-      }
-     ],
-     "items": false,
-     "minItems": 4
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "check"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      }
-     ],
-     "items": false,
-     "minItems": 3
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "wrap"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      }
-     ],
-     "items": false,
-     "minItems": 3
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "function"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "anyOf": [
-        {
-         "type": "string"
         },
-        {
-         "type": "integer",
-         "minimum": 0
-        }
-       ]
-      }
-     ],
-     "items": false,
-     "minItems": 3
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "fn"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/parameters"
-      },
-      {
-       "$ref": "#/$defs/expression"
-      }
-     ],
-     "items": false,
-     "minItems": 4
-    },
-    {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "call"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "integer",
-         "minimum": 0
-        },
-        {
-         "$ref": "#/$defs/expression"
-        }
-       ]
-      },
-      {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/expression"
+        "minItems": 0
        },
-       "minItems": 0
-      },
-      {
-       "type": "object",
-       "additionalProperties": {
-        "$ref": "#/$defs/expression"
+       {
+        "type": "object",
+        "additionalProperties": {
+         "$ref": "#/$defs/expression"
+        }
        }
-      }
-     ],
-     "items": false,
-     "minItems": 5
+      ],
+      "items": false,
+      "minItems": 5
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "random"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "enum": [
-        "rand",
-        "rand-int",
-        "choice",
-        "shuffled"
-       ]
-      },
-      {
-       "type": "integer",
-       "minimum": 0
-      },
-      {
-       "$ref": "#/$defs/container-ref"
-      },
-      {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/expression"
+     "if": {
+      "prefixItems": [
+       {
+        "const": "random"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "random"
        },
-       "minItems": 0
-      }
-     ],
-     "items": false,
-     "minItems": 6
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "enum": [
+         "rand",
+         "rand-int",
+         "choice",
+         "shuffled"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "$ref": "#/$defs/container-ref"
+       },
+       {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/expression"
+        },
+        "minItems": 0
+       }
+      ],
+      "items": false,
+      "minItems": 6
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "move"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/movement"
-      }
-     ],
-     "items": false,
-     "minItems": 3
+     "if": {
+      "prefixItems": [
+       {
+        "const": "move"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "move"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/movement"
+       }
+      ],
+      "items": false,
+      "minItems": 3
+     }
     },
     {
-     "type": "array",
-     "prefixItems": [
-      {
-       "const": "with-lag"
-      },
-      {
-       "$ref": "#/$defs/type"
-      },
-      {
-       "$ref": "#/$defs/movement-group"
-      }
-     ],
-     "items": false,
-     "minItems": 3
+     "if": {
+      "prefixItems": [
+       {
+        "const": "with-lag"
+       }
+      ]
+     },
+     "then": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "const": "with-lag"
+       },
+       {
+        "$ref": "#/$defs/type"
+       },
+       {
+        "$ref": "#/$defs/movement-group"
+       }
+      ],
+      "items": false,
+      "minItems": 3
+     }
     }
    ]
   },

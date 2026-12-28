@@ -39,14 +39,18 @@ def num(v: float) -> str:
 
 
 def text(cls: str, x: float, y: float, s: str, anchor: str = "start") -> str:
-    return f'<text class="{cls}" x="{num(x)}" y="{num(y)}" text-anchor="{anchor}">{escape(s)}</text>'
+    return (
+        f'<text class="{cls}" x="{num(x)}" y="{num(y)}" text-anchor="{anchor}">{escape(s)}</text>'
+    )
 
 
 def lines(cls: str, x: float, y: float, ss: list[str], anchor: str = "start") -> list[str]:
     return [text(cls, x, y + i * 15, s, anchor) for i, s in enumerate(ss)]
 
 
-def box(x: float, y: float, w: float, h: float, name: str, sub: str, cls: str = "mtp-d-file") -> list[str]:
+def box(
+    x: float, y: float, w: float, h: float, name: str, sub: str, cls: str = "mtp-d-file"
+) -> list[str]:
     return [
         f'<rect class="{cls}" x="{num(x)}" y="{num(y)}" width="{num(w)}" height="{num(h)}" rx="6"/>',
         text("mtp-d-name", x + 14, y + 25, name),
@@ -71,13 +75,23 @@ def build() -> str:
     out += box(X, c_y, W, H, "ready", "state 0, in every copy, and on-ready runs once")
     out.append(arrow(f"M{X + W / 2} 24 V{a_y - 2}"))
     out.append(arrow(f"M{X + W / 2} {a_y + H} V{b_y - 2}"))
-    out += lines("mtp-d-label", X + W / 2 + 10, a_y + H + 22, ["a copy comes into view, and the", "targets still match state -1"])
+    out += lines(
+        "mtp-d-label",
+        X + W / 2 + 10,
+        a_y + H + 22,
+        ["a copy comes into view, and the", "targets still match state -1"],
+    )
     out.append(arrow(f"M{X + W / 2} {b_y + H} V{c_y - 2}"))
     out += lines("mtp-d-label", X + W / 2 + 10, b_y + H + 30, ["its movement ends"])
     # A copy that comes into view after the targets changed: ready at once.
     rx = RIGHT + 40
     out.append(arrow(f"M{RIGHT} {a_y + H / 2} H{rx} V{c_y + H / 2} H{RIGHT + 2}"))
-    out += lines("mtp-d-label", rx + 10, a_y + 110, ["a copy comes", "into view, and the", "targets have", "changed"])
+    out += lines(
+        "mtp-d-label",
+        rx + 10,
+        a_y + 110,
+        ["a copy comes", "into view, and the", "targets have", "changed"],
+    )
     # A view with no on-view: ready when the page opens.
     lx = X - 40
     out.append(arrow(f"M{X + W / 2} 28 H{lx} V{c_y + H / 2} H{X - 2}"))
@@ -98,7 +112,9 @@ def build() -> str:
     out += lines("mtp-d-label", X + W / 2, q_y + H + 18, ["switch or Escape: on-quiet"], "middle")
     # Shapes that come and go while a canvas is ready.
     s_y = q_y + H + 70
-    out += box(X, s_y, W, H, "while ready", "on-show and on-hide, as shapes come and go", "mtp-d-part")
+    out += box(
+        X, s_y, W, H, "while ready", "on-show and on-hide, as shapes come and go", "mtp-d-part"
+    )
     height = s_y + H + 10
     head = (
         f'<svg viewBox="0 0 {WIDTH} {num(height)}" role="img" aria-labelledby="mtp-life-title">'
