@@ -183,8 +183,11 @@ bourgain-densities.mtp, `koch` in koch-snowflake.mtp and `has-divisor` in ulam-s
 
 **Decided (2026-11-15):** `max-call-depth` is 256 (Q-evaluation-8). A call known when compiling
 that passes it when folded is a compile error, and a call of a recursive function does not get a type that includes
-`none` ({numref}`call-depth-limit`). Since no error may appear after loading (P11), what happens
-to a call past the limit while drawing is open: Q-evaluation-13 in {doc}`evaluation`.
+`none` ({numref}`call-depth-limit`).
+
+**Decided (2026-12-28):** a function may call itself, and a call that could go past the limit while
+drawing is a compile error, since no error may appear after loading (P11) (Q-evaluation-13,
+{numref}`call-depth-proof`).
 
 ## P7. What a name may contain, and what text the parser accepts
 
@@ -289,5 +292,5 @@ Any int is a seed, and two seeds that are equal modulo 2³² draw the same value
 **Decided (2026-11-15):** once a model has loaded, nothing that a reader does and nothing that the
 runtime computes makes a figure or a component fail or show an error. Every case that could fail
 is rejected when compiling, or when the .mtpc is loaded ({numref}`no-errors-after-loading`). So a
-call past `max-call-depth` while drawing may not be an error, and Q-evaluation-13 asks what the
-language does in its place.
+call that could go past `max-call-depth` while drawing is rejected when compiling
+({numref}`call-depth-proof`).

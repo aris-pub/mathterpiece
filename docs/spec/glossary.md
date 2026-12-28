@@ -413,8 +413,9 @@ range
   out ({numref}`ranges`, {numref}`range-rules`).
 
 call depth limit
-  The constant `max-call-depth`, which is 256: a call known when compiling that, when folded, would
-  nest calls of functions deeper than it is a compile error. Defined in {doc}`evaluation`.
+  The constant `max-call-depth`, which is 256. A call of a function that would go deeper, or that
+  the prover cannot prove stays within it, is a compile error ({numref}`call-depth-limit`,
+  {numref}`call-depth-proof`).
 
 world model
   Everything that one `.mtp` source file defines, such as its shapes, variables and components.

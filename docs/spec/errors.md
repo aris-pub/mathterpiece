@@ -170,6 +170,7 @@ no message in this spec yet.
 | {numref}`default-seed` | prove | the file has no variable of type `rand-seed`, and does not import the file rand | "a random value uses a seed: declare one, (rand-seed dots 0), or import the standard one, (import rand seed)" |
 | {numref}`equality-operands` | prove | neither side of `=` or `!=` has a type that is a subtype of the type of the other, and neither side is `none` | "expected T, got U" |
 | {numref}`call-depth-limit` | prove | a call known in the prove step would go deeper than the {term}`call depth limit` when folded | |
+| {numref}`call-depth-proof` | prove | a call that is not known in the prove step may go deeper than the {term}`call depth limit` | |
 
 ## Binding time and access
 

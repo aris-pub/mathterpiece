@@ -1,6 +1,6 @@
 """Conformance tests of the rule call-depth-limit (docs/spec/evaluation.md)."""
 
-from ._shared import accepted, compile_error, pytest, rule, value
+from ._shared import compile_error, pytest, rule, value
 
 
 @rule("call-depth-limit")
@@ -29,6 +29,3 @@ class TestCallDepthLimit:
     )
     def test_wherever_the_call_is_written(self, form):
         compile_error(self.DOWN + form)
-
-    def test_a_call_that_reads_the_name_of_a_foreach_is_no_compile_error(self):
-        accepted(self.DOWN + "(foreach i 2 (int @'v{i}' (down (+ 300 i))))")

@@ -221,8 +221,8 @@ the canvas.
 The runtime triggers the `on-view` of a canvas when the first of its copies comes into view
 ({numref}`comes-into-view`) while the canvas is not ready ({numref}`canvas-ready`) and every free
 container that the movement of the `on-view` writes to matches ({numref}`matching`) its value in
-state -1. When several copies come into view at the same moment, the runtime triggers the `on-view`
-once. The runtime triggers that `on-view` at no other moment.
+state -1. The runtime triggers the `on-view` once when several copies come into view at the same
+moment. The runtime triggers that `on-view` at no other moment.
 ```
 
 :::{admonition} Code differs

@@ -143,8 +143,8 @@ proves exactly the following, and nothing else:
    10¹⁵⁰, the {term}`number limit` ({numref}`foreach-bounded-length`).
 4. That for every value of `S`, an object named by `S` is declared before each `(name S)`
    ({numref}`names-from-values`).
-5. That each call known while compiling stays within the {term}`call depth limit`
-   ({numref}`call-depth-limit`).
+5. That each call stays within the {term}`call depth limit` ({numref}`call-depth-limit`,
+   {numref}`call-depth-proof`).
 6. That every clause has a head that the form around it takes: as a named argument
    ({numref}`named-arguments-first`), or as an item of its body ({numref}`contexts`).
 7. That the source meets {numref}`no-dependency-cycles` to {numref}`writer-guards` and
@@ -154,8 +154,8 @@ proves exactly the following, and nothing else:
 ```
 
 So the prover never uses a relation between two values: the range of the divisor of
-`(/ 1 (- k k))` holds values other than 0, although the divisor is always 0. The prover never
-counts and never searches for a value. `(sqrt -1)` is a compile error, since its argument is known
+`(/ 1 (- k k))` holds values other than 0, although the divisor is always 0. The prover
+counts nothing but the depth of calls, and never searches for a value. `(sqrt -1)` is a compile error, since its argument is known
 while compiling and it evaluates to `none`.
 
 This rule exists to define the ranges that the prover works with, which the rules after it use.
@@ -203,7 +203,7 @@ ends, and is clamped once. The range of each expression is the following:
 | `(- A B …)` | from the lower end of A minus the upper ends of the others to the upper end of A minus their lower ends |
 | `(* A B …)` | the smallest and the largest of the products of one end of the range of each argument |
 | `(/ A B)` | when the range of B does not hold 0, the smallest and the largest of the four quotients of the ends. When it holds 0, the whole number limit |
-| `(mod A B)` | from the smaller of 0 and the lower end of B to the larger of 0 and the upper end of B |
+| `(mod A B)` | for two ints with the lower end of B above 0, from 0 to the upper end of B minus 1. Otherwise from the smaller of 0 and the lower end of B to the larger of 0 and the upper end of B |
 | `(^ A B)` | when the lower end of A is above 0, or is 0 while the range of B holds no number below 0, the smallest and the largest of the four powers of the ends. When B is known in the prove step and is an int n, the smallest and the largest of the powers n of the ends of A, with 0 added when the range of A holds 0 and n is above 0, and the whole number limit when the range of A holds 0 and n is below 0. Otherwise the whole number limit |
 | `(abs A)` | from 0 to the larger of minus the lower end and the upper end, when the range of A holds 0, and otherwise from the smaller to the larger of the absolute values of the ends |
 | `(if C A B)`, `(or? A D)` | from the smaller of the lower ends to the larger of the upper ends. With C known in the prove step, the range of the branch taken. The range of each branch of an `if` is worked out with the ranges that {numref}`if-narrowing` sets, and a branch that never runs by that rule is left out |
@@ -212,6 +212,12 @@ ends, and is clamped once. The range of each expression is the following:
 | a call of another built-in function | the range that {doc}`builtins` lists for it |
 | any other expression | the range of its type |
 ```
+
+:::{admonition} Code differs
+:class: note
+The compiler works out the range of `(mod n 10)`, for an int `n`, as 0 to 10 in place of 0 to 9. Bead
+mtp-ydd4.7.143.
+:::
 
 So `(map g (fn p (dist o p)))` is a `list[nonneg]` ({doc}`builtins`). The sum of the lower ends
 in the row for `(+ A B …)` is worked out from several ends, so it is one call of `+` and is clamped

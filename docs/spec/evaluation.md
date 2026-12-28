@@ -674,35 +674,37 @@ So `(down 255)` is folded to 255 with
 `(func[int] down ((int m)) (if (<= m 0) 0 (+ 1 (down (- m 1)))))`, and `(down 256)` is a compile
 error, since its innermost call has a depth of 257.
 
-A function is recursive when its name is used in its body, or in the body of a function whose name
-is used there, at any depth. The spec does not yet define what the runtime does with a call of a
-recursive function whose depth would go above `max-call-depth` while drawing:
+This rule exists so that no call goes deeper than the limit while the reader uses the page.
 
-:::{admonition} Open question Q-evaluation-13
-:class: warning
-A call of a recursive function whose arguments are known only while drawing may reach a depth
-above `max-call-depth`, and an error while drawing breaks {numref}`no-errors-after-loading`. A call
-in the body of a `foreach` or a motif that reads the binding of the `foreach` or a parameter of the
-motif has the same problem. Such a call is not known in the prove step ({numref}`check-bodies-once`),
-so it is never a compile error by {numref}`call-depth-limit`, and its arguments are known only after
-the expand step makes the copies and the shapes declared with each motif. The options:
+```{rule} call-depth-proof
+The {term}`prover` works out the greatest depth of each call of a function declared with `func` or
+written with `fn`. The greatest depth is 1 plus the largest of the greatest depths of the calls that
+run in the body of the function, and 1 when no call runs there. The range of each parameter in that
+body is the range of its argument ({numref}`range-rules`), and a call in a branch that never runs
+with those ranges is left out ({numref}`if-narrowing`). A function passed to a {term}`built-in`
+function counts as called there. A function is recursive when its name is used in its body, or in
+the body of a function whose name is used there, at any depth.
 
-- (a) The compiler rejects a recursive function unless the {term}`prover` can prove that every call
-  of it stays within `max-call-depth`.
-- (b) mtp has no recursion: a function may not call itself, directly or through other functions,
-  and the depth limit goes away.
-:::
+A call that is written outside the body of every recursive function, and that is not known in the
+prove step, is a {term}`compile error` when its greatest depth is above `max-call-depth`. A call in
+the body of a recursive function is checked only as a part of the calls from outside. A call of a
+parameter whose argument is not known where the body is checked ({numref}`check-bodies-once`) has
+the greatest depth 1.
+```
+
+So with `(int n 3 (>= 0) (<= 200))`, `(down n)` compiles, and its greatest depth is 201. With `(int
+n 3 (>= 0) (<= 2000))` or `(int n 3)`, `(down n)` is a compile error, whatever value the reader
+would choose for `n`.
 
 The spec sets no limit on the time that a computation takes.
 
 :::{admonition} Code differs
 :class: note
-While drawing, there is no limit on the depth of calls (`Runtime.call` in web/src/runtime.ts). Each
-call uses the JavaScript call stack, and a call that is too deep throws
-`RangeError: Maximum call stack size exceeded`, which is drawn in place of the {term}`view` or the
-control (`guard` in web/src/elements.ts). With the function `down` above, this happens at a depth
-between 1,020 and 1,040 in Node 26.12, and the depth depends on the browser and on the function.
-This breaks {numref}`no-errors-after-loading`. Bead mtp-ydd4.7.15.
+The compiler accepts a call that may go deeper than `max-call-depth` while drawing, such as `(down
+n)` with `(int n 3 (>= 0) (<= 2000))`. The runtime has no limit on the depth of calls
+(`Runtime.call` in web/src/runtime.ts), and a call that is too deep for the browser is drawn as an
+error in place of the {term}`view` or the control (`guard` in web/src/elements.ts). This breaks
+{numref}`no-errors-after-loading`. Beads mtp-ydd4.7.143 and mtp-ydd4.7.15.
 :::
 
 (folding-and-drawing)=
