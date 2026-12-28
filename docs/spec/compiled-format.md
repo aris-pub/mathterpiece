@@ -299,9 +299,11 @@ is open.
 
 ```{rule} mtpc-exists
 `exists` is a const or bound container of type `bool`. An entry has one when an `exists-when` names it
-({numref}`exists-when`, {numref}`term-exists`), or when it is made by a copy of a `foreach` whose
-number of copies is known only while drawing ({numref}`foreach-bounded-length`). The container is
-false while the test of the `exists-when` is false or the copy does not exist. Every read of the entry
+({numref}`exists-when`, {numref}`term-exists`), when it is made by a copy of a `foreach` whose
+number of copies is known only while drawing ({numref}`foreach-bounded-length`), or when it is a
+shape declared `H|none` with an attribute that may evaluate to `none`
+({numref}`none-only-where-allowed`). The container is false while the test of the `exists-when` is
+false, the copy does not exist, or such an attribute evaluates to `none`. Every read of the entry
 or of one of its attributes evaluates to `none` while `exists` is false, and the runtime makes no write
 to the entry and triggers nothing by it.
 ```

@@ -321,6 +321,16 @@ class Contract:
                 for part, x in zip(FONT_TYPES, a, strict=True)
             }
             return self.typed("rec", old.FONT, ["font"], attrs)
+        if op == "rec":
+            attrs = {}
+            for label, part, x in a[0]:
+                written = self.expr(x)
+                const = _is_const(part) and written[0] in ("value", "object")
+                attrs[label] = {"type": self.t(part)}
+                attrs[label] |= (
+                    {"const": self.known_value(part, x, written)} if const else {"bound": written}
+                )
+            return self.typed("rec", t, self.record_classes(a[0]), attrs)
         if op in ("part", "member"):
             return self.expr(a[0]) if a[1] is None else self.part(t, a[0], a[1])
         if op == "spread":
@@ -514,6 +524,16 @@ class Contract:
             if all(k in has and old.fits(_plain(has[k]), t) for k, t in wanted.items()):
                 out.append(name)
         return tuple(out)
+
+    def record_classes(self, attrs: tuple) -> list[str]:
+        """The classes of a (rec …): record, and the interfaces whose attributes it has."""
+        has = {label: t for label, t, _ in attrs}
+        fits = [
+            name
+            for name, wanted in self.model.interfaces.items()
+            if all(k in has and old.fits(_plain(has[k]), t) for k, t in wanted.items())
+        ]
+        return ["record", *fits]
 
     def exists(self, o: Obj) -> dict | None:
         for a in (o.attrs.get("exists"), o.data.get("copy-exists")):

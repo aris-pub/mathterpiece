@@ -212,6 +212,8 @@ class Evaluator:
         self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
         self.refuses_none = None
+        # Whether an object, by the key of its declaration, may be none while drawing.
+        self.may_be_none = None
         # The name of an object by the key of its declaration, for (name obj.name) in the prove
         # step (Rule names-from-values).
         self.object_name = None
@@ -343,6 +345,8 @@ class Evaluator:
         if label == "or?":
             for x in items[1:]:
                 v = self.evaluate(x, env)
+                if self.may_vanish(v):
+                    raise NotKnown
                 if v is not None:
                     return v
             return None
@@ -436,6 +440,12 @@ class Evaluator:
         lag_node = lag_node or defaults.get("lag")
         lag = self.evaluate(lag_node.items[1], env) if lag_node is not None else 0.5
         return d, lag
+
+    def may_vanish(self, v) -> bool:
+        """Whether a value is an object that is none while it does not exist (Rule exists-when)."""
+        return (
+            isinstance(v, ObjectValue) and self.may_be_none is not None and self.may_be_none(v.decl)
+        )
 
     def read(self, node: Form, env):
         whole_node, key = node.items[1], node.items[2]
@@ -549,6 +559,8 @@ class Evaluator:
         return False
 
     def builtin(self, name: str, args: list, named: dict):
+        if name in ("none?", "some?", "somes", "=", "!=") and any(map(self.may_vanish, args)):
+            raise NotKnown
         if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
             # A call evaluates to none when an argument is none (Rule none-propagates).
             return None

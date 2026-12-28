@@ -1473,3 +1473,18 @@ class TestOneItemOfAListOrAPoint:
 
     def test_a_value_of_another_type_for_an_item(self):
         refused_alone("(list[real] v {1 2 3}) (text-field tf v[0])", "form-types")
+
+
+@rule("writable-targets")
+class TestAValueAsATarget:
+    @pytest.mark.parametrize(
+        "writer",
+        [
+            "(button b (move 3 (to 1)))",
+            "(button b (jump 3 1))",
+            "(slider b 3 (from 0) (to 1))",
+            "(button b (jump (+ k 1) 1))",
+        ],
+    )
+    def test_a_target_is_a_name(self, writer):
+        compile_error(f"(real k 0) {writer}")

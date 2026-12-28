@@ -149,6 +149,9 @@ SHAPE_HEADS = frozenset(
     column""".split()
 )
 VIEW_HEADS = frozenset({"canvas", "readout", "display"})
+# The text of a declaration written with none in place of its name.
+NO_NAME = "(none)"
+TEMPLATE_KINDS = frozenset("func colormap motif variant animation type interface".split())
 SCENE_ATTRIBUTES = frozenset(
     "background shift-x shift-y shift rotate scale-x scale-y doc name members".split()
 )
@@ -643,6 +646,7 @@ class _Resolver:
             return self.expr(node, scope)
         head = _head(node)
         first = node.items[0]
+        self.no_none_head(node)
         if head == "scene" and not self.scene:
             self.scene, before = True, set(scope.file.names.values())
             self.before_scene = before
@@ -673,17 +677,6 @@ class _Resolver:
             return self.interface(node, scope)
         if head in ("record", "rec"):
             return self.record(node, scope)
-        if head == "var":
-            name = self.define(node.items[1], scope, "var")
-            return Form(
-                (
-                    first,
-                    name,
-                    self.type_(node.items[2], scope),
-                    *self.values(node.items[3:], scope),
-                ),
-                node.pos,
-            )
         if head in VIEW_HEADS:
             return self.view(node, scope, head)
         if head not in SHAPE_HEADS and self.kind_of(first, scope) in ("motif", "variant"):
@@ -711,6 +704,9 @@ class _Resolver:
     def define(self, node: Node, scope: _Scope, kind: str) -> Node:
         """The name of a declaration: a Def, none for a declaration with no name, or (name S)."""
         if isinstance(node, NoneLit):
+            if kind in TEMPLATE_KINDS:
+                # Nothing can name it, and its body is checked as any other (Rule declared-names).
+                return Def(NO_NAME, self.new(NO_NAME, kind, node.pos), node.pos)
             return node
         if _head(node) == "name":
             self.built_names = True
@@ -844,6 +840,12 @@ class _Resolver:
                     "each parameter is (TYPE NAME DEFAULT?)", p.pos, rules=("parameters",)
                 )
             type_ = self.type_(p.items[0], outer)
+            if isinstance(type_, NoneLit):
+                raise CompileError(
+                    "none is the type of an expression only: write T|none",
+                    p.pos,
+                    rules=("the-types",),
+                )
             arity = self.arity(type_)
             default = self.values(p.items[2:], outer)
             default = [self.as_function(x, arity, outer) for x in default]
@@ -1096,6 +1098,12 @@ class _Resolver:
             return self.let(x, scope, self.body_expr)
         return self.expr(x, scope)
 
+    @staticmethod
+    def no_none_head(node: Form) -> None:
+        if isinstance(node.items[0], NoneLit):
+            # A variable of type none could only hold none, and none is no function.
+            raise CompileError("none heads no form", node.pos, rules=("unnamed-head", "form-types"))
+
     def is_type(self, node: Node, scope: _Scope) -> bool:
         """Whether a head is a type, so that the form declares a variable or a shape."""
         if isinstance(node, Bar):
@@ -1104,7 +1112,7 @@ class _Resolver:
         if text is not None:
             return text in BUILTIN_TYPES or self.kind_of(node, scope) in ("type", "interface")
         h = _head(node)
-        if h in ("type-apply", "type-union", "type-intersect", "modular"):
+        if h in ("type-apply", "type-union", "type-intersect", "modular", "var-type"):
             return True
         if h == ".":
             return self.kind_of(node, scope) in ("type", "interface")
@@ -1453,7 +1461,7 @@ class _Resolver:
         if h == ".":
             # A type through a file, as lib.small.
             return self.expr(node, scope)
-        if h in ("type-apply", "type-union", "type-intersect"):
+        if h in ("type-apply", "type-union", "type-intersect", "var-type"):
             return Form((node.items[0], *(self.type_(t, scope) for t in node.items[1:])), node.pos)
         if h == "modular":
             return Form(
@@ -1505,6 +1513,7 @@ class _Resolver:
             return node
         head = _head(node)
         items = node.items
+        self.no_none_head(node)
         if head == ".":
             key = items[2]
             key = key if isinstance(key, StrLit) else self.expr(key, scope)

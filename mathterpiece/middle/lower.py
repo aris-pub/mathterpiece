@@ -45,7 +45,7 @@ from mathterpiece.middle.prove import (
     _walk_nodes,
     signature_type,
 )
-from mathterpiece.middle.resolve import Decl, Def, Ref, Resolved, _merged
+from mathterpiece.middle.resolve import NO_NAME, Decl, Def, Ref, Resolved, _merged
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.middle.writers import SELECTS, holds_guards, holds_options
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
@@ -368,6 +368,7 @@ class _Lowerer:
         self.evaluator.defaults = defaults
         self.evaluator.modular = self.modular_ends
         self.evaluator.refuses_none = self.prover.refuses_none
+        self.evaluator.may_be_none = self.prover.may_be_none
         self.evaluator.type_at = self.prover.type_of_node
         self.evaluator.value_is = self.prover.value_is
         self.evaluator.attribute = self.attribute_value
@@ -828,6 +829,28 @@ class _Lowerer:
         tests = _tests(t, wanted, outside)
         return Expr("is", old.BOOL, (e, tuple(tests), old_type(wanted)))
 
+    def none_with_its_attributes(self, node: Form, obj: Obj, given: dict) -> None:
+        """A shape declared H|none does not exist while an attribute whose type does not include
+        none evaluates to none (Rule exists-when)."""
+        if not _nullable(node):
+            return
+        tests = []
+        for label, a in obj.attrs.items():
+            if label == "exists" or a.expr is None or isinstance(a.type, old.Maybe):
+                continue
+            x = given.get("face" if label == "font" else label)
+            may_be_none = x is None or new.has_none(self.prover.type_of_node(x.items[1]))
+            if a.expr.op == "check" or may_be_none:
+                tests.append(Expr("some?", old.BOOL, (a.expr,)))
+        was = obj.attrs.get("exists")
+        if was is not None and (was.bound or was.value is not True):
+            tests.insert(0, was.expr or _lit(old.BOOL, was.value))
+        if tests:
+            both = tests[0]
+            for test in tests[1:]:
+                both = Expr("and", old.BOOL, (both, test))
+            obj.attrs["exists"] = Attribute(old.BOOL, None, both)
+
     def exists_when_built(self, node: Form) -> None:
         """The exists-when of a shape whose name a copy of a foreach built from a string, which
         the scan of the source before the copies could not find (Rule exists-when)."""
@@ -979,6 +1002,9 @@ class _Lowerer:
                     if e.known:
                         attr.value = new.held(attr.value, declared)
                         self.values[name.decl] = attr.value
+                elif e.op in ("rec", "let") and not _reads_any(e):
+                    # A record made of values, which a writer may replace (Rule variables).
+                    attr.start = e
                 else:
                     attr.expr = self.checked(e, value, declared)
         else:
@@ -1297,7 +1323,7 @@ class _Lowerer:
         fid = len(self.model.functions)
         self.fids[name.decl] = fid
         local = f"at#{key}"
-        f = FuncDef(name.text, (Param(local, old.REAL),), old.COLOR, None, node.pos)
+        f = FuncDef(_text(name), (Param(local, old.REAL),), old.COLOR, None, node.pos)
         self.model.functions.append(f)
         self.model.funcs[self.prefix + name.text] = fid
         f.body = self.expr(body, {key: local})
@@ -1437,6 +1463,7 @@ class _Lowerer:
                 )
         attrs.update(self.frame_attributes(frame))
         obj.attrs = attrs
+        self.none_with_its_attributes(node, obj, given)
         if "clip" in given and not isinstance(given["clip"].items[1], NoneLit):
             self.clip(given["clip"], i)
         fixed = given.get("fixed-size")
@@ -1540,12 +1567,18 @@ class _Lowerer:
     def reads(self, node: Node) -> bool:
         """Whether an expression reads a variable or a shape, which makes a container bound
         (Rule variables), as the check of the writers counts it."""
+        if self.prover.only_names_objects(node):
+            return False
         if isinstance(node, Ref):
             d = self.resolved.decls.get(node.decl)
             return d is not None and d.kind in ("variable", "instance", *WRITER_SHAPES)
         if not isinstance(node, Form):
             return False
         items = node.items
+        if _label(node) == "." and isinstance(items[1], Ref):
+            d = self.resolved.decls.get(items[1].decl)
+            if d is not None and d.kind in ("variable", "instance", *WRITER_SHAPES):
+                return True
         if _label(node) == "if" and len(items) == 4:
             test = self.known_or_not(items[1])
             if isinstance(test, bool):
@@ -2378,6 +2411,7 @@ class _Lowerer:
             )
         attrs.update(self.frame_attributes(frame))
         obj.attrs = attrs
+        self.none_with_its_attributes(node, obj, given)
         if "clip" in given and not isinstance(given["clip"].items[1], NoneLit):
             # Before the prefix of the body is set, since S is declared where the shape is.
             self.clip(given["clip"], i)
@@ -2714,6 +2748,8 @@ class _Lowerer:
                 self.values.pop(pair.items[0].decl, None)
             self.values.update(saved)
             return Expr("let", t, (tuple(bound), body)) if bound else body
+        if label == "rec":
+            return self.rec(node, env)
         if label == "fn":
             return self.fn(node, t, env)
         if label == ".":
@@ -3000,6 +3036,38 @@ class _Lowerer:
             return Expr("part", t, (whole, key.value))
         k = self.expr(key, env)
         return Expr("part", t, (whole, k))
+
+    def rec(self, node: Form, env: dict) -> Expr:
+        """A new record (Rule records). The runtime computes a const attribute once, when it
+        makes the record, and a bound one at each read. Both read the attributes before them."""
+        inner = dict(env)
+        attrs, bound = [], []
+        for x in self.prover.body_copies(node.items[1:]):
+            if not isinstance(x, Form) or _label(x) == "doc":
+                continue
+            name = x.items[1]
+            text = name.text if isinstance(name, Def) else self.known(name.items[1])
+            key = _key(name)
+            if _label(x) == "record":
+                t = old.Prim("namespace")
+                e, const = self.rec(Form((Name(("rec",), x.pos), *x.items[2:]), x.pos), inner), True
+            else:
+                t = old_type(self.declared_type(x))
+                values = [v for v in x.items[2:] if not _is_condition(v)]
+                const = any(_label(v) == "const" for v in x.items[2:])
+                if values:
+                    e = self.checked(self.expr(values[0], inner), values[0], self.declared_type(x))
+                else:
+                    e = _lit(t, _default_value(self.declared_type(x)))
+            if const and not e.known:
+                local = f"{text}#{key}"
+                bound.append((local, e))
+                e = Expr("local", t, (local,))
+            if key is not None:
+                inner[key] = e
+            attrs.append((text, _const_type(t) if const else t, e))
+        out = Expr("rec", old.Prim("namespace"), (tuple(attrs),))
+        return Expr("let", out.type, (tuple(bound), out)) if bound else out
 
     def fn(self, node: Form, t: old.Type, env: dict) -> Expr:
         params_node = node.items[1]
@@ -3305,7 +3373,7 @@ def _key(name: Node) -> int | None:
 
 def _text(name: Node) -> str | None:
     if isinstance(name, Def):
-        return name.text
+        return None if name.text == NO_NAME else name.text
     if isinstance(name, Name):
         return name.parts[0]
     return None
@@ -3539,6 +3607,13 @@ def _is_font(t: old.Type) -> bool:
     while isinstance(t, (old.Maybe, old.Refine)):
         t = t.inner if isinstance(t, old.Maybe) else t.base
     return t == old.FONT
+
+
+def _reads_any(x) -> bool:
+    """Whether an expression of the model reads a container, or calls a function, which may."""
+    if isinstance(x, Expr):
+        return x.op in ("read", "call", "func", "apply", "random") or _reads_any(x.args)
+    return isinstance(x, (tuple, list)) and any(_reads_any(y) for y in x)
 
 
 def _is_object_value(e: Expr) -> bool:

@@ -137,7 +137,7 @@ class _Rewriter:
         if not isinstance(node, Form):
             return node
         items = tuple(self.const_variables(x) for x in node.items)
-        k = 3 if _head(node) == "var" else 2
+        k = 2
         while k < len(items) and self.is_condition(items[k]):
             k += 1
         if (
@@ -161,7 +161,7 @@ class _Rewriter:
             return True
         if isinstance(head, Name) and isinstance(head.parts[0], str):
             text = head.parts[0]
-            return text in VALUE_TYPES or text == "var" or text in self.types - BUILTIN_TYPES
+            return text in VALUE_TYPES or text in self.types - BUILTIN_TYPES
         return False
 
     def unused_name(self, pos: Pos) -> Name:
@@ -501,6 +501,18 @@ class _Rewriter:
         if len(body) < 2:
             return form
         return Form((*form.items[:3], *args, _form(form.pos, "in-order", *body)), form.pos)
+
+    def sugar_var(self, form: Form) -> Node:
+        """(var NAME TYPE VALUE) as ((var-type TYPE) NAME VALUE), the shape of every other
+        variable."""
+        if len(form.items) < 3:
+            raise CompileError(
+                "a variable that holds an object is (var NAME TYPE VALUE)",
+                form.pos,
+                rules=("variables",),
+            )
+        name, held, *rest = form.items[1:]
+        return _form(form.pos, _form(held.pos, "var-type", held), name, *rest)
 
     def sugar_palette(self, form: Form) -> Node:
         pos = form.pos

@@ -470,6 +470,8 @@ class _Writers:
             return "const"
         if _label(value) == "free" or isinstance(value, LITERALS):
             return "free"
+        if self.prover is not None and self.prover.only_names_objects(value):
+            return "free"
         reads = self.all_reads(value, set())
         if not reads:
             # A value that reads no container is free, with that starting value.
@@ -1254,7 +1256,9 @@ class _Writers:
                         )
             elif label in ("move", "with-lag", "if"):
                 self.timeline(x, {}, stand_in)
-            elif kind in JUMPERS and (isinstance(x, Ref) or label == "." or self.keys_read(x)):
+            elif kind in JUMPERS and (
+                isinstance(x, (Ref, *LITERALS)) or label == "." or self.keys_read(x)
+            ):
                 containers = self.target(x, node, stand_in)
                 targets.append(x)
                 if kind in SELECTS and any(
@@ -2198,7 +2202,10 @@ class _Writers:
                 # written with the coordinate that coordinate() gives (Rule target-containers).
                 return self.target(whole, at, stand_in, args)
             return []
-        if isinstance(node, Form) and _label(node) != "name":
+        if isinstance(node, NoneLit):
+            # A movement to none is a wait.
+            return []
+        if isinstance(node, LITERALS) or isinstance(node, Form) and _label(node) != "name":
             self.fail(
                 "the target of a writer is a name or a qualified name",
                 node,

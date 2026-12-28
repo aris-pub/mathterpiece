@@ -2040,10 +2040,11 @@ export class Runtime {
 
   /** Where an attribute of an entry, or the value of a variable, is written (see Place). An
    * attribute of the frame of a shape is written in the coordinates of what holds the shape, and so
-   * are the x and the y of a shape declared with a motif but for its frame. */
+   * are the x and the y of a shape declared with a motif but for its frame. Whether a shape exists is
+   * worked out before its frame, which only a shape that exists has. */
   private placeOf(id: number, attr: string | null): Place {
     const { kind, parent } = this.objects[id]!;
-    if (attr === null || FRAME.has(attr) || attr === "shift") return parent === null ? null : -1 - parent;
+    if (attr === null || FRAME.has(attr) || attr === "shift" || attr === "exists") return parent === null ? null : -1 - parent;
     if (kind === "motif" && !["x", "y", "pos"].includes(attr)) return -1 - id;
     return id;
   }

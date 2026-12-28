@@ -82,3 +82,61 @@ class TestAVariableInTheBodyOfAMotif:
         before = "(real a 1) (real b const@2) (func g ((real x)) (* pi x)) "
         src = f"(motif m ((real p 1)) {variable} (circle c (r 1))) (scene s (m z))"
         accepted(before + src)
+
+
+@rule("contexts")
+class TestDeclarationsInExpressions:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(scene s (circle_)) (canvas v (circle_ (r 1)))",
+            "(display d (formula_ $'x'))",
+            "(real v (. (circle c) 'r'))",
+        ],
+    )
+    def test_an_object_is_declared_in_a_body(self, src):
+        compile_error(src)
+
+
+@rule("contexts")
+class TestExpressionsInBodiesOfDeclarations:
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "{}",
+            "(scene s (circle c) {})",
+            "(scene s (group g {}))",
+            "(scene s (group_ {}))",
+            "(scene s (let ((a 1)) {}))",
+            "(scene s (foreach a 2 {}))",
+            "(motif m () (circle c) {}) (scene s (m d))",
+            "(record r {})",
+            "(formula f $'x' {})",
+            "(let ((a 1)) {})",
+        ],
+    )
+    @pytest.mark.parametrize("x", ["(+ 1 2)", "(if true 1 2)", "(move k (to 1))"])
+    def test_an_expression_is_no_item(self, body, x):
+        compile_error("(real k 0) " + body.format(x))
+
+    @pytest.mark.parametrize("body", ["(scene s {})", "(scene s (group g {}))", "(record r {})"])
+    @pytest.mark.parametrize("x", ["3", "k", "'a'", "none"])
+    def test_a_name_or_a_literal_is_no_item(self, body, x):
+        compile_error("(real k 0) " + body.format(x))
+
+
+@rule("contexts")
+class TestShapesWithNoName:
+    @pytest.mark.parametrize(
+        "body",
+        ["{}", "(group_ {})", "(group g {})", "(let ((a 1)) (group_ {}))", "(foreach n 2 {})"],
+    )
+    def test_their_arguments_are_checked(self, body):
+        accepted(f"(scene s {body.format('(circle_ (r 1))')})")
+        compile_error(f"(scene s {body.format("(circle_ (r 'a'))")})")
+        compile_error(f"(scene s {body.format('(circle_ (nosuch 1))')})")
+
+    def test_a_shape_of_a_motif(self):
+        src = "(motif m ((real k 1)) (circle c (x k))) (scene s (m_ (k {})))"
+        accepted(src.format("2"))
+        compile_error(src.format("'a'"))
