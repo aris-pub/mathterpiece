@@ -334,3 +334,51 @@ class TestDiscreteTargets:
         page.press("b")
         page.wait(0.5, step=0.5)
         assert page["k"] == (half if isinstance(half, str) else pytest.approx(half))
+
+
+SMALL = "(type small (real (>= 0) (<= 3))) (list[small] xs {1 2}) "
+BIG = "(type big (real (> 0) (< 3))) (list[big] xs {1 2}) "
+
+
+@rule("writes-to-conditions", "target-containers")
+class TestAWriteToAnItem:
+    """The conditions of the type of the items of a list hold for a write to one item."""
+
+    @pytest.mark.parametrize(
+        ("src", "written", "held"),
+        [
+            (SMALL, 9, [1, 3]),
+            (SMALL, -9, [1, 0]),
+            (SMALL, 2.5, [1, 2.5]),
+            (BIG, 9, [1, 2]),
+            (BIG, 2.5, [1, 2.5]),
+            ("(list[angle] xs {(as angle 1) (as angle 2)}) ", 370, [1, 10]),
+        ],
+    )
+    def test_of_a_list(self, src, written, held):
+        page = live(src + "(real k 0) (button b (jump xs[1] k))".replace("k 0", f"k {written}"))
+        page.press("b")
+        assert page["xs"] == pytest.approx(held)
+
+    def test_beyond_the_number_limit(self):
+        page = live("(list[real] xs {1 2}) (real k 1e100) (button b (jump xs[1] (* k k)))")
+        page.press("b")
+        assert page["xs"] == [1, 1e150]
+
+    def test_of_a_point_in_a_list(self):
+        page = live("(list[point] ps {[1 2] [3 4]}) (real k 7) (button b (jump ps[1][0] k))")
+        page.press("b")
+        assert page["ps"] == [[1, 2], [7, 4]]
+
+    def test_a_movement_of_an_int_item_writes_ints(self):
+        page = live(
+            "(list[int] xs {1 2}) (button b (move xs[1] (to 5) (duration 1) (ease (fn t t))))"
+        )
+        page.press("b")
+        seen = set()
+        for _ in range(22):
+            page.wait(0.05)
+            seen.add(tuple(page["xs"]))
+        assert seen <= {(1, 2), (1, 3), (1, 4), (1, 5)}
+        assert (1, 3) in seen
+        assert page["xs"] == [1, 5]
