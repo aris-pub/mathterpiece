@@ -1,5 +1,5 @@
-; The standard library as designed on 2026-11-25, for the new compiler. Written to the spec, and
-; checked by hand only: no compiler builds it yet. Bead mtp-ydd4.6 holds the decisions.
+; A file of the standard library, which docs/spec/stdlib.md defines. Bead mtp-ydd4.6 holds the
+; decisions.
 ; colors: palettes for telling series and categories apart, and colormaps for showing a value as a
 ; color. Each palette is a record named by hue, so (var pal tab10 okabe-ito) can swap it whole,
 ; and an author who wants numbers writes the list: {tab10.blue tab10.orange …}.

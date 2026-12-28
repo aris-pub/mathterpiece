@@ -5737,16 +5737,25 @@ class _Prover:
                     # (choice xs) is none for an empty list, so it may be none unless the length
                     # of xs is known and above 0 (Rule none-without-ranges).
                     given = [x for x in items[1:] if not self.named_arg(x)]
-                    xs = without_none(self.type_of_node(given[0])) if given else None
+                    whole = self.type_of_node(given[0]) if given else UNKNOWN
+                    xs = without_none(whole)
                     if isinstance(xs, ListT) and (xs.length or 0) > 0:
-                        return without_none(result)
+                        # The range of the items of XS (Rule random-signatures).
+                        return union(xs.item, NONE) if has_none(whole) else xs.item
                     if isinstance(xs, ListT) and xs.length == 0:
                         self.fail(
                             "(choice XS) evaluates to none for an XS with no items",
                             node,
                             rules=("none-for-known-arguments",),
                         )
-                    return union(result, NONE)
+                    return union(xs.item if isinstance(xs, ListT) else result, NONE)
+                if decl.text == "shuffled":
+                    given = [x for x in items[1:] if not self.named_arg(x)]
+                    whole = self.type_of_node(given[0]) if given else UNKNOWN
+                    xs = without_none(whole)
+                    if isinstance(xs, ListT):
+                        same = ListT(xs.item, xs.length)
+                        return union(same, NONE) if has_none(whole) else same
                 return result
             template = self.templates.get(fn.decl)
             if template is not None and _label(template) == "animation":

@@ -1,5 +1,5 @@
-; The standard library as designed on 2026-11-25, for the new compiler. Written to the spec, and
-; checked by hand only: no compiler builds it yet. Bead mtp-ydd4.6 holds the decisions.
+; A file of the standard library, which docs/spec/stdlib.md defines. Bead mtp-ydd4.6 holds the
+; decisions.
 
 ; style: mtp's default style. A shape with no colors of its own is drawn in it: an outline in
 ; ink, with no fill. Every color has a value for a light page and one for a dark page.

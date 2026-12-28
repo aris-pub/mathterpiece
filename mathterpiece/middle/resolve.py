@@ -454,13 +454,32 @@ class _Resolver:
             # refer to it, so the seed of the file rand is not the default either.
             default = rand["seed"]
 
-        def fix(node):
+        called = takers | {rand["next-seed"]}
+
+        def random_function(node) -> str | None:
+            """The name of the random function to which a node refers, also as rand.N."""
+            if isinstance(node, Ref) and node.decl in called:
+                return node.text
+            if _head_label(node) == "." and len(node.items) == 3:
+                whole, part = node.items[1:]
+                if isinstance(whole, Ref) and whole.decl in self.exports:
+                    key = self.exports[whole.decl].get(getattr(part, "value", None))
+                    if key in called:
+                        return part.value
+            return None
+
+        def fix(node, head=False):
+            text = None if head else random_function(node)
+            if text is not None:
+                raise CompileError(
+                    f"{text} is only called, as ({text} …)", node.pos, rules=("random-calls",)
+                )
             if self.seed_through_file(node):
                 # rand.seed: the file rand has no .mtp file, so its seed is referred to directly.
                 key = self.exports[node.items[1].decl][node.items[2].value]
                 return Ref(node.items[2].value, key, node.pos)
             if isinstance(node, Form) and node.items:
-                items = tuple(fix(x) for x in node.items)
+                items = tuple(fix(x, k == 0) for k, x in enumerate(node.items))
                 first = items[0]
                 needs = (
                     isinstance(first, Ref)
