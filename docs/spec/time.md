@@ -398,13 +398,12 @@ for it.
 
 ```{rule} animation-movements
 The form `(A X1 … Xk)`, with an animation `A` and k arguments, results in a new `A`, which is a
-movement, and it may be written wherever a movement may be written. k must be at least the position
-of the last parameter with no default, except for `dice-roll` ({doc}`stdlib`), and at most the
-number of parameters.
+movement, and it may be written wherever a movement may be written. k must be at most the number of
+parameters.
 
 The compiler replaces `(A X1 … Xk)` with the body of `A` in the expand step
-({numref}`compile-steps`), with each parameter replaced by its argument, or by its default when
-`(A …)` has no argument for it. The {term}`prover`
+({numref}`compile-steps`), with each parameter replaced by its argument, or, when `(A …)` has no
+argument for it, by its default or the default value of its type ({numref}`type-values`). The {term}`prover`
 checks that the type of each argument is a {term}`subtype` of the type of its parameter. An argument
 may be any expression that may be written in each place in the body where its parameter is written.
 ```
@@ -417,8 +416,8 @@ other animations ({numref}`declare-before-use`).
 
 :::{admonition} Code differs
 :class: note
-- `(pulse 1)` compiles for `(animation pulse ((real d 1) (real e)) …)`, although the last parameter
-  with no default is the second one.
+- `(pulse)` is a compile error for `(animation pulse ((nonneg t) (real u 1)) …)`, where it should be
+  `(pulse 0)` by {numref}`type-values`.
 - `(pulse (d 2))` compiles for `(animation pulse ((real d 1)) …)` when the source declares no
   function `d`.
 
