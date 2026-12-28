@@ -49,6 +49,6 @@ This rule exists to fix what may read the live model and what may write to it.
 ```{rule} live-model-access
 The live model holds the value of every container of the world model while a page is open, and
 nothing else holds them. A {term}`view` reads the live model and never writes to it. Only a
-{term}`writer`, which is a control or a listener, writes to it. A script of the page reads the live
-model and never writes to it ({numref}`script-reads-values`).
+{term}`writer`, which is a control or a listener, writes to it. A script of the page neither reads
+nor writes the live model ({numref}`script-reads-values`).
 ```

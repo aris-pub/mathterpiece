@@ -158,13 +158,19 @@ The runtime fires this `mtp-state` before the `mtp-change` of the same change.
 
 ## Values
 
-This rule exists to fix where a script of a page reads the values of a live model.
+This rule exists to keep the values of a live model out of reach of the scripts of a page.
 
 ```{rule} script-reads-values
 The values of a live model are not page state ({numref}`page-state`), and the runtime never shows
-them as attributes. A script of the page may read them from the `<mtp-model>` element
+them as attributes. No script of the page can read them or write to them
 ({numref}`live-model-access`).
 ```
+
+:::{admonition} Code differs
+:class: note
+A script can read and write the values through the property `runtime` of `<mtp-model>`
+(web/src/elements.ts). Bead mtp-ydd4.7.142.
+:::
 
 ## CSS custom properties
 
