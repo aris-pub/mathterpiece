@@ -41,6 +41,13 @@
 (func[real] heading ((real u))
   (let ((d (- (track (+ u 0.5)) (track (- u 0.5))))) (or? (unwrap d.arg) 0)))
 
+; The shift of a player's canvas, whose rotation turns the scene about [0 0]: it puts the car at u,
+; once turned, at [0 0].
+(func[point] centered ((real u))
+  (let ((p (track u)) (h (heading u)))
+    [(- (* p.y (cosd h)) (* p.x (sind h)))
+     (- (+ (* p.x (cosd h)) (* p.y (sind h))))]))
+
 ; How far each car has gone, in degrees around the track, and how fast each player drives it.
 (real run-1 0)
 (real run-2 0)
@@ -75,12 +82,12 @@
           (move run-1 (to (+ run-1 (if racing (* 8 gas-1) 0))))
           (move run-2 (to (+ run-2 (if racing (* 8 gas-2) 0))))))
     doc@'Drives both cars while racing, each as fast as its player sets.'))
-(canvas view-1 (x (- (. (track run-1) 'x') 4)) (y (- (. (track run-1) 'y') 3)) (width 8) (height 6)
-    (rotate (- 90 (heading run-1)))
+(canvas view-1 (x -4) (y -3) (width 8) (height 6)
+    (rotate (- 90 (heading run-1))) (shift (centered run-1))
   doc@'Player 1\'s car, from close by, facing up.'
   circuit)
-(canvas view-2 (x (- (. (track run-2) 'x') 4)) (y (- (. (track run-2) 'y') 3)) (width 8) (height 6)
-    (rotate (- 90 (heading run-2)))
+(canvas view-2 (x -4) (y -3) (width 8) (height 6)
+    (rotate (- 90 (heading run-2))) (shift (centered run-2))
   doc@'Player 2\'s car, from close by, facing up.'
   circuit)
 
