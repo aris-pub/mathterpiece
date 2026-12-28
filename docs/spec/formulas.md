@@ -86,16 +86,20 @@ This rule exists to fix the text that the runtime shows for a term.
 ```{rule} term-text
 A form `(term N S …)` with a string S sets the attribute `tex` of the term N to S. A term with no
 such string has, as its `tex`, the text that `\term{N}{…}` marks in the string of the formula
-({numref}`formula-terms`). The runtime shows the `tex` of a term in place of the marked text. A
-string in the form of a term that holds other terms is a {term}`compile error`. The runtime shows
-the text of a term in the color of its attribute `fill` ({numref}`terms`), and a `fill` of `none` is
-the color of the text around the term.
+({numref}`formula-terms`), with each `\term{M}{…}` inside it replaced by the `tex` of the term M.
+The runtime shows the `tex` of a term in place of the marked text. A string in the form of a term
+that holds other terms is a {term}`compile error`. The runtime shows the text of a term in the color
+of its attribute `fill` ({numref}`terms`), and a `fill` of `none` is the color of the text around
+the term.
 ```
 
 So in a formula `f` with the string `$'x + \term{a}{y}'`, `(term a 'z')` makes the runtime show x +
 z, and `f.a.tex` is `'z'`. With no `(term a …)` form, the runtime shows x + y, and `f.a.tex` is
 `'y'`. With `\term{v}{}` in the string and `(real q 1)` in the body, `(term v f'{(* 2 q):.2f}')`
 shows the value of 2q, typeset again when `q` changes.
+
+In a formula `g` with the string `$'\term{area}{(\term{side}{a + b})^2}'`, `g.area.tex` is `'(a +
+b)^2'`, and with `(term side 'c')` in the body it is `'(c)^2'`.
 
 :::{admonition} Code differs
 :class: note
