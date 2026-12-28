@@ -58,3 +58,17 @@ class TestTheEffectIsRequired:
     def test_the_effect_is_a_movement(self, kind, value):
         src = "(scene s (circle c (r 1))) (canvas v s) "
         refused(f"{K}{src}({kind} b {value})", "mover-signatures")
+
+
+@rule("mover-signatures")
+class TestButtonsKnownWhenCompiling:
+    def test_buttons_known_when_compiling(self):
+        accepted("(real k 0) (play p (move k (to 1) (duration 1)) (buttons true))")
+
+    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.137: the compiler accepts it")
+    def test_buttons_known_only_while_drawing(self):
+        compile_error(
+            "(real k 0) (bool b false) (toggle t b)"
+            " (play p (move k (to 1) (duration 1)) (buttons b))"
+        )
+
