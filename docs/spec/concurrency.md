@@ -92,16 +92,9 @@ the writer the owner whether or not it changes the value of the container.
 So an `on-drag` whose press comes with no motion of the pointer emits no write and owns nothing, and
 a play that writes to the dragged shape runs on.
 
-:::{admonition} Open question
-:class: warning
-A writer whose effect is one write that takes no time ends once it has emitted that write, and so
-owns nothing after it. So the runtime accepts a later write of a play to the bool of a toggle, and
-the bool changes back, when the reader clicks the toggle while the play runs. The options:
-
-- (a) Keep it so.
-- (b) A writer whose effect takes no time keeps its container from every writer that was triggered
-  before it, until that writer ends.
-:::
+A writer whose effect takes no time owns nothing once it has written. So when the reader clicks a
+toggle and a play that is running writes to its bool later, the runtime accepts the write of the
+play.
 
 This rule exists so that the illustrator can choose which of two writers that meet on a container
 goes on writing to it.
@@ -143,7 +136,7 @@ The runtime decides each write of a writer A to a container v, after the guards 
 So the runtime accepts the writes of a button and cancels a play, when both have priority 500, both
 write to one container, and the reader presses the button while the play runs. A write of the writer
 that was triggered later is accepted at the same priority, even when the other writer writes after
-it. The runtime never cancels an `on-view` for a writer that the reader triggers, and cancels an
+it while the writer triggered later still owns the container. The runtime never cancels an `on-view` for a writer that the reader triggers, and cancels an
 `on-ready` whose movement never ends at the first write to one of its containers by a writer that
 the reader triggers, when no writer has a `(priority …)`. The runtime cancels a drag that owns `k`
 at the first write of `(button b (move k (to 1) (duration 2)) (priority 800))` to `k`.
