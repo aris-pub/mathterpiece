@@ -2,6 +2,7 @@
 // pos of a polyline, a polygon or a bezier each stand for the list that holds its points or its
 // controls, so a writer of its x and a writer of its y meet. The ends of a line and the corners of
 // a triangle are attributes, so a writer of the x and a writer of the y of those do not meet.
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import { compile } from "../compile.ts";
 import { page, pass } from "../controls/shared.ts";
@@ -10,7 +11,7 @@ function buttons(source: string, ...names: string[]) {
   const html = names.map((n) => `<mtp-button model="m" name="${n}"></mtp-button>`).join("");
   const model = page(html, compile(source));
   const click = (name: string) => document.querySelector<HTMLElement>(`mtp-button[name="${name}"] [data-mtp-input="button"]`)!.click();
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   const value = (attr: string) => rt.value(rt.id("sh"), attr) as number;
   return { click, value };
 }

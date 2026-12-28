@@ -2,6 +2,7 @@
 // conditions (docs/spec/compiled-format.md, rule mtpc-expressions, and docs/spec/well-formedness.md,
 // rule unproved-conditions). Each kind of condition has its own test: a comparison, (length n) on a
 // string and on a list, and (one-of v...).
+import { FileRuntime } from "./file-runtime.ts";
 import { describe, expect, it } from "vitest";
 import type { Doc, Expr } from "../src/doc.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -19,7 +20,7 @@ function withCheck(name: string, conditions: unknown[], reads?: string): Runtime
     value.bound[2] = ["read", "string", id, null, null] as Expr;
     value.deps = [[id, null]];
   }
-  return new Runtime(d);
+  return new FileRuntime(d);
 }
 
 describe("a check", () => {

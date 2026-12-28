@@ -3,7 +3,7 @@
 // (docs/spec/page-interface.md, "The view box of a canvas"). happy-dom lays nothing out, so a
 // text counts here by its position; test/browser/fit.test.ts measures one.
 import { beforeEach, describe, expect, it } from "vitest";
-import { type MtpModel, define, frames } from "../src/elements.ts";
+import { type MtpModel, define, frames, runtimeOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -18,7 +18,7 @@ beforeEach(() => {
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${names.map((n) => `<mtp-canvas model="m" name="${n}"></mtp-canvas>`).join("")}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("fit");
-  rt = model.runtime!;
+  rt = runtimeOf(model)!;
 });
 
 const svg = (name: string) => document.querySelector(`mtp-canvas[name="${name}"] svg`)!;

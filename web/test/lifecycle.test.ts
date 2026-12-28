@@ -1,7 +1,7 @@
 // A canvas's lifecycle: state -1 at page load, its on-view, state 0 and rest, and its on-ready,
 // copy by copy (docs/canvas-lifecycle.md; the author, 2026-11-13).
 import { beforeEach, describe, expect, it } from "vitest";
-import { type MtpModel, define, frames, markSeen } from "../src/elements.ts";
+import { type MtpModel, define, frames, markSeen, runtimeOf, schedulerOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -26,7 +26,7 @@ function page(body: string): [MtpModel, Runtime, (name: string, attr?: string) =
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("lifecycle");
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return [model, rt, (name, attr) => rt.value(rt.id(name), attr ?? null)];
 }
 
@@ -89,7 +89,7 @@ describe("a canvas with an on-view", () => {
     pass(0.3);
     const k = rt.id("k");
     const reader = { targets: [`${k}:`], done: false, time: 0, release() {}, place() {}, seek: () => rt.write(k, null, 9) };
-    model.scheduler!.start(reader as never, {}, { reader: true });
+    schedulerOf(model)!.start(reader as never, {}, { reader: true });
     pass(1);
     expect(v("k")).toBe(4);
   });
@@ -154,8 +154,8 @@ describe("copies of a canvas", () => {
   it("play the canvas's on-ready once", () => {
     const [model, , v] = page(`<mtp-canvas model="m" name="v"></mtp-canvas><mtp-canvas model="m" name="v"></mtp-canvas>`);
     const started: unknown[] = [];
-    const start = model.scheduler!.start.bind(model.scheduler!);
-    model.scheduler!.start = (...args: Parameters<typeof start>) => {
+    const start = schedulerOf(model)!.start.bind(schedulerOf(model)!);
+    schedulerOf(model)!.start = (...args: Parameters<typeof start>) => {
       started.push(args[1]);
       return start(...args);
     };

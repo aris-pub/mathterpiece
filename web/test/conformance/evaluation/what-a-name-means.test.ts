@@ -1,4 +1,5 @@
 // Conformance tests of the rule what-a-name-means (docs/spec/evaluation.md), on the page.
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import { compile } from "../compile.ts";
 import { input, page, pass, valueOf } from "../controls/shared.ts";
@@ -17,7 +18,7 @@ describe("rule what-a-name-means: the left side of a guard means the container",
 
   it("a button whose guard names a copy that does not exist plays with no error", () => {
     const model = page(`<mtp-button model="m" name="b"></mtp-button>`, compile(SOURCE));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     rt.write(rt.id("n"), null, 2);
     expect(() => {
       input("mtp-button", "button").click();

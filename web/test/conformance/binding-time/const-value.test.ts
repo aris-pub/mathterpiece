@@ -1,5 +1,6 @@
 // Conformance tests of the rule const-value (docs/spec/binding-time.md): the value of X is computed
 // once, when the page opens, and the container then rejects every attempted write.
+import { FileRuntime } from "../../file-runtime.ts";
 import { describe, expect, it } from "vitest";
 import { corruptProblem } from "../../../src/corrupt.ts";
 import { Runtime } from "../../../src/runtime.ts";
@@ -109,7 +110,7 @@ describe("rule mtpc-folded: a const container of a .mtpc", () => {
   });
 
   it("is not computed again", () => {
-    const rt = new Runtime(compile(SOURCE));
+    const rt = new FileRuntime(compile(SOURCE));
     const before = rt.evaluations;
     rt.write(rt.id("k"), null, 3);
     rt.value(rt.id("c"));

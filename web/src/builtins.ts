@@ -4,6 +4,7 @@
 // result is clamped to the number limit (Rule number-limit, docs/spec/evaluation.md), so a result
 // past the largest binary64 number is not none.
 import { colorOf } from "./color-names.ts";
+import { colorFrom, lightDark, mix } from "./colors.ts";
 import { compare, exactOf, isBig, nearest, type Exact } from "./exact.ts";
 import { exp, log } from "./exp-log.ts";
 import { nextSeed } from "./random.ts";
@@ -392,7 +393,7 @@ export function wrapInto(v: number, lo: number, hi: number): number {
 function lerp(a: unknown, b: unknown, t: number): unknown {
   // An item of a list that is none (docs/spec/evaluation.md, none-propagates).
   if (a === null || b === null) return null;
-  if (typeof a === "string") return mix(a, b as string, t);
+  if (typeof a === "string") return mix(a, b as string, Math.min(Math.max(t, 0), 1));
   if (Array.isArray(a)) {
     const bs = b as unknown[];
     // lerp of two lists of different lengths is none (docs/spec/evaluation.md).
@@ -443,50 +444,6 @@ export function apply(t: Transform, [x, y]: Point): Point {
   return [a * x! + c * y! + e, b * x! + d * y! + f];
 }
 
-const LIGHT_DARK = "light-dark(";
-
-/** A color's value on a light page; one with no dark value of its own is the same in both. */
-export function light(color: string): string {
-  return color.startsWith(LIGHT_DARK) ? color.slice(LIGHT_DARK.length, color.indexOf(",")) : color;
-}
-
-/** A color's value on a dark page. */
-export function dark(color: string): string {
-  return color.startsWith(LIGHT_DARK) ? color.slice(color.indexOf(",") + 2, -1) : color;
-}
-
-/** a on a light page and b on a dark one, written as CSS's light-dark() so the page's
- * color-scheme picks; one color when the two are the same, so equal colors are written alike. */
-export function lightDark(a: string, b: string): string {
-  const [l, d] = [light(a), dark(b)];
-  return l === d ? l : `${LIGHT_DARK}${l}, ${d})`;
-}
-
-/** t of the way from a to b, as CSS color-mix in sRGB computes it: with premultiplied alpha.
- * Each mode is mixed on its own. */
-export function mix(a: string, b: string, t: number): string {
-  if (a.startsWith(LIGHT_DARK) || b.startsWith(LIGHT_DARK)) {
-    return lightDark(mixOne(light(a), light(b), t), mixOne(dark(a), dark(b), t));
-  }
-  return mixOne(a, b, t);
-}
-
-function mixOne(a: string, b: string, t: number): string {
-  // Worked out exactly, with t = p / q, so that each channel is rounded once, halves up, as the
-  // compiler mixes (docs/spec/builtins.md, rule color-functions).
-  const byte = (c: string, k: number) => BigInt(c === "none" ? 0 : Number.parseInt(c.slice(k, k + 2), 16));
-  const [m, e] = exactOf(t);
-  const [p, q] = e >= 0 ? [m << BigInt(e), 1n] : [m, 1n << BigInt(-e)];
-  const wa = byte(a, 7) * (q - p);
-  const wb = byte(b, 7) * p;
-  const weight = wa + wb;
-  if (weight === 0n) return "#00000000";
-  const halfUp = (n: bigint, d: bigint) => Number((2n * n + d) / (2n * d));
-  const hex = (v: number) => v.toString(16).padStart(2, "0");
-  const rgb = [1, 3, 5].map((k) => halfUp(byte(a, k) * wa + byte(b, k) * wb, weight));
-  return `#${rgb.map(hex).join("")}${hex(halfUp(weight, q))}`;
-}
-
 function extreme(pick: (...xs: number[]) => number, args: unknown[]): number {
   const one = args.length === 1 && Array.isArray(args[0]);
   const xs = one ? (args[0] as number[]) : args.flatMap((a) => (Array.isArray(a) ? (a as number[]) : [a as number]));
@@ -529,7 +486,6 @@ export function pointsMean(points: number[][]): number[] {
 export const BUILTINS: Record<string, Impl> = {
   "next-seed": (s) => nextSeed(s as number),
   "color-of": (s) => colorOf(s as string),
-  "points-mean": (ps) => pointsMean(ps as number[][]),
   range: (start, stop, by, step) => range(start as number, stop as number, by as string, step as number),
   "+": (...xs) => clamp(xs.length === 1 ? xs[0] : xs.length > 2 && allFinite(xs) ? exactSum(xs) : xs.reduce(add)),
   "-": (...xs) => clamp(xs.length === 1 ? negate(xs[0]) : xs.reduce((a, b) => add(a, negate(b)))),
@@ -553,7 +509,8 @@ export const BUILTINS: Record<string, Impl> = {
     check((x as number) >= 0);
     return Math.sqrt(x as number);
   },
-  round: (x, decimals) => limit(roundHalfAway(x as number, (decimals as number | undefined) ?? 0)),
+  round: (x) => limit(roundHalfAway(x as number)),
+  places: (x, k) => limit(roundHalfAway(x as number, k as number)),
   floor: n(Math.floor),
   ceil: n(Math.ceil),
   // e^x past 709.8 is past the number limit, as the compiler gives it without working it out.
@@ -565,10 +522,9 @@ export const BUILTINS: Record<string, Impl> = {
   },
   min: (...xs) => extreme(Math.min, xs),
   max: (...xs) => extreme(Math.max, xs),
-  lerp: (a, b, t) => {
-    const u = Math.min(Math.max(t as number, 0), 1);
-    return clamp(lerp(a, b, u));
-  },
+  // A number or a point goes past its ends for a t outside the range 0 to 1, and a color stops at
+  // them (docs/spec/builtins.md, rule number-functions).
+  lerp: (a, b, t) => clamp(lerp(a, b, t as number)),
   sin: n(Math.sin),
   cos: n(Math.cos),
   tan: n(Math.tan),
@@ -605,18 +561,9 @@ export const BUILTINS: Record<string, Impl> = {
     return [limit(Math.hypot(x, y)), D(Math.atan2(y, x))];
   },
   dist: (p, q) => limit(Math.hypot(...(p as Point).map((x, i) => x - (q as Point)[i]!))),
-  rotate: (deg) => {
-    const c = cosd(deg as number);
-    const s = sind(deg as number);
-    return [c, s, -s, c, 0, 0];
-  },
-  scale: (sx, sy) => [sx, 0, 0, sy ?? sx, 0, 0],
-  translate: (dx, dy) => [1, 0, 0, 1, dx, dy],
-  transform: (...ts) => compose(...(ts as Transform[])),
-  // A font made from its parts while drawing. Its family and its size may be none.
-  font: (family, style, weight, size) => ({ family, style, weight, size }),
   mix: (a, b, t) => mix(a as string, b as string, t as number),
-  lighten: (c, t) => mix(c as string, "#ffffffff", t as number),
-  darken: (c, t) => mix(c as string, "#000000ff", t as number),
+  tint: (c, t) => mix(c as string, "#ffffffff", t as number),
+  shade: (c, t) => mix(c as string, "#000000ff", t as number),
+  rgb: (r, g, b, a) => colorFrom([r, g, b, a ?? 1] as number[]),
   "light-dark": (a, b) => lightDark(a as string, b as string),
 };

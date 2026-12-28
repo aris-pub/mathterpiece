@@ -1,7 +1,7 @@
 // A light-dark color follows the color-scheme of where it is drawn (mtp-m34w.1), as CSS's
 // light-dark() does, so only a real browser can tell.
 import { describe, expect, it } from "vitest";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import { doc } from "../helpers.ts";
 
 define();
@@ -12,7 +12,7 @@ function fills(scheme: string, style = ""): Record<string, string> {
     `<div style="color-scheme: ${scheme}; ${style}"><mtp-canvas model="m" name="v"></mtp-canvas></div>`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("light-dark");
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   const fill = (name: string) => getComputedStyle(document.querySelector(`[data-mtp-id="${rt.id(name)}"]`)!).fill;
   return { plain: fill("plain"), tok: fill("tok"), picked: fill("picked") };
 }

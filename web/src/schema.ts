@@ -1,5 +1,5 @@
-// The check of a .mtpc against the schema of its version, mathterpiece/mtpc-today.schema.json, before the
-// runtime runs any part of it (docs/spec/compiler-runtime.md, rule runtime-loads-mtpc).
+// The check of a .mtpc against the schema of its version, docs/spec/mtpc.schema.json, before the runtime
+//  runs any part of it (docs/spec/compiler-runtime.md, rule runtime-loads-mtpc).
 //
 // The build puts the schema itself in the runtime (vite.config.ts), so a change to the schema
 // needs no edit here. The check handles only the keywords of JSON Schema 2020-12 that the schema
@@ -156,6 +156,17 @@ function make(schema: Schema): Check {
       if (!isType(v, "object")) return null;
       for (const key of required)
         if (!Object.hasOwn(v as object, key)) return fail(report, "required", () => ({ missingProperty: key }));
+      return null;
+    });
+  }
+  if (s["dependentRequired"] !== undefined) {
+    const needs = Object.entries(s["dependentRequired"] as Record<string, string[]>);
+    checks.push((v, report) => {
+      if (!isType(v, "object")) return null;
+      for (const [key, others] of needs) {
+        if (!Object.hasOwn(v as object, key)) continue;
+        for (const other of others) if (!Object.hasOwn(v as object, other)) return fail(report, "required", () => ({ missingProperty: other }));
+      }
       return null;
     });
   }

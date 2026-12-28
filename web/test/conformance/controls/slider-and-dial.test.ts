@@ -1,4 +1,5 @@
 // Conformance tests of the rule slider-and-dial (docs/spec/controls.md).
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import type { Attribute, Type } from "../../../src/doc.ts";
 import { compile } from "../compile.ts";
@@ -93,7 +94,7 @@ describe("rule slider-and-dial: a slider and a dial are one control on two kinds
   it("a slider follows a step and ticks known only while drawing", () => {
     const source = "(real st 0.25 (> 0)) (real k 0 (>= 0) (<= 1)) (slider s k (from 0) (to 1) (step st) (ticks st))";
     const model = page(`<mtp-slider model="m" name="s"></mtp-slider>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     expect(ticksOf("mtp-slider")).toEqual([0, 0.25, 0.5, 0.75, 1]);
     rt.write(rt.id("st"), null, 0.5);
     expect(ticksOf("mtp-slider")).toEqual([0, 0.5, 1]);
@@ -103,7 +104,7 @@ describe("rule slider-and-dial: a slider and a dial are one control on two kinds
 
   it("a slider shows its target's value when another writer changes it", () => {
     const { model, thumb } = slider();
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     rt.write(rt.id("k"), null, 0.4);
     expect(thumb.getAttribute("aria-valuenow")).toBe("0.4");
     expect(thumb.getAttribute("role")).toBe("slider");
@@ -166,7 +167,7 @@ describe("rule slider-and-dial: a slider whose target stands for several contain
   function spread(radii: [number, number]) {
     const source = `(scene sc (group g (circle a (r ${radii[0]})) (circle b (r ${radii[1]})))) (slider s g.r (from 0) (to 3))`;
     const model = page(`<mtp-slider model="m" name="s"></mtp-slider>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const track = input("mtp-slider", "track");
     // The thumb's center runs from 8px to 108px: u = (x - 8) / 100.
     place(track, 0, 0, 116, 24);
@@ -205,7 +206,7 @@ describe("rule slider-and-dial: a dial whose target stands for several container
     const gauges = `(gauge a (h ${angles[0]})) (gauge b (h ${angles[1]}))`;
     const source = `(motif gauge (((modular real 0 360) h 0)) (circle c (r 1))) (scene sc (row g ${gauges})) (dial d g.h ${args})`;
     const model = page(`<mtp-dial model="m" name="d"></mtp-dial>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     // A face 100px across, with its center at (50, 50).
     place(document.querySelector("mtp-dial svg")!, 0, 0, 100, 100);
     const held = () => ["a", "b"].map((n) => rt.value(rt.id(n), "h"));

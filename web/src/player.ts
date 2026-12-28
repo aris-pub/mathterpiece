@@ -1,69 +1,20 @@
-// Plays an animation: its steps laid out in time (in-order one after another, at-once together,
-// each as long as its longest part), and each move written to its variable or attribute as time passes or as a
-// slider scrubs through it (docs/reference.md, "Transitions and animations" and "Controls").
-import type { Attribute, Clamp, Step, Type } from "./doc.ts";
-import { Tagged, equal } from "./builtins.ts";
+// Plays the movement of a writer (docs/spec/time.md). A movement is an expression: each member of a
+// group is evaluated when it starts, and its start is worked out from the lag that it has and the
+// duration of the member before it. Time is that of the writer, in seconds, and goes forward only: a
+// play that goes back sets a state and starts again from the start of a step.
+import { Tagged } from "./builtins.ts";
+import type { Expr, GroupParts, Guard, MoveParts, Target, Type } from "./doc.ts";
+import { toReal } from "./exact.ts";
+import { guarded } from "./guards.ts";
+import { type FnValue, Movement, type Runtime } from "./runtime.ts";
 import { same } from "./same.ts";
-import type { FnValue, Runtime } from "./runtime.ts";
-import { type Ease, type HeldFn, type Moves, along, applyEase, listEnds, noneEnds } from "./transitions.ts";
-
-interface Move {
-  id: number;
-  attr: string | null;
-  transition: number;
-  start: number;
-  // Its place among the steps of an in-order that start at the same instant, as moves that take
-  // no time do: a later one reads what the earlier ones wrote.
-  stage: number;
-  duration: number;
-  ease: Ease;
-  // Read once, when the move starts (docs/mtpc.md, "Transitions").
-  from?: unknown;
-  to?: unknown;
-  // Whether its target was in a copy of a foreach that did not exist when it started.
-  absent?: boolean;
-  // The functions of its ease and its path, read with its ends, so that names that they read
-  // from around them keep the values that they have then.
-  easeFn?: FnValue;
-  pathFn?: FnValue | null;
-  // The loops around it, outermost first, and the rounds it was last written in.
-  loops: Loop[];
-  // The top-level step it is in.
-  top: number;
-  rounds?: string;
-  // The branches of the if steps around it: it runs only when each if takes its branch.
-  when: Branch[];
-}
-
-// An if step: its test is evaluated each time that the step starts (Rule mtpc-steps).
-interface Choice {
-  test: Attribute;
-  start: number;
-  stage: number;
-  loops: Loop[];
-  top: number;
-  when: Branch[];
-  // The branch taken, true for the first, and the rounds it was taken in.
-  picked?: boolean;
-  rounds?: string;
-}
-
-interface Branch {
-  choice: Choice;
-  side: boolean;
-}
-
-interface Loop {
-  start: number;
-  round: number;
-  times: number;
-}
+import { type Moves, along, jumps } from "./transitions.ts";
 
 /**
- * What a player moves in place of the model: a canvas's stand-ins (mtp-7i3j). A move reads the
- * value of what it moves from here when it starts, ends here at the resting value when it gives
- * no to, and hands each value over with how far along it is, so that what it moves can follow
- * values the scene goes on changing.
+ * What a player moves in place of the model: a canvas's stand-ins (docs/spec/lifecycle.md, rule
+ * stand-ins). A move reads the value of what it moves from here when it starts, ends here at the
+ * resting value when it has no to, and hands each value over with how far along it is, so that what
+ * it moves can follow values the scene goes on changing.
  */
 export interface Stage {
   value(id: number, attr: string | null): unknown;
@@ -72,120 +23,197 @@ export interface Stage {
   write(id: number, attr: string | null, value: unknown, move: StageMove): void;
 }
 
-/** A move's ends as read when it started, whether the move gave each, and how far along it is. */
+/** A move's ends as read when it started, whether it had a to, and how far along it is. */
 export interface StageMove {
   from: unknown;
   to: unknown;
-  fromGiven: boolean;
   toGiven: boolean;
   along: number;
   moves: Moves;
 }
 
-/** A top-level step's span in time, for a play's bars. */
+/** A step's span in time, without its rest, for a play's bars. */
 export interface Span {
   start: number;
   end: number;
 }
 
+/** The arguments that a group sets for its members (rule movement-defaults). */
+type Defaults = GroupParts["defaults"] & { locals: Record<string, unknown> };
+
+/** A move while it runs: its ends, its ease and its path, read when it started. */
+interface Running {
+  targets: Target[];
+  start: number;
+  duration: number;
+  from: unknown;
+  to: unknown;
+  toGiven: boolean;
+  moves: Moves;
+  ease: FnValue | null;
+  path: FnValue | null;
+}
+
+/** A member that starts at a time. Members that start at one time and one stage start together, and
+ * one of a later stage starts after them (rule start-order). */
+interface Start {
+  at: number;
+  stage: number;
+  top: number;
+  run: () => void;
+}
+
+/** A move as laid out ahead of time, to work out a state or the spans of the steps. */
+interface Laid {
+  parts: MoveParts;
+  locals: Record<string, unknown>;
+  duration: number;
+  start: number;
+  stage: number;
+  top: number;
+}
+
+const NO_DEFAULTS: Defaults = { duration: null, ease: null, lag: null, locals: {} };
+const NEVER = Number.POSITIVE_INFINITY;
+
+// Two sums of the same durations, added in another order, can differ in their last digit.
+const eps = (x: number) => 1e-9 * Math.max(1, Math.abs(x));
+const begun = (t: number, start: number) => t >= start - eps(start);
+
 export class Player {
-  readonly duration: number;
-  readonly spans: Span[];
-  private moves: Move[] = [];
-  private choices: Choice[] = [];
-  // The branches of the if steps around the step being laid out.
-  private when: Branch[] = [];
-  private stage = 0;
   private at = 0;
-  // A loop around the whole body: the step buttons are its body's items.
-  private outer: Loop | null = null;
-  // The values at a slider's stops, and the values they were worked out from.
-  private table: { inputs: unknown[]; max: number; values: unknown[] } | null = null;
-  private keeps: boolean | null = null;
-  // The in-order whose items are the top-level steps, if there is one; whether a rest has put a
-  // wait between each pair of them; and the step being laid out.
-  private body: Step | null = null;
-  private rested = false;
-  private topNow = 0;
-  // Moves of this top-level step and later ones are held from starting: a stepper stopped at the
-  // end of a step leaves the next one's moves undone, even those that start at that instant.
-  private upTo = Number.POSITIVE_INFINITY;
+  // The members that have not started yet, and the moves that run.
+  private starts: Start[] = [];
+  private running: Running[] = [];
+  // The moves that start together, which all read before any of them writes.
+  private together: Running[] | null = null;
+  // The members of steps from this one on do not start: a stepper ends at the end of a step.
+  private upTo = NEVER;
+  // The last step that has started, and when its round did.
+  private step = 0;
+  private round = 0;
+  private known: { duration: number; spans: Span[] } | null = null;
 
   constructor(
     private rt: Runtime,
-    animation: number,
-    private clamps: Clamp[] = [],
-    rest = 0,
+    private movement: Expr,
+    private guards: Guard[] = [],
+    private rest = 0,
     private into: Stage | null = null,
-    // The names that the moves read: pointer, in the animation of a listener (Rule pointer-binding).
+    // The names that the movement reads from around it: that of the pointer, in a listener.
     private names: Record<string, unknown> = {},
   ) {
-    let root = rt.objects[animation]!.steps!;
-    let body = root[0] === "loop" ? root[2] : root;
-    const top = body[0] === "in-order" ? (body.slice(1) as Step[]) : [body];
-    // A play's (rest t) is a wait between each pair of steps, in every round of a loop.
-    if (rest > 0 && top.length > 1) {
-      body = ["in-order", ...top.flatMap((s, k): Step[] => (k ? [["wait", rest], s] : [s]))];
-      root = root[0] === "loop" ? ["loop", root[1], body] : body;
-    }
-    if (body[0] === "in-order") this.body = body;
-    this.rested = rest > 0 && top.length > 1;
-    this.duration = this.layout(root, 0, []);
-    if (root[0] === "loop") this.outer = { start: 0, round: length(body), times: root[1] ?? Number.POSITIVE_INFINITY };
-    let t = 0;
-    this.spans = top.map((s) => {
-      const d = length(s);
-      const span = { start: t, end: t + d };
-      t += d + rest;
-      return span;
-    });
+    this.place(0);
   }
 
-  // A loop's body is laid out once; seek maps the time into the round it falls in.
-  private layout(step: Step, start: number, loops: Loop[]): number {
-    if (step[0] === "move") {
-      const [, [id, attr], transition, duration, ease] = step;
-      this.moves.push({ id, attr, transition, start, stage: this.stage, duration, ease: ease as Ease, loops, top: this.topNow, when: this.when });
-      return duration;
-    }
-    if (step[0] === "wait") return step[1];
-    if (step[0] === "if") {
-      const choice: Choice = { test: step[1], start, stage: this.stage, loops, top: this.topNow, when: this.when };
-      this.choices.push(choice);
-      const [outer, first] = [this.when, this.stage];
-      this.when = [...outer, { choice, side: true }];
-      const a = this.layout(step[2], start, loops);
-      const last = this.stage;
-      this.stage = first;
-      this.when = [...outer, { choice, side: false }];
-      const b = this.layout(step[3], start, loops);
-      this.stage = Math.max(last, this.stage);
-      this.when = outer;
-      return Math.max(a, b);
-    }
-    if (step[0] === "loop") {
-      const loop = { start, round: length(step[2]), times: step[1] ?? Number.POSITIVE_INFINITY };
-      this.layout(step[2], start, [...loops, loop]);
-      return loop.round * loop.times;
-    }
-    let longest = 0;
-    let t = start;
-    const first = this.stage;
-    let last = first;
-    (step.slice(1) as Step[]).forEach((s, k) => {
-      if (step === this.body) this.topNow = this.rested ? Math.ceil(k / 2) : k;
-      if (step[0] === "at-once") this.stage = first;
-      const d = this.layout(s, step[0] === "in-order" ? t : start, loops);
-      if (step[0] === "in-order") {
-        t += d;
-        this.stage++;
+  // What it moves, and when -------------------------------------------------------------------
+
+  /** The variables and attributes that it may write, as "id:attr". */
+  get targets(): string[] {
+    const found = new Set<string>();
+    const seen = new Set<number>();
+    const walk = (e: Expr): void => {
+      const [form, , ...parts] = e;
+      if (form === "move") for (const [id, attr] of (parts[0] as MoveParts).target ?? []) found.add(`${id}:${attr ?? ""}`);
+      else if (form === "with-lag") (parts[0] as GroupParts).members.forEach(walk);
+      else if (form === "if") (parts.slice(1) as Expr[]).forEach(walk);
+      else if (form === "object" && !seen.has(parts[0] as number)) {
+        seen.add(parts[0] as number);
+        const named = this.rt.objects[parts[0] as number]!.movementValue;
+        if (named) walk(named);
       }
-      last = Math.max(last, this.stage);
-      longest = Math.max(longest, d);
-    });
-    this.stage = last;
-    return step[0] === "in-order" ? t - start : longest;
+    };
+    walk(this.movement);
+    return [...found];
   }
+
+  /** The seconds that the movement lasts, as it would play from now on. */
+  get duration(): number {
+    return this.layout().duration;
+  }
+
+  /** The span of each step of one round (docs/spec/controls.md, rule movement-steps). */
+  get spans(): Span[] {
+    return this.layout().spans;
+  }
+
+  private layout(): { duration: number; spans: Span[] } {
+    if (!this.known) {
+      const spans: Span[] = [];
+      const m = this.whole();
+      let t = 0;
+      this.stepsOf(m).forEach(({ value, defaults }) => {
+        const d = this.lay(value, t, 0, 0, defaults, []).end - t;
+        spans.push({ start: t, end: t + d });
+        t += d + this.rest;
+      });
+      const round = Math.max(0, ...spans.map((s) => s.end));
+      const rounds = m?.form === "with-lag" && this.isStepped(m) ? ((m.parts as GroupParts).rounds ?? NEVER) : 1;
+      this.known = { spans, duration: round === 0 ? 0 : round * rounds };
+    }
+    return this.known;
+  }
+
+  private whole(): Movement | null {
+    return this.rt.movement(this.movement, this.names);
+  }
+
+  /** The members of a group, each with the group's arguments for it, or the one movement. */
+  private stepsOf(m: Movement | null): { value: Movement | null; defaults: Defaults }[] {
+    if (m === null || !this.isStepped(m)) return [{ value: m, defaults: NO_DEFAULTS }];
+    const g = m.parts as GroupParts;
+    const defaults = { ...g.defaults, locals: m.locals };
+    return g.members.map((e) => ({ value: this.member(e, m), defaults }));
+  }
+
+  /** Whether the members of a movement are its steps: every one after the first has the lag 1. */
+  private isStepped(m: Movement): boolean {
+    if (m.form !== "with-lag") return false;
+    const g = m.parts as GroupParts;
+    return g.members.length > 0 && g.members.slice(1).every((e) => this.lagOf(this.member(e, m), g) === 1);
+  }
+
+  private member(e: Expr, around: Movement): Movement | null {
+    return this.rt.asMovement(this.rt.evaluate(e, around.locals));
+  }
+
+  private lagOf(m: Movement | null, g: GroupParts): number {
+    return m?.parts.lag ?? g.defaults.lag ?? 0.5;
+  }
+
+  /** Where the moves of a movement start and end, with every member evaluated now. Each round of a
+   * group is like its first one. */
+  private lay(m: Movement | null, start: number, stage: number, top: number, defaults: Defaults, out: Laid[]): { end: number; stage: number } {
+    if (m === null) return { end: start, stage };
+    if (m.form === "move") {
+      const parts = m.parts as MoveParts;
+      const duration = parts.duration ?? defaults.duration ?? 0;
+      out.push({ parts, locals: m.locals, duration, start, stage, top });
+      return { end: start + duration, stage };
+    }
+    const g = m.parts as GroupParts;
+    const own = { ...g.defaults, locals: m.locals };
+    let [at, end, last, now] = [start, start, stage, stage];
+    let before: { end: number; stage: number } | null = null;
+    for (const e of g.members) {
+      const value = this.member(e, m);
+      if (before !== null) {
+        const lag = this.lagOf(value, g);
+        const lasts = before.end - at;
+        at += lasts === NEVER ? (lag === 0 ? 0 : NEVER) : lag * lasts;
+        if (at === NEVER) break;
+        if (lag >= 1) now = before.stage + 1;
+      }
+      before = this.lay(value, at, now, top, own, out);
+      end = Math.max(end, before.end);
+      last = Math.max(last, before.stage);
+    }
+    const round = end - start;
+    if (g.rounds === null) return { end: round > 0 ? NEVER : start, stage: last };
+    return { end: start + round * g.rounds, stage: last };
+  }
+
+  // Playing -----------------------------------------------------------------------------------
 
   /** How far in it stands, in seconds. */
   get time(): number {
@@ -193,181 +221,268 @@ export class Player {
   }
 
   get done(): boolean {
-    // Frame times add up with rounding, so the time can fall a hair under the end after the last
-    // frame has already written every move's end.
-    return this.at >= this.duration - eps(this.duration);
+    return this.starts.every((s) => s.top >= this.upTo) && this.running.length === 0;
   }
 
-  /** Where it stands in its round: the time, for an animation that does not loop as a whole. */
+  /** Where it stands in its round. */
   get position(): number {
-    return inRound(this.outer ? [this.outer] : [], this.at)[0];
+    return this.at - this.round;
   }
 
-  /** The variables and attributes it writes, as "id:attr". */
-  get targets(): string[] {
-    return [...new Set(this.moves.map((m) => `${m.id}:${m.attr ?? ""}`))];
+  /** The step that has started last, counted from 0. */
+  get stepNow(): number {
+    return this.step;
   }
 
-  /** Holds the moves of the top-level steps from the kth on from starting, from the next seek. */
+  /** Holds the members of the steps from the kth on from starting. */
   holdFrom(k: number): void {
     this.upTo = k;
   }
 
-  /** Stands t seconds in without writing anything. */
+  /** The step that a time of the first round is in: the last one that has started by then. */
+  stepAt(time: number): number {
+    const later = this.spans.findIndex((s) => !begun(time, s.start));
+    return later < 0 ? this.spans.length - 1 : Math.max(later - 1, 0);
+  }
+
+  /** Stands at the start of the step that a time of the first round is in, without writing
+   * anything. The moves of the steps before it are left out. */
   place(time: number): void {
-    this.at = time;
+    this.release();
+    const k = this.stepAt(time);
+    this.at = this.spans[k]?.start ?? 0;
+    this.step = k;
+    const from = this.at;
+    this.starts.push({
+      at: from,
+      stage: 0,
+      top: k,
+      run: () => {
+        const m = this.whole();
+        if (m !== null && this.isStepped(m)) this.playRounds(m, from, 0, k, () => {}, 1, true);
+        else this.begin(m, from, 0, 0, NO_DEFAULTS, () => {});
+      },
+    });
+  }
+
+  /** Forgets where each move started, so the next run starts from their values then. */
+  release(): void {
+    this.starts = [];
+    this.running = [];
+    this.round = 0;
+    this.known = null;
   }
 
   /** Writes every move as it stands t seconds in. */
   seek(time: number): void {
     // The page hears of a frame's writes once, at its end: a round may write many times.
-    this.rt.together(() => this.seekNow(time));
+    this.rt.together(() => {
+      this.advance(time);
+      this.at = time;
+    });
   }
 
-  private seekNow(time: number): void {
-    const back = time < this.at;
-    this.at = time;
-    const shown = this.moves;
-    const held = (m: { top: number }) => m.top >= this.upTo;
-    const taken = (when: Branch[]) => when.every((b) => b.choice.picked === b.side);
-    if (back || shown.some((m) => held(m) && m.from !== undefined)) {
-      // A move that has not started by then puts back the value it started from, the latest
-      // first, so each thing moved ends at how it stood before the first of them; it reads its
-      // ends again when it starts.
-      const later = shown.filter((m) => m.from !== undefined && (held(m) || !begun(inRound(m.loops, time)[0], m.start)));
-      for (const m of later.sort((a, b) => b.start - a.start || b.stage - a.stage)) {
-        this.write(m, 0);
-        forgetEnds(m);
-      }
-      // An if step that has not started by then chooses again when it starts.
-      for (const c of this.choices) if (held(c) || !begun(inRound(c.loops, time)[0], c.start)) delete c.picked;
-    }
-    // A new round: the last one ends first, every move in the order it ends, so a later move's
-    // end is not undone by an earlier one's; then each reads its ends again.
-    const ending = shown.filter((m) => m.rounds !== undefined && m.from !== undefined && inRound(m.loops, time)[1] !== m.rounds);
-    for (const m of ending.sort((a, b) => a.start + a.duration - (b.start + b.duration))) this.write(m, 1);
-    for (const m of ending) forgetEnds(m);
-    for (const c of this.choices) if (c.picked !== undefined && inRound(c.loops, time)[1] !== c.rounds) delete c.picked;
-    const now = shown.map((m) => {
-      const [t, rounds] = inRound(m.loops, time);
-      m.rounds = rounds;
-      return { m, t, at: time - (t - m.start) };
-    });
-    // Each move reads its ends at the instant it starts (mtp-lm24), however late the frame comes:
-    // the moves under way are first brought to that instant, so a move sees what the moves that
-    // ended before it left, and then every move starting then reads, before any of them writes.
-    // An if step starting at the same instant as moves evaluates its test with their ends, and
-    // before them, since the moves of its branches need its choice.
-    const choosing = this.choices.flatMap((c) => {
-      const [t, rounds] = inRound(c.loops, time);
-      return c.picked === undefined && begun(t, c.start) && !held(c) ? [{ c, at: time - (t - c.start), stage: c.stage, rounds }] : [];
-    });
-    const starting = [
-      ...choosing,
-      ...now.filter(({ m, t }) => m.from === undefined && begun(t, m.start) && !held(m)).map(({ m, at }) => ({ m, at, stage: m.stage })),
-    ].sort((a, b) => (Math.abs(a.at - b.at) <= eps(a.at) ? a.stage - b.stage : a.at - b.at));
-    for (let i = 0; i < starting.length; ) {
-      const { at, stage } = starting[i]!;
-      for (const { m } of now) {
-        if (m.from === undefined) continue;
-        const [t, rounds] = inRound(m.loops, at);
-        if (rounds === m.rounds) this.write(m, progress(m, t));
-      }
-      const together = (x: (typeof starting)[number]) => x.at - at <= eps(at) && x.stage === stage;
-      let j = i;
-      for (; j < starting.length && together(starting[j]!); j++) {
-        const x = starting[j]!;
-        if ("c" in x && taken(x.c.when)) {
-          x.c.picked = this.rt.evaluate(x.c.test, this.names) === true;
-          x.c.rounds = x.rounds;
+  /** Stands at a time of the first round as a drag of the bars does: from the start of the step that
+   * the time is in, whose state the caller has set (rule play-scrub). */
+  scrub(time: number): void {
+    this.place(time);
+    this.seek(time);
+  }
+
+  private advance(time: number): void {
+    for (;;) {
+      const next = this.next();
+      if (next === null || !begun(time, next.at)) break;
+      // The moves under way are first brought to the instant at which others start, so that those
+      // read what the ones before them have written by then, however late the frame comes (rule
+      // ends-read-at-start).
+      this.write(next.at);
+      const batch: Running[] = [];
+      this.together = batch;
+      try {
+        // Starting a group adds the starts of its first members, which start together with it.
+        for (let s = this.next(); s !== null && Math.abs(s.at - next.at) <= eps(next.at) && s.stage === next.stage; s = this.next()) {
+          this.starts.splice(this.starts.indexOf(s), 1);
+          s.run();
         }
+      } finally {
+        this.together = null;
       }
-      for (; i < j; i++) {
-        const x = starting[i]!;
-        if ("m" in x && taken(x.m.when)) this.read(x.m);
+      this.running.push(...batch);
+      this.write(next.at, batch);
+    }
+    this.write(time);
+  }
+
+  private next(): Start | null {
+    let best: Start | null = null;
+    for (const s of this.starts) {
+      if (s.top >= this.upTo) continue;
+      if (best === null || s.at < best.at - eps(best.at) || (Math.abs(s.at - best.at) <= eps(best.at) && s.stage < best.stage)) best = s;
+    }
+    return best;
+  }
+
+  /** Writes the moves given, or all that run, as they stand at a time, and drops those that have
+   * ended. */
+  private write(time: number, moves = this.running): void {
+    for (const r of [...moves]) {
+      const u = r.duration > 0 ? (time - r.start) / r.duration : 1;
+      const p = u >= 1 - 1e-9 ? 1 : Math.max(u, 0);
+      this.writeMove(r, p);
+      if (p === 1) this.running = this.running.filter((x) => x !== r);
+    }
+  }
+
+  private schedule(at: number, stage: number, top: number, run: () => void): void {
+    if (at !== NEVER) this.starts.push({ at, stage, top, run });
+  }
+
+  /** Starts a movement. ended is called once, as soon as its end is known, with that end and the
+   * stage after which what follows it starts. */
+  private begin(m: Movement | null, at: number, stage: number, top: number, defaults: Defaults, ended: (end: number, stage: number) => void): void {
+    if (m === null) {
+      ended(at, stage);
+    } else if (m.form === "with-lag") {
+      this.playRounds(m, at, stage, top, ended, 1, false);
+    } else {
+      const parts = m.parts as MoveParts;
+      const duration = parts.duration ?? defaults.duration ?? 0;
+      this.start(m, parts, at, duration, defaults);
+      ended(at + duration, stage);
+    }
+  }
+
+  /** Plays the rounds of a group from the nth on. first is the member that the first round begins
+   * with, for the group whose members are the steps, and the step of every member for another. */
+  private playRounds(m: Movement, at: number, stage: number, first: number, ended: (end: number, stage: number) => void, n: number, steps: boolean): void {
+    const g = m.parts as GroupParts;
+    const own = { ...g.defaults, locals: m.locals };
+    const from = steps ? first : 0;
+    if (steps) this.round = at - (this.spans[from]?.start ?? 0);
+    let left = g.members.length - from;
+    let [end, last] = [at, stage];
+    const roundEnds = () => {
+      if (g.rounds !== null && n >= g.rounds) return ended(end, last);
+      // A round that lasts 0 seconds is a compile error, and here it would never let go of the page.
+      if (end <= at) return ended(end, last);
+      this.schedule(end, last + 1, steps ? 0 : first, () => this.playRounds(m, end, last + 1, steps ? 0 : first, ended, n + 1, steps));
+    };
+    if (left <= 0) return ended(at, stage);
+    const play = (k: number, t: number, s: number): void => {
+      const top = steps ? k : first;
+      if (steps) this.step = k;
+      const value = this.member(g.members[k]!, m);
+      const follow = (lag: number, lasts: number, after: number) => {
+        const rest = steps ? this.rest : 0;
+        const then = t + (lasts === NEVER && lag === 0 ? 0 : lag * lasts) + rest;
+        this.schedule(then, lag >= 1 ? after + 1 : s, steps ? k + 1 : first, () => play(k + 1, then, lag >= 1 ? after + 1 : s));
+      };
+      const next = k + 1 < g.members.length ? this.lagOf(this.member(g.members[k + 1]!, m), g) : null;
+      if (next !== null && next < 1) {
+        // The member after this one may start before the end of this one is known, so it starts by
+        // the duration that this one has as its members would evaluate now.
+        follow(next, this.lay(value, 0, 0, 0, own, []).end, s);
       }
+      this.begin(value, t, s, top, own, (e, after) => {
+        end = Math.max(end, e);
+        last = Math.max(last, after);
+        if (next !== null && next >= 1) follow(next, e - t, after);
+        if (--left === 0) roundEnds();
+      });
+    };
+    play(from, at, stage);
+  }
+
+  // One move ----------------------------------------------------------------------------------
+
+  /** Reads the ends, the ease and the path of a move that starts now (rule movement-value). */
+  private start(m: Movement, parts: MoveParts, at: number, duration: number, defaults: Defaults): void {
+    const { rt, into } = this;
+    // A move to an attribute of a shape that does not exist writes nothing for its whole duration
+    // (rule absent-target).
+    const targets = (parts.target ?? []).filter(([id]) => into !== null || rt.exists(id));
+    if (targets.length === 0) {
+      // A wait still takes its time.
+      this.together!.push({ targets: [], start: at, duration, from: null, to: null, toGiven: false, moves: "jump", ease: null, path: null });
+      return;
     }
-    for (const { m, t } of now) if (m.from !== undefined) this.write(m, progress(m, t));
+    // A move to a spread starts at the value of the first container (rule group-target-start).
+    const [id, attr] = targets[0]!;
+    const here = into ? into.value(id, attr) : rt.value(id, attr);
+    if (into) for (const [i, a] of targets) into.starts(i, a);
+    const to = parts.to ? rt.evaluate(parts.to, m.locals) : into ? into.rest(id, attr) : here;
+    const ease = parts.ease ? rt.evaluate(parts.ease, m.locals) : defaults.ease ? rt.evaluate(defaults.ease, defaults.locals) : null;
+    this.together!.push({
+      targets,
+      start: at,
+      duration,
+      from: here,
+      to,
+      toGiven: parts.to !== null,
+      moves: this.movesAs(id, attr, here),
+      ease: ease as FnValue | null,
+      path: parts.path ? (rt.evaluate(parts.path, m.locals) as FnValue) : null,
+    });
   }
 
-  /** A slider's knob at u in [0, 1]: each part takes a share of the track equal to its duration. */
-  scrub(u: number): void {
-    this.seek(Math.min(Math.max(u, 0), 1) * this.duration);
-  }
-
-  /** Forgets where each move started, so the next run starts from their values then. */
-  release(): void {
-    for (const m of this.moves) forgetEnds(m);
-  }
-
-  /**
-   * The value its one target has with a slider's knob at u, worked out without writing, for a
-   * slider following its target.
-   */
-  valueAt(u: number): unknown {
-    const t = Math.min(Math.max(u, 0), 1) * this.duration;
-    const rt = this.rt;
-    const first = this.moves[0]!;
-    let cur = rt.value(this.holder(first), first.attr);
-    for (const m of this.moves) {
-      if (!begun(t, m.start)) break;
-      const tr = rt.objects[m.transition]!;
-      const from = tr.from ? rt.evaluate(tr.from) : (m.from ?? cur);
-      const to = tr.to ? rt.evaluate(tr.to) : (m.to ?? cur);
-      const p = m.duration > 0 ? Math.min((t - m.start) / m.duration, 1) : 1;
-      const [kind, u] = noneEnds(from, to, m.ease, applyEase(m.ease, p, (held) => rt.heldFn(held)), this.movesAs(m));
-      cur = along(from, to, u, kind);
+  private writeMove(r: Running, p: number): void {
+    if (r.targets.length === 0) return;
+    const kinds = r.from instanceof Tagged && r.to instanceof Tagged && r.from.kind === r.to.kind ? r.from.kind : null;
+    const mixed = kinds === null && (r.from instanceof Tagged || r.to instanceof Tagged);
+    const from = kinds === null ? r.from : (r.from as Tagged).value;
+    const to = kinds === null ? r.to : (r.to as Tagged).value;
+    // A movement of duration 0 writes its end once, without its path or its ease.
+    const jump = r.duration === 0 || mixed || r.moves === "jump" || jumps(from, to);
+    const u = jump ? 1 : r.ease === null ? p : ((r.ease([p], null) as number | null) ?? p);
+    const plain = jump ? to : r.path === null ? along(from, to, toReal(u) as number, r.moves) : r.path([from, to, u], null);
+    const v = kinds === null || plain === null || jump ? (jump ? r.to : plain) : new Tagged(kinds, plain);
+    for (const [id, attr] of r.targets) {
+      const kept = guarded(this.rt, this.guards, id, attr, v, this.names);
+      if (this.into) this.into.write(id, attr, kept, { from: r.from, to: r.to, toGiven: r.toGiven, along: toReal(u) as number, moves: jump ? "jump" : r.moves });
+      else this.rt.write(id, attr, kept);
     }
-    return cur;
   }
 
-  /**
-   * valueAt at each of a slider's max + 1 stops. A slider follows its target after every change,
-   * so the stops are kept while what they are worked out from stays the same: the target's
-   * value and each move's ends.
-   */
-  valuesAt(max: number): unknown[] {
-    // An ease that is a function of the file may read the model, so is not trusted to stay.
-    this.keeps ??= this.moves.every((m) => typeof m.ease !== "object" || Array.isArray(m.ease));
-    const inputs = this.keeps ? this.inputs() : null;
-    const t = this.table;
-    if (inputs && t && t.max === max && equal(t.inputs, inputs)) return t.values;
-    const values = Array.from({ length: max + 1 }, (_, n) => this.valueAt(n / max));
-    this.table = inputs ? { inputs, max, values } : null;
-    return values;
+  private movesAs(id: number, attr: string | null, here: unknown): Moves {
+    // pos and shift are not kept apart from their two coordinates: each is a point.
+    if (attr === "pos" || attr === "shift") return "point";
+    const t = this.rt.typeOf(id, attr);
+    return t === undefined ? "number" : this.movesOfType(t, here);
   }
 
-  // What valueAt reads besides the time: the target's value and each move's ends.
-  private inputs(): unknown[] {
-    const rt = this.rt;
-    const first = this.moves[0]!;
-    const out: unknown[] = [rt.value(this.holder(first), first.attr)];
-    for (const m of this.moves) {
-      const tr = rt.objects[m.transition]!;
-      out.push(tr.from ? rt.evaluate(tr.from) : m.from, tr.to ? rt.evaluate(tr.to) : m.to);
+  private movesOfType(t: Type, here: unknown): Moves {
+    let core = this.rt.core(t);
+    if (typeof core === "object" && "tagged" in core) {
+      const member = here instanceof Tagged ? core.tagged.find((m) => this.rt.kindOf(m) === here.kind) : undefined;
+      if (member === undefined) return typeof here === "number" ? "number" : "jump";
+      core = this.rt.core(member);
     }
-    return out;
+    if (core === "real" || core === "int" || core === "ratio") return "number";
+    if (core === "point") return "point";
+    if (core === "color") return "color";
+    if (typeof core === "object" && "list" in core) {
+      const item = this.rt.core(core.list);
+      if (["real", "int", "ratio", "point", "color"].includes(item as string)) return "list";
+    }
+    return "jump";
   }
 
-  /**
-   * Writes the values of state j of a play or a stepper (the author, 2026-11-13): for state 0,
-   * the value of each jump in the first step after which another move of the same target starts
-   * at the same instant, which is what a move with a from is (Rule sugar-rewrites); for state j
-   * from 1, each value the steps 1 to j move, at the last to written for it, read now.
-   */
+  // States ------------------------------------------------------------------------------------
+
+  /** Sets state j of a play or a stepper (rule step-states). */
   setState(j: number): void {
     this.rt.jump(() => {
-      for (const [m, v] of this.stateOf(j)) this.rt.write(m.id, m.attr, this.clamped(m, v));
+      for (const [[id, attr], v] of this.stateOf(j)) this.rt.write(id, attr, guarded(this.rt, this.guards, id, attr, v, this.names));
     });
   }
 
-  /** Whether the scene is in state k, k from 1: each value the steps 1 to k move is the last to
-   * written for it, as a write of it would keep it, numbers within a millionth. */
+  /** Whether each container of state k holds a value that matches its value there. */
   inState(k: number): boolean {
     const rt = this.rt;
-    return this.stateOf(k).every(([m, v]) => {
-      const want = this.clamped(m, v);
-      return rt.holders(m.id, m.attr).every((h) => same(rt.value(h, m.attr), rt.fitted(h, m.attr, want)));
+    return this.stateOf(k).every(([[id, attr], v]) => {
+      const want = rt.fitted(id, attr, guarded(rt, this.guards, id, attr, v, this.names));
+      return rt.holders(id, attr).every((h) => same(rt.value(h, attr), want));
     });
   }
 
@@ -377,179 +492,30 @@ export class Player {
     return 0;
   }
 
-  // Each target of state j and the value it holds there, in the order the moves are written.
-  private stateOf(j: number): [Move, unknown][] {
-    const rt = this.rt;
-    const out = new Map<string, [Move, unknown]>();
-    const order = this.moves.filter((m) => this.takenNow(m)).sort((a, b) => a.top - b.top || a.start - b.start || a.stage - b.stage);
-    const target = (m: Move) => `${m.id}:${m.attr ?? ""}`;
-    order.forEach((m, i) => {
-      const tr = rt.objects[m.transition]!;
-      const k = target(m);
-      if (j === 0 && m.top === 0 && m.duration === 0 && tr.to && !out.has(k)) {
-        const next = order.slice(i + 1).find((n) => target(n) === k);
-        if (next && Math.abs(next.start - m.start) <= eps(m.start)) out.set(k, [m, rt.evaluate(tr.to)]);
-      }
+  /** Each container of state j and its value there, in the order in which the moves start. */
+  private stateOf(j: number): [Target, unknown][] {
+    const laid: Laid[] = [];
+    let at = 0;
+    this.stepsOf(this.whole()).forEach(({ value, defaults }, top) => {
+      if (top >= Math.max(j, 1)) return;
+      at = this.lay(value, at, 0, top, defaults, laid).end;
+    });
+    const order = laid
+      .map((l, i) => ({ l, i }))
+      .sort((a, b) => a.l.top - b.l.top || a.l.start - b.l.start || a.l.stage - b.l.stage || a.i - b.i)
+      .map(({ l }) => l)
+      .flatMap((l) => (l.parts.target ?? []).map((target) => ({ l, target, key: `${target[0]}:${target[1] ?? ""}` })));
+    const out = new Map<string, [Target, unknown]>();
+    order.forEach(({ l, target, key }, i) => {
       // A move with no to ends where it started, so it fixes no value of its own.
-      if (j > 0 && m.top < j && tr.to) out.set(k, [m, rt.evaluate(tr.to)]);
+      if (l.parts.to === null) return;
+      if (j === 0) {
+        if (l.duration !== 0 || out.has(key)) return;
+        const later = order.slice(i + 1).some((n) => n.key === key && Math.abs(n.l.start - l.start) <= eps(l.start) && n.l.stage > l.stage);
+        if (!later) return;
+      }
+      out.set(key, [target, this.rt.evaluate(l.parts.to, l.locals)]);
     });
     return [...out.values()];
   }
-
-  // Whether each if step around a move takes its branch, with its test evaluated now.
-  private takenNow(m: Move): boolean {
-    return m.when.every((b) => (this.rt.evaluate(b.choice.test, this.names) === true) === b.side);
-  }
-
-  private clamped(m: Move, v: unknown): unknown {
-    for (const c of this.clamps) {
-      if (c.target[0] === m.id && c.target[1] === m.attr && typeof v === "number") v = this.rt.clamp(c, v);
-    }
-    return v;
-  }
-
-  /** The top-level step running at the current time, or null when none is. */
-  stepNow(): number | null {
-    const t = this.position;
-    const k = this.spans.findIndex((s) => t >= s.start && t < s.end);
-    return k < 0 ? null : k;
-  }
-
-  private read(m: Move): void {
-    const rt = this.rt;
-    const tr = rt.objects[m.transition]!;
-    const into = this.into;
-    const here = into ? into.value(m.id, m.attr) : rt.value(this.holder(m), m.attr);
-    m.absent = !into && !rt.writable(m.id);
-    into?.starts(m.id, m.attr);
-    m.from = tr.from ? rt.evaluate(tr.from, this.names) : here;
-    m.to = tr.to ? rt.evaluate(tr.to, this.names) : into ? into.rest(m.id, m.attr) : here;
-    if (typeof m.ease === "object" && !Array.isArray(m.ease)) m.easeFn = rt.heldFn(m.ease, this.names);
-    m.pathFn = tr.path ? rt.heldFn(tr.path as HeldFn, this.names) : null;
-  }
-
-  private write(m: Move, p: number): void {
-    const rt = this.rt;
-    if (m.from === undefined) this.read(m);
-    // A movement whose target is none writes to nothing (docs/spec/time.md, rule
-    // movement-arguments), even if the copy of its target comes back while it runs.
-    if (m.absent) return;
-    const [from, to, moves, kinded] = this.ends(m);
-    const [kind, e] = noneEnds(from, to, m.ease, applyEase(m.ease, p, () => m.easeFn!), moves);
-    const tr = rt.objects[m.transition]!;
-    // A path runs between two values, so a move between two lists of different lengths jumps
-    // instead. So does a move to or from none, which only a file that breaks the rule none-ends
-    // holds.
-    const jumps = from === null || to === null || listEnds(from, to);
-    const path = jumps ? null : m.pathFn!;
-    const v = this.clamped(m, kinded(path === null ? along(from, to, e, kind) : path([from, to, e], null)));
-    if (this.into) {
-      const moved = from === m.from ? kind : "jump";
-      const move = { from: m.from, to: m.to, fromGiven: Boolean(tr.from), toGiven: Boolean(tr.to), along: e, moves: moved };
-      this.into.write(m.id, m.attr, v, move);
-      return;
-    }
-    rt.write(m.id, m.attr, v);
-  }
-
-  /**
-   * The ends of a move as they are blended, the kind of move, and a function that gives the result
-   * the kind of the ends. Two values of a tagged union of the same kind, such as two points of
-   * point|list[real], move as two values of that member (docs/spec/compiled-format.md, rule
-   * mtpc-values). Two of different kinds jump.
-   */
-  private ends(m: Move): [unknown, unknown, Moves, (v: unknown) => unknown] {
-    const { from, to } = m;
-    if (!(from instanceof Tagged) && !(to instanceof Tagged)) return [from, to, this.movesAs(m), (v) => v];
-    if (!(from instanceof Tagged) || !(to instanceof Tagged) || from.kind !== to.kind) return [from, to, "jump", (v) => v];
-    const t = this.rt.typeOf(m.id, m.attr) ?? this.memberType(m);
-    const core = t === undefined ? undefined : this.rt.core(t);
-    const member = typeof core === "object" && "tagged" in core ? core.tagged.find((x) => this.rt.kindOf(x) === from.kind) : undefined;
-    const moves = member === undefined ? "jump" : this.movesOfType(member);
-    return [from.value, to.value, moves, (v) => (v === null ? v : new Tagged(from.kind, v))];
-  }
-
-  private movesAs(m: Move): Moves {
-    // pos is not kept apart from x and y: it is the two of them, a point. So is a shift.
-    if (m.attr === "pos" || m.attr === "shift") return "point";
-    return this.movesOfType(this.rt.typeOf(m.id, m.attr) ?? this.memberType(m));
-  }
-
-  private movesOfType(t: Type | undefined): Moves {
-    const core = t === undefined ? "real" : this.rt.core(t);
-    if (core === "real" || core === "int" || core === "ratio") return "number";
-    if (core === "point" || core === "transform") return "point";
-    if (core === "color") return "color";
-    if (typeof core === "object" && "list" in core) {
-      const item = this.rt.core(core.list);
-      if (["real", "int", "ratio", "point", "color"].includes(item as string)) return "list";
-    }
-    return "jump";
-  }
-
-  // A group's or an instance's attribute is each member's, so a move starts from, and has the
-  // type of, the first member that holds it, looking into a container inside it when the first
-  // member is one.
-  private holder(m: Move): number {
-    let id: number | undefined = m.id;
-    while (id !== undefined && m.attr !== null && m.attr !== "pos" && m.attr !== "shift" && this.rt.typeOf(id, m.attr) === undefined) {
-      id = this.rt.objects[id]!.members?.[0];
-    }
-    return id ?? m.id;
-  }
-
-  private memberType(m: Move) {
-    return this.rt.typeOf(this.holder(m), m.attr);
-  }
-}
-
-// A time inside the loops given, as a time in their first round, and which round of each it is
-// in; past a loop's last round it stays at the end of that round.
-function inRound(loops: Loop[], t: number): [number, string] {
-  let rounds = "";
-  for (const l of loops) {
-    if (t < l.start) break;
-    const k = Math.min(Math.floor((t - l.start) / l.round), l.times - 1);
-    t -= k * l.round;
-    rounds += `${k},`;
-  }
-  return [t, rounds];
-}
-
-function forgetEnds(m: Move): void {
-  delete m.from;
-  delete m.to;
-  delete m.easeFn;
-  delete m.pathFn;
-}
-
-// Two sums of the same durations, added in another order, can differ in their
-// last digit.
-const eps = (x: number) => 1e-9 * Math.max(1, Math.abs(x));
-
-// Whether a move that starts at start has started at time t. A stepper stops at a step's end, a
-// sum of durations, and a move of duration 0 at that end starts at another sum of them, which can
-// fall a hair after it.
-function begun(t: number, start: number): boolean {
-  return t >= start - eps(start);
-}
-
-// How far along a move is at time t of its round.
-function progress(m: Move, t: number): number {
-  // A stop at a step's end is a sum of durations, so (end - start) / duration may fall a hair
-  // short of 1, as (1.4 - 0.4) / 1 does.
-  if (m.duration > 0) {
-    const u = (t - m.start) / m.duration;
-    return u >= 1 - 1e-9 ? 1 : Math.max(u, 0);
-  }
-  return begun(t, m.start) ? 1 : 0;
-}
-
-function length(step: Step): number {
-  if (step[0] === "move") return step[3];
-  if (step[0] === "wait") return step[1];
-  if (step[0] === "loop") return length(step[2]) * (step[1] ?? Number.POSITIVE_INFINITY);
-  if (step[0] === "if") return Math.max(length(step[2]), length(step[3]));
-  const parts = (step.slice(1) as Step[]).map(length);
-  return step[0] === "in-order" ? parts.reduce((a, b) => a + b, 0) : Math.max(0, ...parts);
 }

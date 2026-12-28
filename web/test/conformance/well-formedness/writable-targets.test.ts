@@ -3,7 +3,7 @@
 // variable or the attribute that holds it.
 import { describe, expect, it } from "vitest";
 import type { Doc } from "../../../src/doc.ts";
-import { type MtpCanvas, markSeen } from "../../../src/elements.ts";
+import { type MtpCanvas, markSeen, runtimeOf } from "../../../src/elements.ts";
 import { compile } from "../compile.ts";
 import { control, guard, input, mtpc, none, num, page, pass, place, press, str, valueOf } from "../controls/shared.ts";
 
@@ -22,7 +22,7 @@ function buttons(source: string, ...names: string[]) {
 }
 
 function attr(model: ReturnType<typeof page>, name: string, a: string): unknown {
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return rt.value(rt.id(name), a);
 }
 
@@ -207,7 +207,7 @@ describe("rule writable-targets: an on-show that moves the x of an end of a line
       " (canvas v s (on-show ln (at-once (move ln.drawn (to 1) (duration 0)) (move ln.opacity (to 1) (duration 0))" +
       " (move ln.from.x (from 2) (duration 1)))))";
     const model = page(`<mtp-canvas model="m" name="v"></mtp-canvas>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const canvas = document.querySelector("mtp-canvas") as MtpCanvas;
     markSeen(canvas);
     pass(0.05);

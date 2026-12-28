@@ -497,7 +497,7 @@ class MtpExample(SphinxDirective):
                 # The spec's own examples are in the syntax of the spec, which the new compiler
                 # reads (mathterpiece/middle).
                 from mathterpiece.middle.compile import compile_source
-                from mathterpiece.mtpc import write
+                from mathterpiece.middle.contract import write
 
                 mtpc = write(compile_source(src))
             else:

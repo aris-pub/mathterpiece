@@ -2,7 +2,7 @@
 // (docs/reference.md, "Touch screens"; mtp-4hin.1).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cdp } from "vitest/browser";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import type { Runtime } from "../../src/runtime.ts";
 import { doc } from "../helpers.ts";
 
@@ -35,7 +35,7 @@ async function open(
   document.body.innerHTML = `<mtp-model id="m"></mtp-model><mtp-canvas model="m" name="v" style="display: block; width: ${width}px"></mtp-canvas><div id="below" style="height: 2000px"></div>`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc(name);
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   const svg = document.querySelector("mtp-canvas svg") as SVGSVGElement;
   svg.style.width = `${width}px`;
   svg.style.height = `${width}px`;
@@ -273,7 +273,7 @@ describe("listeners tied to a view", () => {
     document.body.innerHTML = `<mtp-model id="m"></mtp-model><mtp-canvas model="m" name="left" style="${style}"></mtp-canvas><mtp-canvas model="m" name="right" style="${style}"></mtp-canvas><div style="height: 2000px"></div>`;
     const model = document.querySelector("mtp-model") as MtpModel;
     model.doc = doc("in-views");
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const [left, right] = [...document.querySelectorAll("mtp-canvas svg")] as SVGSVGElement[];
     for (const svg of [left!, right!]) Object.assign(svg.style, { width: "390px", height: "390px" });
     await frames();
@@ -310,7 +310,7 @@ describe("quiet mode", () => {
     document.body.innerHTML = `<mtp-model id="m"></mtp-model><mtp-canvas model="m" name="left" style="display: block; width: 390px"></mtp-canvas><mtp-slider model="m" name="sl"></mtp-slider><div style="height: 2000px"></div>`;
     const model = document.querySelector("mtp-model") as MtpModel;
     model.doc = doc("quiet");
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const left = document.querySelector("mtp-canvas svg") as SVGSVGElement;
     Object.assign(left.style, { width: "390px", height: "390px" });
     await frames();

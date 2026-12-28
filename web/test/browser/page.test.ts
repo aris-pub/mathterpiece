@@ -3,7 +3,7 @@
 // "Dragging").
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import { doc } from "../helpers.ts";
 
 define();
@@ -21,7 +21,7 @@ describe("on a page", () => {
     const svg = document.querySelector("mtp-canvas svg") as SVGSVGElement;
     svg.style.width = "400px";
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const t = document.querySelector(`[data-mtp-id="${model.runtime!.id("t")}"]`)!;
+    const t = document.querySelector(`[data-mtp-id="${runtimeOf(model)!.id("t")}"]`)!;
     // The default font size is 16 screen pixels.
     expect(t.getBoundingClientRect().height).toBeGreaterThan(10);
     expect(t.getBoundingClientRect().height).toBeLessThan(30);
@@ -29,7 +29,7 @@ describe("on a page", () => {
 
   it("sizes text for the canvas's width on screen after the canvas is resized", async () => {
     const model = page("draw", `<mtp-canvas model="m" name="v" style="display: block; width: 400px"></mtp-canvas>`);
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const svg = document.querySelector("mtp-canvas svg") as SVGSVGElement;
     const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const size = () => Number(document.querySelector(`[data-mtp-id="${rt.id("t")}"]`)!.getAttribute("font-size"));
@@ -46,7 +46,7 @@ describe("on a page", () => {
 
   it("drags a shape to where the pointer is in the scene", () => {
     const model = page("page", `<mtp-canvas model="m" name="v" style="display: block; width: 400px"></mtp-canvas>`);
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const svg = document.querySelector("mtp-canvas svg") as SVGSVGElement;
     svg.style.width = "400px";
     svg.style.height = "400px";
@@ -63,7 +63,7 @@ describe("on a page", () => {
 
   it("plays an on-click on a real click, though the canvas holds the pointer to pan", async () => {
     const model = page("page", `<mtp-canvas model="m" name="v" style="display: block; width: 400px"></mtp-canvas>`);
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const svg = document.querySelector("mtp-canvas svg") as SVGSVGElement;
     svg.style.width = "400px";
     svg.style.height = "400px";
@@ -85,7 +85,7 @@ describe("coming into view", () => {
       "seen",
       `<div style="height: 3000px"></div><mtp-canvas model="m" name="v" style="display: block; width: 200px; height: 100px"></mtp-canvas>`,
     );
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     await new Promise((r) => setTimeout(r, 300));
     expect(rt.value(rt.id("k"), null)).toBe(0);
     document.querySelector("mtp-canvas")!.scrollIntoView();
@@ -98,7 +98,7 @@ describe("a clipped container on a page", () => {
   it("lets the pointer reach only what the clip keeps", async () => {
     // mtp-un2f, the author 2026-11-03: what the clip cuts off does not take the pointer.
     const model = page("clip", `<mtp-canvas model="m" name="v" style="display: block; width: 600px"></mtp-canvas>`);
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const svg = document.querySelector("mtp-canvas svg") as SVGSVGElement;
     svg.style.width = "600px";
     svg.style.height = "400px";

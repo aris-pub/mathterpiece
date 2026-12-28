@@ -2,7 +2,7 @@
 // 2026-11-11, mtp-vs5d, mtp-s7z9, mtp-wjtd): whatever the reader is doing now, or did last, wins.
 import { beforeEach, describe, expect, it } from "vitest";
 import { Scheduler } from "../src/animate.ts";
-import { type MtpModel, define, frames, markSeen } from "../src/elements.ts";
+import { type MtpModel, define, frames, markSeen, runtimeOf, schedulerOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -28,7 +28,7 @@ function page(body: string): [MtpModel, Runtime, (name: string, attr?: string) =
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("concurrency");
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return [model, rt, (name, attr) => rt.value(rt.id(name), attr ?? null)];
 }
 
@@ -302,7 +302,7 @@ describe("a slider", () => {
     const k = rt.id("k");
     knob("pointerdown");
     const later = { targets: [`${k}:`], done: false, time: 0, release() {}, place() {}, seek: () => rt.write(k, null, 7) };
-    model.scheduler!.start(later as never, {}, { reader: true, held: true });
+    schedulerOf(model)!.start(later as never, {}, { reader: true, held: true });
     slide(200);
     expect(v("k")).toBe(7);
     knob("pointerup");
@@ -609,7 +609,7 @@ describe("a shape whose position is worked out from other attributes", () => {
   // a writer of a high priority writes a, each value as it is, and the newcomer's write of b is
   // then rejected on some value.
   const meets = (model: MtpModel, rt: Runtime, a: string, b: string) => {
-    const s = model.scheduler!;
+    const s = schedulerOf(model)!;
     const target = (t: string): [number, string | null] => {
       const at = t.indexOf(":");
       return [Number(t.slice(0, at)), t.slice(at + 1) || null];

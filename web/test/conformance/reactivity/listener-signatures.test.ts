@@ -4,7 +4,7 @@
 // (Rule mtpc-listener-entries).
 import { describe, expect, it } from "vitest";
 import { corruptProblem } from "../../../src/corrupt.ts";
-import { type MtpModel, define } from "../../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../../src/elements.ts";
 import type { Runtime } from "../../../src/runtime.ts";
 import { schemaProblem } from "../../../src/schema.ts";
 import { compile } from "../compile.ts";
@@ -22,7 +22,7 @@ function page(text: string) {
   document.body.innerHTML = `<mtp-model id="m"></mtp-model><mtp-canvas model="m" name="v"></mtp-canvas>`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = compile(text);
-  const rt = model.runtime as Runtime;
+  const rt = runtimeOf(model) as Runtime;
   const svg = document.querySelector("mtp-canvas svg")!;
   const send = (shape: string | null, type: string, x: number, y: number) => {
     const el = shape === null ? svg : document.querySelector(`mtp-canvas [data-mtp-id="${rt.id(shape)}"]`)!;

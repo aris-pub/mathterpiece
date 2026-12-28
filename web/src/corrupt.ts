@@ -1,848 +1,352 @@
-// The checks of a .mtpc that matches the schema of its version, for the rules of the spec that a
-// JSON schema cannot express (docs/spec/compiler-runtime.md, rules corrupt-mtpc and
-// runtime-loads-mtpc). The runtime refuses a file that fails one and runs no part of it.
-//
-// The checks read the file as it is written: a type may be a position in the type table, and a
-// shape may have attributes in shared. They change nothing, since the runtime expands the file
-// only once it is known to be sound.
-import type { Attribute, Doc, Expr, Obj, Step, Type } from "./doc.ts";
-import { compare, readInt, readRatio, type Exact } from "./exact.ts";
+// The check of a .mtpc that matches the schema against the rules of docs/spec/compiled-format.md that a
+// JSON schema cannot express, before the runtime runs any part of it (docs/spec/compiler-runtime.md,
+// rule corrupt-mtpc). scripts/check_mtpc.py makes the same checks for the compiler.
+import SCHEMA from "virtual:mtpc-schema";
+import { compare, readInt, readRatio } from "./exact.ts";
 
-const SHAPES = new Set([
-  "circle", "rect", "ellipse", "line", "triangle", "polyline", "polygon", "curve", "arc", "ring", "text", "group", "instance",
-]);
-// The shapes whose x and y are worked out from their points, ends, corners or controls, so are not written.
-const FROM_POINTS = new Set(["line", "triangle", "polyline", "polygon", "curve"]);
-const CORNERS: Record<string, string[]> = { line: ["from", "to"], triangle: ["a", "b", "c"] };
-const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], curve: ["from", "to", "controls"] };
-const VIEWS = new Set(["canvas", "readout", "display"]);
-// The listeners whose animation may read the position of the pointer when their source is a shape.
-// The animation of an on-drag or an on-pointermove may always read it.
-const POINTED = new Set(["on-click", "on-release", "on-dragstart", "on-dragend", "on-enter", "on-leave"]);
-const FRAMES = new Set(["group", "instance"]);
-const RANDOM = new Set(["rand", "rand-int", "pick", "shuffle"]);
-// The expressions whose value is known when compiling when every part of them is.
-// An obj is an entry known when compiling, and a part is known when it is a part of a value and
-// not an attribute or a member of an entry.
-const PURE = new Set(["lit", "list", "format", "builtin", "builtinfunc", "if", "cond", "and", "or", "let", "wrap", "check", "is", "obj", "part"]);
-// The types whose values have parts that are not attributes or members of an entry.
-const VALUE_PARTS = new Set(["point", "complex", "string", "color", "transform"]);
-const COLOR = /^(#[0-9a-fA-F]{8}|light-dark\(#[0-9a-fA-F]{8}, #[0-9a-fA-F]{8}\))$/;
-
-class Corrupt extends Error {}
-
-/** Why a .mtpc that matches the schema breaks the spec, in plain words, or null when no check
- * finds a problem. */
-export function corruptProblem(doc: Doc): string | null {
-  try {
-    new Checks(doc).run();
-    return null;
-  } catch (err) {
-    if (err instanceof Corrupt) return `the .mtpc is corrupt: ${err.message}`;
-    throw err;
-  }
+type Json = unknown;
+type Names = ReadonlyMap<string, number>;
+interface Entry {
+  kind: string;
+  "full-name": string | null;
+  classes: string[];
+  parent: number | null;
+  attrs: Record<string, Json>;
+  [member: string]: Json;
+}
+interface File {
+  types: Json[];
+  defaults: Record<string, Record<string, Json>>;
+  functions: { params: [string, number][]; result: number; body: Json[] }[];
+  objects: Entry[];
 }
 
-function fail(where: string, what: string): never {
-  throw new Corrupt(`at ${where}, ${what}`);
-}
+const FORMS = new Set(
+  "value read object local let if or? list point text rec part spread is check wrap function fn call random move with-lag".split(" "),
+);
+const MADE_BY_RUNTIME = new Set(["name", "members", "pos", "shift", "x", "y", "step", "playing"]);
+const BOX = ["x", "y", "width", "height"];
+const LIMIT = 1e150;
 
-/** A number as it is written: a number, an int as a string of digits, or a ratio as [n, d]. */
-function exactNumber(v: unknown): Exact | null {
-  if (Array.isArray(v)) return readRatio(v);
-  return typeof v === "number" || typeof v === "string" ? readInt(v) : null;
-}
-
-const keyOf = (id: number, attr: string | null) => `${id}:${attr ?? ""}`;
-
-/** The frame that every read of an expression has: an id, null for the top level, "caller" in the
- * body of a function, and undefined where the checks cannot tell it. */
-type Frame = number | null | "caller" | undefined;
-// The attributes of a shape declared with a motif that place it in its collection, which are read
-// in the frame around it, as its arguments are.
-const PLACING = new Set(["x", "y", "translate", "transform", "rotate", "scale-x", "scale-y", "shift-x", "shift-y", "exists"]);
-const COMPONENTS = new Set([
-  "canvas", "readout", "display", "slider", "range-slider", "dial", "number-field", "text-field", "toggle", "select",
-  "multi-select", "button", "play", "stepper", "on-drag", "on-pointermove", "on-click", "on-release", "on-dragstart",
-  "on-dragend", "on-enter", "on-leave", "on-show", "on-hide", "on-view", "on-ready", "on-live", "on-quiet",
-]);
-
-/** A container of the file, with the entry that holds it and where it is written. */
-interface Container {
-  id: number;
-  attr: string | null;
-  p: Attribute;
-  where: string;
-  // The names that its expression may read without binding them: pointer, in the map of an on-drag or
-  // an on-pointermove and in the animation of a listener that the pointer triggers on a shape.
-  names: string[];
-}
-
-/** What one expression reads: variables and attributes, and the functions that it calls or makes. */
-interface Reads {
-  reads: [number, string | null][];
-  fns: Set<number>;
-}
-
-class Checks {
-  private readonly objects: Obj[];
-  private readonly table: Type[];
-  private readonly attrs: Record<string, Attribute>[];
-  private readonly parents: (number | null)[];
-  private readonly containers: Container[] = [];
-  private readonly declared = new Map<string, { kind: string; type?: Type }>();
-  // The names that each function reads from around it, from every expression that makes it.
-  private readonly captured: Set<string>[];
-  private readonly fnReads: Reads[] = [];
-  // The animations of on-show and on-hide, whose moves write to stand-ins and not to the model.
-  private readonly standIns = new Set<number>();
-  // The animations of the listeners that the pointer triggers on a shape, and their transitions,
-  // unless another entry plays them too: they may read the name pointer.
-  private readonly pointing = new Set<number>();
-  // The views that have an on-live.
-  private readonly live = new Set<number>();
-
-  constructor(private readonly doc: Doc) {
-    this.objects = doc.objects;
-    this.table = doc["type-table"] ?? [];
-    this.attrs = this.objects.map((o) => {
-      const own = o.attrs ?? {};
-      const shared = o.attrs && this.doc.shared?.[o.kind === "instance" ? `instance:${o.of}` : o.kind];
-      return shared ? { ...shared, ...own } : own;
-    });
-    this.parents = this.objects.map(() => null);
-    this.captured = doc.functions.map(() => new Set());
-    for (const o of this.objects) {
-      if (o.kind === "on-show" || o.kind === "on-hide") this.standIns.add(o.animation!);
-      if (o.kind === "on-live") this.live.add(o.view!);
+/** The attributes that every entry of a kind has, as its schema lists them. */
+const attributesOf = (() => {
+  const known = new Map<string, string[]>();
+  return (kind: string): string[] => {
+    let found = known.get(kind);
+    if (!found) {
+      const defs = (SCHEMA as { $defs: Record<string, { properties: { attrs: { properties: object } } }> }).$defs;
+      const all = Object.keys(defs[`entry-${kind}`]!.properties.attrs.properties);
+      known.set(kind, (found = kind === "canvas" ? all.filter((a) => !BOX.includes(a)) : all));
     }
-    this.findPointing();
-  }
+    return found;
+  };
+})();
 
-  private findPointing(): void {
-    const others = new Set<number>();
-    const add = (found: Set<number>, s: Step): void => {
-      if (s[0] === "move") found.add(s[2]);
-      else if (s[0] === "loop") add(found, s[2]);
-      else if (s[0] === "if") {
-        add(found, s[2]);
-        add(found, s[3]);
-      } else if (s[0] !== "wait") for (const x of s.slice(1) as Step[]) add(found, x);
-    };
-    for (const o of this.objects) {
-      const steps = typeof o.animation === "number" ? this.objects[o.animation]?.steps : undefined;
-      if (!steps) continue;
-      const onShape = typeof o.shape === "number" && this.objects[o.shape]?.kind !== "term";
-      const gesture = o.kind === "on-drag" || o.kind === "on-pointermove";
-      const found = gesture || (onShape && POINTED.has(o.kind)) ? this.pointing : others;
-      found.add(o.animation!);
-      add(found, steps);
-    }
-    for (const i of others) this.pointing.delete(i);
+const isExpression = (x: Json): x is Json[] => Array.isArray(x) && x.length > 1 && typeof x[0] === "string" && FORMS.has(x[0]);
+
+class Problem extends Error {}
+
+class Check {
+  constructor(private file: File) {}
+
+  private fail(where: string, what: string): never {
+    throw new Problem(`${where}: ${what}`);
   }
 
   run(): void {
-    this.declaredNames();
-    this.typeTable();
-    this.declaredTypes();
-    this.names();
-    this.tree();
-    this.objects.forEach((o, i) => this.entry(o, i));
-    this.findCaptures();
-    this.doc.functions.forEach((f, i) => this.fn(i));
-    for (const c of this.containers) this.container(c);
-    this.cycles();
-  }
-
-  // Types -------------------------------------------------------------------------------
-
-  private typeTable(): void {
-    this.table.forEach((t, i) => this.typeIn(t, `/type-table/${i}`));
-  }
-
-  /** A type as written where it may be a position in the type table, given in full. */
-  private type(t: Type | number, where: string): Type {
-    if (typeof t !== "number") {
-      this.typeIn(t, where);
-      return t;
+    this.types();
+    for (const [kind, shared] of Object.entries(this.file.defaults)) {
+      for (const [attr, c] of Object.entries(shared)) this.container(`defaults/${kind}/${attr}`, c);
     }
-    const found = this.table[t];
-    if (found === undefined) fail(where, `the type is position ${t} of the type table, which holds ${this.table.length} types`);
+    this.file.functions.forEach((f, i) => {
+      const where = `functions/${i}`;
+      let names: Names = new Map();
+      for (const [name, t] of f.params) names = this.bind(where, names, name, t);
+      this.type(where, f.result);
+      this.expression(where, f.body, names);
+    });
+    this.entries();
+  }
+
+  // Types and values --------------------------------------------------------------------
+
+  private types(): void {
+    const seen = new Set<string>();
+    this.file.types.forEach((t, i) => {
+      const where = `types/${i}`;
+      const text = JSON.stringify(t);
+      if (seen.has(text)) this.fail(where, "the type is listed twice");
+      seen.add(text);
+      if (typeof t === "string") return;
+      const [head, ...rest] = t as [string, ...Json[]];
+      const inside =
+        head === "function" ? [...(rest[0] as number[]), rest[1] as number] : head === "union" ? (rest as number[]) : head === "object" ? [] : [rest[0] as number];
+      if (inside.some((j) => j >= i)) this.fail(where, "a type inside it does not come before it");
+      if (head !== "where") return;
+      for (const [op, c] of rest[1] as [string, Json][]) {
+        if (op !== "length") for (const v of op === "one-of" ? (c as Json[]) : [c]) this.value(where, v, rest[0] as number);
+      }
+    });
+  }
+
+  private type(where: string, t: number): void {
+    if (t >= this.file.types.length) this.fail(where, `there is no type ${t}`);
+  }
+
+  private value(where: string, v: Json, t: number): void {
+    if (!this.holds(v, t)) this.fail(where, `${JSON.stringify(v).slice(0, 60)} is not a value of its type, ${JSON.stringify(this.file.types[t])}`);
+  }
+
+  private holds(v: Json, t: number): boolean {
+    const type = this.file.types[t]!;
+    if (typeof type === "string") return this.isPlain(v, type);
+    const [head, ...rest] = type as [string, ...Json[]];
+    const inner = rest[0] as number;
+    switch (head) {
+      case "list":
+        return Array.isArray(v) && v.every((x) => this.holds(x, inner));
+      case "modular":
+        return this.holds(v, inner) && Number(v) >= (rest[1] as number) && Number(v) < (rest[2] as number);
+      case "where":
+        return this.holds(v, inner) && (rest[1] as [string, Json][]).every((c) => this.meets(v, c, inner));
+      case "union": {
+        const none = (m: Json) => this.file.types[m as number] === "none";
+        if (v === null) return rest.some(none);
+        const others = rest.filter((m) => !none(m)) as number[];
+        if (others.length === 1) return this.holds(v, others[0]!);
+        if (!Array.isArray(v) || v.length !== 2 || !Number.isInteger(v[0])) return false;
+        const m = rest[v[0] as number];
+        return m !== undefined && !none(m) && this.holds(v[1], m as number);
+      }
+      case "object":
+        return Number.isInteger(v) && (this.file.objects[v as number]?.classes.includes(rest[0] as string) ?? false);
+      default:
+        return false;
+    }
+  }
+
+  private isPlain(v: Json, type: string): boolean {
+    const reals = (n: number) => Array.isArray(v) && v.length === n && v.every(isReal);
+    switch (type) {
+      case "none":
+        return v === null;
+      case "bool":
+        return typeof v === "boolean";
+      case "string":
+        return typeof v === "string";
+      case "int":
+        return isInt(v);
+      case "real":
+        return isReal(v);
+      case "ratio": {
+        if (!Array.isArray(v) || v.length !== 2 || !v.every(isInt)) return false;
+        const [n, d] = v.map(BigInt) as [bigint, bigint];
+        return d > 0n && gcd(n, d) === 1n;
+      }
+      case "complex":
+      case "point":
+        return reals(2);
+      case "color":
+        return (reals(4) || (reals(8) && JSON.stringify((v as Json[]).slice(0, 4)) !== JSON.stringify((v as Json[]).slice(4)))) && (v as number[]).every((c) => c >= 0 && c <= 1);
+      default:
+        return false;
+    }
+  }
+
+  private meets(v: Json, [op, c]: [string, Json], base: number): boolean {
+    if (op === "length") return (typeof v === "string" ? [...v].length : (v as Json[]).length) === c;
+    if (op === "one-of") return (c as Json[]).some((x) => JSON.stringify(x) === JSON.stringify(v));
+    const read = (x: Json) => (this.file.types[base] === "ratio" ? readRatio(x) : typeof x === "string" ? readInt(x) : (x as number));
+    const d = compare(read(v), read(c));
+    return op === ">=" ? d >= 0 : op === ">" ? d > 0 : op === "<=" ? d <= 0 : d < 0;
+  }
+
+  // Containers and expressions ----------------------------------------------------------
+
+  private container(where: string, written: Json): void {
+    const c = written as Record<string, Json>;
+    this.type(where, c.type as number);
+    for (const form of ["free", "const"]) if (form in c) this.value(where, c[form], c.type as number);
+    for (const form of ["free-from", "const-from", "bound"]) {
+      const e = c[form] as Json[] | undefined;
+      if (!e) continue;
+      if (e[0] === "value" || e[0] === "object") this.fail(where, "an expression known when compiling is not folded");
+      this.expression(`${where}/${form}`, e, new Map());
+    }
+  }
+
+  private entry(where: string, i: Json): Entry {
+    const found = this.file.objects[i as number];
+    if (!found) this.fail(where, `there is no entry ${String(i)}`);
     return found;
   }
 
-  private typeIn(t: Type, where: string): void {
-    if (typeof t !== "object") return;
-    if ("named" in t && !this.declared.has(t.named)) fail(`${where}/named`, `the type ${t.named} is not a type of the file`);
-    const inner = (u: Type, at: string) => this.typeIn(u, at);
-    if ("list" in t) inner(t.list, `${where}/list`);
-    if ("func" in t) {
-      t.func.forEach((u, i) => inner(u, `${where}/func/${i}`));
-      inner(t.result, `${where}/result`);
-    }
-    if ("union" in t) inner(t.union[0], `${where}/union/0`);
-    if ("refine" in t) {
-      inner(t.refine, `${where}/refine`);
-      t.constraints.forEach((c, i) => {
-        if (c[0] === "wrap" && !((c[1] as number) < (c[2] as number)))
-          fail(`${where}/constraints/${i}`, `the interval of a wrap runs from ${String(c[1])} up to ${String(c[2])}, and its low end must be below its high end`);
-      });
-    }
-    if ("interface" in t && t.of !== undefined) inner(t.of, `${where}/of`);
+  private reference(where: string, ref: Json): void {
+    const [id, attr] = ref as [number, string | null];
+    const e = this.entry(where, id);
+    const variable = e.kind === "variable";
+    const ok = attr === null ? variable : !variable && (attr in e.attrs || attributesOf(e.kind).includes(attr) || MADE_BY_RUNTIME.has(attr));
+    if (!ok) this.fail(where, `entry ${id} has no container ${JSON.stringify(attr)}`);
   }
 
-  private get declaredList() {
-    return this.doc.types as { name: string; kind: string; type?: Type | number; params?: { type: Type }[]; base?: Type }[];
+  private bind(where: string, names: Names, name: string, t: number): Names {
+    this.type(where, t);
+    if (names.has(name)) this.fail(where, `"${name}" is bound again inside its binding`);
+    return new Map([...names, [name, t]]);
   }
 
-  /** The names of the declared types, before any type that names one is checked. */
-  private declaredNames(): void {
-    this.declaredList.forEach((d, i) => {
-      const where = `/types/${i}`;
-      if (this.declared.has(d.name)) fail(where, `the type ${d.name} is declared twice`);
-      const t = typeof d.type === "number" ? this.table[d.type] : d.type;
-      this.declared.set(d.name, t === undefined ? { kind: d.kind } : { kind: d.kind, type: t });
-    });
+  private fn(where: string, f: Json): void {
+    if (typeof f === "number" && f >= this.file.functions.length) this.fail(where, `there is no function ${f}`);
   }
 
-  private declaredTypes(): void {
-    this.declaredList.forEach((d, i) => {
-      const where = `/types/${i}`;
-      if (d.type !== undefined) {
-        const t = this.type(d.type, `${where}/type`);
-        if (typeof t === "object" && "named" in t && t.named === d.name) fail(`${where}/type`, `the type ${d.name} is declared as itself`);
+  private expression(where: string, e: Json[], names: Names): void {
+    const [form, t, ...rest] = e as [string, number, ...Json[]];
+    this.type(where, t);
+    const go = (x: Json, within = names) => this.expression(where, x as Json[], within);
+    switch (form) {
+      case "value":
+        return this.value(where, rest[0], t);
+      case "read":
+        return this.reference(where, rest);
+      case "object":
+        this.entry(where, rest[0]);
+        return this.value(where, rest[0], t);
+      case "local": {
+        const bound = names.get(rest[0] as string);
+        if (bound === undefined) this.fail(where, `no binding of "${String(rest[0])}" is around it`);
+        if (bound !== t) this.fail(where, `"${String(rest[0])}" has another type where it is bound`);
+        return;
       }
-      d.params?.forEach((p, j) => this.type(p.type, `${where}/params/${j}/type`));
-      if (d.base !== undefined) this.type(d.base, `${where}/base`);
-    });
+      case "let": {
+        let within = names;
+        for (const [name, x] of rest[0] as [string, Json[]][]) {
+          go(x, within);
+          within = this.bind(where, within, name, x[1] as number);
+        }
+        return go(rest[1], within);
+      }
+      case "fn": {
+        let within = names;
+        for (const [name, p] of rest[0] as [string, number][]) within = this.bind(where, within, name, p);
+        return go(rest[1], within);
+      }
+      case "text":
+        for (const part of rest[0] as Json[]) if (typeof part !== "string") go((part as Json[])[0]);
+        return;
+      case "rec":
+        for (const [attr, c] of Object.entries(rest[1] as Record<string, Record<string, Json>>)) {
+          if (c.bound) go(c.bound);
+          else if ("const" in c) this.container(`${where}/${attr}`, c);
+          else this.fail(where, `the attribute "${attr}" of a rec is neither const nor bound`);
+        }
+        return;
+      case "function":
+        return this.fn(where, rest[0]);
+      case "call": {
+        const [f, args, named] = rest as [Json, Json[], Record<string, Json>];
+        if (isExpression(f)) go(f);
+        else this.fn(where, f);
+        if (typeof f === "number" && (args.length !== this.file.functions[f]!.params.length || Object.keys(named).length > 0)) {
+          this.fail(where, `function ${f} has other parameters`);
+        }
+        for (const x of [...args, ...Object.values(named)]) go(x);
+        return;
+      }
+      case "random":
+        this.reference(where, rest[2]);
+        for (const x of rest[3] as Json[]) go(x);
+        return;
+      case "move": {
+        const m = rest[0] as Record<string, Json>;
+        if (m.target === null && (m.to || m.ease || m.path)) this.fail(where, "a movement of none has only a duration and a lag");
+        for (const ref of (m.target ?? []) as Json[]) this.reference(where, ref);
+        for (const part of ["to", "ease", "path"]) if (m[part]) go(m[part]);
+        return;
+      }
+      case "with-lag": {
+        const g = rest[0] as { defaults: { ease: Json }; members: Json[] };
+        if (g.defaults.ease) go(g.defaults.ease);
+        g.members.forEach((m, i) => this.expression(`${where}/${i}`, m as Json[], names));
+        return;
+      }
+      default:
+        if (form === "is") this.type(where, rest.pop() as number);
+        for (const part of rest) if (isExpression(part)) go(part);
+    }
   }
 
   // Entries -----------------------------------------------------------------------------
 
-  private id(id: unknown, where: string, kinds?: Set<string> | string[], what?: string): number {
-    const i = id as number;
-    if (i >= this.objects.length) fail(where, `the id ${i} names no entry: the file has ${this.objects.length} entries`);
-    const kind = this.objects[i]!.kind;
-    if (kinds && !(kinds instanceof Set ? kinds.has(kind) : kinds.includes(kind)))
-      fail(where, `the entry ${i} is ${a(kind)}, where ${what ?? [...kinds].map(a).join(" or ")} must be`);
-    return i;
-  }
-
-  private names(): void {
-    for (const [name, id] of Object.entries(this.doc.names)) {
-      const where = `/names/${name.replaceAll("~", "~0").replaceAll("/", "~1")}`;
-      this.id(id, where);
-      const own = this.objects[id]!.name;
-      if (own === null) fail(where, `the name ${name} is given to the entry ${id}, which has no name`);
-      if (name !== own && !name.endsWith(`.${own}`)) fail(where, `the name ${name} is given to the entry ${id}, whose name is ${own}`);
-    }
-  }
-
-  /** The members and clips: each entry is in at most one collection, after it. */
-  private tree(): void {
-    this.objects.forEach((o, i) => {
-      const parts: [number, string][] = (o.members ?? []).map((m, j) => [m, `/objects/${i}/members/${j}`]);
-      if (o.clip !== undefined) parts.push([o.clip, `/objects/${i}/clip`]);
-      for (const [m, where] of parts) {
-        this.id(m, where);
-        if (m <= i) fail(where, `the entry ${m} is a member of the entry ${i}, and must come after it`);
-        if (this.parents[m] !== null) fail(where, `the entry ${m} is a member of both the entry ${this.parents[m]} and the entry ${i}`);
-        this.parents[m] = i;
-      }
-      const memberKinds: Record<string, Set<string> | string[]> = {
-        scene: SHAPES,
-        group: SHAPES,
-        instance: SHAPES,
-        namespace: ["variable", "namespace"],
-        formula: ["term"],
-      };
-      const kinds = memberKinds[o.kind];
-      if (kinds) (o.members ?? []).forEach((m, j) => this.id(m, `/objects/${i}/members/${j}`, kinds));
-      if (o.clip !== undefined) this.id(o.clip, `/objects/${i}/clip`, SHAPES, "a shape");
+  private entries(): void {
+    const seen = new Set<string>();
+    this.file.objects.forEach((o, i) => {
+      const where = `objects/${i}`;
+      const full = o["full-name"];
+      const id = `${o.kind} ${full}`;
+      if (full !== null && seen.has(id)) this.fail(where, `another ${o.kind} has the name ${full}`);
+      seen.add(id);
+      this.parents(where, i);
+      const shared = this.file.defaults[o.kind] ?? {};
+      for (const attr of attributesOf(o.kind)) if (!(attr in o.attrs) && !(attr in shared)) this.fail(where, `the attribute "${attr}" is missing`);
+      for (const [attr, c] of Object.entries(o.attrs)) this.container(`${where}/${attr}`, c);
+      if (o.exists) this.container(`${where}/exists`, o.exists);
+      this.members(where, i, o);
     });
   }
 
-  private entry(o: Obj, i: number): void {
-    const at = `/objects/${i}`;
-    this.type(o.type, `${at}/type`);
-    const add = (attr: string | null, p: Attribute | null | undefined, where: string, names: string[] = []) => {
-      if (p) this.containers.push({ id: i, attr, p, where, names });
-    };
-    add(null, o.value, `${at}/value`);
-    for (const [attr, p] of Object.entries(this.attrs[i]!)) {
-      const own = o.attrs && Object.hasOwn(o.attrs, attr);
-      const where = own ? `${at}/attrs/${attr}` : `/shared/${o.kind === "instance" ? `instance:${o.of}` : o.kind}/${attr}`;
-      add(attr, p, where);
-    }
-    add(null, o.map, `${at}/map`, ["pointer"]);
-    add(null, o.active, `${at}/active`);
-    add(null, o["stop-propagation"], `${at}/stop-propagation`);
-    const pointer = this.pointing.has(i) ? ["pointer"] : [];
-    add(null, o.from, `${at}/from`, pointer);
-    add(null, o.to, `${at}/to`, pointer);
-    if (o.layout) {
-      add(null, o.layout.gap, `${at}/layout/gap`);
-      add(null, o.layout.align, `${at}/layout/align`);
-    }
-    o.options?.forEach((opt, j) => {
-      add(null, opt.value, `${at}/options/${j}/value`);
-      add(null, opt.label, `${at}/options/${j}/label`);
-      add(null, opt["copy-exists"], `${at}/options/${j}/copy-exists`);
-    });
-    o.conditions?.forEach((c, j) => {
-      add(null, c.limit, `${at}/conditions/${j}/limit`);
-      add(null, c["copy-exists"], `${at}/conditions/${j}/copy-exists`);
-      this.target(c.target, `${at}/conditions/${j}/target`);
-    });
-    o.shows?.forEach((s, j) => {
-      if (typeof s === "number") this.id(s, `${at}/shows/${j}`, new Set([...SHAPES, "scene"]), "a shape or a scene");
-      else add(null, s, `${at}/shows/${j}`);
-    });
-    for (const [part, f] of Object.entries(o.links ?? {})) this.id(f, `${at}/links/${part}`, ["variable"]);
-
-    if (o.kind === "instance" || (o.of !== undefined && SHAPES.has(o.kind))) {
-      const d = this.declared.get(o.of!);
-      if (!d) fail(`${at}/of`, `the shape is declared with ${o.of}, which is not a type of the file`);
-      if (o.kind !== "instance" && d.kind !== "variant") fail(`${at}/of`, `the shape is declared with ${o.of}, which is not a variant`);
-    }
-    if (o.kind === "term") {
-      const f = this.id(o.formula, `${at}/formula`, ["formula"]);
-      if (this.parents[i] !== f) fail(`${at}/formula`, `the term is not a member of its formula ${f}`);
-    }
-    if (o.kind === "display") this.id(o.formula, `${at}/formula`, ["formula"]);
-    if (o.kind === "canvas") {
-      const box = ["x", "y", "width", "height"].filter((a) => a in this.attrs[i]!);
-      if (o.fit && box.length > 0) fail(`${at}/fit`, `a canvas that fits its shapes has no ${box[0]}`);
-      if (!o.fit && box.length < 4) fail(at, "a canvas that does not fit its shapes has an x, a y, a width and a height");
-    }
-    if (typeof o.animation === "number") this.id(o.animation, `${at}/animation`, ["animation"]);
-    if (typeof o.shape === "number") {
-      const onTerm = ["on-click", "on-enter", "on-leave"].includes(o.kind);
-      this.id(o.shape, `${at}/shape`, onTerm ? new Set([...SHAPES, "term"]) : SHAPES, onTerm ? "a shape or a term" : "a shape");
-    }
-    if (typeof o.view === "number") {
-      const any = o.kind === "on-live" || o.kind === "on-quiet";
-      this.id(o.view, `${at}/view`, any ? VIEWS : ["canvas"], any ? "a view" : "a canvas");
-    }
-    if (o.kind === "on-quiet" && !this.live.has(o.view!))
-      fail(`${at}/view`, `the view ${o.view} has an on-quiet and no on-live`);
-    o.in?.forEach((v, j) => this.id(v, `${at}/in/${j}`, VIEWS, "a view"));
-    o.canvases?.forEach((v, j) => this.id(v, `${at}/canvases/${j}`, ["canvas"]));
-    for (const key of ["target", "low", "high"] as const) {
-      const t = o[key];
-      if (Array.isArray(t)) this.target(t, `${at}/${key}`);
-    }
-    if (o.kind === "transition") {
-      for (const key of ["ease", "path"] as const) {
-        this.held(o[key], `${at}/${key}`, i);
-      }
-    }
-    if (o.kind === "animation") this.step(o.steps!, `${at}/steps`, i);
-  }
-
-  /** A function given as an ease or a path: an entry of functions, or a container. */
-  private held(v: unknown, where: string, id: number): void {
-    if (v === null || typeof v !== "object" || Array.isArray(v)) return;
-    if ("func" in v) this.fnId(v.func, `${where}/func`);
-    else this.containers.push({ id, attr: null, p: v as Attribute, where, names: this.pointing.has(id) ? ["pointer"] : [] });
-  }
-
-  private step(s: Step, where: string, animation: number): void {
-    switch (s[0]) {
-      case "move": {
-        if (!this.standIns.has(animation)) this.target(s[1], `${where}/1`);
-        else this.id(s[1][0], `${where}/1/0`);
-        this.id(s[2], `${where}/2`, ["transition"]);
-        this.held(s[4], `${where}/4`, animation);
-        return;
-      }
-      case "loop":
-        return this.step(s[2], `${where}/2`, animation);
-      case "if": {
-        const names = this.pointing.has(animation) ? ["pointer"] : [];
-        this.containers.push({ id: animation, attr: null, p: s[1], where: `${where}/1`, names });
-        this.step(s[2], `${where}/2`, animation);
-        return this.step(s[3], `${where}/3`, animation);
-      }
-      case "at-once":
-      case "in-order":
-        for (let j = 1; j < s.length; j++) this.step(s[j] as Step, `${where}/${j}`, animation);
+  private parents(where: string, i: number): void {
+    const seen = new Set([i]);
+    for (let at = this.file.objects[i]!.parent; at !== null; at = this.entry(where, at).parent) {
+      if (seen.has(at)) this.fail(where, "it is its own parent, through other entries");
+      seen.add(at);
     }
   }
 
-  private fnId(f: unknown, where: string): number {
-    const i = f as number;
-    if (i >= this.doc.functions.length)
-      fail(where, `the function ${i} is not in the file, which has ${this.doc.functions.length} functions`);
-    return i;
-  }
-
-  // Containers and writes ---------------------------------------------------------------
-
-  private slot(id: number, attr: string | null): Attribute | undefined {
-    if (attr === null) return this.objects[id]!.value;
-    return Object.hasOwn(this.attrs[id]!, attr) ? this.attrs[id]![attr] : undefined;
-  }
-
-  /** Whether a read of an attribute finds a value: one written, or a position worked out. */
-  private readable(id: number, attr: string): boolean {
-    const o = this.objects[id]!;
-    if (this.slot(id, attr)) return true;
-    if (!SHAPES.has(o.kind)) return false;
-    return attr === "pos" || (FROM_POINTS.has(o.kind) && (attr === "x" || attr === "y"));
-  }
-
-  /** Whether a member of a spread has the attribute, or holds a shape that has it, at any depth. */
-  private takes(id: number, attr: string): boolean {
-    const o = this.objects[id]!;
-    if (this.slot(id, attr) !== undefined) return true;
-    if ((o.kind === "group" || o.kind === "instance") && (attr !== "pos" || o.kind === "group"))
-      return (o.members ?? []).some((m) => this.takes(m, attr));
-    if (FROM_POINTS.has(o.kind)) return attr === "x" || attr === "y" || attr === "pos";
-    return attr === "pos" && SHAPES.has(o.kind);
-  }
-
-  /** The containers that a write to a target writes, as the runtime works them out. */
-  private written(id: number, attr: string | null, where: string): Attribute[] {
-    const o = this.objects[id]!;
-    if (attr === null) {
-      if (o.kind !== "variable") fail(where, `the target is the entry ${id}, ${a(o.kind)}, and not a variable`);
-      return [o.value!];
+  private members(where: string, i: number, o: Entry): void {
+    for (const m of ["members", "terms", "views", "canvases"]) for (const j of (o[m] ?? []) as Json[]) this.entry(`${where}/${m}`, j);
+    for (const j of (o.members ?? []) as number[]) {
+      if (this.file.objects[j]!.parent !== i) this.fail(where, `entry ${j} is a member and has another parent`);
     }
-    const has = this.slot(id, attr) !== undefined;
-    if (!has && attr === "shift" && this.slot(id, "shift-x") !== undefined)
-      return ["shift-x", "shift-y"].map((part) => this.slot(id, part) ?? fail(where, `the target is the shift of the entry ${id}, which has no ${part}`));
-    if (!has && (o.kind === "group" || o.kind === "instance") && (attr !== "pos" || o.kind === "group"))
-      return (o.members ?? []).filter((m) => this.takes(m, attr)).flatMap((m) => this.written(m, attr, where));
-    if (!has && FROM_POINTS.has(o.kind) && (attr === "x" || attr === "y")) return this.written(id, "pos", where);
-    if (!has && attr === "pos" && SHAPES.has(o.kind)) {
-      const parts = PLACED_BY[o.kind] ?? ["x", "y"];
-      return parts.map((part) => this.slot(id, part) ?? fail(where, `the target is the pos of the entry ${id}, which has no ${part}`));
+    for (const m of ["clip", "source"]) if (typeof o[m] === "number") this.entry(`${where}/${m}`, o[m]);
+    if (o.kind === "variable") this.container(`${where}/value`, o.value);
+    else if (o.value) this.expression(`${where}/value`, o.value as Json[], new Map());
+    for (const m of ["target", "low", "high"]) for (const ref of (o[m] ?? []) as Json[]) this.reference(`${where}/${m}`, ref);
+    for (const e of (o.items ?? []) as Json[][]) this.expression(`${where}/items`, e, new Map());
+    for (const m of ["formula", "effect"]) if (o[m]) this.expression(`${where}/${m}`, o[m] as Json[], new Map());
+    if (o.movement) {
+      const names: Names = typeof o.as === "string" ? new Map([[o.as, this.file.types.indexOf("point")]]) : new Map();
+      this.expression(`${where}/movement`, o.movement as Json[], names);
     }
-    const s = this.slot(id, attr);
-    if (!s) fail(where, `the target is ${attr} of the entry ${id}, ${a(o.kind)}, which has no such attribute`);
-    return [s];
-  }
-
-  private target(t: [number, string | null], where: string): void {
-    const [id, attr] = t;
-    this.id(id, `${where}/0`);
-    const written = this.written(id, attr, where);
-    if (!written.length) fail(where, `the target is ${attr} of the entry ${id}, and no shape in it has that attribute`);
-    for (const s of written) {
-      const what = `the target ${attr === null ? `variable ${id}` : `${attr} of the entry ${id}`}`;
-      if ("bound" in s) fail(where, `${what} is bound, so nothing may write to it`);
-      if (s.fixed) fail(where, `${what} is fixed by its variant, so nothing may write to it`);
-      if (this.isConst(this.type(s.type, where))) fail(where, `${what} is const, so nothing may write to it`);
+    for (const g of (o.guards ?? []) as Record<string, Json>[]) {
+      this.reference(`${where}/guards`, g.container);
+      this.expression(`${where}/guards`, g.limit as Json[], new Map());
+      if (g.exists) this.container(`${where}/guards`, g.exists);
     }
-    if (attr === null && this.objects[id]!.token) fail(where, `the target variable ${id} is a token, so nothing may write to it`);
-  }
-
-  private isConst(t: Type): boolean {
-    return this.constraints(t).some(([c]) => c === "const");
-  }
-
-  /** The conditions of a type, through the types that it refines, a union with none, and names. */
-  private constraints(t: Type): [string, ...unknown[]][] {
-    const found: [string, ...unknown[]][] = [];
-    for (let at: Type | undefined = t, n = 0; at !== undefined && n < 100; n++) {
-      if (typeof at === "number") at = this.table[at];
-      else if (typeof at === "string") break;
-      else if ("refine" in at) {
-        found.push(...at.constraints);
-        at = at.refine;
-      } else if ("union" in at) at = at.union[0];
-      else if ("named" in at) at = this.declared.get(at.named)?.type;
-      else break;
+    for (const p of (o.options ?? []) as Record<string, Json>[]) {
+      for (const c of [p.value, p.label, p.exists]) if (c) this.container(`${where}/options`, c);
     }
-    return found;
   }
+}
 
-  /** Whether none is a value of a type: a union with none, or none itself, through names and
-   * conditions. */
-  private holdsNone(t: Type): boolean {
-    for (let at: Type | undefined = t, n = 0; at !== undefined && n < 100; n++) {
-      if (typeof at === "number") at = this.table[at];
-      else if (typeof at === "string") return at === "none";
-      else if ("union" in at) return true;
-      else if ("refine" in at) at = at.refine;
-      else if ("named" in at) at = this.declared.get(at.named)?.type;
-      else return false;
-    }
-    return false;
-  }
+function isInt(v: Json): v is number | string {
+  if (typeof v === "string") return /^-?[1-9][0-9]*$/.test(v) && !Number.isSafeInteger(Number(v));
+  return Number.isSafeInteger(v);
+}
 
-  /** A type with its names, its conditions and a union with none taken off, or null when a name
-   * is not one of the file. */
-  private core(t: Type): Type | null {
-    for (let at: Type | undefined = t, n = 0; at !== undefined && n < 100; n++) {
-      if (typeof at === "number") at = this.table[at];
-      else if (typeof at === "string") return at;
-      else if ("refine" in at) at = at.refine;
-      else if ("union" in at) at = at.union[0];
-      else if ("named" in at) at = this.declared.get(at.named)?.type;
-      else return at;
-    }
+const isReal = (v: Json): v is number => typeof v === "number" && Math.abs(v) <= LIMIT;
+
+function gcd(a: bigint, b: bigint): bigint {
+  while (b !== 0n) [a, b] = [b, a % b];
+  return a < 0n ? -a : a;
+}
+
+/** Why a .mtpc that matches the schema breaks the format, or null when it does not. */
+export function corruptProblem(file: unknown): string | null {
+  try {
+    new Check(file as File).run();
     return null;
+  } catch (err) {
+    if (err instanceof Problem) return `the .mtpc is corrupt: ${err.message}`;
+    throw err;
   }
-
-  /** A value written with its type: of the kind of the type, and inside its conditions. */
-  private value(t: Type, v: unknown, where: string): void {
-    if (v === null) {
-      if (!this.holdsNone(t)) fail(where, "the value is none, and its type does not hold none");
-      return;
-    }
-    this.refs(v, where);
-    const core = this.core(t);
-    const is: Record<string, (x: unknown) => boolean> = {
-      bool: (x) => typeof x === "boolean",
-      string: (x) => typeof x === "string",
-      color: (x) => typeof x === "string" && COLOR.test(x),
-      point: (x) => Array.isArray(x) && x.length === 2,
-      complex: (x) => Array.isArray(x) && x.length === 2,
-      transform: (x) => Array.isArray(x) && x.length === 6,
-      none: () => false,
-    };
-    if (typeof core === "string" && is[core] && !is[core](v)) fail(where, `the value ${shown(v)} is not ${a(core)}`);
-    if (core !== null && typeof core === "object" && "list" in core && !Array.isArray(v)) fail(where, `the value ${shown(v)} is not a list`);
-    for (const c of this.constraints(t)) {
-      const [op, lo, hi] = c;
-      const n = v as number;
-      const x = op === ">=" || op === ">" || op === "<=" || op === "<" ? exactNumber(v) : null;
-      const order = x === null ? 0 : compare(x, exactNumber(lo)!);
-      const broken =
-        (x !== null &&
-          ((op === ">=" && order < 0) || (op === ">" && order <= 0) || (op === "<=" && order > 0) || (op === "<" && order >= 0))) ||
-        (typeof v === "number" && op === "wrap" && !(n >= (lo as number) && n < (hi as number)));
-      if (broken) fail(where, `the value ${shown(v)} breaks the condition ${shown(c)} of its type`);
-      if (op === "one-of" && !(lo as unknown[]).some((w) => JSON.stringify(w) === JSON.stringify(v)))
-        fail(where, `the value ${shown(v)} is not one of ${shown(lo)}`);
-      if (op === "length" && Array.isArray(v) && v.length !== lo) fail(where, `the list ${shown(v)} does not have the length ${String(lo)}`);
-      if (op === "length" && typeof v === "string" && [...v].length !== lo)
-        fail(where, `the string ${shown(v)} does not have the length ${String(lo)}`);
-    }
-  }
-
-  /** The references to entries and functions inside a value. */
-  private refs(v: unknown, where: string): void {
-    if (Array.isArray(v)) v.forEach((x, i) => this.refs(x, `${where}/${i}`));
-    else if (v && typeof v === "object") {
-      const o = v as Record<string, unknown>;
-      if (typeof o["ref"] === "number") this.id(o["ref"], `${where}/ref`);
-      if (typeof o["func"] === "number") this.fnId(o["func"], `${where}/func`);
-    }
-  }
-
-  private container(c: Container): void {
-    const { p, where } = c;
-    const t = this.type(p.type, `${where}/type`);
-    if ("free" in p) {
-      this.value(t, p.free, `${where}/free`);
-      return;
-    }
-    const bound = "bound" in p;
-    const e = bound ? p.bound : p.start;
-    const at = `${where}/${bound ? "bound" : "start"}`;
-    const found: Reads = { reads: [], fns: new Set() };
-    this.expr(e, at, new Set(c.names), this.frameOf(c), new Set(), found);
-    p.deps.forEach(([id, attr], j) => {
-      this.id(id, `${where}/deps/${j}/0`);
-      if (attr === null) this.id(id, `${where}/deps/${j}/0`, ["variable"]);
-      else if (!this.readable(id, attr)) fail(`${where}/deps/${j}/1`, `the deps hold ${attr} of the entry ${id}, ${a(this.objects[id]!.kind)}, which has no such attribute`);
-    });
-    if ((bound || this.isConst(t)) && this.known(e, new Set())) fail(at, "the expression is known when compiling, so the container must hold its value");
-    const deps = new Set(p.deps.map(([id, attr]) => keyOf(id, attr)));
-    const depIds = new Set(p.deps.map(([id]) => id));
-    for (const [id, attr] of this.allReads(found)) {
-      // A fixed-size group stores no position: a read of it reads the attributes that place it.
-      if (attr === "pos" && this.objects[id]!["fixed-size"]) {
-        if (!depIds.has(id)) fail(`${where}/deps`, `the expression reads pos of the entry ${id}, and the deps hold nothing of that entry`);
-      } else if (!deps.has(keyOf(id, attr)))
-        fail(`${where}/deps`, `the expression reads ${attr === null ? `the variable ${id}` : `${attr} of the entry ${id}`}, which the deps do not hold`);
-    }
-  }
-
-  /** The reads of an expression, with those of every function that it calls or makes, and every
-   * function that those call or make. */
-  private allReads(found: Reads): [number, string | null][] {
-    const out = [...found.reads];
-    const seen = new Set<number>();
-    const todo = [...found.fns];
-    while (todo.length > 0) {
-      const f = todo.pop()!;
-      if (seen.has(f)) continue;
-      seen.add(f);
-      const r = this.fnReads[f]!;
-      out.push(...r.reads);
-      todo.push(...r.fns);
-    }
-    return out;
-  }
-
-  /** Whether an expression is known when compiling: it reads nothing, calls no function, and
-   * draws no random number. */
-  private known(e: Expr, lets: Set<string>): boolean {
-    const [op] = e;
-    if (op === "local") return lets.has(e[2] as string);
-    if (!PURE.has(op)) return false;
-    if (op === "let") {
-      const inner = new Set(lets);
-      for (const [name, x] of e[2] as [string, Expr][]) {
-        if (!this.known(x, inner)) return false;
-        inner.add(name);
-      }
-      return this.known(e[3] as Expr, inner);
-    }
-    if (op === "part") {
-      const whole = this.core(this.type((e[2] as Expr)[1], ""));
-      if (whole === null || (typeof whole === "string" ? !VALUE_PARTS.has(whole) : !("list" in whole))) return false;
-    }
-    return subexprs(e).every((x) => this.known(x, lets));
-  }
-
-  // Expressions -------------------------------------------------------------------------
-
-  private findCaptures(): void {
-    const look = (e: Expr): void => {
-      // A function that the file does not hold is reported where the expression is checked.
-      if (e[0] === "func") for (const n of e[3] as string[]) this.captured[e[2] as number]?.add(n);
-      for (const x of subexprs(e)) look(x);
-    };
-    for (const c of this.containers) {
-      if ("bound" in c.p) look(c.p.bound);
-      if ("start" in c.p) look(c.p.start);
-    }
-    this.doc.functions.forEach((f) => look(f.body));
-  }
-
-  private fn(i: number): void {
-    const f = this.doc.functions[i]!;
-    const where = `/functions/${i}`;
-    f.params.forEach((p, j) => this.type(p.type, `${where}/params/${j}/type`));
-    this.type(f.result, `${where}/result`);
-    const names = new Set([...f.params.map((p) => p.name), ...this.captured[i]!]);
-    const found: Reads = { reads: [], fns: new Set() };
-    this.expr(f.body, `${where}/body`, names, "caller", new Set(), found);
-    this.fnReads[i] = found;
-  }
-
-  private frame(frame: unknown, where: string, want: Frame): void {
-    if (frame === "caller") {
-      if (want !== "caller") fail(where, `the frame is "caller" outside the body of a function`);
-      return;
-    }
-    if (want === "caller") fail(where, `the frame is ${String(frame)} in the body of a function, where it is "caller"`);
-    if (frame !== null) this.id(frame, where, FRAMES, "a group or a shape declared with a motif");
-    if (want !== undefined && frame !== want)
-      fail(where, `the frame is ${String(frame)}, and the innermost collection that holds the expression is ${String(want)}`);
-  }
-
-  /** The innermost group or shape declared with a motif that holds an entry, or null. */
-  private around(id: number): number | null {
-    for (let p = this.parents[id]; p !== null && p !== undefined; p = this.parents[p]!)
-      if (FRAMES.has(this.objects[p]!.kind)) return p;
-    return null;
-  }
-
-  /** The frame of the reads of a container's expression (Rule mtpc-frames). */
-  private frameOf(c: Container): Frame {
-    const o = this.objects[c.id]!;
-    if (COMPONENTS.has(o.kind)) return null;
-    if (c.attr === null || !SHAPES.has(o.kind)) return undefined;
-    // A variable of the body of a motif is held by the shape declared with it.
-    if (o.kind === "instance" && !PLACING.has(c.attr) && !this.params(o.of!).has(c.attr)) return c.id;
-    return this.around(c.id);
-  }
-
-  /** The names of the parameters of a motif or a variant, with those of what it refines. */
-  private params(name: string): Set<string> {
-    const out = new Set<string>();
-    for (let at: string | undefined = name, n = 0; at !== undefined && n < 100; n++) {
-      const d = this.declaredList.find((t) => t.name === at) as { params?: { name: string }[]; base?: Type } | undefined;
-      d?.params?.forEach((p) => out.add(p.name));
-      const base = d?.base;
-      at = base !== undefined && typeof base === "object" && "named" in base ? base.named : undefined;
-    }
-    return out;
-  }
-
-  private expr(e: Expr, where: string, names: Set<string>, inFn: Frame, lets: Set<string>, found: Reads): void {
-    const [op, t] = e;
-    const type = this.type(t, `${where}/1`);
-    const sub = (x: Expr, at: string | number) => this.expr(x, `${where}/${at}`, names, inFn, lets, found);
-    switch (op) {
-      case "lit":
-        this.value(type, e[2], `${where}/2`);
-        return;
-      case "read": {
-        const [id, attr, frame] = [e[2] as number, e[3] as string | null, e[4]];
-        this.id(id, `${where}/2`);
-        if (attr === null) this.id(id, `${where}/2`, ["variable"]);
-        else if (!this.readable(id, attr)) fail(`${where}/3`, `the entry ${id}, ${a(this.objects[id]!.kind)}, has no attribute ${attr}`);
-        this.frame(frame, `${where}/4`, inFn);
-        found.reads.push([id, attr]);
-        return;
-      }
-      case "anchor":
-        this.frame(e[5], `${where}/5`, inFn);
-        break;
-      case "wrap":
-        if (!((e[3] as number) < (e[4] as number)))
-          fail(where, `the interval of a wrap runs from ${String(e[3])} up to ${String(e[4])}, and its low end must be below its high end`);
-        break;
-      case "obj":
-        this.id(e[2], `${where}/2`);
-        return;
-      case "local":
-        if (!names.has(e[2] as string)) fail(`${where}/2`, `the name ${String(e[2])} is not bound here`);
-        return;
-      case "call": {
-        const f = this.fnId(e[2], `${where}/2`);
-        const want = this.doc.functions[f]!.params.length;
-        if (e.length - 3 !== want) fail(where, `the call of the function ${f} has ${e.length - 3} arguments, and the function has ${want} parameters`);
-        found.fns.add(f);
-        break;
-      }
-      case "func": {
-        const f = this.fnId(e[2], `${where}/2`);
-        (e[3] as string[]).forEach((n, j) => {
-          if (!names.has(n)) fail(`${where}/3/${j}`, `the name ${n} is not bound here`);
-        });
-        found.fns.add(f);
-        return;
-      }
-      case "let": {
-        const inner = new Set(names);
-        (e[2] as [string, Expr][]).forEach(([name, x], j) => {
-          this.expr(x, `${where}/2/${j}/1`, inner, inFn, lets, found);
-          if (!/#[0-9]+$/.test(name)) fail(`${where}/2/${j}/0`, `the let name ${name} does not end in # and a number`);
-          if (lets.has(name)) fail(`${where}/2/${j}/0`, `the let name ${name} is bound twice in one expression`);
-          lets.add(name);
-          inner.add(name);
-        });
-        this.expr(e[3] as Expr, `${where}/3`, inner, inFn, lets, found);
-        return;
-      }
-      default:
-        if (RANDOM.has(op)) {
-          const seed = e[3] as Expr;
-          if (seed[0] !== "read" || seed[3] !== null) fail(`${where}/3`, "the seed of a random value is not a read of a variable");
-          const v = this.objects[seed[2] as number]?.value;
-          if (v && this.core(this.type(v.type, `${where}/3`)) !== "rand-seed")
-            fail(`${where}/3`, `the seed of a random value reads the variable ${String(seed[2])}, which is not of type rand-seed`);
-        }
-    }
-    for (const [x, at] of subexprsAt(e)) sub(x, at);
-  }
-
-  // Cycles ------------------------------------------------------------------------------
-
-  /** No bound or started container reads itself, through others or functions. The reads are those
-   * written in the expressions: the deps also hold each entry that a part known only while drawing
-   * may read, and where the compiler cannot tell which, they hold every entry of its type, so a
-   * cycle through them alone does not make a file corrupt. */
-  private cycles(): void {
-    const nodes = new Map<string, { c: Container; next: string[] }>();
-    for (const c of this.containers) {
-      if (c.attr === null && c.p !== this.objects[c.id]!.value) continue;
-      if ("free" in c.p) continue;
-      nodes.set(keyOf(c.id, c.attr), { c, next: [] });
-    }
-    for (const node of nodes.values()) {
-      const p = node.c.p as Exclude<Attribute, { free: unknown }>;
-      const found: Reads = { reads: [], fns: new Set() };
-      collect("bound" in p ? p.bound : p.start, found);
-      for (const [id, attr] of this.allReads(found)) {
-        const keys = attr === "pos" ? [keyOf(id, "x"), keyOf(id, "y")] : [keyOf(id, attr)];
-        for (const k of keys) if (nodes.has(k)) node.next.push(k);
-      }
-    }
-    const state = new Map<string, 1 | 2>();
-    for (const start of nodes.keys()) {
-      if (state.has(start)) continue;
-      const stack: [string, number][] = [[start, 0]];
-      state.set(start, 1);
-      while (stack.length > 0) {
-        const top = stack[stack.length - 1]!;
-        const next = nodes.get(top[0])!.next;
-        if (top[1] >= next.length) {
-          state.set(top[0], 2);
-          stack.pop();
-          continue;
-        }
-        const k = next[top[1]++]!;
-        if (state.get(k) === 1) {
-          const c = nodes.get(k)!.c;
-          fail(c.where, `the value reads itself, through ${stack.slice(stack.findIndex(([s]) => s === k)).map(([s]) => nodes.get(s)!.c.where).join(", ")}`);
-        }
-        if (!state.has(k)) {
-          state.set(k, 1);
-          stack.push([k, 0]);
-        }
-      }
-    }
-  }
-}
-
-/** The reads and the function calls of an expression, with no checks. */
-function collect(e: Expr, found: Reads): void {
-  if (e[0] === "read") found.reads.push([e[2] as number, e[3] as string | null]);
-  if (e[0] === "call" || e[0] === "func") found.fns.add(e[2] as number);
-  for (const x of subexprs(e)) collect(x, found);
-}
-
-function subexprs(e: Expr): Expr[] {
-  return subexprsAt(e).map(([x]) => x);
-}
-
-/** The expressions directly inside an expression, each with where it is in it. */
-function subexprsAt(e: Expr): [Expr, string][] {
-  const op = e[0];
-  const from = (i: number) => e.slice(i).map((x, j) => [x as Expr, String(i + j)] as [Expr, string]);
-  switch (op) {
-    case "lit":
-    case "read":
-    case "obj":
-    case "local":
-    case "func":
-    case "builtinfunc":
-      return [];
-    case "list":
-    case "and":
-    case "or":
-    case "if":
-    case "apply":
-      return from(2);
-    case "builtin":
-    case "call":
-      return from(3);
-    case "format":
-      return e.slice(2).flatMap((p, j) => (typeof p === "string" ? [] : [[(p as [Expr, string])[0], `${2 + j}/0`] as [Expr, string]]));
-    case "check":
-    case "wrap":
-    case "is":
-    case "spread":
-      return [[e[2] as Expr, "2"]];
-    case "part":
-      return typeof e[3] === "string" ? [[e[2] as Expr, "2"]] : from(2);
-    case "cond":
-      return [
-        ...(e[2] as [Expr, Expr][]).flatMap(([c, v], j) => [[c, `2/${j}/0`], [v, `2/${j}/1`]] as [Expr, string][]),
-        [e[3] as Expr, "3"],
-      ];
-    case "let":
-      return [...(e[2] as [string, Expr][]).map(([, x], j) => [x, `2/${j}/1`] as [Expr, string]), [e[3] as Expr, "3"]];
-    case "anchor":
-      return [[e[3] as Expr, "3"], [e[4] as Expr, "4"]];
-    default:
-      // rand, rand-int, pick and shuffle: the site, then the seed and the arguments.
-      return from(3);
-  }
-}
-
-const a = (word: string) => (/^[aeiou]/.test(word) ? `an ${word}` : `a ${word}`);
-
-function shown(value: unknown): string {
-  const text = JSON.stringify(value) ?? String(value);
-  return text.length > 40 ? `${text.slice(0, 37)}...` : text;
 }

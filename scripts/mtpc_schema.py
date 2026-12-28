@@ -95,7 +95,8 @@ def by_first_item(forms: list[dict]) -> dict:
         "prefixItems": [{"enum": [n["const"] for n in names]}],
         "minItems": 2,
         "allOf": [
-            {"if": {"prefixItems": [n]}, "then": f} for n, f in zip(names, forms, strict=True)
+            {"if": {"type": "array", "prefixItems": [n]}, "then": f}
+            for n, f in zip(names, forms, strict=True)
         ],
     }
 
@@ -107,7 +108,11 @@ def by_member(member: str, choices: dict[str, dict]) -> dict:
         "required": [member],
         "properties": {member: {"enum": list(choices)}},
         "allOf": [
-            {"if": {"properties": {member: const(k)}}, "then": v} for k, v in choices.items()
+            {
+                "if": {"type": "object", "required": [member], "properties": {member: const(k)}},
+                "then": v,
+            }
+            for k, v in choices.items()
         ],
     }
 

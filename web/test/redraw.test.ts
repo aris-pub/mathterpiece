@@ -1,5 +1,6 @@
 // Drawing a canvas again into the SVG it drew before, keeping what has not changed: what it
 // shows must be what a first drawing shows.
+import { FileRuntime } from "./file-runtime.ts";
 import { describe, expect, it } from "vitest";
 import type { Doc } from "../src/doc.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -84,7 +85,7 @@ describe("drawing again", () => {
     const docs = import.meta.glob("./data/examples/*.mtpc", { query: "?raw", import: "default", eager: true });
     expect(Object.keys(docs).length).toBeGreaterThan(0);
     for (const raw of Object.values(docs)) {
-      const rt = new Runtime(JSON.parse(raw as string) as Doc);
+      const rt = new FileRuntime(JSON.parse(raw as string) as Doc);
       const canvases = rt.objects.flatMap((o, i) => (o.kind === "canvas" ? [i] : []));
       const views = canvases.map((c) => redrawn(rt, c));
       // A few free numbers in each, each moved a little.

@@ -171,7 +171,7 @@ export class Scheduler {
     const player = s.player;
     this.as(s, () => {
       reset?.();
-      player.seek(time);
+      player.scrub(time);
     });
     if (!this.heard) this.redraw();
     return true;

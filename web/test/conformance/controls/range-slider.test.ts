@@ -1,4 +1,5 @@
 // Conformance tests of the rule range-slider (docs/spec/controls.md).
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import { compile } from "../compile.ts";
 import { REAL_0_1, control, input, key, maybe, mtpc, none, num, page, place, pointer, str, valueOf, variable } from "./shared.ts";
@@ -104,7 +105,7 @@ describe("rule range-slider: LOW or HIGH that stands for several containers", ()
       `(scene sc (group g (circle a (r ${low[0]})) (circle b (r ${low[1]}))) (group h (circle c (r ${high[0]})) (circle d (r ${high[1]})))) ` +
       "(range-slider r g.r h.r (from 0) (to 4))";
     const model = page(`<mtp-range-slider model="m" name="r"></mtp-range-slider>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     // The thumbs' centers run from 8px to 108px: u = (x - 8) / 100.
     place(document.querySelector("mtp-range-slider .mtp-track")!, 0, 0, 116, 24);
     const radii = (names: string[]) => names.map((n) => rt.value(rt.id(n), "r"));

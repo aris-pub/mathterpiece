@@ -1,15 +1,13 @@
-// on-show and on-hide (docs/reference.md, "Showing and hiding"; mtp-7i3j). While one plays, its
-// canvas draws a stand-in in place of the shape: a copy that canvas alone has, which no other
-// view, writer or the scene sees, hears or reads. The animation moves the stand-in and never the
-// scene. Each attribute of the stand-in follows the original's as the scene changes it: one that
-// a move moves is the original's value plus an offset the move moves (for a color, a blend from
-// the move's value to the original's), so the stand-in ends where the original is; drawn is
-// moved as it is. When the animation ends, the canvas draws the original again (on-show) or
-// stops drawing the shape (on-hide), and drops the stand-in.
+// on-show and on-hide (docs/spec/lifecycle.md, rules stand-ins and stand-in-values). While one plays,
+// its canvas draws a stand-in in place of the shape: a copy that canvas alone has, which no other view,
+// writer or the scene sees, hears or reads. The movement moves the stand-in and never the scene. Each
+// attribute of the stand-in follows the original's as the scene changes it: one that a move moves is
+// the original's value plus an offset (for a color, a blend from the move's value to the original's),
+// so the stand-in ends where the original is, and drawn is moved as it is.
 import type { Obj } from "./doc.ts";
 import type { Scheduler } from "./animate.ts";
 import { Player, type Stage, type StageMove } from "./player.ts";
-import { Runtime, itemAt, itemOf, percent, withItem } from "./runtime.ts";
+import { Runtime, itemAt, itemOf, withItem } from "./runtime.ts";
 import type { Showing } from "./svg.ts";
 import { along } from "./transitions.ts";
 
@@ -26,10 +24,7 @@ type Own =
   | { kind: "offset"; by: number | number[] }
   | { kind: "blend"; from: unknown; to: unknown; along: number };
 
-interface Snapshot {
-  values: Map<string, unknown>;
-  css: Map<string, string | null>;
-}
+type Snapshot = Map<string, unknown>;
 
 interface StandIn {
   own: Map<string, Own>;
@@ -53,9 +48,8 @@ interface State {
   play: Play | null;
 }
 
-const CONTAINERS = new Set(["scene", "group", "instance"]);
-const CORNERS: Record<string, string[]> = { line: ["from", "to"], curve: ["from", "to"], triangle: ["a", "b", "c"] };
-const LISTS: Record<string, string[]> = { polyline: ["points"], polygon: ["points"], curve: ["controls"] };
+const CORNERS: Record<string, string[]> = { line: ["from", "to"], bezier: ["from", "to"], triangle: ["a", "b", "c"] };
+const LISTS: Record<string, string[]> = { polyline: ["points"], polygon: ["points"], bezier: ["controls"] };
 const fromPoints = (kind: string) => kind in CORNERS || kind in LISTS;
 
 function plus(a: unknown, b: number | number[]): unknown {
@@ -96,18 +90,18 @@ export class Showings implements Showing {
   ) {
     const own = new Map<number, { show?: Obj; hide?: Obj }>();
     for (const o of scene.objects) {
-      if ((o.kind !== "on-show" && o.kind !== "on-hide") || !o.in?.includes(canvas)) continue;
-      const e = own.get(o.shape!) ?? {};
+      if ((o.kind !== "on-show" && o.kind !== "on-hide") || o.parent !== canvas) continue;
+      const e = own.get(o.source!) ?? {};
       e[o.kind === "on-show" ? "show" : "hide"] = o;
-      own.set(o.shape!, e);
+      own.set(o.source!, e);
     }
     if (own.size === 0) {
       this.rt = scene;
       return;
     }
-    const clips = new Set(scene.objects.flatMap((o) => (o.clip === undefined ? [] : [o.clip])));
+    const clips = new Set(scene.objects.flatMap((o) => (typeof o.clip === "number" ? [o.clip] : [])));
     scene.objects.forEach((o, i) => {
-      if (CONTAINERS.has(o.kind) || !o.attrs || clips.has(i) || !("opacity" in o.attrs)) return;
+      if (scene.holdsShapes(i) || clips.has(i) || !("drawn" in o.attrs)) return;
       // The most specific wins: a shape's own listener, then its nearest container's.
       let show: Obj | null = null;
       let hide: Obj | null = null;
@@ -135,16 +129,11 @@ export class Showings implements Showing {
       return this.original(id, attr);
     };
     rt.exists = (id: number) => scene.exists(id) || this.frozenAt(id) !== null;
-    rt.css = (id: number, attr: string | null) => {
-      if (attr === null) return scene.css(id, attr);
-      if (this.states.get(id)?.standIn) return this.standInCss(id, attr);
-      return this.originalCss(id, attr);
-    };
     // A shape's frame read through the stand-ins only where one is in it: a row's places worked
     // out from a stand-in must not be kept for the scene.
     rt.local = (id: number, members = false, pixel = 0) => {
       const own = this.states.get(id)?.standIn?.own;
-      if (this.frozenAt(id) || ["translate", "transform", "shift-x", "shift-y"].some((a) => own?.has(a))) {
+      if (this.frozenAt(id) || ["shift-x", "shift-y", "rotate", "scale-x", "scale-y"].some((a) => own?.has(a))) {
         return Runtime.prototype.local.call(rt, id, members, pixel);
       }
       return scene.local(id, members, pixel);
@@ -236,11 +225,7 @@ export class Showings implements Showing {
     for (let j: number | null = leaf; j !== null; j = this.scene.parent(j)) {
       const o = this.scene.objects[j]!;
       if (o.kind === "scene") break;
-      const values = new Map<string, unknown>();
-      const css = new Map<string, string | null>();
-      for (const attr of Object.keys(o.attrs ?? {})) values.set(attr, this.scene.value(j, attr));
-      for (const attr of ["fill", "stroke"]) if (values.has(attr)) css.set(attr, this.scene.css(j, attr));
-      out.set(j, { values, css });
+      out.set(j, new Map(Object.keys(o.attrs).map((attr) => [attr, this.scene.value(j!, attr)])));
     }
     return out;
   }
@@ -281,7 +266,7 @@ export class Showings implements Showing {
     }
     this.refreeze();
     if (play.leaves.size === 0) return;
-    play.player = new Player(this.scene, listener.animation!, [], 0, this.stage(play));
+    play.player = new Player(this.scene, listener.movement!, [], 0, this.stage(play));
     this.plays.add(play);
     play.player.seek(0);
     if (play.player.done) this.finish(play);
@@ -377,7 +362,7 @@ export class Showings implements Showing {
   private put(leaf: number, id: number, attr: string, value: unknown, move: StageMove): void {
     const s = this.states.get(leaf)!.standIn!;
     const start = s.starts.get(attr);
-    const from = move.fromGiven ? move.from : start?.now;
+    const from = start?.now;
     const to = move.toGiven ? move.to : start?.base;
     const v = leaf === id ? value : along(from, to, move.along, move.moves);
     const item = itemOf(attr);
@@ -401,7 +386,7 @@ export class Showings implements Showing {
       return;
     }
     if (move.moves === "color") {
-      const live = !move.fromGiven && start?.live;
+      const live = start?.live;
       s.own.set(attr, { kind: "blend", from: live ? LIVE : from, to: move.toGiven ? to : LIVE, along: Math.min(Math.max(move.along, 0), 1) });
       return;
     }
@@ -431,15 +416,10 @@ export class Showings implements Showing {
     if (item) return itemAt(this.original(id, item[0]!), item[1]);
     const snap = this.frozenAt(id);
     if (!snap) return this.scene.value(id, attr);
-    if (snap.values.has(attr)) return snap.values.get(attr);
-    if (attr === "pos" && snap.values.has("x")) return [snap.values.get("x"), snap.values.get("y")];
-    if (attr === "shift" && snap.values.has("shift-x")) return [snap.values.get("shift-x"), snap.values.get("shift-y")];
+    if (snap.has(attr)) return snap.get(attr);
+    if (attr === "pos" && snap.has("x")) return [snap.get("x"), snap.get("y")];
+    if (attr === "shift" && snap.has("shift-x")) return [snap.get("shift-x"), snap.get("shift-y")];
     return null;
-  }
-
-  private originalCss(id: number, attr: string): string | null {
-    const snap = this.frozenAt(id);
-    return snap ? (snap.css.get(attr) ?? null) : this.scene.css(id, attr);
   }
 
   private standInValue(leaf: number, attr: string): unknown {
@@ -459,9 +439,7 @@ export class Showings implements Showing {
       if (attr === "x" || attr === "y") return here === null ? null : (here as number) + by[attr === "x" ? 0 : 1]!;
     }
     if (attr === "pos" && !fromPoints(kind)) return [this.standInValue(leaf, "x"), this.standInValue(leaf, "y")];
-    // The translate that the canvas draws with is the shift, which the stand-in may move.
-    const shifted = attr === "translate" && (s.own.has("shift-x") || s.own.has("shift-y"));
-    if (attr === "shift" || shifted) return [this.standInValue(leaf, "shift-x"), this.standInValue(leaf, "shift-y")];
+    if (attr === "shift") return [this.standInValue(leaf, "shift-x"), this.standInValue(leaf, "shift-y")];
     const own = s.own.get(attr);
     if (!own) return this.original(leaf, attr);
     if (own.kind === "value") return own.value;
@@ -469,16 +447,5 @@ export class Showings implements Showing {
     if (own.kind === "offset") return here === null ? null : this.scene.inRange(leaf, attr, plus(here, own.by));
     const end = (e: unknown) => (e === LIVE ? here : e);
     return along(end(own.from), end(own.to), own.along, "color");
-  }
-
-  private standInCss(leaf: number, attr: string): string | null {
-    const own = this.states.get(leaf)?.standIn?.own.get(attr);
-    if (!own || own.kind !== "blend") return own ? null : this.originalCss(leaf, attr);
-    const live = this.originalCss(leaf, attr);
-    if (live === null || (own.from !== LIVE && own.to !== LIVE)) return null;
-    const css = (e: unknown) => (e === LIVE ? live : e === null ? "transparent" : String(e));
-    if (own.along <= 0) return css(own.from);
-    if (own.along >= 1) return css(own.to);
-    return `color-mix(in srgb, ${css(own.from)} ${percent(1 - own.along)}, ${css(own.to)} ${percent(own.along)})`;
   }
 }

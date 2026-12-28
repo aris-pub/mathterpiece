@@ -4,12 +4,13 @@
 import { CONTROLS_CSS } from "./controls-style.ts";
 import { placeTicks } from "./ticks.ts";
 import { type How, Scheduler } from "./animate.ts";
-import { type Transform, apply, equal, invert } from "./builtins.ts";
+import { type Ref, type Transform, apply, equal, invert } from "./builtins.ts";
 import { Listeners, heardIn, holds, pointerNames } from "./click.ts";
 import { Lifecycle } from "./lifecycle.ts";
-import { type Doc, SPEC_VERSION, type Obj, type Type, itemsOf } from "./doc.ts";
+import { SPEC_VERSION, type Obj, type Target, type Type, load } from "./doc.ts";
 import { Drags } from "./drag.ts";
 import { latexOf, termClass, typeset } from "./math.ts";
+import { guarded } from "./guards.ts";
 import { Player, type Span } from "./player.ts";
 import { Pointer } from "./pointer.ts";
 import {
@@ -25,11 +26,12 @@ import {
   toggledList,
   valueAt,
 } from "./jumpers.ts";
-import { Runtime, literal, show } from "./runtime.ts";
+import { toReal } from "./exact.ts";
+import { Runtime, cssVariable, literal, show } from "./runtime.ts";
 import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
 import { Showings } from "./standins.ts";
-import { DrawMemo, type Look, draw, elementsMade, fitBox, fontCss, lookBox, shapesOf, viewOf, zoom } from "./svg.ts";
+import { DrawMemo, type Look, draw, elementsMade, fitBox, fits, fontCss, lookBox, readoutSize, shapesOf, viewOf, zoom } from "./svg.ts";
 
 export { SPEC_VERSION };
 // The model has loaded (docs/page-interface.md, "Events").
@@ -60,20 +62,37 @@ export const frames = {
   now: (): number => performance.now(),
 };
 
+/** What a loaded model holds. It is kept off the element, so that no script of the page can read the
+ * values of the model or write to them (docs/spec/page-interface.md, rule script-reads-values). */
+interface Loaded {
+  runtime: Runtime;
+  scheduler: Scheduler;
+  life: Lifecycle;
+  drags: Drags;
+  clicks: Listeners;
+  releases: Listeners;
+  dragstarts: Listeners;
+  dragends: Listeners;
+}
+const loaded = new WeakMap<MtpModel, Loaded>();
+
+/** The live model of an element, for the tests and the development page. */
+export function runtimeOf(model: MtpModel): Runtime | null {
+  return loaded.get(model)?.runtime ?? null;
+}
+
+/** The scheduler of an element's writers, for the tests. */
+export function schedulerOf(model: MtpModel): Scheduler | null {
+  return loaded.get(model)?.scheduler ?? null;
+}
+
 export class MtpModel extends HTMLElement {
-  runtime: Runtime | null = null;
-  scheduler: Scheduler | null = null;
-  drags: Drags | null = null;
-  clicks: Listeners | null = null;
-  releases: Listeners | null = null;
-  dragstarts: Listeners | null = null;
-  dragends: Listeners | null = null;
   error: string | null = null;
   private running = false;
   private last = 0;
 
   connectedCallback(): void {
-    if (this.runtime || this.error) return;
+    if (loaded.has(this) || this.error) return;
     const src = this.getAttribute("src");
     if (!src) return;
     if (!src.startsWith("#")) void this.load(src);
@@ -87,14 +106,14 @@ export class MtpModel extends HTMLElement {
   /** Reads the compiled model from the JSON script with the given id, which may be anywhere in the
    * page: Markdown converters keep such a block intact only where it stands on its own. */
   private inline(id: string): void {
-    if (this.runtime || this.error) return;
+    if (loaded.has(this) || this.error) return;
     const block = document.getElementById(id);
     if (!(block instanceof HTMLScriptElement)) {
       this.fail(`the page has no script with the id ${id} to read the compiled model from`);
       return;
     }
     try {
-      this.doc = JSON.parse(block.textContent ?? "") as Doc;
+      this.doc = JSON.parse(block.textContent ?? "");
     } catch (err) {
       this.fail(`could not read the compiled model in #${id}: ${(err as Error).message}`);
     }
@@ -104,24 +123,26 @@ export class MtpModel extends HTMLElement {
     try {
       const response = await fetch(src);
       if (!response.ok) throw new Error(`could not load ${src}: ${response.status}`);
-      this.doc = (await response.json()) as Doc;
+      this.doc = await response.json();
     } catch (err) {
       this.fail((err as Error).message);
     }
   }
 
-  set doc(doc: Doc) {
-    if (doc.mtpc !== SPEC_VERSION) {
-      this.fail(`this runtime reads .mtpc files of spec version ${SPEC_VERSION}, but this file states version ${String(doc.mtpc)}`);
+  /** The file of the model, as JSON gives it. */
+  set doc(file: unknown) {
+    const version = (file as { mtpc?: unknown } | null)?.mtpc;
+    if (version !== SPEC_VERSION) {
+      this.fail(`this runtime reads .mtpc files of spec version ${SPEC_VERSION}, but this file states version ${String(version)}`);
       return;
     }
-    const problem = schemaProblem(doc) ?? corruptProblem(doc);
+    const problem = schemaProblem(file) ?? corruptProblem(file);
     if (problem) {
       this.fail(problem);
       return;
     }
-    const rt = new Runtime(doc);
-    this.runtime = rt;
+    const rt = new Runtime(load(file));
+    rt.fontPart = fontReader(this);
     const scheduler = new Scheduler(
       () => this.changed(),
       () => this.wake(),
@@ -130,26 +151,26 @@ export class MtpModel extends HTMLElement {
         return rt.slotsOf(Number(target.slice(0, at)), target.slice(at + 1) || null);
       },
     );
-    this.scheduler = scheduler;
-    // Every write a writer makes is decided, free value by free value (docs/concurrency-model.md).
+    // Every write a writer makes is decided, free value by free value (docs/spec/concurrency.md).
     rt.gate = (k) => scheduler.accept(k);
-    this.drags = new Drags(rt);
-    this.clicks = new Listeners(rt, "on-click");
-    this.releases = new Listeners(rt, "on-release");
-    this.dragstarts = new Listeners(rt, "on-dragstart");
-    this.dragends = new Listeners(rt, "on-dragend");
     this.error = null;
-    // Made before the page hears of any change, so it reads the values at page load.
-    lives.set(
-      this,
-      new Lifecycle(
+    loaded.set(this, {
+      runtime: rt,
+      scheduler,
+      // Made before the page hears of any change, so it reads the values at page load.
+      life: new Lifecycle(
         rt,
         scheduler,
         (o) => playerFor(rt, o),
         (i) => activeOf(rt, i),
         () => this.changed(),
       ),
-    );
+      drags: new Drags(rt),
+      clicks: new Listeners(rt, "on-click"),
+      releases: new Listeners(rt, "on-release"),
+      dragstarts: new Listeners(rt, "on-dragstart"),
+      dragends: new Listeners(rt, "on-dragend"),
+    });
     rt.onChange(() => this.changed());
     this.dispatchEvent(new Event(LOADED, { bubbles: true }));
     // The views of the page are there once it is told the model is ready, or, for those added
@@ -162,7 +183,7 @@ export class MtpModel extends HTMLElement {
 
   /** Tells every view and control of this model to show the current values. */
   changed(): void {
-    this.scheduler?.told();
+    loaded.get(this)?.scheduler.told();
     this.dispatchEvent(new Event(CHANGE, { bubbles: true }));
     checkPageReady(this);
   }
@@ -175,7 +196,7 @@ export class MtpModel extends HTMLElement {
   }
 
   private frame(ms: number): void {
-    const scheduler = this.scheduler;
+    const scheduler = loaded.get(this)?.scheduler;
     if (!scheduler) return;
     scheduler.tick(Math.max(ms - this.last, 0) / 1000);
     this.last = ms;
@@ -184,20 +205,32 @@ export class MtpModel extends HTMLElement {
   }
 
   private fail(message: string): void {
-    this.runtime = null;
-    this.scheduler = null;
+    loaded.delete(this);
     this.error = message;
     this.dispatchEvent(new Event(LOADED, { bubbles: true }));
   }
 }
 
-// Each model's canvases' lifecycles, kept off the element: no element has methods that change it.
-const lives = new WeakMap<MtpModel, Lifecycle>();
+/** What the page's CSS sets for the parts of the fonts that have a name (docs/spec/page-interface.md,
+ * rule page-custom-properties), as the element of the model inherits it. */
+function fontReader(model: MtpModel): (font: Obj, part: string) => unknown {
+  const known = new Map<string, unknown>();
+  return (font, part) => {
+    const name = font["full-name"];
+    if (name === null || part === "size" || !model.isConnected) return undefined;
+    const property = `${cssVariable(name)}-${part}`;
+    if (!known.has(property)) {
+      const set = getComputedStyle(model).getPropertyValue(property).trim();
+      known.set(property, set === "" ? undefined : part === "weight" ? Number(set) || undefined : set);
+    }
+    return known.get(property);
+  };
+}
 
 /** Puts data-mtp-ready on the model once every canvas, display and readout copy of it on the page
  * is ready, and fires mtp-state when that changes (docs/canvas-lifecycle.md, rule 8). */
 function checkPageReady(model: MtpModel): void {
-  if (!model.runtime || !model.id) return;
+  if (!loaded.has(model) || !model.id) return;
   const views = document.querySelectorAll(`:is(mtp-canvas, mtp-display, mtp-readout)[model="${CSS.escape(model.id)}"]`);
   const ready = [...views].every((v) => v.hasAttribute("data-mtp-ready"));
   if (model.hasAttribute("data-mtp-ready") === ready) return;
@@ -214,22 +247,30 @@ export function markSeen(copy: Element): void {
   seers.get(copy)?.();
 }
 
-/** Makes a view with a quiet mode live, or quiet again (docs/reference.md, "Quiet and live
- * views"), playing its active on-live or on-quiet listeners. A function, not a method of the
- * model: no element has methods that change it (docs/page-interface.md). */
-function setLive(model: MtpModel, view: number, live: boolean): void {
-  const rt = model.runtime;
-  const scheduler = model.scheduler;
-  if (!rt || !scheduler || !rt.quietMode.has(view) || rt.quiet.has(view) !== live) return;
-  if (live) rt.quiet.delete(view);
-  else rt.quiet.add(view);
-  const kind = live ? "on-live" : "on-quiet";
+/** Triggers the on-live or the on-quiet listeners of a view whose copy has changed its mode
+ * (docs/spec/lifecycle.md, rule mode-switch). */
+function moded(model: MtpModel, view: number, live: boolean): void {
+  const { runtime: rt, scheduler } = loaded.get(model)!;
   rt.objects.forEach((o, i) => {
-    if (o.kind !== kind || o.view !== view || !activeOf(rt, i)) return;
-    const player = playerFor(rt, o);
-    if (player) scheduler.start(player, o, howOf(o, true));
+    if (o.kind !== (live ? "on-live" : "on-quiet") || o.parent !== view || !activeOf(rt, i)) return;
+    scheduler.start(playerFor(rt, o), o, howOf(o, true));
   });
   model.changed();
+}
+
+// The copies of each view with a quiet mode that are live now. A view is quiet while every copy of it
+// is (rule quiet-and-live).
+const liveCopies = new WeakMap<Runtime, Map<number, Set<Element>>>();
+
+function setMode(rt: Runtime, view: number, copy: Element, live: boolean): void {
+  let byView = liveCopies.get(rt);
+  if (!byView) liveCopies.set(rt, (byView = new Map()));
+  const copies = byView.get(view) ?? new Set<Element>();
+  byView.set(view, copies);
+  if (live) copies.add(copy);
+  else copies.delete(copy);
+  if (copies.size > 0) rt.quiet.delete(view);
+  else if (rt.quietMode.has(view)) rt.quiet.add(view);
 }
 
 // What views and controls share: finding their model and their object, and hearing when the
@@ -250,13 +291,16 @@ abstract class MtpPart extends HTMLElement {
     document.addEventListener(CHANGE, this.onChange);
     this.addEventListener("keydown", this.onKey);
     const model = this.model();
-    if (model && (model.runtime || model.error)) this.build();
+    if (model && (loaded.has(model) || model.error)) this.build();
   }
 
   disconnectedCallback(): void {
     document.removeEventListener(LOADED, this.onReady);
     document.removeEventListener(CHANGE, this.onChange);
     this.removeEventListener("keydown", this.onKey);
+    const model = this.model();
+    const rt = model && runtimeOf(model);
+    if (rt && this.shown !== null && rt.quietMode.has(this.shown)) setMode(rt, this.shown, this, false);
   }
 
   private mine(event: Event): boolean {
@@ -273,10 +317,12 @@ abstract class MtpPart extends HTMLElement {
     this.guard(() => {
       const model = this.model();
       if (model?.error) throw new Error(model.error);
-      if (model?.runtime && model.scheduler) {
+      const held = model && loaded.get(model);
+      if (held) {
         this.switch = null;
         this.folded = null;
-        this.setup(model, model.runtime, model.scheduler);
+        this.live = false;
+        this.setup(held, held.runtime, held.scheduler);
         this.moded(true);
         this.seenOnce = false;
         this.readyOnce = false;
@@ -296,8 +342,8 @@ abstract class MtpPart extends HTMLElement {
   private lifecycle(): void {
     const model = this.model();
     const id = this.shown;
-    const life = model ? lives.get(model) : undefined;
-    if (!model || !life || id === null || this.readyOnce || !VIEWS.has(model.runtime!.objects[id]!.kind)) return;
+    const life = model ? loaded.get(model)?.life : undefined;
+    if (!model || !life || id === null || this.readyOnce || !VIEWS.has(runtimeOf(model)!.objects[id]!.kind)) return;
     life.check(id);
     if (this.switch) this.switch.disabled = !life.ready(id);
     if (!life.ready(id)) return;
@@ -310,12 +356,12 @@ abstract class MtpPart extends HTMLElement {
   // view only once no ancestor is fully transparent or hidden, checked again each frame meanwhile.
   private watch(model: MtpModel): void {
     const id = this.shown;
-    if (id === null || !VIEWS.has(model.runtime!.objects[id]!.kind)) return;
+    if (id === null || !VIEWS.has(runtimeOf(model)!.objects[id]!.kind)) return;
     seers.set(this, () => {
       if (this.seenOnce) return;
       this.seenOnce = true;
       this.pageState({ seen: true });
-      lives.get(model)?.seen(this, id);
+      loaded.get(model)?.life.seen(id);
       this.lifecycle();
       checkPageReady(model);
     });
@@ -356,13 +402,31 @@ abstract class MtpPart extends HTMLElement {
   // A view's button to make it live and back to quiet, when it has a quiet mode.
   private switch: HTMLButtonElement | null = null;
   private switchQuiet: boolean | null = null;
+  // Whether this copy of a view with a quiet mode is live.
+  private live = false;
   private folding: Animation | null = null;
   private folded: boolean | null = null;
   private onKey = (event: KeyboardEvent) => {
-    const rt = this.model()?.runtime;
-    const id = this.shown;
-    if (event.key === "Escape" && rt && id !== null && rt.quietMode.has(id) && !rt.quiet.has(id)) setLive(this.model()!, id, false);
+    if (event.key === "Escape" && this.live) this.setLive(false);
   };
+
+  /** Whether this copy of a view hears the reader: it is live, or its view has no quiet mode. */
+  protected get awake(): boolean {
+    const model = this.model();
+    const rt = model && runtimeOf(model);
+    return this.live || !rt || this.shown === null || !rt.quietMode.has(this.shown);
+  }
+
+  /** Makes this copy live, or quiet again. */
+  private setLive(live: boolean): void {
+    const model = this.model();
+    const rt = model && runtimeOf(model);
+    const id = this.shown;
+    if (!model || !rt || id === null || !rt.quietMode.has(id) || this.live === live || rt.unready.has(id)) return;
+    this.live = live;
+    setMode(rt, id, this, live);
+    moded(model, id, live);
+  }
 
   /**
    * Shows the element's page state as data-mtp-… attributes, present or absent for true or false
@@ -392,16 +456,16 @@ abstract class MtpPart extends HTMLElement {
    * time, at setup, nothing is animated. */
   private moded(first: boolean): void {
     const model = this.model();
-    const rt = model?.runtime;
+    const rt = model && runtimeOf(model);
     const id = this.shown;
     if (!model || !rt || id === null) return;
     const obj = rt.objects[id]!;
     if (VIEWS.has(obj.kind)) {
       if (!rt.quietMode.has(id)) return;
-      const quiet = rt.quiet.has(id);
+      const quiet = !this.live;
       this.pageState({ mode: quiet ? "quiet" : "live" });
       if (!this.switch) {
-        this.switch = makeSwitch(this, () => setLive(model, id, rt.quiet.has(id)));
+        this.switch = makeSwitch(this, () => this.setLive(!this.live));
         this.append(this.switch);
       } else if (!first && this.switchQuiet === quiet) return;
       this.switchQuiet = quiet;
@@ -411,8 +475,8 @@ abstract class MtpPart extends HTMLElement {
       this.switch.title = label;
       return;
     }
-    if (!obj.in) return;
-    this.fold(obj.in.every((v) => rt.quiet.has(v)), !first);
+    if (!obj.views?.length) return;
+    this.fold(obj.views.every((v) => rt.quiet.has(v)), !first);
   }
 
   // A control unfolds by growing to its height and fading in, and folds the other way.
@@ -450,15 +514,17 @@ abstract class MtpPart extends HTMLElement {
   /** The id of the object this element shows, by its name attribute and kind. */
   protected find(rt: Runtime, kind: string): number {
     const name = this.getAttribute("name");
-    const id = name === null ? undefined : rt.doc.names[name];
-    const obj = id === undefined ? undefined : rt.objects[id];
-    if (!obj) throw new Error(`no ${kind} named ${String(name)}`);
-    if (obj.kind !== kind) throw new Error(`${String(name)} is a ${obj.kind}, not a ${kind}`);
-    this.shown = id!;
-    return id!;
+    const id = name === null ? undefined : rt.find(name, kind);
+    if (id === undefined) {
+      const other = name === null ? undefined : rt.find(name);
+      if (other === undefined) throw new Error(`no ${kind} named ${String(name)}`);
+      throw new Error(`${String(name)} is a ${rt.objects[other]!.kind}, not a ${kind}`);
+    }
+    this.shown = id;
+    return id;
   }
 
-  protected abstract setup(model: MtpModel, rt: Runtime, scheduler: Scheduler): void;
+  protected abstract setup(model: Loaded, rt: Runtime, scheduler: Scheduler): void;
   protected abstract update(): void;
 }
 
@@ -487,13 +553,12 @@ function makeSwitch(view: HTMLElement, press: () => void): HTMLButtonElement {
 /** How a writer was set off, by the reader or not (on-view), and the priority it gives, if any
  * (docs/concurrency-model.md). */
 function howOf(writer: Obj, reader: boolean): How {
-  return { reader, priority: writer.priority };
+  return { reader, priority: writer.priority ?? undefined };
 }
 
-function playerFor(rt: Runtime, writer: Obj, names: Record<string, unknown> = {}): Player | null {
-  return writer.animation === null || writer.animation === undefined
-    ? null
-    : new Player(rt, writer.animation, writer.conditions ?? [], writer.rest ?? 0, null, names);
+function playerFor(rt: Runtime, writer: Obj, names: Record<string, unknown> = {}): Player {
+  const rest = writer.kind === "play" ? (rt.value(rt.idOf(writer), "rest") as number) : 0;
+  return new Player(rt, (writer.effect ?? writer.movement)!, writer.guards ?? [], rest, null, names);
 }
 
 export class MtpCanvas extends MtpPart {
@@ -506,17 +571,17 @@ export class MtpCanvas extends MtpPart {
     return this.showings?.drawnAs(shape, attr) ?? null;
   }
 
-  protected setup(model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const canvas = this.find(rt, "canvas");
     let here = placed.get(rt);
     if (!here) placed.set(rt, (here = new Set()));
     here.add(canvas);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;
-    const drags = model.drags!;
-    const clicks = model.clicks!;
-    const releases = model.releases!;
-    const dragstarts = model.dragstarts!;
-    const dragends = model.dragends!;
+    const drags = model.drags;
+    const clicks = model.clicks;
+    const releases = model.releases;
+    const dragstarts = model.dragstarts;
+    const dragends = model.dragends;
     const showings = new Showings(rt, canvas, scheduler, () => this.redraw());
     this.showings = showings;
     const toggles = new Toggles(rt, canvas, showings);
@@ -534,7 +599,7 @@ export class MtpCanvas extends MtpPart {
       if (held) event.preventDefault();
     };
     const reaches = (id: number) =>
-      drags.draggable(id, canvas) || clicks.find(id, canvas).length > 0 || releases.find(id, canvas).length > 0 || pointer.hears(id);
+      this.awake && (drags.draggable(id, canvas) || clicks.find(id, canvas).length > 0 || releases.find(id, canvas).length > 0 || pointer.hears(id));
     const mark = () => {
       const want = selection ? `${selection.shape}` : null;
       for (const el of svg.querySelectorAll(".mtp-selected")) {
@@ -548,21 +613,23 @@ export class MtpCanvas extends MtpPart {
     // after a write, which may change what can be dragged or clicked, or on new elements.
     let shownAt = -1;
     let madeAt = -1;
-    // A quiet canvas neither pans nor zooms, so a reader scrolling past on a phone is not caught
-    // by it (the author, 2026-11-08).
-    const allows = (attr: "pan" | "zoom") => !rt.quiet.has(canvas) && Boolean(rt.value(canvas, attr));
-    let wasQuiet = rt.quiet.has(canvas);
+    // A quiet copy, and one of a canvas that is not ready, hears nothing of what the reader does in
+    // it, and neither pans nor zooms, so a reader scrolling past on a phone is not caught by it.
+    const hears = () => this.awake && !rt.unready.has(canvas);
+    const [lo, hi] = rt.objects[canvas]!.zoom!;
+    const allows = (attr: "pan" | "zoom") => hears() && (attr === "zoom" ? lo < hi : rt.value(canvas, "pan") === true);
+    let wasQuiet = !this.awake;
     // A canvas with no view box of its own shows the box of its shapes as this copy first draws
     // them, and keeps it (the author, 2026-11-16). A text's size in the scene follows the copy's
     // width on screen, so the box is worked out again once, the first time the copy has a width:
     // until then the page shows nothing of it.
-    const fits = Boolean(rt.objects[canvas]!.fit);
+    const fitting = fits(rt, canvas);
     let fitted: number[] | undefined;
     let sized = false;
     const view = () => viewOf(rt, canvas, fitted);
     this.redraw = () => {
       toggles.follow();
-      const quiet = rt.quiet.has(canvas);
+      const quiet = !this.awake;
       // Back to quiet, the reader can no longer undo a pan or zoom, so the canvas drops it.
       if (quiet && !wasQuiet) Object.assign(look, { scale: 1, dx: 0, dy: 0 });
       // Going live or back changes what its listeners hear, so what can be dragged or clicked.
@@ -572,7 +639,7 @@ export class MtpCanvas extends MtpPart {
       const action = allows("pan") || allows("zoom") || pointer.onCanvas ? "none" : "";
       if (svg.style.touchAction !== action) svg.style.touchAction = action;
       const shownBy = (k: number) => toggles.shownBy(k);
-      if (fits && !sized) {
+      if (fitting && !sized) {
         fitted ??= fitBox(rt, canvas);
         const width = svg.getBoundingClientRect?.().width ?? 0;
         if (width > 0) {
@@ -588,7 +655,8 @@ export class MtpCanvas extends MtpPart {
       if (rt.clock !== shownAt || made !== madeAt || moded) {
         for (const el of svg.querySelectorAll<SVGElement>("[data-mtp-id]")) {
           const id = Number(el.getAttribute("data-mtp-id"));
-          const cursor = drags.draggable(id, canvas) || clicks.find(id, canvas).length ? "pointer" : "";
+          const acts = hears() && (drags.draggable(id, canvas) || clicks.find(id, canvas).length > 0);
+          const cursor = acts ? "pointer" : "";
           if (el.style.cursor !== cursor) el.style.cursor = cursor;
         }
       }
@@ -661,25 +729,14 @@ export class MtpCanvas extends MtpPart {
     };
     const toScene = (event: PointerEvent): [number, number] =>
       apply(invert(view().toUser), toUser(event)) as [number, number];
-    // The reader zooms between the canvas's bounds. Zoomed in, what is shown stays inside the
-    // view box, so the reader never sees past what the author framed (the author, 2026-11-04);
-    // zoomed out past it, the view box stays inside what is shown (the author, 2026-11-08).
-    const inside = () => {
-      const [, , w, h] = view().box as [number, number, number, number];
-      const [mx, my] = [Math.abs(w - w / look.scale) / 2, Math.abs(h - h / look.scale) / 2];
-      look.dx = Math.min(Math.max(look.dx, -mx), mx);
-      look.dy = Math.min(Math.max(look.dy, -my), my);
-    };
     const zoomAbout = (at: [number, number], by: number) => {
       const [x, y, w, h] = view().box as [number, number, number, number];
       const [cx, cy] = [x + w / 2, y + h / 2];
-      const [lo, hi] = [rt.value(canvas, "zoom-min") as number, rt.value(canvas, "zoom-max") as number];
       const factor = Math.min(Math.max(look.scale * by, lo), hi) / look.scale;
       // The point under the pointer stays where it is.
       look.dx = at[0] + (cx + look.dx - at[0]) / factor - cx;
       look.dy = at[1] + (cy + look.dy - at[1]) / factor - cy;
       look.scale *= factor;
-      inside();
       zoom(rt, canvas, svg, look, fitted);
     };
     // The wheel zooms, and so does a pinch on a trackpad, which comes as a wheel with ctrl held.
@@ -712,18 +769,17 @@ export class MtpCanvas extends MtpPart {
     const grip = () => scheduler.grip(drags, howOf(drags.listener!, true), () => drags.cancel());
     const dragTo = (at: [number, number]) => scheduler.instant(drags, { ...howOf(drags.listener!, true), held: true }, () => drags.move(at));
     const play = (event: PointerEvent, listeners: Obj[]) => {
-      if (listeners.length === 0) return;
+      if (listeners.length === 0 || !hears()) return;
       const at = toScene(event);
       for (const listener of listeners) {
-        const player = playerFor(rt, listener, pointerNames(rt, listener, at, unitsPerPx()));
-        if (player) scheduler.start(player, listener, howOf(listener, true));
+        scheduler.start(playerFor(rt, listener, pointerNames(rt, listener, at, unitsPerPx())), listener, howOf(listener, true));
       }
     };
     // on-enter, on-leave and on-pointermove. A finger has no hover, so a tap enters a shape and
     // it stays entered until the reader presses elsewhere, here or anywhere on the page.
     const follow = (event: PointerEvent, hit: number | null) => {
       play(event, pointer.onto(hit));
-      pointer.move(toScene(event), unitsPerPx(), (_targets, l, write) => scheduler.instant(l, { ...howOf(l, true), held: true }, write));
+      if (hears()) pointer.move(toScene(event), unitsPerPx(), (l, write) => scheduler.instant(l, { ...howOf(l, true), held: true }, write));
     };
     const deselect = () => {
       if (selection === null) return;
@@ -753,7 +809,7 @@ export class MtpCanvas extends MtpPart {
       if (touch && event.isPrimary) {
         press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: toScene(event), moved: false };
       }
-      if (pressed !== null && drags.grab(pressed, toScene(event), canvas)) {
+      if (pressed !== null && hears() && drags.grab(pressed, toScene(event), canvas)) {
         // The drag is a running writer of its targets from its first move to the release
         // (mtp-vs5d): a grab that changes nothing writes nothing (the author, 2026-11-12).
         gripped = false;
@@ -799,7 +855,6 @@ export class MtpCanvas extends MtpPart {
         const upp = unitsPerPx();
         look.dx -= (event.clientX - was[0]) * upp;
         look.dy -= (event.clientY - was[1]) * upp;
-        inside();
         // A pan keeps the scale, so the shapes, whose text sizes follow the scale, stay as
         // drawn: only the view box moves.
         svg.setAttribute("viewBox", lookBox(view().box, look).join(" "));
@@ -897,7 +952,7 @@ class Toggles {
   }
 
   private now(): number[][] {
-    return itemsOf(this.rt.objects[this.canvas]!).map((item) => shapesOf(this.rt.evaluate(item)));
+    return this.rt.objects[this.canvas]!.items!.map((item) => shapesOf(this.rt.evaluate(item)));
   }
 
   private keys(order: number[][]): Set<string> {
@@ -909,8 +964,7 @@ class Toggles {
     const now = this.now();
     const wanted = this.keys(now);
     if (this.showings.any) {
-      const bare = (this.rt.objects[this.canvas]!.shows ?? []).filter((s): s is number => typeof s === "number");
-      this.showings.follow(new Set([...bare, ...now.flat()]));
+      this.showings.follow(new Set(now.flat()));
     }
     const held = (key: string) => this.showings.holds(Number(key.slice(key.indexOf(":") + 1)));
     for (const [key, on] of this.shown) if (!on && !wanted.has(key) && !held(key)) this.shown.delete(key);
@@ -936,16 +990,16 @@ class Toggles {
 export class MtpReadout extends MtpPart {
   private say: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime): void {
+  protected setup(_model: Loaded, rt: Runtime): void {
     const readout = this.find(rt, "readout");
     // A text node of its own, so that the view's switch beside it stays.
     const text = document.createTextNode("");
     this.present(text);
     this.say = () => {
-      text.data = String(rt.value(readout, "value"));
+      text.data = String(rt.value(readout, "value") ?? "");
       for (const [part, css] of Object.entries(fontCss(rt, readout))) this.style.setProperty(`font-${part}`, css);
-      const size = (rt.value(readout, "font") as Record<string, unknown> | null)?.size;
-      if (typeof size === "number") this.style.setProperty("font-size", `${size}px`);
+      const size = readoutSize(rt, readout);
+      if (size !== null) this.style.setProperty("font-size", `${size}px`);
       else this.style.removeProperty("font-size");
     };
     this.say();
@@ -1015,51 +1069,60 @@ export class MtpDisplay extends MtpPart {
   latex = "";
   private show: () => void = () => {};
 
-  protected setup(model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const display = this.find(rt, "display");
     const view = rt.objects[display]!;
-    const formula = rt.objects[view.formula!]!;
-    const terms = (formula.members ?? []).map((id) => ({ id, name: rt.objects[id]!.term! }));
-    const clicks = model.clicks!;
-    const hovers = (kind: string, id: number) =>
-      rt.objects.filter((o) => o.kind === kind && o.shape === id && heardIn(o, display, rt) && holds(rt, o.active));
-    const play = (listeners: Obj[]) => {
-      for (const listener of listeners) {
-        const player = playerFor(rt, listener);
-        if (player) scheduler.start(player, listener, howOf(listener, true));
-      }
+    const terms = rt.objects.flatMap((o, id) => (o.kind === "term" ? [{ id, name: o.name! }] : []));
+    // The formula that the display shows now, and its terms.
+    const formula = (): number | null => (rt.evaluate(view.formula!) as Ref | null)?.id ?? null;
+    const termsOf = (f: number) => {
+      const inside = (id: number): boolean => rt.parent(id) === f || (rt.parent(id) !== null && inside(rt.parent(id)!));
+      return terms.filter((t) => inside(t.id));
     };
-    const block = view.as !== "inline";
+    const clicks = model.clicks;
+    const hovers = (kind: string, id: number) =>
+      rt.objects.filter((o) => o.kind === kind && o.source === id && this.awake && heardIn(o, display, rt) && holds(rt, o, "active"));
+    const play = (listeners: Obj[]) => {
+      for (const listener of listeners) scheduler.start(playerFor(rt, listener), listener, howOf(listener, true));
+    };
+    const block = rt.value(display, "kind") !== "inline";
     this.style.display = block ? "block" : "inline";
     // Each term's element and its box before any adornment, in MathJax's units: 1000 an em.
     let marked = new Map<number, { el: SVGGElement; box: DOMRect | null }>();
-    const wanted = () =>
-      latexOf(
-        formula.tex!,
+    const wanted = () => {
+      const f = formula();
+      if (f === null) return "";
+      const named = new Map(termsOf(f).map((t) => [t.name, t.id]));
+      return latexOf(
+        String(rt.value(f, "tex")),
+        // The tex of a term stands in place of what the string marks only when the term has its own.
         (name) => {
-          const t = terms.find((x) => x.name === name);
-          return t && rt.objects[t.id]!.attrs?.tex ? String(rt.value(t.id, "tex")) : undefined;
+          const id = named.get(name);
+          return id !== undefined && rt.objects[id]!.replaces ? String(rt.value(id, "tex") ?? "") : undefined;
         },
         (name) => {
-          const t = terms.find((x) => x.name === name);
-          return t === undefined || Boolean(rt.value(t.id, "exists"));
+          const id = named.get(name);
+          return id === undefined || rt.exists(id);
         },
       );
+    };
     const render = () => {
       this.latex = wanted();
       const node = typeset(this.latex, block);
       this.present(node);
       marked = new Map();
-      for (const { id, name } of terms) {
+      const f = formula();
+      for (const { id, name } of f === null ? [] : termsOf(f)) {
         const el = node.querySelector(`.${termClass(name)}`) as SVGGElement | null;
         if (!el) continue;
         el.setAttribute("data-mtp-id", String(id));
         marked.set(id, { el, box: typeof el.getBBox === "function" ? el.getBBox() : null });
         el.addEventListener("click", (event) => {
+          if (!this.awake) return;
           const listeners = clicks.find(id, display);
           play(listeners);
           // An enclosing term hears the click too, unless this one stops it.
-          if (listeners.some((l) => holds(rt, l["stop-propagation"], false))) event.stopPropagation();
+          if (listeners.some((l) => holds(rt, l, "stop-propagation"))) event.stopPropagation();
         });
         el.addEventListener("pointerenter", () => play(hovers("on-enter", id)));
         el.addEventListener("pointerleave", () => play(hovers("on-leave", id)));
@@ -1073,7 +1136,7 @@ export class MtpDisplay extends MtpPart {
         if (fill === null || fill === undefined) el.style.removeProperty("color");
         else el.style.color = String(fill);
         el.style.opacity = String(rt.value(id, "opacity"));
-        el.style.cursor = clicks.find(id, display).length ? "pointer" : "";
+        el.style.cursor = this.awake && clicks.find(id, display).length ? "pointer" : "";
         let rect = el.querySelector(":scope > rect.mtp-term-box");
         if (!rect) {
           rect = document.createElementNS(SVG_NS, "rect");
@@ -1185,147 +1248,26 @@ function usable(rt: Runtime, id: number): boolean {
 
 /** Whether a writer is active, so it can be triggered: always, unless its active is false. */
 function activeOf(rt: Runtime, id: number): boolean {
-  const active = rt.objects[id]!.active;
-  return active === null || active === undefined || Boolean(rt.evaluate(active));
+  return rt.value(id, "active") === true;
 }
 
 export class MtpSlider extends MtpPart {
   private follow: () => void = () => {};
-  private gate: () => void = () => {};
-  private named: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "slider");
-    // A slider that names its target is a jumper (docs/spec/controls.md). One with an animation
-    // is of the older form, which the runtime still reads.
-    const target = rt.objects[id]!.target;
-    if (target) {
-      this.follow = trackControl(this, rt, scheduler, id, [target], (state) => this.pageState(state));
-      return;
-    }
-    const player = playerFor(rt, rt.objects[id]!);
-    const how = howOf(rt.objects[id]!, true);
-    const input = document.createElement("input");
-    input.type = "range";
-    const stops = rt.objects[id]!.attrs?.stops ? (rt.value(id, "stops") as number) : null;
-    // With (stops n) the knob stops at n evenly spaced stops.
-    input.min = "0";
-    input.max = stops === null ? "1000" : String(stops - 1);
-    input.step = "1";
-    input.value = String(Math.round((rt.value(id, "position") as number) * Number(input.max)));
-    // How far along the knob is, which fills the track up to it.
-    const fill = () => input.style.setProperty("--u", String(Number(input.value) / Number(input.max)));
-    fill();
-    input.addEventListener("input", () => {
-      if (!usable(rt, id)) return;
-      const u = Number(input.value) / Number(input.max);
-      const write = () => {
-        player?.scrub(u);
-        rt.write(id, "position", u);
-      };
-      if (cut || (player && !scheduler.instant(this, how, write))) {
-        // Refused, or cancelled while held: the knob goes back to where it was.
-        input.value = String(Math.round((rt.value(id, "position") as number) * Number(input.max)));
-        fill();
-        return;
-      }
-      if (!player) write();
-      fill();
-    });
-    input.addEventListener("change", () => player?.release());
-    // A slider follows its target: when another writer changes the one variable or attribute its animation
-    // moves, the knob goes to the position whose value is closest (reference.md, "Controls").
-    let scrubbing = false;
-    // A press on the track or the knob through the release is one gesture, triggered by the press
-    // (the author, 2026-11-13): its first write jumps to the pressed point. Cancelled while held,
-    // it writes nothing more until the release. An arrow key is a trigger of the reader's of its
-    // own, an animation of one move that takes no time.
-    let cut = false;
-    const release = () => {
-      if (!scrubbing) return;
-      scrubbing = false;
-      cut = false;
-      scheduler.letGo(this);
-      this.gate();
-      window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", release);
-    };
-    input.addEventListener("pointerdown", () => {
-      scrubbing = true;
-      cut = false;
-      this.gate();
-      if (player && usable(rt, id)) scheduler.grip(this, how, () => (cut = true));
-      // The release may come anywhere on the page, so the window hears it too.
-      window.addEventListener("pointerup", release);
-      window.addEventListener("pointercancel", release);
-    });
-    input.addEventListener("pointerup", release);
-    input.addEventListener("pointercancel", release);
-    this.follow = () => {
-      if (scrubbing || !player || player.targets.length !== 1) return;
-      const [tid, tattr] = player.targets[0]!.split(":");
-      const now = rt.value(Number(tid), tattr === "" ? null : tattr!);
-      const max = Number(input.max);
-      let best = Number(input.value);
-      let gap = Infinity;
-      const values = player.valuesAt(max);
-      for (let n = 0; n <= max; n++) {
-        const d = distance(values[n], now);
-        if (d < gap) [best, gap] = [n, d];
-      }
-      input.value = String(best);
-      fill();
-      rt.write(id, "position", best / max);
-    };
-    this.follow();
-    input.dataset.mtpInput = "track";
-    this.gate = () => {
-      input.disabled = !usable(rt, id);
-      this.pageState({ inactive: !activeOf(rt, id), held: scrubbing });
-    };
-    this.gate();
-    // The label follows what it is given, as anything bound does.
-    const text = labelPart(rt, id);
-    this.named = text.follow;
-    // The label sits above the track: a label whose width changes as it follows its value would
-    // otherwise move the track under the pointer while it drags.
-    const label = document.createElement("label");
-    label.append(text.node, input);
-    // Round values across the range the knob covers, each where the knob gives it. The labels
-    // are drawn from data-value, so the control's text stays its label.
-    const ticks = player ? placeTicks((u) => player.valueAt(u)) : [];
-    if (ticks.length) {
-      const row = document.createElement("div");
-      row.className = "mtp-ticks";
-      row.setAttribute("aria-hidden", "true");
-      for (const t of ticks) {
-        const mark = document.createElement("span");
-        mark.dataset.value = String(t.value);
-        mark.style.setProperty("--u", String(Number(t.u.toFixed(6))));
-        row.append(mark);
-      }
-      label.append(row);
-    }
-    this.replaceChildren(label);
+    this.follow = trackControl(this, rt, scheduler, id, [rt.objects[id]!.target!], (state) => this.pageState(state));
   }
 
   protected update(): void {
     this.follow();
-    this.gate();
-    this.named();
   }
-}
-
-function distance(a: unknown, b: unknown): number {
-  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b);
-  if (Array.isArray(a) && Array.isArray(b)) return Math.hypot(...a.map((x: number, i) => x - (b[i] as number)));
-  return a === b ? 0 : 1;
 }
 
 export class MtpButton extends MtpPart {
   private gate: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "button");
     const button = document.createElement("button");
     const text = labelPart(rt, id);
@@ -1333,8 +1275,7 @@ export class MtpButton extends MtpPart {
     // A press plays the animation from the start; a press while it runs starts it again.
     button.addEventListener("click", () => {
       if (!usable(rt, id)) return;
-      const player = playerFor(rt, rt.objects[id]!);
-      if (player) scheduler.start(player, this, howOf(rt.objects[id]!, true));
+      scheduler.start(playerFor(rt, rt.objects[id]!), this, howOf(rt.objects[id]!, true));
     });
     button.dataset.mtpInput = "button";
     this.gate = () => {
@@ -1437,14 +1378,10 @@ export class MtpPlay extends MtpPart {
     this.unwatch();
   }
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "play");
     const obj = rt.objects[id]!;
     const layout = playerFor(rt, obj);
-    if (!layout) {
-      this.replaceChildren();
-      return;
-    }
     const split = Boolean(rt.value(id, "buttons"));
     const all = layout.spans;
     const n = all.length;
@@ -1466,7 +1403,7 @@ export class MtpPlay extends MtpPart {
     const go = (j: number) => {
       if (!usable(rt, id)) return;
       moves(rt, id, this);
-      player = playerFor(rt, obj)!;
+      player = playerFor(rt, obj);
       starts.started(j + 1);
       scheduler.start(player, this, how, all[j]!.start, () => layout.setState(j));
       this.refresh();
@@ -1613,7 +1550,7 @@ export class MtpPlay extends MtpPart {
         h.moved = true;
         dragging = true;
         moves(rt, id, this);
-        player = playerFor(rt, obj)!;
+        player = playerFor(rt, obj);
         scheduler.scrub(player, this, how, () => {
           h.cut = true;
           dragging = false;
@@ -1724,14 +1661,10 @@ export class MtpStepper extends MtpPart {
     this.onPage = null;
   }
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "stepper");
     const obj = rt.objects[id]!;
     const layout = playerFor(rt, obj);
-    if (!layout) {
-      this.replaceChildren();
-      return;
-    }
     const all = layout.spans;
     const n = all.length;
     const how = howOf(obj, true);
@@ -1743,7 +1676,7 @@ export class MtpStepper extends MtpPart {
     const go = (i: number) => {
       if (!usable(rt, id) || i < 1 || i > n) return;
       moves(rt, id, this);
-      player = playerFor(rt, obj)!;
+      player = playerFor(rt, obj);
       player.holdFrom(i);
       starts.started(i);
       scheduler.start(player, this, how, all[i - 1]!.start, () => layout.setState(i - 1), all[i - 1]!.end);
@@ -1847,54 +1780,32 @@ export class MtpStepper extends MtpPart {
 }
 
 export class MtpToggle extends MtpPart {
-  private input: HTMLInputElement | null = null;
   private show: () => void = () => {};
   private named: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "toggle");
     const obj = rt.objects[id]!;
     // A toggle always writes a bool variable or attribute (mtp-0lzp).
     const target = obj.target!;
     const input = document.createElement("input");
     input.type = "checkbox";
-    // Each shape at any depth of a group that the toggle writes (Rule spreads).
-    const members =
-      rt.objects[target[0]]!.kind === "group"
-        ? rt.holders(target[0], target[1]).filter((m) => rt.has(m, target[1]!))
-        : null;
     input.dataset.mtpInput = "box";
+    const values = () => valuesOf(rt, target).map(Boolean);
     this.show = () => {
       input.disabled = !usable(rt, id);
       this.pageState({ inactive: !activeOf(rt, id) });
-      if (members) {
-        const values = members.map((m) => Boolean(rt.value(m, target[1])));
-        // A mixed state when the members differ.
-        input.indeterminate = values.some(Boolean) && !values.every(Boolean);
-        input.checked = values.every(Boolean);
-      } else {
-        input.checked = Boolean(rt.value(id, "value"));
-      }
+      const now = values();
+      // A mixed state when the containers differ.
+      input.indeterminate = now.some(Boolean) && !now.every(Boolean);
+      input.checked = now.length > 0 && now.every(Boolean);
     };
     input.addEventListener("change", () => {
-      if (!usable(rt, id)) {
-        this.show();
-        return;
-      }
-      // A click writes (not TARGET) (docs/spec/controls.md, rule toggle), and on a mixed toggle
-      // sets every member to true.
-      const v = members ? input.indeterminate || input.checked : !rt.value(id, "value");
-      const how = howOf(obj, true);
-      const player = playerFor(rt, obj);
-      // One effect (the author, 2026-11-13): the flip, a move that takes no time, then the
-      // toggle's animation, so the toggle owns its bool until the animation ends. Each write is
-      // decided as any writer's is: a flip that is rejected leaves the box as the bool is.
-      const flip = () => rt.write(target[0], target[1], v);
-      if (player) scheduler.start(player, this, how, 0, flip);
-      else scheduler.instant(this, how, flip);
+      // A click writes false when every container holds true, and true otherwise (rule toggle).
+      const now = values();
+      if (usable(rt, id)) jumpTo(rt, scheduler, this, obj, target, !(now.length > 0 && now.every(Boolean)));
       this.show();
     });
-    this.input = input;
     this.show();
     // The label follows what it is given, as anything bound does.
     const text = labelPart(rt, id);
@@ -1913,7 +1824,6 @@ export class MtpToggle extends MtpPart {
 // The jumpers (docs/spec/controls.md, rule jumpers-and-movers): each writes one value to its
 // target by a jump each time the reader acts on it, and always shows the target's value.
 
-type Target = [number, string | null];
 type PageState = (state: Record<string, string | boolean>) => void;
 
 // Ids for the parts that refer to each other, such as a box and its label.
@@ -1928,24 +1838,34 @@ const REFUSED_MS = 1500;
 // The half width of a thumb: its center runs from this far in from each end of a track.
 const THUMB_HALF = 8;
 
-/** The type of a target, as written in the .mtpc. */
-function targetType(rt: Runtime, [id, attr]: Target): Type {
-  return rt.typeOf(rt.holders(id, attr)[0] ?? id, attr) ?? "real";
+/** The containers that a target stands for: a spread such as g.r has one for each shape that it writes
+ * to (docs/spec/scene.md, rule spreads). */
+function containersOf(rt: Runtime, target: Target[]): Target[] {
+  return target.flatMap(([id, attr]) => rt.holders(id, attr).map((h): Target => [h, attr]));
 }
 
-/** The numbers held by the containers of a target. A spread such as g.r has one container for
- * each shape that it writes to (docs/spec/scene.md, rule spreads), and rt.value cannot read it. */
-function numbersOf(rt: Runtime, [id, attr]: Target): number[] {
-  return rt
-    .holders(id, attr)
-    .map((h) => rt.value(h, attr))
+/** The type of the containers of a target. */
+function targetType(rt: Runtime, target: Target[]): Type {
+  const [id, attr] = containersOf(rt, target)[0] ?? target[0]!;
+  return rt.typeOf(id, attr) ?? "real";
+}
+
+/** The values of the containers of a target, those of an entry that does not exist left out. */
+function valuesOf(rt: Runtime, target: Target[]): unknown[] {
+  return containersOf(rt, target).flatMap(([id, attr]) => (rt.exists(id) ? [rt.value(id, attr)] : []));
+}
+
+/** The numbers held by the containers of a target. */
+function numbersOf(rt: Runtime, target: Target[]): number[] {
+  return valuesOf(rt, target)
+    .map(toReal)
     .filter((v): v is number => typeof v === "number");
 }
 
 /** The number that every container of a target holds, or null while they hold different numbers
  * (docs/spec/controls.md, rules slider-and-dial and number-field). Gives the fallback when no
  * container holds a number. */
-function sharedNumber(rt: Runtime, target: Target, fallback: number): number | null {
+function sharedNumber(rt: Runtime, target: Target[], fallback: number): number | null {
   const values = numbersOf(rt, target);
   if (values.length === 0) return fallback;
   return values.every((v) => v === values[0]) ? values[0]! : null;
@@ -1957,27 +1877,20 @@ const MIXED = Symbol("mixed");
 /** The value that every container of a target holds, or MIXED while they hold different values
  * (docs/spec/controls.md, rules select-options, multi-select and text-field). A container in a
  * copy of a foreach that does not exist now is left out. */
-function sharedValue(rt: Runtime, [id, attr]: Target): unknown {
-  const holders = rt.holders(id, attr);
-  if (holders.length === 1 && holders[0] === id) return rt.value(id, attr);
-  const values = holders.filter((h) => rt.exists(h)).map((h) => rt.value(h, attr));
+function sharedValue(rt: Runtime, target: Target[]): unknown {
+  const values = valuesOf(rt, target);
   if (values.length === 0) return null;
   return values.every((v) => equal(v, values[0])) ? values[0] : MIXED;
 }
 
-/** A value brought into the writer's guards on its target (docs/spec/well-formedness.md, rule
- * writer-guards). */
-function guarded(rt: Runtime, writer: Obj, [id, attr]: Target, v: unknown): unknown {
-  if (typeof v !== "number") return v;
-  let x = v;
-  for (const c of writer.conditions ?? []) if (c.target[0] === id && c.target[1] === attr) x = rt.clamp(c, x);
-  return x;
-}
-
 /** One jump of a control's target, decided as every write of a writer is (docs/concurrency-model.md).
  * Gives false when the write was rejected. */
-function jumpTo(rt: Runtime, scheduler: Scheduler, source: object, writer: Obj, target: Target, v: unknown): boolean {
-  return scheduler.instant(source, howOf(writer, true), () => rt.write(target[0], target[1], guarded(rt, writer, target, v)));
+function jumpTo(rt: Runtime, scheduler: Scheduler, source: object, writer: Obj, target: Target[], v: unknown): boolean {
+  return scheduler.instant(source, howOf(writer, true), () =>
+    rt.together(() => {
+      for (const [id, attr] of target) rt.write(id, attr, guarded(rt, writer.guards ?? [], id, attr, v));
+    }),
+  );
 }
 
 /**
@@ -2105,7 +2018,7 @@ function tickRow(): { row: HTMLDivElement; set: (s: Scale, values: number[]) => 
  * step it. A range slider's thumb dragged into the other stops there. Gives what brings it up to
  * date.
  */
-function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: number, targets: Target[], state: PageState): () => void {
+function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: number, targets: Target[][], state: PageState): () => void {
   const obj = rt.objects[id]!;
   const ranged = targets.length === 2;
   const label = labelSpan(rt, id);
@@ -2216,7 +2129,7 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
 export class MtpRangeSlider extends MtpPart {
   private refresh: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "range-slider");
     const obj = rt.objects[id]!;
     this.refresh = trackControl(this, rt, scheduler, id, [obj.low!, obj.high!], (state) => this.pageState(state));
@@ -2246,7 +2159,7 @@ function onRing(f: number, r = RING_R): [number, number] {
 export class MtpDial extends MtpPart {
   private refresh: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "dial");
     const obj = rt.objects[id]!;
     const target = obj.target!;
@@ -2373,7 +2286,7 @@ export class MtpDial extends MtpPart {
 export class MtpNumberField extends MtpPart {
   private refresh: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "number-field");
     const obj = rt.objects[id]!;
     const target = obj.target!;
@@ -2572,7 +2485,7 @@ export class MtpNumberField extends MtpPart {
 export class MtpTextField extends MtpPart {
   private refresh: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "text-field");
     const obj = rt.objects[id]!;
     const target = obj.target!;
@@ -2643,11 +2556,11 @@ interface Choice {
 
 function choicesOf(rt: Runtime, obj: Obj): Choice[] {
   return (obj.options ?? []).map((o) => {
-    const value = () => rt.evaluate(o.value);
+    const value = () => rt.held(o.value);
     const label = o.label;
-    const shown = label ? () => String(rt.evaluate(label)) : () => literal(value(), o.value.type, (t) => rt.core(t));
-    const copy = o["copy-exists"];
-    return { value, text: () => textPart(shown), exists: copy ? () => rt.evaluate(copy) === true : () => true };
+    const shown = label ? () => String(rt.held(label)) : () => literal(value(), o.value.type, (t) => rt.core(t));
+    const { exists } = o;
+    return { value, text: () => textPart(shown), exists: exists ? () => rt.held(exists) === true : () => true };
   });
 }
 
@@ -2706,10 +2619,10 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
     const v = choices[i]!.value();
     scheduler.instant(part, howOf(obj, true), () =>
       rt.together(() => {
-        for (const h of rt.holders(target[0], target[1])) {
-          const now = rt.value(h, target[1]);
+        for (const [h, attr] of containersOf(rt, target)) {
+          const now = rt.value(h, attr);
           const held = Array.isArray(now) ? now : [];
-          if (!held.some((x) => equal(x, v))) rt.write(h, target[1], toggled(i, held));
+          if (!held.some((x) => equal(x, v))) rt.write(h, attr, toggled(i, held));
         }
       }),
     );
@@ -2948,7 +2861,7 @@ const CHEVRON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l
 export class MtpSelect extends MtpPart {
   private refresh: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "select");
     this.refresh = choiceControl(this, rt, scheduler, id, false, (state) => this.pageState(state));
   }
@@ -2961,7 +2874,7 @@ export class MtpSelect extends MtpPart {
 export class MtpMultiSelect extends MtpPart {
   private refresh: () => void = () => {};
 
-  protected setup(_model: MtpModel, rt: Runtime, scheduler: Scheduler): void {
+  protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "multi-select");
     this.refresh = choiceControl(this, rt, scheduler, id, true, (state) => this.pageState(state));
   }

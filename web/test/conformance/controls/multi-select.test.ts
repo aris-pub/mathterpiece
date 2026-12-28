@@ -1,4 +1,5 @@
 // Conformance tests of the rule multi-select (docs/spec/controls.md).
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import { compile } from "../compile.ts";
 import { control, input, mtpc, page, str, valueOf, variable } from "./shared.ts";
@@ -82,7 +83,7 @@ describe("rule multi-select: a multi-select whose target stands for several cont
     const lines = `(polyline a (points {${lists[0]}})) (polyline b (points {${lists[1]}}))`;
     const source = `(scene sc (group g ${lines})) (multi-select shown g.points (kind 'buttons') (opt [0 0]) (opt [1 1]) (opt [2 2]))`;
     const model = page(`<mtp-multi-select model="m" name="shown"></mtp-multi-select>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     return { rt, lists: () => ["a", "b"].map((n) => rt.value(rt.id(n), "points")) };
   }
   const chosen = () => [1, 2, 3].map((i) => option(i).getAttribute("aria-pressed") === "true");

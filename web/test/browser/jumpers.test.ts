@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { cdp } from "vitest/browser";
 import type { Doc } from "../../src/doc.ts";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 
 define();
 
@@ -65,7 +65,7 @@ describe("the jumpers in a browser", () => {
     expect([box(thumb).width, box(thumb).height]).toEqual([16, 16]);
     expect(center(thumb)[0]).toBeCloseTo(t.left + 8 + 0.25 * (t.width - 16), 0);
     await tap([t.left + 8 + 0.75 * (t.width - 16), t.top + t.height / 2]);
-    expect(model.runtime!.value(0, null) as number).toBeCloseTo(0.75, 1);
+    expect(runtimeOf(model)!.value(0, null) as number).toBeCloseTo(0.75, 1);
     expect(document.activeElement).toBe(thumb);
   });
 
@@ -82,7 +82,7 @@ describe("the jumpers in a browser", () => {
     expect(center(thumb)[0]).toBeCloseTo(s.left + s.width / 2, 0);
     expect(center(thumb)[1]).toBeCloseTo(s.top + s.height / 2 - r, 0);
     await tap([s.left + s.width / 2 + r, s.top + s.height / 2]);
-    expect(model.runtime!.value(0, null)).toBe(90);
+    expect(runtimeOf(model)!.value(0, null)).toBe(90);
     expect(center(thumb)[0]).toBeCloseTo(s.left + s.width / 2 + r, 0);
     expect(document.querySelectorAll("mtp-dial .mtp-tick").length).toBe(24);
   });
@@ -127,7 +127,7 @@ describe("the jumpers in a browser", () => {
     const list = document.querySelector("mtp-select .mtp-listbox")!;
     expect(box(list).top).toBeGreaterThanOrEqual(box(button).bottom);
     await tap(center(document.querySelectorAll("mtp-select .mtp-option")[1]!));
-    expect(model.runtime!.value(0, null)).toBe("b");
+    expect(runtimeOf(model)!.value(0, null)).toBe("b");
     expect(getComputedStyle(list).display).toBe("none");
   });
 
@@ -165,7 +165,7 @@ describe("the jumpers in a browser", () => {
     // A press on the drawn box reaches the native checkbox through its label.
     const b = box(label);
     await tap([b.left + 8, b.top + b.height / 2]);
-    expect(model.runtime!.value(0, null)).toBe(true);
+    expect(runtimeOf(model)!.value(0, null)).toBe(true);
     expect(input.checked).toBe(true);
     expect(drawn().backgroundColor).toBe(HILITE);
     expect(drawn().borderTopColor).toBe(ACTIVE);
@@ -211,7 +211,7 @@ describe("the jumpers in a browser", () => {
     expect(getComputedStyle(second!, "::after").content).toBe("none");
     const b = box(second!);
     await tap([b.left + 8, b.top + b.height / 2]);
-    expect(model.runtime!.value(0, null)).toBe("b");
+    expect(runtimeOf(model)!.value(0, null)).toBe("b");
     expect(getComputedStyle(second!, "::before").borderTopColor).toBe(ACTIVE);
   });
 });

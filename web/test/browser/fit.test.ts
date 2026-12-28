@@ -1,7 +1,7 @@
 // A canvas with no view box counts a text by its size as the page draws it, which only a real
 // browser can measure (docs/spec/page-interface.md, "The view box of a canvas").
 import { describe, expect, it } from "vitest";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import { doc } from "../helpers.ts";
 
 define();
@@ -20,7 +20,7 @@ const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnima
 // How far the text's box on screen is inside its canvas's on each side, in pixels.
 function inside(copy: Element, model: MtpModel): { left: number; right: number; top: number; bottom: number; width: number } {
   const svg = copy.querySelector("svg")!.getBoundingClientRect();
-  const t = copy.querySelector(`[data-mtp-id="${model.runtime!.id("t")}"]`)!.getBoundingClientRect();
+  const t = copy.querySelector(`[data-mtp-id="${runtimeOf(model)!.id("t")}"]`)!.getBoundingClientRect();
   return { left: t.left - svg.left, right: svg.right - t.right, top: t.top - svg.top, bottom: svg.bottom - t.bottom, width: svg.width };
 }
 

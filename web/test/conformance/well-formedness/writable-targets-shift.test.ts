@@ -2,7 +2,7 @@
 // stands for several containers: the shift of a shape is its shift-x and its shift-y
 // (docs/spec/data-model.md, the part "Objects").
 import { describe, expect, it } from "vitest";
-import { type MtpCanvas, type MtpModel, define, frames, markSeen } from "../../../src/elements.ts";
+import { type MtpCanvas, type MtpModel, define, frames, markSeen, runtimeOf } from "../../../src/elements.ts";
 import { Player } from "../../../src/player.ts";
 import type { Runtime } from "../../../src/runtime.ts";
 import { compile, live } from "../compile.ts";
@@ -73,7 +73,7 @@ describe("rule writable-targets: an on-show that moves the shift of its shape", 
         "(canvas v (when show c) (on-show c (at-once (move c.drawn (to 1) (duration 0))\n" +
         "  (move c.opacity (to 1) (duration 0)) (move c.shift (from [-4 0]) (duration 1)))))",
     );
-    const rt = model.runtime as Runtime;
+    const rt = runtimeOf(model) as Runtime;
     const canvas = document.querySelector("mtp-canvas") as MtpCanvas;
     markSeen(canvas);
     pass(0.05);

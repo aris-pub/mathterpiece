@@ -1,4 +1,5 @@
 // Conformance tests of the rule toggle (docs/spec/controls.md).
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import { control, input, mtpc, page, str, valueOf, variable } from "./shared.ts";
 
@@ -31,7 +32,7 @@ describe("rule toggle: a toggle shows its target in a checkbox, and a click writ
 
   it("holds no value of its own: it shows the target's value when another writer changes it", () => {
     const model = toggle(false);
-    model.runtime!.write(0, null, true);
+    runtimeOf(model)!.write(0, null, true);
     expect(box().checked).toBe(true);
     box().click();
     expect(valueOf(model, "b")).toBe(false);

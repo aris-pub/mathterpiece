@@ -2,7 +2,7 @@
 // leaves the CSS transforms of the HTML elements around an SVG out of getScreenCTM (WebKit bug
 // 308970), so each test also runs with a getScreenCTM that keeps only the translation.
 import { afterEach, describe, expect, it } from "vitest";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import { doc } from "../helpers.ts";
 
 define();
@@ -49,7 +49,7 @@ for (const ios of [false, true]) {
       it(`drags a shape to stay under the pointer when ${name}`, async () => {
         if (ios) likeIos26();
         const { model, svg } = await open("page", transform);
-        const rt = model.runtime!;
+        const rt = runtimeOf(model)!;
         const dot = () => document.querySelector(`[data-mtp-id="${rt.id("dot")}"]`)!;
         const [x, y] = center(dot());
         dot().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));

@@ -1,28 +1,12 @@
-// The live model: reads an .mtpc (docs/mtpc.md), turns each expression into a function once,
-// and holds the value of every variable and attribute. A write changes a free one and forgets
-// only what depends on it; a bound one is computed again the next time it is read (data-model.md, "How reactivity
-// works"). The compiler has proved every type, so nothing here checks or converts one.
-import { arcBox } from "./arc.ts";
-import { curveBox } from "./curve.ts";
-import {
-  BUILTINS,
-  Complex,
-  LIMIT,
-  Ref,
-  Tagged,
-  Undefined,
-  apply,
-  compose,
-  equal,
-  exactly,
-  light,
-  pointsMean,
-  roundHalfAway,
-  scaledProduct,
-  wrapInto,
-} from "./builtins.ts";
-import type { Clamp, Doc, Expr, Obj, Attribute, Type } from "./doc.ts";
-import { isBound, isStart } from "./doc.ts";
+// The live model (docs/spec/world-model.md): turns each expression of a .mtpc into a function once,
+// and holds the value of every variable and attribute. A write changes a free one and forgets only
+// what depends on it, and a bound one is computed again the next time that it is read
+// (docs/spec/reactivity.md). The compiler has proved every type, so nothing here checks one.
+import { BUILTINS, Complex, LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, pointsMean, roundHalfAway, scaledProduct, wrapInto } from "./builtins.ts";
+import { type Geometry, type Bounds, boundsOf, cutTo, union } from "./bounds.ts";
+import { channels, light, readColor } from "./colors.ts";
+import type { Attribute, Doc, Expr, GroupParts, Guard, MoveParts, Obj, Param, Target, Type } from "./doc.ts";
+import { isFixed } from "./doc.ts";
 import { cssVariable } from "./css.ts";
 import * as exact from "./exact.ts";
 import { isBig, toExact, toReal, type Exact } from "./exact.ts";
@@ -31,7 +15,8 @@ import { shuffle, unit } from "./random.ts";
 
 export { cssVariable };
 
-// What an instance gives its members and reads from them, as a group does.
+// What a shape declared with a motif sets on the shapes of its body and reads from them, as a group
+// does (docs/spec/scene.md, rule motif-shapes).
 const SPREAD = new Set([
   "fill",
   "stroke",
@@ -46,44 +31,29 @@ const SPREAD = new Set([
   "drawn",
   "pointer-events",
 ]);
-const SHAPES = new Set([
-  "circle",
-  "rect",
-  "ellipse",
-  "line",
-  "triangle",
-  "polyline",
-  "polygon",
-  "curve",
-  "arc",
-  "ring",
-  "text",
-  "group",
-  "instance",
-]);
-// The shapes whose position is the mean of their list of points (mtp-4nt).
+/** The kinds of group (docs/spec/scene.md, rule collection-signatures). */
+export const GROUPS = new Set(["group", "row", "column"]);
+const FRAME = new Set(["shift-x", "shift-y", "rotate", "scale-x", "scale-y"]);
+// The shapes whose position is the mean of their list of points.
 const THROUGH_POINTS = new Set(["polyline", "polygon"]);
 const CORNERS: Record<string, string[]> = { line: ["from", "to"], triangle: ["a", "b", "c"] };
-// A curve's position is the mean of its ends and controls (the author, 2026-11-06).
-const fromPoints = (kind: string) => CORNERS[kind] !== undefined || THROUGH_POINTS.has(kind) || kind === "curve";
-// The shift of a shape is its shift-x and its shift-y, as its pos is its x and its y
-// (docs/spec/data-model.md, the part "Objects").
+// A curve's position is the mean of its ends and controls.
+const fromPoints = (kind: string) => CORNERS[kind] !== undefined || THROUGH_POINTS.has(kind) || kind === "bezier";
+// The shift of a shape is its shift-x and its shift-y, as its pos is its x and its y.
 const SHIFT = ["shift-x", "shift-y"];
 const isPoint = (p: unknown): p is number[] => Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number";
 // The attributes a write of such a shape's x, y or pos writes.
-const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], curve: ["from", "to", "controls"] };
+const PLACED_BY: Record<string, string[]> = { ...CORNERS, polyline: ["points"], polygon: ["points"], bezier: ["from", "to", "controls"] };
 const LISTS_OF_POINTS = new Set(["points", "controls"]);
-// The attributes of each kind that are points in their shape's frame, which a read converts. The from
-// and the to of an arc and of a ring are angles.
-const POINT_ATTRS: Record<string, string[]> = { ...CORNERS, curve: ["from", "to"] };
 // The built-ins that decide something with none themselves; every other one gives none when an
-// argument is none (type-system.md 5.c).
-const NONE_AWARE = new Set(["or?", "none?", "some?", "somes", "=", "!=", "font"]);
+// argument is none (docs/spec/evaluation.md, rule none-propagates).
+const NONE_AWARE = new Set(["none?", "some?", "somes", "=", "!="]);
 // The types whose values are plain numbers.
 const NUMBERS = new Set(["real", "int", "ratio"]);
 // What the arithmetic built-ins give for two plain numbers, as builtins.ts does: a result is
 // clamped to the number limit, and a NaN, which has no value to clamp, is none.
 const limit = (x: number) => (Number.isNaN(x) ? null : x > LIMIT ? LIMIT : x < -LIMIT ? -LIMIT : x);
+
 /** Each number of a written point, list or complex clamped to the number limit (Rule number-limit). */
 function withinLimit(v: unknown): unknown {
   if (typeof v === "number") return Math.min(Math.max(v, -LIMIT), LIMIT);
@@ -91,6 +61,7 @@ function withinLimit(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(withinLimit);
   return v;
 }
+
 const FAST: Record<string, (a: number, b: number) => number | boolean | null> = {
   "+": (a, b) => limit(a + b),
   "-": (a, b) => limit(a - b),
@@ -107,6 +78,7 @@ const FAST: Record<string, (a: number, b: number) => number | boolean | null> = 
   "=": (a, b) => a === b,
   "!=": (a, b) => a !== b,
 };
+
 const COMPARE: Record<string, (c: number) => boolean> = {
   "<": (c) => c < 0,
   "<=": (c) => c <= 0,
@@ -115,66 +87,79 @@ const COMPARE: Record<string, (c: number) => boolean> = {
   "=": (c) => c === 0,
   "!=": (c) => c !== 0,
 };
-const LISTS = new Set(["first", "index", "has?", "joined", "flattened", "slice", "repeated"]);
-const COLLECTIONS = new Set(["map", "where", "sort", "reverse", "reduce", "sum", "count", "any", "all", "min-by", "max-by", "distinct"]);
 
-/** What an expression needs to run: the names around it, and the frame of its caller. */
+const LISTS = new Set(["first", "index", "has?", "joined", "flattened", "slice", "repeated"]);
+const COLLECTIONS = new Set(["map", "where", "sorted", "reversed", "reduce", "sum", "count", "any", "all", "min-by", "max-by", "distinct"]);
+const BOX_POINTS = new Set(["top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"]);
+
+/**
+ * The frames that an expression is written in (docs/spec/compiled-format.md, rule mtpc-frames):
+ * null for those of the scene alone, an id i from 0 for an attribute of the entry i, whose own frame
+ * counts, and -1 - i for what the body of the entry i holds.
+ */
+export type Place = number | null;
+
+/** What an expression needs to run: the names around it, and the frames of its caller. */
 interface Ctx {
   locals: Record<string, unknown>;
-  frame: number | null;
+  frame: Place;
 }
 
 type Compiled = (ctx: Ctx) => unknown;
-
-const FREE = 0;
-const BOUND = 1;
-const START = 2;
 
 /** A variable or an attribute: its value, as written or as last computed, and how it gets it. */
 interface Slot {
   id: number;
   key: string;
   type: Type;
-  state: typeof FREE | typeof BOUND | typeof START;
+  // Computed once more after each change of what it reads, or held until a write.
+  bound: boolean;
+  // It takes no write: a bound or a const container.
+  fixed: boolean;
   value: unknown;
   fn: Compiled | null;
+  ctx: Ctx;
   // Whether a bound value is computed and not forgotten since.
   cached: boolean;
-  // Its CSS (see css), computed once until what it reads is written.
-  css: string | null;
-  cssKnown: boolean;
 }
-type CompiledCss = (ctx: Ctx) => string | null;
-/** A function value: its arguments, and the frame of the expression calling it. */
-export type FnValue = (args: unknown[], frame: number | null) => unknown;
+/** A function value: its arguments, and the frames of the expression calling it. */
+export type FnValue = (args: unknown[], frame: Place) => unknown;
+
+/** A record that a (rec …) made: each const attribute as its value, and each bound one as what
+ * computes it, with the names from around the form (docs/spec/data-model.md, rule records). */
+export class Rec {
+  constructor(
+    readonly classes: string[],
+    readonly read: Record<string, () => unknown>,
+  ) {}
+}
+
+/** A movement that an expression made, with the names from around it (docs/spec/time.md). */
+export class Movement {
+  constructor(
+    readonly form: "move" | "with-lag",
+    readonly parts: MoveParts | GroupParts,
+    readonly locals: Record<string, unknown>,
+  ) {}
+}
 
 const TOP: Ctx = { locals: {}, frame: null };
-
 
 function key(id: number, attr: string | null): string {
   return `${id}:${attr ?? ""}`;
 }
 
-// A target of the file that is one item of a list or of a point, [id, attr, i, ...], is held in
-// the page as [id, attr] with each index written after attr, such as "from[0]" or "[1]" for a
-// variable. So every part of the page that reads or writes [id, attr] also takes an item.
-type FileTarget = [number, string | null, ...number[]];
-
-function asPair(t: FileTarget): [number, string | null] {
-  const [id, attr, ...indices] = t;
-  return [id, withIndices(attr, indices)];
-}
-
-function withIndices(attr: string | null, indices: number[]): string | null {
+function withIndices(attr: string | null, indices: (number | string)[]): string | null {
   return indices.length === 0 ? attr : `${attr ?? ""}${indices.map((i) => `[${i}]`).join("")}`;
 }
 
-/** The attribute and the indices of an item, or null when attr names no item. */
-export function itemOf(attr: string | null): [string | null, number[]] | null {
+/** The attribute and the keys of a part of its value, or null when attr names a whole one. A key is
+ * an index, or a word such as arg (docs/spec/compiled-format.md, rule mtpc-targets). */
+export function itemOf(attr: string | null): [string | null, (number | string)[]] | null {
   const at = attr?.indexOf("[") ?? -1;
   if (at < 0) return null;
-  const indices = attr!.slice(at + 1, -1).split("][").map(Number);
-  return [attr!.slice(0, at) || null, indices];
+  const keys = attr!.slice(at + 1, -1).split("][").map((k) => (/^-?\d+$/.test(k) ? Number(k) : k));
+  return [attr!.slice(0, at) || null, keys];
 }
 
 // An index below 0 counts back from the end (docs/spec/builtins.md, slice).
@@ -183,71 +168,57 @@ function place(list: unknown[], i: number): number | null {
   return j >= 0 && j < list.length ? j : null;
 }
 
-/** The item of a value at the indices, or null when there is no such item. */
-export function itemAt(v: unknown, indices: number[]): unknown {
-  for (const i of indices) {
-    const j = Array.isArray(v) ? place(v, i) : null;
-    if (j === null) return null;
-    v = (v as unknown[])[j];
+/** The part of a value at the keys, or null when there is no such part. */
+export function itemAt(v: unknown, keys: (number | string)[]): unknown {
+  for (const k of keys) {
+    if (v === null || v === undefined) return null;
+    if (typeof k === "string") v = ownPart(v, k);
+    else {
+      const j = Array.isArray(v) ? place(v, k) : null;
+      if (j === null) return null;
+      v = (v as unknown[])[j];
+    }
   }
   return v;
 }
 
-/** A copy of a value with the item at the indices replaced, or undefined when there is no such
- * item. */
-export function withItem(whole: unknown, indices: number[], v: unknown): unknown {
-  if (indices.length === 0) return v;
-  const j = Array.isArray(whole) ? place(whole, indices[0]!) : null;
+/** A copy of a value with the part at the keys replaced, or undefined when there is no such part. */
+export function withItem(whole: unknown, keys: (number | string)[], v: unknown): unknown {
+  if (keys.length === 0) return v;
+  const [k, ...rest] = keys as [number | string, ...(number | string)[]];
+  if (typeof k === "string") return withPart(whole, k, v as number);
+  const j = Array.isArray(whole) ? place(whole, k) : null;
   if (j === null) return undefined;
-  const item = withItem((whole as unknown[])[j], indices.slice(1), v);
+  const item = withItem((whole as unknown[])[j], rest, v);
   if (item === undefined) return undefined;
   const out = [...(whole as unknown[])];
   out[j] = item;
   return out;
 }
 
-/** Writes each target of an object that is one item, in its steps, its guards and its own
- * targets, as [id, attr] (see FileTarget). */
-function holdItemsAsPairs(o: Obj): void {
-  const pair = (t: unknown) => (Array.isArray(t) && t.length > 2 ? asPair(t as FileTarget) : t);
-  const own = o as unknown as Record<string, unknown>;
-  for (const k of ["target", "low", "high"]) if (own[k]) own[k] = pair(own[k]);
-  for (const c of o.conditions ?? []) c.target = pair(c.target) as [number, string | null];
-  const steps = (step: unknown): void => {
-    if (!Array.isArray(step)) return;
-    if (step[0] === "move") step[1] = pair(step[1]);
-    else for (const x of step.slice(1)) steps(x);
-  };
-  if (o.kind === "animation") steps((o as { steps?: unknown }).steps);
+/** A point or a complex number with its re, im, mod or arg replaced: a new modulus keeps the
+ * argument, and a new argument keeps the modulus (docs/spec/data-model.md). */
+function withPart(whole: unknown, k: string, v: number): unknown {
+  const c = whole instanceof Complex ? whole : isPoint(whole) ? new Complex(whole[0]!, whole[1]!) : null;
+  if (c === null) return undefined;
+  let [re, im] = [c.re, c.im];
+  if (k === "re") re = v;
+  else if (k === "im") im = v;
+  else {
+    const r = k === "mod" ? v : Math.hypot(re, im);
+    const a = k === "arg" ? v : ((ownPart(whole, "arg") as number | null) ?? 0);
+    [re, im] = BUILTINS.polar!(r, a) as [number, number];
+  }
+  return whole instanceof Complex ? new Complex(re, im) : [re, im];
 }
 
-/** A condition of a type or of a check, with the values in it. */
+/** A condition of a type, with the values in it. */
 type Condition = [string, ...unknown[]];
 
-// The expression forms, whose second item is always the expression's type (mtpc.md).
-const OPS = new Set([
-  "lit", "list", "format", "read", "obj", "check", "wrap", "local", "call", "apply", "func",
-  "builtinfunc", "part", "spread", "if", "and", "or", "anchor", "rand", "builtin",
-]);
-
-/** Puts each type written by its position in the file's type table back in its place (mtp-qje3). */
-function expandTypes(doc: Doc): void {
-  const table = doc["type-table"];
-  if (!table) return;
-  const at = (t: unknown) => (typeof t === "number" ? table[t] : t);
-  const walk = (x: unknown): void => {
-    if (Array.isArray(x)) {
-      if (x.length >= 2 && typeof x[0] === "string" && OPS.has(x[0])) x[1] = at(x[1]);
-      for (const v of x) walk(v);
-    } else if (x && typeof x === "object") {
-      const o = x as Record<string, unknown>;
-      for (const key of ["type", "result", "base"]) if (key in o) o[key] = at(o[key]);
-      // A type's constraints hold no expression, and ["wrap", lo, hi] is not one.
-      for (const [key, v] of Object.entries(o)) if (key !== "constraints") walk(v);
-    }
-  };
-  for (const part of [doc.types, doc.objects, doc.functions, doc.shared]) walk(part);
-  delete doc["type-table"];
+/** What was worked out since the last write, with the containers that it read. */
+interface Known<T> {
+  value: T;
+  reads: Slot[];
 }
 
 export class Runtime {
@@ -257,164 +228,161 @@ export class Runtime {
   evaluations = 0;
   /** Counts the writes that changed something; see touchedAt. */
   clock = 0;
-  /** The views with a quiet mode, those with an on-live, and those of them quiet now (mtp-16z).
-   * Each starts quiet. The listeners tied to a view hear nothing in it while it is quiet. */
+  /** The views with a quiet mode, those with an on-live, and those of them quiet now: every copy of
+   * them is quiet (docs/spec/lifecycle.md, rule quiet-and-live). Each starts quiet. */
   readonly quietMode = new Set<number>();
   readonly quiet = new Set<number>();
-  /** The canvases not ready yet (docs/canvas-lifecycle.md): the listeners tied to one hear
-   * nothing in it, and the controls that belong to it take no input. */
+  /** The canvases not ready yet (docs/spec/lifecycle.md, rule canvas-ready): the listeners in one
+   * hear nothing, and the controls that write what it shows take no press. */
   readonly unready = new Set<number>();
+  /** The value of a part of a font as the page's CSS sets it, or undefined when it sets none
+   * (docs/spec/data-model.md, the part "Records"). The page sets this. */
+  fontPart: (font: Obj, part: string) => unknown = () => undefined;
   // How many jumps are under way: writes that set a state, which a canvas shows at once.
   private jumps = 0;
   private touched: number[] = [];
-  private parents: (number | null)[];
   // Each object's variables and attributes, by attribute (null for a variable's value). Reads
   // are most of the runtime's work, so they find their slot without building a key.
   private slots: Map<string | null, Slot>[];
   private byKey = new Map<string, Slot>();
+  private names = new Map<string, number[]>();
+  private ids = new Map<Obj, number>();
   /** Decides each write of a free value that changes something, by its key: a write it rejects
-   * is skipped (docs/concurrency-model.md). */
+   * is skipped (docs/spec/concurrency.md). */
   gate: ((k: string) => boolean) | null = null;
   // The axis a write of a shape's x or y writes into its points, ends or controls, if any.
   private axis: "x" | "y" | null = null;
-  // free@ values whose starts are not read yet: each is read once, when the model is built.
-  private starts: Slot[] = [];
-  // For each object, the exists slots of it and of the containers around it.
+  // For each object, the exists slots of it and of the entries around it.
   private existsChain: Slot[][] = [];
-  // For each object, the copy-exists slots of it and of the containers around it.
-  private copyChain: Slot[][] = [];
-  // Each frame transform worked out since the last write, by shape and frame.
-  private frames = new Map<number, number[] | null>();
-  // Each box worked out since the last write, by shape and frame.
-  private boxes = new Map<number, number[] | null>();
-  private css_ = new Map<string, CompiledCss | null>();
+  // The containers read by what is being computed now, if anything is (rule dependencies).
+  private reading: Slot[] | null = null;
+  // Each transform between two places, each set of bounds, and each row's and column's places,
+  // worked out since the last write.
+  private moves = new Map<string, Known<number[] | null>>();
+  private boxes = new Map<number, Known<Bounds | null>>();
+  private places = new Map<number, Known<Map<number, number[]>>>();
   private made = new WeakMap<Expr, Compiled>();
   private madeExact = new WeakMap<Expr, Compiled>();
   private pure: boolean[] | null = null;
   // What each function that follows only from its arguments gave, by its arguments.
   private memos: Map<string, unknown>[] = [];
-  // The last value of each function of the file, with what it captured. = compares functions by
-  // identity (docs/spec/evaluation.md, rule identity), so two reads of one function with the same
-  // captured values give the same JavaScript function.
-  private fnValues: ({ around: Record<string, unknown> | undefined; f: FnValue } | undefined)[] = [];
+  // The function value of each function of the file, and of each built-in function by its type. = compares
+  // functions by identity (docs/spec/evaluation.md, rule equality-by-content).
+  private fnValues: (FnValue | undefined)[] = [];
+  private builtinValues = new Map<Type, Map<string, FnValue>>();
   // The rows and columns whose members are being measured, so are not moved to their places.
   private unplaced = new Set<number>();
   private dependents = new Map<string, Set<string>>();
   private functions: Compiled[] = [];
   private listeners: ((changed: Set<string>) => void)[] = [];
-  // Each row's and column's places, as placesIn last worked them out.
-  private places = new Map<number, Map<number, number[]>>();
   // While writes are made together, what they changed, told to the listeners once at the end.
   private pending: Set<string> | null = null;
-  // The named types the file declares (type-system.md 5.a), by name.
-  private named = new Map<string, Type>();
 
   constructor(doc: Doc) {
     this.doc = doc;
-    expandTypes(doc);
-    // Each shape gets back the values its kind shares, each a copy, as it was before the file
-    // wrote them once (mtp-jru8).
-    for (const o of doc.objects) {
-      const table = o.attrs && doc.shared?.[o.kind === "instance" ? `instance:${o.of}` : o.kind];
-      if (!table) continue;
-      for (const [attr, p] of Object.entries(table)) if (!(attr in o.attrs!)) o.attrs![attr] = structuredClone(p);
-    }
     this.objects = doc.objects;
-    for (const o of doc.objects) holdItemsAsPairs(o);
-    for (const d of doc.types as { name: string; kind: string; type?: Type }[]) {
-      if (d.kind === "type") this.named.set(d.name, d.type!);
-    }
-    for (const o of doc.objects) if (o.kind === "on-live") this.quietMode.add(o.view!);
-    for (const v of this.quietMode) this.quiet.add(v);
-    this.parents = doc.objects.map(() => null);
     this.slots = doc.objects.map(() => new Map());
     doc.objects.forEach((o, i) => {
-      for (const m of o.members ?? []) this.parents[m] = i;
-      if (o.clip !== undefined) this.parents[o.clip] = i;
+      this.ids.set(o, i);
+      if (o.kind === "on-live") this.quietMode.add(o.parent!);
+      const full = o["full-name"];
+      if (full !== null) this.names.set(full, [...(this.names.get(full) ?? []), i]);
     });
+    for (const v of this.quietMode) this.quiet.add(v);
     for (const f of doc.functions) for (const p of f.params) this.localTypes.set(p.name, p.type);
-    this.functions = doc.functions.map((f) => this.compileFor(f.result ?? f.body[1], f.body));
+    this.functions = doc.functions.map((f) => this.compileFor(f.result, f.body));
+    const starts: Slot[] = [];
     doc.objects.forEach((o, i) => {
-      if (o.value) this.load(i, null, o.value);
-      if (o["copy-exists"]) this.load(i, "copy-exists", o["copy-exists"]);
-      for (const [attr, p] of Object.entries(o.attrs ?? {})) this.load(i, attr, p);
-    });
-    // While a shape does not exist every read of it, and of its members when it is a container,
-    // is none, so each of their attributes follows its exists-when (mtp-b9g0).
-    doc.objects.forEach((o, i) => {
-      if (o.kind === "variable" && o["copy-exists"]) {
-        const ck = key(i, "copy-exists");
-        if (!this.dependents.has(ck)) this.dependents.set(ck, new Set());
-        this.dependents.get(ck)!.add(key(i, null));
+      if (o.kind === "variable") starts.push(...this.load(i, null, o.value!));
+      if (o.exists) this.load(i, "exists", o.exists);
+      for (const [attr, p] of Object.entries(o.attrs)) starts.push(...this.load(i, attr, p));
+      // The runtime works these two out (docs/spec/time.md, rule step-read).
+      if (o.kind === "play" || o.kind === "stepper") {
+        this.load(i, "step", { type: "int", free: 0 });
+        this.load(i, "playing", { type: "bool", free: false });
       }
-      if (!o.attrs?.exists) return;
-      const ek = key(i, "exists");
-      if (!this.dependents.has(ek)) this.dependents.set(ek, new Set());
-      const follow = (j: number) => {
-        for (const attr of Object.keys(this.objects[j]!.attrs ?? {})) {
-          if (j !== i || attr !== "exists") this.dependents.get(ek)!.add(key(j, attr));
-        }
-        for (const m of this.objects[j]!.members ?? []) follow(m);
-      };
-      follow(i);
     });
-    const chainOf = (id: number, attrs: string[]) => {
+    this.existsChain = doc.objects.map((_, id) => {
       const chain: Slot[] = [];
-      for (let i: number | null = id; i !== null; i = this.parent(i)) {
-        for (const attr of attrs) {
-          const s = this.slots[i]!.get(attr);
-          if (s) chain.push(s);
-        }
+      for (let i: number | null = id; i !== null; i = this.objects[i]!.parent) {
+        const s = this.slots[i]!.get("exists");
+        if (s) chain.push(s);
       }
       return chain;
-    };
-    this.existsChain = doc.objects.map((_, id) => chainOf(id, ["exists", "copy-exists"]));
-    this.copyChain = doc.objects.map((_, id) => chainOf(id, ["copy-exists"]));
-    // A start may read another, which is then read first.
-    for (const s of this.starts) if (s.state === START) this.started(s);
-    this.starts = [];
+    });
+    // While a shape does not exist every read of it, and of its members when it is a container,
+    // is none, so each of their attributes follows its exists.
+    this.existsChain.forEach((chain, id) => {
+      for (const s of chain) for (const attr of this.slots[id]!.keys()) if (attr !== "exists") this.follow(s.key, key(id, attr));
+    });
+    // The starts may read each other: started gives the one that is read first its value first.
+    for (const s of starts) this.started(s);
   }
 
+  private follow(read: string, by: string): void {
+    let found = this.dependents.get(read);
+    if (!found) this.dependents.set(read, (found = new Set()));
+    found.add(by);
+  }
+
+  /** The value of a free-from or a const-from container, computed once, when the page opens. */
   private started(s: Slot): unknown {
-    const fn = s.fn!;
+    if (s.fn === null || s.bound) return s.value;
+    const fn = s.fn;
     s.fn = null;
-    s.state = FREE;
-    const v = fn(TOP);
-    s.value = v;
-    return v;
+    s.value = this.unread(() => this.constrain(s.type, fn(s.ctx), null));
+    return s.value;
   }
 
-  private resolve(t: Type): Type {
-    while (typeof t === "object" && "named" in t && this.named.has(t.named)) t = this.named.get(t.named)!;
-    // A seed is read as an int (Rule mtpc-values).
-    return t === "rand-seed" ? "int" : t;
+  /** Runs work without counting what it reads as read by what is being computed now. */
+  private unread<T>(work: () => T): T {
+    const outer = this.reading;
+    this.reading = null;
+    try {
+      return work();
+    } finally {
+      this.reading = outer;
+    }
   }
 
-  /** A type with its name, broadening and narrowing taken off: what its values are. */
+  /** What is kept under k in kept, or made now, with its reads counted either way. */
+  private keep<K, T>(kept: Map<K, Known<T>>, k: K, make: () => T): T {
+    let known = kept.get(k);
+    if (known === undefined) {
+      const outer = this.reading;
+      const reads: Slot[] = [];
+      this.reading = reads;
+      try {
+        known = { value: make(), reads };
+      } finally {
+        this.reading = outer;
+      }
+      kept.set(k, known);
+    }
+    if (this.reading) for (const s of known.reads) this.reading.push(s);
+    return known.value;
+  }
+
   /** Whether a type holds none: a union with none, or a type that refines one. */
   mayBeNone(t: Type): boolean {
-    t = this.resolve(t);
-    while (typeof t === "object" && "refine" in t) t = this.resolve(t.refine);
-    return typeof t === "object" && "union" in t && t.union.some((m) => this.resolve(m) === "none");
+    while (typeof t === "object" && "refine" in t) t = t.refine;
+    return t === "none" || (typeof t === "object" && ("union" in t || ("tagged" in t && t.tagged.includes("none"))));
   }
 
+  /** A type with its conditions and its none taken off: what its values are. */
   core(t: Type): Type {
-    t = this.resolve(t);
-    while (typeof t === "object" && ("union" in t || "refine" in t)) {
-      t = this.resolve("union" in t ? t.union[0] : t.refine);
-    }
+    while (typeof t === "object" && ("union" in t || "refine" in t)) t = "union" in t ? t.union[0] : t.refine;
     return t;
   }
 
-  /** The constraints of a type, with those of each type it refines, as a control reads its
+  /** The conditions of a type, with those of each type it refines, as a control reads its
    * target's range from them. */
   constraintsOf(t: Type): Condition[] {
     return this.constraints(t);
   }
 
   private constraints(t: Type): Condition[] {
-    t = this.resolve(t);
-    while (typeof t === "object" && "union" in t) t = this.resolve(t.union[0]);
+    while (typeof t === "object" && "union" in t) t = t.union[0];
     if (typeof t !== "object" || !("refine" in t)) return [];
     // Each write reads the conditions of its target, so they are decoded once.
     let found = this.conditions.get(t);
@@ -425,13 +393,12 @@ export class Runtime {
     return found;
   }
 
-  /** Conditions on values of a type, with the values in them as the runtime holds them: a ratio is
-   * written [n, d] (docs/spec/compiled-format.md, rule mtpc-constraints). */
+  /** Conditions on values of a type, with the values in them as the runtime holds them. */
   private conditionsFor(t: Type, written: readonly Condition[]): Condition[] {
     return written.map((c): Condition => {
       const [op, x] = c;
       if (op === "one-of") return [op, (x as unknown[]).map((v) => this.decode(t, v))];
-      if (op in COMPARE) return [op, Array.isArray(x) ? exact.readRatio(x) : exact.readInt(x)];
+      if (op in COMPARE) return [op, this.decode(t, x)];
       return c;
     });
   }
@@ -441,26 +408,26 @@ export class Runtime {
   /** The type of each parameter and let name, by its name, as its value is held. */
   private readonly localTypes = new Map<string, Type>();
 
-  private load(id: number, attr: string | null, p: Attribute): void {
+  /** Makes the slot of a container, and gives it when its value is still to be computed. */
+  private load(id: number, attr: string | null, p: Attribute): Slot[] {
     const k = key(id, attr);
-    const s: Slot = { id, key: k, type: p.type, state: FREE, value: null, fn: null, cached: false, css: null, cssKnown: false };
+    const e = p.bound ?? p["free-from"] ?? p["const-from"];
+    const s: Slot = {
+      id,
+      key: k,
+      type: p.type,
+      bound: p.bound !== undefined,
+      fixed: isFixed(p),
+      value: null,
+      fn: e ? this.compileFor(p.type, e) : null,
+      ctx: { locals: {}, frame: this.placeOf(id, attr) },
+      cached: false,
+    };
     this.slots[id]!.set(attr, s);
     this.byKey.set(k, s);
-    if (isStart(p)) {
-      s.state = START;
-      s.fn = this.compileFor(p.type, p.start);
-      this.starts.push(s);
-    } else if (isBound(p)) {
-      s.state = BOUND;
-      s.fn = this.compileFor(p.type, p.bound);
-      for (const [d, a] of p.deps) {
-        const dk = key(d, a);
-        if (!this.dependents.has(dk)) this.dependents.set(dk, new Set());
-        this.dependents.get(dk)!.add(k);
-      }
-    } else {
-      s.value = this.decode(p.type, p.free);
-    }
+    if (e) return s.bound ? [] : [s];
+    s.value = this.decode(p.type, "free" in p ? p.free : p.const);
+    return [];
   }
 
   /** Called with the variables and attributes that may have changed after every write. */
@@ -468,22 +435,13 @@ export class Runtime {
     this.listeners.push(listener);
   }
 
-  /** Whether a shape exists now: not while its exists-when, or a container's around it, does
-   * not hold. */
+  /** Whether an entry exists now: not while its exists, or that of an entry around it, is false. */
   exists(id: number): boolean {
     for (const s of this.existsChain[id]!) if (!this.get(s)) return false;
     return true;
   }
 
-  /** Whether an object takes writes now. An object in a copy of a foreach that does not exist
-   * takes none, so the copy holds what it had when it comes back (docs/spec/core.md, rule
-   * foreach-bounded-length). An exists-when alone does not stop writes. */
-  writable(id: number): boolean {
-    for (const s of this.copyChain[id]!) if (!this.get(s)) return false;
-    return true;
-  }
-
-  /** Whether a shape may stop existing: it, or a container around it, has an exists-when. */
+  /** Whether an entry may stop existing: it, or an entry around it, has an exists. */
   mayVanish(id: number): boolean {
     return this.existsChain[id]!.length > 0;
   }
@@ -507,9 +465,20 @@ export class Runtime {
     return this.touched[id] ?? 0;
   }
 
-  /** The id of a named object. */
+  /** The id of the entry with a full name, of one of the kinds given or of any kind, or undefined. */
+  find(name: string, ...kinds: string[]): number | undefined {
+    const found = this.names.get(name) ?? [];
+    return kinds.length === 0 ? found[0] : found.find((i) => kinds.includes(this.objects[i]!.kind));
+  }
+
+  /** The id of an entry. */
+  idOf(o: Obj): number {
+    return this.ids.get(o)!;
+  }
+
+  /** The id of a named entry. */
   id(name: string): number {
-    const i = this.doc.names[name];
+    const i = this.find(name);
     if (i === undefined) throw new Error(`no object named ${name}`);
     return i;
   }
@@ -517,19 +486,27 @@ export class Runtime {
   /** A variable's or an attribute's value as stored, in its shape's own frame; pos is x and y. */
   value(id: number, attr: string | null = null): unknown {
     const item = itemOf(attr);
-    if (item) return itemAt(this.value(id, item[0]), item[1]);
+    if (item) return itemAt(untag(this.value(id, item[0])), item[1]);
     const o = this.objects[id]!;
     if (attr !== "exists" && !this.exists(id)) return null;
     if (attr === null && o.kind !== "variable") return new Ref(id);
     const s = this.slots[id]!.get(attr);
-    if (s) return this.get(s);
+    if (s) {
+      if (o.kind === "font") {
+        const set = this.fontPart(o, attr!);
+        if (set !== undefined) return set;
+      }
+      return this.get(s);
+    }
     if (attr === "shift" && this.has(id, "shift-x")) return SHIFT.map((part) => this.value(id, part));
     if (attr === "pos") {
-      if (fromPoints(o.kind)) return this.mean(id, null);
-      return [this.value(id, "x"), this.value(id, "y")];
+      if (fromPoints(o.kind)) return this.mean(id);
+      const xy = [this.value(id, "x"), this.value(id, "y")];
+      return xy.includes(null) ? null : xy;
     }
     if ((attr === "x" || attr === "y") && fromPoints(o.kind)) {
-      return (this.mean(id, null) as number[])[attr === "x" ? 0 : 1];
+      const p = this.mean(id);
+      return p === null ? null : p[attr === "x" ? 0 : 1];
     }
     throw new Error(`no variable or attribute ${key(id, attr)}`);
   }
@@ -539,103 +516,130 @@ export class Runtime {
   }
 
   private get(s: Slot): unknown {
-    if (s.state === FREE) return s.value;
-    if (s.state === START) return this.started(s);
+    this.reading?.push(s);
+    if (!s.bound) return s.fn === null ? s.value : this.started(s);
     if (s.cached) return s.value;
     this.evaluations++;
-    const v = s.fn!(TOP);
-    s.value = v;
+    const outer = this.reading;
+    const reads: Slot[] = [];
+    this.reading = reads;
+    try {
+      s.value = s.fn!(s.ctx);
+    } finally {
+      this.reading = outer;
+    }
+    for (const r of reads) this.follow(r.key, s.key);
     s.cached = true;
-    return v;
+    return s.value;
   }
 
-  /** The container an object sits in: a group, an instance or the scene; null for globals. */
+  /** The entry that holds an object: a group, a shape declared with a motif, the scene, a formula, a
+   * term or a view; null for a declaration at the top level. */
   parent(id: number): number | null {
-    return this.parents[id] ?? null;
+    return this.objects[id]!.parent;
+  }
+
+  /** The matrix of the frame of a shape (docs/spec/scene.md, rule frames): its scales, then its
+   * rotation, then its shift. */
+  frameOf(id: number): number[] {
+    const v = (attr: string) => this.value(id, attr) as number | null;
+    const [sx, sy] = [v("scale-x") ?? 1, v("scale-y") ?? 1];
+    const [dx, dy] = [v("shift-x") ?? 0, v("shift-y") ?? 0];
+    const turn = v("rotate") ?? 0;
+    if (turn === 0) return [sx, 0, 0, sy, dx, dy];
+    const [c, s] = [BUILTINS.cosd!(turn) as number, BUILTINS.sind!(turn) as number];
+    return [c * sx, s * sx, -s * sy, c * sy, dx, dy];
   }
 
   /**
-   * The transform from a shape's frame to its container's: an instance's x and y (when
-   * members), then its translate, then its transform (reference.md, "Coordinates"). The members
-   * of a fixed-size group are in screen pixels: pixel is how many scene units one pixel is on
-   * the canvas drawing them. Anything else that reads them, which no canvas sizes, sees them all
-   * at the group's position, its box of no size (mtp-ggs).
+   * The transform from the coordinates of a shape to those of what holds it, or with members, from
+   * the coordinates of the body of a group or of a shape declared with a motif. The members of a
+   * fixed-size group are in screen pixels: pixel is how many scene units one pixel is on the canvas
+   * drawing them. Anything else that reads them, which no canvas sizes, sees them all at the shift
+   * of the group (docs/spec/scene.md, rule fixed-size-positions).
    */
   local(id: number, members = false, pixel = 0): number[] {
     const o = this.objects[id]!;
     const steps: number[][] = [];
-    if (members && o["fixed-size"]) steps.push([pixel, 0, 0, pixel, 0, 0]);
-    if (o.kind === "instance" && members) {
-      steps.push([1, 0, 0, 1, this.value(id, "x") as number, this.value(id, "y") as number]);
-    }
-    if (this.has(id, "translate")) {
-      const [tx, ty] = this.value(id, "translate") as number[];
-      steps.push([1, 0, 0, 1, tx!, ty!]);
-    }
-    if (this.has(id, "transform")) steps.push(this.value(id, "transform") as number[]);
+    if (members && this.isFixedSize(id)) steps.push([pixel, 0, 0, pixel, 0, 0]);
+    if (o.kind === "motif" && members) steps.push(this.origin(id));
+    steps.push(this.frameOf(id));
     // A member of a row or a column is moved last to its place after the members before it.
-    const row = this.parents[id];
-    if (row !== null && row !== undefined && this.objects[row]!.layout && !this.unplaced.has(row)) {
+    const row = o.parent;
+    if (row !== null && this.isRow(row) && !this.unplaced.has(row)) {
       const [dx, dy] = this.placesIn(row).get(id) ?? [0, 0];
       steps.push([1, 0, 0, 1, dx!, dy!]);
     }
     return compose(...steps);
   }
 
-  /**
-   * Where a row's or a column's members are moved to (mtp-50n): the first that exists stays
-   * where it is; each next one goes a gap after the box of the one before, along the row (or down
-   * the column), lined up with the first by the edge align names. A member that does not exist
-   * takes no space.
-   */
-  private placesIn(row: number): Map<number, number[]> {
-    // Each box below reads the places of the rows inside it, so with layouts inside layouts the
-    // work multiplies; places stay as they are until something is written.
-    const known = this.places.get(row);
-    if (known) return known;
-    const o = this.objects[row]!;
-    const layout = o.layout!;
-    const gap = this.evaluate(layout.gap) as number;
-    const align = this.evaluate(layout.align) as string;
-    const out = new Map<number, number[]>();
-    // The members' boxes as they would be with no place given yet.
-    this.unplaced.add(row);
-    try {
-      let first: number[] | null = null;
-      let last: number[] | null = null;
-      for (const m of o.members ?? []) {
-        const b = this.box(m, row);
-        if (b === null) continue;
-        if (first === null || last === null) {
-          first = last = b;
-          continue;
-        }
-        const across = (lo: number, hi: number) =>
-          align === "middle"
-            ? (first![lo]! + first![hi]!) / 2 - (b[lo]! + b[hi]!) / 2
-            : align === "bottom" || align === "left"
-              ? first![lo]! - b[lo]!
-              : first![hi]! - b[hi]!;
-        const dx: number = layout.axis === "row" ? last[2]! + gap - b[0]! : across(0, 2);
-        const dy: number = layout.axis === "row" ? across(1, 3) : last[1]! - gap - b[3]!;
-        out.set(m, [dx, dy]);
-        last = [b[0]! + dx, b[1]! + dy, b[2]! + dx, b[3]! + dy];
-      }
-    } finally {
-      this.unplaced.delete(row);
-    }
-    this.places.set(row, out);
-    return out;
+  /** The x and the y of a shape declared with a motif, which place the origin of its body. */
+  private origin(id: number): number[] {
+    return [1, 0, 0, 1, (this.value(id, "x") as number | null) ?? 0, (this.value(id, "y") as number | null) ?? 0];
   }
 
-  /** The transform from the frame a container's members live in to the scene's. pixel is as in
+  isFixedSize(id: number): boolean {
+    return GROUPS.has(this.objects[id]!.kind) && this.value(id, "fixed-size") === true;
+  }
+
+  private isRow(id: number): boolean {
+    const kind = this.objects[id]!.kind;
+    return kind === "row" || kind === "column";
+  }
+
+  /** Whether an entry holds shapes: the scene, a group, or a shape declared with a motif. */
+  holdsShapes(id: number): boolean {
+    const kind = this.objects[id]!.kind;
+    return kind === "scene" || kind === "motif" || GROUPS.has(kind);
+  }
+
+  /**
+   * Where a row's or a column's members are moved to (docs/spec/scene.md, rule rows-and-columns):
+   * the first that exists stays where it is; each next one goes a gap after the box of the one
+   * before, along the row or down the column, lined up with the first by the edge align names. A
+   * member that does not exist takes no space.
+   */
+  private placesIn(row: number): Map<number, number[]> {
+    return this.keep(this.places, row, () => {
+      const o = this.objects[row]!;
+      const gap = this.value(row, "gap") as number;
+      const align = this.value(row, "align") as string;
+      const out = new Map<number, number[]>();
+      // The members' boxes as they would be with no place given yet.
+      this.unplaced.add(row);
+      try {
+        let first: number[] | null = null;
+        let last: number[] | null = null;
+        for (const m of o.members ?? []) {
+          const b = this.box(m);
+          if (b === null) continue;
+          if (first === null || last === null) {
+            first = last = b;
+            continue;
+          }
+          const across = (lo: number, hi: number) =>
+            align === "middle"
+              ? (first![lo]! + first![hi]!) / 2 - (b[lo]! + b[hi]!) / 2
+              : align === "bottom" || align === "left"
+                ? first![lo]! - b[lo]!
+                : first![hi]! - b[hi]!;
+          const dx: number = o.kind === "row" ? last[2]! + gap - b[0]! : across(0, 2);
+          const dy: number = o.kind === "row" ? across(1, 3) : last[1]! - gap - b[3]!;
+          out.set(m, [dx, dy]);
+          last = [b[0]! + dx, b[1]! + dy, b[2]! + dx, b[3]! + dy];
+        }
+      } finally {
+        this.unplaced.delete(row);
+      }
+      return out;
+    });
+  }
+
+  /** The transform from the coordinates of the body of a container to the scene's. pixel is as in
    * local. */
   toScene(container: number | null, pixel = 0): number[] {
     const steps: number[][] = [];
-    for (let j = container; j !== null; j = this.parents[j]!) {
-      if (this.objects[j]!.kind === "scene") break;
-      steps.push(this.local(j, true, pixel));
-    }
+    for (let j = container; j !== null && this.objects[j]!.kind !== "scene"; j = this.parent(j)) steps.push(this.local(j, true, pixel));
     return compose(...steps);
   }
 
@@ -725,6 +729,11 @@ export class Runtime {
     }
   }
 
+  /** Writes a value to each container of a target, as one change. */
+  writeAll(target: Target[], value: unknown): boolean {
+    return this.together(() => target.map(([id, attr]) => this.write(id, attr, value)).some(Boolean));
+  }
+
   /**
    * The shapes' attributes and the variables a write of a target ("id:attr") reaches, as
    * "id:attr": a group's or an instance's attribute that is not its own is each member's, at any
@@ -741,8 +750,8 @@ export class Runtime {
     const attr = target.slice(at + 1) || null;
     const o = this.objects[id]!;
     if (attr === "shift" && this.has(id, "shift-x")) return SHIFT.map((part) => `${id}:${part}`);
-    if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
-      if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.reached(`${m}:${attr}`));
+    if (this.holdsShapes(id) && attr !== null && !this.has(id, attr)) {
+      if (attr !== "pos" || o.kind !== "motif") return this.membersWith(o, attr).flatMap((m) => this.reached(`${m}:${attr}`));
     }
     const held = PLACED_BY[o.kind];
     if (held && attr !== null) {
@@ -764,8 +773,8 @@ export class Runtime {
     if (this.has(id, attr)) return true;
     if (attr === "shift") return this.has(id, "shift-x");
     const o = this.objects[id]!;
-    if (o.kind === "group" || o.kind === "instance") {
-      if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).length > 0;
+    if (this.holdsShapes(id)) {
+      if (attr !== "pos" || o.kind !== "motif") return this.membersWith(o, attr).length > 0;
     }
     if (fromPoints(o.kind)) return attr === "x" || attr === "y" || attr === "pos";
     return attr === "pos" && this.has(id, "x") && this.has(id, "y");
@@ -776,8 +785,8 @@ export class Runtime {
   holders(id: number, attr: string | null): number[] {
     const o = this.objects[id]!;
     if (attr === "shift" && this.has(id, "shift-x")) return [id];
-    if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
-      if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.holders(m, attr));
+    if (this.holdsShapes(id) && attr !== null && !this.has(id, attr)) {
+      if (attr !== "pos" || o.kind !== "motif") return this.membersWith(o, attr).flatMap((m) => this.holders(m, attr));
     }
     return [id];
   }
@@ -796,7 +805,7 @@ export class Runtime {
       return whole === undefined ? value : itemAt(this.fitted(id, item[0], whole), item[1]);
     }
     const s = this.slots[id]!.get(attr);
-    if (!s || s.state !== FREE) return value;
+    if (!s || s.fixed) return value;
     const v = this.constrain(s.type, value, s.value);
     return v === undefined ? s.value : v;
   }
@@ -812,13 +821,13 @@ export class Runtime {
     if (item) return this.slotsOf(id, item[0]);
     const o = this.objects[id]!;
     if (attr === "shift" && this.has(id, "shift-x")) return SHIFT.map((part) => key(id, part));
-    if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
-      if (attr !== "pos" || o.kind === "group") return this.membersWith(o, attr).flatMap((m) => this.slotsOf(m, attr));
+    if (this.holdsShapes(id) && attr !== null && !this.has(id, attr)) {
+      if (attr !== "pos" || o.kind !== "motif") return this.membersWith(o, attr).flatMap((m) => this.slotsOf(m, attr));
     }
     if (fromPoints(o.kind) && (attr === "x" || attr === "y") && !this.has(id, attr)) return this.slotsOf(id, "pos");
     if (attr === "pos" && !this.has(id, "pos")) {
       if (THROUGH_POINTS.has(o.kind)) return [key(id, "points")];
-      if (o.kind === "curve") return ["from", "to", "controls"].map((c) => key(id, c));
+      if (o.kind === "bezier") return ["from", "to", "controls"].map((c) => key(id, c));
       if (CORNERS[o.kind]) return CORNERS[o.kind]!.map((c) => key(id, c));
       return [key(id, "x"), key(id, "y")];
     }
@@ -826,7 +835,9 @@ export class Runtime {
   }
 
   private writeInto(id: number, attr: string | null, value: unknown, changed: Set<string>): void {
-    if (!this.writable(id)) return;
+    // The runtime makes no write to an entry that does not exist (docs/spec/compiled-format.md, rule
+    // mtpc-exists).
+    if (!this.exists(id)) return;
     const o = this.objects[id]!;
     if (attr === "shift" && this.has(id, "shift-x")) {
       const [x, y] = value as number[];
@@ -835,8 +846,8 @@ export class Runtime {
       return;
     }
     // A group's or an instance's attribute that is not its own is each member's (mtp-4cw5).
-    if ((o.kind === "group" || o.kind === "instance") && attr !== null && !this.has(id, attr)) {
-      if (attr !== "pos" || o.kind === "group") {
+    if (this.holdsShapes(id) && attr !== null && !this.has(id, attr)) {
+      if (attr !== "pos" || o.kind !== "motif") {
         for (const m of this.membersWith(o, attr)) this.writeInto(m, attr, value, changed);
         return;
       }
@@ -872,7 +883,7 @@ export class Runtime {
     // A shape whose position is worked out from its points, ends, corners or controls has no x or
     // y of its own: a write of one writes those (mtp-gzs9).
     if (fromPoints(o.kind) && (attr === "x" || attr === "y") && !this.has(id, attr)) {
-      const [mx, my] = this.mean(id, null) as number[];
+      const [mx, my] = this.mean(id) as number[];
       // A write of its x writes each point's x only, and so for y.
       const was = this.axis;
       this.axis = attr;
@@ -886,14 +897,14 @@ export class Runtime {
       const [x, y] = value as number[];
       if (THROUGH_POINTS.has(o.kind)) {
         // A polyline's position moves every point together.
-        const [mx, my] = this.mean(id, null) as number[];
+        const [mx, my] = this.mean(id) as number[];
         const points = this.value(id, "points") as number[][];
         this.writeKey(key(id, "points"), points.map(([px, py]) => [px! + x! - mx!, py! + y! - my!]), changed);
         return;
       }
-      if (o.kind === "curve") {
+      if (o.kind === "bezier") {
         // A curve's position moves its ends and its controls together.
-        const [mx, my] = this.mean(id, null) as number[];
+        const [mx, my] = this.mean(id) as number[];
         const by = ([px, py]: number[]) => [px! + x! - mx!, py! + y! - my!];
         for (const c of ["from", "to"]) this.writeKey(key(id, c), by(this.value(id, c) as number[]), changed);
         this.writeKey(key(id, "controls"), (this.value(id, "controls") as number[][]).map(by), changed);
@@ -901,7 +912,7 @@ export class Runtime {
       }
       if (CORNERS[o.kind]) {
         // A line's or triangle's position moves every end or corner together.
-        const [mx, my] = this.mean(id, null) as number[];
+        const [mx, my] = this.mean(id) as number[];
         for (const c of CORNERS[o.kind]!) {
           const [cx, cy] = this.value(id, c) as number[];
           this.writeKey(key(id, c), [cx! + x! - mx!, cy! + y! - my!], changed);
@@ -940,12 +951,11 @@ export class Runtime {
 
   private writeKey(k: string, value: unknown, changed: Set<string>): void {
     const s = this.byKey.get(k);
-    if (!s || s.state !== FREE) throw new Error(`${k} is not a free variable or attribute`);
+    if (!s || s.fixed) throw new Error(`${k} is not a free variable or attribute`);
     const old = s.value;
     let v = this.constrain(s.type, value, old);
-    // A write to a const is not made. Every other is decided, free value by free value, and takes
-    // ownership whether or not it changes anything (docs/spec/concurrency.md, rule write-decision).
-    if (v === undefined) return;
+    // Every write is decided, free value by free value, and takes ownership whether or not it
+    // changes anything (docs/spec/concurrency.md, rule write-decision).
     if (this.gate) {
       const kept = this.decide(k, v, old);
       if (kept === undefined) return;
@@ -954,13 +964,27 @@ export class Runtime {
     // A write that changes nothing is skipped, so nothing downstream is computed again.
     if (equal(v, old)) return;
     s.value = v;
-    s.cssKnown = false;
     this.touched[s.id] = ++this.clock;
     changed.add(k);
     this.places.clear();
-    this.frames.clear();
+    this.moves.clear();
     this.boxes.clear();
     this.forget(k, changed);
+  }
+
+  /** Forgets every bound value that reads the container k, directly or not, once the page's CSS or
+   * color scheme has changed what a font of the model holds. */
+  fontsChanged(): void {
+    const changed = new Set<string>();
+    this.objects.forEach((o, i) => {
+      if (o.kind !== "font") return;
+      for (const attr of this.slots[i]!.keys()) {
+        this.touched[i] = ++this.clock;
+        changed.add(key(i, attr));
+        this.forget(key(i, attr), changed);
+      }
+    });
+    if (changed.size > 0) this.tell(changed);
   }
 
   private forget(k: string, changed: Set<string>): void {
@@ -969,7 +993,6 @@ export class Runtime {
       this.touched[s.id] = this.clock;
       if (!s.cached && changed.has(d)) continue;
       s.cached = false;
-      s.cssKnown = false;
       changed.add(d);
       this.forget(d, changed);
     }
@@ -979,11 +1002,9 @@ export class Runtime {
    * A write brought into a type: a range clamps, an int rounds, and every number stays within
    * ±10^150. A value that breaks a strict bound, a choice or a length is not written, and old is
    * returned, so the write is still decided and takes the container from its old owner
-   * (docs/spec/concurrency.md, rule write-decision). undefined means the target is const and
-   * there is no write.
+   * (docs/spec/concurrency.md, rule write-decision).
    */
   private constrain(t: Type, value: unknown, old: unknown): unknown {
-    if (this.constraints(t).some(([op]) => op === "const")) return undefined;
     if (value === null) return value;
     const base = this.core(t);
     if (typeof base === "object" && "tagged" in base) return this.constrainTagged(base, value, old);
@@ -1048,7 +1069,13 @@ export class Runtime {
       const point = value.length === 2 && value.every((x) => typeof x === "number");
       kind = point && this.memberOfKind(t, "point") ? "point" : "list";
     }
-    const m = kind === null ? undefined : this.memberOfKind(t, kind);
+    if (kind === null) {
+      // A number, a bool or an object is told apart by itself, so it takes the conditions of the
+      // first member that holds such a value.
+      const own = t.tagged.find((x) => x !== "none" && this.isKind(value, x, this.core(x)));
+      return own === undefined ? old : this.constrain(own, value, old);
+    }
+    const m = this.memberOfKind(t, kind);
     if (m === undefined) return value;
     const before = old instanceof Tagged && old.kind === kind ? old.value : undefined;
     const v = this.constrain(m, untag(value), before);
@@ -1056,140 +1083,26 @@ export class Runtime {
     return v === before && before !== untag(value) ? old : new Tagged(kind!, v);
   }
 
-  /** A writer's clamp: the value its condition allows for this write. */
-  clamp(c: Clamp, value: number): number {
-    if (c["copy-exists"] && this.evaluate(c["copy-exists"]) !== true) return value;
-    const lim = this.evaluate(c.limit) as number;
-    if (c.op === ">=" || c.op === ">") return Math.max(value, lim);
-    return Math.min(value, lim);
+  /** A value as a guard of a writer allows it for this write (docs/spec/reactivity.md, rule
+   * guard-limits). */
+  clamp(g: Guard, value: number, locals: Record<string, unknown> = {}): number {
+    if (g.exists && this.held(g.exists) !== true) return value;
+    const lim = this.evaluate(g.limit, locals) as number | null;
+    if (lim === null) return value;
+    return g.op === ">=" || g.op === ">" ? Math.max(value, lim) : Math.min(value, lim);
   }
 
-  /**
-   * A color variable or attribute as CSS, when it is computed from tokens: through each token's
-   * CSS variable, so the page's CSS restyles it too (docs/mtpc.md, "Objects"). null when it reads
-   * no token, or reads one only where this does not follow it (inside a function's body or a
-   * let), and is then drawn with its value.
-   */
-  css(id: number, attr: string | null): string | null {
-    const f = this.cssOf(id, attr);
-    if (!f) return null;
-    // It reads what the value reads, so it is forgotten with the value.
-    const s = this.slots[id]!.get(attr);
-    if (!s) return f(TOP);
-    if (!s.cssKnown) {
-      s.css = f(TOP);
-      s.cssKnown = true;
-    }
-    return s.css;
-  }
-
-  private cssOf(id: number, attr: string | null): CompiledCss | null {
-    const k = key(id, attr);
-    if (this.css_.has(k)) return this.css_.get(k)!;
-    const o = this.objects[id]!;
-    let f: CompiledCss | null = null;
-    if (attr === null && o.kind === "variable" && o.token) {
-      f = () => {
-        const v = this.value(id, null);
-        return v === null ? null : `var(${cssVariable(o.name!)}, ${String(v)})`;
-      };
-    } else {
-      const p = attr === null ? o.value : o.attrs?.[attr];
-      if (p && isBound(p)) f = this.compileCss(p.bound as Expr);
-    }
-    this.css_.set(k, f);
-    return f;
-  }
-
-  // A color expression as CSS, or null when no token reaches it through the parts followed.
-  private compileCss(e: Expr): CompiledCss | null {
-    const [op] = e;
-    const parts = e.slice(2);
-    // A part that reads no token is drawn with its value.
-    const either = (part: Expr): CompiledCss => {
-      const css = this.compileCss(part);
-      if (css) return css;
-      const f = this.compile(part);
-      return (ctx) => {
-        const v = f(ctx);
-        return v === null ? null : String(v);
-      };
-    };
-    switch (op) {
-      case "read":
-        return this.cssOf(parts[0] as number, parts[1] as string | null);
-      case "part": {
-        // A member read through a variable or parameter that holds a namespace stays its
-        // token, as a read of it by its own name does (mtp-ateh).
-        const [whole, attr] = parts as [Expr, unknown];
-        if (typeof attr !== "string") return null;
-        const [of, plain] = [this.compile(whole), this.compile(e)];
-        return (ctx) => {
-          const g = of(ctx);
-          if (g instanceof Ref && this.objects[g.id]!.kind === "namespace") {
-            const css = this.cssOf(this.member(g.id, attr), null);
-            if (css) return css(ctx);
-          }
-          const v = plain(ctx);
-          return v === null ? null : String(v);
-        };
-      }
-      case "check":
-        return this.compileCss(parts[0] as Expr);
-      case "if": {
-        const [c, a, b] = parts as Expr[];
-        if (!this.compileCss(a!) && !this.compileCss(b!)) return null;
-        const [test, fa, fb] = [this.compile(c!), either(a!), either(b!)];
-        return (ctx) => (test(ctx) ? fa(ctx) : fb(ctx));
-      }
-      case "cond": {
-        const clauses = parts[0] as [Expr, Expr][];
-        const otherwise = parts[1] as Expr;
-        if (!clauses.some(([, v]) => this.compileCss(v)) && !this.compileCss(otherwise)) return null;
-        const tests = clauses.map(([c, v]) => [this.compile(c), either(v)] as const);
-        const last = either(otherwise);
-        return (ctx) => {
-          for (const [c, v] of tests) if (c(ctx)) return v(ctx);
-          return last(ctx);
-        };
-      }
-      case "builtin": {
-        const [name, ...args] = parts as [string, ...Expr[]];
-        const toward: Record<string, Expr> = {
-          lighten: ["lit", "color", "#ffffffff"],
-          darken: ["lit", "color", "#000000ff"],
-        };
-        if (name === "light-dark") {
-          const [a, b] = args as [Expr, Expr];
-          if (!this.compileCss(a) && !this.compileCss(b)) return null;
-          const [fa, fb] = [either(a), either(b)];
-          return (ctx) => {
-            const [ca, cb] = [fa(ctx), fb(ctx)];
-            return ca === null || cb === null ? null : `light-dark(${ca}, ${cb})`;
-          };
-        }
-        if (name !== "mix" && !(name in toward)) return null;
-        const [a, b, t] = name === "mix" ? args : [args[0]!, toward[name]!, args[1]!];
-        if (!this.compileCss(a!) && !this.compileCss(b!)) return null;
-        const [fa, fb, ft] = [either(a!), either(b!), this.compile(t!)];
-        return (ctx) => {
-          const [ca, cb, w] = [fa(ctx), fb(ctx), ft(ctx) as number];
-          if (ca === null || cb === null || w === null) return null;
-          return `color-mix(in srgb, ${ca} ${percent(1 - w)}, ${cb} ${percent(w)})`;
-        };
-      }
-      default:
-        return null;
-    }
-  }
-
-  /** The value of a condition, a limit or a when, which belong to no attribute. */
-  evaluate(p: Attribute, locals: Record<string, unknown> = {}): unknown {
-    const ctx = { ...TOP, locals };
-    if (isStart(p)) return this.compiled(p.type, p.start)(ctx);
-    if (!isBound(p)) return this.decode(p.type, p.free);
+  /** The value of an expression that belongs to no attribute, such as a limit or an item of a
+   * canvas, with the names around it. */
+  evaluate(e: Expr, locals: Record<string, unknown> = {}): unknown {
     this.evaluations++;
-    return this.compiled(p.type, p.bound)(ctx);
+    return this.compiled(e[1], e)({ locals, frame: null });
+  }
+
+  /** The value of a container that belongs to no entry, such as the label of an option. */
+  held(p: Attribute): unknown {
+    const e = p.bound ?? p["free-from"] ?? p["const-from"];
+    return e ? this.compiled(p.type, e)(TOP) : this.decode(p.type, "free" in p ? p.free : p.const);
   }
 
   // Conditions, actives and canvas items are evaluated again and again, so each is made once.
@@ -1205,31 +1118,28 @@ export class Runtime {
 
   // Values ------------------------------------------------------------------------------
 
-  /** A value as the .mtpc writes it, read by its type (mtpc.md, "Values"). */
+  /** A value as the .mtpc writes it, read by its type (docs/spec/compiled-format.md, rule
+   * mtpc-values). */
   decode(t: Type, v: unknown): unknown {
     if (v === null || v === undefined) return null;
     const c = this.core(t);
     if (c === "int") return exact.readInt(v);
     if (c === "ratio") return exact.readRatio(v);
+    if (c === "color") return readColor(v as number[]);
     if (c === "complex") {
       const [re, im] = v as [number, number];
       return new Complex(re, im);
     }
-    if (typeof c === "object" && "list" in c) return (v as unknown[]).map((x) => this.decode(c.list, x));
-    if (typeof c === "object" && "tagged" in c) {
-      const { tag, value } = v as { tag: number; value: unknown };
-      const m = c.tagged[tag]!;
+    if (typeof c === "string") return v;
+    if ("list" in c) return (v as unknown[]).map((x) => this.decode(c.list, x));
+    if ("tagged" in c) {
+      const [i, value] = v as [number, unknown];
+      const m = c.tagged[i]!;
       const kind = this.kindOf(m);
       const inner = this.decode(m, value);
       return kind === null || inner === null ? inner : new Tagged(kind, inner);
     }
-    if (typeof v === "object" && !Array.isArray(v)) {
-      const o = v as Record<string, unknown>;
-      if ("ref" in o) return new Ref(o.ref as number);
-      if ("func" in o) return this.functionValue(o.func as number, {});
-      if ("builtin" in o) return builtinValue(o.builtin as string);
-    }
-    return v;
+    return "object" in c ? new Ref(v as number) : v;
   }
 
   // Expressions -------------------------------------------------------------------------
@@ -1335,17 +1245,8 @@ export class Runtime {
 
   /** The type of a variable or an attribute as the .mtpc declares it, also before it is loaded. */
   private declaredType(id: number, attr: string | null): Type | undefined {
-    const item = itemOf(attr);
-    if (item) {
-      let t = this.declaredType(id, item[0]);
-      for (const _ of item[1]) {
-        const c = t === undefined ? undefined : this.core(t);
-        t = c === "point" ? "real" : typeof c === "object" && "list" in c ? c.list : undefined;
-      }
-      return t;
-    }
     const o = this.doc.objects[id];
-    return (attr === null ? o?.value : o?.attrs?.[attr])?.type;
+    return (attr === null ? o?.value : o?.attrs[attr])?.type;
   }
 
   /** Whether the values of a type are reals, or lists of them at any depth. */
@@ -1372,10 +1273,9 @@ export class Runtime {
    * same-value-at-both-times).
    */
   compileExact(e: Expr): Compiled {
-    const [op, t] = e;
-    const parts = e.slice(2);
-    switch (op) {
-      case "lit": {
+    const [form, t, ...parts] = e;
+    switch (form) {
+      case "value": {
         const v = this.decode(t, parts[0]);
         return () => v;
       }
@@ -1384,37 +1284,26 @@ export class Runtime {
         const [a, b] = (parts.slice(1) as Expr[]).map((p) => this.compileExact(p)) as [Compiled, Compiled];
         return (ctx) => (c(ctx) ? a(ctx) : b(ctx));
       }
-      case "cond": {
-        const clauses = (parts[0] as [Expr, Expr][]).map(([c, v]) => [this.compile(c), this.compileExact(v)] as const);
-        const otherwise = this.compileExact(parts[1] as Expr);
-        return (ctx) => {
-          for (const [c, v] of clauses) if (c(ctx)) return v(ctx);
-          return otherwise(ctx);
-        };
-      }
       case "let":
         return this.compileLet(parts, this.compileExact(parts[1] as Expr));
       case "check": {
         const inner = this.compileExact(parts[0] as Expr);
-        const cs = this.conditionsFor(e[1], parts[1] as Condition[]);
         return (ctx) => {
-          const v = inner(ctx) as Exact | null;
-          // A comparison of an int or a ratio is made exactly, and one-of compares by equal.
-          const meets = ([o, lim]: Condition) =>
-            o === "one-of" ? holds(o, v, lim) : holds(o, exact.compare(v!, lim as Exact), 0);
-          return v === null || cs.every(meets) ? v : null;
+          const v = inner(ctx);
+          return v === null || this.meetsConditions(t, v) ? v : null;
         };
       }
       case "wrap": {
         const inner = this.compileExact(parts[0] as Expr);
-        const [lo, hi] = [parts[1] as number, parts[2] as number];
+        const [lo, hi] = this.interval(t);
         return (ctx) => {
           const v = inner(ctx) as Exact | null;
           return v === null ? null : exact.wrap(v, lo, hi);
         };
       }
-      case "builtin": {
-        const f = this.compileExactBuiltin(parts);
+      case "call": {
+        if (typeof parts[0] !== "string") break;
+        const f = this.compileExactBuiltin([parts[0], ...(parts[1] as Expr[])], parts[2] as object);
         if (f) return f;
       }
     }
@@ -1422,9 +1311,16 @@ export class Runtime {
     return (ctx) => toExact(raw(ctx));
   }
 
+  /** The ends of the interval of a modular type. */
+  private interval(t: Type): [number, number] {
+    const [, lo, hi] = this.constraints(t).find(([op]) => op === "wrap")! as [string, number, number];
+    return [lo, hi];
+  }
+
   /** A call of an arithmetic built-in on ints and ratios, worked out exactly, and null for any other
    * call. */
-  private compileExactBuiltin(parts: unknown[]): Compiled | null {
+  private compileExactBuiltin(parts: unknown[], named: object): Compiled | null {
+    if (Object.keys(named).length > 0) return null;
     const name = parts[0] as string;
     const exprs = parts.slice(1) as Expr[];
     if (exprs.length === 0) return null;
@@ -1482,64 +1378,58 @@ export class Runtime {
   }
 
   private compileRaw(e: Expr): Compiled {
-    const [op, t] = e;
-    const parts = e.slice(2);
-    switch (op) {
-      case "lit": {
+    const [form, t, ...parts] = e;
+    switch (form) {
+      case "value": {
         const v = this.decode(t, parts[0]);
         return () => v;
       }
       case "list": {
         // Each item is held by the item type, so an int in a list of reals is a real.
-        const point = this.core(t) === "point";
-        const items = (parts as Expr[]).map((p) => (point ? this.compile(p) : this.compileFor(this.itemType(t), p)));
-        // A point with a coordinate that is none is none (type-system.md, "Where it comes from").
-        if (point) {
-          return (ctx) => {
-            const xy = items.map((f) => f(ctx));
-            return xy.includes(null) ? null : xy;
-          };
-        }
+        const items = (parts as Expr[]).map((p) => this.compileFor(this.itemType(t), p));
         return (ctx) => items.map((f) => f(ctx));
       }
-      case "format":
-        return this.compileFormat(parts);
+      case "point": {
+        const [x, y] = (parts as Expr[]).map((p) => this.compile(p)) as [Compiled, Compiled];
+        // A point with a coordinate that is none is none (rule none-propagates).
+        return (ctx) => {
+          const xy = [x(ctx), y(ctx)];
+          return xy.includes(null) ? null : xy;
+        };
+      }
+      case "text":
+        return this.compileFormat(parts[0] as unknown[]);
       case "read": {
-        const [id, attr, frame] = parts as [number, string | null, number | null | "caller"];
+        const [id, attr] = parts as [number, string | null];
         const held = this.declaredType(id, attr);
         const fit = held === undefined ? null : this.fitter(t, held);
-        if (fit) return (ctx) => fit(this.read(id, attr, frame === "caller" ? ctx.frame : frame));
-        return (ctx) => this.read(id, attr, frame === "caller" ? ctx.frame : frame);
+        if (fit) return (ctx) => fit(this.read(id, attr, ctx.frame));
+        return (ctx) => this.read(id, attr, ctx.frame);
       }
-      case "obj": {
-        const ref = new Ref(parts[0] as number);
-        return () => ref;
+      case "object": {
+        const id = parts[0] as number;
+        const ref = new Ref(id);
+        return () => (this.exists(id) ? ref : null);
       }
       case "is": {
-        // (is X T) worked out while drawing: whether the value is of one of the kinds listed
-        // (docs/spec/types.md, rule membership).
         // An int or a ratio stays exact, since conditions on it are compared exactly.
         const inner = this.compileKept(parts[0] as Expr);
-        const tests = parts[1] as unknown[];
-        return (ctx) => {
-          const v = inner(ctx);
-          return tests.some((test) => this.isOf(v, test));
-        };
+        const [from, wanted] = [(parts[0] as Expr)[1], parts[1] as Type];
+        return (ctx) => this.isIn(inner(ctx), from, wanted);
       }
       case "wrap": {
         const inner = this.compile(parts[0] as Expr);
-        const [lo, hi] = [parts[1] as number, parts[2] as number];
+        const [lo, hi] = this.interval(t);
         return (ctx) => {
           const v = inner(ctx);
           return v === null ? null : wrapInto(v as number, lo, hi);
         };
       }
       case "check": {
-        const inner = this.compile(parts[0] as Expr);
-        const cs = this.conditionsFor(e[1], parts[1] as Condition[]);
+        const inner = this.compileFor(t, parts[0] as Expr);
         return (ctx) => {
           const v = inner(ctx);
-          return v === null || cs.every(([o, lim]) => holds(o, v, lim)) ? v : null;
+          return v === null || this.meetsConditions(t, v) ? v : null;
         };
       }
       case "local": {
@@ -1549,107 +1439,143 @@ export class Runtime {
         if (fit) return (ctx) => fit(ctx.locals[name]);
         return (ctx) => ctx.locals[name];
       }
-      case "call": {
-        const fid = parts[0] as number;
-        const params = this.doc.functions[fid]!.params;
-        const args = (parts.slice(1) as Expr[]).map((p, i) => this.compileFor(params[i]?.type ?? "real", p));
-        return (ctx) => this.call(fid, params, args.map((f) => f(ctx)), ctx.frame);
+      case "function": {
+        const f = parts[0] as string | number;
+        const value = typeof f === "number" ? () => this.functionValue(f) : () => this.builtinValue(f, t);
+        return value;
       }
-      case "apply": {
-        const f = this.compile(parts[0] as Expr);
-        const fn = this.core((parts[0] as Expr)[1]);
-        const params = typeof fn === "object" && "func" in fn ? fn.func : [];
-        const args = (parts.slice(1) as Expr[]).map((p, i) => this.compileFor(params[i] ?? p[1], p));
-        return (ctx) => (f(ctx) as FnValue)(args.map((a) => a(ctx)), ctx.frame);
+      case "fn": {
+        const params = parts[0] as Param[];
+        for (const p of params) this.localTypes.set(p.name, p.type);
+        const ft = this.core(t);
+        const body = parts[1] as Expr;
+        const run = this.compileFor(typeof ft === "object" && "func" in ft ? ft.result : body[1], body);
+        return (ctx) => (args: unknown[], frame: Place) => this.enter(params, args, { locals: ctx.locals, frame }, run);
       }
-      case "func": {
-        const fid = parts[0] as number;
-        const captured = parts[1] as string[];
-        return (ctx) => {
-          if (captured.length === 0) return this.functionValue(fid);
-          const around: Record<string, unknown> = {};
-          for (const name of captured) around[name] = ctx.locals[name];
-          return this.functionValue(fid, around);
-        };
-      }
-      case "builtinfunc": {
-        const f = builtinValue(parts[0] as string);
-        return () => f;
-      }
+      case "call":
+        return this.compileCall(t, parts[0] as string | number | Expr, parts[1] as Expr[], parts[2] as Record<string, Expr>);
       case "part":
         return this.compilePart(parts);
       case "spread": {
         const whole = this.compile(parts[0] as Expr);
         const attr = parts[1] as string;
         return (ctx) => {
-          const g = whole(ctx) as Ref;
-          return (this.objects[g.id]!.members ?? []).map((m) => this.attrOf(m, attr, ctx.frame));
+          const g = whole(ctx) as Ref | null;
+          return g === null ? null : this.spread(g.id, attr, ctx.frame);
         };
+      }
+      case "rec": {
+        const attrs = Object.entries(parts[1] as Record<string, Attribute>).map(([k, p]) => {
+          const v = p.bound ? this.compileFor(p.type, p.bound) : () => this.held(p);
+          return [k, v, p.bound !== undefined] as const;
+        });
+        return (ctx) =>
+          new Rec(
+            parts[0] as string[],
+            Object.fromEntries(
+              attrs.map(([k, f, bound]) => {
+                if (bound) return [k, () => f(ctx)];
+                const v = f(ctx);
+                return [k, () => v];
+              }),
+            ),
+          );
       }
       case "if": {
         const c = this.compile(parts[0] as Expr);
         const [a, b] = (parts.slice(1) as Expr[]).map((p) => this.compileFor(t, p)) as [Compiled, Compiled];
         return (ctx) => (c(ctx) ? a(ctx) : b(ctx));
       }
-      case "cond": {
-        const clauses = (parts[0] as [Expr, Expr][]).map(([c, v]) => [this.compile(c), this.compileFor(t, v)]);
-        const otherwise = this.compileFor(t, parts[1] as Expr);
-        return (ctx) => {
-          for (const [c, v] of clauses) if (c!(ctx)) return v!(ctx);
-          return otherwise(ctx);
-        };
-      }
-      case "and":
-      case "or": {
-        const items = (parts as Expr[]).map((p) => this.compile(p));
-        const stop = op === "or";
-        return (ctx) => {
-          for (const f of items) if (Boolean(f(ctx)) === stop) return stop;
-          return !stop;
-        };
+      case "or?": {
+        const [x, d] = (parts as Expr[]).map((p) => this.compileFor(t, p)) as [Compiled, Compiled];
+        return (ctx) => x(ctx) ?? d(ctx);
       }
       case "let":
         for (const [n, x] of parts[0] as [string, Expr][]) this.localTypes.set(n, x[1]);
         return this.compileLet(parts, this.compileFor(t, parts[1] as Expr));
-      case "rand":
-      case "rand-int":
-      case "pick":
-      case "shuffle": {
-        // The place it is written, the seed it follows, then its arguments (mtp-bjn0).
-        const site = parts[0] as number;
-        const seed = this.compile(parts[1] as Expr);
-        const args = (parts.slice(2) as Expr[]).map((p) => this.compile(p));
-        return (ctx) => {
-          const s = seed(ctx) as number;
-          const vs = args.map((f) => f(ctx));
-          if (op === "shuffle") return shuffle(vs[0] as unknown[], s, site);
-          const u = unit(s, site);
-          if (op === "pick") {
-            const xs = vs[0] as unknown[];
-            return xs.length ? xs[Math.floor(u * xs.length)] : null;
-          }
-          const [lo, hi] = vs.length ? (vs as number[]) : [0, 1];
-          // Rule operations-that-give-none.
-          if (lo! > hi!) return null;
-          if (op === "rand-int") return lo! + Math.floor(u * (hi! - lo! + 1));
-          return lo! + u * (hi! - lo!);
-        };
-      }
-      case "anchor": {
-        const [side, target, gap, frame] = parts as [string, Expr, Expr, number | null | "caller"];
-        const shape = this.compile(target);
-        const by = this.compile(gap);
-        return (ctx) => {
-          const ref = shape(ctx) as Ref | null;
-          const box = ref === null ? null : this.box(ref.id, frame === "caller" ? ctx.frame : frame);
-          return box === null ? null : anchorOf(side, box, by(ctx) as number);
-        };
-      }
-      case "builtin":
-        return this.compileBuiltin(t, parts);
+      case "random":
+        return this.compileRandom(parts);
+      case "move":
+      case "with-lag":
+        return (ctx) => new Movement(form, parts[0] as MoveParts, ctx.locals);
       default:
-        throw new Error(`unknown expression ${op}`);
+        throw new Error(`unknown expression ${form}`);
     }
+  }
+
+  /** A random value (docs/spec/evaluation.md, rule random-values). */
+  private compileRandom(parts: unknown[]): Compiled {
+    const [name, site, [id, attr], exprs] = parts as [string, number, Target, Expr[]];
+    const args = exprs.map((p) => this.compile(p));
+    return (ctx) => {
+      const seed = toReal(this.value(id, attr)) as number;
+      const vs = args.map((f) => f(ctx));
+      if (vs.includes(null)) return null;
+      if (name === "shuffled") return shuffle(vs[0] as unknown[], seed, site);
+      const u = unit(seed, site);
+      if (name === "choice") {
+        const xs = vs[0] as unknown[];
+        return xs.length > 0 ? xs[Math.floor(u * xs.length)] : null;
+      }
+      const [lo, hi] = (vs.length > 0 ? vs : [0, 1]) as [number, number];
+      if (lo > hi) return null;
+      return name === "rand-int" ? lo + Math.floor(u * (hi - lo + 1)) : lo + u * (hi - lo);
+    };
+  }
+
+  private compileCall(t: Type, f: string | number | Expr, exprs: Expr[], named: Record<string, Expr>): Compiled {
+    if (typeof f === "string") return this.compileNamed(t, f, exprs, named);
+    if (typeof f === "number") {
+      const params = this.doc.functions[f]!.params;
+      const args = exprs.map((p, i) => this.compileFor(params[i]!.type, p));
+      return (ctx) => this.call(f, args.map((a) => a(ctx)), ctx.frame);
+    }
+    const called = this.compile(f);
+    const type = this.core(f[1]);
+    const params = typeof type === "object" && "func" in type ? type.func : [];
+    const args = exprs.map((p, i) => this.compileFor(params[i] ?? p[1], p));
+    return (ctx) => (called(ctx) as FnValue)(args.map((a) => a(ctx)), ctx.frame);
+  }
+
+  /** A call of a built-in function, with its named arguments after the others. */
+  private compileNamed(t: Type, name: string, exprs: Expr[], named: Record<string, Expr>): Compiled {
+    if (BOX_POINTS.has(name)) {
+      const shape = this.compile(exprs[0]!);
+      const gap = exprs[1] ? this.compile(exprs[1]) : () => 0;
+      return (ctx) => {
+        const [ref, by] = [shape(ctx) as Ref | null, gap(ctx) as number | null];
+        return ref === null || by === null ? null : this.boxPoint(ref.id, name, by, ctx.frame);
+      };
+    }
+    if (name === "fmt") {
+      const spec = exprs[1] ? this.compile(exprs[1]) : () => "";
+      const v = this.compileKept(exprs[0]!);
+      const vt = exprs[0]![1];
+      return (ctx) => {
+        const [x, s] = [v(ctx), spec(ctx) as string | null];
+        if (x === null || s === null) return null;
+        return s ? show(x, this.core(vt), s) : literal(x, vt, (c) => this.core(c));
+      };
+    }
+    if (name === "concat") {
+      const args = exprs.map((x) => this.compile(x));
+      return (ctx) => {
+        const vs = args.map((a) => untag(a(ctx)));
+        return vs.includes(null) ? null : vs.join("");
+      };
+    }
+    if (name === "steps") {
+      const count = this.compile(exprs[0]!);
+      const at = named.at ? this.compile(named.at) : () => 1;
+      return (ctx) => stepsEase(count(ctx) as number, at(ctx) as number);
+    }
+    if (name === "range") {
+      const by = "num" in named ? "num" : "gap";
+      const step: Expr = named[by] ?? ["value", "int", 1];
+      return this.compileBuiltin(t, [name, exprs[0]!, exprs[1]!, ["value", "string", by], step]);
+    }
+    if (named.key) return this.compileBuiltin(t, [name === "distinct" ? name : `${name}-by`, ...exprs, named.key]);
+    return this.compileBuiltin(t, [name, ...exprs, ...Object.values(named)]);
   }
 
   private compileFormat(parts: unknown[]): Compiled {
@@ -1692,19 +1618,10 @@ export class Runtime {
     return (ctx) => {
       const w = whole(ctx);
       const i = index(ctx);
-      if (w === null) return null;
-      if (w instanceof Ref) {
-        const members = this.objects[w.id]!.members ?? [];
-        if (typeof i === "string") {
-          const m = members.find((x) => this.objects[x]!.name === i);
-          return m === undefined ? null : new Ref(m);
-        }
-        const m = members.at(i as number);
-        return m === undefined ? null : new Ref(m);
-      }
-      const items = w as unknown[];
-      const n = i as number;
-      return n >= -items.length && n < items.length ? items.at(n) : null;
+      if (w === null || i === null) return null;
+      if (typeof i === "string") return this.partOf(w, i, ctx.frame);
+      const items = w instanceof Ref ? this.membersOf(w.id) : (w as unknown[]);
+      return items.at(i as number) ?? null;
     };
   }
 
@@ -1718,51 +1635,67 @@ export class Runtime {
     return (
       this.constraints(t).every(([op, x]) => {
         if (op in COMPARE) return COMPARE[op]!(exact.compare(v as Exact, x as Exact));
-        return op === "wrap" || op === "const" || holds(op, v, x);
+        return op === "wrap" || holds(op, v, x);
       }) &&
       (typeof c !== "object" || !("list" in c) || (v as unknown[]).every((x) => this.meetsConditions(c.list, x)))
     );
   }
 
-  private isOf(v: unknown, test: unknown): boolean {
-    const color = (x: unknown) => typeof x === "string" && (/^#[0-9a-f]{8}$/.test(x) || x.startsWith("light-dark("));
-    if (typeof test === "object" && test !== null) {
-      if ("test" in test) return this.isOf(v, test.test) && this.meetsConditions((test as unknown as { type: Type }).type, v);
-      if ("list" in test) {
-        // A list whose every item passes one of the tests.
-        if (!this.isOf(v, "list")) return false;
-        const tests = test.list as unknown[];
-        return ((v instanceof Tagged ? v.value : v) as unknown[]).every((x) => tests.some((k) => this.isOf(x, k)));
-      }
-      if (!(v instanceof Ref)) return false;
-      const o = this.objects[v.id]!;
-      if ("kind" in test) return o.kind === (test as { kind: string }).kind;
-      return o.kind === "instance" && o.of === (test as { of: string }).of;
+  /** (is X T) worked out while drawing: whether a value of an expression of the type from is in the
+   * type t (docs/spec/types.md, rule membership). */
+  private isIn(v: unknown, from: Type, t: Type): boolean {
+    if (v === null) return this.mayBeNone(t);
+    const c = this.core(t);
+    if (typeof c === "object" && "tagged" in c) return c.tagged.some((m) => m !== "none" && this.isIn(v, from, m));
+    if (!this.isKind(v, from, c)) return false;
+    if (typeof c === "object" && "list" in c) {
+      const items = (v instanceof Tagged ? v.value : v) as unknown[];
+      const f = this.core(from);
+      const lists = typeof f === "object" ? ("list" in f ? [f.list] : "tagged" in f ? f.tagged.flatMap((m) => this.listItem(m)) : []) : [];
+      const item: Type = lists.length === 1 ? lists[0]! : { tagged: lists };
+      if (!items.every((x) => this.isIn(x, item, c.list))) return false;
     }
-    // A string, a color, a point or a list in a tagged union is held as a Tagged value, with its kind.
-    const kind = v instanceof Tagged ? v.kind : null;
-    if (v instanceof Tagged) v = v.value;
-    switch (test) {
-      case "none":
-        return v === null;
+    return this.meetsConditions(t, v);
+  }
+
+  private listItem(t: Type): Type[] {
+    const c = this.core(t);
+    return typeof c === "object" && "list" in c ? [c.list] : [];
+  }
+
+  /** Whether a value is of the kind that a type without conditions holds. */
+  private isKind(v: unknown, from: Type, c: Type): boolean {
+    // A string, a color, a point or a list in a union is held as a Tagged value, with its kind, and
+    // one of any other type has the kind of that type.
+    const kind = v instanceof Tagged ? v.kind : this.kindOf(from);
+    const x = v instanceof Tagged ? v.value : v;
+    if (typeof c === "object") {
+      if ("list" in c) return Array.isArray(x) && kind !== "point";
+      if ("func" in c) return typeof x === "function";
+      if (!("object" in c)) return false;
+      if (x instanceof Ref) return this.objects[x.id]!.classes.includes(c.object);
+      return (x instanceof Rec && x.classes.includes(c.object)) || (x instanceof Movement && x.parts.classes.includes(c.object));
+    }
+    const number = typeof x === "number" || isBig(x);
+    switch (c) {
       case "bool":
-        return typeof v === "boolean";
-      case "number":
-        return typeof v === "number" || isBig(v);
+        return typeof x === "boolean";
       case "int":
-        return Number.isInteger(v) || typeof v === "bigint";
+        return Number.isInteger(x) || typeof x === "bigint";
+      case "ratio":
+        return isBig(x) || Number.isInteger(x) || (number && ["int", "ratio"].includes(this.core(from) as string));
+      case "real":
+        return number;
+      case "complex":
+        return number || x instanceof Complex;
       case "string":
-        return kind === null ? typeof v === "string" : kind === "string";
+        return typeof x === "string" && kind !== "color";
       case "color":
-        return kind === null ? color(v) : kind === "color";
+        return typeof x === "string" && kind === "color";
       case "point":
-        return (kind === null || kind === "point") && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number");
-      case "list":
-        return kind === null ? Array.isArray(v) : kind === "list";
-      case "function":
-        return typeof v === "function";
+        return isPoint(x) && kind !== "list";
       default:
-        return v instanceof Ref;
+        return false;
     }
   }
 
@@ -1784,13 +1717,6 @@ export class Runtime {
       // A list of reals joined with one of ints, say, has items of both, each held as a real.
       const mixed = this.holdsReals(t) && (parts.slice(1) as Expr[]).some((p) => this.isExactList(p[1]));
       return mixed ? (ctx) => asReals(f(ctx)) : f;
-    }
-    if (name === "or?") {
-      const [x, d] = (parts.slice(1) as Expr[]).map((p) => this.compileFor(t, p)) as [Compiled, Compiled];
-      return (ctx) => {
-        const v = x(ctx);
-        return v === null ? d(ctx) : v;
-      };
     }
     if (name === "none?" || name === "some?") {
       const [x] = args as [Compiled];
@@ -1929,11 +1855,11 @@ export class Runtime {
           return items.map((x) => call(x));
         case "where":
           return items.filter((x) => call(x));
-        case "sort": {
+        case "sorted": {
           const keys = items.map((x) => call(x) as number);
           return items.map((x, i) => [x, keys[i]!] as const).sort((a, b) => a[1] - b[1]).map(([x]) => x);
         }
-        case "reverse":
+        case "reversed":
           return [...items].reverse();
         case "reduce":
           return items.reduce((acc, x) => (f as FnValue)([acc, x], ctx.frame), vs[1]);
@@ -1981,51 +1907,52 @@ export class Runtime {
 
   /** A collection's items: a list's, or a group's or the scene's members. */
   private items(v: unknown): unknown[] {
-    if (v instanceof Ref) return (this.objects[v.id]!.members ?? []).map((m) => new Ref(m));
+    if (v instanceof Ref) return this.membersOf(v.id);
     return v as unknown[];
   }
 
-  /** A function of the file, by id, as a value. */
-  fn(fid: number): FnValue {
-    return this.functionValue(fid);
+  // Functions ---------------------------------------------------------------------------
+
+  private functionValue(fid: number): FnValue {
+    return (this.fnValues[fid] ??= (args, frame) => this.call(fid, args, frame));
   }
 
-  /** The function that an ease or a path holds now. */
-  heldFn(held: { func: number } | Attribute, locals: Record<string, unknown> = {}): FnValue {
-    return "func" in held ? this.fn(held.func) : (this.evaluate(held, locals) as FnValue);
-  }
-
-  private functionValue(fid: number, around?: Record<string, unknown>): FnValue {
-    const last = this.fnValues[fid];
-    if (last && sameAround(last.around, around)) return last.f;
-    const params = this.doc.functions[fid]!.params;
-    const f: FnValue = (args, frame) => this.call(fid, params, args, frame, around);
-    this.fnValues[fid] = { around, f };
+  /** A built-in function as a value of a function type: a call of it with the arguments. */
+  private builtinValue(name: string, t: Type): FnValue {
+    let byName = this.builtinValues.get(t);
+    if (!byName) this.builtinValues.set(t, (byName = new Map()));
+    let f = byName.get(name);
+    if (!f) {
+      const type = this.core(t) as { func: Type[]; result: Type };
+      const params = type.func.map((p, i) => ({ name: `arg${i}`, type: p }));
+      const run = this.compileCall(type.result, name, params.map((p): Expr => ["local", p.type, p.name]), {});
+      f = (args, frame) => this.enter(params, args, { locals: {}, frame }, (ctx) => run(ctx));
+      byName.set(name, f);
+    }
     return f;
   }
 
-  // around holds the names a function value took from where it was made; a function with none
-  // whose value follows only from its arguments is called once for each list of arguments.
-  private call(
-    fid: number,
-    params: { name: string; type: Type }[],
-    args: unknown[],
-    frame: number | null,
-    around?: Record<string, unknown>,
-  ): unknown {
-    const locals: Record<string, unknown> = { ...around };
+  /** Runs a body with its parameters. A parameter that does not accept none makes the call none
+   * (docs/spec/evaluation.md, rule none-propagates). */
+  private enter(params: Param[], args: unknown[], ctx: Ctx, body: Compiled): unknown {
+    const locals: Record<string, unknown> = { ...ctx.locals };
     for (let i = 0; i < params.length; i++) {
       const p = params[i]!;
-      // A parameter that does not accept none makes the call none (type-system.md 5.c).
-      if (args[i] === null && !acceptsNone(p.type)) return null;
+      if (args[i] === null && !this.mayBeNone(p.type)) return null;
       locals[p.name] = args[i];
     }
-    const k = around === undefined && this.pureFns()[fid] ? argsKey(args) : null;
-    if (k === null) return this.functions[fid]!({ locals, frame });
+    return body({ locals, frame: ctx.frame });
+  }
+
+  // A function whose value follows only from its arguments is called once for each list of them.
+  private call(fid: number, args: unknown[], frame: Place): unknown {
+    const run = () => this.enter(this.doc.functions[fid]!.params, args, { locals: {}, frame }, this.functions[fid]!);
+    const k = this.pureFns()[fid] ? argsKey(args) : null;
+    if (k === null) return run();
     let memo = this.memos[fid];
     if (!memo) memo = this.memos[fid] = new Map();
     if (memo.has(k)) return memo.get(k);
-    const v = this.functions[fid]!({ locals, frame });
+    const v = run();
     if (memo.size >= MEMO_SIZE) memo.clear();
     memo.set(k, v);
     return v;
@@ -2060,52 +1987,48 @@ export class Runtime {
   // Whether an expression's value follows only from its locals, if the functions it calls (put
   // in calls) do.
   private pureExpr(e: Expr, calls: number[]): boolean {
-    const [op] = e;
-    const parts = e.slice(2);
+    const [form, t, ...parts] = e;
     const all = (xs: unknown[]) => xs.every((x) => this.pureExpr(x as Expr, calls));
-    switch (op) {
-      case "lit": {
-        // A literal may hold a function or a shape, which are objects.
-        const plain = (v: unknown): boolean => v === null || typeof v !== "object" || (Array.isArray(v) && v.every(plain));
-        return plain(parts[0]);
+    switch (form) {
+      case "value": {
+        // A value that holds an object is compared by the identity of the object, which is kept.
+        return t !== undefined;
       }
       case "local":
-      case "builtinfunc":
+        return true;
+      case "function":
+        if (typeof parts[0] === "number") calls.push(parts[0]);
         return true;
       case "list":
+      case "point":
       case "if":
-      case "and":
-      case "or":
+      case "or?":
         return all(parts);
-      case "builtin":
-        return all(parts.slice(1));
-      case "format":
-        return parts.every((p) => typeof p === "string" || this.pureExpr((p as [Expr, string])[0], calls));
+      case "call":
+        if (Array.isArray(parts[0]) || BOX_POINTS.has(parts[0] as string)) return false;
+        if (typeof parts[0] === "number") calls.push(parts[0]);
+        return all(parts[1] as unknown[]) && all(Object.values(parts[2] as object));
+      case "text":
+        return (parts[0] as unknown[]).every((p) => typeof p === "string" || this.pureExpr((p as [Expr, string])[0], calls));
       case "wrap":
       case "check":
         return this.pureExpr(parts[0] as Expr, calls);
-      case "cond":
-        return (parts[0] as [Expr, Expr][]).every(([c, v]) => this.pureExpr(c, calls) && this.pureExpr(v, calls)) && this.pureExpr(parts[1] as Expr, calls);
+      case "fn":
+        return this.pureExpr(parts[1] as Expr, calls);
       case "let":
         return (parts[0] as [string, Expr][]).every(([, x]) => this.pureExpr(x, calls)) && this.pureExpr(parts[1] as Expr, calls);
-      case "call":
-        calls.push(parts[0] as number);
-        return all(parts.slice(1));
-      case "func":
-        calls.push(parts[0] as number);
-        return true;
       case "part": {
         // A part of a point, a list, a string or a color is the value's own; of a shape, the
         // model's.
         const whole = parts[0] as Expr;
         const c = this.core(whole[1]);
-        const own = typeof c === "string" ? ["point", "complex", "string", "color", "transform"].includes(c) : "list" in c;
+        const own = typeof c === "string" ? ["point", "complex", "string", "color"].includes(c) : "list" in c;
         return own && this.pureExpr(whole, calls) && (typeof parts[1] === "string" || this.pureExpr(parts[1] as Expr, calls));
       }
       case "read": {
         const [id, attr] = parts as [number, string | null];
-        const s = this.slots[id]?.get(attr);
-        return attr === null && this.objects[id]!.kind === "variable" && s !== undefined && s.state === FREE && this.constraints(s.type).some(([c]) => c === "const");
+        const p = attr === null ? this.objects[id]!.value : undefined;
+        return p !== undefined && "const" in p && !this.isPlaced(p.type) && !this.mayVanish(id);
       }
       default:
         return false;
@@ -2114,256 +2037,274 @@ export class Runtime {
 
   // Reads and frames --------------------------------------------------------------------
 
-  /**
-   * A variable's or an attribute's value as read from a container: a shape's position converts through every
-   * translate and transform that applies to the shape read but not to that container
-   * (reference.md, "Coordinates").
-   */
-  read(id: number, attr: string | null, frame: number | null): unknown {
-    const o = this.objects[id]!;
-    // A fixed-size group has no position stored: it is where its frame puts its origin.
-    if (o["fixed-size"] && attr === "pos") return this.exists(id) ? this.attrOf(id, "pos", frame) : null;
-    const v = this.value(id, attr);
-    if (attr === null || !SHAPES.has(o.kind) || v === null) return v;
-    const isPoint = attr === "pos" || Boolean(POINT_ATTRS[o.kind]?.includes(attr));
-    const isCoord = attr === "x" || attr === "y";
-    if (!isPoint && !isCoord) return v;
-    const m = this.frameOf(id, frame);
-    if (m === null) return v;
-    if (isPoint) return apply(m, v as number[]);
-    const p = apply(m, this.value(id, "pos") as number[]);
-    return p[attr === "x" ? 0 : 1];
+  /** Where an attribute of an entry, or the value of a variable, is written (see Place). An
+   * attribute of the frame of a shape is written in the coordinates of what holds the shape, and so
+   * are the x and the y of a shape declared with a motif but for its frame. */
+  private placeOf(id: number, attr: string | null): Place {
+    const { kind, parent } = this.objects[id]!;
+    if (attr === null || FRAME.has(attr) || attr === "shift") return parent === null ? null : -1 - parent;
+    if (kind === "motif" && !["x", "y", "pos"].includes(attr)) return -1 - id;
+    return id;
+  }
+
+  /** The steps from a place to the coordinates of the scene, each a name and its transform. */
+  private steps(at: Place): [string, () => number[]][] {
+    const out: [string, () => number[]][] = [];
+    let inside = at !== null && at < 0;
+    for (let j = at === null ? null : at < 0 ? -1 - at : at; j !== null; j = this.parent(j), inside = true) {
+      const id = j;
+      const { kind } = this.objects[id]!;
+      if (!this.slots[id]!.has("shift-x") || kind === "scene" || kind === "canvas") continue;
+      if (inside && kind === "motif") out.push([`origin ${id}`, () => this.origin(id)]);
+      if (inside && this.isFixedSize(id)) out.push([`pixels ${id}`, () => [0, 0, 0, 0, 0, 0]]);
+      out.push([`frame ${id}`, () => this.local(id)]);
+    }
+    return out;
   }
 
   /**
-   * A shape's box as seen from a frame, [left, bottom, right, top], or null when it does not
-   * exist: the box around its own geometry's corners after every transform on the way, and a
-   * container's, the box around its members' that exist, cut to its clip's (reference.md,
-   * "Placing").
+   * The transform that converts a point from one place to another (docs/spec/evaluation.md, rule
+   * point-reads): the frames around the container that are not around the expression, from the
+   * nearest out, and then those around the expression that are not around the container undone,
+   * from the outermost in. null when there is nothing to convert.
    */
-  box(id: number, frame: number | null): number[] | null {
-    // A box reads the boxes of every member, and anchors read the same boxes again and again, so
-    // each is kept until the next write; not while a row is measured, when its members are not
-    // at their places.
-    if (this.unplaced.size > 0) return this.boxNow(id, frame);
-    const n = this.objects.length;
-    const k = id * (n + 1) + (frame === null ? n : frame);
-    let b = this.boxes.get(k);
-    if (b === undefined) {
-      b = this.boxNow(id, frame);
-      this.boxes.set(k, b);
-    }
-    return b;
-  }
-
-  private boxNow(id: number, frame: number | null): number[] | null {
-    if (!this.exists(id)) return null;
-    const o = this.objects[id]!;
-    if (o["fixed-size"]) {
-      const [x, y] = this.attrOf(id, "pos", frame) as number[];
-      return [x!, y!, x!, y!];
-    }
-    if (o.kind === "group" || o.kind === "instance") {
-      const boxes = (o.members ?? []).map((m) => this.box(m, frame)).filter((b) => b !== null);
-      if (boxes.length === 0) return null;
-      const around = [0, 1, 2, 3].map((k) => (k < 2 ? Math.min : Math.max)(...boxes.map((b) => b![k]!)));
-      const clip = o.clip === undefined ? null : this.box(o.clip, frame);
-      return clip === null ? around : cutTo(around, clip);
-    }
-    const v = (attr: string) => this.value(id, attr) as number;
-    let corners: number[][];
-    if (o.kind === "line" || o.kind === "triangle") {
-      corners = CORNERS[o.kind]!.map((c) => this.value(id, c) as number[]);
-    } else if (THROUGH_POINTS.has(o.kind)) {
-      corners = this.value(id, "points") as number[][];
-      if (corners.length === 0) return null;
-    } else if (o.kind === "curve") {
-      const ends = [this.value(id, "from"), this.value(id, "to")] as number[][];
-      const controls = this.value(id, "controls") as number[][] | null;
-      if (controls === null || ends.some((e) => e === null)) return null;
-      const [x0, y0, x1, y1] = curveBox(ends[0]!, controls, ends[1]!) as [number, number, number, number];
-      corners = [
-        [x0, y0],
-        [x1, y0],
-        [x1, y1],
-        [x0, y1],
-      ];
-    } else if (o.kind === "arc" || o.kind === "ring") {
-      const own = arcBox(v("x"), v("y"), v("r"), o.kind === "ring" ? v("width") : null, v("from"), v("to"));
-      if (own === null) return null;
-      const [x0, y0, x1, y1] = own as [number, number, number, number];
-      corners = [
-        [x0, y0],
-        [x1, y0],
-        [x1, y1],
-        [x0, y1],
-      ];
-    } else {
-      const [x, y] = [v("x"), v("y")];
-      const [hw, hh] =
-        o.kind === "circle" ? [v("r"), v("r")] : o.kind === "rect" ? [v("width") / 2, v("height") / 2] : [v("rx"), v("ry")];
-      corners = [
-        [x - hw, y - hh],
-        [x + hw, y - hh],
-        [x + hw, y + hh],
-        [x - hw, y + hh],
-      ];
-    }
-    if (corners.some((c) => c === null || c.some((n) => n === null || n === undefined))) return null;
-    const m = this.frameOf(id, frame);
-    const seen = m === null ? corners : corners.map((c) => apply(m, c) as number[]);
-    const xs = seen.map((c) => c[0]!);
-    const ys = seen.map((c) => c[1]!);
-    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  }
-
-  /**
-   * The box [left, bottom, right, top], in the scene's own coordinates, around the shapes given
-   * that exist, or null when none does: what a canvas with no view box of its own shows. Each
-   * shape counts by its box, as box gives it, but a text by text(id), its box as drawn, or by its
-   * position when that is null. A container counts by its members, cut to its clip.
-   */
-  shownBox(ids: number[], text: (id: number) => number[] | null): number[] | null {
-    const boxes: number[][] = [];
-    for (const id of ids) {
-      const b = this.shownBoxOf(id, text);
-      if (b !== null) boxes.push(b);
-    }
-    return boxes.length === 0 ? null : [0, 1, 2, 3].map((k) => (k < 2 ? Math.min : Math.max)(...boxes.map((b) => b[k]!)));
-  }
-
-  private shownBoxOf(id: number, text: (id: number) => number[] | null): number[] | null {
-    const o = this.objects[id]!;
-    if (o.kind === "scene") return this.shownBox(o.members ?? [], text);
-    if (!this.exists(id)) return null;
-    if (o["fixed-size"]) return this.box(id, null);
-    if (o.kind === "group" || o.kind === "instance") {
-      const around = this.shownBox(o.members ?? [], text);
-      const clip = around === null || o.clip === undefined ? null : this.box(o.clip, null);
-      return clip === null ? around : cutTo(around!, clip);
-    }
-    if (o.kind === "text") {
-      const drawn = text(id);
-      if (drawn !== null) return drawn;
-      const [x, y] = this.attrOf(id, "pos", null) as number[];
-      return [x!, y!, x!, y!];
-    }
-    return this.box(id, null);
-  }
-
-  /** The transform from a shape's frame to its container frame's, or null when there is none. */
-  private frameOf(id: number, frame: number | null): number[] | null {
+  private between(from: Place, to: Place): number[] | null {
+    if (from === to) return null;
+    const make = () => {
+      const [a, b] = [this.steps(from), this.steps(to)];
+      while (a.length > 0 && b.length > 0 && a.at(-1)![0] === b.at(-1)![0]) {
+        a.pop();
+        b.pop();
+      }
+      if (a.length === 0 && b.length === 0) return null;
+      // One pixel has no size in the scene until a canvas draws it, so what a fixed-size group
+      // holds reads a point from outside as if its units were those of the scene.
+      const back = b.filter(([name]) => !name.startsWith("pixels")).map(([, step]) => step());
+      const m = compose(...a.map(([, step]) => step()));
+      const undone = back.length === 0 ? m : compose(m, invert(compose(...back)));
+      return undone.every((x, i) => x === [1, 0, 0, 1, 0, 0][i]) || undone.some((x) => !Number.isFinite(x)) ? null : undone;
+    };
     // While a row is measured its members are not at their places, so nothing is kept then.
-    if (this.unplaced.size > 0) return this.frameNow(id, frame);
-    const n = this.objects.length;
-    const k = id * (n + 1) + (frame === null ? n : frame);
-    let m = this.frames.get(k);
-    if (m === undefined) {
-      m = this.frameNow(id, frame);
-      this.frames.set(k, m);
-    }
-    return m;
+    return this.unplaced.size > 0 ? make() : this.keep(this.moves, `${from} ${to}`, make);
   }
 
-  private frameNow(id: number, frame: number | null): number[] | null {
-    const shared = new Set<number>();
-    for (let j: number | null = frame; j !== null; j = this.parents[j]!) shared.add(j);
-    const steps: number[][] = [];
-    for (let j: number | null = id; j !== null && !shared.has(j); j = this.parents[j]!) {
-      if (this.objects[j]!.kind === "scene") break;
-      steps.push(this.local(j, j !== id));
-    }
-    const m = compose(...steps);
-    return m.every((x, i) => x === [1, 0, 0, 1, 0, 0][i]) ? null : m;
+  /** Whether a type holds points: a point, or a list of points. */
+  private isPlaced(t: Type): boolean {
+    const c = this.core(t);
+    return c === "point" || (typeof c === "object" && "list" in c && this.core(c.list) === "point");
   }
 
-  /** An attribute of a shape known only while drawing, read from a frame. */
-  private attrOf(id: number, attr: string, frame: number | null): unknown {
+  /** A variable's or an attribute's value as an expression at a place reads it. */
+  read(id: number, attr: string | null, to: Place): unknown {
+    const o = this.objects[id]!;
+    if (attr !== null && !this.slots[id]!.has(attr)) return this.attrOf(id, attr, to);
+    const v = this.value(id, attr);
+    if (v === null) return null;
+    if ((attr === "x" || attr === "y") && o.kind !== "canvas" && this.has(id, "x") && this.has(id, "y")) {
+      const p = this.converted(this.value(id, "pos"), this.placeOf(id, attr), to) as number[] | null;
+      return p === null ? null : p[attr === "x" ? 0 : 1];
+    }
+    return this.isPlaced(this.slots[id]!.get(attr)!.type) ? this.converted(v, this.placeOf(id, attr), to) : v;
+  }
+
+  private converted(v: unknown, from: Place, to: Place): unknown {
+    if (v === null) return null;
+    const m = this.between(from, to);
+    if (m === null) return v;
+    if (v instanceof Tagged) return new Tagged(v.kind, this.converted(v.value, from, to));
+    const one = (p: unknown) => (isPoint(p) ? withinLimit(apply(m, p)) : p);
+    return isPoint(v) ? one(v) : (v as unknown[]).map(one);
+  }
+
+  /** An attribute of an entry that has no container of its own, or that is found while drawing. */
+  private attrOf(id: number, attr: string, to: Place): unknown {
     const o = this.objects[id]!;
     if (attr === "name") return o.name;
-    // A transition's duration is known when compiling and written on it, not as an attribute.
-    if (o.kind === "transition" && attr === "duration") return o.duration;
-    if (o["fixed-size"] && attr === "pos") {
-      const m = this.frameOf(id, frame);
-      return m === null ? [0, 0] : apply(m, [0, 0]);
-    }
-    if (o.kind === "group" && !this.has(id, attr) && attr !== "length" && attr !== "members") {
-      return (o.members ?? []).map((m) => this.attrOf(m, attr, frame));
-    }
-    if (o.kind === "instance" && !this.has(id, attr) && SPREAD.has(attr)) {
-      return (o.members ?? []).map((m) => this.attrOf(m, attr, frame));
-    }
-    if (o.kind === "namespace") {
-      // A member is an object of its own, named by the namespace: theme.ink (mtp-4rc).
-      const m = this.member(id, attr);
-      return this.objects[m]!.kind === "namespace" ? new Ref(m) : this.value(m, null);
-    }
+    if (!this.exists(id)) return null;
+    if (this.slots[id]!.has(attr)) return this.read(id, attr, to);
+    if (o.kind === "movement" && attr === "duration") return this.duration(this.movementOf(id)!);
+    if (attr === "members") return this.membersOf(id);
     if (attr === "length" && o.members) return o.members.length;
-    if (attr === "members") return (o.members ?? []).map((m) => new Ref(m));
-    if (o.kind === "instance" && !this.has(id, attr)) {
-      const m = (o.members ?? []).find((x) => this.objects[x]!.name === attr);
-      if (m !== undefined) return new Ref(m);
+    if (attr === "clip") return typeof o.clip === "number" ? new Ref(o.clip) : null;
+    const child = (o.members ?? o.terms ?? []).find((m) => this.objects[m]!.name === attr);
+    if (child !== undefined) return this.exists(child) ? new Ref(child) : null;
+    if (attr === "shift") return this.value(id, "shift");
+    if (GROUPS.has(o.kind) || (o.kind === "motif" && SPREAD.has(attr))) return this.spread(id, attr, to);
+    // The position of a member of a fixed-size group, from outside it, is the shift of the group,
+    // which the steps of the group make of every point.
+    if (attr === "pos") return this.converted(this.value(id, "pos"), id, to);
+    if (attr === "x" || attr === "y") {
+      const p = this.converted(this.value(id, "pos"), id, to) as number[] | null;
+      return p === null ? null : p[attr === "x" ? 0 : 1];
     }
-    if (fromPoints(o.kind) && (attr === "x" || attr === "y" || attr === "pos")) {
-      const p = this.mean(id, frame) as number[];
-      return attr === "pos" ? p : p[attr === "x" ? 0 : 1];
-    }
-    return this.read(id, attr, frame);
+    return null;
   }
 
-  /** The id of a namespace's member, by its own name. */
-  member(id: number, attr: string): number {
-    const o = this.objects[id]!;
-    const m = (o.members ?? []).find((x) => this.objects[x]!.name === `${o.name}.${attr}`);
-    if (m === undefined) throw new Error(`${o.name} has no member ${attr}`);
-    return m;
+  /** A spread: the attribute of each member, with none for one that has no such attribute
+   * (docs/spec/scene.md, rule spreads). */
+  private spread(id: number, attr: string, to: Place): unknown[] {
+    return (this.objects[id]!.members ?? []).map((m) => (this.takes(m, attr) ? this.attrOf(m, attr, to) : null));
+  }
+
+  private membersOf(id: number): (Ref | null)[] {
+    return (this.objects[id]!.members ?? []).map((m) => (this.exists(m) ? new Ref(m) : null));
   }
 
   /** The mean of a line's ends, a triangle's corners or a polyline's points: its position. */
-  private mean(id: number, frame: number | null): number[] {
+  private mean(id: number): number[] | null {
     const kind = this.objects[id]!.kind;
-    if (THROUGH_POINTS.has(kind) || kind === "curve") {
-      const points =
-        kind === "curve"
-          ? ([this.value(id, "from"), this.value(id, "to"), ...(this.value(id, "controls") as number[][])] as number[][])
-          : (this.value(id, "points") as number[][]);
-      const own = pointsMean(points);
-      // The mean of the points seen from a frame is their mean, moved to that frame.
-      const m = frame === null ? null : this.frameOf(id, frame);
-      return m === null ? own : (apply(m, own) as number[]);
-    }
-    const pts = CORNERS[kind]!.map((c) => (frame === null ? this.value(id, c) : this.read(id, c, frame)) as number[]);
-    return [0, 1].map((k) => pts.reduce((s, p) => s + p[k]!, 0) / pts.length);
+    const parts = (PLACED_BY[kind] ?? []).map((c) => this.value(id, c));
+    const points = parts.flatMap((v, i) => (LISTS_OF_POINTS.has(PLACED_BY[kind]![i]!) ? ((v as unknown[] | null) ?? [null]) : [v]));
+    return points.includes(null) ? null : pointsMean(points as number[][]);
   }
 
-  private partOf(w: unknown, k: string, frame: number | null): unknown {
+  private partOf(w: unknown, k: string, to: Place): unknown {
     if (w === null) return null;
-    if (w instanceof Ref) return this.attrOf(w.id, k, frame);
-    if (w instanceof Complex || (Array.isArray(w) && (k === "mod" || k === "arg"))) {
-      // A complex number, or a point read as one: its parts, its modulus and its argument, an
-      // angle in degrees from 0 up to 360 that is none for 0 (docs/spec/data-model.md).
-      const [re, im] = w instanceof Complex ? [w.re, w.im] : [w[0] as number, w[1] as number];
-      if (k === "re") return re;
-      if (k === "im") return im;
-      if (k === "mod") return Math.hypot(re, im);
-      if (re === 0 && im === 0) return null;
-      const deg = (Math.atan2(im, re) * 180) / Math.PI;
-      return deg < 0 ? deg + 360 : deg;
-    }
-    if (Array.isArray(w)) {
-      if (k === "length") return w.length;
-      return w[k === "x" ? 0 : 1];
-    }
-    if (typeof w === "string") {
-      if (k === "length") return [...w].length;
-      // The model never knows which mode a page is in, so a color's channels are its light
-      // value's (mtp-m34w.1).
-      const i = "rgba".indexOf(k);
-      const c = light(w);
-      return Number.parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
-    }
-    return (w as Record<string, unknown>)[k];
+    if (w instanceof Ref) return this.attrOf(w.id, k, to);
+    if (w instanceof Rec) return w.read[k]?.() ?? null;
+    if (w instanceof Movement) return k === "duration" ? this.duration(w) : null;
+    return ownPart(w, k);
   }
+
+  // Boxes -------------------------------------------------------------------------------
+
+  /** The box of a shape (docs/spec/scene.md, rule shape-box), [left, bottom, right, top] in the
+   * coordinates of what holds it, or null when it has none: it does not exist, or holds nothing. */
+  box(id: number): Bounds | null {
+    const make = () => this.bounds(id, [1, 0, 0, 1, 0, 0]);
+    return this.unplaced.size > 0 ? make() : this.keep(this.boxes, id, make);
+  }
+
+  /** The bounds of a shape after its frame and then the transform m. text gives the box that the
+   * letters of a text take up in the scene, when it is drawn. */
+  private bounds(id: number, m: number[], text?: (id: number) => Bounds | null): Bounds | null {
+    if (!this.exists(id)) return null;
+    const o = this.objects[id]!;
+    if (o.kind === "scene") return this.around(o.members ?? [], m, text);
+    if (this.isFixedSize(id)) {
+      const [x, y] = apply(compose(this.local(id), m), [0, 0]) as [number, number];
+      return [x, y, x, y];
+    }
+    if (this.holdsShapes(id)) {
+      const inside = compose(this.local(id, true), m);
+      const around = this.around(o.members ?? [], inside, text);
+      const clip = typeof o.clip === "number" ? this.bounds(o.clip, inside) : null;
+      return around === null || clip === null ? around : cutTo(around, clip);
+    }
+    const drawn = o.kind === "text" ? text?.(id) : null;
+    if (drawn) return drawn;
+    return boundsOf(this.geometry(id), compose(this.local(id), m));
+  }
+
+  private around(ids: number[], m: number[], text?: (id: number) => Bounds | null): Bounds | null {
+    return union(ids.map((i) => this.bounds(i, m, text)));
+  }
+
+  /** The attributes that the geometry of a shape is made of. */
+  private geometry(id: number): Geometry {
+    const o = this.objects[id]!;
+    const kind = o.kind;
+    if (PLACED_BY[kind]) return { kind, points: Object.fromEntries(PLACED_BY[kind].map((c) => [c, this.value(id, c)])) as NonNullable<Geometry["points"]> };
+    const sizes = Object.fromEntries(
+      ["x", "y", "r", "rx", "ry", "width", "height", "from", "to"].filter((a) => this.has(id, a)).map((a) => [a, this.value(id, a)]),
+    ) as Record<string, number>;
+    return { kind, sizes };
+  }
+
+  /**
+   * The box in the coordinates of the scene around the shapes given that exist, or null when there
+   * is none: what a canvas with no view box of its own shows (docs/spec/page-interface.md, rule
+   * canvas-fit-shapes). A text counts by text(id), its box as drawn, or by its position when that is
+   * null.
+   */
+  shownBox(ids: number[], text: (id: number) => Bounds | null): Bounds | null {
+    return union(
+      ids.map((id) => {
+        if (this.objects[id]!.kind === "scene") return this.bounds(id, [1, 0, 0, 1, 0, 0], text);
+        return this.bounds(id, this.toScene(this.parent(id)), text);
+      }),
+    );
+  }
+
+  /** A point on the box of a shape, moved out by gap past each side in the name, as an expression at
+   * a place reads it (docs/spec/builtins.md, rule box-points). */
+  private boxPoint(id: number, side: string, gap: number, to: Place): unknown {
+    const box = this.box(id);
+    if (box === null) return null;
+    const [l, b, r, t] = box;
+    const x = side.includes("left") ? l - gap : side.includes("right") ? r + gap : (l + r) / 2;
+    const y = side.startsWith("top") ? t + gap : side.startsWith("bottom") ? b - gap : (b + t) / 2;
+    const parent = this.parent(id);
+    return this.converted([x, y], parent === null ? null : -1 - parent, to);
+  }
+
+  // Movements ---------------------------------------------------------------------------
+
+  /** The movement that an expression evaluates to now, or null for none. */
+  movement(e: Expr, locals: Record<string, unknown> = {}): Movement | null {
+    return this.asMovement(this.evaluate(e, locals));
+  }
+
+  asMovement(v: unknown): Movement | null {
+    return v instanceof Ref ? this.movementOf(v.id) : (v as Movement | null);
+  }
+
+  private movementOf(id: number): Movement | null {
+    return this.movement(this.objects[id]!.movementValue!);
+  }
+
+  /** The attribute duration of a movement: the seconds that it lasts, or null when it never ends
+   * (docs/spec/time.md, rule movement-duration). */
+  duration(m: Movement): number | null {
+    if (m.form === "move") return (m.parts as MoveParts).duration ?? 0;
+    const g = m.parts as GroupParts;
+    let end = 0;
+    let start = 0;
+    let last: number | null = 0;
+    g.members.forEach((e, k) => {
+      const member = this.asMovement(this.evaluate(e, m.locals));
+      const own = member?.form === "move" ? (member.parts as MoveParts).duration : undefined;
+      const lasts = member === null ? 0 : own === null ? (g.defaults.duration ?? 0) : this.duration(member);
+      const lag = member?.parts.lag ?? g.defaults.lag ?? 0.5;
+      if (k > 0) start += last === null ? (lag === 0 ? 0 : Number.POSITIVE_INFINITY) : lag * last;
+      if (start !== Number.POSITIVE_INFINITY) end = Math.max(end, start + (lasts ?? Number.POSITIVE_INFINITY));
+      last = lasts;
+    });
+    if (g.rounds === null || end === Number.POSITIVE_INFINITY) return null;
+    return end * g.rounds;
+  }
+}
+
+/** The ease of (steps N (at P)): how many of the N times P / N, (1 + P) / N, … are at t or before
+ * it, divided by N (docs/spec/builtins.md, rule steps-ease). */
+function stepsEase(n: number, p: number): FnValue {
+  return ([t]) => {
+    if (t === null) return null;
+    let k = 0;
+    while (k < n && (k + p) / n <= (t as number)) k++;
+    return k / n;
+  };
+}
+
+/** A part of a value that is not an object: a coordinate, a channel, a length, a modulus. */
+function ownPart(w: unknown, k: string): unknown {
+  if (w instanceof Complex || (Array.isArray(w) && (k === "mod" || k === "arg"))) {
+    const [re, im] = w instanceof Complex ? [w.re, w.im] : [w[0] as number, w[1] as number];
+    if (k === "re") return re;
+    if (k === "im") return im;
+    if (k === "mod") return withinLimit(Math.hypot(re, im));
+    if (re === 0 && im === 0) return null;
+    const deg = (Math.atan2(im, re) * 180) / Math.PI;
+    return deg < 0 ? deg + 360 : deg;
+  }
+  if (Array.isArray(w)) return k === "length" ? w.length : w[k === "x" ? 0 : 1];
+  if (typeof w === "string") {
+    if (k === "length") return [...w].length;
+    // The model does not know which mode a page is in, so a channel is that of the light value
+    // (docs/spec/builtins.md, rule color-channels).
+    return channels(light(w))["rgba".indexOf(k)];
+  }
+  return null;
 }
 
 // A function's results kept, at most, before they are forgotten all at once.
@@ -2415,19 +2356,6 @@ function extremeOf(name: string, xs: Exact[]): Exact | null {
   return best;
 }
 
-function acceptsNone(t: Type): boolean {
-  return typeof t === "object" && "union" in t;
-}
-
-function sameAround(a?: Record<string, unknown>, b?: Record<string, unknown>): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  for (const n in b) if (a[n] !== b[n]) return false;
-  return true;
-}
-
-// One function value for each built-in function, as = compares functions by identity.
-const builtinValues = new Map<string, FnValue>();
-
 /** A value of a type of reals: each int and ratio that it holds as a real. */
 /** A value with the kind of each Tagged value in it taken off. */
 function untag(v: unknown): unknown {
@@ -2444,25 +2372,6 @@ function asReals(v: unknown): unknown {
 /** A value of type complex: a number as a complex. */
 function asComplex(v: unknown): unknown {
   return typeof v === "number" || isBig(v) ? new Complex(toReal(v) as number, 0) : v;
-}
-
-function builtinValue(name: string): FnValue {
-  let f = builtinValues.get(name);
-  if (!f) builtinValues.set(name, (f = makeBuiltinValue(name)));
-  return f;
-}
-
-function makeBuiltinValue(name: string): FnValue {
-  const impl = BUILTINS[name]!;
-  return (args) => {
-    if (args.some((a) => a === null)) return null;
-    try {
-      return impl(...args);
-    } catch (err) {
-      if (err instanceof Undefined) return null;
-      throw err;
-    }
-  };
 }
 
 /** A value shown in a string: by its format spec, or as Python shows it with none. */
@@ -2514,17 +2423,3 @@ export function percent(x: number): string {
   return `${Number((100 * x).toFixed(6))}%`;
 }
 
-// Each side of a box [left, bottom, right, top] moved into a clip's box: the two boxes' overlap,
-// or, with none, a box of no size at the clip's edge nearest the first.
-function cutTo(box: number[], clip: number[]): number[] {
-  return box.map((n, k) => Math.min(Math.max(n, clip[k % 2]!), clip[(k % 2) + 2]!));
-}
-
-// A point on a box [left, bottom, right, top]: the middle of a side or a corner, pushed out by
-// gap on each side it names.
-function anchorOf(side: string, box: number[], gap: number): number[] {
-  const [l, b, r, t] = box as [number, number, number, number];
-  const x = side.includes("left") ? l - gap : side.includes("right") ? r + gap : (l + r) / 2;
-  const y = side.startsWith("top") ? t + gap : side.startsWith("bottom") ? b - gap : (b + t) / 2;
-  return [x, y];
-}

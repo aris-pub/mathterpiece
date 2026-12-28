@@ -1,4 +1,5 @@
 // Conformance tests of the rule select-kinds (docs/spec/controls.md).
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import { compile } from "../compile.ts";
 import { control, hasInput, input, key, mtpc, page, str, valueOf, variable } from "./shared.ts";
@@ -109,13 +110,13 @@ describe("rule select-kinds: a kind known only while drawing", () => {
     const source = `(bool b true) (string m 'x') (select pick m (kind (if b 'menu' 'radio')) (opt 'x') (opt 'y'))`;
     const model = page(`<mtp-select model="m" name="pick"></mtp-select>`, compile(source));
     expect(hasInput("mtp-select", "menu")).toBe(true);
-    model.runtime!.write(model.runtime!.id("b"), null, false);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("b"), null, false);
     expect(hasInput("mtp-select", "menu")).toBe(false);
     const radio = input("mtp-select", "option-2") as HTMLInputElement;
     expect(radio.type).toBe("radio");
     radio.click();
     expect(valueOf(model, "m")).toBe("y");
-    model.runtime!.write(model.runtime!.id("b"), null, true);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("b"), null, true);
     expect(input("mtp-select", "menu").textContent).toContain("y");
   });
 
@@ -123,7 +124,7 @@ describe("rule select-kinds: a kind known only while drawing", () => {
     const source = `(bool b true) (list[string] c {}) (multi-select pick c (kind (if b 'buttons' 'checkbox')) (opt 'x') (opt 'y'))`;
     const model = page(`<mtp-multi-select model="m" name="pick"></mtp-multi-select>`, compile(source));
     expect(input("mtp-multi-select", "option-1").tagName).toBe("BUTTON");
-    model.runtime!.write(model.runtime!.id("b"), null, false);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("b"), null, false);
     expect((input("mtp-multi-select", "option-1") as HTMLInputElement).type).toBe("checkbox");
   });
 });

@@ -1,7 +1,7 @@
 // What the conformance tests of docs/spec/controls.md share. Most tests hold a
 // .mtpc written by hand in the form that docs/mtpc.md gives, and the others compile a source.
 import type { Attribute, Doc, Obj, Type } from "../../../src/doc.ts";
-import { type MtpModel, define, frames } from "../../../src/elements.ts";
+import { type MtpModel, define, frames, runtimeOf } from "../../../src/elements.ts";
 import { schemaProblem } from "../../../src/schema.ts";
 
 define();
@@ -59,7 +59,7 @@ export function page(body: string, doc: Doc): MtpModel {
 
 /** The value of a variable of the model by name. */
 export function valueOf(model: MtpModel, name: string): unknown {
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return rt.value(rt.id(name), null);
 }
 

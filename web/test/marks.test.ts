@@ -1,7 +1,7 @@
 // The standard library's marks (docs/reference.md, "The standard library"). The author,
 // 2026-11-06: every mark is visible with no arguments, or it is a bug.
 import { describe, expect, it } from "vitest";
-import { type MtpModel, define } from "../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -11,7 +11,7 @@ function open(): Runtime {
   document.body.innerHTML = `<mtp-model id="m"></mtp-model><mtp-canvas model="m" name="v"></mtp-canvas>`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("stdlib-marks");
-  return model.runtime!;
+  return runtimeOf(model)!;
 }
 
 // What an instance draws: the elements of the shapes inside it.

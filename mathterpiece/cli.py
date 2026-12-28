@@ -14,7 +14,7 @@ from mathterpiece.errors import CompileError
 from mathterpiece.log import setup
 from mathterpiece.middle.compile import compile_forms as compile_model
 from mathterpiece.middle.compile import prove_forms
-from mathterpiece.mtpc import write
+from mathterpiece.middle.contract import write
 from mathterpiece.parse import ParseError, parse
 
 logger = logging.getLogger(__name__)

@@ -1,21 +1,21 @@
 // Conformance tests of the rule runtime-loads-mtpc (docs/spec/compiler-runtime.md).
 import { describe, expect, it } from "vitest";
 import { type Doc, SPEC_VERSION } from "../../../src/doc.ts";
-import { type MtpModel } from "../../../src/elements.ts";
+import { type MtpModel, runtimeOf } from "../../../src/elements.ts";
 import { compile } from "../compile.ts";
 import { FIGURE, page, errorIn } from "./shared.ts";
 
 describe("rule runtime-loads-mtpc: the runtime refuses what it cannot run", () => {
   it("loads a valid .mtpc", () => {
     const model = page(`<mtp-readout model="m" name="r"></mtp-readout>`, compile(FIGURE));
-    expect(model.runtime).toBeTruthy();
+    expect(runtimeOf(model)).toBeTruthy();
     expect(errorIn("mtp-readout")).toBe(null);
   });
 
   it("refuses a .mtpc of another version, with both versions in the error", () => {
     const doc = { ...compile(FIGURE), mtpc: SPEC_VERSION + 1 };
     const model = page(`<mtp-readout model="m" name="r"></mtp-readout>`, doc);
-    expect(model.runtime).toBeFalsy();
+    expect(runtimeOf(model)).toBeFalsy();
     const error = errorIn("mtp-readout")!;
     expect(error).toContain(String(SPEC_VERSION));
     expect(error).toContain(String(SPEC_VERSION + 1));
@@ -107,7 +107,7 @@ describe("rule runtime-loads-mtpc: the runtime refuses what it cannot run", () =
     j.value.start = ["read", "real", 999, null, null];
     j.value.deps = [[999, null]];
     const model = page(`<mtp-readout model="m" name="r"></mtp-readout>`, doc);
-    expect(model.runtime).toBeFalsy();
+    expect(runtimeOf(model)).toBeFalsy();
     expect(errorIn("mtp-readout")).toContain("corrupt");
   });
 });

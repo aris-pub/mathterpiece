@@ -2,7 +2,7 @@
 // the play's bars without its button, no cursor, and the play's keys from anywhere.
 import { afterAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import { record } from "../../src/record.ts";
 import { doc } from "../helpers.ts";
 
@@ -38,7 +38,7 @@ describe("recording mode", () => {
     }
     const canvas = stage.querySelector("mtp-canvas")!.getBoundingClientRect();
     expect(canvas.bottom).toBeLessThanOrEqual(frame.bottom);
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     await userEvent.keyboard("{ArrowRight}{ArrowRight}");
     // Step 2 plays from state 1, k at 2, in real time.
     expect(rt.value(rt.id("k"), null)).toBeGreaterThanOrEqual(2);

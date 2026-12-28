@@ -2,7 +2,7 @@
 // "Controls").
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Doc } from "../src/doc.ts";
-import { type MtpCanvas, type MtpModel, define, frames, markSeen } from "../src/elements.ts";
+import { type MtpCanvas, type MtpModel, define, frames, markSeen, runtimeOf, schedulerOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -28,7 +28,7 @@ function page(body: string, file: Doc = doc("page")): [MtpModel, Runtime, (name:
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = file;
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return [model, rt, (name, attr) => rt.value(rt.id(name), attr ?? null)];
 }
 
@@ -157,7 +157,7 @@ describe("controls", () => {
       };
       rt.write(mine, null, false);
       const model = document.querySelector("mtp-model") as MtpModel;
-      model.scheduler!.start(player as never, writer, { reader: true, priority });
+      schedulerOf(model)!.start(player as never, writer, { reader: true, priority });
       input.click();
       pass(1.5);
       return v("mine");
@@ -864,7 +864,7 @@ describe("listeners inside a view", () => {
   };
   const refused = (file: Doc) => {
     const [model] = open(file);
-    expect(model.runtime).toBe(null);
+    expect(runtimeOf(model)).toBe(null);
     for (const canvas of ["left", "right"]) {
       const el = document.querySelector(`mtp-canvas[name="${canvas}"]`)!;
       expect(el.querySelector("[data-mtp-id]")).toBe(null);

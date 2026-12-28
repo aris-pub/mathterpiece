@@ -1,4 +1,5 @@
 // Conformance tests of the size of a font (docs/spec/scene.md, rule font-parts).
+import { FileRuntime } from "../../file-runtime.ts";
 import { describe, expect, it } from "vitest";
 import { corruptProblem } from "../../../src/corrupt.ts";
 import { Runtime } from "../../../src/runtime.ts";
@@ -10,7 +11,7 @@ const FONTS = "(font one (size 1)) (font around (size none)) (font big (size 40)
 
 describe("rule font-parts: the size of a font", () => {
   it("draws a text whose size is none at the size of the text around the canvas", () => {
-    const rt = new Runtime(compile(`${FONTS}(scene s (text a 'a' (face one)) (text b 'b' (face around))) (canvas v s)`));
+    const rt = new FileRuntime(compile(`${FONTS}(scene s (text a 'a' (face one)) (text b 'b' (face around))) (canvas v s)`));
     const svg = draw(rt, rt.id("v"));
     const [a, b] = [...svg.querySelectorAll("text")];
     expect(b!.getAttribute("font-size")).toBe(`${a!.getAttribute("font-size")}em`);
@@ -19,7 +20,7 @@ describe("rule font-parts: the size of a font", () => {
   it("follows a size that reads a free variable", () => {
     const source = `(real s 12) (font f (size s)) (scene sc (text a 'a' (face f)) (text b 'b' (face (font_ (size s))))) (canvas v sc)`;
     expect(corruptProblem(compile(source))).toBe(null);
-    const rt = new Runtime(compile(source));
+    const rt = new FileRuntime(compile(source));
     const sizes = () => [...draw(rt, rt.id("v")).querySelectorAll("text")].map((x) => x.getAttribute("font-size"));
     const before = sizes();
     expect(before[0]).toBe(before[1]);

@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 from mathterpiece.middle.compile import compile_forms as compile_model
-from mathterpiece.mtpc import write
+from mathterpiece.middle.contract import write
 from mathterpiece.parse import parse
 
 WEB = Path(__file__).parent.parent / "web"
