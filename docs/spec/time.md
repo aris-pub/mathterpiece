@@ -28,8 +28,9 @@ This rule exists to fix the arguments that the forms `movement` and `move` share
 
 `TARGET` is `none`, or the container that the movement writes to ({numref}`writable-targets`), whose
 type is `T`. A duration is a number of seconds, and `lerp` is the built-in function of
-{numref}`number-functions`. A movement whose target is `none` writes to nothing, and has only the
-{term}`named arguments <named argument>` `duration`, `lag` and `doc`. A movement with no `to` ends
+{numref}`number-functions`. A movement whose target is `none` writes to nothing. Its form may hold no
+{term}`named argument <named argument>` but `duration`, `lag` and `doc`, and any other is a
+{term}`compile error`. A movement with no `to` ends
 at the value that its target holds when it starts.
 ````
 
@@ -147,14 +148,14 @@ This rule exists because no value lies between `none` and another value, so a mo
 `none` has no path.
 
 ```{rule} none-ends
-A movement whose duration is above 0 is a {term}`compile error` when the value at which it starts
-or the value at which it ends ({numref}`movement-value`) can be `none`, or can be a list with an
-item that is `none`. The compiler proves that the movement does not start at such a value when it
-is written `(move … (from F) …)` with an F that is not such a value ({numref}`sugar-rewrites`), or
-when no container of its target can hold such a value: neither its value nor its default is one,
-and no writer writes one to it. The movement can end at such a value when the type of its `to`
-includes `none`, or is a list type whose items can be `none`. A movement of duration 0 may write
-`none`.
+A movement whose duration is above 0 is a {term}`compile error` when the value at which it starts or
+the value at which it ends ({numref}`movement-value`) can be `none`, or can be a list with an item
+that is `none`. The compiler proves that the movement does not start at such a value when it is
+written `(move … (from F) …)` with an F that is not such a value ({numref}`sugar-rewrites`), or when
+no container of its target can hold such a value: neither the value of its declaration nor its
+default is one, and no writer writes one to it. The movement can end at such a value when the type
+of its `to` includes `none`, or is a list type whose items can be `none`. A movement of duration 0
+may write `none`.
 ```
 
 So the {term}`movement group`
@@ -577,7 +578,7 @@ This rule exists so that the reader can start a play at the step of their choice
 
 ```{rule} play-bars
 A tap on the bars of a play is a press and a release between which the pointer has moved sideways
-at most 3 CSS pixels for a mouse, and at most 8 CSS pixels for a finger or a pen. A tap on `bar-i`
+at most 3 CSS pixels for a mouse, and less than 8 CSS pixels for a finger or a pen. A tap on `bar-i`
 of a play with `(buttons true)` triggers the play: the runtime sets state i - 1
 ({numref}`step-states`) and executes the effect from the start of step i of its first round. A tap
 on the one bar of a play without `(buttons true)` sets state 0 and executes the effect from its

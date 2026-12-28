@@ -15,7 +15,7 @@ This rule exists to define when a writer emits writes, which every other rule of
 A writer is triggered, and then emits writes to containers until its effect ends or it is
 cancelled. Its effect is one of these:
 
-- A movement, known when the writer is triggered: the effect of a mover
+- A movement: the effect of a mover
   ({numref}`jumpers-and-movers`) and the movement of every listener but `on-drag` and
   `on-pointermove`. It ends when the movement ends ({numref}`movement-duration`), and the effect of
   a stepper ends at the end of one step ({numref}`stepper-inputs`).
@@ -136,10 +136,11 @@ The runtime decides each write of a writer A to a container v, after the guards 
 So the runtime accepts the writes of a button and cancels a play, when both have priority 500, both
 write to one container, and the reader presses the button while the play runs. A write of the writer
 that was triggered later is accepted at the same priority, even when the other writer writes after
-it while the writer triggered later still owns the container. The runtime never cancels an `on-view` for a writer that the reader triggers, and cancels an
-`on-ready` whose movement never ends at the first write to one of its containers by a writer that
-the reader triggers, when no writer has a `(priority …)`. The runtime cancels a drag that owns `k`
-at the first write of `(button b (move k (to 1) (duration 2)) (priority 800))` to `k`.
+it while the writer triggered later still owns the container. The runtime never cancels an `on-view`
+for a writer that the reader triggers, and cancels an `on-ready` whose movement never ends at the
+first write to one of its containers by a writer that the reader triggers, when no writer has a
+`(priority …)`. The runtime cancels a drag that owns `k` at the first write of `(button b (move k
+(to 1) (duration 2)) (priority 800))` to `k`.
 
 This rule exists to define which writes a writer still emits after the runtime cancels it or rejects
 one of its writes.

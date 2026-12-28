@@ -176,8 +176,8 @@ This rule exists to define the shape on which an event of the pointer happens.
 
 ```{rule} shape-hit
 The shape hit is the shape under the pointer that the view draws over every other shape under the
-pointer ({numref}`members`). An event of the pointer happens on the shape hit and on each collection
-that holds it.
+pointer ({numref}`members`). An event of the pointer happens on the shape hit, on each group that
+holds it and on each shape declared with a motif that holds it.
 ```
 
 So a press on a point where a circle `c` is drawn over a rect `q` happens on `c`, and on the group
@@ -187,9 +187,9 @@ This rule exists so that one press drags exactly one shape.
 
 ```{rule} dragged-shape
 A press drags at most one shape: the first that is the source of an `on-drag` whose `active` is true
-({numref}`writer-active`), among the shape hit ({numref}`shape-hit`) and then each collection that
-holds it, from the nearest out. The press triggers only the first written of those `on-drag`
-listeners on that shape.
+({numref}`writer-active`), among the shapes on which the press happens ({numref}`shape-hit`), from
+the shape hit out. The press triggers only the first written of those `on-drag` listeners on that
+shape.
 ```
 
 So a press on a circle `c` in a group `g` drags `g` when `g` is the source of an `on-drag` and `c`
