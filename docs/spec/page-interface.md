@@ -404,9 +404,13 @@ copy draws, within what {numref}`canvas-pan-and-zoom` allows:
 - A turn of the mouse wheel zooms the copy about the point under the pointer, and a pinch of two
   fingers zooms it about the point midway between them.
 - A double click draws the first box again.
-
-A box that is smaller than the first box stays inside the first box, and a box that is larger than
-the first box holds the first box.
 ```
+
+:::{admonition} Code differs
+:class: note
+The runtime keeps a box that is smaller than the first box inside the first box, and a box that is
+larger than the first box around the first box (`inside` in web/src/elements.ts), so a canvas with
+`(pan true)` and no `zoom` cannot be panned. Bead mtp-ydd4.7.141.
+:::
 
 So the reader cannot pan a copy that draws its first box, and pans only after zooming in or out.
