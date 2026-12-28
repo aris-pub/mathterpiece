@@ -455,10 +455,10 @@ of the file rand, `(animation dice-roll ((rand-seed s)) (jump s (next-seed s)))`
 This rule exists so that a movement group can hold a movement or an animation by its name.
 
 ```{rule} movement-names
-A member of a movement group may be written as a name. The name of a movement declared with
-`movement` stands for that movement, and the name `A` of an animation with no parameters stands for
-`(A)` ({numref}`animation-movements`). The name of an animation that has parameters, even when each
-of them has a default, is a compile error as a member.
+A member of a movement group may be written as the name of a movement declared with `movement`, and
+the name stands for that movement. The name of an animation is a {term}`compile error` wherever a
+movement may be written, so an animation `A` is used only as `(A …)`
+({numref}`animation-movements`).
 ```
 
 So `(in-order grow (wait 1))`, written after `(movement grow c.r (to 2) (duration 1))`, results in a
@@ -466,9 +466,9 @@ movement that plays `grow` and then waits for 1 second.
 
 :::{admonition} Code differs
 :class: note
-The compiler also accepts the name of an animation with no parameters where it is not a member of a
-movement group: `(button b pulse)` and `pulse.duration` compile for `(animation pulse () …)`. Bead
-mtp-ydd4.7.110.
+The compiler accepts the name of an animation with no parameters as a movement: `(in-order pulse
+(wait 1))`, `(button b pulse)` and `pulse.duration` compile for `(animation pulse () …)`. Bead
+mtp-ydd4.7.136.
 :::
 
 ## Plays and steppers

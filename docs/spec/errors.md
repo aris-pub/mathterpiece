@@ -224,7 +224,7 @@ no message in this spec yet.
 | {numref}`animation-movements` | prove | the type of an argument of an `(A …)` is not a subtype of the type of its parameter | |
 | {numref}`animation-parameters` | prove | a movement in the body of an animation writes to a parameter of the animation | "a movement writes to no parameter of its animation" |
 | {numref}`seed-parameters` | rewrite | the argument of a parameter of type `rand-seed` of an animation is not the name of a seed | "the argument of a parameter of type rand-seed is the name of a seed" |
-| {numref}`movement-names` | prove | a member of a movement group is the name of an animation that has parameters | "the animation N has parameters, so a movement group holds it as (N …), not as its name" |
+| {numref}`movement-names` | prove | the name of an animation is written where a movement may be written | "N is an animation: write (N …)" |
 
 ## Concurrency model
 

@@ -6,8 +6,8 @@ from ._shared import (
     compile_error,
     effect,
     mtpc,
+    pytest,
     rule,
-    same_meaning,
     target,
 )
 
@@ -25,11 +25,10 @@ class TestMovementNames:
         assert steps[1][3] == 1
         assert steps[2] == ["wait", 1]
 
-    def test_the_name_of_an_animation_with_no_parameters(self):
-        same_meaning(
-            button("(in-order pulse (wait 1))", PULSE),
-            button("(in-order (pulse) (wait 1))", PULSE),
-        )
+    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.136: the compiler accepts it")
+    @pytest.mark.parametrize("effect_", ["(in-order pulse (wait 1))", "pulse"])
+    def test_the_name_of_an_animation_with_no_parameters(self, effect_):
+        compile_error(button(effect_, PULSE))
 
     def test_the_name_of_an_animation_with_parameters(self):
         with_default = "(animation ga ((real t 1)) (move k (to t) (duration 1))) "
