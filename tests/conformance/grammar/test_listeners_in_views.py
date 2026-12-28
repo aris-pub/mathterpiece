@@ -129,8 +129,7 @@ class TestListenersInViews:
     def test_a_display_holds_listeners_on_the_terms_of_its_formula(self, around):
         listeners = around.format(
             "(on-click f.t (move none)) (on-enter f.t (move none)) (on-leave f.t (move none))"
-            " (on-drag f.t (move k (to 1) (duration 0))) (on-live (move none))"
-            " (on-quiet (move none))"
+            " (on-live (move none)) (on-quiet (move none))"
         )
         accepted(f"(real k 0) (formula f $'\\term{{t}}{{x}}') (display d f {listeners})")
 

@@ -180,7 +180,7 @@ A display has this signature:
 (display NAME FORMULA:formula
   (kind:(string (one-of 'block' 'inline')) 'block')
   (doc:string '')
-  LISTENERS:(on-click|on-drag|on-enter|on-leave|on-live|on-quiet|let|foreach)*)
+  LISTENERS:(on-click|on-enter|on-leave|on-live|on-quiet|let|foreach)*)
 ```
 
 `FORMULA` is the formula that the runtime shows. A `kind` that is not known when compiling

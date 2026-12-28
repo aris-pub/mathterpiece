@@ -42,7 +42,7 @@ class TestListenerSignatures:
         accepted(display(f"({kind} f.t {MOVE})"))
 
     def test_an_on_drag_on_a_term(self):
-        accepted(display("(on-drag f.t (as p) (move k (to p.x) (duration 0)))"))
+        compile_error(display("(on-drag f.t (as p) (move k (to p.x) (duration 0)))"))
 
     @pytest.mark.parametrize("kind", ["on-release", "on-dragstart", "on-dragend"])
     def test_a_listener_that_takes_no_term(self, kind):

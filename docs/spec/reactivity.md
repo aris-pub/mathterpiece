@@ -100,7 +100,7 @@ so that the compiler can check each listener against them.
 The listeners that the reader triggers with the pointer have these signatures:
 
 ```mtp-sig
-(on-drag SOURCE:shape|term MOVEMENT:instant (like listener))
+(on-drag SOURCE:shape MOVEMENT:instant (like listener))
 
 (on-pointermove SOURCE:shape? MOVEMENT:instant (like listener)
   (stop-propagation:bool false))
