@@ -1482,11 +1482,19 @@ class _Resolver:
                 k += 1
                 slot = slots[k]
             if slot is None or (k >= len(slots) and slot["mult"] not in ("*", "+")):
-                raise CompileError(
-                    f"{head} takes no item like this one",
-                    getattr(x, "pos", node.pos),
-                    rules=("movement-signatures",),
-                )
+                pos = getattr(x, "pos", node.pos)
+                message = f"{head} takes no item like this one"
+                if head in SHAPE_HEADS:
+                    raise CompileError(message, pos, rules=("shape-signatures", "shape-arguments"))
+                if head in ("on-show", "on-hide", "on-view", "on-ready", "on-live", "on-quiet"):
+                    raise CompileError(message, pos, rules=("view-listener-signatures",))
+                if head in LISTENER_HEADS:
+                    raise CompileError(message, pos, rules=("listener-signatures",))
+                if head in ("move", "movement"):
+                    raise CompileError(
+                        message, pos, rules=("movement-signatures", "movement-arguments")
+                    )
+                raise CompileError(message, pos, rules=("form-template",))
             if slot["mult"] not in ("*", "+"):
                 k += 1
             if slot["name"] == "N" and head == "term":
@@ -1547,6 +1555,15 @@ class _Resolver:
             return self.item(x, scope)
         if label == "defaults":
             return self.defaults(x, scope)
+        held = x.items[1] if label == "clip" and len(x.items) == 2 else None
+        if isinstance(held, Form) and held.items and self.shape_head(held.items[0], scope):
+            nullable = any(isinstance(t, NoneLit) for t in getattr(held.items[0], "items", ()))
+            if nullable:
+                raise CompileError(
+                    "the shape of a clip always exists, so it is not declared H|none",
+                    held.pos,
+                    rules=("clips",),
+                )
         return self.named_argument(x, scope)
 
     # Types and conditions.

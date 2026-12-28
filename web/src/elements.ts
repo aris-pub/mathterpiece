@@ -8,7 +8,7 @@ import { type Ref, type Transform, apply, equal, invert } from "./builtins.ts";
 import { Listeners, heardIn, holds, pointerNames } from "./click.ts";
 import { Lifecycle } from "./lifecycle.ts";
 import { SPEC_VERSION, type Obj, type Target, type Type, load } from "./doc.ts";
-import { Drags } from "./drag.ts";
+import { Drags, pointless } from "./drag.ts";
 import { latexOf, shownTex, termClass, typeset } from "./math.ts";
 import { guarded } from "./guards.ts";
 import { Player, type Span } from "./player.ts";
@@ -780,7 +780,8 @@ export class MtpCanvas extends MtpPart {
       if (listeners.length === 0 || !hears()) return;
       const at = toScene(event);
       for (const listener of listeners) {
-        scheduler.start(playerFor(rt, listener, pointerNames(rt, listener, at, unitsPerPx())), listener, howOf(listener, true));
+        const names = pointerNames(rt, listener, at, unitsPerPx());
+        if (!pointless(names)) scheduler.start(playerFor(rt, listener, names), listener, howOf(listener, true));
       }
     };
     // on-enter, on-leave and on-pointermove. A finger has no hover, so a tap enters a shape and

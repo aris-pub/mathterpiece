@@ -90,9 +90,7 @@ class TestCyclesThroughACollection:
         compile_error("(scene s (real k s.k) (circle c))")
 
     def test_a_cycle_through_a_function(self):
-        rejected(
-            "(scene s (group g (circle a) (func f ((real x)) (+ x g.c.r)) (circle c (r (f 1)))))"
-        )
+        rejected("(real k 1) (func f ((real x)) (* x j)) (real j (f k))")
 
     @examples(20)
     @given(st.integers(2, 12), st.data())

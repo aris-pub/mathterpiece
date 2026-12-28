@@ -2507,12 +2507,12 @@ class _Prover:
                 self.fail(
                     "the string of a formula is a string known when compiling",
                     node,
-                    rules=("expected-types",),
+                    rules=("formula-terms",),
                 )
         start = 1
         if kind in NAMED_KINDS and len(node.items) > 1 and not isinstance(node.items[1], Def):
             if not (_label(node.items[1]) == "name"):
-                self.fail(f"a {kind} has a name", node, rules=("expected-types",))
+                self.fail(f"a {kind} has a name", node, rules=("declared-names",))
         if (
             len(node.items) > 1
             and _label(node.items[1]) == "name"
@@ -2527,7 +2527,7 @@ class _Prover:
                 self.fail(
                     "the string of a (name …) is known when compiling",
                     node.items[1],
-                    rules=("expected-types",),
+                    rules=("declared-names", "names-from-values"),
                 )
         absent = nullable or self.absent > 0
         if kind in ("group", "row", "column", "scene") and isinstance(node.items[1], Def):
@@ -6909,20 +6909,22 @@ class _Prover:
                 # A duration that reads a parameter of an animation is checked here for every
                 # value of the parameter (Rule check-bodies-once). Whether it is known when
                 # compiling is checked at each use, with the arguments (Rule known-durations).
-                self.check(self.expr(value), NONNEG, value, f"the {label}")
                 if not self.reads_animation_parameter(value) and self.read_while_drawing(value):
                     self.fail(
                         f"the {label} of a movement is known when compiling",
                         value,
-                        rules=("expected-types",),
+                        rules=("known-durations", "known-when-compiling"),
                     )
+                self.check(self.expr(value), NONNEG, value, f"the {label}")
             elif label == "ease":
                 t = without_none(self.with_hint(value, [UNIT]))
                 self.never_none(t, value, "an ease")
                 if t != UNKNOWN and not (
                     isinstance(t, FuncT) and (t.params is None or len(t.params) == 1)
                 ):
-                    self.fail("an ease is a function of one unit", value, rules=("expected-types",))
+                    self.fail(
+                        "an ease is a function of one unit", value, rules=("movement-arguments",)
+                    )
             elif label == "path":
                 moved = _strip(without_none(target))
                 t = without_none(self.with_hint(value, [moved, moved, REAL]))
@@ -6932,7 +6934,7 @@ class _Prover:
                     self.fail(
                         "a path is a function of two values and a real",
                         value,
-                        rules=("expected-types",),
+                        rules=("movement-arguments",),
                     )
                 if (
                     isinstance(t, FuncT)
@@ -6942,7 +6944,7 @@ class _Prover:
                     self.fail(
                         f"a path evaluates to {_strip(t.result)}, not the type of the target",
                         value,
-                        rules=("expected-types",),
+                        rules=("movement-arguments",),
                     )
 
     def never_none(self, t: Type, node: Node, what: str) -> None:

@@ -40,5 +40,5 @@ class TestNoneAsACondition:
 
     def test_active(self):
         compile_error(
-            "(bool|none c none) (real k 0) (button b (active c) (move k (to 1) (duration 1)))"
+            "(bool|none c none) (real k 0) (button b (move k (to 1) (duration 1)) (active c))"
         )

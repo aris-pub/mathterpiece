@@ -1023,6 +1023,9 @@ export class Runtime {
     if (value === null) return value;
     const base = this.core(t);
     if (typeof base === "object" && "tagged" in base) return this.constrainTagged(base, value, old);
+    // A writer with a target in each copy of a foreach may write a value of a union, whose kind a
+    // container of one type does not hold.
+    value = untag(value);
     // A real holds a real whatever the writer writes (docs/spec/evaluation.md, rule number-types).
     if (base === "complex") value = asComplex(value);
     else if (this.holdsReals(t)) value = asReals(value);

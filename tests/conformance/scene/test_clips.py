@@ -57,7 +57,7 @@ class TestClips:
         compile_error(scene("(circle c (clip (rect w)))"))
 
     def test_a_clip_declared_with_none(self):
-        compile_error(scene("(group g (clip (rect|none w)) (circle a))"))
+        compile_error(scene("(group g (clip (rect|none w (width 2))) (circle a))"))
 
     def test_a_clip_always_exists(self):
         compile_error(
@@ -79,5 +79,5 @@ class TestClips:
         accepted(src + writes("w.width", "0", "a"))
 
     def test_a_bound_attribute_of_the_clip_is_not_written_to(self):
-        src = "(real k 4) " + scene("(group g (clip (rect w (width k))) (circle a))")
+        src = "(real k 4 (>= 0)) " + scene("(group g (clip (rect w (width k))) (circle a))")
         compile_error(src + writes("w.width", "0", "a"))

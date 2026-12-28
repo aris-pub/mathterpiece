@@ -8,6 +8,10 @@ import { Complex, Ref, Tagged } from "../src/builtins.ts";
 import { Ratio, readRatio } from "../src/exact.ts";
 define();
 
+// An error in a listener or in a frame reaches no request, so it is kept for the next one.
+const failures: string[] = [];
+window.addEventListener("error", (event: Any) => failures.push(String(event.error?.stack ?? event.message)));
+
 let queued: ((ms: number) => void)[] = [];
 let clock = 0;
 frames.request = (callback) => {
@@ -95,7 +99,7 @@ const OPS: Record<string, (r: Any) => Any> = {
       const own = o.value !== undefined && "type" in Object(o.value) ? [[i, null, there, read(i, null)]] : [];
       return [...own, ...Object.keys(o.attrs ?? {}).map((a) => [i, a, there, read(i, a)])];
     });
-    return { values, errors: [...document.querySelectorAll("pre.mtp-error")].map((e) => e.textContent) };
+    return { values, errors: [...failures.splice(0), ...[...document.querySelectorAll("pre.mtp-error")].map((e) => e.textContent)] };
   },
   write({ name, value }) {
     const [id, attr] = place(name);
@@ -115,6 +119,20 @@ const OPS: Record<string, (r: Any) => Any> = {
     if (!el) throw new Error(`no canvas draws ${shape}`);
     el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, ...init }));
     return null;
+  },
+  /** Uses one thing of the page: clicks an input of a control, or presses on a shape, moves and lets
+   * go. pick is a number from 0 to 1 that chooses it. Gives what it used. */
+  use({ pick, x, y }) {
+    const inputs = [...document.querySelectorAll("[data-mtp-input]")].filter((e) => !(e as Any).disabled);
+    const shapes = [...document.querySelectorAll("mtp-canvas svg [data-mtp-id], mtp-display [data-mtp-id]")];
+    const all = [...inputs, ...shapes];
+    if (all.length === 0) return null;
+    const el = all[Math.min(Math.floor(pick * all.length), all.length - 1)] as Any;
+    const at = (type: string, dx: number, dy: number) =>
+      (el.isConnected ? el : document.body).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: dx, clientY: dy, pointerId: 1, button: 0, pointerType: "mouse" }));
+    for (const [type, dx, dy] of [["pointerover", 0, 0], ["pointermove", 0, 0], ["pointerdown", 0, 0], ["pointermove", x, y], ["pointerup", x, y]] as const) at(type, dx, dy);
+    if (typeof el.click === "function") el.click();
+    return `${el.closest("[name]")?.getAttribute("name")} ${el.getAttribute("data-mtp-input") ?? el.tagName}`;
   },
   pass({ seconds, step }) {
     for (let t = 0; t < seconds - 1e-9; t += step) {

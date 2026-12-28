@@ -30,5 +30,5 @@ class TestAnimationParameters:
             button("(grow)", SCENE + grow.replace("circle q c", "circle q g.a")),
             button("(move g.a.r (to 2))", SCENE + grow),
         )
-        bound = "(real n 1) (scene s (circle c (r (* 2 n)))) "
+        bound = "(real n 1 (>= 0)) (scene s (circle c (r (* 2 n)))) "
         compile_error(button("(grow)", bound + grow))

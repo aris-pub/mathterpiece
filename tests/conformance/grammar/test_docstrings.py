@@ -58,7 +58,7 @@ class TestDocstrings:
         rejected("(real k const@1) doc@f'k is {k}'")
 
     def test_an_interpolated_docstring_is_an_error(self):
-        rejected("(real k 1 (doc f'd{k}'))")
+        rejected("(real j const@2) (real k 1 (doc f'd{j}'))")
 
     @pytest.mark.parametrize(
         "src",

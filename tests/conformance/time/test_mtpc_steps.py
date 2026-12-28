@@ -161,4 +161,4 @@ class TestGuardsAndBranches:
     )
     def test_an_if_in_the_place_of_a_guard(self, guard):
         compile_error(button(f"(go) {guard}", FREE))
-        compile_error(f"{K}{FREE}(slider s k {guard})")
+        compile_error(f"{K}{FREE}(slider s k (from 0) (to 1) {guard})")

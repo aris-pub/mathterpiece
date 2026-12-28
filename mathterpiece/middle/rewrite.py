@@ -253,6 +253,9 @@ class _Rewriter:
                 after = self.items(node.items[at + 1 :], head)
                 written = Form(tuple(self.param(p) for p in params.items), params.pos)
                 return Form((first, *before, written, *after), node.pos)
+            if head in ("if", "let", "foreach") and parent in MOVEMENT_GROUPS:
+                # A member of the group that the form chooses or copies is in the group too.
+                head = parent
             return Form((first, *self.items(node.items[1:], head)), node.pos)
         return node
 

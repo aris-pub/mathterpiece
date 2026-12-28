@@ -162,7 +162,7 @@ class TestGroupsInGroups:
 
     @pytest.mark.parametrize("group", ONLY_GROUPS)
     def test_every_shape_that_is_written_must_be_free(self, group):
-        bound = "(real q 4) " + scene(group).replace("(r 2)", "(r (* 2 q))")
+        bound = "(real q 4 (>= 0)) " + scene(group).replace("(r 2)", "(r (* 2 q))")
         compile_error(bound + writes("h.r", "3", "h"))
 
     def test_the_position_of_a_group_in_a_group(self):
@@ -178,9 +178,10 @@ class TestGroupsInGroups:
         compile_error(src + " (list v h.x1)")
 
     def test_a_motif_whose_body_lacks_the_attribute(self):
-        src = "(motif gg () (line f (x1 0) (y1 0) (x2 1) (y2 1))) " + scene("(group h (gg a))")
-        compile_error(src + writes("h.fill", "#'00ff00'", "h"))
-        compile_error(src + " (list v h.fill)")
+        src = "(motif gg () (line f (from [0 0]) (to [1 1]))) " + scene("(group h (gg a))")
+        compile_error(src + writes("h.r", "1", "h"))
+        compile_error(src + " (list v h.r)")
+        accepted(src + writes("h.fill", "#'00ff00'", "h"))
 
     def test_a_copy_with_groups(self):
         src = scene("(group h (foreach k 2 (group @'g-{k}' (circle_ (r (+ k 1))))))")

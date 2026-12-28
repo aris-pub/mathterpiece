@@ -794,6 +794,10 @@ class _Writers:
                     and isinstance(x.items[0], Name)
                     and label not in ("let", "foreach", "exists-when", "defaults", "like")
                 ):
+                    if label == "clip":
+                        # The shape of a clip has containers of its own, and is no member that takes
+                        # the defaults of the collection (Rule clips).
+                        self.collect(x.items[1], {})
                     container = ("a", key, label)
                     self.status[container] = self.status_of(x.items[1], ())
                     if kind == "instance" and label in self.const_labels(head.decl):

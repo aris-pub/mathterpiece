@@ -177,7 +177,7 @@ class TestNarrowingByConditions:
             "(string v (if (is word (string (one-of 'a' 'b'))) (only-a word) ''))",
             "(string v (if (is word (string (one-of 'a'))) '' (only-a word)))",
             # X may still be a real in the second branch, one below 2.
-            "(func f ((real|string x)) (if (is x (real (>= 2))) '' (joined 'a' x)))",
+            "(func f ((real|string x)) (if (is x (real (>= 2))) '' (concat 'a' x)))",
         ],
     )
     def test_a_branch_where_they_may_not_hold(self, src):

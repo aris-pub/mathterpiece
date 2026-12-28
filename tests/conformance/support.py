@@ -3,7 +3,7 @@
 These tests check only what the spec makes normative (rule what-is-normative): which sources are
 accepted and which are rejected, the meaning of the .mtpc, and what the runtime does. A rejection
 test checks that compiling fails, and the kind of the error (a syntax error of the parse step, or
-a compile error of a later step), and never the wording of the error."""
+a compile error of a later step) and the rule that the error cites, and never its wording."""
 
 import json
 from pathlib import Path
@@ -21,6 +21,7 @@ from mathterpiece.parse import ParseError, parse
 from scripts import check_mtpc
 
 from .live import sound
+from .reasons import SEEN_THROUGH
 
 ROOT = Path(__file__).parent.parent.parent
 SPEC = ROOT / "docs" / "spec"
@@ -48,23 +49,40 @@ def items(src: str) -> tuple:
     return form.items[1:]
 
 
+# The labels of the rules that the running test cites (conftest.py).
+cited: set[str] = set()
+
+
+def because(error: Exception) -> None:
+    """The error comes from a rule that the test cites, or from one through which that rule is seen
+    (reasons.py), so that the test does not pass for a source that breaks another rule."""
+    carried = set(error.rules)
+    allowed = cited.union(*(SEEN_THROUGH.get(label, ()) for label in cited))
+    assert not cited or carried & allowed, (
+        f"the source is rejected by {sorted(carried)}, and not by {sorted(cited)}: {error}"
+    )
+
+
 def syntax_error(src: str) -> None:
     """The parse step rejects the source."""
-    with pytest.raises(ParseError):
+    with pytest.raises(ParseError) as e:
         parse(src)
+    because(e.value)
 
 
 def compile_error(src: str, path: Path | None = None) -> None:
     """The parse step passes the source, and a later step rejects it."""
     forms = parse(src)
-    with pytest.raises(CompileError):
+    with pytest.raises(CompileError) as e:
         compile_forms(forms, path)
+    because(e.value)
 
 
 def rejected(src: str, path: Path | None = None) -> None:
     """The compiler rejects the source."""
-    with pytest.raises((ParseError, CompileError)):
+    with pytest.raises((ParseError, CompileError)) as e:
         compile_forms(parse(src), path)
+    because(e.value)
 
 
 def accepted(src: str, path: Path | None = None) -> Model:

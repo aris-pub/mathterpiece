@@ -270,6 +270,10 @@ class _Types:
 
 
 NOTHING = object()
+PAGE_KINDS = frozenset(
+    """canvas readout display slider range-slider dial number-field text-field toggle select
+    multi-select button play stepper""".split()
+)
 # How often a source is written to at random.
 ROUNDS = 25
 
@@ -293,8 +297,14 @@ def sound(doc: dict) -> None:
         if isinstance(c, dict)
     }
     free = [at for at, c in containers.items() if "free" in c or "free-from" in c]
-    for k in range(ROUNDS if free else 1):
-        chosen = r.sample(free, r.randint(1, len(free))) if k else []
+    page = any(o["kind"] in PAGE_KINDS for o in doc["objects"])
+    for k in range(ROUNDS if free or page else 1):
+        chosen = r.sample(free, r.randint(1, len(free))) if k and free else []
+        used = None
+        if k > ROUNDS // 2:
+            # The controls and the shapes of the page are used, and the movements run for a while.
+            used = _worker.ask(op="use", pick=r.random(), x=r.randint(-9, 9), y=r.randint(-9, 9))
+            _worker.ask(op="pass", seconds=r.choice([0, 0.1, 0.7]), step=0.05)
         writes = [
             (i, a, v)
             for i, a in chosen
@@ -302,6 +312,7 @@ def sound(doc: dict) -> None:
         ]
         got = _worker.ask(op="containers", doc=doc, writes=writes)
         said = f" after the writes {writes}" if writes else ""
+        said += f" and a use of {used}" if used else ""
         assert not got["errors"], f"the page shows an error{said}: {got['errors']}"
         for i, a, there, read in got["values"]:
             name = f"{doc['objects'][i]['full-name'] or i}{'.' + a if a else ''}"

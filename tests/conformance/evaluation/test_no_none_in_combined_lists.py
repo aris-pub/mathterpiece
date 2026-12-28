@@ -9,7 +9,8 @@ XS = "(list[real|none] xs {1 none -2}) "
 class TestNoNoneInCombinedLists:
     @pytest.mark.parametrize("f", ["sum", "min", "max", "count"])
     def test_the_items_of_a_collection_function(self, f):
-        compile_error(INVERSE + f"(real v ({f} {{1 (f 0)}}))")
+        test = " (fn x true)" if f == "count" else ""
+        compile_error(INVERSE + f"(real k 0) (real v ({f} {{1 (f k)}}{test}))")
 
     def test_a_sum_of_the_items_that_are_not_none(self):
         accepted(INVERSE + "(real v (sum (somes {1 (f 0)})))")

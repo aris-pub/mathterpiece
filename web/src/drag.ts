@@ -3,7 +3,7 @@
 // on-drag, an instant, is executed whole, with the name of its (as N) bound to where the pointer has
 // moved the position of the shape, or its shift for a group and for a movement of the shift
 // (docs/spec/core.md, rule drag-group-shift).
-import { apply, compose, invert } from "./builtins.ts";
+import { LIMIT, apply, compose, invert } from "./builtins.ts";
 import { heardIn, holds } from "./click.ts";
 import type { Obj } from "./doc.ts";
 import { Player } from "./player.ts";
@@ -24,8 +24,13 @@ interface Held {
   cancelled: boolean;
 }
 
-/** A listener's names: the one of its (as N), bound to a point. */
-export const named = (l: Obj, at: Point): Record<string, unknown> => (l.as ? { [l.as]: at } : {});
+/** A listener's names: the one of its (as N), bound to a point within the number limit. */
+export const named = (l: Obj, at: Point): Record<string, unknown> =>
+  l.as ? { [l.as]: at.map((x) => Math.min(Math.max(x, -LIMIT), LIMIT)) } : {};
+
+/** Whether the pointer has no point where a listener needs one: a frame with a scale of 0 around its
+ * shape cannot be undone. The listener then does nothing. */
+export const pointless = (names: Record<string, unknown>): boolean => Object.values(names).some((p) => (p as Point).some(Number.isNaN));
 
 export class Drags {
   private byShape = new Map<number, Obj[]>();
@@ -113,5 +118,6 @@ export class Drags {
 /** Executes the movement of an on-drag or an on-pointermove, an instant: every move of it takes no
  * time, and each member of an in-order reads what the ones before it wrote. */
 export function instant(rt: Runtime, l: Obj, names: Record<string, unknown>): void {
+  if (pointless(names)) return;
   new Player(rt, l.movement!, l.guards ?? [], 0, null, names).seek(0);
 }
