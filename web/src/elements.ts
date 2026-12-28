@@ -1512,12 +1512,14 @@ export class MtpPlay extends MtpPart {
     // A press on the bars is a tap, or once it moves past the slop, a drag (a gesture, the author,
     // 2026-11-13): at each point it sets state i - 1 for the step i under the pointer, then each
     // move of step i at its value there, and on release the play is paused there.
-    let held: { x: number; slop: number; was: boolean; moved: boolean; cut: boolean } | null = null;
+    let held: { x: number; mouse: boolean; was: boolean; moved: boolean; cut: boolean } | null = null;
+    // A mouse taps within 3 pixels, 3 included, and a finger or a pen within 8, 8 left out.
+    const taps = (h: { x: number; mouse: boolean }, x: number) => (h.mouse ? Math.abs(x - h.x) <= MOUSE_SLOP : Math.abs(x - h.x) < TOUCH_SLOP);
     track.addEventListener("pointerdown", (event) => {
       if (!usable(rt, id) || event.button !== 0) return;
       const was = scheduler.running(this);
       if (was) scheduler.pause(this);
-      held = { x: event.clientX, slop: event.pointerType === "mouse" ? MOUSE_SLOP : TOUCH_SLOP, was, moved: false, cut: false };
+      held = { x: event.clientX, mouse: event.pointerType === "mouse", was, moved: false, cut: false };
       track.setPointerCapture?.(event.pointerId);
       track.classList.add("mtp-dragging");
       event.preventDefault();
@@ -1525,7 +1527,7 @@ export class MtpPlay extends MtpPart {
     track.addEventListener("pointermove", (event) => {
       const h = held;
       if (!h || h.cut) return;
-      if (!h.moved && Math.abs(event.clientX - h.x) <= h.slop) return;
+      if (!h.moved && taps(h, event.clientX)) return;
       if (!h.moved) {
         h.moved = true;
         dragging = true;
