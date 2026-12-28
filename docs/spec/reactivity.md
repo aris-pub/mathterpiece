@@ -147,10 +147,10 @@ This rule exists so that the movement of a listener can read the position of the
 of the listener. The value of `N` is the position of the pointer when the movement starts, as a
 point in the coordinates in which the position of the source is measured: the runtime draws the
 source under the pointer when that point is its position. The point for a group is in the
-coordinates in which the positions of its members are measured. The point for an `on-pointermove`
-without a source is in the coordinates of the scene ({numref}`coordinates`). No other expression
-reads the position of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave`
-whose source is a term is a {term}`compile error`.
+coordinates of its `shift` ({numref}`drag-group-shift`). The point for an `on-pointermove` without a
+source is in the coordinates of the scene ({numref}`coordinates`). No other expression reads the
+position of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source
+is a term is a {term}`compile error`.
 ```
 
 So `(on-drag p (as ptr) (move a (to ptr.x) (duration 0)))` writes the x of the pointer to `a` at
@@ -192,8 +192,7 @@ This rule exists so that each listener is triggered by the same action of the re
 of the DOM that has its name.
 
 ```{rule} listener-triggers
-The runtime triggers each listener at the event of its row. The events are the same as the pointer
-events of the DOM in their names and in the shape or the term on which they happen.
+The runtime triggers each listener at the event of its row.
 
 | Listener | The event that triggers it |
 |---|---|
