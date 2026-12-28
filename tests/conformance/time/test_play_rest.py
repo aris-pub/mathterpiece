@@ -11,10 +11,15 @@ STEPS = "(in-order (move k (to 1) (duration 1)) (move k (to 2) (duration 1)))"
 @rule("play-rest")
 class TestPlayRest:
     def test_the_rest_is_written_in_seconds(self):
-        assert obj(mtpc(K + f"(play p {STEPS} (rest 0.5))"), "p")["rest"] == 0.5
+        assert obj(mtpc(K + f"(play p {STEPS} (rest 0.5))"), "p")["attrs"]["rest"]["const"] == 0.5
 
     def test_a_rest_that_is_a_const(self):
-        assert obj(mtpc(K + f"(real a const@0.5) (play p {STEPS} (rest a))"), "p")["rest"] == 0.5
+        assert (
+            obj(mtpc(K + f"(real a const@0.5) (play p {STEPS} (rest a))"), "p")["attrs"]["rest"][
+                "const"
+            ]
+            == 0.5
+        )
 
     def test_a_play_with_no_rest(self):
         assert not obj(mtpc(K + f"(play p {STEPS})"), "p").get("rest")

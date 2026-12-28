@@ -1,6 +1,6 @@
-"""Colors, which the compiler holds as CSS text in one form for each color. A channel is a real from 0
-to 1 that is never rounded (Rule color-channel-values). A color with a dark value of its own is
-light-dark(L, D)."""
+"""Colors, which the compiler holds as CSS text in one form for each color. A channel is a real
+from 0 to 1 that is never rounded (Rule color-channel-values). A color with a dark value of its own
+is light-dark(L, D)."""
 
 import re
 from fractions import Fraction

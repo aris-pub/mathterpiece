@@ -12,7 +12,7 @@ NAMES = st.lists(st.sampled_from(["a", "b", "top", "all", "x1", "gap"]), min_siz
 def terms(src: str, formula: str = "f") -> list[str]:
     """The names of the terms of a formula, in the order of its .mtpc."""
     d = mtpc(src)
-    return [d["objects"][i]["term"] for i in obj(d, formula)["members"]]
+    return [d["objects"][i]["name"] for i in obj(d, formula)["terms"]]
 
 
 @rule("formula-terms")

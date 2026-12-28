@@ -5,13 +5,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import (
-    K,
-    accepted,
-    compile_error,
-    rule,
-    value,
-)
+from ._shared import K, accepted, compile_error, rule, value
 
 A = "(move k (to 1) (duration 1))"
 B = "(move j (to 1) (duration 2))"

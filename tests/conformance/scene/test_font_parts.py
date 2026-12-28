@@ -2,11 +2,11 @@
 
 import pytest
 
+from ..support import reads
 from ._shared import (
     accepted,
     compile_error,
     examples,
-    free,
     given,
     mtpc,
     obj,
@@ -18,15 +18,21 @@ from ._shared import (
 DEFAULT_FONT = {"family": None, "style": "normal", "weight": 400, "size": 16}
 
 
+def parts(d: dict, name: str) -> dict:
+    """The value of each part of a font."""
+    attrs = obj(d, name)["attrs"]
+    return {part: c.get("const", c.get("free")) for part, c in attrs.items()}
+
+
 @rule("font-parts")
 class TestFontParts:
     def test_the_defaults(self):
         same_meaning("(font f)", "(font f (family none) (style 'normal') (weight 400) (size 16))")
-        assert free(mtpc("(font f)"), "f") == DEFAULT_FONT
+        assert parts(mtpc("(font f)"), "f") == DEFAULT_FONT
 
     def test_the_parts_given(self):
         d = mtpc("(font f (family 'Georgia') (style 'italic') (weight 700) (size 20))")
-        assert free(d, "f") == {"family": "Georgia", "style": "italic", "weight": 700, "size": 20}
+        assert parts(d, "f") == {"family": "Georgia", "style": "italic", "weight": 700, "size": 20}
 
     def test_the_styles(self):
         for style in ("normal", "italic", "oblique"):
@@ -55,7 +61,7 @@ class TestFontParts:
         accepted("(font f (size 20)) (real|none v f.size) (string|none w f.family)")
 
     def test_a_size_of_none(self):
-        assert free(mtpc("(font f (size none))"), "f") == DEFAULT_FONT | {"size": None}
+        assert parts(mtpc("(font f (size none))"), "f") == DEFAULT_FONT | {"size": None}
         accepted("(font f (size none)) (real|none v f.size)")
         compile_error("(font f (size none)) (real v f.size)")
 
@@ -66,10 +72,11 @@ class TestFontParts:
 
     def test_a_font_with_no_name_in_an_expression_is_a_value(self):
         src = "(real a 1) (readout r 'a' (font (if (> a 2) (font_ (size 3)) (font_ (size 4)))))"
-        bound = obj(mtpc(src), "r")["attrs"]["font"]["bound"]
-        assert bound[:2] == ["if", "font"]
-        assert bound[3] == ["lit", "font", {**DEFAULT_FONT, "size": 3}]
-        assert bound[4] == ["lit", "font", {**DEFAULT_FONT, "size": 4}]
+        d = mtpc(src)
+        form, _, _, small, large = obj(d, "r")["attrs"]["font"]["bound"]
+        assert form == "if"
+        sizes = [d["objects"][e[2]]["attrs"]["size"]["const"] for e in (small, large)]
+        assert sizes == [3, 4]
 
 
 def _id(d: dict, name: str) -> int:
@@ -86,20 +93,16 @@ class TestAPartKnownOnlyWhileDrawing:
     )
     def test_a_part_that_reads_a_free_variable(self, decl, part):
         d = mtpc(f"{decl} (font f {part})")
-        value = obj(d, "f")["value"]
-        assert value["bound"][:3] == ["builtin", "font", "font"]
-        assert [_id(d, "s"), None] in value["deps"]
+        assert reads(obj(d, "f")["attrs"]) == [(_id(d, "s"), None)]
 
     def test_a_font_with_no_name(self):
         d = mtpc("(real s 12) (scene sc (text t 'hi' (face (font_ (size s)))))")
-        font = obj(d, "t")["attrs"]["font"]
-        assert font["bound"][:3] == ["builtin", "font", "font"]
-        assert [_id(d, "s"), None] in font["deps"]
+        assert reads(obj(d, "t")["attrs"]["face"]) == [(_id(d, "s"), None)]
 
     def test_a_const_part(self):
-        value = obj(mtpc("(real s 12) (font f (size const@s))"), "f")["value"]
-        assert value["start"][:3] == ["builtin", "font", "font"]
+        size = obj(mtpc("(real s 12) (font f (size const@s))"), "f")["attrs"]["size"]
+        assert "const-from" in size
 
     def test_a_size_that_may_break_its_conditions_is_checked(self):
-        value = obj(mtpc("(real s -3) (font f (size s))"), "f")["value"]
-        assert value["bound"][6][0] == "check"
+        size = obj(mtpc("(real s -3) (font f (size s))"), "f")["attrs"]["size"]
+        assert size["bound"][0] == "check"

@@ -1,13 +1,6 @@
 """Conformance tests of the rule animation-signature (docs/spec/time.md)."""
 
-from ._shared import (
-    accepted,
-    button,
-    compile_error,
-    pytest,
-    rule,
-    same_meaning,
-)
+from ._shared import accepted, button, compile_error, pytest, rule, same_meaning
 
 A = "(move k (to 1) (duration 1))"
 B = "(move j (to 1) (duration 1))"

@@ -26,9 +26,8 @@ class TestBoxPoints:
     def test_each_evaluates_to_a_point_on_the_box(self, side):
         d = mtpc(f"{SCENE} (point v ({side} p 0.05))")
         bound = obj(d, "v")["value"]["bound"]
-        assert bound[0] == "anchor"
-        assert bound[2] == side
-        assert bound[4] == ["lit", "real", 0.05]
+        assert bound[0] == "call" and bound[2] == side
+        assert bound[3][1] == ["value", "real", 0.05]
 
     @pytest.mark.parametrize("side", SIDES)
     def test_the_gap_is_0_when_left_out(self, side):

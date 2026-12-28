@@ -27,7 +27,7 @@ class TestViewListenerArguments:
         args = " (active true) (priority 900) (doc 'D.') (<= k 5)"
         found = listener(mtpc(canvas(view_listener(kind, args))), kind)
         assert found["priority"] == 900
-        assert len(found["conditions"]) == 1
+        assert len(found["guards"]) == 1
 
     @pytest.mark.parametrize("kind", VIEW_LISTENERS)
     def test_active_is_a_bool(self, kind):

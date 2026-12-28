@@ -6,7 +6,7 @@ from ._shared import MOVE, SCENE, canvas, mtpc, pytest, rule
 
 
 def views(d: dict, kind: str) -> list:
-    return [d["objects"][o["view"]]["name"] for o in d["objects"] if o["kind"] == kind]
+    return [d["objects"][o["parent"]]["name"] for o in d["objects"] if o["kind"] == kind]
 
 
 @rule("mode-switch")

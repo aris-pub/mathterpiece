@@ -102,7 +102,7 @@ class TestSpreadsOverCopies:
         src = DIE + scene("(group g (foreach k 2 (die @'d-{k}')))") + " (list[int] v g.face)"
         d = mtpc(src)
         ids = [d["names"]["d-0"], d["names"]["d-1"]]
-        reads = [["read", "int", i, "face", None] for i in ids]
+        reads = [["read", "int", i, "face"] for i in ids]
         assert obj(d, "v")["value"]["bound"] == ["list", {"list": "int"}, *reads]
 
 
@@ -137,13 +137,11 @@ class TestGroupsInGroups:
         assert bound[2][0] == "read" and bound[2][2:4] == [a, "r"]
         assert bound[3][0] == "list"
         assert bound[3][2][0] == "read" and bound[3][2][2:4] == [b, "r"]
-        deps = obj(d, "v")["value"]["deps"]
-        assert [a, "r"] in deps and [b, "r"] in deps
 
     def test_a_group_with_no_such_shape_gives_none_in_the_mtpc(self):
         src = scene("(group h (circle a (r 1)) (group k (rect b)))")
         bound = obj(mtpc(src + " (list v h.r)"), "v")["value"]["bound"]
-        assert bound[3][0] == "lit" and bound[3][2] is None
+        assert bound[3][0] == "value" and bound[3][2] is None
 
     @pytest.mark.parametrize("group", ONLY_GROUPS)
     def test_a_group_with_the_attribute_only_in_its_groups(self, group):
@@ -196,7 +194,7 @@ class TestGroupsInGroups:
 
     def test_a_slider_writes_the_shapes_beside_a_group(self):
         d = mtpc(NESTED + " (slider t h.opacity (from 0) (to 1))")
-        assert obj(d, "t")["target"] == [d["names"]["h"], "opacity"]
+        assert obj(d, "t")["target"] == [[d["names"][name], "opacity"] for name in ("a", "b")]
         compile_error(NESTED + " (slider t h.x1 (from 0) (to 1))")
         compile_error(NESTED + " (slider t h.fill (from 0) (to 1))")
 
@@ -222,5 +220,5 @@ class TestLength:
         accepted(src + " (list[real] n g.length)")
         d = mtpc(src + " (list[real] n g.length)")
         ids = [d["names"]["x"], d["names"]["y"]]
-        reads = [["read", "real", i, "length", None] for i in ids]
+        reads = [["read", "real", i, "length"] for i in ids]
         assert obj(d, "n")["value"]["bound"][2:] == reads

@@ -12,7 +12,7 @@ class TestSourceText:
         import json
 
         d = json.loads((tmp_path / "f.mtpc").read_text(encoding="utf-8"))
-        assert d["objects"][d["names"]["v"]]["value"]["free"] == "a\nb\nc"
+        assert d["objects"][0]["value"]["free"] == "a\nb\nc"
 
     def test_a_byte_order_mark_at_the_start_is_ignored(self):
         assert forms("﻿(f)") == forms("(f)")

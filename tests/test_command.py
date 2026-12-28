@@ -16,7 +16,7 @@ from conformance.support import (
 )
 
 from mathterpiece.cli import main
-from mathterpiece.mtpc import SPEC_VERSION
+from mathterpiece.middle.contract import SPEC_VERSION
 
 
 def xfail(bead: str, why: str):
@@ -132,9 +132,7 @@ class TestCommandErrors:
 class TestMtpCompile:
     def test_next_to_the_source(self, figure, capsys):
         assert run("compile", str(figure)) == 0
-        assert (figure.parent / "dot.mtpc").read_text() == json.dumps(
-            raw_mtpc(FIGURE), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-        ) + "\n"
+        assert json.loads((figure.parent / "dot.mtpc").read_text()) == raw_mtpc(FIGURE)
         assert capsys.readouterr().out == ""
 
     @pytest.mark.parametrize("flag", ["-o", "--output"])

@@ -14,10 +14,11 @@ from hypothesis import settings
 
 from mathterpiece.errors import CompileError
 from mathterpiece.middle.compile import compile_source, prove_forms
-from mathterpiece.model import Model
-from mathterpiece.mtpc import write
+from mathterpiece.middle.contract import write
+from mathterpiece.model import Expr, Model
 from mathterpiece.nodes import Form, Name
 from mathterpiece.parse import ParseError, parse
+from scripts import check_mtpc
 
 ROOT = Path(__file__).parent.parent.parent
 SPEC = ROOT / "docs" / "spec"
@@ -70,7 +71,7 @@ def accepted(src: str, path: Path | None = None) -> Model:
 
 
 def mtpc(src: str, path: Path | None = None) -> dict:
-    """The .mtpc of a source, as JSON, with its type table and shared values put back in place."""
+    """The .mtpc of a source, as JSON, with each type in its place (helpers.readable)."""
     return _doc(src, path=path)
 
 
@@ -91,6 +92,21 @@ def value(src: str, name: str, path: Path | None = None):
     return attribute.value
 
 
+def dependencies(model: Model, name: str = "v") -> set:
+    """The containers that the expression of a variable reads, each as (id, attribute)."""
+
+    def walk(x):
+        if isinstance(x, Expr):
+            if x.op == "read":
+                yield x.args[:2]
+            yield from walk(x.args)
+        elif isinstance(x, tuple):
+            for y in x:
+                yield from walk(y)
+
+    return set(walk(model.get(name).value.expr))
+
+
 def is_bound(src: str, name: str) -> bool:
     return compile_source(src).get(name).value.bound
 
@@ -98,6 +114,33 @@ def is_bound(src: str, name: str) -> bool:
 def obj(d: dict, name: str) -> dict:
     """The object of a .mtpc by its name."""
     return d["objects"][d["names"][name]]
+
+
+def moves(part) -> list[dict]:
+    """The parts of each move in a part of a .mtpc, in the order in which they are written."""
+    if isinstance(part, dict):
+        return [m for v in part.values() for m in moves(v)]
+    if not isinstance(part, list):
+        return []
+    if part[:1] == ["move"]:
+        return [part[2]]
+    return [m for x in part for m in moves(x)]
+
+
+def reads(part) -> list[tuple]:
+    """The containers that a part of a .mtpc reads, each as (id, attribute)."""
+    if isinstance(part, dict):
+        return [r for v in part.values() for r in reads(v)]
+    if not isinstance(part, list):
+        return []
+    if part[:1] == ["read"]:
+        return [(part[2], part[3])]
+    return [r for x in part for r in reads(x)]
+
+
+def format_errors(d: dict) -> list[str]:
+    """What breaks the format in a .mtpc as the compiler writes it."""
+    return check_mtpc.errors(d)
 
 
 def free(d: dict, name: str, attr: str | None = None):

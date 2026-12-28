@@ -30,10 +30,15 @@ class TestParameters:
 
 
 def arguments(src: str) -> list:
-    """The arguments of the call that v is bound to."""
-    op, _, _, *args = obj(mtpc(src), "v")["value"]["bound"]
+    """The arguments of the call that v is bound to, with a font as its parts."""
+    d = mtpc(src)
+    op, _, _, args, _ = obj(d, "v")["value"]["bound"]
     assert op == "call"
-    return args
+    return [["value", "font", font(d, x[2])] if x[1] == {"object": "font"} else x for x in args]
+
+
+def font(d: dict, i: int) -> dict:
+    return {part: held["const"] for part, held in d["objects"][i]["attrs"].items()}
 
 
 FONT = {"family": None, "style": "normal", "weight": 400}
@@ -55,13 +60,13 @@ class TestAnArgumentLeftOut:
     @pytest.mark.parametrize(
         "param, left_out",
         [
-            ("(real y 2)", ["lit", "real", 2]),
-            ("(real y)", ["lit", "real", 0]),
-            ("(string y 'ab')", ["lit", "string", "ab"]),
-            ("(list[real] y {1 2})", ["lit", {"list": "real"}, [1, 2]]),
-            ("(color y)", ["lit", "color", "#000000ff"]),
-            ("(real|none y)", ["lit", "none", None]),
-            ("(font y)", ["lit", "font", FONT | {"size": 16}]),
+            ("(real y 2)", ["value", "real", 2]),
+            ("(real y)", ["value", "real", 0]),
+            ("(string y 'ab')", ["value", "string", "ab"]),
+            ("(list[real] y {1 2})", ["value", {"list": "real"}, [1, 2]]),
+            ("(color y)", ["value", "color", [0, 0, 0, 1]]),
+            ("(real|none y)", ["value", "none", None]),
+            ("(font y)", ["value", "font", FONT | {"size": 16}]),
         ],
     )
     def test_the_mtpc_holds_the_default(self, param, left_out):
@@ -71,15 +76,15 @@ class TestAnArgumentLeftOut:
     def test_a_font_written_as_an_argument(self):
         before = "(real a 1) (func f ((real t) (font k)) (+ t k.size)) "
         given = arguments(before + "(real|none v (f a (font_ (size 3))))")[1]
-        assert given == ["lit", "font", FONT | {"size": 3}]
+        assert given == ["value", "font", FONT | {"size": 3}]
 
     def test_a_font_parameter_of_a_motif(self):
         d = mtpc("(motif m ((font k)) (text c 'a' (face k))) (scene s (m z))")
-        assert free(d, "z", "k") == FONT | {"size": 16}
+        assert font(d, free(d, "z", "k")) == FONT | {"size": 16}
 
     def test_a_default_that_is_a_function(self):
         src = "(real a 1) (func f ((real t) (func[real real] g sind)) (g t)) (real v (f a))"
-        assert arguments(src)[1][0] == "builtinfunc"
+        assert arguments(src)[1][0] in ("fn", "function")
 
     def test_a_default_is_brought_into_the_interval_of_a_modular_type(self):
         src = "(real a 1) (func f ((real t) (angle y 400)) t) (real v (f a))"

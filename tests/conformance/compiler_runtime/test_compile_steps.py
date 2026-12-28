@@ -20,7 +20,7 @@ class TestCompileSteps:
     def test_each_motif_instance_is_written_out(self):
         d = mtpc("(motif m ((real k 1 (>= 0))) (circle c (r k))) (scene s (m a (k 2)) (m b))")
         kinds = [o["kind"] for o in d["objects"]]
-        assert kinds.count("instance") == 2 and kinds.count("circle") == 2
+        assert kinds.count("motif") == 2 and kinds.count("circle") == 2
 
     def test_every_expression_known_when_compiling_is_folded(self):
         assert obj(mtpc("(real v (* 2 (+ 1 2)))"), "v")["value"]["free"] == 6

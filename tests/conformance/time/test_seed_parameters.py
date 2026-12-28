@@ -1,15 +1,6 @@
 """Conformance tests of the rule seed-parameters (docs/spec/time.md)."""
 
-from ._shared import (
-    accepted,
-    compile_error,
-    effect,
-    moves,
-    mtpc,
-    pytest,
-    rule,
-    target,
-)
+from ._shared import accepted, compile_error, effect, moves, mtpc, pytest, rule, target
 
 RAND = "(import rand dice-roll next-seed) (rand-seed s 1) (rand-seed t 2) (real k 0) "
 REROLL = "(animation reroll ((rand-seed r)) (jump r (next-seed r))) "

@@ -19,7 +19,7 @@ class TestWritesToConditions:
         ],
     )
     def test_the_mtpc_holds_the_conditions_of_each_container(self, decl, name, conditions):
-        assert obj(mtpc(decl), name)["type"]["constraints"] == conditions
+        assert obj(mtpc(decl), name)["value"]["type"]["conditions"] == conditions
 
     # Each written value reads a free variable, so that it is known only while drawing. A known
     # value that breaks the conditions is a compile error (Rule written-values).
@@ -39,4 +39,7 @@ class TestWritesToConditions:
         accepted(f"{decl} (button b {movement})")
 
     def test_a_movement_of_an_int(self):
-        assert obj(mtpc("(int n 0) (button b (move n (to 3) (duration 1)))"), "n")["type"] == "int"
+        assert (
+            obj(mtpc("(int n 0) (button b (move n (to 3) (duration 1)))"), "n")["value"]["type"]
+            == "int"
+        )

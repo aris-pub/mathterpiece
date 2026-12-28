@@ -11,12 +11,12 @@ MAYBE_REAL = {"union": ["real", "none"]}
 class TestRangeSlider:
     def test_writes_to_low_and_high(self):
         o = control(VARS + "(range-slider f lo hi (from 0) (to 1))")
-        assert o["low"] == [0, None] and o["high"] == [1, None]
+        assert o["low"] == [[0, None]] and o["high"] == [[1, None]]
         assert "target" not in o
 
     def test_its_attributes(self):
         o = control(VARS + "(range-slider f lo hi (from -1) (to 2) (label 'band'))")
-        assert set(o["attrs"]) == {"label", "from", "to", "step", "ticks"}
+        assert set(o["attrs"]) == {"active", "label", "from", "to", "step", "ticks"}
         assert [given(o["attrs"][a]) for a in ("label", "from", "to")] == ["band", -1, 2]
         for a in ("step", "ticks"):
             assert o["attrs"][a] == {"type": MAYBE_REAL, "free": None}
@@ -28,11 +28,11 @@ class TestRangeSlider:
 
     def test_guards_of_both_targets(self):
         o = control(VARS + "(range-slider f lo hi (from 0) (to 1) (>= lo 0.1) (<= hi 0.9))")
-        assert [c["target"] for c in o["conditions"]] == [[0, None], [1, None]]
+        assert [g["container"] for g in o["guards"]] == [[0, None], [1, None]]
 
     def test_attributes_of_shapes(self):
         o = control(SHAPES + "(range-slider f c.r d.r (from 0) (to 1))")
-        assert [o["low"][1], o["high"][1]] == ["r", "r"] and o["low"][0] != o["high"][0]
+        assert [o["low"][0][1], o["high"][0][1]] == ["r", "r"] and o["low"] != o["high"]
 
     @pytest.mark.parametrize("targets", ["c.r k", "k c.r"])
     def test_the_canvases_that_draw_what_either_target_changes(self, targets):
@@ -41,7 +41,7 @@ class TestRangeSlider:
 
     def test_a_label_that_is_a_tex_string(self):
         o = control(VARS + r"(range-slider f lo hi (from 0) (to 1) (label $'\alpha'))")
-        assert "label-tex" not in o and given(o["attrs"]["label"]) == r"\alpha"
+        assert given(o["attrs"]["label"]) == r"\alpha"
 
     @pytest.mark.parametrize("targets", ["lo b", "b lo"])
     def test_a_bound_target_is_an_error(self, targets):
@@ -74,11 +74,11 @@ class TestARangeSliderOnSpreads:
     @pytest.mark.parametrize("targets", ["g.r h.r", "g.r c.r", "c.r h.r"])
     def test_low_and_high_may_each_be_a_spread(self, targets):
         o = control(GROUPS + f"(range-slider f {targets} (from 0) (to 3))")
-        assert [o["low"][1], o["high"][1]] == ["r", "r"]
+        assert {attr for _, attr in o["low"] + o["high"]} == {"r"}
 
-    def test_a_spread_writes_to_the_group(self):
+    def test_a_spread_writes_to_each_member(self):
         o = control(GROUPS + "(range-slider f g.r h.r (from 0) (to 3))")
-        assert o["low"][0] != o["high"][0]
+        assert len(o["low"]) > 1 and not any(ref in o["high"] for ref in o["low"])
 
     def test_a_spread_with_a_bound_member_is_an_error(self):
         src = (

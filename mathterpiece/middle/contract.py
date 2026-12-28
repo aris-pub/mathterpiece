@@ -1,6 +1,5 @@
 """Writes a model as the .mtpc of docs/spec/compiled-format.md, the contract between the compiler
-and the runtime. mathterpiece/mtpc.py writes the older format from the same model, until the page
-runtime that reads it is replaced (mtp-ydd4.18, mtp-zmwi)."""
+and the runtime."""
 
 from __future__ import annotations
 
@@ -11,6 +10,7 @@ from fractions import Fraction
 
 from mathterpiece import colors
 from mathterpiece import types as old
+from mathterpiece.middle import shown
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.model import Attribute, BuiltinRef, Expr, Model, Obj, ObjRef
 
@@ -73,7 +73,7 @@ class Contract:
         for i, obj in enumerate(self.model.objects):
             while moved and moved[0][1]["at"] <= i:
                 self.plan_movement(moved.pop(0)[0])
-            if obj.kind in ("transition", "animation") or self.is_font_part(obj):
+            if self.is_font_part(obj):
                 continue
             if self.is_attribute(obj):
                 continue
@@ -110,6 +110,7 @@ class Contract:
         ]
         self.entries = written + self.entries
         self.write_classes()
+        shown.mark(self.entries, self.functions, self.types)
         return {
             "mtpc": SPEC_VERSION,
             "types": self.types,
@@ -379,14 +380,26 @@ class Contract:
 
     def container_ref(self, target: tuple) -> list:
         """A container, or a part of the value that it holds, as Rule mtpc-targets writes it."""
-        i, attr, *keys = target
+        i, attr, *_ = target
         place, own = self.place[i]
         kind = self.model.objects[i].kind
         if own is not None:
             attr = own
         elif kind == "text" and attr == "font":
             attr = "face"
-        return [place, attr, *keys]
+        return [place, attr, *self.keys(target)]
+
+    def keys(self, target: tuple) -> list:
+        """The keys of a part: x or y in a point, and the index of an item in a list."""
+        i, attr, *keys = target
+        held = self.model.objects[i].attrs.get("value" if attr is None else attr)
+        t = held.type if held is not None else old.POINT
+        out = []
+        for key in keys:
+            t = _core(t)
+            out.append("xy"[key] if t == old.POINT and isinstance(key, int) else key)
+            t = t.item if isinstance(t, old.ListT) else old.REAL
+        return out
 
     def point(self, t: old.Type, a: tuple) -> list:
         """A point made from its coordinates. The x and the y of one shape are read as one point,
@@ -545,7 +558,7 @@ class Contract:
     def shape(self, i: int, o: Obj, kind: str) -> tuple[dict, dict]:
         attrs = {}
         for label, a in o.attrs.items():
-            if label not in ("exists", "translate", "transform"):
+            if label != "exists":
                 name = "face" if kind == "text" and label == "font" else label
                 attrs[name] = self.container(a)
         own: dict = {}
@@ -615,21 +628,18 @@ class Contract:
             if label in o.attrs:
                 attrs[label] = self.container(o.attrs[label])
         for label in FRAME:
-            a = o.data["frame"].get(label)
-            if a is None:
-                a = Attribute(old.REAL, 1 if label.startswith("scale") else 0)
-            attrs[label] = self.container(a)
+            attrs[label] = self.container(o.attrs[label])
         items = []
-        for shown in o.data["shows"]:
-            if isinstance(shown, int):
-                items.append(self.expr(Expr("obj", self.object_type(shown), (shown,))))
-            elif shown.expr is not None:
-                items.append(self.expr(shown.expr))
-            elif isinstance(shown.value, ObjRef):
-                j = shown.value.id
+        for x in o.data["shows"]:
+            if isinstance(x, int):
+                items.append(self.expr(Expr("obj", self.object_type(x), (x,))))
+            elif x.expr is not None:
+                items.append(self.expr(x.expr))
+            elif isinstance(x.value, ObjRef):
+                j = x.value.id
                 items.append(self.expr(Expr("obj", self.object_type(j), (j,))))
             else:
-                items.append(self.literal(shown.type, shown.value))
+                items.append(self.literal(x.type, x.value))
         ends = [_number(o.attrs[z].value) for z in ("zoom-min", "zoom-max")]
         return attrs, {"items": items, "zoom": ends}
 
@@ -647,15 +657,9 @@ class Contract:
             own["priority"] = o.data.get("priority")
             own["guards"] = [self.guard(g) for g in o.data["conditions"]]
         if kind in CONTROLS:
-            attrs.update(
-                {
-                    k: self.container(a)
-                    for k, a in o.attrs.items()
-                    if not (k == "value" or k in ("playing", "step") and kind in MOVERS)
-                }
-            )
+            attrs.update({k: self.container(a) for k, a in o.attrs.items()})
             own["views"] = [self.place[v][0] for v in o.data.get("in") or ()]
-            own["canvases"] = [self.place[v][0] for v in o.data.get("canvases") or ()]
+            own["canvases"] = []
             self.control(kind, o, attrs, own)
         else:
             own["movement"] = self.movement(o.data.get("effect", ("none",)))

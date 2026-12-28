@@ -41,4 +41,4 @@ class TestNumberTypes:
 
     def test_the_mtpc_writes_a_literal_int_beyond_2_to_the_53_as_its_digits(self):
         d = mtpc("(int n 0) (bool v (= n (^ 2 60)))")
-        assert obj(d, "v")["value"]["bound"][4] == ["lit", "int", "1152921504606846976"]
+        assert obj(d, "v")["value"]["bound"][3][1] == ["value", "int", "1152921504606846976"]

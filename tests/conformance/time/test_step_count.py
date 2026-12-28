@@ -13,7 +13,3 @@ class TestStepCount:
     def test_a_play_with_buttons(self):
         d = mtpc(K + f"(play p {STEPS} (buttons true))")
         assert obj(d, "p")["attrs"]["buttons"]["free"] is True
-
-    def test_a_stepper_starts_at_step_0(self):
-        d = mtpc(K + f"(stepper p {STEPS})")
-        assert obj(d, "p")["attrs"]["step"] == {"free": 0, "type": "int"}

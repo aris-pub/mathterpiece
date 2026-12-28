@@ -3,6 +3,7 @@
 What the runtime does when two writers meet is checked with the runtime. The compiler accepts two
 writers that write to one container, and writes that container as the target of each."""
 
+from ..support import moves
 from ._shared import SCENE, mtpc, rule
 
 
@@ -13,6 +14,5 @@ class TestWritersMeet:
         k = d["names"]["k"]
         (slider,) = [o for o in d["objects"] if o["kind"] == "slider"]
         (button,) = [o for o in d["objects"] if o["kind"] == "button"]
-        assert slider["target"] == [k, None]
-        (kind, target, *_) = d["objects"][button["animation"]]["steps"]
-        assert (kind, target) == ("move", [k, None])
+        assert slider["target"] == [[k, None]]
+        assert [m["target"] for m in moves(button)] == [[[k, None]]]

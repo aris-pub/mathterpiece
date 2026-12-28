@@ -19,7 +19,7 @@ INVERSE = "(func f ((real x)) (/ 1 x)) (real k 1) "
 class TestExistsWhen:
     def test_a_shape_declared_with_none(self):
         d = mtpc(ON + scene("(circle|none c (r 1))", "(exists-when c on)"))
-        assert "exists" in obj(d, "c")["attrs"]
+        assert "exists" in obj(d, "c")
 
     def test_a_shape_not_declared_with_none(self):
         compile_error(ON + scene("(circle c (r 1))", "(exists-when c on)"))
@@ -38,7 +38,7 @@ class TestExistsWhen:
 
     def test_a_condition_known_only_while_drawing(self):
         d = mtpc("(real a 1) " + scene("(circle|none c (r 1))", "(exists-when c (> a 0))"))
-        assert "bound" in obj(d, "c")["attrs"]["exists"]
+        assert "bound" in obj(d, "c")["exists"]
 
     def test_a_name_that_is_not_a_shape(self):
         compile_error("(real|none k 1) " + ON + scene("(circle c)", "(exists-when k on)"))

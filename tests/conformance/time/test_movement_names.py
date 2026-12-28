@@ -1,15 +1,6 @@
 """Conformance tests of the rule movement-names (docs/spec/time.md)."""
 
-from ._shared import (
-    SCENE,
-    button,
-    compile_error,
-    effect,
-    mtpc,
-    pytest,
-    rule,
-    target,
-)
+from ._shared import SCENE, button, compile_error, effect, group, moves, mtpc, pytest, rule, target
 
 GROW = "(movement grow c.r (to 2) (duration 1)) "
 PULSE = "(animation pulse () (move k (to 1) (duration 1))) "
@@ -19,11 +10,12 @@ PULSE = "(animation pulse () (move k (to 1) (duration 1))) "
 class TestMovementNames:
     def test_the_name_of_a_declared_movement(self):
         d = mtpc(button("(in-order grow (wait 1))", SCENE + GROW))
-        steps = effect(d)
-        assert steps[0] == "in-order"
-        assert target(d, steps[1]) == ("c", "r")
-        assert steps[1][3] == 1
-        assert steps[2] == ["wait", 1]
+        first, second = group(effect(d))["members"]
+        grow = d["objects"][first[2]]
+        assert first[0] == "object" and grow["name"] == "grow"
+        (step,) = moves(grow["value"])
+        assert target(d, step) == ("c", "r") and step["duration"] == 1
+        assert second[2]["target"] is None and second[2]["duration"] == 1
 
     @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.136: the compiler accepts it")
     @pytest.mark.parametrize("effect_", ["(in-order pulse (wait 1))", "pulse"])

@@ -4,18 +4,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import (
-    SCENE,
-    accepted,
-    button,
-    compile_error,
-    effect,
-    ends,
-    moves,
-    mtpc,
-    pytest,
-    rule,
-)
+from ._shared import SCENE, accepted, button, compile_error, effect, moves, mtpc, pytest, rule
 
 NEGATIVE = st.floats(-1e6, -1e-6, allow_nan=False)
 POSITIVE = st.floats(0, 1e6, allow_nan=False)
@@ -26,19 +15,18 @@ class TestMovementArguments:
     def test_a_to_and_a_duration(self):
         d = mtpc(button("(move k (to 1) (duration 2))"))
         (step,) = moves(effect(d))
-        assert step[3] == 2
-        assert ends(d, step)["to"]["free"] == 1
+        assert step["duration"] == 2
+        assert step["to"][2] == 1
 
     def test_a_movement_with_no_to_ends_where_its_target_is_when_it_starts(self):
         d = mtpc(button("(move k (duration 1))"))
         (step,) = moves(effect(d))
-        assert ends(d, step)["to"] is None
+        assert step["to"] is None
 
     def test_a_movement_with_no_ease_and_no_path_moves_straight_at_constant_speed(self):
         d = mtpc(button("(move k (to 1) (duration 1))"))
         (step,) = moves(effect(d))
-        assert step[4] == "linear"
-        assert ends(d, step)["path"] is None
+        assert step["ease"] is None and step["path"] is None
 
     def test_the_to_has_the_type_of_the_target(self):
         accepted(button("(move k (to 2) (duration 1))"))
@@ -83,7 +71,7 @@ class TestMovementArguments:
     @given(POSITIVE)
     def test_every_duration_of_at_least_0(self, d):
         (step,) = moves(effect(mtpc(button(f"(move k (to 1) (duration {d!r}))"))))
-        assert step[3] == d
+        assert step["duration"] == d
 
     @examples(30)
     @example(0.0, -1.0)

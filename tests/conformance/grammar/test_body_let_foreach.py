@@ -49,9 +49,9 @@ class TestBodyLetForeach:
     def test_a_function_in_a_let_called_on_a_free_variable(self):
         m = accepted(
             "(let ((k 2)) (func f ((real x k)) (* k x)))"
-            " (real x 1 (>= 0) (<= 3)) (real v (f x)) (real w (f))"
+            " (func probe (((real (>= 0) (<= 6)) y)) y)"
+            " (real x 1 (>= 0) (<= 3)) (real v (probe (f x))) (real w (f))"
         )
-        assert m.get("v").value.expr.range == (0, 6)
         assert m.get("w").value.value == 4
 
     def test_a_foreach_holds_no_function(self):
@@ -170,7 +170,7 @@ class TestBodyLetForeach:
         src = "(real k 0) (scene s (circle c (r 1)) (circle d (r 1)))"
         d = mtpc(src + " (canvas v s (on-click (let ((q d)) q) (move k (to 1))))")
         (listener,) = [o for o in d["objects"] if o["kind"] == "on-click"]
-        assert d["objects"][listener["shape"]]["name"] == "d"
+        assert d["objects"][listener["source"]]["name"] == "d"
 
     def test_never_in_the_body_of_a_function(self):
         rejected("(func f ((real x)) (let ((k 2)) (real a k)))")
@@ -230,7 +230,7 @@ class TestBodyLetForeach:
 
     def test_the_type_of_a_variable_holds_the_conditions_in_a_foreach(self):
         d = mtpc("(int n 2 (foreach k {2} (>= k)) (let ((m 5)) (<= m)))")
-        assert d["objects"][0]["type"]["constraints"] == [[">=", 2], ["<=", 5]]
+        assert d["objects"][0]["value"]["type"]["conditions"] == [[">=", 2], ["<=", 5]]
 
     @pytest.mark.parametrize(
         "body", ["(foreach i {0 2} (>= k i))", "(foreach i {0 2} (let ((j i)) (>= k j)))"]
@@ -238,8 +238,8 @@ class TestBodyLetForeach:
     def test_the_guards_in_a_foreach_count(self, body):
         d = mtpc(f"(real k 1) (slider sl k (from 0) (to 1) {body})")
         (slider,) = [o for o in d["objects"] if o["kind"] == "slider"]
-        assert [c["limit"]["free"] for c in slider["conditions"]] == [0, 2]
-        assert all(c["target"] == [0, None] and c["op"] == ">=" for c in slider["conditions"])
+        assert [c["limit"][2] for c in slider["guards"]] == [0, 2]
+        assert all(c["container"] == [0, None] and c["op"] == ">=" for c in slider["guards"])
 
     def test_a_guard_in_a_foreach_over_shapes(self):
         d = mtpc(
@@ -247,7 +247,7 @@ class TestBodyLetForeach:
             " (jump b.r 2)) (foreach c {a b} (<= c.r 5)))"
         )
         (button,) = [o for o in d["objects"] if o["kind"] == "button"]
-        assert [c["target"] for c in button["conditions"]] == [
+        assert [c["container"] for c in button["guards"]] == [
             [d["names"]["a"], "r"],
             [d["names"]["b"], "r"],
         ]
@@ -257,7 +257,7 @@ class TestBodyLetForeach:
             "(real k 0) (foreach i 3 (button @'b-{i}' (move k (to 1)) (foreach j i (<= k j))))"
         )
         limits = {
-            o["name"]: [c["limit"]["free"] for c in o["conditions"]]
+            o["name"]: [c["limit"][2] for c in o["guards"]]
             for o in d["objects"]
             if o["kind"] == "button"
         }

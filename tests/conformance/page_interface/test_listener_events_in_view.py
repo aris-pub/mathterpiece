@@ -18,9 +18,9 @@ class TestListenerEventsInView:
     def test_a_listener_on_a_shape_names_the_one_view_whose_body_holds_it(self):
         d = mtpc(SRC)
         listener = next(o for o in d["objects"] if o["kind"] == "on-click")
-        assert listener["in"] == [d["names"]["v"]]
+        assert listener["parent"] == d["names"]["v"]
 
     def test_a_listener_on_its_view_names_that_view(self):
         d = mtpc(SRC)
         listener = next(o for o in d["objects"] if o["kind"] == "on-view")
-        assert listener["view"] == d["names"]["v"]
+        assert listener["parent"] == d["names"]["v"]

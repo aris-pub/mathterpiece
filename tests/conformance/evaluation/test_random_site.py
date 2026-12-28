@@ -16,10 +16,10 @@ class TestRandomSite:
     def test_the_order_in_which_the_attributes_of_a_shape_are_written(self):
         d = mtpc(RAND + "(rand-seed sd 1) (scene s (circle c (r (rand 1 2)) (x (rand 0 5))))")
         c = obj(d, "c")["attrs"]
-        assert (c["r"]["bound"][2], c["x"]["bound"][2]) == (0, 1)
+        assert (c["r"]["bound"][3], c["x"]["bound"][3]) == (0, 1)
 
     def test_a_call_in_the_arguments_of_another_call_comes_after_it(self):
         d = mtpc(RAND + "(rand-seed sd 1) (real v (rand (rand 0 1) 5))")
         outer = obj(d, "v")["value"]["bound"]
-        inner = outer[4] if outer[4][0] == "rand" else outer[3]
-        assert outer[2] == 0 and inner[2] == 1
+        inner = next(x for x in outer[5] if x[0] == "random")
+        assert outer[3] == 0 and inner[3] == 1

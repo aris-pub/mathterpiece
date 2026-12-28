@@ -1,6 +1,6 @@
 """Conformance tests of the rule color-literals (docs/spec/lexical.md)."""
 
-from ..support import free, mtpc, obj, raw_mtpc, value
+from ..support import free, mtpc, obj, value
 from ._shared import accepted, compile_error, pytest, rule
 
 
@@ -34,7 +34,7 @@ class TestColorOf:
 
     def test_a_known_string_in_a_fill(self):
         d = mtpc("(scene s (circle c (r 1) (fill (color-of 'f00'))))")
-        assert free(d, "c", "fill") == "#ff0000ff"
+        assert free(d, "c", "fill") == [1, 0, 0, 1]
 
     def test_a_const_string_is_known(self):
         src = "(string h const@'f00') (color k (color-of h))"
@@ -77,7 +77,7 @@ class TestColorOf:
 
     def test_a_string_of_a_foreach_is_folded_to_its_color(self):
         d = mtpc("(foreach n {'red' 'blue'} (color @'c-{n}' (color-of n)))")
-        assert obj(d, "c-blue")["value"]["free"] == "#0000ffff"
+        assert obj(d, "c-blue")["value"]["free"] == [0, 0, 1, 1]
 
     @pytest.mark.parametrize(
         "src",
@@ -96,10 +96,10 @@ class TestColorOf:
         accepted(src.replace("T", "color|none"))
 
     def test_a_string_known_only_while_drawing_is_read_while_drawing(self):
-        d = raw_mtpc("(string h 'f00') (color|none k (color-of h))")
+        d = mtpc("(string h 'f00') (color|none k (color-of h))")
         bound = obj(d, "k")["value"]["bound"]
-        assert bound[0] == "builtin" and bound[2] == "color-of"
-        assert bound[3][0] == "read" and bound[3][2] == d["names"]["h"]
+        read = ["read", "string", d["names"]["h"], None]
+        assert bound[0] == "call" and bound[2:4] == ["color-of", [read]]
 
     def test_unknown_text_gives_a_color_or_none(self):
         compile_error("(string h 'f00') (color k (color-of h))")

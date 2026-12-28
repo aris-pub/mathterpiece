@@ -1,6 +1,6 @@
 """Conformance tests of the rule mtpc-only-boundary (docs/spec/compiler-runtime.md)."""
 
-from ._shared import FIGURE, json, mtpc, rule, run
+from ._shared import FIGURE, mtpc, rule, run
 
 
 @rule("mtpc-only-boundary")
@@ -19,4 +19,4 @@ class TestMtpcOnlyBoundary:
             assert run("compile", str(p)) == 0
         text = a.with_suffix(".mtpc").read_text()
         assert text == b.with_suffix(".mtpc").read_text()
-        assert "opening comment" not in text and "one" not in json.loads(text)["names"]
+        assert "opening comment" not in text and '"one"' not in text

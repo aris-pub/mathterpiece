@@ -20,10 +20,6 @@ class TestWhatAWorldModelHolds:
         )
         assert set(d["names"]) == {"k", "f", "ink", "s", "g", "c", "r", "t", "v", "o"}
 
-    def test_every_type_that_the_declarations_create(self):
-        d = mtpc("(type small (real (>= 0))) (small k 1) (motif m () (circle c)) (scene s (m mm))")
-        assert {t["name"] for t in d["types"]} == {"small", "m"}
-
     def test_every_copy_that_a_foreach_makes(self):
         d = mtpc("(scene s (foreach i 3 (circle @'c-{i}')))")
         assert {"c-0", "c-1", "c-2"} <= set(d["names"])
@@ -38,4 +34,3 @@ class TestWhatAWorldModelHolds:
         main.write_text(MAIN, encoding="utf-8")
         d = mtpc(MAIN, main)
         assert "lib.a" in d["names"] and "lib.b" not in d["names"]
-        assert {t["name"] for t in d["types"]} == {"lib.dot", "lib.small"}

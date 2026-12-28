@@ -9,7 +9,8 @@ from ._shared import SCENE, canvas, listener, mtpc, obj, pytest, rule
 
 def clamps(d: dict, found: dict) -> list:
     return [
-        (d["objects"][c["target"][0]]["name"], c["target"][1], c["op"]) for c in found["conditions"]
+        (d["objects"][c["container"][0]]["name"], c["container"][1], c["op"])
+        for c in found["guards"]
     ]
 
 
@@ -19,7 +20,7 @@ class TestGuardLimits:
         d = mtpc(canvas("(on-drag c c.pos (<= c.x 5))"))
         found = listener(d, "on-drag")
         assert clamps(d, found) == [("c", "x", "<=")]
-        assert found["conditions"][0]["limit"]["free"] == 5
+        assert found["guards"][0]["limit"][2] == 5
 
     @pytest.mark.parametrize("op", ["<", "<=", ">", ">="])
     def test_each_operator(self, op):
@@ -28,9 +29,8 @@ class TestGuardLimits:
 
     def test_the_limit_is_evaluated_at_each_write(self):
         d = mtpc(canvas("(on-drag c c.pos (<= c.x j))"))
-        limit = listener(d, "on-drag")["conditions"][0]["limit"]
-        assert "bound" in limit
-        assert limit["deps"] == [[d["names"]["j"], None]]
+        limit = listener(d, "on-drag")["guards"][0]["limit"]
+        assert limit == ["read", "real", d["names"]["j"], None]
 
     def test_every_guard_of_a_writer(self):
         d = mtpc(canvas("(on-drag c c.pos (<= c.x 5) (>= c.y 0))"))
@@ -46,11 +46,11 @@ class TestGuardLimits:
     )
     def test_the_guards_that_a_foreach_makes(self, written, over, limits):
         d = mtpc(SCENE + written.format(f"(foreach i {over} (>= k i))"))
-        assert [c["limit"]["free"] for c in obj(d, "b")["conditions"]] == limits
+        assert [c["limit"][2] for c in obj(d, "b")["guards"]] == limits
 
     def test_the_guards_that_a_foreach_makes_in_a_listener(self):
         d = mtpc(canvas("(on-click c (move k (to 1)) (foreach i 2 (>= k (* 3 i))))"))
-        assert [c["limit"]["free"] for c in listener(d, "on-click")["conditions"]] == [0, 3]
+        assert [c["limit"][2] for c in listener(d, "on-click")["guards"]] == [0, 3]
 
     def test_the_guards_that_a_foreach_makes_in_each_copy_of_a_writer(self):
         d = mtpc(
@@ -58,13 +58,13 @@ class TestGuardLimits:
             " (foreach i 2 (>= k (+ i (* 10 n))))))"
         )
         for n in range(2):
-            found = obj(d, f"b-{n}")["conditions"]
-            assert [c["limit"]["free"] for c in found] == [10 * n, 10 * n + 1]
+            found = obj(d, f"b-{n}")["guards"]
+            assert [c["limit"][2] for c in found] == [10 * n, 10 * n + 1]
 
     def test_the_guards_that_a_foreach_makes_over_a_list_known_only_while_drawing(self):
         src = (
             "((list[real] (length 2)) js {1 2}) (button b (move k (to 1)) (foreach i js (>= k i)))"
         )
         d = mtpc(SCENE + src)
-        found = [c["limit"] for c in obj(d, "b")["conditions"]]
-        assert [c["deps"] for c in found] == [[[d["names"]["js"], None]]] * 2
+        found = [c["limit"] for c in obj(d, "b")["guards"]]
+        assert [f"{d['names']['js']}, None]" in str(e) for e in found] == [True, True]

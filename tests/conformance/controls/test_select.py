@@ -24,20 +24,20 @@ def values(src: str) -> list:
 class TestSelectOptions:
     def test_the_options_in_the_order_of_the_source(self):
         o = control(M + r"(select f m (opt 'x' $'\frac{a}{b}') (opt 'y' 'why') (opt 'z'))")
-        assert o["target"] == [0, None]
+        assert o["target"] == [[0, None]]
         first, second, third = o["options"]
         assert given(first["value"]) == "x" and given(first["label"]) == r"\frac{a}{b}"
-        assert "label-tex" not in first
         assert given(second["label"]) == "why"
-        assert set(third) == {"value"} and given(third["value"]) == "z"
+        assert third["label"] is None and given(third["value"]) == "z"
 
     def test_its_attributes(self):
-        assert set(control(M + "(select f m (opt 'x'))")["attrs"]) == {"label", "kind"}
+        assert set(control(M + "(select f m (opt 'x'))")["attrs"]) == {"active", "label", "kind"}
 
     def test_a_value_and_a_label_that_read_variables(self):
         o = control(M + "(string n 'y') (select f m (opt n (concat n '!')))")
-        assert o["options"][0]["value"]["deps"] == [[1, None]]
-        assert o["options"][0]["label"]["deps"] == [[1, None]]
+        read = ["read", "string", 1, None]
+        assert o["options"][0]["value"]["bound"] == read
+        assert str(read) in str(o["options"][0]["label"]["bound"])
 
     def test_the_options_of_a_foreach_and_of_a_let(self):
         assert values(M + "(select f m (foreach v {'a' 'b'} (opt v)) (opt 'c'))") == ["a", "b", "c"]
@@ -51,7 +51,7 @@ class TestSelectOptions:
     def test_guards_may_be_among_the_options(self):
         o = control("(int m 1) (select f m (opt 1) (<= m 3) (foreach i 2 (opt i) (>= m i)))")
         assert [given(x["value"]) for x in o["options"]] == [1, 0, 1]
-        assert [c["op"] for c in o["conditions"]] == ["<=", ">=", ">="]
+        assert [c["op"] for c in o["guards"]] == ["<=", ">=", ">="]
 
     @pytest.mark.parametrize(
         "src",
@@ -152,7 +152,7 @@ class TestSelectKinds:
 
     def test_a_kind_known_when_compiling(self):
         src = M + "(string k const@'radio') (select f m (kind k) (opt 'x'))"
-        assert given(control(src)["attrs"]["kind"]) == "radio"
+        assert control(src)["attrs"]["kind"]["const"] == "radio"
 
     def test_a_kind_of_a_multi_select_is_an_error(self):
         broken_rule(M + "(select f m (kind 'checkbox') (opt 'x'))", "form-types")
@@ -168,7 +168,7 @@ class TestSelectKinds:
     )
     def test_a_kind_known_only_while_drawing(self, src):
         kind = control(M + src)["attrs"]["kind"]
-        assert "bound" in kind and kind["deps"] == [[1, None]]
+        assert "bound" in kind and "1, None]" in str(kind["bound"])
 
     def test_a_kind_known_only_while_drawing_that_may_be_no_kind_is_an_error(self):
         broken_rule(M + "(string k 'menu') (select f m (kind k) (opt 'x'))", "form-types")

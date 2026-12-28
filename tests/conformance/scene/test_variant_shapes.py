@@ -11,7 +11,7 @@ class TestVariantShapes:
         d = mtpc(SQUARE + scene("(square q (side 2) (fill #'008080'))"))
         assert obj(d, "q")["kind"] == "rect"
         assert free(d, "q", "side") == 2
-        assert free(d, "q", "fill") == "#008080ff"
+        assert free(d, "q", "fill") == [0, 128 / 255, 128 / 255, 1]
 
     def test_an_attribute_that_the_shape_sets_follows_the_parameter(self):
         d = mtpc(SQUARE + scene("(square q (side 2))"))

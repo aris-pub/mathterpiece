@@ -31,7 +31,7 @@ class TestPlayButton:
             " (move k (to 0) (duration 3))))"
         )
         assert obj(d, "p")["kind"] == "play"
-        assert [step[3] for step in effect(d, "p")[1:]] == [1, 2, 3]
+        assert [step["duration"] for step in moves(effect(d, "p"))] == [1, 2, 3]
 
     def test_a_play_takes_an_effect(self):
         compile_error(K + "(play p)")
@@ -70,7 +70,7 @@ class TestStepperInputs:
             " (move k (to 0) (duration 3))))"
         )
         assert obj(d, "p")["kind"] == "stepper"
-        assert [step[3] for step in effect(d, "p")[1:]] == [1, 0, 3]
+        assert [step["duration"] for step in moves(effect(d, "p"))] == [1, 0, 3]
 
     @pytest.mark.parametrize("head", ["stepper"])
     def test_a_stepper_takes_an_effect(self, head):

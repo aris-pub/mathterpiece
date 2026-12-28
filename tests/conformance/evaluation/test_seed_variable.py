@@ -2,6 +2,7 @@
 
 import pytest
 
+from ..support import dependencies
 from ._shared import RAND, accepted, compile_error, mtpc, rule
 
 
@@ -9,8 +10,8 @@ from ._shared import RAND, accepted, compile_error, mtpc, rule
 class TestSeedVariable:
     def test_a_random_function_follows_its_seed(self):
         m = accepted(RAND + "(rand-seed a 1) (rand-seed b 2) (real v (rand 0 1 (seed b)))")
-        assert (m.id("b"), None) in m.get("v").value.deps
-        assert (m.id("a"), None) not in m.get("v").value.deps
+        assert (m.id("b"), None) in dependencies(m)
+        assert (m.id("a"), None) not in dependencies(m)
 
     def test_a_const_variable_is_not_a_seed(self):
         compile_error(RAND + "(rand-seed s const@3) (real v (rand))")
@@ -31,8 +32,7 @@ class TestSeedVariable:
         d = mtpc("(type roll rand-seed) (import rand rand) (roll a 1) (real z (rand 0 1))")
         (a,) = [o for o in d["objects"] if o["name"] == "a"]
         (z,) = [o for o in d["objects"] if o["name"] == "z"]
-        assert a["type"] == "rand-seed"
-        assert z["value"]["bound"][3][:2] == ["read", "rand-seed"]
+        assert z["value"]["bound"][4] == [d["objects"].index(a), None]
 
     def test_a_variable_that_starts_at_the_value_of_another_is_a_seed(self):
         accepted(RAND + "(rand-seed s 1) (rand-seed t free@s) (real v (rand (seed t)))")
@@ -55,7 +55,7 @@ class TestASeedParameterOfAMotif:
     def test_a_random_value_follows_the_parameter(self):
         d = mtpc(RAND + BLOB + " (scene sc (blob b (s 3)))")
         b, c = (next(i for i, o in enumerate(d["objects"]) if o.get("name") == n) for n in "bc")
-        assert [b, "s"] in d["objects"][c]["attrs"]["x"]["deps"]
+        assert d["objects"][c]["attrs"]["x"]["bound"][4] == [b, "s"]
 
     @pytest.mark.parametrize("arg", ["(s dots)", "(s (+ k 1))", "(s const@3)", "(s const@k)"])
     def test_a_bound_or_const_parameter_is_not_a_seed(self, arg):

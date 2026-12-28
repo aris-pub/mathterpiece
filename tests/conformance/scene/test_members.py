@@ -7,7 +7,10 @@ NESTED = "(scene s (group g (circle a) (circle b)) (circle c))"
 
 def _member_lists(d: dict) -> list:
     """The members of the scene and of each group of a .mtpc, as lists of ids."""
-    return [o["members"] for o in d["objects"] if o["kind"] in ("scene", "group")]
+    return [o["members"] for o in d["objects"] if o["kind"] in COLLECTIONS]
+
+
+COLLECTIONS = ("scene", "group", "row", "column")
 
 
 @rule("members")

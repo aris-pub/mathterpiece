@@ -20,5 +20,5 @@ class TestListenerOrder:
         sources = {o["kind"]: set() for o in d["objects"] if o["kind"] in kinds}
         for o in d["objects"]:
             if o["kind"] in kinds:
-                sources[o["kind"]].add(d["objects"][o["shape"]]["name"])
+                sources[o["kind"]].add(d["objects"][o["source"]]["name"])
         assert sources == {"on-enter": {"a", "g"}, "on-leave": {"a", "g"}}

@@ -93,6 +93,12 @@ class Check {
     if (t >= this.file.types.length) this.fail(where, `there is no type ${t}`);
   }
 
+  /** The types that a union is made of, or the one type. */
+  private kinds(t: number): number[] {
+    const written = this.file.types[t];
+    return Array.isArray(written) && written[0] === "union" ? (written.slice(1) as number[]) : [t];
+  }
+
   private value(where: string, v: Json, t: number): void {
     if (!this.holds(v, t)) this.fail(where, `${JSON.stringify(v).slice(0, 60)} is not a value of its type, ${JSON.stringify(this.file.types[t])}`);
   }
@@ -214,7 +220,8 @@ class Check {
       case "local": {
         const bound = names.get(rest[0] as string);
         if (bound === undefined) this.fail(where, `no binding of "${String(rest[0])}" is around it`);
-        if (bound !== t) this.fail(where, `"${String(rest[0])}" has another type where it is bound`);
+        const around = this.kinds(bound);
+        if (this.kinds(t).some((m) => !around.includes(m))) this.fail(where, `"${String(rest[0])}" has another type where it is bound`);
         return;
       }
       case "let": {

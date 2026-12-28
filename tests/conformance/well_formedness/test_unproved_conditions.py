@@ -61,9 +61,9 @@ class TestUnprovedConditions:
         ],
     )
     def test_the_check_of_a_bound_variable(self, src, conditions):
-        bound = obj(mtpc(src), "v")["value"]["bound"]
-        assert bound[0] == "check"
-        assert bound[3] == conditions
+        held = obj(mtpc(src), "v")["value"]
+        assert held["bound"][0] == "check"
+        assert held["type"]["union"][0]["conditions"] == conditions
 
     @pytest.mark.parametrize(
         "src",

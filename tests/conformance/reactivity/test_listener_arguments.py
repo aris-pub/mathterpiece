@@ -29,12 +29,12 @@ class TestListenerArguments:
     def test_every_argument_but_as(self, kind):
         found = listener(mtpc(canvas(ON_SHAPE[kind].format(args=ALL))), kind)
         assert found["priority"] == 900
-        assert len(found["conditions"]) == 1
+        assert len(found["guards"]) == 1
 
     def test_every_argument_of_an_on_pointermove(self):
         found = listener(mtpc(canvas(POINTERMOVE.format(args=ALL))), "on-pointermove")
         assert found["priority"] == 900
-        assert len(found["conditions"]) == 1
+        assert len(found["guards"]) == 1
 
     @pytest.mark.parametrize(
         "src",

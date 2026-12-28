@@ -35,7 +35,7 @@ class TestCanvasViewBox:
 class TestCanvasFit:
     def test_a_canvas_with_none_of_the_four_fits_its_shapes(self):
         o = canvas("(canvas v s)")
-        assert o["fit"] is True and not set(BOX) & set(o["attrs"])
+        assert not set(BOX) & set(o["attrs"])
 
 
 @rule("canvas-frame")

@@ -14,13 +14,6 @@ Two files go with this page:
   [example.mtpc](https://github.com/aris-pub/mathterpiece/blob/main/docs/spec/example.mtpc) is a
   complete .mtpc of the source at the end of this page.
 
-:::{admonition} Code differs
-:class: note
-The compiler writes, and the runtime reads, an older format, whose schema is
-mathterpiece/mtpc-today.schema.json. The .mtpc files that the other pages show are in that format.
-Beads mtp-ydd4.18 and mtp-zmwi.
-:::
-
 In the listings of this page, t is the index of a type in `types`, `id` is the index of an entry in
 `objects`, e is an expression, C is a container, V is a value, and s is a number of seconds.
 
@@ -213,7 +206,8 @@ This rule exists so that a name in an expression always means one binding.
 
 ```{rule} mtpc-locals
 A `["local", t, "N"]` reads the nearest binding of N around it: a `let`, the parameters of an `fn`
-or of an entry of `functions`, or the `"as"` of a listener. No expression binds a name that a binding
+or of an entry of `functions`, or the `"as"` of a listener. Its t is the type of that binding, or a
+type with only some of its members where an `is` around it leaves only those. No expression binds a name that a binding
 around it already binds.
 ```
 

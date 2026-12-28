@@ -53,7 +53,7 @@ class TestLengthOfAString:
 
     def test_the_condition_is_in_the_type(self):
         d = mtpc("(string a 'ab' (length 2))")
-        assert obj(d, "a")["type"] == {"refine": "string", "constraints": [["length", 2]]}
+        assert obj(d, "a")["value"]["type"] == {"where": "string", "conditions": [["length", 2]]}
 
     def test_a_string_not_known_is_not_proved_to_have_the_length(self):
         compile_error("(string b 'xyz') ((string (length 2)) a b)")
@@ -65,8 +65,9 @@ class TestLengthOfAString:
 
     def test_a_bound_string_that_may_be_none_is_checked_while_drawing(self):
         d = mtpc("(string b 'xy') ((string|none (length 2)) a b)")
-        bound = obj(d, "a")["value"]["bound"]
-        assert bound[0] == "check" and bound[3] == [["length", 2]]
+        held = obj(d, "a")["value"]
+        assert held["bound"][0] == "check"
+        assert held["type"]["union"][0]["conditions"] == [["length", 2]]
 
     def test_an_argument_of_another_length_is_an_error(self):
         f = "(func f (((string (length 2)) s)) s) "
@@ -124,7 +125,10 @@ class TestConditionsOnATypeThatHasConditions:
 
     def test_the_type_in_the_mtpc_holds_each_condition(self):
         d = mtpc(POS + "((pos2 (<= 5)) a 1)")
-        assert obj(d, "a")["type"] == {"refine": "real", "constraints": [[">=", 0], ["<=", 5]]}
+        assert obj(d, "a")["value"]["type"] == {
+            "where": "real",
+            "conditions": [[">=", 0], ["<=", 5]],
+        }
 
 
 @rule("constraints")
@@ -141,7 +145,9 @@ class TestTheConditionsOfTheItemsOfAListOfNItems:
         src = "((list[(real (>= 0))]|none (length 2)) xs X)"
         accepted(src.replace("X", "none"))
         accepted(src.replace("X", "{1 2}"))
-        (item,) = {str(obj(mtpc(src.replace("X", v)), "xs")["type"]) for v in ("none", "{1 2}")}
+        (item,) = {
+            str(obj(mtpc(src.replace("X", v)), "xs")["value"]["type"]) for v in ("none", "{1 2}")
+        }
         assert "'>=', 0" in item and "'length', 2" in item
 
     def test_the_default_value_holds_the_default_of_each_item(self):
@@ -164,17 +170,16 @@ class TestConditionsInTheMtpc:
             ("(bool n true (one-of true))", ["one-of", [True]]),
             ("(list[ratio] n {1/2} (one-of {1/2} {}))", ["one-of", [[[1, 2]], []]]),
             ("(ratio n 1/2 (<= 2/3))", ["<=", [2, 3]]),
-            ("(ratio n 1/2 (<= 2))", ["<=", 2]),
-            ("(ratio n 1/2 (<= 0.5))", ["<=", 0.5]),
-            ("(int n 1 (< 4/3))", ["<", [4, 3]]),
+            ("(ratio n 1/2 (<= 2))", ["<=", [2, 1]]),
+            ("(ratio n 1/2 (<= 0.5))", ["<=", [1, 2]]),
+            # An int below 4/3 is an int up to 1.
+            ("(int n 1 (< 4/3))", ["<=", 1]),
             ("(int n 1 (<= 9007199254740993))", ["<=", "9007199254740993"]),
             ("(real n 1/2 (<= 3/4))", ["<=", 0.75]),
         ],
     )
     def test_a_condition_holds_its_values_exactly(self, src, written):
         d = mtpc(src)
-        t = obj(d, "n")["type"]
+        t = obj(d, "n")["value"]["type"]
         t = t["union"][0] if "union" in t else t
-        if "named" in t:
-            t = next(x["type"] for x in d["types"] if x["name"] == t["named"])
-        assert t["constraints"] == [written]
+        assert t["conditions"] == [written]

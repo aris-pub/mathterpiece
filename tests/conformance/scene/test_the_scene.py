@@ -33,7 +33,9 @@ class TestTheScene:
     @given(HEX)
     def test_the_background_is_a_color(self, hex):
         d = mtpc(f"(scene s (background #'{hex}') (circle c))")
-        assert free(d, "s", "background") == f"#{hex}ff"
+        assert free(d, "s", "background") == [int(hex[k : k + 2], 16) / 255 for k in (0, 2, 4)] + [
+            1
+        ]
 
     def test_a_background_that_is_not_a_color(self):
         compile_error("(scene s (background 3) (circle c))")

@@ -1,5 +1,6 @@
 """Conformance tests of the rule declaration-names (docs/spec/lexical.md)."""
 
+from ..support import dependencies
 from ._shared import accepted, compile_error, pytest, rule
 
 
@@ -56,7 +57,7 @@ class TestDeclarationNames:
     @pytest.mark.parametrize("constant", ["pi", "tau", "euler"])
     def test_a_declaration_may_take_the_name_of_a_built_in_constant(self, constant):
         m = accepted(f"(real {constant} 3) (real v {constant})")
-        assert m.get("v").value.deps == {(m.id(constant), None)}
+        assert dependencies(m) == {(m.id(constant), None)}
 
     def test_a_function_may_take_the_name_of_a_constant(self):
         m = accepted("(func pi ((real a)) a) (real v (pi 2))")

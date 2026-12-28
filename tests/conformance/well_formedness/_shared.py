@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from mathterpiece.errors import CompileError
 
-from ..support import accepted, compile_error, examples, mtpc, obj, rejected, value
+from ..support import accepted, compile_error, examples, moves, mtpc, obj, rejected, value
 
 rule = pytest.mark.rule
 
@@ -71,6 +71,7 @@ __all__ = [
     "accepted",
     "compile_error",
     "examples",
+    "moves",
     "mtpc",
     "obj",
     "rejected",

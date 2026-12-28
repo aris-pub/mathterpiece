@@ -57,7 +57,9 @@ class TestColorFunctions:
         compile_error("(color v (rgb 0 0 0 -1))")
 
     def test_mix_of_two_opaque_colors(self):
-        assert value("(color v (mix #'000000' #'ffffff' 0.5))", "v") == from_channels([0.5, 0.5, 0.5, 1])
+        assert value("(color v (mix #'000000' #'ffffff' 0.5))", "v") == from_channels(
+            [0.5, 0.5, 0.5, 1]
+        )
         assert value("(color v (mix #'ff0000' #'0000ff' 0))", "v") == "#ff0000ff"
         assert value("(color v (mix #'ff0000' #'0000ff' 1))", "v") == "#0000ffff"
 

@@ -29,11 +29,11 @@ class TestWhatANameMeans:
             " (button b (move t-3 (to 2)) %s)"
         )
         out = mtpc(src % "(<= t-3 1)")
-        assert obj(out, "b")["conditions"] == [
+        assert obj(out, "b")["guards"] == [
             {
-                "target": [out["names"]["t-3"], None],
+                "container": [out["names"]["t-3"], None],
                 "op": "<=",
-                "limit": {"free": 1, "type": "real"},
+                "limit": ["value", "real", 1],
             }
         ]
         accepted(src % "(> t-3 k)")

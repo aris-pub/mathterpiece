@@ -129,6 +129,11 @@ class Check:
         a, b = number(v), number(c)
         return {">=": a >= b, ">": a > b, "<=": a <= b, "<": a < b}[op]
 
+    def members(self, t: int) -> set[int]:
+        """The types that a union is made of, or the one type."""
+        written = self.types[t] if t < len(self.types) else None
+        return set(written[1:]) if isinstance(written, list) and written[0] == "union" else {t}
+
     def show(self, t: int) -> str:
         kind = self.types[t]
         if isinstance(kind, str):
@@ -188,7 +193,7 @@ class Check:
         elif form == "local":
             if rest[0] not in names:
                 self.fail(where, f"no binding of {rest[0]!r} is around it")
-            elif names[rest[0]] != t:
+            elif not self.members(t) <= self.members(names[rest[0]]):
                 self.fail(where, f"{rest[0]!r} has another type where it is bound")
         elif form == "let":
             for name, value in rest[0]:

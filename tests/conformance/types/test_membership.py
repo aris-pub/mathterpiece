@@ -60,8 +60,8 @@ DECLARED = (
 )
 
 
-def written_tests(src: str) -> list:
-    """The tests of the (is X T) that the variable v holds."""
+def written_type(src: str):
+    """The type T of the (is X T) that the variable v holds."""
     bound = obj(mtpc(DECLARED + src), "v")["value"]["bound"]
     assert bound[0] == "is"
     return bound[3]
@@ -74,30 +74,30 @@ class TestConditions:
         assert value(DECLARED + f"(bool v {test})", "v") is expected
 
     @pytest.mark.parametrize(
-        "test, kind, constraints",
+        "test, base, conditions",
         [
-            ("(is u (real (>= 0)))", "number", [[">=", 0]]),
-            ("(is k (real (<= 2)))", "number", [["<=", 2]]),
+            ("(is u (real (>= 0)))", "real", [[">=", 0]]),
+            ("(is k (real (<= 2)))", "real", [["<=", 2]]),
             ("(is u (int (<= 2)))", "int", [["<=", 2]]),
             ("(is word (string (one-of 'a')))", "string", [["one-of", ["a"]]]),
             ("(is word (string (length 2)))", "string", [["length", 2]]),
             ("(is on (bool (one-of true)))", "bool", [["one-of", [True]]]),
             ("(is p (point (one-of [0 0])))", "point", [["one-of", [[0, 0]]]]),
-            ("(is ys (list[real] (length 2)))", "list", [["length", 2]]),
-            ("(is q (real|none (>= 0)))", "number", [[">=", 0]]),
+            ("(is ys (list[real] (length 2)))", {"list": "real"}, [["length", 2]]),
+            ("(is q (real|none (>= 0)))", "real", [[">=", 0]]),
         ],
     )
-    def test_worked_out_while_drawing(self, test, kind, constraints):
-        tests = [t for t in written_tests(f"(bool v {test})") if t != "none"]
-        assert [t["test"] for t in tests] == [kind]
-        assert [t["type"]["constraints"] for t in tests] == [constraints]
+    def test_worked_out_while_drawing(self, test, base, conditions):
+        t = written_type(f"(bool v {test})")
+        t = t["union"][0] if "union" in t else t
+        assert t == {"where": base, "conditions": conditions}
 
     def test_the_conditions_of_the_items_of_a_list(self):
-        (t,) = written_tests("(bool v (is ys list[(real (>= 0))]))")
-        assert t["type"] == {"list": {"refine": "real", "constraints": [[">=", 0]]}}
+        t = written_type("(bool v (is ys list[(real (>= 0))]))")
+        assert t == {"list": {"where": "real", "conditions": [[">=", 0]]}}
 
     def test_a_type_with_no_conditions(self):
-        assert written_tests("(bool v (is u int))") == ["int"]
+        assert written_type("(bool v (is u int))") == "int"
 
 
 VALUES = [
@@ -136,14 +136,14 @@ class TestAKnownValue:
 
     def test_in_each_copy_of_a_foreach(self):
         d = mtpc("(foreach k {1.0 1.5} (bool @'v-{(* 2 k)}-{k}' (is k int)))")
-        values = [o["value"]["free"] for o in d["objects"] if o["name"].startswith("v-")]
+        values = [v for o in d["objects"] for k, v in o["value"].items() if k != "type"]
         assert values == [True, False]
 
     def test_a_count_may_use_it(self):
         accepted("(foreach i (if (is 2.0 int) 2 1) (real @'v-{i}' i)) (real w v-1)")
 
     def test_a_value_known_only_while_drawing_is_tested_while_drawing(self):
-        assert written_tests("(real z 2) (bool v (is z int))") == ["int"]
+        assert written_type("(real z 2) (bool v (is z int))") == "int"
 
 
 NARROW = "(func need (((real (>= 2)) x)) x) (func only-a (((string (one-of 'a')) s)) s) " + DECLARED

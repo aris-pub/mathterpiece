@@ -277,7 +277,7 @@ class TestParts:
         src = SHAPES + "(button b (move g.r (to 2)) {})"
         each = mtpc(src.format("(foreach p g.members (>= p.r 1))"))
         by_hand = mtpc(src.format("(>= a.r 1) (>= e.r 1)"))
-        assert obj(each, "b")["conditions"] == obj(by_hand, "b")["conditions"]
+        assert obj(each, "b")["guards"] == obj(by_hand, "b")["guards"]
 
     def test_a_member_by_an_index_that_is_known_only_while_drawing(self):
         src = SHAPES + "(int i 0 (>= 0) (<= 1)) (button b (move g.r (to 2)) (<= {} {}))"
@@ -301,7 +301,7 @@ class TestParts:
         src = "(foreach i 4 (real @'t-{i}' 0)) (button b (move t-3 (to 2)) GUARD)"
         by_hand = mtpc(src.replace("GUARD", "(<= t-3 1)"))
         each = mtpc(src.replace("GUARD", guard))
-        assert obj(each, "b")["conditions"] == obj(by_hand, "b")["conditions"]
+        assert obj(each, "b")["guards"] == obj(by_hand, "b")["guards"]
 
     def test_a_foreach_of_guards_over_the_copies(self):
         src = (
@@ -310,7 +310,7 @@ class TestParts:
         )
         each = mtpc(src.replace("GUARD", "(foreach i 4 (<= @'t-{i}' (+ i 1)))"))
         by_hand = mtpc(src.replace("GUARD", "(<= t-0 1) (<= t-1 2) (<= t-2 3) (<= t-3 4)"))
-        assert obj(each, "b")["conditions"] == obj(by_hand, "b")["conditions"]
+        assert obj(each, "b")["guards"] == obj(by_hand, "b")["guards"]
 
     def test_a_guard_in_a_foreach_compares_numbers(self):
         compile_error(button("(foreach i 1 (<= k 'a'))"))
