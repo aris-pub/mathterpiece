@@ -1,200 +1,548 @@
-# The .mtpc format
+% The format that the compiler writes and the page runtime reads today, moved out of docs/spec on 2026-12-28. docs/spec/compiled-format.md defines the format that replaces it (mtp-ydd4.18). Remove this file with mathterpiece/mtpc-today.schema.json.
 
-A {term}`.mtpc` file holds one {term}`world model`. It is JSON, and it must match the schema `mtpc.schema.json`. The schema checks the structure of the file. This page defines what each part of the file means, and the rules that a schema cannot express.
+# Compiled format
 
-Three rules of other pages determine much of the format:
+This page defines version 1 of the format of the {term}`.mtpc`: the parts of the file, and what each
+part means. The schema of version 1 is the file
+[mtpc.schema.json](https://github.com/aris-pub/mathterpiece/blob/main/docs/spec/mtpc.schema.json),
+which is part of this spec, and which holds every rule of this page that a JSON schema can express
+({numref}`schema-strength`). The .mtpc of the smallest world model is in {doc}`compiler-runtime`.
 
-- **The runtime never checks a type.** In the file, every variable, every attribute and every expression has its type, so that the runtime can turn each expression into one function for its types when the file loads, and never checks or converts a type while drawing ({numref}`runtime-no-type-work-while-drawing`).
-- **The runtime computes again only what depends on a change.** Every bound variable or attribute lists every variable and attribute that it can read ({numref}`runtime-builds-live-model`).
-- **Every value known when compiling is folded.** A variable or an attribute whose value is known when compiling holds a value in the file, never an expression ({term}`folding`).
+:::{admonition} Code differs
+:class: note
+Version 1 holds what the compiler writes today, which differs from the other pages of the spec in
+these ways:
 
-## Top level
+- It has the type and the value `transform`, and each shape and the scene have the attributes
+  `translate` and `transform` beside the frame attributes `shift-x`, `shift-y`, `rotate`, `scale-x`
+  and `scale-y`, where the spec has only the frame attributes
+  (mathterpiece/middle/lower.py:1761-1777). Bead mtp-1vyc.
+- It writes a movement as an entry of kind `transition`, and a movement group as an entry of kind
+  `animation` with steps, in which each lag is a `wait`. Their types are `transition` and
+  `animation`, where the spec has the types `movement` and `movement-group`
+  (mathterpiece/middle/lower.py:2341 and 2388). Bead mtp-kir3.
+- It has the types `namespace` and `palette`, writes a record as an entry of kind `namespace` whose
+  attributes are variables (mathterpiece/middle/lower.py:1352), and writes a font as a variable
+  whose value is a font, where the spec has records, and a font is a record. Beads mtp-h732 and
+  mtp-1vyc.
+- It writes a shape declared with a motif as an entry of kind `instance` with members
+  (mathterpiece/middle/lower.py:2726), where the spec makes such a shape one shape whose body's
+  shapes are its attributes. Bead mtp-ar1u.
+- It can write only some of the types of the spec (`type` in mathterpiece/mtpc.py:118). It writes
+  the union `real|bool` as `bool`, and a bezier as a shape of kind `curve`
+  (mathterpiece/middle/lower.py:1508). Bead mtp-uhak.
+:::
 
-    {
-      "mtpc": 1,
-      "types": [ … ],
-      "objects": [ … ],
-      "functions": [ … ],
-      "names": { "theta": 3, "p": 5, "d1.face": 9, … },
-      "shared": { "circle": { "r": { … }, … }, "instance:dial": { … } },
-      "type-table": [ {"refine": "string", "constraints": [ … ]}, … ]
-    }
+## The file
 
-- **`mtpc`**: the version, 1 ({numref}`spec-version`).
-- **`types`**: every type that the source declares and that the objects use, directly or through other types or functions: named types, motifs and variants. A declared type that nothing uses is left out.
-- **`objects`**: every variable and every object of the world model: variables, shapes, `transition` and `animation` objects, and components. In this format a variable is an entry of `objects` too, so on this page "object" also means a variable. An object's **id** is its position in this list. The objects are in the order in which their declarations come in the source, depth first: a collection comes before its members, the members of a shape declared with a motif come right after that shape, and a `transition` or an `animation` written as an item in the form of another object comes right before that object.
-- **`functions`**: every function that the runtime may call while drawing, declared with `func` or written with `fn`, in the order of the source. A function that is called only where the compiler folded the call, or never called, is left out. A function's id is its position in this list. A function declared with a {term}`docstring` also has the key `"doc"`.
-- **`shared`**, present only when it is not empty: for each kind of shape and each attribute of that kind, the most common value of the attribute among the shapes of that kind, when at least two of them have it. The value is written here once and left out of the shapes that have it. A shape with another value has its own value written in it. A kind is a shape's `kind`, such as `circle`, or `instance:` followed by the motif's name for the shapes declared with a motif, since their attributes differ from one motif to another. A kind with one shape shares nothing. Before it reads the rest of the file, a program that reads the file must copy each value back into every shape of its kind that has no value of its own for that attribute. After that, the file is read as if every attribute were written in each shape.
-- **`type-table`**, present only when it is not empty: each structured type that the file uses, written once. A structured type is a type that is not a plain name such as `"real"`. Where a structured type is the whole value of one of these keys (an object's `type`, an attribute's, the second item of an expression, a parameter's, a function's `result`, a declared type's `type` or a variant's `base`), it is written as its position in this list. A type inside another type is written out in full. A program that reads the file must put each type back in its place before it reads the rest of the file, and before it puts back the values of `shared`.
-- **`names`**: the name of each named object, mapped to its id, written as an author writes it in a page: `theta`, `m0` (a member of a group is named like any other object of the scene), `d1.face` (a name in the body of a motif is written after the name of the shape declared with the motif). An object with no name (declared with a head such as `circle_`, or with `none` as its name) has no entry. The key `"name"` of an object holds its own name only: `face`, not `d1.face`.
+This rule exists so that a program can read a .mtpc with any reader of JSON, and check it against
+one schema.
 
-Every reference to an object is written as the object's id. Two kinds of reference are written as names: a parameter or a `let` binding inside an expression (`["local", …]`), and a declared type (`"of": "dial"`), which is looked up in `types`.
+```{rule} mtpc-json
+A .mtpc is a JSON text in UTF-8 whose value is an object. A .mtpc of version 1 matches the schema of
+version 1, and its object has these members:
 
-**Same source, same bytes.** The file is UTF-8 JSON written with keys sorted, no whitespace between tokens (`,` and `:` as separators), non-ASCII characters written as themselves, and one newline at the end. Numbers are written in their shortest form that reads back exactly. Arrays are in the orders that this page states.
+| Member | What it holds |
+|---|---|
+| `mtpc` | 1, the version of this spec that its compiler implements ({numref}`spec-version`) |
+| `types` | the declared types ({numref}`mtpc-declared-types`) |
+| `objects` | the entries: every variable and every object of the world model ({numref}`mtpc-objects`) |
+| `functions` | the functions that the runtime may call ({numref}`mtpc-functions`) |
+| `names` | the id of each entry that has a name ({numref}`mtpc-names`) |
+| `shared`, only when it is not empty | the values that shapes of one kind share ({numref}`mtpc-shared`) |
+| `type-table`, only when it is not empty | the structured types, each written once ({numref}`mtpc-type-table`) |
+```
+
+## Entries and ids
+
+This rule exists so that every part of the file can refer to a variable or an object by a number.
+
+```{rule} mtpc-objects
+`objects` lists every variable and every object of the world model, each as an entry: the variables,
+the shapes, the `transition` and `animation` objects, and the components. The id of an entry is its
+index in `objects`, counted from 0. The entries come in the order of their declarations in the
+source, depth first: a collection comes before its members, the members of a shape declared with a
+motif come right after that shape, and a `transition` or an `animation` written as an item in the
+form of another entry comes right before that entry.
+```
+
+This rule exists so that a reference to an entry is never ambiguous, whatever names the source uses.
+
+```{rule} mtpc-references
+Every reference to an entry is its id, with two exceptions, which are names: a parameter or a `let`
+binding in an expression is written `["local", T, name]` ({numref}`mtpc-expressions`), and a
+declared type is written by its name, which is the name of an entry of `types`.
+```
+
+For example, the member `"of": "dial"` holds the declared type `dial`, written by its name.
+
+This rule exists so that the author can place a component of the model by the name that it has in
+the source.
+
+```{rule} mtpc-names
+`names` maps the name of each entry that has a name to its id. The name is the one that the author
+writes in a page. An entry declared with no name ({numref}`unnamed-head`) has no member in `names`.
+The member `"name"` of an entry holds its own name only, and is `null` for an entry with no name.
+```
+
+So `<mtp-canvas model="dial" name="v">` places the canvas whose id is `names.v`
+({numref}`component-elements`). The names in a page are, for example, `theta`, `m0` for a member of
+a group, and `d1.face` for the shape `face` in the body of the motif of the shape `d1`. The member
+`"name"` of the entry `d1.face` holds `face`.
+
+This rule exists so that a .mtpc holds no more than its page can use.
+
+```{rule} mtpc-imported-declarations
+A .mtpc holds, of the declarations that its source imports ({numref}`import-puts-in`), only those
+that the source uses, directly or through other declarations.
+```
+
+## Shared values and the type table
+
+This rule exists so that a value that many shapes have is written once, which keeps the file small.
+
+```{rule} mtpc-shared
+`shared` may hold one value for each kind of shape and each attribute of that kind, which every
+shape of that kind with no value of its own for that attribute has. The kind is the `kind` of the
+shape, or `instance:` followed by the name of the motif for a shape declared with a motif. A program
+that reads the .mtpc copies each value of `shared` into every shape of its kind that has no value of
+its own for that attribute, before it reads anything else but the type table, and then reads the
+file as if every attribute were written in each shape.
+```
+
+So with three circles of radius 1 and one of radius 2, `shared` may hold `{"circle": {"r": …}}` for
+the radius 1, and only the fourth circle then has an `r` of its own.
+
+This rule exists so that a type that many entries have is written once, which keeps the file small.
+
+```{rule} mtpc-type-table
+`type-table` lists structured types, each once: the types that are not a plain name. A structured
+type may be written as its position in `type-table` where it is the whole value of the `type` of an
+entry or of an attribute, the second item of an expression, the type of a parameter, the `result` of
+a function, the `type` of a declared type or the `base` of a variant. A type inside another type is
+written in full. A program that reads the .mtpc puts each type back in its place before it reads
+anything else, and before it copies the values of `shared`.
+```
+
+For example, `"real"` is a plain name, so it is not in `type-table`.
 
 ## Types
 
-Every type is written as JSON:
+This rule exists so that the runtime can read every type that the prover worked out.
+
+```{rule} mtpc-types
+A type is written as JSON:
 
 | Type | Written |
 |---|---|
-| built-in | `"int"`, `"ratio"`, `"real"`, `"complex"`, `"bool"`, `"string"`, `"color"`, `"font"`, `"point"`, `"transform"`, `"transition"`, `"animation"`, `"none"`, `"scene"`, `"namespace"` (every namespace, as every circle is `{"shape": "circle"}`), `"palette"` (every palette: a namespace whose members are colors, and whose object is of kind `namespace`), `"formula"` and `"term"` (every formula and every term of a formula) |
-| a built-in shape type | `{"shape": "circle"}`, and in the same way `rect`, `ellipse`, `line`, `triangle`, `polyline`, `polygon`, `curve`, `arc`, `ring`, `text`, `group` |
-| a declared type | `{"named": "unit"}`, `{"named": "dial"}`, `{"named": "bar"}`: an entry of `types` |
+| a built-in type | `"int"`, `"ratio"`, `"real"`, `"complex"`, `"bool"`, `"string"`, `"color"`, `"font"`, `"point"`, `"transform"`, `"transition"`, `"animation"`, `"none"`, `"scene"`, `"namespace"`, `"palette"` (a namespace whose members are colors), `"formula"`, `"term"` and `"rand-seed"`, whose values are written and read as those of `int` |
+| a shape type | `{"shape": "circle"}`, and in the same way for `rect`, `ellipse`, `line`, `triangle`, `polyline`, `polygon`, `curve`, `arc`, `ring`, `text` and `group` |
+| a declared type | `{"named": N}`, with N the name of an entry of `types`, such as `{"named": "dial"}` |
 | a component | `{"component": "slider"}`, and in the same way for each component |
-| an interface | `{"interface": "shape"}`, `{"interface": "positioned"}`, `{"interface": "sequence", "of": T}` |
-| a list | `{"list": T}` |
-| a function | `{"func": [T1, T2, …], "result": T}` |
-| a union with `none` | `{"union": [T, "none"]}` |
-| a refined type | `{"refine": T, "constraints": [C, …]}` |
+| an interface | `{"interface": "shape"}`, `{"interface": "positioned"}`, and `{"interface": "sequence", "of": T}` |
+| a declared interface | `{"interface": N}`, with N its name |
+| `list[T]` | `{"list": T}` |
+| `func[T1 … Tn R]` | `{"func": [T1, …, Tn], "result": R}` |
+| `T\|none` | `{"union": [T, "none"]}` |
+| a union with a string and a color, or with a point and a list whose items may be reals | `{"tagged": [T1, T2, …]}`, the members of the union other than `none`. The runtime holds a string and a color both as strings, and a point and a list both as arrays, so each value of such a union is written with its member ({numref}`mtpc-values`). A union with a member that holds such values, such as `string\|list[string\|color]`, is written in the same way. The lists of a union whose items need a tag, as in `list[string]\|list[color]`, are written as one list of the union of their items, here `{"list": {"tagged": ["color", "string"]}}` |
+| a refined type `(T C…)` | `{"refine": T, "constraints": [C, …]}` |
+```
 
-A constraint is an array: `[">=", 0]`, `["<", 1]`, `["length", 3]`, `["one-of", ["left", "right"]]`, `["const"]`, `["wrap", 0, 360]`. A {term}`known length` of a list is always written as a `length` constraint.
+This rule exists so that the runtime can read every condition of a type, and the length of every
+list whose length is known.
 
-### Declared types
+```{rule} mtpc-constraints
+A condition is written as an array: `[">=", c]`, `[">", c]`, `["<=", c]`, `["<", c]`,
+`["length", n]`, `["one-of", [v, …]]`, `["const"]` for a const container, and `["wrap", lo, hi]`
+for a number brought into the interval from lo up to hi. A {term}`known length` is always written as
+a `["length", n]`. Each v is written as a value of the type that has the condition
+({numref}`mtpc-values`), so a ratio is `[numerator, denominator]`. The c of a comparison on an `int`
+or a `ratio` is exact: an int is written as a value of type `int`, a ratio as a value of type
+`ratio`, and a real as a number. The c of a comparison on a `real` is written as a number, the
+nearest real.
+```
+
+This rule exists so that the runtime knows each type that the source declares and that the world
+model uses.
+
+```{rule} mtpc-declared-types
+`types` lists each type that the source declares with `type`, `motif` or `variant` and that an entry
+uses, directly or through other types or functions, each as one of these:
 
     {"name": "unit", "kind": "type", "type": T}
     {"name": "dial", "kind": "motif", "params": [P, …]}
-    {"name": "bar", "kind": "variant", "params": [P, …], "base": T, "fixed": ["width", "y", …]}
+    {"name": "bar", "kind": "variant", "params": [P, …], "base": T, "fixed": [attr, …]}
 
-A parameter `P` is `{"name": …, "type": T}`, with `"default": value` when it has a default. With no `"default"` key, the parameter has no default, and `"default": null` means that the default is `none`. A variant's `base` is the shape type that the variant refines, and `fixed` lists the attributes that the body of the variant sets. A shape declared with the variant may not set them, and a writer may not write them.
+A parameter `P` is `{"name": N, "type": T}`, with `"default": V` when it has a default, and
+`"default": null` when its default is `none`. The `base` of a variant is the shape type that the
+variant refines, and `fixed` lists the attributes that the body of the variant sets, which a shape
+declared with the variant may not set and a writer may not write to.
+```
 
 ## Values
 
-A value is written as plain JSON, and is read by its type, which is always written with it:
+This rule exists so that every value has one way of being written, which its type tells the runtime
+how to read.
+
+```{rule} mtpc-values
+A value is written as JSON and read by its type, which is always written with it:
 
 | Type | Written |
 |---|---|
-| `int`, `real` | a number |
-| `ratio` | `[numerator, denominator]`, in lowest terms |
+| `int`, `rand-seed` | a number when its absolute value is below 2⁵³, and otherwise a string of its decimal digits, with `-` before them when it is negative, such as `"1152921504606846977"` |
+| `real` | a number |
+| `ratio` | `[numerator, denominator]`, in lowest terms, with the denominator above 0 and each of the two written as an int |
 | `complex` | `[re, im]` |
 | `bool` | `true`, `false` |
 | `string`, a choice type | a string |
-| `color` | a string, `"#rrggbbaa"`, always in this form. A color with a different value in dark mode ({doc}`world-model`) is the CSS `"light-dark(#rrggbbaa, #rrggbbaa)"`, always in this form, with one space after the comma, and only when the two values differ. The runtime passes it to the browser as written, so the browser chooses one of the two values by the `color-scheme` of the place where the color is drawn. In a mix of such colors, the light values and the dark values are mixed separately |
-| `font` | `{"family": …, "style": …, "weight": …, "size": …}`, with `family` `null` for the font of the page |
+| `color` | the string `"#rrggbbaa"`. A color whose value is not the same on a light page and on a dark page is the string `"light-dark(#rrggbbaa, #rrggbbaa)"`, with one space after the comma, and the runtime passes it to the browser as written ({numref}`color-functions`) |
+| `font` | `{"family": F, "style": S, "weight": W, "size": Z}`, with F `null` for the font of the page, and Z `null` for the size of the text around it |
 | `point` | `[x, y]` |
 | `list[T]` | an array of values of type T |
-| `transform` | `[a, b, c, d, e, f]`, the affine matrix |
+| `transform` | `[a, b, c, d, e, f]`, the matrix of the affine map that takes `[x y]` to `[ax + cy + e, bx + dy + f]` |
 | `none` | `null` |
-| an object (a shape, a transition, an animation, …) | `{"ref": id}` |
-| a function | `{"func": id}` for one in `functions`, `{"builtin": "sqrt"}` for a built-in |
+| a union written `{"tagged": [T1, T2, …]}` | `{"tag": i, "value": v}`, with i the index of the member Ti that the value is written as, and v the value written as a value of Ti. A string is written as a string, and a color as a color, even when the text of the string is the text of a color |
+| an object, such as a shape, a `transition` or an `animation` | `{"ref": id}` |
+| a function | `{"func": id}` for an entry of `functions`, and `{"builtin": N}` for the built-in function N |
+```
 
 ## Expressions
 
-An expression is written as an array: its operation first, then its type, then its parts. The `frame` of a read is the id of the innermost collection, or shape declared with a motif, that holds the expression (`null` at the top level and directly in the scene), or `"caller"` inside the body of a function. With `"caller"`, the frame is the frame of the expression that calls the function, and the runtime passes it with each call. The runtime converts the value that it reads through every `translate` and `transform` that applies to the shape that is read but not to that frame ({doc}`data-model`), and the `deps` include those `translate` and `transform` attributes. The types written here are the types that the compiler proved: a result that may be `none` has a type `{"union": [T, "none"]}`, and the runtime checks for `none` nowhere else.
+This rule exists so that the runtime can turn each expression into a function once, when the .mtpc
+loads.
+
+```{rule} mtpc-expressions
+An expression is written as an array: a string that names its kind, its type, then its parts. Its
+type is the type that the prover worked out, so the type of an expression that may evaluate to
+`none` is a `{"union": [T, "none"]}`, and the runtime tests for `none` only there.
 
 | Expression | Written |
 |---|---|
 | a literal | `["lit", T, value]` |
 | a list or a point made from expressions | `["list", T, e…]` |
-| an interpolated string | `["format", T, part…]`, with `T` either `"string"`, or `{"union": ["string", "none"]}` when a part may be `none`. Each part is a string, or `[e, spec]`, with `spec` the {term}`format spec` (`""` when there is none) |
-| a variable | `["read", T, id, null, frame]` |
-| an attribute | `["read", T, id, attr, frame]` |
-| an object itself (a group passed to `map`, a shape read as a value) | `["obj", T, id]` |
-| a value brought into an interval | `["wrap", T, e, lo, hi]`: the value of `e` brought into [`lo`, `hi`), or `none` when `e` evaluates to `none`. The compiler writes it wherever a value that may lie outside the interval is written into a type with a `wrap` constraint |
-| a value checked against constraints | `["check", T, e, [C, …]]`: the value of `e`, or `none` when that value does not meet one of the constraints. The compiler writes it wherever it cannot prove the constraint of a bound value ({numref}`constraint-proof`), so `T` always includes `none` |
+| an interpolated string | `["format", T, part…]`, with T `"string"`, or `{"union": ["string", "none"]}` when a part may be `none`. Each part is a string, or `[e, spec]`, with spec the {term}`format spec`, `""` when it has none |
+| a read of a variable | `["read", T, id, null, frame]` ({numref}`mtpc-frames`) |
+| a read of an attribute | `["read", T, id, attr, frame]` |
+| an entry as a value, such as a group passed to `map` | `["obj", T, id]` |
+| a number brought into an interval | `["wrap", T, e, lo, hi]`: the value of e brought into the interval from lo up to hi ({numref}`modular-types`), and `none` when e evaluates to `none`. It is written wherever a value that may lie outside the interval goes into a type with a `wrap` condition |
+| a value checked against conditions | `["check", T, e, [C, …]]`: the value of e, and `none` when it breaks one of the conditions C. It is written wherever the prover cannot prove a condition of a bound value ({numref}`unproved-conditions`), so T includes `none` |
+| `(is X T)` worked out while drawing | `["is", "bool", e, [test…]]`: whether the value of e passes one of the tests. A test is the kind of a value, one of `"none"`, `"bool"`, `"int"`, `"number"`, `"string"`, `"color"`, `"point"`, `"list"`, `"function"` and `"object"`, or `{"kind": K}` for a shape of kind K, `{"of": N}` for a shape declared with the motif or the variant N, `{"list": [test…]}` for a list whose every item passes one of the tests, or `{"test": K, "type": T}` for a value of kind K that also meets the conditions of T, and for a list, whose items meet the conditions of the item type of T. A value of a tagged union passes `"string"`, `"color"`, `"point"` or `"list"` only when it is written as a value of that kind |
 | a parameter or a `let` binding | `["local", T, name]` |
-| a built-in function or an operator | `["builtin", T, name, arg…]`, with `name` its name in {doc}`stdlib`: `"sind"`, `"+"`, `"or?"`, … |
-| a function from `functions` | `["call", T, functionId, arg…]`, always with every argument: the compiler fills in the defaults |
-| a call through a function value | `["apply", T, e, arg…]` |
-| a function as a value | `["func", T, functionId, [captured name…]]` for one in `functions`, or `["builtinfunc", T, name]`. For a function written with `fn`, the captured names are the names from around the function that its body reads |
-| a part | `["part", T, e, key]`, with `key` an attribute name (a string) or an expression for a position or for the name of a member |
-| an attribute of every member of a group | `["spread", T, e, attr]`, which evaluates to a list |
+| a call of a built-in function, an `or?` or a `color-of` | `["builtin", T, name, arg…]`, with name its name in {doc}`builtins`, such as `"sind"`, `"+"`, `"or?"` or `"color-of"` |
+| a font whose parts are not all known when compiling ({numref}`font-parts`) | `["builtin", "font", "font", family, style, weight, size]`, each part an expression. The family and the size may evaluate to `none` |
+| a call of an entry of `functions` | `["call", T, id, arg…]`, with every argument, the defaults included |
+| a call of a function value | `["apply", T, e, arg…]` |
+| a function as a value | `["func", T, id, [name…]]` for an entry of `functions`, with the names from around a function written with `fn` that its body reads, and `["builtinfunc", T, name]` for a built-in function |
+| a part, `(. X K)` | `["part", T, e, key]`, with key the label of an attribute, a string, or an expression for an index or for the name of a member |
+| an attribute of every member of a group, `g.A` | `["spread", T, e, attr]`, a list |
 | `if` | `["if", T, c, a, b]` |
 | `cond` | `["cond", T, [[c, v], …], else]` |
 | `and`, `or` | `["and", "bool", e…]`, `["or", "bool", e…]` |
-| `let` | `["let", T, [[name, e], …], body]`: the runtime evaluates each `e` once, in order, then the body. The compiler writes a `let` only for values that are known only while drawing and are not shapes, and adds a `#` and a number to each name, so that no two `let` names in one expression are the same |
-| a point on a shape's box | `["anchor", T, side, e, gap, frame]`, with `side` one of the eight names (`"top"`, `"top-right"`, …), `e` the shape, `gap` an expression, and `frame` as in a read |
-| `rand`, `rand-int`, `pick`, `shuffle` | `[op, T, site, seed, arg…]`: `site` is the {term}`site` of the call ({numref}`random-site`), and `seed` is the expression of the seed that the call uses, a read of a variable of type `rand-seed`. The arguments are `lo` and `hi` (optional for `rand`, and required for `rand-int`) or the list (`pick`, `shuffle`). The runtime computes the value from the value of the seed, the site and, for `shuffle`, the position of each item, by {numref}`random-values`. `next-seed` is written as a built-in, `["builtin", T, "next-seed", seed]` |
+| `let` | `["let", T, [[name, e], …], body]`. Each e is evaluated once, in order, and then the body. Each name ends in `#` and a number, so that no two `let` names in one expression are the same. A `let` is written only for values that are known only while drawing and are not shapes |
+| a name whose string is known only while drawing, `(name S)`, or a part of one ({numref}`names-from-values`) | `["let", T, [[name, s]], ["cond", T, [[c, v], …], v]]`, with s the string S. Each c compares s with one of the names that S may spell, and each v is the object or the variable of that name, or the part of it. With only one such name, that v alone |
+| a point on the box of a shape | `["anchor", T, side, e, gap, frame]`, with side one of the eight names of {numref}`box-points`, e the shape, gap an expression, and frame as in a read |
+| a random value | {numref}`mtpc-random-values` |
+```
 
-## Free and bound containers
+This rule exists so that the runtime reads each position in the frame of the expression that reads
+it.
 
-A variable, each attribute of an object, and each value that a component reads (such as its `"active"` and the limit of a guard) are written in one of these forms:
+```{rule} mtpc-frames
+The frame of a read is the id of the innermost collection, or shape declared with a motif, that
+holds the expression, `null` at the top level and directly in the scene, and `"caller"` in the body
+of a function. The frame `"caller"` is the frame of the expression that calls the function, which
+the runtime passes with each call. The runtime converts the value that it reads through every
+`translate` and `transform` that applies to the entry that is read and not to the frame, and the
+`deps` of the expression include those attributes ({numref}`mtpc-deps`).
+```
 
-    {"type": T, "free": value}
-    {"type": T, "bound": expr, "deps": [[id, attr], …]}
-    {"type": T, "start": expr, "deps": [[id, attr], …]}
+This rule exists so that every runtime computes each random value from the same seed and site.
 
-An attribute that a variant fixes has `"fixed": true` in each shape of that variant. An attribute of a shape declared with a motif that comes from a variable of the motif's body has `"doc"`, a string, when that variable has a docstring.
+```{rule} mtpc-random-values
+A call of `rand`, `rand-int`, `choice` or `shuffled` is written `[N, T, site, seed, arg…]`, with N
+`"rand"`, `"rand-int"`, `"pick"` or `"shuffle"`, site the {term}`site` of the call
+({numref}`random-site`), and seed the expression of the {term}`seed` that the call uses, a read of a
+variable of type `rand-seed`. The arguments are `lo` and `hi`, which a `rand` may leave out, or the
+list. The runtime computes the value from the value of the seed, the site and, for `shuffle`, the
+index of each item, by {numref}`random-values`. A call of `next-seed` is written
+`["builtin", T, "next-seed", seed]`.
+```
 
-- A **free** one holds its starting value. A writer may write it while drawing, unless its type has a `const` constraint, it is fixed, or it is a token.
-- A **started** one, written `free@expr` or `(free expr)` in the source, is free, and its starting value is the value of `expr`, which the runtime evaluates once, when it builds the {term}`live model`, and never again. `deps` lists what `expr` reads, as for a bound one. After that, it is free like any other.
-- A **bound** one holds an expression. `deps` lists every variable and attribute that the expression can read: directly, through any function that it calls, and through captured names. Where a read depends on a value known only while drawing, such as `g[side].pos`, `deps` lists every container that the read may read (the `pos` of every member). The runtime computes a bound container again only when a container in its `deps` changes. `[id, null]` in `deps` is a variable.
-- A variable or an attribute whose value is known when compiling is written as free, with a `const` constraint in its type, whether the source declares it const or the compiler folded its expression. The one exception is a variable or an attribute whose expression is the name of a `const` variable or of a built-in constant, or a read of a `const` attribute: it is written as free with no `const` constraint, as if its expression were its value.
-- Every attribute of a shape is written, also when it has its default value, in the shape or, when the value is the most common one among the shapes of its kind, once in `shared` (see "Top level"). `pos` is not written: it is `x` and `y`, read or written together. The attributes of a line are its `from` and `to`, of a triangle its corners, of a polyline and of a polygon its `points`, and of a curve its `from`, `to` and `controls`. Their `x` and `y` are computed (the midpoint, the centroid, the mean of the points, the mean of a curve's ends and controls), and a write to them becomes writes to every end or corner, or moves every point.
+## Containers
 
-## Objects
+This rule exists so that the runtime knows, for each container, whether a writer may write to it and
+how its value is computed.
 
-Every object has these keys:
+```{rule} mtpc-containers
+A variable, an attribute of an entry, and each value that a component reads is written in one of
+these forms:
 
-    {"kind": …, "type": T, "access": "scene" | "page", "name": "theta" | null, …}
+    {"type": T, "free": V}
+    {"type": T, "start": e, "deps": [[id, attr], …]}
+    {"type": T, "bound": e, "deps": [[id, attr], …]}
 
-It also has `"doc"`, a string, when its declaration has a docstring ({numref}`docstrings`).
+A free one holds its starting value V. A started one starts with the value of e, which the runtime
+evaluates once, when it builds the {term}`live model`. It is a const container when its type has a
+`["const"]` condition ({numref}`const-value`), and a free one otherwise
+({term}`free starting value`). A bound one holds the expression e. A writer may write to a free or a
+started one, unless its type has a `["const"]` condition, it is fixed, or it is a token
+({numref}`mtpc-variable-entries`).
+```
 
-Some `foreach` forms have a count, or a list length, that is known only while drawing. A variable, a shape or a term declared in a copy of such a `foreach` has `"copy-exists"`, a bound bool that is true while the copy exists ({numref}`foreach-bounded-length`). While it is false, every read of the object evaluates to `none`, and every write to the object or to its members writes nothing. A movement whose target does not exist when the movement starts writes nothing until it ends, even if the copy comes back while it runs ({numref}`movement-arguments`). So a copy that comes back holds the values that it held before. An `exists-when` does not stop writes: a shape that does not exist only because of its `exists-when` still takes writes.
+For example, the `active` of a component and the limit of a guard are values that a component reads.
 
-An object also has the keys of its kind:
+An attribute that a variant fixes has `"fixed": true` in each shape of that variant. An attribute of
+a shape declared with a motif that comes from a variable of the body of the motif has `"doc"`, a
+string, when that variable has a {term}`docstring`.
 
-| Kind | Further keys |
+This rule exists so that the runtime computes a bound container again only when a container that it
+can read changes.
+
+```{rule} mtpc-deps
+The `deps` of a bound or a started container list every container that its expression can read:
+directly, through every function that it calls, and through the names that its functions read
+from around them. `deps` lists every container that a read may read where the read depends on a
+value known only while drawing. `[id, null]` is the variable whose id is `id`.
+```
+
+For example, the read `g[side].pos` depends on a value known only while drawing, so `deps` lists
+the `pos` of every member of `g`.
+
+This rule exists so that the runtime never computes a value that the compiler has already computed.
+
+```{rule} mtpc-folded
+A variable or an attribute whose value is known when compiling is written as free, with a
+`["const"]` condition in its type, whether the source declares it const or the compiler folded its
+expression. A const container whose X is not known when compiling ({numref}`const-value`) is written
+as started, with a `["const"]` condition in its type.
+```
+
+So `(real a (* 2 pi))` is written
+`{"type": {"refine": "real", "constraints": [["const"]]}, "free": 6.283185307179586}`, and so is
+`(real b pi)`, with the value 3.141592653589793. `(real c const@k)`, with `k` free and of id 0, is
+written
+`{"type": {"refine": "real", "constraints": [["const"]]}, "start": ["read", "real", 0, null, null], "deps": [[0, null]]}`.
+
+This rule exists so that the runtime reads every attribute of every shape from the file, and never
+from defaults of its own.
+
+```{rule} mtpc-shape-attributes
+Every attribute of a shape is written, also when it has its default value, in the shape or in
+`shared`. `pos` is not written, since it is `x` and `y`, and neither is `shift`, since it is
+`shift-x` and `shift-y`. A target `[id, "shift"]` writes to both. The `x` and the `y` of a shape
+that has no `x` and no `y` of its own are not written. The runtime computes them, and turns each
+write to one of them into writes to the points of the shape, by {numref}`positions`.
+```
+
+## Entries
+
+This rule exists so that the runtime can tell what each entry is from its members alone.
+
+```{rule} mtpc-entry-keys
+Every entry has these members, and the members of its kind:
+
+    {"kind": K, "type": T, "access": "scene" | "page", "name": N | null}
+
+`access` is `"page"` for a page object and for an entry that reads one, and `"scene"` for every
+other entry ({numref}`what-reads-what`). An entry whose declaration has a docstring
+({numref}`docstrings`) also has `"doc"`, its text. A variable, a shape or a term declared in a copy
+of a `foreach` whose count or list length is known only while drawing also has `"copy-exists"`, a
+bound bool that is true while the copy exists ({numref}`foreach-bounded-length`). Every read of the
+entry evaluates to `none` while it is false, and every write to the entry or to its members writes
+nothing ({numref}`movement-arguments`).
+```
+
+This rule exists to list the members of a variable, and to mark the variables that a page may
+restyle.
+
+```{rule} mtpc-variable-entries
+An entry of kind `variable` has `"value"`, its value, free, started or bound
+({numref}`mtpc-containers`), and `"token"`, which is `true` for a variable of type `font` and
+`false` otherwise. A token holds its declared value, which the runtime uses where the CSS of the
+page sets none ({numref}`compiler-never-acts-while-drawing`). A variable that holds the value of a
+binding of a `let` whose body holds declarations has `"let"`, the name of that binding, and
+`"name": null`. So does a variable that holds a const part of a font that also has a bound part,
+with `"let"` the name of the font, a dot and the name of the part, such as `"f.size"`. Every
+attribute that reads that binding reads this variable, so the runtime computes the value once each
+time a container that it reads changes.
+```
+
+This rule exists to list the members of the scene, of the shapes and of the other entries of the
+world model that are not components.
+
+```{rule} mtpc-model-entries
+| Kind | Its other members |
 |---|---|
-| `variable` | `"value"`: its value, free, started or bound. `"token"`: `true` for color and font variables, `false` otherwise. A token is never folded: the file holds its declared value, which the runtime uses where the CSS of the page sets none ({numref}`compiler-never-acts-while-drawing`). `"let"`, a string, on a variable that the compiler makes to hold the value of a binding of a `let` whose body holds declarations: the name of that binding. Every attribute that reads the name reads this variable, so the runtime computes the value once each time a container that it reads changes. Such a variable has no name (`"name"` is `null`), and the source does not declare it, so it is not listed among the variables of the world model |
 | `scene` | `"members"`: the ids of its shapes. `"attrs"`: `background`, and `transform`, which sets how the runtime draws the coordinates of the scene |
-| a row or a column | kind `group`, with `"layout"`: `{"axis": "row" or "column", "gap": a real, "align": a string}`, each free or bound. The runtime places each member after the box of the member before it |
-| `namespace` | `"members"`: the ids of its members, variables and namespaces, in the order in which they are declared. Each member is an object of its own, named through the namespace: `theme.ink`, `colors.tab10.blue` |
-| `formula` | `"tex"`: its LaTeX, as written, with `\term{name}{…}` around each term. `"members"`: the ids of its terms, in the order of the LaTeX. Its variables are objects of their own, named through the formula, as `bounds.lit` |
-| `term` | `"term"`: its name in the LaTeX, `gap` for `\term{gap}{…}`. `"formula"`: the id of its formula. `"attrs"`: `fill`, `opacity`, `background`, `outline`, `outline-width`, `padding`, `rounding`, `exists`, each free or bound, and `tex`, its content, when its `(term …)` form has one |
-| `circle`, `rect`, `ellipse`, `line`, `triangle`, `polyline`, `polygon`, `curve`, `arc`, `ring`, `text`, `group` | `"attrs"`: every attribute, free or bound, and `exists`, a bool, when an `exists-when` holds the name of the shape. While `exists` is false, the shape is absent, and so are its members when it is a group, and every read of them evaluates to `none`. A `group` also has `"members"`, `"clip"`, the id of its clip shape when it has one (that shape is an object of its own, in the group's frame, and not one of the members), and `"fixed-size": true` when its members are measured in screen pixels (a group with `(fixed-size false)` or with no `fixed-size` has no such key) |
-| a shape declared with a motif | kind `instance`. `"of"`: the motif's name. `"members"`. `"attrs"`: its parameters, its bound variables, and `x`, `y`, `translate` and `transform` (attributes such as `fill` belong to its members). `"clip"`, as for a group |
-| a shape declared with a variant | the kind of its base shape (`"rect"` for a bar). `"of"`: the variant's name. `"attrs"`: the attributes of its base, with the fixed ones marked, then its parameters |
-| `transition` | `"from"`, `"to"`, `"duration"`, `"ease"`, `"path"` (see "Transitions" below) |
-| `animation` | `"steps"`: one step (see "Steps" below) |
-| `canvas` | `"shows"`: the items of its body, in the order written, which is the order in which the runtime draws them (later ones on top). Each entry is the id of a shape, or an attribute, free or bound, for an item that evaluates to a shape, `none` or a list of shapes, such as `(when show d)`. `"transition"`: an id or `null`. `"attrs"`: `x`, `y`, `width`, `height`, `transform`, `pan` and `zoom`. A canvas with none of `x`, `y`, `width` and `height` ({numref}`canvas-view-box`) has `"fit": true` ({numref}`canvas-fit`), and no `x`, `y`, `width` or `height` in its `"attrs"`, nor in `shared` for its kind. A canvas with all four has no `"fit"` key |
-| `readout` | `"attrs"`: `value` (the string), `font` |
+| `circle`, `rect`, `ellipse`, `line`, `triangle`, `polyline`, `polygon`, `curve`, `arc`, `ring`, `text`, `group` | `"attrs"`: every attribute, free, started or bound, and `exists`, a bool, when an `exists-when` holds the name of the shape. While `exists` is false, the shape is `none`, and so are its members when it is a group. A `group` also has `"members"`, `"clip"`, the id of its clip shape when it has one, which is an entry in the frame of the group and not a member, and `"fixed-size": true` when its members are measured in pixels |
+| `group`, for a row or a column | `"layout"`: `{"axis": "row" \| "column", "gap": G, "align": A}`, each free, started or bound. The runtime places each member after the box of the member before it |
+| `instance`, a shape declared with a motif | `"of"`: the name of the motif. `"members"`. `"attrs"`: its parameters, its bound variables, and `x`, `y`, `translate` and `transform`. `"clip"`, as for a group |
+| the kind of its base, for a shape declared with a variant | `"of"`: the name of the variant. `"attrs"`: the attributes of its base, the fixed ones marked, then its parameters |
+| `namespace` | `"members"`: the ids of its variables and namespaces, in the order of their declarations. Each member is an entry, named through the namespace, as `theme.ink` |
+| `formula` | `"tex"`: its LaTeX as written, with `\term{name}{…}` around each term. `"members"`: the ids of its terms, in the order of the LaTeX. Its variables are entries, named through the formula, as `bounds.lit` |
+| `term` | `"term"`: its name in the LaTeX, `gap` for `\term{gap}{…}`. `"formula"`: the id of its formula. `"attrs"`: `fill`, `opacity`, `background`, `outline`, `outline-width`, `padding`, `rounding`, `exists`, and `tex`, its content, when its `(term …)` has one |
+
+Every shape declared with a motif or a variant is written in full, so the runtime never builds a
+shape from a motif or a variant.
+```
+
+This rule exists to list the members of each view.
+
+```{rule} mtpc-view-entries
+| Kind | Its other members |
+|---|---|
+| `canvas` | `"shows"`: the items of its body, in the order written, which is the order in which the runtime draws them, the later ones on top. Each is the id of a shape, or a container for an item that evaluates to a shape, `none` or a list of shapes, such as `(when show d)`. `"attrs"`: `x`, `y`, `width`, `height`, `transform`, `pan` and `zoom`. `"attrs"` also has `shift-x`, `shift-y`, `rotate`, `scale-x` and `scale-y` when one part of its frame is const and another is bound, and `transform` then reads them ({numref}`const-value`). A canvas that has none of `x`, `y`, `width` and `height` has `"fit": true`, and no `x`, `y`, `width` or `height` in its `"attrs"` or in `shared`. A canvas that has all four has no `"fit"` |
+| `readout` | `"attrs"`: `value`, its string, and `font` |
 | `display` | `"formula"`: the id of its formula. `"as"`: `"block"` or `"inline"` |
-| `slider` of the older form, `button`, `play`, `stepper` | `"animation"`: an id. `"labels"` (play only, and only when it has labels): one string for each step of its animation, that is, for each item of its body (inside a loop around the whole body, if there is one). `"rest"` (play only, and only when it has one): the seconds of the pause between two steps, which the runtime adds as a wait after every step of the play's animation except the last. `"conditions"`. `"active"`: a bool, free or bound, or `null`. `"label-tex"`: `true` when the label is a {term}`TeX string`, `(label $'…')`, and left out otherwise. `"canvases"`, only when there are some: the ids of the canvases that the control belongs to, which are the canvases that draw a shape that depends on a value that the control writes. Each of them must be ready before the reader may use the control ({doc}`lifecycle`). `"attrs"`: `label`, and `stops` (slider: the number of positions at which its knob stops), `buttons` (play), and the attributes that the reader's actions write: `position` (slider), `playing` and `step` (play and stepper: the step that is playing or paused, or else the highest step whose state the scene is in, counted from 1, and 0 in explore mode) |
-| `toggle` | `"target"`: `[id, attr]`, the bool variable or attribute that it writes. `"animation"`: the id of the animation that the runtime plays after each flip, or `null`. `"conditions"`. `"active"`: a bool, free or bound, or `null`. `"label-tex"`: as for a button. `"canvases"`: as for a button. `"attrs"`: `label`, `value`. A toggle of {doc}`controls`, which has no effect, has `"animation": null` |
-| `slider` that names its target | The slider of {doc}`controls`. A slider with a `"target"` is of this form, and one with an `"animation"` is of the older form. `"target"`: `[id, attr]`, the number that it writes. `"conditions"`, `"active"`, `"label-tex"` and `"canvases"`: as for a button. `"attrs"`: `label`, `from`, `to`, `step` and `ticks`, each free or bound. `step` and `ticks` have the type `{"union": ["real", "none"]}`, and are `null` when the source gives none |
-| `range-slider` | `"low"` and `"high"`: each `[id, attr]`, the numbers `LOW` and `HIGH` that it writes. `"conditions"`, `"active"`, `"label-tex"` and `"canvases"`: as for a button. `"attrs"`: as for a slider that names its target |
-| `dial` | `"target"`: `[id, attr]`, a number whose type has a `wrap` constraint, which gives the interval of one turn of the dial. `"conditions"`, `"active"`, `"label-tex"` and `"canvases"`: as for a button. `"attrs"`: `label`, `step` and `ticks`, the last two as for a slider |
-| `number-field` | `"target"`: `[id, attr]`, the number that it writes. `"conditions"`, `"active"`, `"label-tex"` and `"canvases"`: as for a button. `"attrs"`: `label`, `step` (a real, 1 when the source gives none), `buttons` and `typing` (bools, `true` when the source gives none) |
-| `text-field` | `"target"`: `[id, attr]`, the string that it writes. `"conditions"`, `"active"`, `"label-tex"` and `"canvases"`: as for a button. `"attrs"`: `label` |
-| `select`, `multi-select` | `"target"`: `[id, attr]`, the variable or attribute that it writes, a list for a multi-select. `"as"`: its `kind`, `"menu"` when the source gives none, as a display's is written: `"menu"`, `"buttons"` or `"radio"` for a select, and `"menu"`, `"buttons"` or `"checkbox"` for a multi-select. `"options"`: one entry for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L, "label-tex": true}`, with `V` and `L` free or bound, `"label"` only when the option has a label, and `"label-tex"` only when that label is a {term}`TeX string`. `"conditions"`, `"active"`, `"label-tex"` and `"canvases"`: as for a button. `"attrs"`: `label` |
-| `on-drag` | `"shape"`: an id. `"target"`: `[id, attr]`. `"map"`, when the drag is written with a move: the `to` of the move, free or bound, which reads the local name `pointer`, a point. A drag whose movement is not one move, such as a group of moves, has `"animation"`, an id, in place of `"target"` and `"map"`. The moves of that animation may read `pointer`. `"conditions"`. `"active"`: a bool, free or bound, or `null` |
-| `on-pointermove` | `"shape"`: an id or `null`. `"view"`: the id of the canvas, or `null`. Exactly one of the two is not `null`. `"target"` and `"map"`, or `"animation"`, as for `on-drag`. `"conditions"`. `"active"`: a bool, free or bound, or `null`. `"stop-propagation"`: a bool, free or bound, or `null` |
-| `on-click`, `on-release`, `on-dragstart`, `on-dragend` | `"shape"`: an id, of a shape or, for `on-click`, of a term. `"animation"`: an id. `"conditions"`. `"active"`: a bool, free or bound, or `null`. `"stop-propagation"`: a bool, free or bound, or `null` |
-| `on-enter`, `on-leave` | `"shape"`: an id, of a shape or of a term. `"animation"`: an id. `"conditions"`. `"active"`: a bool, free or bound, or `null` |
-| `on-show`, `on-hide` | `"shape"`: the id of a shape, of a group or of a shape declared with a motif. For a group or a shape declared with a motif, the runtime plays the listener for each of its shapes that has no listener of the same kind of its own. `"animation"`: an id. Its moves write only the stand-in of the shape, which the runtime draws in the canvas of `"in"` ({numref}`runtime-adds-no-objects`). No `"active"`, `"conditions"` or `"priority"` |
-| `on-view`, `on-ready` | `"view"`: the id of the canvas. `"animation"`: an id. `"conditions"`. `"active"`: a bool, free or bound, or `null` ({doc}`lifecycle`) |
-| `on-live`, `on-quiet` | `"view"`: the id of the canvas, readout or display. `"animation"`: an id, or `null` when the listener has no movement. `"conditions"`. `"active"`: a bool, free or bound, or `null`. A view with an `on-live` has a quiet mode ({doc}`lifecycle`). The view of every `on-quiet` also has an `on-live` |
+```
 
-A listener on a shape or a term has `"in"`: the id of the view whose body holds the listener ({numref}`listeners-in-views`). The runtime triggers the listener only for what the reader does in that view, and not at all while that view is quiet. A listener on its own view (`on-view`, `on-ready`, `on-live`, `on-quiet`, and an `on-pointermove` on a canvas) has no `"in"` key: its `"view"` is the id of that view. A control whose source has `(in V…)` has `"in"`: the ids of those views, in the order written, at least one. The control belongs to those views. A control with no `(in …)` belongs to no view and has no `"in"` key. The runtime hides a control while all of its views are quiet. An older file may have a listener on a shape with several views in `"in"`, or with no `"in"`. The runtime then triggers the listener in every view that draws its shape.
+This rule exists to list the members of each control.
 
-A control or a listener whose source has `(priority n)` has `"priority": n`, an int from 1 to 1000. One with no `(priority …)` has no `"priority"` key, and the runtime uses the priority of its kind: 1000 for `on-view`, 300 for `on-ready`, 700 for a gesture (`on-drag`, a slider's knob held, the thumb of a slider, a range slider or a dial held, a number field's label dragged, `on-pointermove`) and 500 for the rest ({doc}`concurrency`). Whether the reader started a writer is not written in the file: the runtime finds this out from what started the writer.
+```{rule} mtpc-control-entries
+Every control has `"conditions"` ({numref}`mtpc-writer-conditions`), `"active"`, a bool, free,
+started or bound, or `null`, and, when there are some, `"canvases"`: the ids of the canvases that
+draw a shape that depends on a value that the control writes to ({numref}`controls-before-ready`).
 
-The `"conditions"` of a writer is a list of clamps, one for each guard of the writer, each in the form that {numref}`writer-guards` requires (a comparison of the variable or attribute that the writer writes with a limit that does not depend on it): `{"target": [id, attr], "op": ">=" | ">" | "<=" | "<", "limit": L}`, with `L` free or bound. Before the runtime makes a write to that target, it clamps the value to the limit.
+| Kind | Its other members |
+|---|---|
+| `button`, `play`, `stepper`, and `slider` with an `"animation"` | `"animation"`: an id. A play has `"labels"`, when it has labels: one string for each step of its animation, which is each item of its body, inside a `loop` around the whole body if there is one. A play has `"rest"`, when it has one: the seconds of a wait that the runtime adds after every step of its animation but the last. `"attrs"`: `label`, `stops` for a slider, the number of positions at which its knob stops, `buttons` for a play, and the attributes that the reader's actions write to: `position` for a slider, and `playing` and `step` for a play and a stepper. `step` is the step that is playing or paused, or else the highest step whose state the scene is in, counted from 1, and 0 in explore mode |
+| `toggle` | `"target"`: `[id, attr]`, the bool that it writes to. `"animation"`: the id of the animation that the runtime plays after each flip, or `null`. `"attrs"`: `label`, `value` |
+| `slider` with a `"target"` | `"target"`: `[id, attr]`, the number that it writes to. `"attrs"`: `label`, `from`, `to`, `step` and `ticks`. `step` and `ticks` are of type `{"union": ["real", "none"]}`, and are `null` when the source has none |
+| `range-slider` | `"low"` and `"high"`: each `[id, attr]`, the numbers `LOW` and `HIGH` that it writes to. `"attrs"`: as for a slider with a `"target"` |
+| `dial` | `"target"`: `[id, attr]`, a number whose type has a `wrap` condition, which states the interval of one turn. `"attrs"`: `label`, `step` and `ticks`, as for a slider |
+| `number-field` | `"target"`: `[id, attr]`. `"attrs"`: `label`, `step`, 1 when the source has none, and `buttons` and `typing`, `true` when the source has none |
+| `text-field` | `"target"`: `[id, attr]`, the string that it writes to. `"attrs"`: `label` |
+| `select`, `multi-select` | `"target"`: `[id, attr]`, a list for a multi-select. `"options"`: one member for each `(opt V L)` of its body, in the order of the source, at least one: `{"value": V, "label": L}`, with V and L free, started or bound, and `"label"` only when the option has a label. An option made by a copy of a `foreach` whose count or list length is known only while drawing also has `"copy-exists"`, as an entry has ({numref}`mtpc-entry-keys`), and is not shown while it is false. `"attrs"`: `label`, and `kind`, `"menu"` when the source has none |
+```
 
-Shapes declared with a motif or a variant are written out in full: the runtime never builds such a shape itself.
+This rule exists to list the members of each listener.
 
-### Steps
+```{rule} mtpc-listener-entries
+Every listener has `"conditions"` ({numref}`mtpc-writer-conditions`), except `on-show` and
+`on-hide`, and every listener that has `"active"` holds in it a bool, free, started or bound, or
+`null`.
+
+| Kind | Its other members |
+|---|---|
+| `on-drag` | `"shape"`: an id. A movement that is one `move` is written as `"target"`: `[id, attr]`, and as `"map"` when the move has a `to`: the `to` of the move, free, started or bound, which reads the name `pointer`, a point. Any other instant, such as a group of moves, is written as `"animation"`: an id, with no `"target"` and no `"map"`, and the runtime executes the whole animation at each motion of the pointer. `"active"` |
+| `on-pointermove` | `"shape"`: an id or `null`. `"view"`: the id of a canvas or `null`, exactly one of the two not `null`. `"target"` and `"map"`, or `"animation"`, as for `on-drag`. `"active"`. `"stop-propagation"`: a bool, free, started or bound, or `null` |
+| `on-click`, `on-release`, `on-dragstart`, `on-dragend` | `"shape"`: the id of a shape, or for `on-click`, of a term. `"animation"`: an id. `"active"`. `"stop-propagation"`, as for `on-pointermove` |
+| `on-enter`, `on-leave` | `"shape"`: the id of a shape or of a term. `"animation"`: an id. `"active"` |
+| `on-show`, `on-hide` | `"shape"`: the id of a shape, its source ({numref}`show-and-hide-sources`). `"animation"`: an id, whose movements write only to the stand-in of the shape in the canvas of `"in"` ({numref}`stand-ins`). No `"active"` and no `"priority"` |
+| `on-view`, `on-ready` | `"view"`: the id of a canvas. `"animation"`: an id. `"active"` |
+| `on-live`, `on-quiet` | `"view"`: the id of a view. `"animation"`: an id. `"active"`. The view of every `on-quiet` also has an `on-live` ({numref}`on-quiet-needs-on-live`) |
+
+The `from`, the `to`, the `path` and each ease of a `move` may read the name `pointer`, a point, in
+the animation of an `on-click`, `on-release`, `on-dragstart`, `on-dragend`, `on-enter` or `on-leave`
+whose `"shape"` is a shape: the position of the pointer ({numref}`pointer-binding`) when the runtime
+starts the animation. The same holds for the animation of an `on-drag` or an `on-pointermove`, where
+`pointer` has the value that it has in a `"map"`. The runtime executes such an animation only for
+its listener, and no other animation reads `pointer`.
+```
+
+This rule exists so that the runtime triggers each writer only in the views that it belongs to.
+
+```{rule} mtpc-in
+A listener on a shape or a term has `"in"`: the id of the view whose body holds it
+({numref}`listeners-in-views`). A listener on its own view has no `"in"`. A control whose source has
+`(in V…)` has `"in"`: the ids of those views, in the order written, at least one
+({numref}`control-folding`). A control with no `(in …)` has no `"in"`.
+```
+
+This rule exists so that the runtime knows the priority of each writer ({doc}`concurrency`).
+
+```{rule} mtpc-priority
+A control or a listener whose source has `(priority n)` has `"priority": n`, an int from 1 to 1000.
+One with no `(priority …)` has no `"priority"`, and the runtime uses the priority of its kind: 1000
+for `on-view`, 300 for `on-ready`, 700 for a gesture, and 500 for every other. The gestures are
+`on-drag`, `on-pointermove`, and the reader holding the knob or the thumb of a slider, the thumb of
+a range slider or of a dial, or the label of a number field.
+```
+
+This rule exists so that the runtime can clamp each write of a writer to its guards.
+
+```{rule} mtpc-writer-conditions
+The `"conditions"` of a writer is a list of clamps, one for each of its guards
+({numref}`writer-guards`): `{"target": [id, attr], "op": ">=" | ">" | "<=" | "<", "limit": L}`, with
+L free, started or bound. The runtime clamps each write of the writer to that target to the limit
+({numref}`guard-limits`). A clamp made by a copy of a `foreach` whose count or list length is known
+only while drawing also has `"copy-exists"`, as an entry has ({numref}`mtpc-entry-keys`), and clamps
+nothing while it is false.
+```
+
+The attr of an `[id, attr]` that a writer, a clamp or a `move` writes to is `null` for a variable. A
+target that is one item of a list or of a point has the index of that item after attr, and one more
+index for an item inside that item: `l[0]` is `[id, null, 0]`, `ln.from.x` is `[id, "from", 0]`, and
+the y of the first point of a list of points `ps` is `[id, null, 0, 1]`. An index below 0 counts
+back from the end. The runtime writes to such a target by putting a new list or point, with only
+that item changed, into the variable or the attribute ({numref}`writable-targets`), and makes no
+write when there is no such item.
+
+## Animations and transitions
+
+This rule exists so that the runtime can play an animation as a tree of steps.
+
+```{rule} mtpc-steps
+An entry of kind `animation` has `"steps"`, one step, which is one of these:
 
     ["move", [id, attr], transitionId, duration, ease]
     ["wait", seconds]
     ["at-once", step, …]
     ["in-order", step, …]
     ["loop", n | null, step]
+    ["if", test, step, step]
 
-A move has its own `duration` and `ease`, which the compiler works out from the `transition` and the nearest default around the move, so one named `transition` may be used in animations with different defaults. The `"steps"` of an animation is one step. Several steps written one after another in the source are written as one `in-order`. The steps of a play are the items of the top-level `in-order` (inside a `loop` around the whole body, if there is one), or the one step when there is no such `in-order`. A `(move …)` with a target, or the name of a `transition`, in the body of an animation is written as a move, and a `(move none …)` as a wait. The move of a slider is written as an animation of one move, with duration 1, which the compiler adds. An animation with `(loop n)` or `(loop)` has a `loop` step around its body, with `n` the number of rounds, or `null` for no end. Each round starts again from the start of its step, and the runtime reads the ends of every move again.
+A `move` has its own `duration` and `ease`, which the compiler works out from the `transition` and
+from the nearest default around the movement. A `(move …)` with a `from` is an `in-order` of two
+`move`s, as in {numref}`sugar-rewrites`. Several steps written one after another are one `in-order`.
+A `(move …)` with a target, or the name of a movement, is a `move`, and a `(move none …)` is a
+`wait`. The movement of a slider is an animation of one `move`, of duration 1. A movement group with
+`(rounds n)` or `(rounds none)` has a `loop` around its body, with n the number of rounds, or `null`
+for no end, and each round starts again from the start of its step, reading the ends of every `move`
+again.
 
-### Transitions
+An `if` whose test is known only while drawing is an `if` step: its test is a bool, free, started or
+bound, and its two steps are the two branches. The runtime evaluates the test each time that the
+`if` step starts, then runs the first step when the test is true and the second step when it is
+false. The step that does not run writes nothing. An `if` whose test is known when compiling is the
+step of the branch taken ({numref}`known-condition-takes-one-branch`). A `when` and a `cond` are
+written as the `if` forms that they stand for ({numref}`sugar-rewrites`).
+```
+
+The steps of a play are the items of the `in-order` at the top of its animation, inside a `loop`
+around the whole body if there is one, or the one step when there is no such `in-order`.
+
+This rule exists so that the runtime knows the ends, the duration, the ease and the path of each
+`move`.
+
+```{rule} mtpc-transitions
+An entry of kind `transition` has these members:
 
     {"from": V | null, "to": V | null, "duration": seconds | null,
-     "ease": "linear" | ["step", n] | ["step-ease", p]
-             | {"func": id} | null,
-     "path": null | {"func": id}}
+     "ease": "linear" | ["step", n] | ["step-ease", p] | F | null,
+     "path": null | F}
 
-A `transition` is a value: it never changes. Its `from` and `to` (`V`, free or bound) may be bound only so that they can hold expressions. The runtime reads each of them once, when a move along the `transition` starts, and does not update it during the move. `null` for `from` or `to` means the value of the moved container when the move starts. `"linear"` is the ease of a move that has no ease of its own, and every other ease is a step or a function. `null` for `duration` or `ease` means that the `transition` has none of its own: each move along it has the one that the compiler works out from the defaults around it. A `path` of `null` is the straight line between the ends.
+`F` is a function: `{"func": id}`, or a container that holds a function, free or bound, such as a
+bound one whose function reads names from around it. The runtime reads the container once, when a
+`move` along the transition starts.
+
+A `transition` never changes. The runtime reads each of its `from` and `to`, V free, started or
+bound, once, when a `move` along it starts. `null` for `from` or `to` is the value of the target
+when the `move` starts. `"linear"` is the ease of a movement that has no ease of its own, and `null`
+for `duration` or `ease` means that each `move` along it has the one that the compiler works out
+from the defaults around it. A `path` of `null` is the straight line between the ends.
+```
 
 ## Functions
 
-    {"params": [P, …], "result": T, "body": expr}
+This rule exists so that the runtime can call each function that the compiler could not fold.
 
-A parameter `P` is written as in declared types. A function written with `fn` reads its captured names through `["local", …]`, and the `["func", …]` expression that creates it lists them.
+```{rule} mtpc-functions
+`functions` lists every function, declared with `func` or written with `fn`, that the runtime may
+call while drawing, in the order of the source, and leaves out every function that is called only
+where the compiler folded the call, or never. The id of a function is its position in `functions`.
+Each is written `{"params": [P, …], "result": T, "body": e}`, with each P as in
+{numref}`mtpc-declared-types`, and `"doc"` when the function has a docstring. The body of a function
+written with `fn` reads the names from around it through `["local", …]`, and the `["func", …]`
+expression that creates it lists those names ({numref}`mtpc-expressions`).
+```

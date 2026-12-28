@@ -1,12 +1,14 @@
-"""Checks an .mtpc document against docs/spec/mtpc.schema.json."""
+"""Checks an .mtpc document against mathterpiece/mtpc-today.schema.json, the schema of the files
+that the compiler writes until it follows docs/spec/compiled-format.md (mtp-ydd4.18)."""
 
 import json
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-SPEC = Path(__file__).parent.parent / "docs" / "spec"
-SCHEMA = json.loads((SPEC / "mtpc.schema.json").read_text())
+ROOT = Path(__file__).parent.parent
+SPEC = ROOT / "docs" / "spec"
+SCHEMA = json.loads((ROOT / "mathterpiece" / "mtpc-today.schema.json").read_text())
 VALIDATOR = Draft202012Validator(SCHEMA)
 
 

@@ -1,0 +1,19 @@
+; one figure that uses most parts of the compiled format
+(real k 1 (>= 0) (<= 3))
+(real twice (* 2 k))
+(func square ((real x)) (* x x))
+(motif dot ((nonneg size 0.1)) (circle face (r size) (fill #'crimson')))
+(scene s
+  (group g (shift-x 1)
+    (dot d1 (size 0.2))
+    (line ray (to [k 0]) (stroke #'gray')))
+  (circle c (r twice)))
+(formula area $'\term{whole}{(\term{side}{k})^2}')
+(canvas v s
+  (on-drag c (as p) (move k (to (dist p [0 0])))))
+(display eq area
+  (on-enter area.side (move k (to 2) (duration 0.5))))
+(slider ks k (from 0) (to 3) (step 0.5) (label 'k'))
+(button grow (in-order (move k (to 3) (duration 1)) (move none (duration 0.5)) (move k (to 1) (duration 1)))
+  (label 'grow'))
+(readout now f'k squared is {(square k):.2f}')

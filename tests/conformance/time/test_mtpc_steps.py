@@ -1,5 +1,5 @@
 """Conformance tests of an if, a when or a cond whose branches are movements, written where a
-movement goes (Rules the-types, mtpc-steps and known-condition-takes-one-branch)."""
+movement goes (Rules the-types, mtpc-movements and known-condition-takes-one-branch)."""
 
 from ._shared import K, accepted, button, compile_error, effect, moves, mtpc, pytest, rule, target
 
@@ -44,7 +44,7 @@ class TestATestKnownWhenCompiling:
         accepted(button("(if t (move k (to 1)) (move k (to 'a')))", "(bool t const@true) "))
 
 
-@rule("mtpc-steps")
+@rule("mtpc-movements")
 class TestATestKnownOnlyWhileDrawing:
     def test_the_effect_of_a_button(self):
         d = mtpc(button("(if t (go) (st))", FREE))

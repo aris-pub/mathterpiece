@@ -1,4 +1,4 @@
-"""The schema itself (docs/spec/mtpc.schema.json): valid, and it accepts what docs/mtpc.md
+"""The schema itself (mathterpiece/mtpc-today.schema.json): valid, and it accepts what docs/mtpc.md
 allows."""
 
 from jsonschema import Draft202012Validator

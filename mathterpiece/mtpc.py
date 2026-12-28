@@ -1,5 +1,5 @@
 """The .mtpc writer: the world model as JSON, in the form docs/mtpc.md gives and
-docs/spec/mtpc.schema.json checks. The same model always gives the same bytes."""
+mathterpiece/mtpc-today.schema.json checks. The same model always gives the same bytes."""
 
 import json
 import re

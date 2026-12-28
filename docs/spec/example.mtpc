@@ -1,0 +1,399 @@
+{
+ "mtpc": 1,
+ "types": [
+  "real",
+  "color",
+  "none",
+  ["union", 1, 2],
+  ["where", 0, [[">=", 0]]],
+  ["where", 0, [[">=", 0], ["<=", 1]]],
+  ["list", 4],
+  "string",
+  ["where", 7, [["one-of", ["butt", "round", "square"]]]],
+  ["where", 7, [["one-of", ["miter", "round", "bevel"]]]],
+  "bool",
+  ["where", 7, [["one-of", ["dart", "curved", "open", "bar", "dot"]]]],
+  ["union", 11, 2],
+  "point",
+  ["where", 0, [[">=", 0], ["<=", 3]]],
+  "int",
+  ["object", "circle"],
+  ["union", 4, 2],
+  ["object", "scene"],
+  ["object", "movement"],
+  ["where", 7, [["one-of", ["block", "inline"]]]],
+  ["object", "formula"],
+  ["union", 0, 2],
+  ["object", "font"],
+  ["union", 23, 2]
+ ],
+ "defaults": {
+  "circle": {
+   "dash": {"type": 6, "free": []},
+   "dash-offset": {"type": 0, "free": 0},
+   "drawn": {"type": 5, "free": 1},
+   "fill": {"type": 3, "free": [0, 0, 0, 1, 1, 1, 1, 1]},
+   "fill-opacity": {"type": 5, "free": 1},
+   "line-cap": {"type": 8, "free": "butt"},
+   "line-join": {"type": 9, "free": "miter"},
+   "opacity": {"type": 5, "free": 1},
+   "pointer-events": {"type": 10, "free": true},
+   "r": {"type": 4, "free": 1},
+   "rotate": {"type": 0, "free": 0},
+   "scale-x": {"type": 0, "free": 1},
+   "scale-y": {"type": 0, "free": 1},
+   "shift-x": {"type": 0, "free": 0},
+   "shift-y": {"type": 0, "free": 0},
+   "stroke": {"type": 3, "free": null},
+   "stroke-opacity": {"type": 5, "free": 1},
+   "stroke-width": {"type": 4, "free": 1},
+   "x": {"type": 0, "free": 0},
+   "y": {"type": 0, "free": 0}
+  },
+  "line": {
+   "dash": {"type": 6, "free": []},
+   "dash-offset": {"type": 0, "free": 0},
+   "drawn": {"type": 5, "free": 1},
+   "fill": {"type": 3, "free": [0, 0, 0, 1, 1, 1, 1, 1]},
+   "fill-opacity": {"type": 5, "free": 1},
+   "from": {"type": 13, "free": [0, 0]},
+   "head-end": {"type": 12, "free": null},
+   "head-size": {"type": 4, "free": 1},
+   "head-start": {"type": 12, "free": null},
+   "line-cap": {"type": 8, "free": "butt"},
+   "line-join": {"type": 9, "free": "miter"},
+   "opacity": {"type": 5, "free": 1},
+   "pointer-events": {"type": 10, "free": true},
+   "rotate": {"type": 0, "free": 0},
+   "scale-x": {"type": 0, "free": 1},
+   "scale-y": {"type": 0, "free": 1},
+   "shift-x": {"type": 0, "free": 0},
+   "shift-y": {"type": 0, "free": 0},
+   "stroke": {"type": 3, "free": null},
+   "stroke-opacity": {"type": 5, "free": 1},
+   "stroke-width": {"type": 4, "free": 1}
+  },
+  "group": {
+   "fixed-size": {"type": 10, "const": false},
+   "rotate": {"type": 0, "free": 0},
+   "scale-x": {"type": 0, "free": 1},
+   "scale-y": {"type": 0, "free": 1},
+   "shift-x": {"type": 0, "free": 0},
+   "shift-y": {"type": 0, "free": 0}
+  },
+  "motif": {
+   "rotate": {"type": 0, "free": 0},
+   "scale-x": {"type": 0, "free": 1},
+   "scale-y": {"type": 0, "free": 1},
+   "shift-x": {"type": 0, "free": 0},
+   "shift-y": {"type": 0, "free": 0},
+   "x": {"type": 0, "free": 0},
+   "y": {"type": 0, "free": 0}
+  },
+  "scene": {
+   "background": {"type": 3, "free": null},
+   "rotate": {"type": 0, "free": 0},
+   "scale-x": {"type": 0, "free": 1},
+   "scale-y": {"type": 0, "free": 1},
+   "shift-x": {"type": 0, "free": 0},
+   "shift-y": {"type": 0, "free": 0}
+  },
+  "canvas": {
+   "pan": {"type": 10, "free": false},
+   "rotate": {"type": 0, "free": 0},
+   "scale-x": {"type": 0, "free": 1},
+   "scale-y": {"type": 0, "free": 1},
+   "shift-x": {"type": 0, "free": 0},
+   "shift-y": {"type": 0, "free": 0}
+  },
+  "term": {
+   "background": {"type": 3, "free": null},
+   "fill": {"type": 3, "free": null},
+   "opacity": {"type": 5, "free": 1},
+   "outline": {"type": 3, "free": null},
+   "outline-width": {"type": 4, "free": 1},
+   "padding": {"type": 4, "free": 0},
+   "rounding": {"type": 4, "free": 0}
+  }
+ },
+ "functions": [
+  {
+   "name": "square",
+   "params": [["x", 0]],
+   "result": 0,
+   "body": ["call", 0, "*", [["local", 0, "x"], ["local", 0, "x"]], {}]
+  }
+ ],
+ "objects": [
+  {
+   "kind": "variable",
+   "name": "k",
+   "full-name": "k",
+   "classes": [],
+   "parent": null,
+   "attrs": {},
+   "value": {"type": 14, "free": 1}
+  },
+  {
+   "kind": "variable",
+   "name": "twice",
+   "full-name": "twice",
+   "classes": [],
+   "parent": null,
+   "attrs": {},
+   "value": {"type": 0, "bound": ["call", 0, "*", [["value", 15, 2], ["read", 14, 0, null]], {}]}
+  },
+  {
+   "kind": "scene",
+   "name": "s",
+   "full-name": "s",
+   "classes": ["scene"],
+   "parent": null,
+   "attrs": {},
+   "members": [3, 7]
+  },
+  {
+   "kind": "group",
+   "name": "g",
+   "full-name": "g",
+   "classes": [],
+   "parent": 2,
+   "attrs": {"shift-x": {"type": 0, "free": 1}},
+   "members": [4, 6],
+   "clip": null
+  },
+  {
+   "kind": "motif",
+   "name": "d1",
+   "full-name": "d1",
+   "classes": [],
+   "parent": 3,
+   "attrs": {"size": {"type": 4, "free": 0.2}, "face": {"type": 16, "const": 5}},
+   "members": [5],
+   "clip": null
+  },
+  {
+   "kind": "circle",
+   "name": "face",
+   "full-name": "d1.face",
+   "classes": ["circle"],
+   "parent": 4,
+   "attrs": {
+    "r": {"type": 4, "bound": ["read", 4, 4, "size"]},
+    "fill": {"type": 3, "free": [0.8627450980392157, 0.0784313725490196, 0.23529411764705882, 1]}
+   }
+  },
+  {
+   "kind": "line",
+   "name": "ray",
+   "full-name": "ray",
+   "classes": [],
+   "parent": 3,
+   "attrs": {
+    "to": {"type": 13, "bound": ["point", 13, ["read", 14, 0, null], ["value", 0, 0]]},
+    "stroke": {"type": 3, "free": [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1]}
+   }
+  },
+  {
+   "kind": "circle",
+   "name": "c",
+   "full-name": "c",
+   "classes": ["circle"],
+   "parent": 2,
+   "attrs": {"r": {"type": 4, "bound": ["read", 0, 1, null]}}
+  },
+  {
+   "kind": "formula",
+   "name": "area",
+   "full-name": "area",
+   "classes": ["formula"],
+   "parent": null,
+   "attrs": {"tex": {"type": 7, "const": "\\term{whole}{(\\term{side}{k})^2}"}},
+   "terms": [9, 10]
+  },
+  {
+   "kind": "term",
+   "name": "whole",
+   "full-name": "area.whole",
+   "classes": [],
+   "parent": 8,
+   "attrs": {"tex": {"type": 7, "const": "(k)^2"}},
+   "replaces": false
+  },
+  {
+   "kind": "term",
+   "name": "side",
+   "full-name": "area.side",
+   "classes": [],
+   "parent": 9,
+   "attrs": {"tex": {"type": 7, "const": "k"}},
+   "replaces": false
+  },
+  {
+   "kind": "canvas",
+   "name": "v",
+   "full-name": "v",
+   "classes": [],
+   "parent": null,
+   "attrs": {},
+   "items": [["object", 18, 2]],
+   "zoom": [1, 1]
+  },
+  {
+   "kind": "on-drag",
+   "name": null,
+   "full-name": null,
+   "classes": [],
+   "parent": 11,
+   "attrs": {"active": {"type": 10, "free": true}},
+   "source": 7,
+   "movement": [
+    "move",
+    19,
+    {
+     "classes": ["movement"],
+     "target": [[0, null]],
+     "to": ["call", 4, "dist", [["local", 13, "p"], ["value", 13, [0, 0]]], {}],
+     "duration": null,
+     "ease": null,
+     "path": null,
+     "lag": null
+    }
+   ],
+   "priority": null,
+   "guards": [],
+   "as": "p"
+  },
+  {
+   "kind": "display",
+   "name": "eq",
+   "full-name": "eq",
+   "classes": [],
+   "parent": null,
+   "attrs": {"kind": {"type": 20, "const": "block"}},
+   "formula": ["object", 21, 8]
+  },
+  {
+   "kind": "on-enter",
+   "name": null,
+   "full-name": null,
+   "classes": [],
+   "parent": 13,
+   "attrs": {"active": {"type": 10, "free": true}},
+   "source": 10,
+   "movement": [
+    "move",
+    19,
+    {
+     "classes": ["movement"],
+     "target": [[0, null]],
+     "to": ["value", 15, 2],
+     "duration": 0.5,
+     "ease": null,
+     "path": null,
+     "lag": null
+    }
+   ],
+   "priority": null,
+   "guards": [],
+   "as": null
+  },
+  {
+   "kind": "slider",
+   "name": "ks",
+   "full-name": "ks",
+   "classes": [],
+   "parent": null,
+   "attrs": {
+    "active": {"type": 10, "free": true},
+    "label": {"type": 7, "free": "k"},
+    "from": {"type": 0, "const": 0},
+    "to": {"type": 0, "const": 3},
+    "step": {"type": 22, "const": 0.5},
+    "ticks": {"type": 22, "const": null}
+   },
+   "target": [[0, null]],
+   "views": [],
+   "canvases": [11],
+   "priority": null,
+   "guards": []
+  },
+  {
+   "kind": "button",
+   "name": "grow",
+   "full-name": "grow",
+   "classes": [],
+   "parent": null,
+   "attrs": {"active": {"type": 10, "free": true}, "label": {"type": 7, "free": "grow"}},
+   "effect": [
+    "with-lag",
+    19,
+    {
+     "classes": ["movement"],
+     "lag": null,
+     "rounds": 1,
+     "defaults": {"duration": null, "ease": null, "lag": 1},
+     "members": [
+      [
+       "move",
+       19,
+       {
+        "classes": ["movement"],
+        "target": [[0, null]],
+        "to": ["value", 15, 3],
+        "duration": 1,
+        "ease": null,
+        "path": null,
+        "lag": null
+       }
+      ],
+      [
+       "move",
+       19,
+       {
+        "classes": ["movement"],
+        "target": null,
+        "to": null,
+        "duration": 0.5,
+        "ease": null,
+        "path": null,
+        "lag": null
+       }
+      ],
+      [
+       "move",
+       19,
+       {
+        "classes": ["movement"],
+        "target": [[0, null]],
+        "to": ["value", 15, 1],
+        "duration": 1,
+        "ease": null,
+        "path": null,
+        "lag": null
+       }
+      ]
+     ]
+    }
+   ],
+   "views": [],
+   "canvases": [11],
+   "priority": null,
+   "guards": []
+  },
+  {
+   "kind": "readout",
+   "name": "now",
+   "full-name": "now",
+   "classes": [],
+   "parent": null,
+   "attrs": {
+    "value": {
+     "type": 7,
+     "bound": ["text", 7, ["k squared is ", [["call", 0, 0, [["read", 14, 0, null]], {}], ".2f"]]]
+    },
+    "font": {"type": 24, "const": null}
+   }
+  }
+ ]
+}

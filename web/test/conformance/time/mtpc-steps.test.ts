@@ -1,4 +1,4 @@
-// Conformance tests of the rule mtpc-steps (docs/spec/compiled-format.md), for the if step: a
+// Conformance tests of the rule mtpc-movements (docs/spec/compiled-format.md), for the if step: a
 // movement whose test is known only while drawing.
 import { describe, expect, it } from "vitest";
 import { Player } from "../../../src/player.ts";
@@ -13,7 +13,7 @@ function button(effect: string) {
   return { rt, v, play };
 }
 
-describe("rule mtpc-steps: an if", () => {
+describe("rule mtpc-movements: an if", () => {
   it("runs the first step when its test is true, and the second when it is false", () => {
     const { rt, v, play } = button("(if t (move k (to 1) (duration 1)) (move j (to 2) (duration 1)))");
     play().seek(1);

@@ -205,7 +205,7 @@ GROUP = "(at-once (move k (to p.x)) (move j (to p.y)))"
 
 
 @rule("listener-signatures")
-@rule("mtpc-listener-entries")
+@rule("mtpc-listeners")
 class TestTheMovementOfAGestureIsAnyInstant:
     """The movement of an on-drag or an on-pointermove may be any instant, such as a group of
     moves, and the .mtpc holds it as an animation when it is not one move."""
