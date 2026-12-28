@@ -73,3 +73,17 @@ describe("rule interfaces: a value is read through the attributes that the inter
     expect([v("a"), v("b")]).toEqual([3, 7]);
   });
 });
+
+describe("rule function-types: a parameter of a motif that is a function", () => {
+  it.each([
+    ["(m a)", 3],
+    ["(m a (g (fn x (* 4 x))))", 8],
+    ["(m a (g twice))", 4],
+    ["(m a (g (fn x (* k x))))", 10],
+  ])("%s", (shape, r) => {
+    const [, v] = live(
+      `(real k 5) (func twice ((real x)) (* 2 x)) (motif m ((func[real real] g (fn ((real x)) (+ x 1))) (real n 2)) (circle c (r (max 0 (g n))))) (scene s ${shape}) (real out a.c.r)`,
+    );
+    expect(v("out")).toBe(r);
+  });
+});

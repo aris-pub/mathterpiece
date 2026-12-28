@@ -38,6 +38,8 @@ REAL_RE = re.compile(rf"[+-]?{_UREAL}")
 IMAG_RE = re.compile(rf"([+-]?{_UREAL})i")
 COMPLEX_RE = re.compile(rf"([+-]?{_UREAL})([+-]{_UREAL})i")
 LOOKS_NUMERIC_RE = re.compile(r"[+-]?\.?[0-9]")
+# The H@ of a form that is written H@X.
+PREFIXED = re.compile(rf"{NAME_PART_RE.pattern}(\.{NAME_PART_RE.pattern})*@")
 BOM = "\ufeff"
 WHITESPACE = " \t\n"
 # Characters that unicodedata gives no name.
@@ -267,8 +269,13 @@ class _Parser:
             if not self.peek():
                 return tuple(forms)
             if self.peek() != "(":
-                pos = self.pos()
-                self.node()
+                pos, start = self.pos(), self.i
+                node = self.node()
+                if PREFIXED.match(self.src, start) and isinstance(node, Form):
+                    # H@X is the form (H X) (Rule prefix-forms), as in the docstring of the whole
+                    # file (Rule docstrings).
+                    forms.append(node)
+                    continue
                 raise ParseError(
                     "expected a form at the top level", pos, rules=("top-level-forms",)
                 )

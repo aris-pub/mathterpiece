@@ -122,6 +122,9 @@ class TestFmt:
             "(string v (fmt #'red'))",
             "(string v (fmt (fn x x)))",
             "(string v (fmt 1 2))",
+            "(real k 1) (string v (fmt k 'zz'))",
+            "(real k 1) (string v f'{k:q}')",
+            "(string s 'a') (string v f'{s:.2f}')",
         ],
     )
     def test_the_values_that_fmt_takes(self, src):

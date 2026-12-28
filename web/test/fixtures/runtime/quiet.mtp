@@ -17,8 +17,8 @@
 (readout says f'k is {k}'
   (on-live (move said (to 1) (duration 0))))
 (slider sl k (from 0) (to 10) (in left))
-(play p (in left) (move k (to 5) (duration 1)))
-(button b (in left right) (move clicks (to 0) (duration 0)))
+(play p (move k (to 5) (duration 1)) (in left))
+(button b (move clicks (to 0) (duration 0)) (in left right))
 (bool told false)
 (toggle t told (in says))
 (button loose (move clicks (to 0) (duration 0)))

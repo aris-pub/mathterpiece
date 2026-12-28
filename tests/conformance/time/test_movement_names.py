@@ -1,6 +1,18 @@
 """Conformance tests of the rule movement-names (docs/spec/time.md)."""
 
-from ._shared import SCENE, button, compile_error, effect, group, moves, mtpc, pytest, rule, target
+from ._shared import (
+    SCENE,
+    accepted,
+    button,
+    compile_error,
+    effect,
+    group,
+    moves,
+    mtpc,
+    pytest,
+    rule,
+    target,
+)
 
 GROW = "(movement grow c.r (to 2) (duration 1)) "
 PULSE = "(animation pulse () (move k (to 1) (duration 1))) "
@@ -32,3 +44,9 @@ class TestMovementNames:
     def test_a_name_that_is_not_the_name_of_a_movement(self):
         mtpc(button("(in-order grow (wait 1))", SCENE + GROW))
         compile_error(button("(in-order k (wait 1))", SCENE + GROW))
+
+    @pytest.mark.parametrize("listener", ["on-view", "on-ready", "on-click c", "on-enter c"])
+    def test_a_listener_takes_no_name_of_an_animation(self, listener):
+        src = "(real k 0) (animation a () (move k (to 1) (duration 1))) (scene s (circle c))"
+        compile_error(f"{src} (canvas v s ({listener} a))")
+        accepted(f"{src} (canvas v s ({listener} (a)))")

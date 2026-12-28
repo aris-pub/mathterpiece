@@ -183,3 +183,29 @@ class TestConditionsInTheMtpc:
         t = obj(d, "n")["value"]["type"]
         t = t["union"][0] if "union" in t else t
         assert t["conditions"] == [written]
+
+
+@rule("constraints")
+@pytest.mark.parametrize(
+    "src",
+    [
+        "(real a 1 2)",
+        "(real a 1 (sin 2))",
+        "(real a 5 (<= 0 9))",
+        "(real a 5 (<=))",
+        "(real a 5 (one-of))",
+        "(list[real] a {5} (length 1 2))",
+        "(func f ((real x 1 2)) x)",
+        "(func f (((real 3) x)) x)",
+        "(func f (((real (>= 0 1)) x)) x)",
+        "(motif m ((real x 1 2)) (circle_))",
+        "(interface i (real x 3))",
+        "(interface i (real x (>= 0 1)))",
+        "(type t real 3)",
+        "(type t real (>= 0 1))",
+        "(type t real (sin 1))",
+        "(record r (real a 1 2))",
+    ],
+)
+def test_an_item_that_is_no_condition(src):
+    compile_error(src)

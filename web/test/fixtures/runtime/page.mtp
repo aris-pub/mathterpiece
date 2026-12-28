@@ -19,7 +19,7 @@
     (group grip (fixed-size true) (shift [1 0]) (circle_ (r 6)))))
 (slider sl k (from 0) (to 10) (label 'k'))
 (slider told k (from 0) (to 10) (label f'k = {k:.0f}'))
-(button set-five (label f'set {k:.0f}') (move k (to 5) (duration 0)))
+(button set-five (move k (to 5) (duration 0)) (label f'set {k:.0f}'))
 (toggle said on (label f'on with k = {k:.0f}'))
 (button go (move k (to 5) (duration 1)))
 (play run (in-order (move k (to 2) (duration 1)) (move k (to 4) (duration 1))) (buttons true))

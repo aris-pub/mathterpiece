@@ -59,6 +59,21 @@ DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "s
 
 def rewrite(forms: tuple[Node, ...]) -> tuple[Node, ...]:
     """The core forms that the forms of a source mean."""
+    docs = [f for f in forms if _head(f) == "doc"]
+    if len(docs) > 1:
+        raise CompileError(
+            "a file has one docstring at its top level", docs[1].pos, rules=("docstrings",)
+        )
+    if docs and not (
+        len(docs[0].items) == 2
+        and isinstance(docs[0].items[1], StrLit)
+        and not docs[0].items[1].tex
+    ):
+        raise CompileError(
+            "a docstring is a plain string literal", docs[0].pos, rules=("docstrings",)
+        )
+    # The .mtpc holds the docstrings of declarations only (Rule mtpc-entries).
+    forms = tuple(f for f in forms if _head(f) != "doc")
     r = _Rewriter(forms)
     for form in forms:
         for node in _walk(form):

@@ -5,7 +5,10 @@
 // where it describes that section.
 
 //: file
-start: _BOM? _whitespace_or_comment? (form _whitespace_or_comment?)*
+start: _BOM? _whitespace_or_comment? (source_form _whitespace_or_comment?)*
+?source_form: form
+            | PREFIX form -> prefixed
+            | PREFIX plain_item -> prefixed
 
 //: bom
 _BOM: /\ufeff/

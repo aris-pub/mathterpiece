@@ -26,7 +26,7 @@ const SOURCE = `(real k 1 (>= 0) (<= 10))
   (circle|none e (r 1) (x (let ((q (* k k))) (+ q q))))
   (exists-when e shown))
 (animation grow () (move k (to 5) (duration 1)))
-(canvas v s (on-click c grow) (on-drag d (as p) (move k (to (. p 0)))))
+(canvas v s (on-click c (grow)) (on-drag d (as p) (move k (to (. p 0)))))
 (slider ks k (from 0) (to 10))
 (readout r f'k = {k:.1f}')
 `;

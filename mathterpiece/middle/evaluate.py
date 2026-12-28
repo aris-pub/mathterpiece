@@ -297,6 +297,8 @@ class Evaluator:
                 return None
             return self.evaluate(items[2] if test else items[3], env)
         if label == "let":
+            if len(items) != 3:
+                raise NotKnown
             inner = dict(env)
             for pair in items[1].items:
                 # A value that nothing reads is not evaluated (Rule forms-evaluate-some-parts),

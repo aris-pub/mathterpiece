@@ -47,10 +47,10 @@
   (on-show dot (fade-in dot 1))
   (on-ready (move later (to true) (duration 0))))
 (real p 0)
-(play tour (buttons true)
-  (in-order (in-order (move show (from false) (to true) (duration 0)) (wait 1))
+(play tour (in-order (in-order (move show (from false) (to true) (duration 0)) (wait 1))
     (move p (to 3) (duration 1))
-    (in-order (move show (to false) (duration 0)) (wait 1))))
+    (in-order (move show (to false) (duration 0)) (wait 1)))
+  (buttons true))
 ; Step 1 hides c and step 2 moves p, for a jump that leaves c hidden.
 (stepper hops
   (in-order (move show (to false) (duration 0))

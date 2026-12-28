@@ -2349,6 +2349,19 @@ class _Lowerer:
                 const = const and self.safe_known(arg) is not None
             if const:
                 self.const_keys = self.const_keys | {key}
+            if isinstance(new.without_none(self.prover.types.get(key, new.UNKNOWN)), new.FuncT):
+                # No container holds a function (Rule function-types), so the body holds the
+                # function in the place of the parameter.
+                source = given[label].items[1] if label in given else default
+                if _label(source) in ("const", "free"):
+                    source = source.items[1]
+                try:
+                    folded[key] = self.known(source)
+                except NotKnown:
+                    pass
+                env[key] = self.expr(source, dict(self.base_env))
+                params.pop()
+                continue
             source = given[label].items[1] if label in given and const else default
             known = source is not None
             try:

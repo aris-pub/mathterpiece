@@ -251,6 +251,14 @@ def _is_condition(node: Node) -> bool:
     return head in CONDITION_HEADS and (head not in (">=", ">", "<=", "<") or len(node.items) == 2)
 
 
+def _holds_conditions(node: Node) -> bool:
+    """Whether an item of a declaration is a condition, a let or a foreach of conditions, or the
+    docstring."""
+    if _head(node) in ("let", "foreach"):
+        return all(_is_condition(x) for x in _let_foreach_items((node,)))
+    return _is_condition(node) or _head(node) == "doc"
+
+
 def _let_foreach_items(items):
     """The items of a body, with those of each let and foreach in it, at any depth."""
     for x in items:
@@ -984,6 +992,10 @@ class _Resolver:
     def type_decl(self, node: Form, scope: _Scope) -> Form:
         if len(node.items) < 3:
             raise CompileError("a type takes a name and a type", node.pos, rules=("type-forms",))
+        self.only_conditions(
+            [node.items[1], *(x for x in node.items[3:] if not _holds_conditions(x))][1:],
+            node.items[3:],
+        )
         name = self.define(node.items[1], scope, "type")
         base = self.type_(node.items[2], scope)
         if isinstance(name, Def) and (
@@ -1018,6 +1030,7 @@ class _Resolver:
                     rules=("interfaces",),
                 )
             label = a.items[1]
+            self.only_conditions([x for x in a.items[2:] if not _holds_conditions(x)], a.items[2:])
             return Form(
                 (
                     self.type_(a.items[0], scope),
@@ -1092,10 +1105,36 @@ class _Resolver:
             return Form((node.items[0], self.expr(node.items[1], scope)), node.pos)
         return self.expr(node, scope)
 
+    def only_conditions(self, others: list, items) -> None:
+        """Rule constraints: a declaration holds at most one value and its docstring beside its
+        conditions, so any other item stands in the place of a condition. Each condition has the
+        number of values that the table of the rule gives it."""
+        for x in others:
+            if _head(x) in ("free", "const"):
+                raise CompileError(
+                    "free@X and const@X are written in the place of the value only",
+                    x.pos,
+                    rules=("const-value",),
+                )
+            raise CompileError(
+                "a condition is (>= c), (> c), (<= c), (< c), (length n) or (one-of v …)",
+                x.pos,
+                rules=("constraints",),
+            )
+        for x in _let_foreach_items(items):
+            head = _head(x)
+            if head == "length" and len(x.items) != 2 or head == "one-of" and len(x.items) < 2:
+                raise CompileError(
+                    "a length holds one int" if head == "length" else "one-of holds its choices",
+                    x.pos,
+                    rules=("constraints",),
+                )
+
     def values(self, items, scope: _Scope) -> list[Node]:
         """The items of a variable or of a parameter after its name: its value or its default, and
         its conditions. The rewrite step has put (const) among the conditions of a const variable,
         so its value is X, which holds no free@ or const@."""
+        self.only_conditions([x for x in items if not _holds_conditions(x)][1:], items)
         at = next((k for k, x in enumerate(items) if not _is_condition(x)), None)
         if at is None or any(_head(x) == "const" and len(x.items) == 1 for x in items):
             return [self.condition(x, scope) for x in items]
