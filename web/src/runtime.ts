@@ -2,7 +2,8 @@
 // and holds the value of every variable and attribute. A write changes a free one and forgets only
 // what depends on it, and a bound one is computed again the next time that it is read
 // (docs/spec/reactivity.md). The compiler has proved every type, so nothing here checks one.
-import { BUILTINS, Complex, LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, pointsMean, roundHalfAway, scaledProduct, wrapInto } from "./builtins.ts";
+import { BUILTINS, Complex, LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
+import { arg, hypot, stepped } from "./correct.ts";
 import { type Geometry, type Bounds, boundsOf, cutTo, union } from "./bounds.ts";
 import { channels, light, readColor } from "./colors.ts";
 import type { Attribute, Doc, Expr, GroupParts, Guard, MoveParts, Obj, Param, Target, Type } from "./doc.ts";
@@ -11,7 +12,7 @@ import { cssVariable } from "./css.ts";
 import * as exact from "./exact.ts";
 import { isBig, toExact, toReal, type Exact } from "./exact.ts";
 import { format, pyStr } from "./format.ts";
-import { shuffle, unit } from "./random.ts";
+import { part, shuffle, within } from "./random.ts";
 
 export { cssVariable };
 
@@ -67,8 +68,7 @@ const FAST: Record<string, (a: number, b: number) => number | boolean | null> = 
   "-": (a, b) => limit(a - b),
   "*": (a, b) => limit(a * b),
   "/": (a, b) => (b === 0 ? null : limit(a / b)),
-  "^": (a, b) => ((a === 0 && b < 0) || (a < 0 && !Number.isInteger(b)) ? null : limit(a ** b)),
-  mod: (a, b) => (b === 0 ? null : a - b * Math.floor(a / b)),
+  mod: (a, b) => (b === 0 ? null : mod(a, b)),
   min: (a, b) => Math.min(a, b),
   max: (a, b) => Math.max(a, b),
   "<": (a, b) => a < b,
@@ -205,7 +205,7 @@ function withPart(whole: unknown, k: string, v: number): unknown {
   if (k === "re") re = v;
   else if (k === "im") im = v;
   else {
-    const r = k === "mod" ? v : Math.hypot(re, im);
+    const r = k === "mod" ? v : hypot(re, im);
     const a = k === "arg" ? v : ((ownPart(whole, "arg") as number | null) ?? 0);
     [re, im] = BUILTINS.polar!(r, a) as [number, number];
   }
@@ -1509,18 +1509,21 @@ export class Runtime {
     const [name, site, [id, attr], exprs] = parts as [string, number, Target, Expr[]];
     const args = exprs.map((p) => this.compile(p));
     return (ctx) => {
-      const seed = toReal(this.value(id, attr)) as number;
+      const seed = this.value(id, attr) as number | bigint;
       const vs = args.map((f) => f(ctx));
       if (vs.includes(null)) return null;
       if (name === "shuffled") return shuffle(vs[0] as unknown[], seed, site);
-      const u = unit(seed, site);
       if (name === "choice") {
         const xs = vs[0] as unknown[];
-        return xs.length > 0 ? xs[Math.floor(u * xs.length)] : null;
+        return xs.length > 0 ? xs[Number(part(xs.length, seed, site))] : null;
       }
-      const [lo, hi] = (vs.length > 0 ? vs : [0, 1]) as [number, number];
-      if (lo > hi) return null;
-      return name === "rand-int" ? lo + Math.floor(u * (hi - lo + 1)) : lo + u * (hi - lo);
+      const [lo, hi] = vs.length > 0 ? vs : [0, 1];
+      if (name === "rand-int") {
+        const [a, b] = [BigInt(lo as number | bigint), BigInt(hi as number | bigint)];
+        return a > b ? null : exact.int(a + part(b - a + 1n, seed, site));
+      }
+      const [a, b] = [toReal(lo) as number, toReal(hi) as number];
+      return a > b ? null : within(a, b, seed, site);
     };
   }
 
@@ -1736,17 +1739,7 @@ export class Runtime {
       return (ctx) => {
         const vs = args.map((f) => f(ctx) as number | null);
         if (vs.includes(null)) return null;
-        let v: number;
-        if (vs.every((x) => Number.isFinite(x))) v = exactly(name, vs as number[]);
-        else {
-          v = vs[0]!;
-          for (let i = 1; i < vs.length; i++) {
-            const x = vs[i]!;
-            v = name === "+" ? v + x : name === "-" ? v - x : v * x;
-          }
-          if (name === "*" && !Number.isFinite(v)) v = scaledProduct(vs) as number;
-        }
-        const w = limit(v);
+        const w = limit(exactly(name, vs as number[]));
         return isInt && w !== null ? Math.round(w) : w;
       };
     }
@@ -2281,8 +2274,9 @@ export class Runtime {
 function stepsEase(n: number, p: number): FnValue {
   return ([t]) => {
     if (t === null) return null;
+    // The times at t or before it are those with k at most n × t - p, compared exactly.
     let k = 0;
-    while (k < n && (k + p) / n <= (t as number)) k++;
+    while (k < n && stepped(-(k + p), n, t as number) >= 0) k++;
     return k / n;
   };
 }
@@ -2293,10 +2287,7 @@ function ownPart(w: unknown, k: string): unknown {
     const [re, im] = w instanceof Complex ? [w.re, w.im] : [w[0] as number, w[1] as number];
     if (k === "re") return re;
     if (k === "im") return im;
-    if (k === "mod") return withinLimit(Math.hypot(re, im));
-    if (re === 0 && im === 0) return null;
-    const deg = (Math.atan2(im, re) * 180) / Math.PI;
-    return deg < 0 ? deg + 360 : deg;
+    return k === "mod" ? withinLimit(hypot(re, im)) : arg(re, im);
   }
   if (Array.isArray(w)) return k === "length" ? w.length : w[k === "x" ? 0 : 1];
   if (typeof w === "string") {

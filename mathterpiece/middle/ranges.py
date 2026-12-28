@@ -113,6 +113,9 @@ def div(a: Range, b: Range) -> tuple[Range, bool]:
 def mod(a: Range, b: Range) -> tuple[Range, bool]:
     k = max(num.kind(a[0]), num.kind(b[0]))
     zero = 0.0 if k >= 2 else 0
+    if k == 0 and b[0] > 0:
+        # Two ints: the largest is one below the divisor.
+        return (0, b[1] - 1), False
     lo = min(zero, b[0], key=Fraction)
     hi = max(zero, b[1], key=Fraction)
     return (lo, hi), holds(b, 0)

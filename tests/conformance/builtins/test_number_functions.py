@@ -227,7 +227,6 @@ class TestLerp:
     def test_numbers(self, expr, expected):
         assert value(f"(real v {expr})", "v") == expected
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.128: the built-in lerp clamps T")
     @pytest.mark.parametrize(
         "expr, expected", [("(lerp 0 10 1.1)", 11.0), ("(lerp 0 10 -1)", -10.0)]
     )
@@ -237,8 +236,8 @@ class TestLerp:
     def test_points(self):
         assert value("(point v (lerp [0 0] [10 20] 0.5))", "v") == (5, 10)
 
-    def test_points_with_t_clamped(self):
-        assert value("(point v (lerp [0 0] [10 20] 3))", "v") == (10, 20)
+    def test_points_past_the_ends(self):
+        assert value("(point v (lerp [0 0] [10 20] 3))", "v") == (30, 60)
 
     def test_colors(self):
         half = value("(color v (lerp #'000000' #'ffffff' 0.5))", "v")

@@ -150,6 +150,7 @@ export class MtpModel extends HTMLElement {
         const at = target.indexOf(":");
         return rt.slotsOf(Number(target.slice(0, at)), target.slice(at + 1) || null);
       },
+      () => (this.running ? Math.max(frames.now() - this.last, 0) / 1000 : 0),
     );
     // Every write a writer makes is decided, free value by free value (docs/spec/concurrency.md).
     rt.gate = (k) => scheduler.accept(k);
@@ -198,8 +199,9 @@ export class MtpModel extends HTMLElement {
   private frame(ms: number): void {
     const scheduler = loaded.get(this)?.scheduler;
     if (!scheduler) return;
-    scheduler.tick(Math.max(ms - this.last, 0) / 1000);
+    const seconds = Math.max(ms - this.last, 0) / 1000;
     this.last = ms;
+    scheduler.tick(seconds);
     if (scheduler.busy()) frames.request((next) => this.frame(next));
     else this.running = false;
   }

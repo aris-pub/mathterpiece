@@ -218,6 +218,5 @@ class TestEndsWorkedOutOnce:
 
 @rule("range-rules")
 class TestModOfTwoInts:
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.143: the range is from 0 to 10")
     def test_the_upper_end_is_one_below_the_divisor(self):
         accepted("(int n 3) (func f (((int (<= 9)) x)) x) (int u (f (mod n 10)))")

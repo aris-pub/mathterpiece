@@ -11,11 +11,11 @@ from __future__ import annotations
 import math
 import sys
 from dataclasses import dataclass, field
-from decimal import Decimal, localcontext
+from decimal import Decimal
 from fractions import Fraction
 
-from mathterpiece import builtins as old_builtins
 from mathterpiece import colors
+from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.resolve import Def, Ref
 from mathterpiece.middle.types import ListT, Refined, Type, held
@@ -39,6 +39,21 @@ CALL_DEPTH_LIMIT = 256
 # Each call of the evaluator takes a few frames of Python's stack.
 sys.setrecursionlimit(max(sys.getrecursionlimit(), 40_000))
 CONSTANTS = {"pi": math.pi, "tau": math.tau, "euler": math.e}
+# The functions of one real (Rules number-functions and angle-functions). None is where one is
+# undefined.
+REAL_FUNCTIONS = {
+    **{
+        name: getattr(correct, name)
+        for name in """sin cos tan sec csc cot sind cosd tand secd cscd cotd asin acos atan asec
+        acsc acot asind acosd atand asecd acscd acotd""".split()
+    },
+    "exp": correct.e_to,
+    "rad": correct.to_degrees,
+    "turn": lambda x: 360 * x,
+    "deg": lambda x: x,
+    "to-rad": correct.to_radians,
+    "to-turn": lambda x: x / 360,
+}
 
 
 class NotKnown(Exception):
@@ -126,6 +141,12 @@ def _label(node: Node) -> str | None:
         if len(first.parts) == 1 and isinstance(first.parts[0], str):
             return first.parts[0]
     return None
+
+
+def _between(a: float, b: float, t: float) -> float:
+    """The exact value of a + t × (b - a), rounded once."""
+    x, y = Fraction(a), Fraction(b)
+    return num.clamp(correct.nearest(x + Fraction(t) * (y - x)))
 
 
 def known_color(text: str, node: Node) -> str:
@@ -444,13 +465,9 @@ class Evaluator:
             if isinstance(whole, tuple) and label in ("x", "y"):
                 return whole[0 if label == "x" else 1]
             if isinstance(whole, (tuple, complex)) and label in ("mod", "arg"):
-                z = complex(*whole) if isinstance(whole, tuple) else whole
-                if label == "mod":
-                    return num.clamp(abs(z))
-                if z == 0:
-                    return None
-                # An angle in degrees, from 0 up to 360 (Rule the-types, angle).
-                return math.degrees(math.atan2(z.imag, z.real)) % 360
+                z = whole if isinstance(whole, tuple) else (whole.real, whole.imag)
+                # The angle is in degrees, from 0 up to 360 (Rule the-types, angle).
+                return num.clamp(correct.hypot(*z)) if label == "mod" else correct.arg(*z)
             if isinstance(whole, complex) and label in ("re", "im"):
                 return whole.real if label == "re" else whole.imag
             if isinstance(whole, list) and label == "length":
@@ -555,25 +572,13 @@ class Evaluator:
             return num.sqrt(args[0])
         if name == "log":
             x = _real(args[0])
-            if x <= 0:
-                return None
-            # Worked out to 60 digits and rounded once (Rule correctly-rounded-reals).
-            with localcontext() as ctx:
-                ctx.prec = 60
-                ln = Decimal(x).ln()
-                if len(args) > 1:
-                    b = _real(args[1])
-                    if b <= 0 or b == 1:
-                        return None
-                    return num.clamp(float(ln / Decimal(b).ln()))
-                return num.clamp(float(ln))
-        if name == "exp" and len(args) == 1 and _is_number(args[0]):
-            x = _real(args[0])
-            if x > 709.8:
-                return num.REAL_LIMIT
-            with localcontext() as ctx:
-                ctx.prec = 60
-                return num.clamp(float(Decimal(x).exp()))
+            v = correct.log(x, *(_real(b) for b in args[1:]))
+            return None if v is None else num.clamp(v)
+        if name == "sign":
+            return (Fraction(args[0]) > 0) - (Fraction(args[0]) < 0)
+        if name in REAL_FUNCTIONS:
+            v = REAL_FUNCTIONS[name](_real(args[0]))
+            return None if v is None else num.clamp(v)
         if name in ("round", "floor", "ceil"):
             # A real is rounded on its shortest decimal form (Rule rounding).
             x = (
@@ -620,11 +625,11 @@ class Evaluator:
         if name == "polar":
             # The angle is in degrees: x is R × cos A° and y is R × sin A° (Rule
             # point-functions).
-            r, a = _real(args[0]), _real(args[1])
-            return (num.clamp(r * old_builtins.cosd(a)), num.clamp(r * old_builtins.sind(a)))
+            x, y = correct.polar(_real(args[0]), _real(args[1]))
+            return (num.clamp(x), num.clamp(y))
         if name == "dist":
             (ax, ay), (bx, by) = args
-            return num.clamp(math.hypot(bx - ax, by - ay))
+            return num.clamp(correct.dist(ax, ay, bx, by))
         if name == "lerp":
             return self.lerp(*args)
         if name == "concat":
@@ -633,12 +638,6 @@ class Evaluator:
             return fmt(args[0], args[1] if len(args) > 1 else None)
         if name in LIST_FUNCTIONS or name in ("min", "max") and "key" in named:
             return self.list_function(name, args, named)
-        if name in old_builtins.BUILTINS:
-            try:
-                v = old_builtins.BUILTINS[name].fold(*(_real(a) for a in args))
-            except (old_builtins.Undefined, ValueError, ZeroDivisionError, OverflowError):
-                return None
-            return num.clamp(v) if _is_number(v) else v
         raise NotKnown
 
     def arith(self, name: str, args: list):
@@ -665,19 +664,21 @@ class Evaluator:
         return {"+": num.add, "-": num.sub, "*": num.mul}[name](*args)
 
     def lerp(self, a, b, t):
-        t = min(max(_real(t), 0.0), 1.0)
+        t = _real(t)
         if a is None or b is None:
             # An item of a list that is none (Rule none-propagates).
             return None
         if isinstance(a, str):
-            return colors.mix(a, b, t)
+            # A color stops at its ends, and a number or a point goes past them (Rule
+            # number-functions).
+            return colors.mix(a, b, min(max(t, 0.0), 1.0))
         if isinstance(a, list):
             if len(a) != len(b):
                 return None
             return [self.lerp(x, y, t) for x, y in zip(a, b, strict=True)]
         if isinstance(a, tuple):
-            return tuple(num.clamp(x + (y - x) * t) for x, y in zip(a, b, strict=True))
-        return num.clamp(_real(a) + (_real(b) - _real(a)) * t)
+            return tuple(_between(x, y, t) for x, y in zip(a, b, strict=True))
+        return _between(_real(a), _real(b), t)
 
     def list_function(self, name: str, args: list, named: dict):
         call = self.apply
@@ -691,22 +692,29 @@ class Evaluator:
                     return [lo]
                 if isinstance(lo, float) or isinstance(hi, float):
                     # Each item worked out exactly and rounded once (Rule range-function).
-                    a, b = Fraction(lo), Fraction(hi)
-                    return [num.clamp(float(a + (b - a) * k / (n - 1))) for k in range(n)]
+                    a, b = Fraction(_real(lo)), Fraction(_real(hi))
+                    items = (a + (b - a) * k / (n - 1) for k in range(n))
+                    return [num.clamp(correct.nearest(x)) for x in items]
                 step = num.div(num.sub(hi, lo), n - 1)
                 return [num.add(lo, num.mul(step, k)) for k in range(n)]
             gap = named.get("gap", [1])[0]
             if gap == 0:
                 return None
-            out, x = [], lo
-            while (
-                (Fraction(x) < Fraction(hi)) if Fraction(gap) > 0 else (Fraction(x) > Fraction(hi))
-            ):
-                out.append(x)
-                if len(out) > 1_000_000:
-                    return None
-                x = num.add(x, gap)
-            return out
+            real = any(isinstance(x, float) for x in (lo, hi, gap))
+            start, end, step = (Fraction(_real(x)) if real else x for x in (lo, hi, gap))
+
+            def item(k: int):
+                # Exact, and rounded once for a real (Rule correctly-rounded-reals).
+                x = start + k * step
+                return num.clamp(correct.nearest(x)) if real else num.clamp(x)
+
+            n = max(0, math.ceil(Fraction(end - start) / step))
+            if n > 1_000_000:
+                return None
+            # An item just below HI may round to it.
+            while n > 0 and (item(n - 1) >= end if step > 0 else item(n - 1) <= end):
+                n -= 1
+            return [item(k) for k in range(n)]
         xs = args[0]
         if name == "map":
             return [call(args[1], [x]) for x in xs]
@@ -724,14 +732,7 @@ class Evaluator:
                 acc = call(args[2], [acc, x])
             return acc
         if name == "sum":
-            if any(isinstance(x, float) for x in xs) and not any(
-                isinstance(x, complex) for x in xs
-            ):
-                # The exact sum, rounded once (Rule correctly-rounded-reals).
-                return num.clamp(
-                    math.fsum(float(x) if isinstance(x, float) else Fraction(x) for x in xs)
-                )
-            return num.add(0, *xs) if xs else 0
+            return num.add(*xs) if xs else 0
         if name == "count":
             return sum(1 for x in xs if call(args[1], [x]))
         if name == "any":

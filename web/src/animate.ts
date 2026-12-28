@@ -30,6 +30,8 @@ interface Running {
   // A drag and a slider's knob have no player: they write as the pointer moves.
   player: Player | null;
   time: number;
+  // The seconds of the frame in which it was triggered that had passed by then.
+  late: number;
   paused: boolean;
   // Where it pauses by itself: a stepper plays one step and stops at its end.
   until?: number | undefined;
@@ -66,11 +68,14 @@ export class Scheduler {
   private heard = false;
 
   /** wake is called whenever something starts moving, so the page can ask for frames; reach
-   * gives the free values a write of a target ("id:attr") writes, for the watchers. */
+   * gives the free values a write of a target ("id:attr") writes, for the watchers. since gives the
+   * seconds since the last frame, which a writer triggered now does not run for at the next one
+   * (docs/spec/time.md, rule writer-time). */
   constructor(
     private redraw: () => void,
     private wake: () => void,
     private reach: (target: string) => string[] = (t) => [t],
+    private since: () => number = () => 0,
   ) {}
 
   /** The page calls this whenever it tells its views of a change. */
@@ -84,7 +89,12 @@ export class Scheduler {
 
   /** Moves view state with the clock; tick gives whether it has more to do. */
   addTicker(tick: (seconds: number) => boolean): void {
-    this.tickers.push(tick);
+    let late = this.since();
+    this.tickers.push((seconds) => {
+      const passed = Math.max(seconds - late, 0);
+      late = 0;
+      return tick(passed);
+    });
     this.wake();
   }
 
@@ -132,7 +142,7 @@ export class Scheduler {
 
   private triggers = 0;
   private entry(source: object, player: Player | null, how: How, time = 0): Running {
-    return { source, player, time, paused: false, how, born: ++this.triggers, blocked: new Set() };
+    return { source, player, time, late: this.since(), paused: false, how, born: ++this.triggers, blocked: new Set() };
   }
 
   private cancel(s: Running): void {
@@ -267,6 +277,7 @@ export class Scheduler {
     s.born = ++this.triggers;
     s.blocked.clear();
     s.paused = false;
+    s.late = this.since();
     s.until = until;
     this.wake();
     return true;
@@ -277,7 +288,8 @@ export class Scheduler {
     this.heard = false;
     for (const s of [...this.sources]) {
       if (s.paused || s.scrubbing || !s.player || !this.sources.includes(s)) continue;
-      s.time += seconds;
+      s.time += Math.max(seconds - s.late, 0);
+      s.late = 0;
       // Frame times add up with rounding, so a sum can fall a hair under until, a time that a
       // stepper already counts as the next step's start.
       if (s.until !== undefined && s.time >= s.until - 1e-9 * Math.max(1, Math.abs(s.until))) {

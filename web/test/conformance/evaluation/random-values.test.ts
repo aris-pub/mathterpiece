@@ -1,11 +1,21 @@
 // Conformance tests of the rule random-values (docs/spec/evaluation.md).
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { exactOf, nearest } from "../../../src/exact.ts";
 import { live } from "../compile.ts";
 import { hash, u, RANDOM_FREE, randomLive } from "./shared.ts";
 
 const SEEDS = fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER });
 const LISTS = fc.array(fc.integer({ min: -100, max: 100 }), { minLength: 1, maxLength: 8 });
+
+/** lo + u × (hi - lo), worked out exactly in units of 2^-2200 and rounded once. */
+function nearestTo(lo: number, hi: number, u: number): number {
+  const units = (x: number) => {
+    const [m, e] = exactOf(x);
+    return m << BigInt(e + 1100);
+  };
+  return nearest((units(lo) << 1100n) + units(u) * (units(hi) - units(lo)), -2200);
+}
 
 /** The live model of RANDOM_FREE, and a writer of its variables by name. */
 function model() {
@@ -24,7 +34,7 @@ describe("rule random-values: each random function from the seed and its site", 
         write("s", s);
         write("lo", lo);
         write("hi", hi);
-        return v("b") === lo + u(s, site("b"), 0) * (hi - lo);
+        return v("b") === nearestTo(lo, hi, u(s, site("b"), 0));
       }),
       { numRuns: 1000, examples: [[7, [2, 5]]] },
     );

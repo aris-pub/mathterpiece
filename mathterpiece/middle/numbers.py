@@ -3,13 +3,15 @@ prove step for the ends of ranges (Rule ranges).
 
 An int is a Python int, a ratio a Fraction, a real a float (binary64) and a complex a complex. Ints
 and ratios are exact. A real is the binary64 number nearest to the exact value (Rule
-correctly-rounded-reals): Python's +, -, *, / and math.sqrt round that way. Every result is clamped
-to the number limit (Rule number-limit). A function that evaluates to none returns None."""
+correctly-rounded-reals), with the functions of correct.py. Every result is clamped to the number
+limit (Rule number-limit). A function that evaluates to none returns None."""
 
 from __future__ import annotations
 
 import math
 from fractions import Fraction
+
+from mathterpiece.middle import correct
 
 LIMIT = 10**150
 REAL_LIMIT = 1e150
@@ -81,60 +83,54 @@ def _exact_real(x: Fraction) -> float:
         return REAL_LIMIT if x > 0 else -REAL_LIMIT
 
 
+def _complex(re: Fraction, im: Fraction) -> complex:
+    return complex(clamp(_exact_real(re)), clamp(_exact_real(im)))
+
+
 def add(*args: Number) -> Number:
+    """The exact sum, rounded once (Rule correctly-rounded-reals)."""
     top, args = _common(args)
     if top <= 1:
         return clamp(ratio(sum(Fraction(a) for a in args)))
-    if top == 2 and all(math.isfinite(a) for a in args):
-        # The exact sum, rounded once (Rule correctly-rounded-reals).
+    if top == 2:
         return clamp(_exact_real(sum(Fraction(a) for a in args)))
-    total = args[0]
-    for a in args[1:]:
-        total = total + a
-    return clamp(total)
+    return _complex(sum(Fraction(a.real) for a in args), sum(Fraction(a.imag) for a in args))
 
 
 def sub(*args: Number) -> Number:
+    """The exact difference, rounded once."""
     if len(args) == 1:
         return clamp(-args[0])
-    top, args = _common(args)
-    if top <= 1:
-        return clamp(ratio(Fraction(args[0]) - sum(Fraction(a) for a in args[1:])))
-    if top == 2 and all(math.isfinite(a) for a in args):
-        # The exact difference, rounded once (Rule correctly-rounded-reals).
-        return clamp(_exact_real(Fraction(args[0]) - sum(Fraction(a) for a in args[1:])))
-    total = args[0]
-    for a in args[1:]:
-        total = total - a
-    return clamp(total)
+    _, args = _common(args)
+    return add(args[0], *(-a for a in args[1:]))
 
 
 def mul(*args: Number) -> Number:
+    """The exact product, rounded once."""
     top, args = _common(args)
-    if top <= 1:
-        out = Fraction(1)
+    if top == 3:
+        re, im = Fraction(1), Fraction(0)
         for a in args:
-            out *= a
-        return clamp(ratio(out))
-    if top == 2 and all(math.isfinite(a) for a in args):
-        # The exact product, rounded once (Rule correctly-rounded-reals).
-        out = Fraction(1)
-        for a in args:
-            out *= Fraction(a)
-        return clamp(_exact_real(out))
-    total = args[0]
-    for a in args[1:]:
-        total = total * a
-    return clamp(total)
+            x, y = Fraction(a.real), Fraction(a.imag)
+            re, im = re * x - im * y, re * y + im * x
+        return _complex(re, im)
+    out = Fraction(1)
+    for a in args:
+        out *= Fraction(a)
+    return clamp(ratio(out)) if top <= 1 else clamp(_exact_real(out))
 
 
 def div(a: Number, b: Number) -> Number | None:
     if b == 0:
         return None
     top, (a, b) = _common((a, b))
+    if top == 3:
+        x, y, u, v = (Fraction(p) for p in (a.real, a.imag, b.real, b.imag))
+        d = u * u + v * v
+        return _complex((x * u + y * v) / d, (y * u - x * v) / d)
     if top <= 1:
         return clamp(ratio(Fraction(a) / Fraction(b)))
-    return clamp(a / b)
+    return clamp(_exact_real(Fraction(a) / Fraction(b)))
 
 
 def mod(a: Number, b: Number) -> Number | None:
@@ -142,9 +138,8 @@ def mod(a: Number, b: Number) -> Number | None:
     if b == 0 or kind(a) == 3 or kind(b) == 3:
         return None
     top, (a, b) = _common((a, b))
-    if top <= 1:
-        return clamp(ratio(Fraction(a) % Fraction(b)))
-    return clamp(math.fmod(a, b) + (b if math.fmod(a, b) * b < 0 else 0.0))
+    out = Fraction(a) % Fraction(b)
+    return clamp(ratio(out)) if top <= 1 else clamp(_exact_real(out))
 
 
 def neg(a: Number) -> Number:
@@ -153,7 +148,7 @@ def neg(a: Number) -> Number:
 
 def absolute(a: Number) -> Number:
     if kind(a) == 3:
-        return clamp(math.hypot(a.real, a.imag))
+        return clamp(correct.hypot(a.real, a.imag))
     return clamp(abs(a))
 
 
@@ -169,24 +164,10 @@ def power(a: Number, b: Number) -> Number | None:
         return clamp(ratio(Fraction(a) ** b))
     top, (a, b) = _common((a, b))
     if top == 3:
-        if a == 0:
-            return None if b.real <= 0 else 0j
-        if a.imag == 0 and b.imag == 0 and b.real == int(b.real) and a.real != 0:
-            # A real to a whole power, worked out exactly and then clamped part by part.
-            v = power(a.real, int(b.real))
-            return complex(clamp(to_real(v)), 0.0) if v is not None else None
-        try:
-            return clamp(a**b)
-        except OverflowError:
-            return complex(REAL_LIMIT, 0.0)
-    if a == 0 and b < 0:
-        return None
-    if a < 0 and b != int(b):
-        return None
-    try:
-        return clamp(math.pow(a, b))
-    except OverflowError:
-        return REAL_LIMIT if a > 0 or int(b) % 2 == 0 else -REAL_LIMIT
+        v = correct.complex_power(a, b)
+    else:
+        v = correct.power(a, b)
+    return None if v is None else clamp(v)
 
 
 def sqrt(a: Number) -> float | None:

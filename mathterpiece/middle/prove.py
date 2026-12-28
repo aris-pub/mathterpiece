@@ -18,6 +18,7 @@ from fractions import Fraction
 from mathterpiece import colors
 from mathterpiece.colors import is_color as holds_color
 from mathterpiece.errors import CompileError
+from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
 from mathterpiece.middle.evaluate import BadColor, ObjectValue, known_color
@@ -7317,18 +7318,18 @@ def _builtin_range(text: str, args: list[Type]):
         if lo_x <= 0:
             return rg.whole(2)
         if len(rs) == 1:
-            return (_m.log(lo_x), _m.log(hi_x))
+            return (correct.log(lo_x), correct.log(hi_x))
         if rs[1] is None:
             return rg.whole(2)
         lo_b, hi_b = (num.to_real(e) for e in rs[1])
         if lo_b <= 0 or lo_b <= 1 <= hi_b:
             return rg.whole(2)
-        ends = [_m.log(x) / _m.log(b) for x in (lo_x, hi_x) for b in (lo_b, hi_b)]
+        ends = [correct.log(x, b) for x in (lo_x, hi_x) for b in (lo_b, hi_b)]
         return (min(ends), max(ends))
     if text == "exp":
         return (
-            num.clamp(_m.exp(min(num.to_real(rs[0][0]), 709.0))),
-            num.clamp(_m.exp(min(num.to_real(rs[0][1]), 709.0))),
+            num.clamp(correct.e_to(num.to_real(rs[0][0]))),
+            num.clamp(correct.e_to(num.to_real(rs[0][1]))),
         )
     if text == "sign":
         return (_sign(rs[0][0]), _sign(rs[0][1]))
