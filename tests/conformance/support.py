@@ -20,6 +20,8 @@ from mathterpiece.nodes import Form, Name
 from mathterpiece.parse import ParseError, parse
 from scripts import check_mtpc
 
+from .live import sound
+
 ROOT = Path(__file__).parent.parent.parent
 SPEC = ROOT / "docs" / "spec"
 # What a step of compiling raises when it rejects a source.
@@ -66,7 +68,11 @@ def rejected(src: str, path: Path | None = None) -> None:
 
 
 def accepted(src: str, path: Path | None = None) -> Model:
-    return compile_source(src, path=path)
+    """The compiler accepts the source, and what it proved of it holds on the page: whatever values
+    the writers write, each container holds a value of its declared type."""
+    model = compile_source(src, path=path)
+    sound(json.loads(write(model)))
+    return model
 
 
 def mtpc(src: str, path: Path | None = None) -> dict:

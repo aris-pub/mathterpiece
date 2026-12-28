@@ -391,6 +391,9 @@ class Contract:
     def container_ref(self, target: tuple) -> list:
         """A container, or a part of the value that it holds, as Rule mtpc-targets writes it."""
         i, attr, *_ = target
+        if attr is not None and attr not in self.model.objects[i].attrs:
+            i, attr = self.own_entry(i, attr)
+            target = (i, attr, *target[2:])
         place, own = self.place[i]
         kind = self.model.objects[i].kind
         if own is not None:
@@ -398,6 +401,15 @@ class Contract:
         elif kind == "text" and attr == "font":
             attr = "face"
         return [place, attr, *self.keys(target)]
+
+    def own_entry(self, i: int, attr: str) -> tuple[int, str | None]:
+        """A variable that the body of an object declares and that has an entry of its own, since a
+        copy of a foreach that may be none holds it."""
+        for j, obj in enumerate(self.model.objects):
+            held = obj.kind == "variable" and obj.parent == i and obj.name is not None
+            if held and _last(obj.name) == attr and self.place.get(j, (0, ""))[1] is None:
+                return j, None
+        return i, attr
 
     def keys(self, target: tuple) -> list:
         """The keys of a part: x or y in a point, and the index of an item in a list."""

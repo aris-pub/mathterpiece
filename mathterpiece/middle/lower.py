@@ -406,6 +406,8 @@ class _Lowerer:
         # is written out.
         self.const_keys: set[int] = set()
         self.steps_fids: dict[tuple, int] = {}
+        # The functions that evaluate to a movement, by the key of their name.
+        self.movement_functions: dict[int, Form] = {}
         for forms in (*resolved.imported, resolved.forms):
             for f in _nested(forms):
                 if _label(f) == "movement" and len(f.items) > 2 and isinstance(f.items[1], Def):
@@ -417,6 +419,11 @@ class _Lowerer:
                         self.values[f.items[1].decl] = prover.values[f.items[1].decl]
                 if _label(f) == "animation" and len(f.items) > 3 and isinstance(f.items[1], Def):
                     self.animations[f.items[1].decl] = f
+                if len(f.items) > 3 and isinstance(f.items[1], Def):
+                    t = prover.types.get(f.items[1].decl)
+                    result = new.without_none(t.result) if isinstance(t, new.FuncT) else None
+                    if isinstance(result, new.Obj) and result.kind in MOVEMENTS:
+                        self.movement_functions[f.items[1].decl] = f
                 if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     self.motifs[f.items[1].decl] = f
                 if _label(f) == "type" and len(f.items) > 2 and isinstance(f.items[1], Def):
@@ -1983,6 +1990,10 @@ class _Lowerer:
             key = e.args[1].value
             members = self.model.objects[whole].members if whole is not None else ()
             n = len(members)
+            listed = e.args[0]
+            if listed.op == "list" and isinstance(key, int) and not isinstance(key, bool):
+                k = len(listed.args)
+                return self.object_of(listed.args[key]) if -k <= key < k else None
             if isinstance(key, int) and not isinstance(key, bool) and -n <= key < n:
                 return members[key]
             if isinstance(key, str):
@@ -2116,6 +2127,11 @@ class _Lowerer:
             body, inner = self.animation_body(node, env)
             name = self.qualified(node.items[0])
             return self.movement(body, inner, (*of, name)) if body is not None else ("none",)
+        if self.gives_movement(node):
+            # A call of a function is its body with each parameter replaced by its argument, as a
+            # use of an animation, but the movement has no class of its own.
+            body, inner = self.animation_body(node, env)
+            return self.movement(body, inner, of) if body is not None else ("none",)
         if _is_dice_roll(node, self) and len(node.items) > 1:
             # (dice-roll s) moves s to (next-seed s) at once (docs/spec/stdlib.md).
             seed = self.expr(node.items[1], env)
@@ -2205,10 +2221,15 @@ class _Lowerer:
                 self.values = saved
         return out
 
+    def gives_movement(self, node: Node) -> bool:
+        """Whether a node is a call of a declared function that evaluates to a movement."""
+        head = node.items[0] if isinstance(node, Form) and node.items else None
+        return isinstance(head, Ref) and head.decl in self.movement_functions
+
     def animation_body(self, node: Form, env: dict) -> tuple:
         """The body of the animation of a use, and the names that its parameters stand for."""
         decl = node.items[0].decl
-        form = self.animations[decl]
+        form = self.animations.get(decl) or self.movement_functions[decl]
         params = form.items[2].items
         args = [x for x in node.items[1:]]
         inner = dict(env)
@@ -2362,7 +2383,8 @@ class _Lowerer:
         for p in motif.items[2].items:
             key = _param_key(p)
             label = self.resolved.decls[key].text
-            t = old_type(_strip_ranges(self.prover.types.get(key, new.UNKNOWN)))
+            # The declared type, with its conditions (Rule mtpc-containers).
+            t = old_type(self.prover.types.get(key, new.UNKNOWN))
             default = (
                 p.items[2]
                 if isinstance(p, Form) and len(p.items) > 2 and not _is_condition(p.items[2])
@@ -2550,7 +2572,7 @@ class _Lowerer:
         name: Def = node.items[1]
         declared = self.declared_type(node)
         values = [x for x in node.items[2:] if not _is_condition(x)]
-        t = old_type(_strip_ranges(declared))
+        t = old_type(declared)
         if values and any(_label(c) == "const" for c in node.items[2:]):
             values[0] = Form((Name(("const",), node.pos), values[0]), node.pos)
         attr = self.attribute(values[0], t) if values else Attribute(t, _default_value(declared))
@@ -3226,6 +3248,8 @@ class _Lowerer:
         return Expr("format", old.STRING, tuple(pieces))
 
 
+# The types whose values are movements (Rule the-types).
+MOVEMENTS = frozenset({"movement", "movement-group"})
 BOX_POINTS = frozenset("top bottom left right top-left top-right bottom-left bottom-right".split())
 WRITER_KINDS = frozenset(
     """slider range-slider dial number-field text-field toggle select multi-select button play
@@ -3295,6 +3319,8 @@ def _is_movement(x: Node, lowerer) -> bool:
         return _is_movement(x.items[2], lowerer) or _is_movement(x.items[3], lowerer)
     if isinstance(x, Ref):
         return x.decl in lowerer.movements or x.decl in lowerer.animations
+    if lowerer.gives_movement(x):
+        return True
     return (
         isinstance(x, Form)
         and isinstance(x.items[0], Ref)

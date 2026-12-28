@@ -189,7 +189,7 @@ class TestAVariableOfACopyThatMayBeNone:
 
     def test_the_variables_of_a_motif(self):
         src = (
-            "(int n 3 (>= 1) (<= 5)) (motif m () (foreach k n (real @'v-{k}' k))"
+            "(int n 3 (>= 1) (<= 5)) (motif m () (foreach k n (real @'v-{k}' const@k))"
             " (circle c (r 1))) (scene s (m a)) "
         )
         accepted(src + "(real w a.v-0) (real|none u a.v-4)")

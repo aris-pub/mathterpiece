@@ -718,6 +718,8 @@ class _Prover:
         self.holds_values = False
         # The shapes with no name that are items of a body, which are no expressions.
         self.unnamed: set[int] = set()
+        # The template that the name from an (as N) stands for a shape of, by the key of the name.
+        self.selves: dict[int, Form] = {}
         # The key under which each (rec …) keeps the types of its attributes.
         self.rec_keys: dict[int, tuple] = {}
         self.in_body = 0
@@ -1279,6 +1281,11 @@ class _Prover:
             if self.in_motif:
                 self.motif_params |= {_param_key(p) for p in node.items[2].items}
                 # The name from (as N) stands for the shape, which holds the parameters.
+                self.selves |= {
+                    x.items[1].decl: node
+                    for x in node.items[3:]
+                    if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def)
+                }
                 self.motif_params |= {
                     x.items[1].decl
                     for x in node.items[3:]
@@ -3515,7 +3522,10 @@ class _Prover:
             elif x.decl in self.let_values:
                 inner = self.let_values[x.decl]
             elif x.decl in self.foreach_of:
-                inner = self.foreach_of[x.decl].items[2]
+                # The name stands for an item of the list, and over a count for a number (Rules
+                # foreach-count and foreach-copies).
+                over = self.foreach_of[x.decl].items[2]
+                inner = None if _number(self.type_of_node(over)) == 0 else over
             elif d is not None and d.kind == "binding":
                 if x.decl in self.motif_params:
                     return True
@@ -6286,18 +6296,42 @@ class _Prover:
             and label not in EVERY_SHAPE
         )
 
+    def own_part(self, template: Form, label: str) -> Type:
+        """The type of an attribute of a shape as the body of its motif or variant reads it: a
+        parameter, a shape or a variable of the body, or an attribute of every such shape (Rule
+        motif-shapes)."""
+        for prm in template.items[2].items:
+            if self.decls[_param_key(prm)].text == label:
+                return self.types.get(_param_key(prm), UNKNOWN)
+        for x in _body_declarations(template.items[3:]):
+            if x.items[1].text == label:
+                return self.types.get(x.items[1].decl, UNKNOWN)
+        if label == "name":
+            return STRING
+        if label in ("pos", "shift"):
+            return POINT
+        return REAL if label in ("x", "y") or label in FRAME_LABELS else UNKNOWN
+
     def part_of(self, node: Form, value: Type, whole: Type, label: str | None) -> Type:
         """The type of the part of a value of one type that the K of (. X K) chooses, with its
         label when K chooses by a string."""
         key = node.items[2]
         use = node.items[1]
         template = self.templates.get(use.decl) if isinstance(use, Ref) else None
+        if isinstance(use, Ref) and use.decl in self.selves and label is not None:
+            return self.own_part(self.selves[use.decl], label)
         if template is not None and _label(template) == "animation":
             self.fail(
                 f"{use.text} is an animation, and not a movement: write ({use.text} …)",
                 use,
                 rules=("movement-names",),
             )
+        shape = isinstance(whole, Obj) and (
+            whole.kind in SHAPE_ATTRIBUTES or whole.kind in ("motif", "variant", "shape")
+        )
+        if label == "name" and shape and not self.is_spread(node):
+            # The name of a shape, as in the body of a motif (docs/spec/scope.md).
+            return STRING
         if label == "name" and (isinstance(whole, FuncT) or _object_kind(whole) in WITH_NAME):
             if not (isinstance(whole, Obj) and "name" in self.fields.get(whole.key, ())):
                 # Every object has the const attribute name (Rule objects).

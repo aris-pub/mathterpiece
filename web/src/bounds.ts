@@ -45,7 +45,9 @@ function ellipse(c: number[], rx: number, ry: number, m: number[]): Bounds {
  * turns back along x or along y. */
 function arcPoints(c: number[], r: number, from: number, to: number, m: number[]): number[][] {
   const s = sweep(from, to);
-  const [lo, hi] = s > 0 ? [from, from + s] : [from + s, from];
+  // Within one turn, since adding half a turn to a larger number may change nothing.
+  const start = from % 360;
+  const [lo, hi] = s > 0 ? [start, start + s] : [start + s, start];
   const angles = [lo, hi];
   for (const turn of [Math.atan2(m[2]!, m[0]!), Math.atan2(m[3]!, m[1]!)]) {
     const deg = (turn * 180) / Math.PI;

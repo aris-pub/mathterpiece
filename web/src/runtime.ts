@@ -2111,7 +2111,9 @@ export class Runtime {
     if (attr !== null && !this.slots[id]!.has(attr)) return this.attrOf(id, attr, to);
     const v = this.value(id, attr);
     if (v === null) return null;
-    if ((attr === "x" || attr === "y") && o.kind !== "canvas" && this.has(id, "x") && this.has(id, "y")) {
+    // Read at its own place, a coordinate needs no conversion, and so reads nothing else.
+    const elsewhere = this.placeOf(id, attr) !== to;
+    if ((attr === "x" || attr === "y") && elsewhere && o.kind !== "canvas" && this.has(id, "x") && this.has(id, "y")) {
       const p = this.converted(this.value(id, "pos"), this.placeOf(id, attr), to) as number[] | null;
       return p === null ? null : p[attr === "x" ? 0 : 1];
     }
@@ -2240,9 +2242,11 @@ export class Runtime {
   /** A point on the box of a shape, moved out by gap past each side in the name, as an expression at
    * a place reads it (docs/spec/builtins.md, rule box-points). */
   private boxPoint(id: number, side: string, gap: number, to: Place): unknown {
-    const box = this.box(id);
-    if (box === null) return null;
-    const [l, b, r, t] = box;
+    if (!this.exists(id)) return null;
+    // A shape with no points and a group with no members have a box of no size at their place.
+    const place = () => this.value(id, this.objects[id]!.kind === "group" ? "shift" : "pos") as number[];
+    const box = this.box(id) ?? [...place(), ...place()];
+    const [l, b, r, t] = box.map(withinLimit) as [number, number, number, number];
     const x = side.includes("left") ? l - gap : side.includes("right") ? r + gap : (l + r) / 2;
     const y = side.startsWith("top") ? t + gap : side.startsWith("bottom") ? b - gap : (b + t) / 2;
     const parent = this.parent(id);
