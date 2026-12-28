@@ -338,12 +338,18 @@ never ends.
 
 ```{rule} movement-duration
 Every movement has the {term}`const <const container>` attribute `duration`: the number of seconds
-that it lasts, a real, or `none` when it never ends. The `duration` of a movement made by
-`(movement …)` or `(move …)` is set by {numref}`movement-arguments` and {numref}`movement-defaults`.
+that it lasts, a real, or `none` when it never ends. The `duration` of a movement made by `(move …)`
+is set by {numref}`movement-arguments` and {numref}`movement-defaults`. The `duration` of a movement
+declared with `(movement N …)` holds the `duration` of its declaration, or the default of its
+signature, and a `(defaults …)` of a group that names N sets only how long N lasts in that group.
 The `duration` of a movement group is the sum of the durations of its rounds
 ({numref}`group-rounds`), and `none` when the group has `(rounds none)` or when one of its rounds
 never ends.
 ```
+
+So with `(movement grow k (to 2))` named in a group with `(defaults (duration 3))` and in another
+with `(defaults (duration 5))`, `grow` lasts 3 seconds in the first group and 5 in the second, and
+`grow.duration` is 0.
 
 So `(in-order a b)` lasts as long as `a` and `b` together, and `(at-once a b)` as long as the longer
 of the two. `grow.duration` is 1 for `(movement grow c.r (to 2) (duration 1))`, and
