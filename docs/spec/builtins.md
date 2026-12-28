@@ -174,7 +174,7 @@ This rule exists to list the built-in functions on numbers.
 | `(round X)`, `(floor X)`, `(ceil X)` | X rounded by {numref}`rounding`, the largest int at most X, and the smallest int at least X | the ends of X, each rounded in the same way |
 | `(places X K)` | X rounded by {numref}`rounding`. A K below 0 rounds X to the nearest multiple of 10 to the power -K | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
 | `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | from lo to hi |
-| `(lerp A B T)` | A + (B - A) × t for two numbers or two points, `(mix A B t)` ({numref}`color-functions`) for two colors, and for two lists of one length the list of `(lerp a b t)` for the items a and b at each index, where t is the value of T clamped to the range 0 to 1. U is a type that `lerp` takes | its type |
+| `(lerp A B T)` | A + (B - A) × T for two numbers or two points, for every real T. For two colors, `(mix A B T)` ({numref}`color-functions`) for a T from 0 to 1, A for a T below 0, and B for a T above 1. For two lists of one length, the list of `(lerp a b T)` for the items a and b at each index. U is a type that `lerp` takes | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1

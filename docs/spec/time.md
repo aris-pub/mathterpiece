@@ -37,9 +37,8 @@ at the value that its target holds when it starts.
 :class: note
 - An ease or a path whose result may be `none` compiles, such as `(ease (fn ((unit t)) (/ 1 t)))`.
   Bead mtp-ydd4.7.110.
-- A number or a point that a movement with no `path` writes goes past the ends of the movement when
-  the ease goes above 1 or below 0, although `lerp` clamps its third argument (`along` in
-  web/src/transitions.ts). Bead mtp-ydd4.7.128.
+- The built-in function `lerp` clamps its third argument to the range 0 to 1 in the compiler and in
+  the runtime (web/src/builtins.ts), so `(lerp 0 10 1.1)` is 10. Bead mtp-ydd4.7.128.
 :::
 
 This rule exists to fix the two forms that create one movement: a declaration that names it, and a

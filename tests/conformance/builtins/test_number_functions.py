@@ -220,11 +220,16 @@ class TestLerp:
             ("(lerp 1 3 0.5)", 2.0),
             ("(lerp 0 10 0)", 0.0),
             ("(lerp 0 10 1)", 10.0),
-            ("(lerp 0 10 2)", 10.0),
-            ("(lerp 0 10 -1)", 0.0),
         ],
     )
     def test_numbers(self, expr, expected):
+        assert value(f"(real v {expr})", "v") == expected
+
+    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.128: the built-in lerp clamps T")
+    @pytest.mark.parametrize(
+        "expr, expected", [("(lerp 0 10 1.1)", 11.0), ("(lerp 0 10 -1)", -10.0)]
+    )
+    def test_numbers_past_the_ends(self, expr, expected):
         assert value(f"(real v {expr})", "v") == expected
 
     def test_points(self):
