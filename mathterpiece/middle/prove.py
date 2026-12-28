@@ -7260,6 +7260,13 @@ class _Prover:
                     node,
                     rules=("list-arithmetic",),
                 )
+            items = [_strip(without_none(t.item)) for t in lists]
+            if any(t != UNKNOWN and _number(t) is None for t in items):
+                self.fail(
+                    f"({text} …) of lists takes lists of numbers",
+                    node,
+                    rules=("list-arithmetic",),
+                )
             others = [_number(_strip(without_none(a))) for a in reals]
             if reals and (text != "*" or len(lists) > 1 or not all(k in (0, 1, 2) for k in others)):
                 self.fail(
