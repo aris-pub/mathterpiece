@@ -204,11 +204,16 @@ the compiler can check each one.
   MEMBERS:movement*):movement-group
 ```
 
-`(with-lag …)` results in a new movement group whose members are `MEMBERS`, in order. A `foreach`
-in `MEMBERS` adds each of its copies as a member, in the order of the copies
+`(with-lag …)` results in a new movement group whose members are `MEMBERS`, in order. A `foreach` in
+`MEMBERS` adds each of its copies as a member, in the order of the copies
 ({numref}`foreach-copies`). The `lag` of a `(with-lag …)` is its lag as a member of another movement
-group, like the `lag` of a movement made by `(movement …)` or `(move …)`.
+group, like the `lag` of a movement made by `(movement …)` or `(move …)`. A member may also be
+`none`. The runtime evaluates each member when it starts, and a member that evaluates to `none`
+lasts 0 seconds and writes nothing.
 ````
+
+So `(in-order (wait 1) (when t (move k (to 1) (duration 1))))` waits 1 second and then moves `k`
+while `t` is true, and only waits while `t` is false.
 
 `(in-order …)` and `(at-once …)` are syntactic sugar for a `(with-lag …)` whose `(defaults …)` holds
 `(lag 1)` or `(lag 0)` ({numref}`sugar-rewrites`). So the members of an `in-order` play one after
