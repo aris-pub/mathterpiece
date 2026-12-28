@@ -69,3 +69,13 @@ class TestASeedParameterOfAMotif:
     def test_a_parameter_that_is_not_used_as_a_seed_may_be_bound(self):
         src = "(rand-seed dots 1) (motif m ((rand-seed s 0)) (circle c (r 1) (x s)))"
         accepted(RAND + src + " (scene sc (m b (s dots)))")
+
+
+@rule("seed-variable")
+class TestSeedOfAMotifParameter:
+    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.134: the compiler accepts it")
+    def test_a_motif_parameter_is_not_a_seed(self):
+        compile_error(
+            RAND + "(motif m ((rand-seed q 1)) (circle c (r (rand 0 1 (seed q)))))"
+            " (scene s (m d)) (canvas v s)"
+        )

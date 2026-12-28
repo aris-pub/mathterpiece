@@ -445,6 +445,12 @@ seed S of the call's named argument `(seed S)`, or the {term}`default seed` of t
 the call when the call has no `(seed …)`. An S that is not a seed is a compile error.
 ```
 
+:::{admonition} Code differs
+:class: note
+The compiler accepts `(seed q)` for a parameter `q` of a motif of type `rand-seed`. Bead
+mtp-ydd4.7.134.
+:::
+
 So a const variable of type `rand-seed` is not a seed.
 
 This rule exists so that a call with no `(seed …)` still has exactly one seed.
