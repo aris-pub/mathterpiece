@@ -2203,6 +2203,14 @@ export class MtpDial extends MtpPart {
     wrap.append(label.span, face);
     this.replaceChildren(wrap);
 
+    // Fewer decimals the longer the interval is, so that the number fits inside the ring (rule
+    // dial-value).
+    const decimals = 3 - [10, 100, 1000].filter((n) => hi - lo >= n).length;
+    const written = (v: Exact): string => {
+      if (int) return shownNumber(rt, type, v);
+      const text = show(v, "real", `.${decimals}f`);
+      return Number(text) >= hi ? show(lo, "real", `.${decimals}f`) : text;
+    };
     // The target's value, or null while its containers hold different values.
     const shown = (): Exact | null => sharedNumber(rt, target, lo);
     // A dial that shows no value steps from the start of the ring, as a slider does.
@@ -2217,7 +2225,7 @@ export class MtpDial extends MtpPart {
       thumb.style.left = `${50 + x}%`;
       thumb.style.top = `${50 + y}%`;
       arc.setAttribute("d", v !== null && f > 0 ? `M 0 ${-RING_R} A ${RING_R} ${RING_R} 0 ${f > 0.5 ? 1 : 0} 1 ${x} ${y}` : "");
-      const text = v === null ? "" : shownNumber(rt, type, v);
+      const text = v === null ? "" : written(v);
       value.textContent = text;
       const on = usable(rt, id);
       setThumb(thumb, v, lo, hi, text, on);
