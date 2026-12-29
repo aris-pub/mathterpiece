@@ -337,9 +337,13 @@ gives d. none when a is b.'
   doc@'n! = 1 · 2 · … · n, and 0! = 1.'
   (max 1 (reduce (range 1 (+ (min n 200) 1)) 1 (fn ((int p) (int k)) (* p k)))))
 
+; A product of m factors that never falls below 1. With m from 500 on it is above the number limit.
 (func[int] binomial (((int (>= 0)) n) ((int (>= 0)) k))
   doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!), and 0 when k is above n.'
-  (if (> k n) 0 (floor (/ (factorial n) (* (factorial k) (factorial (max 0 (- n k))))))))
+  (if (> k n) 0
+    (let ((m (min k (- n k) 500)))
+      (floor (reduce (range 1 (+ m 1)) 1/1
+                     (fn ((ratio p) ((int (>= 1)) i)) (* p (/ (+ (- n m) i) i))))))))
 
 ; Euclid's algorithm. It takes at most 720 steps for two numbers within the number limit, and each
 ; call of gcd-of takes four of them, so that no chain of calls is longer than 181.
@@ -395,7 +399,7 @@ The file `geometry` holds exactly these declarations:
 
 (func line-circle-meet ((segment a) (circle c))
   doc@'Where the line through a meets the circle c: two points, the same point twice when the
-line touches it, and none when it misses.'
+line touches it, and an empty list when it misses.'
   (let ((d (- a.to a.from))
         (f (- a.from [c.x c.y]))
         (k (/ (dot f d) (dot d d)))
@@ -405,7 +409,7 @@ line touches it, and none when it misses.'
 
 (func circle-meet ((circle c) (circle d))
   doc@'Where the circles c and d meet: two points, the same point twice when they touch, and
-none when they do not meet or share a center.'
+an empty list when they do not meet or share a center.'
   (let ((p [c.x c.y])
         (q [d.x d.y])
         (n (dist p q))

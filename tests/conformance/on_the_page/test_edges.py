@@ -3,6 +3,7 @@ page-interface.md: an end of a range, the smallest number of copies, two values 
 
 import itertools
 import json
+import math
 from fractions import Fraction
 
 import pytest
@@ -452,6 +453,16 @@ class TestSourcesFoundByChangingOthers:
             ),
             (("contexts",), "(scene s (foreach i 2 (circle @'c-{i}' (r (defaults i 1)))))"),
             (("contexts",), "(foreach j 2 (real|none @'x-{j}' ((rounds {}) j)))"),
+            (("import-form",), "(let ((q 1)) (import math) (real x q))"),
+            (("import-form",), "(let ((q 1)) (let ((p 2)) (import math gcd)))"),
+            (
+                ("named-arguments-once",),
+                "(scene s (group g (defaults (fill #'red') (fill #'blue')) (circle c)))",
+            ),
+            (
+                ("named-arguments-once",),
+                "(real k 0) (button b (in-order (defaults (duration 1) (duration 2)) (jump k 1)))",
+            ),
             (("writable-targets",), "(point p [1 2]) (button b (jump p[4] 7))"),
             (("writable-targets",), "(list[point] ps {[1 2] [3 4]}) (button b (jump ps[1][-3] 7))"),
             (("declare-before-use",), "(scene s (foreach k -1 (circle c))) (real v c.r)"),
@@ -593,3 +604,24 @@ class TestValuesOfAnInterface:
         page = live("(var p positioned [0 7]) (real v p.y) (button b (jump p [3 4]))")
         page.press("b")
         assert page["v"] == 4
+
+
+@rule("import-files", "source-text")
+def test_an_imported_file_that_is_not_utf_8(tmp_path):
+    (tmp_path / "lib.mtp").write_bytes(b"(real a const@1) ; \xff\xfe")
+    with pytest.raises(CompileError) as found:
+        compile_source("(import lib) (real x lib.a)", path=tmp_path / "figure.mtp")
+    assert "source-text" in found.value.rules
+
+
+@rule("math-file")
+def test_binomial_gives_the_number_of_choices():
+    page = live(
+        "(import math) (int n 5 (>= 0)) (int k 2 (>= 0)) (int v (math.binomial n k))"
+        " (int w (math.binomial 120 2))"
+    )
+    assert page["w"] == 7140
+    for n in (0, 1, 2, 5, 13, 60, 200, 501, 1000):
+        for k in {0, 1, 2, 7, n // 2, max(n - 1, 0), n, n + 1}:
+            page["n"], page["k"] = n, k
+            assert page["v"] == min(math.comb(n, k), 10**150), (n, k)

@@ -223,7 +223,9 @@ relative to the start of the group.
 
 ```{rule} known-durations
 The `duration` and the `lag` of a movement, and the `rounds` of a movement group, must each be
-known when compiling ({numref}`known-when-compiling`), or it is a compile error.
+known when compiling ({numref}`known-when-compiling`), or it is a compile error. So the two branches of
+an `if` that is a movement and whose test is known only while drawing have the same duration, and when the
+`if` is a member of a movement group, the same lag.
 ```
 
 So `(move k (to 1) (duration (* 2 a)))` is a compile error when `a` is free, and
@@ -259,8 +261,10 @@ of their movement groups.
 A member of a movement group whose lag is at least 1 starts after the member before it, even when
 the two start at the same instant, and every movement inside that member starts after every movement
 inside the member before it. A movement that starts after a second movement also starts after every
-movement that the second one starts after. Two movements that start at the same instant, with
-neither starting after the other, start together.
+movement that the second one starts after. The rank of a movement is the largest number of movements
+that start one after another before it, each after the one before. Of two movements that start at the
+same instant, the one with the lower rank starts before the other, and two with the same rank start
+together.
 ```
 
 This rule exists to fix which writes a movement reads when it starts, so that what the movements

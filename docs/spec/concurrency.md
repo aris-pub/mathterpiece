@@ -168,8 +168,8 @@ once would leave the container with no single value.
 Two movements of one movement group that write to the same container ({numref}`target-containers`)
 at times that overlap are a compile error. A movement writes from its start up to its start plus its
 duration ({numref}`movement-value`), and a movement whose duration is `none` writes from its start
-on. The times of two movements overlap when the two start together ({numref}`start-order`), or when
-each starts before the other ends.
+on. The times of two movements overlap when the two start at the same instant and no lag of at least 1
+puts one of them after the other ({numref}`start-order`), or when each starts before the other ends.
 ```
 
 So `(at-once (move k (to 2) (duration 1)) (move k (to 3) (duration 1)))` is a compile error, and

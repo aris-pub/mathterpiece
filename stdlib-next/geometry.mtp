@@ -33,7 +33,7 @@
 
 (func line-circle-meet ((segment a) (circle c))
   doc@'Where the line through a meets the circle c: two points, the same point twice when the
-line touches it, and none when it misses.'
+line touches it, and an empty list when it misses.'
   (let ((d (- a.to a.from))
         (f (- a.from [c.x c.y]))
         (k (/ (dot f d) (dot d d)))
@@ -44,7 +44,7 @@ line touches it, and none when it misses.'
 
 (func circle-meet ((circle c) (circle d))
   doc@'Where the circles c and d meet: two points, the same point twice when they touch, and
-none when they do not meet or share a center.'
+an empty list when they do not meet or share a center.'
   (let ((p [c.x c.y])
         (q [d.x d.y])
         (n (dist p q))
