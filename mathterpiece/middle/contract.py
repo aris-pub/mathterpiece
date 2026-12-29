@@ -12,7 +12,7 @@ from mathterpiece import types as old
 from mathterpiece.middle import shown
 from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.signatures import SIGNATURES
-from mathterpiece.model import Attribute, BuiltinRef, Expr, Model, Obj, ObjRef
+from mathterpiece.model import Attribute, BuiltinRef, Expr, Model, MovementRef, Obj, ObjRef
 
 SPEC_VERSION = 1
 FRAME = ("shift-x", "shift-y", "rotate", "scale-x", "scale-y")
@@ -196,6 +196,8 @@ class Contract:
             return self.value(others[0], v)
         if isinstance(v, ObjRef):
             return self.place[v.id][0]
+        if isinstance(v, MovementRef):
+            return self.movement_ids[v.key]
         if isinstance(_core(t), old.Interface):
             # A value of an interface that is no object is written with its own type.
             own = _type_of(v)

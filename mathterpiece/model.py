@@ -21,6 +21,13 @@ class Expr:
 
 
 @dataclass(frozen=True)
+class MovementRef:
+    """A movement declared with a name, by the key of its declaration."""
+
+    key: int
+
+
+@dataclass(frozen=True)
 class ObjRef:
     """An entry as a value known when compiling, written {"ref": id} (Rule mtpc-values)."""
 

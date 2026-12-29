@@ -131,30 +131,23 @@ class TestTheCopiesOfAForeachThatMayNotExist:
 
 @rule("canvas-view-box", "writable-targets")
 class TestWritesToAttributesThatAreNotFree:
-    @pytest.mark.xfail(
-        strict=True,
-        raises=pytest.fail.Exception,
-        reason="FAULT page-14: a write to the x, y, width or height of a canvas that has none "
-        "compiles, and the page refuses the .mtpc as corrupt",
-    )
     @pytest.mark.parametrize("attribute", ["x", "y", "width", "height"])
     def test_the_box_of_a_canvas_with_no_box(self, attribute):
         compile_error(f"{SCENE} (canvas v s) (button b1 (jump v.{attribute} 3))")
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=pytest.fail.Exception,
-        reason="FAULT page-14: a read of the width of a canvas that has none compiles",
-    )
+    def test_the_box_of_a_canvas_with_a_box(self):
+        page = live(
+            f"{SCENE} (canvas v (x 0) (y 0) (width 1) (height 2) s) (button t (jump v.x 3))"
+        )
+        page.press("t")
+        assert page["v.x"] == 3
+
+    def test_a_let_around_a_movement_hides_no_const_attribute(self):
+        compile_error("(scene s (circle c (r const@1))) (button t (let ((q c)) (jump q.r 2)))")
+
     def test_a_read_of_the_box_of_a_canvas_with_no_box(self):
         compile_error(f"{SCENE} (canvas v s) (readout r f'{{v.width}}')")
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=pytest.fail.Exception,
-        reason="FAULT page-15: a write to a const attribute, to one that the runtime works out, or "
-        "to one with no container in the .mtpc compiles",
-    )
     @pytest.mark.parametrize(
         ("declared", "writer"),
         [
@@ -166,6 +159,16 @@ class TestWritesToAttributesThatAreNotFree:
             ("(real k 0) (movement m k (to 1) (duration 1))", "(number-field t m.duration)"),
             ("(real k 0) (slider p k (from 0) (to 1))", "(button t (jump p.priority 7))"),
             ("(real k 0) (slider p k (from 0) (to 1))", "(button t (jump p.doc 'x'))"),
+            ("(real k 0) (play p (jump k 1))", "(toggle t p.buttons)"),
+            ("(formula p $'x') (display q p)", "(button t (jump q.kind 'inline'))"),
+            ("(string p 'abc')", "(button t (jump p.length 2))"),
+            ("(list[int] p {1 2})", "(number-field t p.length)"),
+            ("(func p ((real x)) x)", "(button t (jump p.name 'x'))"),
+            ("(formula p $'\\term{q}{x}')", "(button t (jump p.q.name 'x'))"),
+            ("(record p (real u 1))", "(text-field t p.name)"),
+            ("", "(button t (let ((q a)) (jump q.name 'x')))"),
+            ("(animation p ((circle who)) (jump who.name 'x'))", "(button t (p a))"),
+            ("", "(foreach i 2 (button @'t-{i}' (jump g[i].name 'x')))"),
         ],
     )
     def test_a_const_attribute(self, declared, writer):
@@ -187,3 +190,32 @@ class TestTheFontOfAReadout:
             f"(var z font {value}) (readout r 'a' (font z))"
         )
         assert page.text("r") == "a"
+
+
+@rule("variables", "mtpc-values", "mtpc-containers")
+class TestAVariableThatHoldsAMovement:
+    @pytest.mark.parametrize(
+        ("declared", "effect", "k"),
+        [
+            ("(var v movement m)", "v", 5),
+            ("(var v movement (if f m n))", "v", 7),
+            ("(var v movement (if f m n))", "(in-order (jump f true) v)", 5),
+            ("(var v movement m)", "(in-order (jump v n) v)", 7),
+            ("(var v movement (move k (to 9) (duration 1)))", "v", 9),
+            ("(var v movement (in-order (jump k 3) (jump k (* 2 k))))", "v", 6),
+            ("(list[movement] v {m n})", "v[1]", 7),
+            ("(var v movement|none none)", "(in-order (jump v m) (or? v n))", 5),
+        ],
+    )
+    def test_the_movement_is_executed(self, declared, effect, k):
+        page = live(
+            "(real k 0) (bool f false) (movement m k (to 5) (duration 1))"
+            f"(movement n k (to 7) (duration 1)) {declared} (button b {effect})"
+        )
+        page.press("b")
+        page.wait(1.5)
+        assert page["k"] == k
+
+    def test_its_duration(self):
+        src = "(movement m none (duration 2)) (var v movement m) (real|none d v.duration)"
+        assert live(src)["d"] == 2

@@ -20,6 +20,7 @@ from mathterpiece.middle.types import (
     COMPLEX,
     NONE,
     POINT,
+    STRING,
     UNKNOWN,
     ListT,
     NoRange,
@@ -50,6 +51,9 @@ GROUP_ATTRIBUTES = frozenset(
     """shift shift-x shift-y rotate scale-x scale-y x y pos name length gap align
     fixed-size""".split()
 )
+# The arguments of a view or a control that must be known when compiling (Rules play-rest,
+# mover-signatures and display-signature).
+KNOWN_PARTS = frozenset({("play", "rest"), ("play", "buttons"), ("display", "kind")})
 # The attributes that stand for two containers each (Rule target-containers): a pos is an x and a
 # y, and a shift a shift-x and a shift-y (docs/spec/data-model.md, the part "Objects").
 JOINT = {"pos": ("x", "y"), "shift": ("shift-x", "shift-y")}
@@ -1283,7 +1287,7 @@ class _Writers:
                             x,
                             rules=("writer-guards",),
                         )
-            elif label in ("move", "with-lag", "if"):
+            elif label in ("move", "with-lag", "if") or label == "let" and self.is_movement(x):
                 self.timeline(x, {}, stand_in)
             elif kind in JUMPERS and (
                 isinstance(x, (Ref, *LITERALS)) or label == "." or self.keys_read(x)
@@ -1592,6 +1596,9 @@ class _Writers:
                 key = (id(node), tuple(sorted((k, id(v)) for k, v in args.items())))
                 self.ends[key] = (node, writes, args, self.after_jump.get(id(node)))
             return ([(Fraction(0), d, writes, node)] if writes else []), d
+        if _label(node) == "let" and len(node.items) == 3:
+            # What a name of the let stands for is found through its expression.
+            return self.timeline(node.items[2], defaults, stand_in, args)
         if _label(node) == "if" and len(node.items) == 4:
             taken = self.branch_taken(node, args)
             if taken is not None:
@@ -2163,6 +2170,8 @@ class _Writers:
                     whole,
                     rules=("writable-targets",),
                 )
+            if isinstance(part, StrLit):
+                self.no_const_part(args.get(getattr(whole, "decl", None), whole), part)
             if self.drawn_whole(whole):
                 self.fail(
                     "an object whose attribute is written to must be known when compiling",
@@ -2721,6 +2730,35 @@ class _Writers:
                 node,
                 rules=("records",),
             )
+
+    def no_const_part(self, whole: Node, part: StrLit) -> None:
+        """An attribute that no writer may write to, whatever its object is: one that is const, one
+        that the runtime works out, and one that the .mtpc holds no container for (Rules objects,
+        writable-targets and mtpc-attributes)."""
+        label = part.value
+        if self.prover is None:
+            return
+        t = without_none(self.prover.type_of_node(whole))
+        why = None
+        for each in t.members if isinstance(t, Union) else (t,):
+            each = base(each)
+            kind = each.kind if isinstance(each, Obj) else None
+            if label in ("name", "doc"):
+                why = f"the {label} of an object is const"
+            elif kind in ("movement", "movement-group"):
+                self.fail(
+                    "the duration of a movement is const, so no writer writes to it",
+                    part,
+                    rules=("writable-targets", "movement-duration"),
+                )
+            elif label == "length" and (isinstance(each, ListT) or each == STRING):
+                why = "the length of a list or of a string is the number of its items"
+            elif kind in ("play", "stepper") and label in ("step", "playing"):
+                why = f"the runtime works out the {label} of a {kind}"
+            elif kind in WRITERS and label == "priority" or (kind, label) in KNOWN_PARTS:
+                why = f"the {label} of a {kind} is known when compiling"
+        if why is not None:
+            self.fail(f"{why}, so no writer writes to it", part, rules=("writable-targets",))
 
     def target_ids(self, node: Node, args: dict | None = None) -> list:
         each = self.plain(node, args or {})

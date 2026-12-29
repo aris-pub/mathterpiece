@@ -58,6 +58,7 @@ from mathterpiece.model import (
     FuncDef,
     Model,
     MotifDef,
+    MovementRef,
     Obj,
     ObjRef,
     Param,
@@ -1085,6 +1086,9 @@ class _Lowerer:
                 if isinstance(v, dict) and new.without_none(declared) != new.Obj("font"):
                     # A record is an object, and the variable holds that object.
                     raise NotKnown
+                if _holds_movement(v):
+                    # Only the duration of a movement is known, which is not its value.
+                    raise NotKnown
                 attr.value = new.held(v, declared)
                 # A free variable holds its value until a writer writes another, so only a const
                 # variable, and a bound one whose inputs are all known, has a known value (Rule
@@ -1105,6 +1109,8 @@ class _Lowerer:
                     if e.known:
                         attr.value = new.held(attr.value, declared)
                         self.values[name.decl] = attr.value
+                elif e.op == "movement" and not self.reads(value):
+                    attr.start = e
                 elif e.op in ("rec", "let") and not _reads_any(e):
                     # A record made of values, which a writer may replace (Rule variables).
                     attr.start = e
@@ -1666,6 +1672,8 @@ class _Lowerer:
                 core = core.inner if isinstance(core, old.Maybe) else core.base
             if isinstance(v, dict) and core != old.FONT:
                 # A record stays the namespace object whose fields it reads. A font is a value.
+                raise NotKnown
+            if _holds_movement(v):
                 raise NotKnown
             folded = self.reads(node) or self.reads_const(node)
             if _holds_tags(t):
@@ -3918,6 +3926,8 @@ def _object_value(e: Expr):
         return e.value
     if e.op == "obj":
         return ObjRef(e.args[0])
+    if e.op == "movement" and e.args[0][0] == "named":
+        return MovementRef(e.args[0][1])
     if e.op == "list":
         return [_object_value(x) for x in e.args]
     if e.op == "if" and e.args[0].known and isinstance(e.args[0].value, bool):
