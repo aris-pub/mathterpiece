@@ -642,3 +642,110 @@ class TestTheArgumentsOfAColormap:
         page = live(f"{colors} (colormap m c (positions {{0 4}})) (color v (m 3))")
         page["k"] = "#0000ffff"
         assert page["v"] == "#0000ffff"
+
+
+FREE = "(ratio r 1/3) (int n 9007199254740993) (string k 'a') (color c #'red') "
+CONST = (
+    "(ratio r const@1/3) (int n const@9007199254740993) (string k const@'a')(color c const@#'red') "
+)
+
+
+def in_a_union(src: str, name: str) -> list:
+    """The value of a name with const inputs, then with free ones that the page reads."""
+    return [live(inputs + src)[name] for inputs in (CONST, FREE)]
+
+
+@rule("same-value-at-both-times", "number-types")
+class TestNumbersInAUnion:
+    @pytest.mark.parametrize(
+        "src, value",
+        [
+            ("(ratio|string v r)", Fraction(1, 3)),
+            ("(int|string v n)", 2**53 + 1),
+            ("(ratio|point v (if (> r 0) r [0 1]))", Fraction(1, 3)),
+            ("(ratio|none q none) (ratio|string v (or? q r))", Fraction(1, 3)),
+            ("(func f ((ratio|string q)) q) (ratio|string v (f r))", Fraction(1, 3)),
+            ("(list[ratio|string] v {r 'a'})", [Fraction(1, 3), "a"]),
+            ("(list[ratio]|string v {r n})", [Fraction(1, 3), 2**53 + 1]),
+            ("(real|string v r)", 1 / 3),
+            ("(complex|string v r)", complex(1 / 3)),
+            ("(list[real|string] v {r 1 'a'})", [1 / 3, 1, "a"]),
+            ("(list[ratio|string] q {r 'a'}) (list[real|string] v q)", [1 / 3, "a"]),
+            ("(point|list[ratio] q {r 1}) (point|list[real] v q)", [1 / 3, 1]),
+            ("(ratio|string q r) (string v f'{q}')", "1/3"),
+            ("(real|string q r) (string v f'{q}')", "0.3333333333333333"),
+            ("(complex|string q r) (string v f'{q}')", "0.3333333333333333+0.0i"),
+            ("(list[real|string] q {1 r 'a'}) (string v f'{q}')", "{1.0 0.3333333333333333 a}"),
+        ],
+    )
+    def test_is_held_as_the_type_holds_it(self, src, value):
+        for got in in_a_union(src, "v"):
+            assert (got, type(got)) == (value, type(value))
+
+    def test_a_write(self):
+        page = live(f"{FREE} (ratio|string v 'a') (button b (jump v r))")
+        page.press("b")
+        assert page["v"] == Fraction(1, 3)
+
+
+@rule("equality-by-content", "list-reading", "same-value-at-both-times")
+class TestEqualityWithAUnion:
+    @pytest.mark.parametrize(
+        "expr, value",
+        [
+            ("(= q 1/3)", True),
+            ("(= q r)", True),
+            ("(has? {r 'a'} r)", True),
+            ("(has? {k r} q)", True),
+            ("(has? {k c} k)", True),
+            ("(has? {k c} 'red')", False),
+            ("(index {k c} c)", 1),
+            ("(index {k [0 1]} [0 1])", 1),
+            ("(has? {p} {r 1})", True),
+            ("(has? {{r 1}} p)", True),
+        ],
+    )
+    def test_an_item_of_the_same_kind(self, expr, value):
+        src = f"(ratio|string q r) (list[ratio]|string p {{r 1}}) (bool|int|none v {expr})"
+        assert in_a_union(src, "v") == [value, value]
+
+
+@rule("equality-by-content")
+@pytest.mark.parametrize("other", ["#ff0000", "#f00", "RED"])
+def test_two_strings_that_name_one_color_are_not_equal(other):
+    for form in ("const@", ""):
+        page = live(f"(string k {form}'red') (bool v (= k '{other}')) (bool w (has? {{k}} k))")
+        assert page.values("v", "w") == [False, True]
+
+
+@rule("list-functions", "min-and-max", "same-value-at-both-times")
+class TestListsOfAUnion:
+    """The items of xs are strings and colors, whose kinds a function tells apart."""
+
+    XS = "(list[string|color] xs {k c}) (list[string] ys {k 'bc'}) "
+
+    @pytest.mark.parametrize(
+        "decl, value",
+        [
+            ("(string|color|none v (first xs (fn q (is q color))))", "#ff0000ff"),
+            ("(string|color|none v (max xs (key (fn q (if (is q string) 1 0)))))", "a"),
+            ("(list[string|color] v (sorted xs (fn q (if (is q color) 0 1))))", ["#ff0000ff", "a"]),
+            (
+                "(list[bool] v (map (repeated k 2) (fn ((string|color q)) (is q color))))",
+                [False] * 2,
+            ),
+            ("(list[bool] v (map ys (fn ((string|color q)) (is q string))))", [True, True]),
+            ("(int v (count ys (fn ((string|color q)) (is q string))))", 2),
+            (
+                "(list[bool] v (map (flattened {xs ys}) (fn q (is q color))))",
+                [False, True, False, False],
+            ),
+            (
+                "(string|color|none q (first ys (fn ((string|color x)) (is x string))))"
+                "(bool v (is q string))",
+                True,
+            ),
+        ],
+    )
+    def test_each_item_keeps_its_kind(self, decl, value):
+        assert in_a_union(self.XS + decl, "v") == [value, value]

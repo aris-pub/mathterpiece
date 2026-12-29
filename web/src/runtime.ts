@@ -1212,15 +1212,40 @@ export class Runtime {
   }
 
   private compileForKind(t: Type, e: Expr): Compiled {
-    // An int or a ratio stays exact where no real is expected, such as in a value of an interface.
-    if (this.isExact(e[1])) {
-      const c = this.core(t);
-      const members = typeof c === "object" && "tagged" in c ? c.tagged.map((m) => this.core(m)) : [c];
-      if (!members.includes("real") && !members.includes("complex")) return this.compileExact(e);
-    }
-    const f = this.compile(e);
-    if (this.core(t) === "complex" && this.core(e[1]) !== "complex") return (ctx) => asComplex(f(ctx));
-    return this.holdsReals(t) && this.isExactList(e[1]) ? (ctx) => asReals(f(ctx)) : f;
+    // An int or a ratio stays exact but where a real or a complex is expected, alone, in a list or in a
+    // union.
+    const f = this.compileKept(e);
+    const held = this.numberHeld(t, e[1]);
+    return held ? (ctx) => held(f(ctx)) : f;
+  }
+
+  /** The types that a value of a type may have: the members of a union, and any other type itself. */
+  private members(t: Type): Type[] {
+    const c = this.core(t);
+    return typeof c === "object" && "tagged" in c ? c.tagged.map((m) => this.core(m)) : [c];
+  }
+
+  /**
+   * A function that brings the numbers of a value of the type from into the way that the type t holds
+   * them: an int or a ratio as a real where t holds reals, and each number as a complex where it holds
+   * complexes (docs/spec/evaluation.md, rule number-types). null when the two types hold them the same
+   * way.
+   */
+  private numberHeld(t: Type, from: Type): ((v: unknown) => unknown) | null {
+    const [to, given] = [this.members(t), this.members(from)];
+    const number = given.some((m) => m === "int" || m === "ratio" || m === "real");
+    const own = to.includes("complex") && number ? asComplex : to.includes("real") && number ? toReal : null;
+    const list = (types: Type[]) => types.find((m) => typeof m === "object" && "list" in m) as { list: Type } | undefined;
+    const [toList, fromList] = [list(to), list(given)];
+    const item = toList && fromList ? this.numberHeld(toList.list, fromList.list) : null;
+    if (!own && !item) return null;
+    const held = (v: unknown, point: boolean): unknown => {
+      if (v instanceof Tagged) return item && v.kind === "list" ? new Tagged("list", held(v.value, false)) : v;
+      if (Array.isArray(v)) return item && !point ? v.map(item) : v;
+      return own ? own(v) : v;
+    };
+    // A point is held as a list of two numbers, which stay reals.
+    return (v) => held(v, given.length === 1 && given[0] === "point");
   }
 
   /** The kind that a Tagged value of type t has: "string", "color", "point" or "list", and null for
@@ -1933,15 +1958,52 @@ export class Runtime {
    */
   private compileArgs(name: string, t: Type, exprs: Expr[]): Compiled[] {
     const tagged = exprs.find((x) => this.holdsTags(x[1]));
-    if (tagged === undefined && !this.holdsTags(t)) return exprs.map((p) => this.compileArg(name, exprs, p));
-    return exprs.map((p) => {
+    const functions = exprs.some((x) => this.functionType(x[1])?.func.some((p) => this.holdsTags(p)));
+    if (tagged === undefined && !functions && !this.holdsTags(t)) return exprs.map((p) => this.compileArg(name, exprs, p));
+    const lists = COLLECTIONS.has(name) || name === "somes" || LISTS.has(name);
+    return exprs.map((p, i) => {
       const f = this.compileArg(name, exprs, p);
       let fit: ((v: unknown) => unknown) | null = null;
       if ((name === "=" || name === "!=") && tagged !== undefined) fit = this.fitter(tagged[1], p[1]);
-      else if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) fit = this.fitter(t, p[1]);
-      else if (this.holdsTags(p[1])) fit = untag;
+      else if (this.functionType(p[1])) fit = this.functionFitter(name, exprs, p[1]);
+      else if (lists) {
+        const to = this.listArgument(name, t, exprs, i);
+        fit = to === null ? null : this.fitter(to, p[1]);
+      } else if (this.holdsTags(p[1])) fit = untag;
       return fit ? (ctx: Ctx) => fit(f(ctx)) : f;
     });
+  }
+
+  private functionType(t: Type): { func: Type[]; result: Type } | null {
+    const c = this.core(t);
+    return typeof c === "object" && "func" in c ? c : null;
+  }
+
+  /** The type whose kinds the values of an argument of a list function have, or null for those of the
+   * argument itself. */
+  private listArgument(name: string, t: Type, exprs: Expr[], i: number): Type | null {
+    if (name === "has?" || name === "index") {
+      // The items and what is looked for are compared with the kinds of the one that is a union.
+      const item = this.itemType(exprs[0]![1]);
+      const one = this.holdsTags(item) ? item : exprs[1]![1];
+      return i === 0 ? { list: one } : one;
+    }
+    if (name === "repeated") return i === 0 ? this.itemType(t) : null;
+    if (name === "flattened") return { list: t };
+    if (name === "reduce") return i === 1 ? t : null;
+    // One of the items is the value.
+    if (name === "first" || name === "min-by" || name === "max-by") return this.holdsTags(t) ? { list: t } : null;
+    // The value is a list of items, but for map and the functions that count or test the items.
+    return name !== "map" && this.itemType(t) !== t ? t : null;
+  }
+
+  /** A function that a list function calls takes each item with the kinds of its own parameter. */
+  private functionFitter(name: string, exprs: Expr[], type: Type): ((f: unknown) => unknown) | null {
+    const item = this.itemType(exprs[0]![1]);
+    const given = name === "reduce" ? [exprs[1]![1], item] : [item];
+    const fits = this.functionType(type)!.func.map((p, k) => (given[k] === undefined ? null : this.fitter(p, given[k]!)));
+    if (!fits.some(Boolean)) return null;
+    return (f) => (args: unknown[], frame: Place) => (f as FnValue)(args.map((x, k) => (fits[k] ? fits[k]!(x) : x)), frame);
   }
 
   /** The list functions of docs/spec/builtins.md whose arguments are not all functions. */

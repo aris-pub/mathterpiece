@@ -948,7 +948,8 @@ def _equal(a, b) -> bool:
             return _real(a) == _real(b)
         return Fraction(a) == Fraction(b)
     if isinstance(a, str) and isinstance(b, str):
-        return colors.same(a, b)
+        # A color has one text (mathterpiece/colors.py), and a string is equal by its characters.
+        return a == b
     if any(isinstance(x, tuple) and x[:1] == ("movement",) for x in (a, b)):
         # The value of a movement is its duration alone, which does not tell one from another.
         raise NotKnown
