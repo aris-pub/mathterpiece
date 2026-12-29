@@ -1119,7 +1119,7 @@ class _Resolver:
     def no_own_type(self, name: Node, items: tuple) -> None:
         """An interface, and the parameters of a motif, a variant or an animation, may not name the
         type that they declare, which comes after them (Rule declare-before-use)."""
-        left = [x.items[0] for x in items if isinstance(x, Form) and x.items]
+        left = [y for x in items if isinstance(x, Form) for y in (x.items[0], *x.items[2:])]
         while left:
             x = left.pop()
             if isinstance(x, Form):
@@ -1593,6 +1593,10 @@ class _Resolver:
         self, x: Form, label: str, spec: dict | None, scope: _Scope, as_scope: _Scope
     ) -> Node:
         if label == "as" and as_scope is not scope:
+            if _text(x.items[1]) not in as_scope.names:
+                raise CompileError(
+                    "a listener has one (as N) at most", x.pos, rules=("named-arguments-once",)
+                )
             return Form(
                 (
                     x.items[0],

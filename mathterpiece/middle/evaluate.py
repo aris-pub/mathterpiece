@@ -705,7 +705,10 @@ class Evaluator:
                 if isinstance(args[0], float)
                 else Fraction(args[0])
             )
-            scale = Fraction(10) ** args[1]
+            if args[1] > 400:
+                # No real has a digit so far after the point.
+                return num.clamp(float(x))
+            scale = Fraction(10) ** max(args[1], -400)
             y = x * scale
             r = math.floor(y + Fraction(1, 2)) if y >= 0 else -math.floor(-y + Fraction(1, 2))
             return num.clamp(float(Fraction(r) / scale))

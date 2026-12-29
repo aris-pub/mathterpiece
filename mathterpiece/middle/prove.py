@@ -770,6 +770,8 @@ class _Prover:
         # The values of the foreach names in the copy that builds a name, by the key and
         # the name of the declaration.
         self.copy_values_of: dict[tuple, dict] = {}
+        # The keys of the names that a foreach with no copies declares.
+        self.no_copies: set[int] = set()
         # The keys of the names that an (as N) of a listener binds.
         self.pointers: set[int] = set()
         # The attributes whose range is being worked out from their expressions.
@@ -891,7 +893,13 @@ class _Prover:
                 return Obj("movement", None, ("zero-duration",))
             if id(node) in self.left_ids:
                 keys = self.keys_named(text)
-                return self.named_types.get(keys[0], UNKNOWN) if keys else UNKNOWN
+                if not keys:
+                    self.fail(
+                        f"no declaration of {text!r} comes before this use",
+                        node,
+                        rules=("declare-before-use",),
+                    )
+                return self.named_types.get(keys[0], UNKNOWN)
             return UNKNOWN
         if isinstance(node, Ref):
             return self.named_types.get(node.decl, UNKNOWN)
@@ -1142,6 +1150,10 @@ class _Prover:
         if isinstance(node, RatioLit):
             return node.value
         if isinstance(node, RealLit):
+            if abs(node.value) > num.REAL_LIMIT:
+                self.fail(
+                    "a real literal beyond the number limit, 10^150", node, rules=("number-limit",)
+                )
             return node.value
         if _label(node) == "-" and len(node.items) == 2:
             v = self.known_number(node.items[1])
@@ -1386,6 +1398,13 @@ class _Prover:
                     if _label(x) in ("as", "doc"):
                         continue
                     if label == "animation":
+                        if _label(x) == "foreach":
+                            self.fail(
+                                "the body of an animation is one movement, and a foreach is a body"
+                                " item",
+                                x,
+                                rules=("body-let-foreach", "animation-signature"),
+                            )
                         self.movement_member(x, "the body of an animation")
                     else:
                         self.item(x)
@@ -1456,7 +1475,11 @@ class _Prover:
             for x in node.items[2:]:
                 if any(
                     isinstance(y, Form)
-                    and self.declaration_kind(y) not in (None, "variable", "record")
+                    and (
+                        self.declaration_kind(y) not in (None, "variable", "record")
+                        or y.items
+                        and _nullable_shape(y.items[0]) is not None
+                    )
                     for y in _body_items(x)
                 ):
                     # Rule contexts: a record holds variables, records and palettes.
@@ -1880,6 +1903,18 @@ class _Prover:
         item = _union_of([NONE if t is None else t for t in types])
         count = len(members) if exact else None
         return ListT(union(item, NONE) if any(has_none(m.type) for m in members) else item, count)
+
+    def is_let_of_a_value(self, ref: Ref) -> bool:
+        """Whether a name is that of a let whose value is a literal, and so no container."""
+        v = self.let_values.get(ref.decl)
+        if isinstance(v, Ref):
+            d = self.decls.get(v.decl)
+            held = _strip(without_none(self.types.get(v.decl, UNKNOWN)))
+            if d is not None and d.kind == "variable" and not isinstance(held, (Obj, Union)):
+                # The name stands for the value of the variable, as it does in an expression.
+                return held != UNKNOWN
+            return self.is_let_of_a_value(v)
+        return isinstance(v, (IntLit, RealLit, RatioLit, ComplexLit, StrLit, BoolLit, ColorLit))
 
     def member_attribute(self, m: _Member, label: str) -> Type | None:
         """The type of an attribute of a member of a collection, or None when it has none. The
@@ -2828,6 +2863,15 @@ class _Prover:
             for kind in SHAPE_ATTRIBUTES
             if "value" in (spec := _merged(kind)["named"].get(label, {}))
         }
+        several = [
+            [signature_type(a["type"]) for a in spec["args"]]
+            for kind in SHAPE_ATTRIBUTES
+            if "args" in (spec := _merged(kind)["named"].get(label, {}))
+        ]
+        if several:
+            for t, expected, v in zip(ts, several[0], d.items[1:], strict=False):
+                self.check(t, expected, v, f"the default {label}")
+            return
         if len(ts) != 1 or not wanted:
             return
         expected = union(*(signature_type(w) for w in wanted))
@@ -3849,6 +3893,13 @@ class _Prover:
             over = self.expr(node.items[2])
             name = node.items[1]
             self.foreach_of[name.decl] = node
+            if self.known(node.items[2]) in (0, []) and self.known(node.items[2]) is not False:
+                # What a foreach with no copies declares is not there.
+                self.no_copies |= {
+                    x.items[1].decl
+                    for x in _body_items(node)
+                    if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def)
+                }
             if _number(over) == 0 and not self.loops_read([node.items[2]]):
                 # A count that is too large is an error also when the body is empty.
                 self.copy_values(node, {})
@@ -4834,7 +4885,15 @@ class _Prover:
             v = self.the_evaluator().evaluate(node, {**self.values, **values})
         except BadColor as e:
             self.bad_color(e)
-        except (NotKnown, TooDeep, RecursionError, TypeError, ValueError, ZeroDivisionError):
+        except (
+            NotKnown,
+            TooDeep,
+            RecursionError,
+            TypeError,
+            ValueError,
+            ZeroDivisionError,
+            IndexError,
+        ):
             return NOT_KNOWN
         return NOT_KNOWN if holds_object(v) else v
 
@@ -5926,6 +5985,12 @@ class _Prover:
             return COLOR
         if isinstance(node, Name) and id(node) in self.left_ids:
             return self.left_name(node)
+        if isinstance(node, Ref) and node.decl in self.no_copies:
+            self.fail(
+                f"no declaration of {node.text!r} comes before this use",
+                node,
+                rules=("declare-before-use",),
+            )
         if id(node) in self.name_types:
             return self.name_types[id(node)][1]
         if isinstance(node, Ref):
@@ -6415,8 +6480,9 @@ class _Prover:
         if whole == NONE:
             # Rule none-propagates.
             return NONE
-        if isinstance(whole, Union) and any(isinstance(m, FuncT) for m in whole.members):
-            self.fail("a func has no parts", node, rules=("form-types",))
+        for m in whole.members if isinstance(whole, Union) else ():
+            if isinstance(m, FuncT) or _number(m) in (0, 1, 2) or _strip(m) == BOOL:
+                self.fail(f"a {_strip(m)} has no parts", node, rules=("form-types",))
         if isinstance(whole, FuncT) or _number(whole) in (0, 1, 2):
             if not isinstance(whole, FuncT) or self.known(node.items[2]) != "name":
                 self.fail(f"a {whole} has no parts", node, rules=("form-types",))
@@ -7119,6 +7185,12 @@ class _Prover:
         root = node.items[1]
         while _label(root) == "." and len(root.items) == 3:
             root = root.items[1]
+        if isinstance(root, Ref) and self.is_let_of_a_value(root):
+            self.fail(
+                f"{root.text} stands for a value, and a writer writes to a container",
+                root,
+                rules=("writable-targets",),
+            )
         if isinstance(root, Ref) and root.decl in self.pointers:
             self.fail(
                 f"{root.text} is the place of the pointer, and no container",
@@ -7799,6 +7871,10 @@ class _Prover:
         core = without_none(result)
         if text == "map" and len(args) > 1 and isinstance(args[1], FuncT):
             item = args[1].result
+            taken = args[1].params[0] if args[1].params else UNKNOWN
+            if isinstance(core, ListT) and has_none(xs.item) and not has_none(taken):
+                # An item that is none makes the call of F none (Rule list-functions).
+                return ListT(union(item, NONE), core.length) if item != UNKNOWN else result
             if isinstance(core, ListT) and _rng(without_none(item)) is not None:
                 out = ListT(item, core.length)
                 return union(out, NONE) if has_none(result) else out
@@ -8897,7 +8973,9 @@ def _allows_none(t: Type) -> bool:
 
 def _subst(t: Type, chosen: dict) -> Type:
     if isinstance(t, Letter):
-        return chosen.get(t.name, UNKNOWN)
+        # The items of {} have no type, and the narrowest N is then an int (Rule signature-letters).
+        found = chosen.get(t.name, UNKNOWN)
+        return INT if found == UNKNOWN and t.name == "N" else found
     if isinstance(t, ListT):
         return ListT(_subst(t.item, chosen), t.length)
     if isinstance(t, FuncT):

@@ -230,6 +230,7 @@ export function roundHalfAway(x: number, decimals = 0): number {
   // digits stand for 0.digits * 10^(e + 1); keep the ones before position e + 1 + decimals.
   const keep = Number(exp) + 1 + decimals;
   if (keep < 0) return x < 0 ? -0 : 0;
+  if (keep >= digits.length) return x;
   const head = digits.slice(0, keep).padEnd(keep, "0");
   const up = (digits.charCodeAt(keep) || 48) - 48 >= 5;
   const n = BigInt(head || "0") + (up ? 1n : 0n);

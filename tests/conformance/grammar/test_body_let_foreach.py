@@ -196,7 +196,7 @@ class TestBodyLetForeach:
     @pytest.mark.parametrize(
         "src",
         [
-            "(real k 0) (animation a () (foreach i 2 (move k (to i) (duration 1))))",
+            "(real k 0) (animation a () (in-order (foreach i 2 (move k (to i) (duration 1)))))",
             "(real k 0) (button b (in-order (foreach i 2 (move k (to i) (duration 1)))))",
             "(scene s (circle c (r 1)) (circle d (r 1))) (canvas v (foreach x {c d} x))",
             "(scene s (circle c (r 1))) (canvas v s (let ((k 2)) (foreach x {c} x)))",

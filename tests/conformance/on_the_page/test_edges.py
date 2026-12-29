@@ -423,12 +423,48 @@ class TestSourcesFoundByChangingOthers:
             (("contexts",), "(record p (foreach i 2 (colormap @'m{i}' {#'red'})))"),
             (("contexts",), "(import rand rand) (rand 1 2)"),
             (("name-lookup",), "(rand 1 2)"),
+            (("form-types",), "(int|none k 1) (list[int] v (map {k 2} (fn ((int x)) (+ x 1))))"),
+            (("form-types",), "(scene s (group g (defaults (dash #'red')) (circle c)))"),
+            (("form-types",), "(real k 1) (real v (. (or? {[0 0]} 1) 0))"),
+            (("form-types",), "(list[int] r (sum {}))"),
+            (("declare-before-use",), "(foreach i 2 (real @'a{i}' 1)) (small|string b 1)"),
+            (("declare-before-use",), "(scene s (foreach k 0 (circle c))) (real v c.r)"),
+            (("declare-before-use",), "(int m 1) (animation go ((int v (go))) (jump m v))"),
+            (("animation-signature",), "(real k 0) (animation a () (foreach i 1 (jump k i)))"),
+            (("contexts",), "(record s (circle|none c (r 1)))"),
+            (
+                ("named-arguments-once",),
+                "(scene s) (canvas v s (on-pointermove (as p) (as k) (move none)))",
+            ),
+            (("number-limit",), "(int m 1 (>= 1e400) (<= 3))"),
+            (("writable-targets",), "(real k 0) (let ((e k)) (button b (jump e 2)))"),
+            (("writable-targets",), "(let ((e #'red')) (button b (move e.r (to 1))))"),
+            (("form-template",), "(func f ((real y)) ((fn ((real x)) () x) y))"),
         ],
     )
     def test_is_refused(self, rules, src):
         with pytest.raises((CompileError, ParseError)) as found:
             compile_source(src)
         assert set(rules) & set(found.value.rules), str(found.value)
+
+    def test_none_among_the_items_of_a_map(self):
+        page = live("(int|none k 1) (list[int|none] v (map {k 2} (fn ((int x)) (+ x 1))))")
+        page["k"] = None
+        assert page["v"] == [None, 3]
+
+    def test_a_list_that_holds_a_movement(self):
+        page = live(
+            "(real k 0) (int i 0) (list v {1 (in-order (wait 0.5) (wait 1))})"
+            " (list[movement] ms {(move k (to 1) (duration 2)) (jump k 5)}) (button b ms[1])"
+        )
+        page.press("b")
+        assert page["k"] == 5
+
+    def test_more_places_than_a_real_has(self):
+        page = live("(int n 2) (real v (places 0.123456 (^ 2 60))) (real w (places 0.123456 n))")
+        assert page.values("v", "w") == [0.123456, 0.12]
+        page["n"] = 2**50
+        assert page["w"] == 0.123456
 
     def test_a_parameter_with_conditions_and_no_default(self):
         page = live(

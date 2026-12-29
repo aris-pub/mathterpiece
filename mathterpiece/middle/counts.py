@@ -71,6 +71,8 @@ def _check(node: Node, decls: dict, arity: dict, params: bool = False) -> None:
             _fail("a move takes a target", node)
         if label == "movement" and _declares(node) and len(node.items) < 3:
             _fail("a movement takes a target", node)
+        if label == "fn" and len(node.items) != 3:
+            _fail("a fn is written (fn PARAMS BODY)", node)
         if label == "or?" and len(node.items) < 3:
             _fail("or? is written (or? X D)", node)
         if label in SPECIAL and len(node.items) - 1 != SPECIAL[label][0]:

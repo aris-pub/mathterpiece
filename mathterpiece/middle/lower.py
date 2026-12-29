@@ -34,6 +34,7 @@ from mathterpiece.middle.prove import (
     RANGE_ITEMS,
     SHAPE_ATTRIBUTES,
     _is_condition,
+    _is_movement_type,
     _label,
     _members,
     _Prover,
@@ -585,8 +586,9 @@ class _Lowerer:
             # the prove step, so it is no compile error when it goes deeper than the call depth
             # limit (Rule call-depth-limit): the runtime computes it.
             raise NotKnown from None
-        if holds_object(v):
-            # The .mtpc refers to an object by its id, which lowering writes from the expression.
+        if holds_object(v) or isinstance(v, list) and any(map(_holds_movement, v)):
+            # The .mtpc refers to an object by its id, which lowering writes from the expression,
+            # and it writes a movement as an expression.
             raise NotKnown
         return v
 
@@ -1888,7 +1890,11 @@ class _Lowerer:
                 positional.append(x)
         obj = Obj(kind, _text(name), old.ComponentT(kind), access="page", attrs=attrs)
         self.add(obj, _key(name))
-        movement = next((x for x in positional if _is_movement(x, self)), None)
+        movement = next((x for x in positional if _is_movement(x, self)), None) or next(
+            # A movement that another expression evaluates to, such as an item of a list.
+            (x for x in positional if _is_movement_type(self.prover.type_of_node(x))),
+            None,
+        )
         others = [x for x in positional if x is not movement]
         if movement is not None:
             data["effect"] = self.movement(movement, env)
@@ -3515,6 +3521,12 @@ def _doc(node: Form) -> str | None:
         if _label(x) == "doc" and len(x.items) == 2 and isinstance(x.items[1], StrLit):
             return x.items[1].value
     return None
+
+
+def _holds_movement(v) -> bool:
+    if isinstance(v, list):
+        return any(map(_holds_movement, v))
+    return isinstance(v, tuple) and v[:1] == ("movement",)
 
 
 def _has_closure(v) -> bool:
