@@ -59,7 +59,7 @@
 (list[real] deal (rand.shuffled (map (range 0 n) (fn k (+ k 1.0)))))
 ; How many comparisons each sort has made so far. Neither needs more than n (n - 1) / 2 + n.
 (int most const@(+ (floor (/ (* n (- n 1)) 2)) n))
-(int taken 0 (>= 0))
+(int taken 0 (>= 0) (<= 1000000))
 ; Each sort's state: its first state, on the bars dealt, stepped taken times.
 (list[real] bubble (reduce (range 0 taken) (fresh 0 n deal) (fn ((list[real] s) (int k)) (bubble-step s))))
 (list[real] insertion (reduce (range 0 taken) (fresh 1 1 deal) (fn ((list[real] s) (int k)) (insertion-step s))))

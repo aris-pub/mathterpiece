@@ -227,3 +227,77 @@ class TestTermBox:
         assert page.values(*(f"f.b.{n}" for n in names)) == [None, None, 1, 0, 0]
         page["p"] = 9
         assert page["f.a.padding"] == 9
+
+
+@rule("movement-duration")
+class TestMovementDuration:
+    """The duration of a movement that is chosen while drawing."""
+
+    MOVES = (
+        "(real k 0) (real j 0) (int i 0 (>= 0) (<= 9))"
+        " (movement a k (to 1) (duration 2)) (movement b j (to 1) (duration 6)) (movement c k)"
+    )
+
+    @pytest.mark.parametrize(
+        ("movement", "seconds"),
+        [
+            ("a", 2),
+            ("b", 6),
+            ("c", 0),
+            ("(move k (to 1))", 0),
+            ("(jump k 1)", 0),
+            ("(in-order a b)", 8),
+            ("(at-once a b)", 6),
+            ("(with-lag a b)", 7),
+            ("(with-lag (defaults (lag 0.25)) a b)", 6.5),
+            ("(in-order (rounds 3) a b)", 24),
+            ("(in-order (rounds none) a)", None),
+            ("(in-order (defaults (duration 5)) a (move k (to 1)))", 7),
+            ("(in-order a (at-once (move k (to 2)) (move j (to 2) (duration 1))))", 3),
+            ("(in-order (wait 4) a)", 6),
+        ],
+    )
+    def test_of_each_kind_of_movement(self, movement, seconds):
+        page = live(
+            f"{self.MOVES} (func f ((movement m)) m.duration)"
+            f" (real|none t (let ((ms {{(move j (to 1) (duration 9)) {movement}}})) (f ms[i])))"
+        )
+        assert page["t"] == 9
+        page["i"] = 1
+        assert page["t"] == seconds
+
+    def test_of_an_animation(self):
+        page = live(
+            f"{self.MOVES} (animation swing ((real to)) (in-order (move k (to to)) a))"
+            " (real|none t (let ((ms {a (swing 3)})) ms[i].duration))"
+        )
+        page["i"] = 1
+        assert page["t"] == 2
+
+
+@rule("parameters")
+@rule("members")
+class TestParametersThatHoldObjects:
+    def test_the_members_of_a_group(self):
+        page = live(
+            "(scene s (group g (circle a (x 3)) (circle b (x 5))))"
+            " (func n ((group q)) q.members.length)"
+            " (func xs ((group q)) (map q.members (fn ((shape m)) m.x)))"
+            " (int count (n g)) (list[real] at (xs g))"
+        )
+        assert page.values("count", "at") == [2, [3, 5]]
+        page["a.x"] = 7
+        assert page["at"] == [7, 5]
+
+    def test_a_movement_as_an_argument_of_an_animation(self):
+        page = live(
+            "(real k 0) (animation twice ((movement m)) (in-order m m))"
+            " (button b (twice (move k (from 0) (to 1) (duration 1))))"
+        )
+        page.press("b")
+        page.wait(0.5)
+        assert page["k"] == pytest.approx(0.5)
+        page.wait(1)
+        assert page["k"] == pytest.approx(0.5)
+        page.wait(1)
+        assert page["k"] == 1

@@ -885,6 +885,7 @@ SPECIAL_FORMS = frozenset(
         "free",
         "or?",
         "as",
+        "is",
         "type-of",
         "rec",
         "color-of",

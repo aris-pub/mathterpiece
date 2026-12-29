@@ -18,6 +18,7 @@ from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
 from mathterpiece.middle.evaluate import (
     CONSTANTS,
+    SPECIAL_FORMS,
     BadColor,
     Closure,
     Evaluator,
@@ -311,6 +312,36 @@ def _plain(x):
     return x
 
 
+def _names_used(resolved: Resolved) -> set:
+    """The keys and the built names, as lib.v2, that the forms of a source name, with those that
+    the declarations named there name, at any depth."""
+    declared = {}
+    for stem, forms in zip(resolved.stems, resolved.imported, strict=False):
+        for f in _nested(forms):
+            if isinstance(f, Form) and len(f.items) > 1 and isinstance(f.items[1], Def):
+                declared[f.items[1].decl] = (stem, f)
+    used: set = set()
+    left = [("", f) for f in resolved.forms]
+    built = {id(n) for n in resolved.left}
+    while left:
+        stem, node = left.pop()
+        if isinstance(node, Form):
+            left += [(stem, x) for x in node.items]
+        elif isinstance(node, Ref) and node.decl not in used:
+            used.add(node.decl)
+            if node.decl in declared:
+                left.append(declared[node.decl])
+        elif id(node) in built:
+            text = node.parts[0]
+            used |= {text, f"{stem}.{text}"}
+    return used
+
+
+class Unwritten(Exception):
+    """A fault of the compiler: the prove step accepted an expression that the lowering cannot
+    write. Writing none in its place would make a figure that is wrong with no error."""
+
+
 def _lit(t: old.Type, v) -> Expr:
     return Expr("lit", t, (), known=True, value=v)
 
@@ -374,6 +405,9 @@ class _Lowerer:
         self.evaluator.attribute = self.attribute_value
         # The movements and animations declared at the top level, by the keys of their names.
         self.movements: dict[int, Node] = {}
+        # The movements given to the parameters of an animation or of a function that evaluates to
+        # a movement, by the keys of the parameters.
+        self.given: dict[int, tuple] = {}
         # The types declared with (type …) as rand-seed, or as another such type.
         self.seed_types: set[int] = set()
         self.motifs: dict[int, Form] = {}
@@ -471,16 +505,38 @@ class _Lowerer:
                     # source reads it, named through the file, as lib.hs.
                     self.lazy[f.items[1].decl] = (f, self.prefix)
                 elif _label(f) in ("let", "foreach"):
+                    first = len(self.model.objects)
                     self.item(f, None)
+                    for obj in self.model.objects[first:]:
+                        # An imported variable has the name through its file (Rule
+                        # import-puts-in).
+                        obj.data["imported"] = True
+                        if obj.name is not None and obj.parent is None:
+                            obj.name = self.prefix + obj.name
         self.prefix = ""
         for f in self.resolved.forms:
             self.item(f, None)
         self.mark_folded()
+        self.mark_unused()
         for key, attrs in self.prover.interfaces.items():
             name = key if isinstance(key, str) else TYPE_NAMES.get(key)
             if name is not None:
                 self.model.interfaces[name] = {k: old_type(t) for k, t in attrs.items()}
         return self.model
+
+    def mark_unused(self) -> None:
+        """Marks each declaration in a let or a foreach of an imported file that the source does
+        not use, which the .mtpc leaves out (Rule mtpc-imported-declarations)."""
+        imported = [i for i, o in enumerate(self.model.objects) if "imported" in o.data]
+        if not imported:
+            return
+        keys = {i: k for k, i in self.ids.items()}
+        by_name = {i: name for name, i in self.model.names.items()}
+        used = _names_used(self.resolved)
+        for i in imported:
+            obj = self.model.objects[i]
+            if obj.parent is None and not {keys.get(i), by_name.get(i)} & used:
+                obj.data["unused"] = True
 
     def mark_folded(self) -> None:
         """Gives const to each container whose value is known when compiling (Rule mtpc-folded):
@@ -1964,7 +2020,7 @@ class _Lowerer:
             return self.ids[node.decl]
         try:
             e = self.expr(node, env or {})
-        except (NotKnown, CompileError):
+        except (NotKnown, CompileError, Unwritten):
             return None
         return self.object_of(e)
 
@@ -2077,7 +2133,11 @@ class _Lowerer:
         if not isinstance(node, Form):
             return node
         if _label(node) == "." and len(node.items) == 3:
-            e = self.expr(node, env or {})
+            try:
+                e = self.expr(node, env or {})
+            except Unwritten:
+                # It reads a name that only the rest of the copy gives a value.
+                return node
             return StrLit(e.value, node.pos) if e.known and isinstance(e.value, str) else node
         return Form(tuple(self.with_known_parts(x, env) for x in node.items), node.pos)
 
@@ -2099,8 +2159,8 @@ class _Lowerer:
 
     def movement(self, node: Node, env: dict, of: tuple = ()) -> tuple:
         """A movement as the source writes it, with each argument that it leaves out as None (Rule
-        mtpc-movements): ("move", parts), ("with-lag", parts), ("if", test, a, b), ("named", key)
-        or ("none",). of names the animations that it is a use of."""
+        mtpc-movements): ("move", parts), ("with-lag", parts), ("if", test, a, b), ("named", key),
+        ("expr", e) or ("none",). of names the animations that it is a use of."""
         label = _label(node)
         if label == "let" and len(node.items) == 3:
             return self.movement(_let_body(node), env, of)
@@ -2117,6 +2177,11 @@ class _Lowerer:
             return ("if", test, *branches)
         if isinstance(node, Ref) and node.decl in self.movements:
             return ("named", node.decl)
+        if isinstance(node, Ref) and node.decl in env:
+            held = self.ref(node, self.type_of(node), env)
+            return held.args[0] if held.op == "movement" else ("expr", held)
+        if isinstance(node, Ref) and node.decl in self.given:
+            return self.given[node.decl]
         if isinstance(node, Ref) and node.decl in self.animations:
             node = Form((node,), node.pos)
         if (
@@ -2139,7 +2204,10 @@ class _Lowerer:
             parts = dict.fromkeys(("duration", "ease", "path", "lag"))
             target = self.target(node.items[1], env)
             return ("move", {**parts, "target": target, "to": to, "of": (*of, "dice-roll")})
-        return ("none",)
+        e = self.expr(node, env)
+        if e.op == "movement":
+            return e.args[0]
+        return ("none",) if e.known and e.value is None else ("expr", e)
 
     def move_parts(self, node: Form, env: dict) -> dict:
         named = {_label(x): x for x in node.items[2:] if _label(x)}
@@ -2221,6 +2289,21 @@ class _Lowerer:
                 self.values = saved
         return out
 
+    def makes_movement(self, node: Node) -> bool:
+        """Whether a node is a movement by its form: (move …), (with-lag …), the name of a
+        declared movement or of an animation, or a use of an animation or of a function that
+        evaluates to a movement."""
+        if isinstance(node, Ref):
+            return node.decl in {**self.movements, **self.animations, **self.given}
+        head = node.items[0] if isinstance(node, Form) and node.items else None
+        return (
+            _label(node) in ("move", "with-lag")
+            or isinstance(head, Ref)
+            and head.decl in self.animations
+            or self.gives_movement(node)
+            or _is_dice_roll(node, self)
+        )
+
     def gives_movement(self, node: Node) -> bool:
         """Whether a node is a call of a declared function that evaluates to a movement."""
         head = node.items[0] if isinstance(node, Form) and node.items else None
@@ -2246,7 +2329,11 @@ class _Lowerer:
                 inner[key] = self.expr(args[k], env)
             elif k < len(args):
                 try:
-                    self.values[key] = self.known(args[k], env)
+                    v = self.known(args[k], env)
+                    if isinstance(v, tuple) and v[:1] == ("movement",):
+                        # Its duration is known, and what it does is not a value.
+                        self.given[key] = self.movement(args[k], env)
+                    self.values[key] = v
                 except NotKnown:
                     inner[key] = self.expr(args[k], env)
             elif isinstance(p, Form) and len(p.items) > 2:
@@ -2739,6 +2826,8 @@ class _Lowerer:
             except NotKnown:
                 given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) in FONT_PARTS}
                 return self.font_expr([self.font_part(p, given.get(p), env) for p in FONT_PARTS])
+        if isinstance(node, Ref) and node.decl not in env and self.makes_movement(node):
+            return Expr("movement", t, (self.movement(node, env),))
         if isinstance(node, Ref):
             return self.ref(node, t, env)
         i = None
@@ -2751,7 +2840,7 @@ class _Lowerer:
                 return Expr("read", obj.value.type, (i, None))
             return Expr("obj", obj.type, (i,))
         if not isinstance(node, Form) or not node.items:
-            return _lit(t, None)
+            raise Unwritten(node)
         label = _label(node)
         items = node.items
         root = self.drawn_root(node)
@@ -2823,6 +2912,11 @@ class _Lowerer:
         if label == "or?":
             parts = [self.expr(x, env) for x in items[1:]]
             return Expr("or?", t, tuple(parts))
+        if self.makes_movement(node):
+            return Expr("movement", t, (self.movement(node, env),))
+        if label == "type-of":
+            # Known in the body of a function too, whatever its parameters hold.
+            return _lit(t, self.type_name(items[1]))
         fn = items[0]
         args = [x for x in items[1:] if not _named(x)]
         if isinstance(fn, Ref) and fn.decl in self.rand_names:
@@ -2839,7 +2933,7 @@ class _Lowerer:
             if fn.decl in self.fids or fn.decl in self.evaluator.functions:
                 fid = self.fids.get(fn.decl)
                 if fid is None:
-                    return _lit(t, None)
+                    raise Unwritten(node)
                 f = self.model.functions[fid]
                 parts = [
                     self.argument(x, f.params[k].type if k < len(f.params) else None, env)
@@ -2959,7 +3053,7 @@ class _Lowerer:
             v = self.values.get(node.decl)
             if isinstance(v, tuple) and v[:1] == ("builtin",):
                 return Expr("builtinfunc", t, (RUNTIME_NAMES.get(v[1], v[1]),))
-            return _lit(t, None)
+            raise Unwritten(node)
         obj = self.model.objects[i]
         if obj.kind == "variable":
             if _seed_core(obj.value.type):
@@ -3469,27 +3563,7 @@ def _named(x: Node) -> bool:
         isinstance(x, Form)
         and bool(x.items)
         and isinstance(x.items[0], Name)
-        and _label(x)
-        not in (
-            "if",
-            "let",
-            "fn",
-            "list-of",
-            "point-of",
-            ".",
-            "name",
-            "free",
-            "or?",
-            "as",
-            "type-of",
-            "rec",
-            "color-of",
-            "move",
-            "with-lag",
-            "foreach",
-            # A font with no name, which is a value.
-            "font",
-        )
+        and _label(x) not in SPECIAL_FORMS
     )
 
 
@@ -3673,6 +3747,8 @@ def _reads_any(x) -> bool:
     """Whether an expression of the model reads a container, or calls a function, which may."""
     if isinstance(x, Expr):
         return x.op in ("read", "call", "func", "apply", "random") or _reads_any(x.args)
+    if isinstance(x, dict):
+        return any(_reads_any(y) for y in x.values())
     return isinstance(x, (tuple, list)) and any(_reads_any(y) for y in x)
 
 

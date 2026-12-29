@@ -302,10 +302,12 @@ def sound(doc: dict) -> None:
     }
     free = [at for at, c in containers.items() if "free" in c or "free-from" in c]
     page = any(o["kind"] in PAGE_KINDS for o in doc["objects"])
-    for k in range(ROUNDS if free or page else 1):
+    # A figure with thousands of containers takes seconds a round.
+    rounds = min(ROUNDS, max(3, 5000 // max(len(containers), 1))) if free or page else 1
+    for k in range(rounds):
         chosen = r.sample(free, r.randint(1, len(free))) if k and free else []
         used = None
-        if k > ROUNDS // 2:
+        if k > rounds // 2:
             # The controls and the shapes of the page are used, and the movements run for a while.
             used = _worker.ask(op="use", pick=r.random(), x=r.randint(-9, 9), y=r.randint(-9, 9))
             _worker.ask(op="pass", seconds=r.choice([0, 0.1, 0.7]), step=0.05)

@@ -22,6 +22,8 @@ SPECIAL = {
 }
 # Where the body of each head that is no signature starts.
 BODIES = {"motif": 3, "variant": 3, "animation": 3, "func": 3, "let": 2, "record": 2, "fn": 2}
+# Where the parameters of each head that has them are.
+PARAMETERS = {"motif": 2, "variant": 2, "animation": 2, "func": 2, "fn": 1}
 # The arguments of (A V) that take more than one value, each with the most that it takes.
 SEVERAL = {"dash": 2}
 
@@ -56,12 +58,14 @@ def _head_kind(node: Form) -> str | None:
     return None
 
 
-def _check(node: Node, decls: dict, arity: dict) -> None:
+def _check(node: Node, decls: dict, arity: dict, params: bool = False) -> None:
+    """params: whether the node is a parameter (T N DEFAULT?), which only looks like a declaration
+    when T is a type that is also a head."""
     if not isinstance(node, Form):
         for x in getattr(node, "items", ()):
             _check(x, decls, arity)
         return
-    if node.items:
+    if node.items and not params:
         label = _label(node)
         if label == "move" and len(node.items) < 2:
             _fail("a move takes a target", node)
@@ -94,7 +98,20 @@ def _check(node: Node, decls: dict, arity: dict) -> None:
                 x.pos,
                 rules=("import-puts-in",),
             )
-        _check(x, decls, arity)
+        listed = isinstance(x, Form) and k == PARAMETERS.get(_label(node) or _typed_label(node))
+        if listed:
+            for y in x.items:
+                _check(y, decls, arity, params=True)
+        else:
+            _check(x, decls, arity)
+
+
+def _typed_label(node: Form) -> str | None:
+    """func for (func[R] N PARAMS BODY)."""
+    head = node.items[0] if node.items else None
+    if _label(head) == "type-apply" and head.items[1] == Name(("func",)):
+        return "func"
+    return None
 
 
 def _call(node: Form, decl, arity: dict) -> None:

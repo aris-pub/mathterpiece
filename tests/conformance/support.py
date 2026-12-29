@@ -104,7 +104,8 @@ def raw_mtpc(src: str, path: Path | None = None) -> dict:
 
 
 def same_meaning(written: str, rewrite: str, path: Path | None = None) -> None:
-    """The two sources give the same .mtpc, read as JSON."""
+    """The two sources give the same .mtpc, read as JSON, and a page that runs it."""
+    accepted(written, path)
     assert mtpc(written, path) == mtpc(rewrite, path)
 
 
@@ -180,7 +181,7 @@ def in_folder(folder: Path, files: dict[str, str], main: str) -> Model:
         (folder / name).write_text(text, encoding="utf-8")
     path = folder / "main.mtp"
     path.write_text(main, encoding="utf-8")
-    return compile_source(main, path=path)
+    return accepted(main, path)
 
 
 def name(*parts) -> Name:

@@ -117,6 +117,10 @@ class Resolved:
 
 
 # The keywords of Rule keywords (docs/spec/lexical.md).
+# The heads of the forms of the language that are expressions, and no named arguments.
+EXPRESSION_HEADS = frozenset(
+    """if let fn is as or? rec name type-of list-of point-of color-of move with-lag""".split()
+)
 KEYWORDS = frozenset(
     """scene formula record palette movement circle rect ellipse line triangle polyline polygon
     bezier arc ring text group row column parametric canvas readout display slider button play
@@ -336,6 +340,8 @@ class _Scope:
                     "scene",
                 ):
                     raise CompileError(f"{text!r} reads itself", pos, rules=("self-reference",))
+                if key in self.r.built_imports:
+                    return self.r.left_name(self.r.built_imports[key], pos)
                 return Ref(text, key, pos)
             scope = scope.parent
         if text in BUILTIN_FUNCTIONS or text in CONSTANTS or text in ("concat", "fmt"):
@@ -349,9 +355,7 @@ class _Scope:
         if self.r.built_names:
             # A name built from a string, (name S), is known only once S is: the prove step
             # resolves the names that may be among them (docs/spec/scope.md).
-            left = Name((text,), pos)
-            self.r.left.append(left)
-            return left
+            return self.r.left_name(text, pos)
         raise CompileError(
             f"no declaration of {text!r} comes before this use", pos, rules=("declare-before-use",)
         )
@@ -393,6 +397,8 @@ class _Resolver:
         # expand step.
         self.built_files: set[Path] = set()
         self.built_exports: set[int] = set()
+        # The names imported from such a file by (import F N), as F.N, by their keys.
+        self.built_imports: dict[int, str] = {}
         self.imported: list[tuple] = []
         self.stems: list[str] = []
         self.decls: dict[int, Decl] = {}
@@ -593,6 +599,12 @@ class _Resolver:
         names = {t: k for t, k in scope.names.items() if self.decls[k].kind != "file"}
         self.files[real] = names
         return names
+
+    def left_name(self, text: str, pos: Pos) -> Name:
+        """A name that the prove step looks up among those built from values."""
+        left = Name((text,), pos)
+        self.left.append(left)
+        return left
 
     def importable(self, form: Node, bound: frozenset = frozenset()) -> bool:
         head = _head(form)
@@ -850,6 +862,7 @@ class _Resolver:
             elif built:
                 # The file may declare this name with (name S): the prove step checks it.
                 out.append(scope.add(text, "import", n.pos))
+                self.built_imports[out[-1].decl] = f"{file}.{text}"
             else:
                 raise CompileError(
                     f"{file}.mtp has no name {text!r}", n.pos, rules=("import-declares-names",)
@@ -1672,6 +1685,7 @@ class _Resolver:
                         key.pos,
                         rules=("import-declares-names",),
                     )
+                return self.left_name(f"{whole.text}.{key.value}", node.pos)
             if isinstance(whole, Ref) and self.decls[whole.decl].kind == "scene":
                 k = scope.file.names.get(key.value) if isinstance(key, StrLit) else None
                 inside = k in self.in_scene or self.scene and k not in self.before_scene
@@ -1760,7 +1774,7 @@ class _Resolver:
                 _head(x) in labels
                 or kind == "animation"
                 and _head(x)
-                and not self.callable(x, scope)
+                and (_head(x) in by_label or not self.callable(x, scope))
             ):
                 args.append(self.named_argument(x, scope, by_label.get(_head(x))))
             else:
@@ -1785,4 +1799,8 @@ class _Resolver:
         return Form((fn, *args), node.pos)
 
     def callable(self, x: Form, scope: _Scope) -> bool:
-        return self.kind_of(x.items[0], scope) is not None or _head(x) in BUILTIN_FUNCTIONS
+        return (
+            self.kind_of(x.items[0], scope) is not None
+            or _head(x) in BUILTIN_FUNCTIONS
+            or _head(x) in EXPRESSION_HEADS
+        )

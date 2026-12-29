@@ -382,3 +382,40 @@ class TestAWriteToAnItem:
         assert seen <= {(1, 2), (1, 3), (1, 4), (1, 5)}
         assert (1, 3) in seen
         assert page["xs"] == [1, 5]
+
+
+@rule("may-evaluate-to-none", "expressions-that-evaluate-to-none")
+class TestARangeThatMayBeNone:
+    """A range is none for a gap of 0, a num below 0 and more than 1,000,000 items."""
+
+    @pytest.mark.parametrize(
+        ("declared", "call", "written", "count"),
+        [
+            ("(real g 1)", "(range 0 10 (gap g))", 0, None),
+            ("(real g 1)", "(range 0 10 (gap g))", -1, 0),
+            ("(real g 1)", "(range 0 10 (gap g))", 1e-7, None),
+            ("(int g 1)", "(range 0 10 (num g))", -1, None),
+            ("(int g 1)", "(range 0 10 (num g))", 1000001, None),
+            ("(int g 1)", "(range 0 g)", 1000001, None),
+            ("(int g 1)", "(range 0 g)", 1000, 1000),
+        ],
+    )
+    def test_its_type_includes_none(self, declared, call, written, count):
+        compile_error(f"{declared} (int n (let ((xs {call})) xs.length))")
+        page = live(f"{declared} (int|none n (let ((xs {call})) xs.length))")
+        page["g"] = written
+        assert page["n"] == count
+
+    @pytest.mark.parametrize(
+        ("declared", "call", "written", "count"),
+        [
+            ("(real g 1 (>= 0.5))", "(range 0 10 (gap g))", 0, 20),
+            ("(int g 1 (>= 0) (<= 1000000))", "(range 0 10 (num g))", 5, 5),
+            ("(int g 1 (<= 1000000))", "(range 0 g)", 1000001, 1000000),
+            ("(int g -1 (>= -1000))", "(range 0 g (gap -1))", -2000, 1000),
+        ],
+    )
+    def test_its_type_without_none(self, declared, call, written, count):
+        page = live(f"{declared} (int n (let ((xs {call})) xs.length))")
+        page["g"] = written
+        assert page["n"] == count

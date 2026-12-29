@@ -54,6 +54,18 @@ describe("rule step-states", () => {
     expect(f.k()).toBe(9);
   });
 
+  it("state 0 holds nothing for a jump that is followed by another movement at a later instant", () => {
+    const f = figure(
+      "(stepper p (in-order (with-lag (move k (to 4) (duration 0)) (move j (to 1) (duration 1)) (move k (to 2) (duration 1) (lag 1))) (move k (to 3) (duration 1))))",
+    );
+    f.click("dot-1");
+    pass(2.5);
+    expect(f.k()).toBe(2);
+    f.write("k", 9);
+    f.click("back");
+    expect([f.step(), f.k()]).toEqual([0, 9]);
+  });
+
   it("a to is evaluated when the state is set", () => {
     const f = figure("(stepper p (in-order (move k (to j) (duration 1)) (move k (to 2) (duration 1))))");
     f.write("j", 7);

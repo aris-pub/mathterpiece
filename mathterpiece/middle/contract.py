@@ -73,7 +73,7 @@ class Contract:
         for i, obj in enumerate(self.model.objects):
             while moved and moved[0][1]["at"] <= i:
                 self.plan_movement(moved.pop(0)[0])
-            if self.is_font_part(obj):
+            if self.is_font_part(obj) or "unused" in obj.data:
                 continue
             if self.is_attribute(obj):
                 continue
@@ -82,7 +82,7 @@ class Contract:
         for key, _ in moved:
             self.plan_movement(key)
         for i, obj in enumerate(self.model.objects):
-            if self.is_attribute(obj):
+            if self.is_attribute(obj) and obj.parent in self.place:
                 assert obj.parent is not None
                 self.place[i] = (self.place[obj.parent][0], _last(obj.name))
 
@@ -335,6 +335,8 @@ class Contract:
             return self.expr(a[0]) if a[1] is None else self.part(t, a[0], a[1])
         if op == "spread":
             return self.typed("spread", t, self.expr(a[0]), a[1])
+        if op == "movement":
+            return self.movement(a[0])
         if op == "func":
             return self.function_value(t, a[0])
         if op == "builtinfunc":
@@ -777,6 +779,8 @@ class Contract:
         form, x = m[0], m[1] if len(m) > 1 else None
         if form == "none":
             return self.literal(old.NONE, None)
+        if form == "expr":
+            return self.expr(x)
         if form == "named":
             return ["object", self.t(MOVEMENT), self.movement_ids[x]]
         if form == "if":
@@ -1005,6 +1009,8 @@ def _is_const(t: old.Type) -> bool:
 
 
 def _may_be_none(m: tuple) -> bool:
+    if m[0] == "expr":
+        return isinstance(m[1].type, old.Maybe)
     return m[0] == "none" or m[0] == "if" and any(_may_be_none(b) for b in m[2:4])
 
 

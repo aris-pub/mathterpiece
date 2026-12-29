@@ -23,7 +23,7 @@ from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
 from mathterpiece.middle.counts import check_counts
 from mathterpiece.middle.depth import Depths, is_deep, is_fn
-from mathterpiece.middle.evaluate import BadColor, ObjectValue, fmt, known_color
+from mathterpiece.middle.evaluate import SPECIAL_FORMS, BadColor, ObjectValue, fmt, known_color
 from mathterpiece.middle.latex import latex_problem
 from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.resolve import (
@@ -175,12 +175,14 @@ def prover(resolved: Resolved) -> _Prover:
     p = _Prover(resolved.decls)
     p.left_ids = {id(n) for n in resolved.left}
     p.through_scene = {id(n) for n in resolved.through_scene}
-    for forms in resolved.imported:
+    stems = resolved.stems or ("",) * len(resolved.imported)
+    for stem, forms in zip(stems, resolved.imported, strict=True):
         # Each file has its own names (Rule names-from-values).
         p.name_scopes, p.scene_names = [{}], set()
         for f in forms:
             p.listener_places(f)
             p.item(f)
+        p.file_names[stem] = p.name_scopes[0]
     p.name_scopes, p.scene_names = [{}], set()
     for f in resolved.forms:
         p.top_level(f)
@@ -758,6 +760,8 @@ class _Prover:
         # the declaration, the values of the parameters for which it is declared, and its place
         # among the copies of the foreach being proved, or None for a name declared before them.
         self.name_scopes: list[dict[str, list]] = [{}]
+        # The names of each imported file, by the name of the file.
+        self.file_names: dict[str, dict[str, list]] = {}
         # The names among those of the top level that the scene declares, and whether the body of
         # a motif or a variant is being proved.
         self.scene_names: set[str] = set()
@@ -1117,6 +1121,15 @@ class _Prover:
             for x in node.items[1:]:
                 if isinstance(x, Def):
                     self.declare_name(x)
+                    self.built_import(node.items[1], x)
+
+    def built_import(self, file: Node, name: Def) -> None:
+        """Rule import-declares-names, for a name that the file may build from a value."""
+        stem = file.parts[0] if isinstance(file, Name) else file.text
+        if self.decls[name.decl].kind == "import" and not self.keys_named(f"{stem}.{name.text}"):
+            self.fail(
+                f"{stem}.mtp has no name {name.text!r}", name, rules=("import-declares-names",)
+            )
 
     @staticmethod
     def has_no_name(node: Node) -> bool:
@@ -3771,6 +3784,18 @@ class _Prover:
                     )
             elif over == UNKNOWN:
                 self.types[name.decl] = UNKNOWN
+            elif (
+                isinstance(without_none(over), ListT)
+                and not self.compile_time(node.items[2])
+                and self.list_bound(node.items[2])[0] is None
+            ):
+                # A range with no bound may hold too many items, and is then none.
+                self.fail(
+                    "a foreach over a list whose length is known only while drawing needs an"
+                    " upper bound",
+                    node.items[2],
+                    rules=("foreach-bounded-length",),
+                )
             else:
                 # Rules foreach-count and foreach-copies: a foreach runs over an int or a list.
                 self.fail(
@@ -4714,14 +4739,25 @@ class _Prover:
             if keys:
                 break
             keys = [k for k, ps, _ in scope.get(text, ()) if _consistent(ps, params)]
+        if not keys and "." in text:
+            # F.N, for a name N that the file F builds from a value (Rule import-puts-in).
+            stem, rest = text.split(".", 1)
+            entries = self.file_names.get(stem, {}).get(rest, ())
+            keys = [k for k, ps, _ in entries if _consistent(ps, params)]
         return list(dict.fromkeys(keys))
 
     def named(self, text: str, at: Node, index: dict, params: dict, left: bool = False) -> Type:
         """The type of the object named text, declared before the node at (Rule
         names-from-values). A text with dots names a member, as d1.c."""
         first, *rest = text.split(".")
+        own = [k for k in self.keys_named(first) if self.decls[k].kind != "file"]
+        if first in self.file_names and rest and not own:
+            first, rest = f"{first}.{rest[0]}", rest[1:]
         steps = self.place_of(at)
         keys = self.keys_named(first, params, _place(steps, index) if steps is not None else None)
+        if not keys and first not in self.name_scopes[-1] and "." in first:
+            stem, name = first.split(".", 1)
+            self.fail(f"{stem}.mtp has no name {name!r}", at, rules=("import-declares-names",))
         if not keys and left:
             self.fail(
                 f"no declaration of {text!r} comes before this use",
@@ -6096,6 +6132,8 @@ class _Prover:
             self.expr(x)
         if id(node) in self.unnamed:
             return _object_type(label)
+        if label == "opt":
+            self.fail("(opt …) is no expression", node, rules=("contexts",))
         if label in NOT_HEADS or label in DECLARED_ONLY or label in PAGE_KINDS:
             self.fail(f"a {label} is declared, and is no expression", node, rules=("contexts",))
         if label in SHAPE_ATTRIBUTES or label in ("scene", "formula", *DRAWN_VIEWS):
@@ -6107,7 +6145,7 @@ class _Prover:
         # A head in left_ids is a name that a copy of a foreach may declare.
         built = id(fn) in self.left_ids and self.keys_named(label)
         if label is not None and label not in PARTS_OF_FORMS and not built:
-            self.fail(f"({label} …) is no expression", node, rules=("contexts",))
+            self.fail("(opt …) is no expression", node, rules=("contexts",))
         return UNKNOWN
 
     def declared_attribute(self, node: Form, label: str) -> Type:
@@ -6525,6 +6563,9 @@ class _Prover:
         ):
             # Where the frame of a group moves it (Rule drag-group-shift).
             t = POINT
+        elif whole == Obj("group") and label == "members":
+            # A group given to a parameter, whose members are not known here (Rule members).
+            t = ListT(Obj("shape"))
         elif (
             isinstance(whole, Obj)
             and whole.kind in ("group", "row", "column")
@@ -7463,7 +7504,32 @@ class _Prover:
         item = INT if ints and gap_int and "num" not in named else REAL
         core = without_none(result)
         length = core.length if isinstance(core, ListT) else None
-        return ListT(item, length)
+        out = ListT(item, length)
+        return union(out, NONE) if self.range_may_be_none(args, named) else out
+
+    def range_may_be_none(self, args: list[Type], named: dict) -> bool:
+        """Whether the ranges of the arguments of a range, each taken on its own, hold values for
+        which it evaluates to none: a gap of 0, a num below 0, or too many items (Rules
+        may-evaluate-to-none and expressions-that-evaluate-to-none)."""
+
+        def ends(t: Type):
+            return _rng(without_none(t))
+
+        if "num" in named:
+            r = ends(self.expr(named["num"].items[1]))
+            return r is None or r[0] < 0 or r[1] > RANGE_ITEMS
+        ranges = [ends(a) for a in args[:2]]
+        if len(ranges) < 2 or None in ranges:
+            return True
+        (lo, lo_end), (hi, hi_end) = ((Fraction(r[0]), Fraction(r[1])) for r in ranges)
+        gap = ends(self.expr(named["gap"].items[1])) if "gap" in named else (1, 1)
+        if gap is None or rg.holds(gap, 0):
+            return True
+        # The smallest gap from the first end to the second, away from 0, gives the most items.
+        way, least = (
+            (hi_end - lo, Fraction(gap[0])) if gap[1] > 0 else (lo_end - hi, -Fraction(gap[1]))
+        )
+        return way > 0 and (least <= 0 or way > RANGE_ITEMS * least)
 
     def with_item_ranges(self, text: str, result: Type, args: list[Type]) -> Type:
         """The ranges of the items of the result of a list function (Rule list-functions): the
@@ -7475,8 +7541,8 @@ class _Prover:
             ends = [_rng(without_none(a)) for a in args[:2]]
             core = without_none(result)
             if all(e is not None for e in ends) and _number(_strip(core.item)) in (0, 1, 2):
-                item = _ranged(_strip(core.item), rg.hull(*ends))
-                return ListT(item, core.length)
+                out = ListT(_ranged(_strip(core.item), rg.hull(*ends)), core.length)
+                return union(out, NONE) if has_none(result) else out
             return result
         xs = without_none(args[0]) if args else None
         if not isinstance(xs, ListT):
@@ -7613,25 +7679,7 @@ class _Prover:
             and isinstance(x.items[0], Name)
             # No named argument of a call has the name of a type.
             and _label(x) not in BUILTIN_TYPE_NAMES
-            and _label(x)
-            not in (
-                "if",
-                "let",
-                "fn",
-                "list-of",
-                "point-of",
-                ".",
-                "name",
-                "free",
-                "or?",
-                "as",
-                "type-of",
-                "rec",
-                "color-of",
-                "move",
-                "with-lag",
-                "foreach",
-            )
+            and _label(x) not in SPECIAL_FORMS
         )
 
     def propagate(self, result: Type, args: list[Type]) -> Type:
