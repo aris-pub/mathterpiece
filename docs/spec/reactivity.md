@@ -132,9 +132,10 @@ This rule exists so that the movement of a listener can read the position of the
 ```{rule} pointer-binding
 `(as N)` in a listener of {numref}`listener-signatures` makes `N` a {term}`binding` in the movement
 of the listener. The value of `N` is the position of the pointer when the movement starts, as a
-point in the coordinates in which the position of the source is measured: the runtime draws the
-source under the pointer when that point is its position. The point for a group is in the
-coordinates of its `shift` ({numref}`drag-group-shift`). The point for an `on-pointermove` without a
+point in the coordinates in which the listener writes the position of the source
+({numref}`point-writes`): the runtime draws the source under the pointer when the listener writes
+that point to its position. The point for a group is in the coordinates of its `shift`
+({numref}`drag-group-shift`). The point for an `on-pointermove` without a
 source is in the coordinates of the scene ({numref}`coordinates`). No other expression reads the
 position of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source
 is a term is a {term}`compile error`. In an `on-drag`, the value of `N` is instead the position of the
@@ -146,8 +147,7 @@ the disk does not jump to the pointer: the offset between the two stays the same
 drag. `(on-drag p (as ptr) (move a (to ptr.x) (duration 0)))` writes the x of the position that `p`
 would have to `a` at each motion of the pointer, and
 `(on-click board (as pointer) (move marker.pos (to pointer) (duration 0.3)))` moves a marker to the
-point where the reader clicked, when `board` and `marker` are in one {term}`collection` and have no
-frame of their own.
+point where the reader clicked, also when `board` and `marker` are in different groups.
 
 This rule exists to define the shape on which an event of the pointer happens.
 

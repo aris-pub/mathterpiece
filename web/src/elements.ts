@@ -1384,7 +1384,7 @@ export class MtpPlay extends MtpPart {
     const go = (j: number) => {
       if (!usable(rt, id)) return;
       moves(rt, id, this);
-      player = playerFor(rt, obj);
+      player = layout.follow(playerFor(rt, obj));
       starts.started(j + 1);
       scheduler.start(player, this, how, j, () => layout.setState(j));
       this.refresh();
@@ -1533,7 +1533,7 @@ export class MtpPlay extends MtpPart {
         h.moved = true;
         dragging = true;
         moves(rt, id, this);
-        player = playerFor(rt, obj);
+        player = layout.follow(playerFor(rt, obj));
         scheduler.scrub(player, this, how, () => {
           h.cut = true;
           dragging = false;
@@ -1659,7 +1659,7 @@ export class MtpStepper extends MtpPart {
     const go = (i: number) => {
       if (!usable(rt, id) || i < 1 || i > n) return;
       moves(rt, id, this);
-      player = playerFor(rt, obj);
+      player = layout.follow(playerFor(rt, obj));
       player.holdFrom(i);
       starts.started(i);
       scheduler.start(player, this, how, i - 1, () => layout.setState(i - 1), all[i - 1]!.end);
@@ -1835,7 +1835,7 @@ function targetType(rt: Runtime, target: Target[]): Type {
 
 /** The values of the containers of a target, those of an entry that does not exist left out. */
 function valuesOf(rt: Runtime, target: Target[]): unknown[] {
-  return containersOf(rt, target).flatMap(([id, attr]) => (rt.exists(id) ? [rt.value(id, attr)] : []));
+  return containersOf(rt, target).flatMap(([id, attr]) => (rt.exists(id) ? [rt.outside(id, attr)] : []));
 }
 
 /** The numbers held by the containers of a target. */
@@ -1871,7 +1871,7 @@ function sharedValue(rt: Runtime, target: Target[]): unknown {
 function jumpTo(rt: Runtime, scheduler: Scheduler, source: object, writer: Obj, target: Target[], v: unknown): boolean {
   return scheduler.instant(source, howOf(writer, true), () =>
     rt.together(() => {
-      for (const [id, attr] of target) rt.write(id, attr, guarded(rt, writer.guards ?? [], id, attr, v));
+      for (const [id, attr] of target) rt.writeOutside(id, attr, guarded(rt, writer.guards ?? [], id, attr, v));
     }),
   );
 }
@@ -2603,9 +2603,9 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
     scheduler.instant(part, howOf(obj, true), () =>
       rt.together(() => {
         for (const [h, attr] of containersOf(rt, target)) {
-          const now = rt.value(h, attr);
+          const now = rt.outside(h, attr);
           const held = Array.isArray(now) ? now : [];
-          if (!held.some((x) => equal(x, v))) rt.write(h, attr, toggled(i, held));
+          if (!held.some((x) => equal(x, v))) rt.writeOutside(h, attr, toggled(i, held));
         }
       }),
     );

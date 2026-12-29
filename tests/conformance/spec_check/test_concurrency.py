@@ -97,7 +97,9 @@ class TestTargetsThatShareAContainer:
             ("d.opacity (to 0)", "d.p.opacity (to 1)", "d.p.opacity d.u.opacity", [0.75, 0.5]),
             ("l.x (to 2.5)", "l.from.y (to 2)", "l.from l.to", [[2, 1], [3, 0]]),
             ("l.x (to 2.5)", "l.from.x (to -1)", "l.from l.to", [[0, 0], [2, 0]]),
-            ("g.shift (to [2 2])", "a.x (to 2)", "g.shift-x a.x", [2, 1]),
+            # g has moved by 1 when y starts, so a holds 1 at the x 2 of the scene, and 0.5 halfway
+            # (Rule point-writes).
+            ("g.shift (to [2 2])", "a.x (to 2)", "g.shift-x a.x", [2, 0.5]),
         ],
     )
     def test_of_equal_priority(self, first, second, names, values):

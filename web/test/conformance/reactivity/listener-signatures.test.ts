@@ -61,7 +61,7 @@ describe("rule listener-signatures: the movement of an on-drag or an on-pointerm
     const p = page(source(`(on-drag d (as p) ${GROUP})`));
     p.send("d", "pointerdown", 5, -5);
     p.send(null, "pointermove", 6, -7);
-    expect([p.v("k"), p.v("j")]).toEqual([1, 2]);
+    expect([p.v("k"), p.v("j")]).toEqual([6, 7]);
   });
 
   it("an on-pointermove with a group of two moves writes both targets at each motion", () => {
