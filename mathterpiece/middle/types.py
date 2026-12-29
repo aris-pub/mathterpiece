@@ -228,6 +228,16 @@ def _with_known_items(types: list[Type]) -> list[Type]:
     ]
 
 
+def is_ratio(t: Type) -> bool:
+    """Whether the values of a type, but for none, are ratios."""
+    while isinstance(t, (Refined, NoRange)):
+        t = t.base
+    if isinstance(t, Union):
+        rest = [m for m in t.members if m != NONE]
+        return len(rest) == 1 and is_ratio(rest[0])
+    return t == Prim("ratio")
+
+
 def held(v, t: Type):
     """A value as a value of the type t is held (Rule number-types): an int or a ratio that goes
     where a real is expected is held as the nearest real, also in a list and in a union, and a

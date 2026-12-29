@@ -7763,8 +7763,6 @@ class _Prover:
             # A known int may have no text by a spec that others have, such as c.
             example = Fraction(value) if rank == 1 else value
         try:
-            if rank == 0 and s[-1:] not in tuple("eEfFgG%"):
-                format(example, s)
             fmt(example, s)
         except (ValueError, OverflowError, ArithmeticError):
             self.fail(f"{s!r} is no format spec for {t}", spec, rules=("string-functions",))

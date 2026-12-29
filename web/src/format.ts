@@ -217,9 +217,7 @@ export function format(value: unknown, spec: string, kind: Kind): string {
   if (typeof value !== "number" && !isBig(value)) throw new Error(`cannot format ${String(value)}`);
   const negative = value instanceof Ratio ? value.num < 0n : value < 0 || Object.is(value, -0);
   const align = f.align || (f.zeros ? "=" : ">");
-  // A ratio that is whole is shown as an int where no precision and no type of a real is given.
-  const whole = kind === "int" || (kind === "ratio" && f.precision === undefined && !(value instanceof Ratio) && Number.isInteger(toReal(value)));
-  if (whole && (f.type === "" || INTS.includes(f.type))) {
+  if (kind === "int" && (f.type === "" || INTS.includes(f.type))) {
     if (f.precision !== undefined) throw new Error("an int cannot take a precision");
     const n = typeof value === "bigint" ? value : BigInt(Math.round(Number(value)));
     const base = { b: 2, o: 8, x: 16, X: 16 }[f.type as "b"] ?? 10;
@@ -232,8 +230,8 @@ export function format(value: unknown, spec: string, kind: Kind): string {
     return pad(body, sign, f.width, f.fill, align);
   }
   if (f.type !== "" && "bcdoxX".includes(f.type)) throw new Error(`format spec ${JSON.stringify(spec)} needs an int`);
-  // An int or a ratio has an exact value where a type is given. With no type, a ratio is shown as a real.
-  const exact = kind === "int" || (kind === "ratio" && f.type !== "" && f.type !== "n");
+  // An int and a ratio are rounded from their exact values.
+  const exact = kind === "int" || kind === "ratio";
   const x = toReal(value) as number;
   const [n, d] = exact ? parts(value as Exact) : sizeOf(x);
   const [sign, body] = digits([n < 0n ? -n : n, d], negative, f, f.sign, true, pyStr(Math.abs(x)));

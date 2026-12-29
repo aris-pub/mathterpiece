@@ -15,12 +15,6 @@ SPEC = re.compile(
 WHOLE = re.compile(r"\d+")
 
 
-def takes_precision(spec: str) -> bool:
-    """Whether a format spec with no type of an int has a precision."""
-    m = SPEC.fullmatch(spec)
-    return m is not None and m["precision"] is not None
-
-
 def format_real(d: Decimal, spec: str) -> str:
     """The text of a decimal by a format spec with a type of a real, or with a precision."""
     m = _parts(spec)

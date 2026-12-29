@@ -102,12 +102,22 @@ class TestFormatOnThePage:
         compile_error("(string v f'{1234567:c}')")
 
     @rule("same-value-at-both-times")
-    @pytest.mark.parametrize("x", [Fraction(1, 3), Fraction(4), 2.0])
-    @pytest.mark.parametrize("spec", [">8", ".3", "n", "08"])
-    def test_a_spec_without_a_type_of_a_real(self, x, spec):
-        given = ("ratio", lit(x)) if isinstance(x, Fraction) else number(x)
-        folded, page = both(f"(fmt x '{spec}')", "string", x=given)
-        assert folded == page
+    @pytest.mark.parametrize(
+        "x, spec, text",
+        [
+            (Fraction(4), ">8", "     4.0"),
+            (Fraction(4), "", "4"),
+            (Fraction(4), ".3", "4.0"),
+            (Fraction(1, 8), "08", "0000.125"),
+            (Fraction(1234567), "n", "1.23457e+06"),
+            # A real would be 0.5, which has fewer digits.
+            (Fraction(10**17 + 1, 2 * 10**17), ".17f", "0.50000000000000001"),
+            (Fraction(10**17 + 1, 2 * 10**17), ".18", "0.500000000000000005"),
+        ],
+    )
+    def test_a_ratio_is_formatted_from_its_exact_value_as_a_real(self, x, spec, text):
+        given = ("ratio", lit(x))
+        assert both(f"(fmt x '{spec}')", "string", x=given) == (text, text)
 
     def test_the_sign_of_a_number_that_is_rounded_to_0(self):
         assert both("(fmt x '.1f')", "string", x=number(-0.04)) == ("-0.0", "-0.0")

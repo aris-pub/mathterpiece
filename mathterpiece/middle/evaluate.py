@@ -17,9 +17,9 @@ from fractions import Fraction
 from mathterpiece import colors
 from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
-from mathterpiece.middle.format import format_complex, format_real, takes_precision
+from mathterpiece.middle.format import format_complex, format_real
 from mathterpiece.middle.resolve import Def, Ref
-from mathterpiece.middle.types import ListT, Refined, Type, held
+from mathterpiece.middle.types import ListT, Refined, Type, held, is_ratio
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -417,6 +417,12 @@ class Evaluator:
                 named[_label(x)] = [self.evaluate(v, env) for v in x.items[1:]]
             else:
                 args.append(self.evaluate(x, env))
+        if fn == ("builtin", "fmt") and len(args) == 2 and type(args[0]) is int and self.type_at:
+            t = self.type_at(items[1])
+            if t is not None and is_ratio(t):
+                # A ratio that is whole is formatted as a real is, and not as an int (Rule
+                # string-functions).
+                args[0] = Fraction(args[0])
         v = self.apply(fn, args, named)
         head = getattr(items[0], "text", None)
         if self.modular is None or head not in ("+", "-"):
@@ -981,8 +987,7 @@ def fmt(x, spec: str | None = None) -> str:
         return _literal(x)
     if isinstance(x, str):
         return format(x, spec)
-    if isinstance(x, int) and spec[-1:] not in tuple("eEfFgG%") and not takes_precision(spec):
-        # A precision with no type is refused for an int, and a ratio that is whole takes it.
+    if isinstance(x, int) and spec[-1:] not in tuple("eEfFgG%"):
         return format(x, spec)
     if isinstance(x, complex):
         # An error where Python has one.
@@ -993,7 +998,7 @@ def fmt(x, spec: str | None = None) -> str:
         if "." not in spec and spec[-1:] not in tuple("eEfFgGn%"):
             # With neither a type nor a precision, Python gives every digit of a real.
             return format(float(x), spec)
-    if isinstance(x, Fraction) and spec[-1:] in tuple("eEfFgG%"):
+    if isinstance(x, Fraction):
         with localcontext() as exact:
             exact.prec = 1500
             d = Decimal(x.numerator) / Decimal(x.denominator)
@@ -1009,7 +1014,7 @@ def _literal(x) -> str:
     if isinstance(x, int):
         return str(x)
     if isinstance(x, Fraction):
-        return f"{x.numerator}/{x.denominator}"
+        return str(x)
     if isinstance(x, float):
         return repr(x)
     if isinstance(x, complex):
