@@ -89,7 +89,7 @@ from mathterpiece.nodes import (
     RealLit,
     StrLit,
 )
-from mathterpiece.parse import parse
+from mathterpiece.parse import parse, valid_name_part
 
 BUILTIN_TYPE_NAMES: dict[str, Type] = {
     "int": INT,
@@ -322,6 +322,13 @@ def _of_both(a: Type, b: Type) -> Type:
     if out is None:
         return union(a, b)
     return union(out, NONE) if has_none(a) or has_none(b) else out
+
+
+def _term_form(x: Node) -> bool:
+    """Whether an item of the body of a formula is the form of a term or its exists-when."""
+    return (
+        _label(x) == "term" and len(x.items) > 1 or _label(x) == "exists-when" and len(x.items) == 3
+    )
 
 
 def _all_forms(items):
@@ -2716,9 +2723,16 @@ class _Prover:
                         node.items[2],
                         rules=("formula-terms",),
                     )
+                wrong = next((m for m in marks if not valid_name_part(m)), None)
+                if wrong is not None:
+                    self.fail(
+                        f"{wrong!r} is not a name, so no term has it: a name is a letter, then"
+                        " letters, digits and hyphens, and is not true, false or none",
+                        node.items[2],
+                        rules=("formula-terms", "name-characters"),
+                    )
                 self.can_be_typeset(tex, node.items[2])
                 self.formula_marks[node.items[1].decl] = set(marks)
-                self.term_forms(node, tex)
         if kind == "scene":
             if self.scenes:
                 self.fail("a source has one scene (Rule the-scene)", node, rules=("the-scene",))
@@ -2738,13 +2752,16 @@ class _Prover:
             self.view = node
         if kind == "formula":
             self.open_scope()
-            if len(node.items) > 2 and not isinstance(node.items[2], StrLit):
+            if len(node.items) > 2:
                 self.formula_terms(node.items[2])
+                self.terms_that_may_be_absent(node)
         before = set(self.name_scopes[0])
         if kind == "scene":
             self.before_scene = before
         try:
             self.object_items(node, kind, nullable, sig_start=start)
+            if kind == "formula" and len(node.items) > 2:
+                self.term_forms(node)
         finally:
             if kind == "scene":
                 self.scene_names |= set(self.name_scopes[0]) - before
@@ -2763,27 +2780,60 @@ class _Prover:
         if problem is not None:
             self.fail(f"this LaTeX cannot be typeset: {problem}", node, rules=("formula-latex",))
 
-    def term_forms(self, node: Form, tex: str) -> None:
+    def term_named(self, node: Node) -> str | None:
+        """The name of the term in a (term N …) or an (exists-when N C), written as a name or as a
+        name string whose text is known in the copy at hand."""
+        if _label(node) == "name" and len(node.items) == 2:
+            s = node.items[1]
+            text = self.evaluate_in(s, self.with_lets(s, {}))
+            return text if isinstance(text, str) else None
+        return getattr(node, "text", None)
+
+    def marked_terms(self, node: Form) -> dict:
+        """The terms that the string of a formula marks, by their names."""
+        tex = self.known(node.items[2])
+        return {m.name: m for m in marks_of(tex if isinstance(tex, str) else "")}
+
+    def term_copies(self, node: Form):
+        """The (term N …) and the (exists-when N C) of the body of a formula, each with the name N,
+        with each let and foreach replaced by its items (Rule body-let-foreach)."""
+        body = [x for x in node.items[3:] if any(map(_term_form, _all_forms([x])))]
+        for x in filter(_term_form, self.body_copies(body)):
+            yield x, self.term_named(x.items[1])
+
+    def terms_that_may_be_absent(self, node: Form) -> None:
+        """The type of a term that has an exists-when, and of each term that it holds, includes none
+        (Rule term-exists)."""
+        marks = self.marked_terms(node)
+        absent = self.absent_terms.setdefault(getattr(node.items[1], "decl", None), set())
+        todo = [marks.get(n) for x, n in self.term_copies(node) if _label(x) == "exists-when"]
+        while todo:
+            mark = todo.pop()
+            if mark is not None:
+                absent.add(mark.name)
+                todo += mark.holds
+        for name in absent:
+            for key, _, _ in self.name_scopes[-1].get(name, ()):
+                self.types[key] = union(Obj("term"), NONE)
+
+    def term_forms(self, node: Form) -> None:
         """A formula has at most one form for each term, and a term that holds other terms takes no
-        string (Rules terms and term-text)."""
-        marks = {m.name: m for m in marks_of(tex)}
+        string (Rules terms and term-text). The forms in each copy of a foreach count too."""
+        # A foreach may count with a variable of the body, whose type is known only now.
+        self.terms_that_may_be_absent(node)
+        marks = self.marked_terms(node)
         seen: set = set()
-        absent: set = set()
-        for x in _all_forms(node.items[3:]):
-            if _label(x) == "exists-when" and len(x.items) == 3:
-                # The term, and the terms that it holds, may not exist (Rule term-exists).
-                todo = [marks.get(getattr(x.items[1], "text", None))]
-                while todo:
-                    mark = todo.pop()
-                    if mark is not None:
-                        absent.add(mark.name)
-                        todo += mark.holds
-            if _label(x) != "term" or len(x.items) < 2:
+        for x, name in self.term_copies(node):
+            label = _label(x)
+            if (label, name) in seen:
+                self.fail(
+                    f"the term {name} has two {label} forms",
+                    x,
+                    rules=("terms",) if label == "term" else ("term-exists", "exists-when"),
+                )
+            seen.add((label, name))
+            if label == "exists-when":
                 continue
-            name = getattr(x.items[1], "text", None)
-            if name in seen:
-                self.fail(f"the term {name} has two forms", x, rules=("terms",))
-            seen.add(name)
             named = _merged("term")["named"]
             text = next((y for y in x.items[2:] if _label(y) not in named), None)
             shown = self.known(text) if text is not None else None
@@ -2795,7 +2845,6 @@ class _Prover:
                     text,
                     rules=("term-text",),
                 )
-        self.absent_terms[node.items[1].decl] = absent
 
     def source_in_view(self, node: Form) -> None:
         """Rule listeners-in-views: a listener on a shape is in a canvas, and one on a term is in a
@@ -2911,8 +2960,15 @@ class _Prover:
             )
 
     def formula_terms(self, string: Node) -> None:
-        """The terms of a formula whose string is not written as a literal, which the rewrite
-        step left to the prove step (Rule formula-terms)."""
+        """The terms of a formula, for the names built from strings. The resolve step declares
+        those of a string literal, and leaves those of any other string to the prove step (Rule
+        formula-terms)."""
+        if isinstance(string, StrLit):
+            for d in list(self.decls.values()):
+                if d.kind == "term" and d.pos == string.pos:
+                    self.types.setdefault(d.key, Obj("term"))
+                    self.name_scopes[-1][d.text] = [(d.key, {}, None)]
+            return
         tex = self.known(string)
         for text in re.findall(r"\\term\{([^}]*)\}", tex if isinstance(tex, str) else ""):
             # The kind is not term: the expand step finds the terms of a literal by that kind.
@@ -3247,9 +3303,16 @@ class _Prover:
                         # The shape is none while an argument of it is (Rule
                         # none-only-where-allowed).
                         expected = union(expected, NONE)
-                    if not _has_letter(expected) and not (
-                        isinstance(expected, Obj)
-                        and expected.kind in ("movement", "movement-group")
+                    # The N of a term names a term that may not exist, and does not read it (Rule
+                    # term-exists).
+                    names = kind == "term" and slot["name"] == "N"
+                    if (
+                        not names
+                        and not _has_letter(expected)
+                        and not (
+                            isinstance(expected, Obj)
+                            and expected.kind in ("movement", "movement-group")
+                        )
                     ):
                         self.check(t, expected, x, f"the argument {slot['name']}")
                 if slot is not None and slot["mult"] not in ("*", "+"):
@@ -6892,7 +6955,9 @@ class _Prover:
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             self.shape_attribute(whole.kind, label, key)
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, POINT if label == "shift" else UNKNOWN)
-        elif isinstance(whole, Obj) and whole.kind == "term" and label not in (None, "tex", "name"):
+        elif isinstance(whole, Obj) and whole.kind == "term" and label in ("tex", "name"):
+            t = STRING
+        elif isinstance(whole, Obj) and whole.kind == "term" and label is not None:
             self.shape_attribute("term", label, key)
             t = signature_type(_merged("term")["named"][label]["value"])
         elif whole == Obj("font") and label is not None:

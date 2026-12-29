@@ -363,6 +363,9 @@ class _Lowerer:
         self.written = written
         # The names built from strings in the copies of a foreach, by their text.
         self.built: dict[str, int] = {}
+        # In the body of a formula, the keys of its terms by their names, and the attributes that
+        # the copies of the body set.
+        self.terms: dict | None = None
         # For each variable of a copy of a foreach that may be none, the tests for whether the
         # copy is there (Rule foreach-bounded-length).
         self.below: dict[int, list[Node]] = {}
@@ -654,6 +657,9 @@ class _Lowerer:
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
+        if self.terms is not None and label in ("term", "exists-when"):
+            self.term_in_copy(node)
+            return
         if label == "exists-when" and len(node.items) == 3:
             self.exists_when_built(node)
             return
@@ -2406,14 +2412,18 @@ class _Lowerer:
         forms: dict = {}
         exists: dict = {}
         rest = []
+        keys = self.term_keys(node)
+        here = {self.resolved.decls[k].text: k for k in keys}
         for x in node.items[3:]:
             label = _label(x)
             if label == "defaults":
                 defaults.update({_label(d): d for d in x.items[1:] if _label(d)})
-            elif label == "term" and len(x.items) > 1 and isinstance(x.items[1], Ref):
-                forms[x.items[1].decl] = x
-            elif label == "exists-when" and len(x.items) == 3 and isinstance(x.items[1], Ref):
-                exists[x.items[1].decl] = x.items[2]
+            elif label in ("term", "exists-when"):
+                decl = self.term_name(x.items[1], here).decl
+                if label == "term":
+                    forms[decl] = x
+                else:
+                    exists[decl] = x.items[2]
             elif label != "doc":
                 rest.append(x)
         members = {}
@@ -2421,7 +2431,7 @@ class _Lowerer:
         saved = self.prefix
         self.prefix = f"{saved}{obj.name}." if obj.name else saved
         try:
-            for decl in self.term_keys(node):
+            for decl in keys:
                 text = self.resolved.decls[decl].text
                 given = {
                     _label(a): a
@@ -2454,16 +2464,50 @@ class _Lowerer:
                 term.name = f"{obj.name}.{text}" if obj.name else text
                 obj.members.append(j)
                 members[text] = j
-            for x in rest:
-                self.item(x, i)
+            outer, self.terms = self.terms, {"keys": here, "given": set()}
+            try:
+                for x in rest:
+                    self.item(x, i)
+                given_in_copies = self.terms["given"]
+            finally:
+                self.terms = outer
             for attrs, label, x, t in texts:
-                attrs[label] = self.attribute(x, t)
+                if (id(attrs), label) not in given_in_copies:
+                    attrs[label] = self.attribute(x, t)
         finally:
             self.prefix = saved
         for x in rest:
             if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
                 members[x.items[1].text] = self.ids.get(x.items[1].decl)
         obj.data = {"tex": tex, "members": members}
+
+    def term_name(self, node: Node, here: dict) -> Node:
+        """The name of a term, with one built from a string written as a reference to the term of
+        the formula, whose terms here holds by name (Rule names-from-values)."""
+        name = self.instantiate(node)
+        if isinstance(name, Name) and len(name.parts) == 1 and name.parts[0] in here:
+            return Ref(name.parts[0], here[name.parts[0]], node.pos)
+        return name
+
+    def term_in_copy(self, node: Form) -> None:
+        """A (term N …) or an (exists-when N C) in a let or in a copy of a foreach of the body of a
+        formula, which sets the attributes of its term (Rule body-let-foreach)."""
+        term = self.term_name(node.items[1], self.terms["keys"])
+        attrs = self.model.objects[self.ids[term.decl]].attrs
+        named = _merged("term")["named"]
+        found = {}
+        if _label(node) == "exists-when":
+            found["exists"] = (node.items[2], old.BOOL)
+        else:
+            for x in node.items[2:]:
+                label = _label(x)
+                if label in named:
+                    found[label] = (x.items[1], _attr_type(label, named[label]))
+                elif label != "doc":
+                    found["tex"] = (x, old.STRING)
+        for label, (x, t) in found.items():
+            attrs[label] = self.attribute(x, t)
+            self.terms["given"].add((id(attrs), label))
 
     def term_keys(self, node: Form) -> list[int]:
         """The keys of the terms of a formula, in the order of its string. The resolve step declares

@@ -109,13 +109,13 @@ def _check_char(ch: str, pos: Pos) -> None:
         )
 
 
-def _valid_name_part(part: str) -> bool:
+def valid_name_part(part: str) -> bool:
     return NAME_PART_RE.fullmatch(part) is not None and part not in LITERALS
 
 
 def _part_error(part: str, text: str, at: Pos, first: bool) -> ParseError | None:
     """The error for a part of the name text that starts at at, or None if the part is right."""
-    if _valid_name_part(part):
+    if valid_name_part(part):
         return None
     if not part:
         if first:
