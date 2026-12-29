@@ -1222,10 +1222,14 @@ class _Lowerer:
         return Expr("check", t, (e, tuple(constraints)))
 
     def declared_type(self, node: Form) -> new.Type:
-        t = self.prover.type_(node.items[0])
         conditions = [x for x in node.items[2:] if _is_condition(x) and _label(x) != "doc"]
         conditions = self.prover.body_copies(conditions)
-        return self.prover.refined(t, conditions) if conditions else t
+        saved, self.prover.copy_env = self.prover.copy_env, self.values
+        try:
+            t = self.prover.type_(node.items[0])
+            return self.prover.refined(t, conditions) if conditions else t
+        finally:
+            self.prover.copy_env = saved
 
     def function(self, node: Form) -> int:
         name: Def = node.items[1]

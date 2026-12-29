@@ -960,6 +960,10 @@ class _Prover:
         self.foreach_of: dict[int, Form] = {}
         self.built_keys: dict[int, tuple] = {}
         self.left_ids: set[int] = set()
+        # The values of the names of the foreach forms around in the copy whose types are read.
+        self.copy_env: dict | None = None
+        # Which end of the range of a const parameter a condition takes (end_of_const).
+        self.const_end: str | None = None
         # The type that each name of left_ids in the place of a type stands for, by its id.
         self.left_types: dict[int, Type] = {}
         # The expression of each const variable that names an object, by the key of its name.
@@ -1225,13 +1229,15 @@ class _Prover:
             value = (
                 self.known_number(c.items[1]) if isinstance(c, Form) and len(c.items) == 2 else None
             )
+            if value is None and self.const_end is not None and head in (">=", ">", "<=", "<"):
+                value = self.end_of_const(head, c.items[1])
             if head in (">=", ">", "<=", "<") and value is None and isinstance(c, Form):
                 # Rule constraints: the number of a comparison is known when compiling.
                 self.fail(
                     f"the number of ({head} …) is known when compiling", c, rules=("constraints",)
                 )
             if head == "length" and isinstance(c, Form) and len(c.items) == 2:
-                n = self.known(c.items[1])
+                n = self.known_condition(c.items[1])
                 if not isinstance(n, int) or isinstance(n, bool) or n < 0:
                     self.fail(
                         "the length of (length …) is an int of at least 0, known when compiling",
@@ -1249,19 +1255,19 @@ class _Prover:
                 elif value == hi:
                     hi_open = hi_open or head == "<"
             elif head == "length" and len(c.items) == 2 and isinstance(core, ListT):
-                n = self.known(c.items[1])
+                n = self.known_condition(c.items[1])
                 if isinstance(n, int) and not isinstance(n, bool):
                     # A container whose declared type holds (length n) has the known length n
                     # (Rule known-lengths).
                     empty = empty or of.length not in (None, n)
                     of = ListT(of.item, n)
             elif head == "length" and len(c.items) == 2 and core == STRING:
-                n = self.known(c.items[1])
+                n = self.known_condition(c.items[1])
                 if isinstance(n, int) and not isinstance(n, bool):
                     empty = empty or length not in (None, n)
                     length = n
             elif head == "one-of":
-                choices = tuple(self.known(x) for x in c.items[1:])
+                choices = tuple(self.known_condition(x) for x in c.items[1:])
                 if any(v is NOT_KNOWN for v in choices):
                     self.fail(
                         "the choices of one-of are known when compiling", c, rules=("constraints",)
@@ -1289,6 +1295,87 @@ class _Prover:
             return Refined(union(of, NONE), lo, hi, lo_open, hi_open, one_of, length)
         return union(out, NONE)
 
+    def known_condition(self, x: Node):
+        """The value in a condition, which may be known only in each copy of a foreach (Rules
+        constraints and known-when-compiling)."""
+        v = self.known(x)
+        if v is NOT_KNOWN and self.copy_env is not None:
+            v = self.evaluate_in(x, self.with_lets(x, self.copy_env))
+        return v
+
+    def end_of_const(self, head: str, x: Node):
+        """An end of the range of a number in a comparison that reads a const parameter, which the
+        body of a motif or a function is checked for once (Rule check-bodies-once): with const_end
+        "strict" the end that the fewest values meet, and with "loose" the one that the most do."""
+        if not self.compile_time(x, frozenset(self.const_params)):
+            return None
+        r = _rng(self.expr(x))
+        upper = (head in (">=", ">")) == (self.const_end == "strict")
+        return None if r is None else r[1 if upper else 0]
+
+    def type_with_const(self, node: Form, conditions: list) -> Type:
+        """The declared type of a variable whose conditions may read const parameters."""
+        head = node.items[0]
+
+        def declared() -> Type:
+            t = self.type_(head)
+            return self.refined(t, conditions) if conditions else t
+
+        if not self.const_params:
+            return declared()
+        value = next((x for x in node.items[2:] if not _is_condition(x)), None)
+        x = value.items[1] if _label(value) in ("free", "const") else value
+        try:
+            self.const_end = "strict"
+            strict = declared()
+            self.const_end = "loose"
+            loose = declared()
+        finally:
+            self.const_end = None
+        if strict != loose and x is not None:
+            self.check(self.expr(x), self.unless_checked(strict, x), x, "the value of a variable")
+        return loose
+
+    def type_in_copies(self, node: Form, conditions: list) -> Type:
+        """The declared type of a variable. When its conditions read the name of a foreach, each
+        copy has a type of its own: the value is checked against each of them, and the type here is
+        one that holds the values of them all."""
+        head = node.items[0]
+        parts = [x for c in conditions for x in c.items[1:]]
+        parts += head.items[1:] if isinstance(head, Form) else ()
+        loops = self.loops_read(parts) if self.copy_env is None else []
+        if not loops:
+            return self.type_with_const(node, conditions)
+        value = next((x for x in node.items[2:] if not _is_condition(x)), None)
+        x = value.items[1] if _label(value) in ("free", "const") else value
+        t = self.expr(x) if x is not None else None
+        types = []
+        try:
+            for env in self.loop_copies(self.loops_read([*parts, *([x] if x else [])]), {}):
+                self.copy_env = env
+                own = self.type_(head)
+                own = self.refined(own, conditions) if conditions else own
+                types.append(own)
+                if x is None and not _has_default(own):
+                    self.fail(f"the type {own} has no default value", node, rules=("type-values",))
+                v = self.evaluate_in(x, self.with_lets(x, env)) if x is not None else None
+                checked = v is NOT_KNOWN and has_none(own)
+                if x is not None and not checked and not self.meets(t, own, v):
+                    self.fail(
+                        f"the value of a variable may break the conditions of {own} in a copy of"
+                        " the foreach",
+                        x,
+                        rules=("form-types", "unproved-conditions"),
+                    )
+        finally:
+            self.copy_env = None
+        whole = _strip(types[0]) if types else UNKNOWN
+        ranges = [_rng(own) for own in types]
+        if None in ranges or not types:
+            return whole
+        ranged = _ranged(without_none(whole), rg.hull(*ranges))
+        return union(ranged, NONE) if has_none(whole) else ranged
+
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
             return Fraction(node.value)
@@ -1303,7 +1390,7 @@ class _Prover:
         if _label(node) == "-" and len(node.items) == 2:
             v = self.known_number(node.items[1])
             return -v if v is not None else None
-        v = self.known(node)
+        v = self.known_condition(node)
         if not _is_plain_number(v):
             return None
         return v if isinstance(v, float) else Fraction(v)
@@ -3687,7 +3774,9 @@ class _Prover:
             )
 
     def variable(self, node: Form) -> None:
-        declared = self.type_(node.items[0])
+        values = [x for x in node.items[2:] if not _is_condition(x)]
+        conditions = self.body_copies(x for x in node.items[2:] if x not in values)
+        declared = self.type_in_copies(node, conditions)
         name = node.items[1]
         if _label(node.items[0]) == "var-type":
             self.held_object(declared, node)
@@ -3697,9 +3786,6 @@ class _Prover:
                 node.items[0],
                 rules=("the-types",),
             )
-        values = [x for x in node.items[2:] if not _is_condition(x)]
-        conditions = self.body_copies(x for x in node.items[2:] if x not in values)
-        declared = self.refined(declared, conditions) if conditions else declared
         if not values and not _has_default(declared):
             self.fail(
                 f"the type {declared} has no default value, so the variable needs one",
@@ -4367,7 +4453,7 @@ class _Prover:
         elif label in NAMING_HEADS:
             kind, t = label, _object_type(label)
         elif self.is_type_node(head):
-            kind, t = "variable", self.type_(head)
+            kind, t = "variable", self.type_in_copies(node, [])
         else:
             kind = label or "instance"
             t = _object_type(label)

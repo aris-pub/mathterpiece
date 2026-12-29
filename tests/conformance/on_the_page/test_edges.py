@@ -394,7 +394,8 @@ class TestEveryPlaceThatReceivesAnAngle:
 class TestAnEmptyListOfItems:
     def test_from_a_function(self):
         page = live(
-            "(bool on true) (func[list[shape]|none] items ((bool b)) (if b {} none)) (scene s (circle c))"
+            "(bool on true) (func[list[shape]|none] items ((bool b)) (if b {} none))"
+            " (scene s (circle c))"
             " (func both () s.members) (canvas v (items true) (items on) (both))"
         )
         assert page.drawn("c")

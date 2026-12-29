@@ -282,13 +282,12 @@ class TestConditionsTogether:
             ("(foreach i 3 (real @'k-{i}' 5 (>= i)))", "k-1", 5),
             ("(foreach i 3 (list[int] @'k-{i}' (range 0 i) (length i)))", "k-2", [0, 1]),
             (
-                "(motif m ((int n const@2)) (circle c) (real q const@1 (<= n))) (scene s (m a))",
+                "(motif m ((int n const@2 (>= 1))) (circle c) (real q const@1 (<= n))) (scene s (m a))",
                 "a.q",
                 1,
             ),
         ],
     )
-    @fault(37, "a condition with the name of a foreach or with a const parameter is refused")
     def test_a_condition_with_a_value_known_in_each_copy(self, src, name, held):
         assert live(src)[name] == held
 
@@ -634,3 +633,32 @@ class TestAnOrThatMayUseItsDefault:
     @pytest.mark.parametrize("d", ["2.5", "none", "'x'"])
     def test_the_type_holds_the_type_of_the_default(self, d):
         compile_error(f"(int|none k 1) (int a (or? k {d}))")
+
+
+@rule("constraints", "constraint-proof", "check-bodies-once", "type-values")
+class TestConditionsKnownInEachCopy:
+    def test_each_copy_brings_a_write_into_its_own_condition(self):
+        page = live(
+            "(real a -9) (foreach i 3 (real @'k-{i}' 5 (>= i)))"
+            " (button b1 (jump k-1 a)) (button b2 (jump k-2 a))"
+        )
+        page.press("b1")
+        page.press("b2")
+        assert page.values("k-0", "k-1", "k-2") == [5, 1, 2]
+
+    def test_a_bound_copy_is_none_where_it_breaks_its_own_condition(self):
+        src = "(real a 1) (foreach i 3 (real|none @'k-{i}' a (>= i)))"
+        assert after(src, "(jump a 0)").values("k-0", "k-1", "k-2") == [0, None, None]
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(foreach i 3 (real @'k-{i}' 1 (>= i)))",
+            "(foreach i 3 (real @'k-{i}' (> i)))",
+            "(foreach i 3 (list[int] @'k-{i}' {1} (length i)))",
+            "(real a 1) (foreach i 3 (real @'k-{i}' a (>= i)))",
+            "(motif m ((int n const@2)) (circle c) (real q const@1 (<= n))) (scene s (m a))",
+        ],
+    )
+    def test_a_copy_that_breaks_it(self, src):
+        compile_error(src)
