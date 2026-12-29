@@ -633,7 +633,18 @@ class _Lowerer:
     # Items of bodies.
 
     def item(self, node: Node, parent: int | None, defaults: dict | None = None) -> None:
-        defaults = defaults or {}
+        self.write_item(node, parent, defaults or {})
+        name = node.items[1] if isinstance(node, Form) and len(node.items) > 1 else None
+        doc = _doc(node) if isinstance(name, Def) else None
+        if not doc:
+            return
+        # Each entry of a declaration with a docstring holds it (Rule mtpc-objects).
+        if name.decl in self.model.movements:
+            self.model.movements[name.decl]["doc"] = doc
+        elif name.decl in self.ids:
+            self.model.objects[self.ids[name.decl]].data.setdefault("doc", doc)
+
+    def write_item(self, node: Node, parent: int | None, defaults: dict) -> None:
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
@@ -3150,6 +3161,8 @@ class _Lowerer:
                 return Expr("read", t, (member, None))
             if member is not None:
                 return Expr("obj", self.model.objects[member].type, (member,))
+            if key.value == "doc" and _is_font(obj.type):
+                return _lit(t, obj.data.get("doc") or "")
             if obj.kind != "variable":
                 label = key.value
                 if label == "name":
@@ -3206,6 +3219,8 @@ class _Lowerer:
         if isinstance(key, StrLit):
             if key.value == "name" and whole.op == "obj":
                 return _lit(t, self.model.objects[whole.args[0]].name)
+            if key.value == "doc" and whole.op == "obj":
+                return _lit(t, self.model.objects[whole.args[0]].data.get("doc") or "")
             if whole.op == "obj" and key.value not in ("name",):
                 member = self.member_named(whole.args[0], key.value)
                 if member is not None and self.model.objects[member].kind == "variable":

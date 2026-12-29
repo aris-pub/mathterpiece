@@ -821,7 +821,8 @@ class Contract:
     def movement_entry(self, key: int) -> dict:
         m = self.model.movements[key]
         value = self.movement(m["tree"])
-        return _entry("movement", m["name"], m["full-name"], None, {}, {"value": value}, ())
+        own = {"value": value} | ({"doc": m["doc"]} if m.get("doc") else {})
+        return _entry("movement", m["name"], m["full-name"], None, {}, own, ())
 
     # The parts that are written once the entries are
 

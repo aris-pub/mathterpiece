@@ -505,3 +505,80 @@ class TestAPriority:
         src = "(int p P (>= 1) (<= 9)) (real k 0) (button b (jump k 1) (priority p))"
         live(src.replace("P", "const@7"))
         compile_error(src.replace("P", "7"))
+
+
+@rule("form-types", "none-for-known-arguments")
+class TestTheTypeOfEachPart:
+    """A part of an object has the type that its declaration or its signature gives it, however the
+    object is reached."""
+
+    OBJECTS = (
+        "(point pt [3 4]) (int n 0 (>= 0) (<= 1))"
+        " (formula f $'\\term{a}{x}' doc@'d' (real q 7))"
+        " (scene s (group g (circle a (r 2)) (circle b (r 3))) (circle c (r 5)))"
+    )
+
+    @pytest.mark.parametrize(
+        ("part", "type_", "held"),
+        [
+            ("f.q", "real", 7),
+            ("f.doc", "string", "d"),
+            ("f.name", "string", "f"),
+            ("f.a.opacity", "real", 1),
+            ("s[1].r", "real", 5),
+            ("s[-1].r", "real", 5),
+            ("s[0].r", "list[real]", [2, 3]),
+            ("(. (. s 1) 'name')", "string", "c"),
+            ("g[n].r", "real", 2),
+            ("pt[0]", "real", 3),
+            ("pt[-1]", "real", 4),
+            ("pt[n]", "real", 3),
+            ("(. pt (- 2 1))", "real", 4),
+            *(
+                (f"((fn ((shape p)) p.{label}) c)", t, v)
+                for label, t, v in [
+                    ("x", "real", 0),
+                    ("pos", "point", [0, 0]),
+                    ("shift", "point", [0, 0]),
+                    ("opacity", "real", 1),
+                    ("rotate", "real", 0),
+                    ("name", "string", "c"),
+                ]
+            ),
+        ],
+    )
+    def test_on_the_page(self, part, type_, held):
+        page = live(f"{self.OBJECTS} ({type_} v {part})")
+        assert page["v"] == held
+        compile_error(f"{self.OBJECTS} (color v {part})")
+
+    @pytest.mark.parametrize("part", ["s[2].r", "g[5].r", "pt[2]", "f.z", "c.points", "pt.z"])
+    def test_a_part_that_is_not_there(self, part):
+        compile_error(f"{self.OBJECTS} (real v {part})")
+
+
+@rule("contexts")
+class TestAFormWhereAnExpressionIsExpected:
+    @pytest.mark.parametrize(
+        "form",
+        [
+            "(circle c)",
+            "(scene s)",
+            "(canvas cv)",
+            "(slider sl k (from 0) (to 1))",
+            "(wait 1)",
+            "(opt 1)",
+            "(m b)",
+            "(shaped 1)",
+            "(func h () 1)",
+            "(record rr (real n 1))",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "place", ["(real v X)", "(real v (+ 1 X))", "(real v (f X))", "(real v (if true X 1))"]
+    )
+    def test_is_an_error(self, form, place):
+        compile_error(
+            "(real k 1) (motif m () (circle c)) (interface shaped (real r)) (func f ((real x)) x) "
+            + place.replace("X", form)
+        )

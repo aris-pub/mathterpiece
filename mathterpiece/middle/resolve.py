@@ -696,6 +696,9 @@ class _Resolver:
         head = _head(node)
         first = node.items[0]
         self.no_none_head(node)
+        if head in RAND_NAMES:
+            # A call of a random function, which the file rand gives, is an expression.
+            return self.expr(node, scope)
         if len(node.items) < 2 and (head in NAMED_HEADS or head in SHAPE_HEADS):
             raise CompileError(
                 f"a {head} takes a name, or none for no name", node.pos, rules=("declared-names",)
