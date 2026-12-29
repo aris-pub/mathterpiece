@@ -26,10 +26,6 @@ class TestOwners:
         assert after(src, "k", "x", 2.5, "low") == [1]
         assert after(src, "k", "x", 3.5, "low") == [9]
 
-    @fault(
-        "figures-11: a writer whose effect lasts 0 seconds goes on owning its containers until "
-        "the next frame, so a write in between is rejected"
-    )
     def test_an_effect_of_duration_0_owns_nothing_once_it_has_written(self):
         src = button("x", "(jump k 1)", "(priority 900)") + button("y", "(jump k 2)")
         assert after(src, "k", "x", "y") == [2]

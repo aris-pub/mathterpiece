@@ -63,7 +63,7 @@ describe("rule cancelled-writers: a writer with two copies that is triggered aga
     expect(near(o.value("k"))).toBe(0.5);
   });
 
-  it.fails("FAULT figures-12: a press on the second copy of a button leaves the effect of the first copy running", () => {
+  it("a button starts a new effect, and the old one writes no more", () => {
     const o = open(`(real k 0) (button b ${LATER})`, "mtp-button b", "mtp-button b");
     const [first, second] = all("mtp-button button") as HTMLButtonElement[];
     first!.click();
@@ -72,5 +72,20 @@ describe("rule cancelled-writers: a writer with two copies that is triggered aga
     pass(0.5);
     // The new effect moves k only after 1 second.
     expect(near(o.value("k"))).toBe(0.5);
+  });
+
+  it("a play and a stepper start a new effect, and the first copy no longer plays", () => {
+    for (const head of ["play", "stepper"]) {
+      const o = open(`(real k 0) (${head} p (in-order ${LATER} (wait 1)))`, `mtp-${head} p`, `mtp-${head} p`);
+      const name = head === "play" ? "button" : "dot-1";
+      const [first, second] = all(`mtp-${head} [data-mtp-input="${name}"]`);
+      const playing = () => all(`mtp-${head}`).map((e) => e.hasAttribute("data-mtp-playing"));
+      first!.click();
+      pass(1.5);
+      expect(playing()).toEqual([true, false]);
+      second!.click();
+      pass(0.5);
+      expect([near(o.value("k")), playing()]).toEqual([0.5, [false, true]]);
+    }
   });
 });
