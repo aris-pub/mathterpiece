@@ -6,7 +6,7 @@ import { Tagged } from "./builtins.ts";
 import type { Expr, GroupParts, Guard, MoveParts, Target, Type } from "./doc.ts";
 import { toReal } from "./exact.ts";
 import { guarded } from "./guards.ts";
-import { type FnValue, Movement, type Runtime } from "./runtime.ts";
+import { type FnValue, Movement, type Placing, type Runtime, itemOf } from "./runtime.ts";
 import { same } from "./same.ts";
 import { type Moves, along, jumps } from "./transitions.ts";
 
@@ -17,16 +17,19 @@ import { type Moves, along, jumps } from "./transitions.ts";
  * it moves can follow values the scene goes on changing.
  */
 export interface Stage {
+  /** Whether it holds a stand-in that a write to an attribute of the entry moves. */
+  moves(id: number): boolean;
   value(id: number, attr: string | null): unknown;
   rest(id: number, attr: string | null): unknown;
   starts(id: number, attr: string | null): void;
   write(id: number, attr: string | null, value: unknown, move: StageMove): void;
 }
 
-/** A move's ends as read when it started, whether it had a to, and how far along it is. */
+/** A move's to as read when it started, whether it had one, how far along it is, and the value there
+ * on its path between two ends. */
 export interface StageMove {
-  from: unknown;
   to: unknown;
+  between: (from: unknown, to: unknown) => unknown;
   toGiven: boolean;
   along: number;
   moves: Moves;
@@ -44,6 +47,9 @@ type Defaults = GroupParts["defaults"] & { locals: Record<string, unknown> };
 /** A move while it runs: its ends, its ease and its path, read when it started. */
 interface Running {
   targets: Target[];
+  /** For each target, the containers that it stands for and how each is written, or null when every
+   * value is written as it is. */
+  placed: { h: Target; p: Placing | null }[][] | null;
   start: number;
   duration: number;
   from: unknown;
@@ -266,6 +272,13 @@ export class Player {
     });
   }
 
+  /** Works out the states with what the containers held before another player of the same writer wrote
+   * to them, since a frame that a step moves may hold a container that an earlier step moved. */
+  follow(player: Player): Player {
+    this.origins = player.origins;
+    return player;
+  }
+
   /** Forgets all that it has played, so that the next run starts from the values of that moment. */
   release(): void {
     this.clear();
@@ -295,7 +308,8 @@ export class Player {
   scrub(time: number): void {
     const k = this.stepAt(time);
     this.rt.together(() => {
-      for (const [[id, attr], v] of this.origins.values()) this.rt.write(id, attr, v);
+      // The last one first, since a list may hold what an earlier write put into an item of it.
+      for (const [[id, attr], v] of [...this.origins.values()].reverse()) this.rt.write(id, attr, v);
       this.setState(k);
       this.place(k);
       this.seek(time);
@@ -413,21 +427,29 @@ export class Player {
   private start(m: Movement, parts: MoveParts, at: number, duration: number, defaults: Defaults): void {
     const { rt, into } = this;
     // A move to an attribute of a shape that does not exist writes nothing for its whole duration
-    // (rule absent-target).
-    const targets = (parts.target ?? []).filter(([id]) => into !== null || rt.exists(id));
+    // (rule absent-target). An on-show and an on-hide move only the stand-ins of the shapes for which
+    // they are triggered (docs/spec/lifecycle.md, rule show-and-hide).
+    const targets = (parts.target ?? []).filter(([id]) => (into !== null ? into.moves(id) : rt.exists(id)));
     if (targets.length === 0) {
       // A wait still takes its time.
-      this.together!.push({ targets: [], start: at, duration, from: null, to: null, toGiven: false, moves: "jump", ease: null, path: null });
+      this.together!.push({ targets: [], placed: null, start: at, duration, from: null, to: null, toGiven: false, moves: "jump", ease: null, path: null });
       return;
     }
     // A move to a spread starts at the value of the first container (rule group-target-start).
     const [id, attr] = targets[0]!;
-    const here = into ? into.value(id, attr) : rt.value(id, attr);
+    // The frames are read when the movement starts, as its ends are (rule point-writes).
+    const placed = targets.map((target) => this.holdersOf(target).map((h) => ({ h, p: rt.placing(...h) })));
+    const first = placed[0]![0]?.p ?? null;
+    const here = into ? into.value(id, attr) : first === null ? rt.value(id, attr) : rt.outside(...placed[0]![0]!.h, first);
     if (into) for (const [i, a] of targets) into.starts(i, a);
-    const to = parts.to ? rt.evaluate(parts.to, m.locals) : into ? into.rest(id, attr) : here;
+    else targets.forEach((target) => this.remember(target));
+    const given = parts.to ? rt.evaluate(parts.to, m.locals) : null;
+    // A stand-in is moved in the coordinates of its shape.
+    const to = parts.to ? (into && first !== null ? (rt.inside(id, attr, given, { ...first, turned: false })[0]?.[1] ?? here) : given) : into ? into.rest(id, attr) : here;
     const ease = parts.ease ? rt.evaluate(parts.ease, m.locals) : defaults.ease ? rt.evaluate(defaults.ease, defaults.locals) : null;
     this.together!.push({
       targets,
+      placed: placed.some((hs) => hs.some(({ p }) => p !== null)) ? placed : null,
       start: at,
       duration,
       from: here,
@@ -441,21 +463,37 @@ export class Player {
 
   private writeMove(r: Running, p: number): void {
     if (r.targets.length === 0) return;
-    const kinds = r.from instanceof Tagged && r.to instanceof Tagged && r.from.kind === r.to.kind ? r.from.kind : null;
-    const mixed = kinds === null && (r.from instanceof Tagged || r.to instanceof Tagged);
-    const from = kinds === null ? r.from : (r.from as Tagged).value;
-    const to = kinds === null ? r.to : (r.to as Tagged).value;
+    const kindOf = (a: unknown, b: unknown) => (a instanceof Tagged && b instanceof Tagged && a.kind === b.kind ? a.kind : null);
+    const bare = (v: unknown) => (v instanceof Tagged ? v.value : v);
     // A movement of duration 0 writes its end once, without its path or its ease.
-    const jump = r.duration === 0 || mixed || r.moves === "jump" || jumps(from, to);
-    const u = jump ? 1 : r.ease === null ? p : ((r.ease([p], null) as number | null) ?? p);
-    const plain = jump ? to : r.path === null ? along(from, to, toReal(u) as number, r.moves) : r.path([from, to, u], null);
-    const v = kinds === null || plain === null || jump ? (jump ? r.to : plain) : new Tagged(kinds, plain);
-    for (const [id, attr] of r.targets) {
-      const key = `${id}:${attr ?? ""}`;
-      if (!this.into && !this.origins.has(key)) this.origins.set(key, [[id, attr], this.rt.value(id, attr)]);
+    const jumping = (a: unknown, b: unknown) =>
+      r.duration === 0 || r.moves === "jump" || (kindOf(a, b) === null && (a instanceof Tagged || b instanceof Tagged)) || jumps(bare(a), bare(b));
+    const jump = jumping(r.from, r.to);
+    const u = r.duration === 0 || r.ease === null ? p : ((r.ease([p], null) as number | null) ?? p);
+    const between = (a: unknown, b: unknown): unknown => {
+      if (jumping(a, b)) return b;
+      const plain = r.path === null ? along(bare(a), bare(b), toReal(u) as number, r.moves) : r.path([bare(a), bare(b), u], null);
+      const kind = kindOf(a, b);
+      return kind === null || plain === null ? plain : new Tagged(kind, plain);
+    };
+    const v = between(r.from, r.to);
+    for (const [i, [id, attr]] of r.targets.entries()) {
       const kept = guarded(this.rt, this.guards, id, attr, v, this.names);
-      if (this.into) this.into.write(id, attr, kept, { from: r.from, to: r.to, toGiven: r.toGiven, along: toReal(u) as number, moves: jump ? "jump" : r.moves });
-      else this.rt.write(id, attr, kept);
+      if (this.into) this.into.write(id, attr, kept, { to: r.to, between, toGiven: r.toGiven, along: jump ? 1 : (toReal(u) as number), moves: jump ? "jump" : r.moves });
+      else if (r.placed === null) this.rt.write(id, attr, kept);
+      else for (const { h, p } of r.placed[i]!) this.rt.writeOutside(...h, kept, p);
+    }
+  }
+
+  private holdersOf([id, attr]: Target): Target[] {
+    return this.rt.holders(id, attr).map((h): Target => [h, attr]);
+  }
+
+  /** Keeps what a target held before this player first wrote to it. */
+  private remember(target: Target): void {
+    for (const { part } of this.coordinates(target)) {
+      const key = `${part[0]}:${part[1] ?? ""}`;
+      if (!this.origins.has(key)) this.origins.set(key, [part, this.rt.value(...part)]);
     }
   }
 
@@ -488,7 +526,9 @@ export class Player {
   /** Sets state j of a play or a stepper (rule step-states). */
   setState(j: number): void {
     this.rt.jump(() => {
-      for (const [[id, attr], v] of this.stateOf(j)) this.rt.write(id, attr, guarded(this.rt, this.guards, id, attr, v, this.names));
+      const state = this.stateOf(j);
+      for (const [target] of state) this.remember(target);
+      for (const [[id, attr], v] of state) this.rt.write(id, attr, v);
     });
   }
 
@@ -496,7 +536,7 @@ export class Player {
   inState(k: number): boolean {
     const rt = this.rt;
     return this.stateOf(k).every(([[id, attr], v]) => {
-      const want = rt.fitted(id, attr, guarded(rt, this.guards, id, attr, v, this.names));
+      const want = rt.fitted(id, attr, v);
       return rt.holders(id, attr).every((h) => same(rt.value(h, attr), want));
     });
   }
@@ -507,7 +547,8 @@ export class Player {
     return 0;
   }
 
-  /** Each container of state j and its value there, in the order in which the moves start. */
+  /** Each container of state j and the value that it stores there, in the order in which the moves
+   * start. */
   private stateOf(j: number): [Target, unknown][] {
     const laid: Laid[] = [];
     let at = 0;
@@ -519,9 +560,9 @@ export class Player {
       .map((l, i) => ({ l, i }))
       .sort((a, b) => a.l.top - b.l.top || a.l.start - b.l.start || a.l.stage - b.l.stage || a.i - b.i)
       .map(({ l }) => l)
-      .flatMap((l) => (l.parts.target ?? []).map((target) => ({ l, target, key: `${target[0]}:${target[1] ?? ""}` })));
+      .flatMap((l) => (l.parts.target ?? []).flatMap((target) => this.coordinates(target).map(({ part, axis }) => ({ l, target, part, axis, key: `${part[0]}:${part[1] ?? ""}` }))));
     const out = new Map<string, [Target, unknown]>();
-    order.forEach(({ l, target, key }, i) => {
+    order.forEach(({ l, target, part, axis, key }, i) => {
       // A move with no to ends where it started, so it fixes no value of its own.
       if (l.parts.to === null) return;
       if (j === 0) {
@@ -529,8 +570,56 @@ export class Player {
         const later = order.slice(i + 1).some((n) => n.key === key && Math.abs(n.l.start - l.start) <= eps(l.start) && n.l.stage > l.stage);
         if (!later) return;
       }
-      out.set(key, [target, this.rt.evaluate(l.parts.to, l.locals)]);
+      const to = guarded(this.rt, this.guards, ...target, this.rt.evaluate(l.parts.to, l.locals), this.names);
+      const put = (at: Target, v: unknown) => {
+        const k = `${at[0]}:${at[1] ?? ""}`;
+        for (const [other, [covered]] of [...out]) if (other === k || this.covers(at, covered)) out.delete(other);
+        // The state is written in the order in which the last moves start.
+        out.set(k, [at, v]);
+      };
+      const holders = this.holdersOf(target);
+      if (holders.every((h) => this.rt.pointOf(...h) === null)) return put(part, axis !== null && Array.isArray(to) ? to[axis] : to);
+      // The frames around the container hold what they held when this movement started: what the
+      // movements before it left there, or what was there before the first of them.
+      const seen = this.rt.holding(new Map([...this.origins, ...out].map(([k, [, v]]) => [k, v])));
+      for (const h of holders) {
+        for (const [at, w] of seen.inside(...h, to)) {
+          for (const c of this.coordinates(at)) put(c.part, c.axis !== null && Array.isArray(w) ? w[c.axis] : w);
+        }
+      }
     });
     return [...out.values()];
+  }
+
+  /** A target that holds a point as its two coordinates, which are two containers
+   * (docs/spec/concurrency.md, rule target-containers), and any other target as it is. axis is the
+   * coordinate of the point. */
+  private coordinates([id, attr]: Target): { part: Target; axis: 0 | 1 | null }[] {
+    const two = (x: string, y: string): { part: Target; axis: 0 | 1 | null }[] => [
+      { part: [id, x], axis: 0 },
+      { part: [id, y], axis: 1 },
+    ];
+    if (attr === "pos") return two("x", "y");
+    if (attr === "shift") return two("shift-x", "shift-y");
+    const isPoint = (a: string | null) => {
+      const t = this.rt.typeOf(id, a);
+      return t !== undefined && this.rt.core(t) === "point";
+    };
+    const item = itemOf(attr);
+    if (item === null) return isPoint(attr) ? two(`${attr ?? ""}[0]`, `${attr ?? ""}[1]`) : [{ part: [id, attr], axis: null }];
+    const [held, keys] = item;
+    // The indexes -2 and -1 of a point are its x and its y.
+    const k = keys.length === 1 && typeof keys[0] === "number" && isPoint(held) ? (keys[0] + 2) % 2 : null;
+    return [{ part: [id, k === null ? attr : `${held ?? ""}[${k}]`], axis: null }];
+  }
+
+  /** Whether a write to a whole list replaces what a write to another target wrote: to an item of
+   * it, or to the position of the polyline or the polygon whose points it holds. */
+  private covers([id, attr]: Target, [other, part]: Target): boolean {
+    if (id !== other || itemOf(attr) !== null) return false;
+    const item = itemOf(part);
+    if (item !== null) return item[0] === attr;
+    const kind = this.rt.objects[id]!.kind;
+    return attr === "points" && (kind === "polyline" || kind === "polygon") && (part === "x" || part === "y");
   }
 }

@@ -245,7 +245,7 @@ describe("rules model-events and step-before-state", () => {
     expect(seen.filter((s) => s === "state").length).toBeGreaterThanOrEqual(3);
   });
 
-  it("the copy that the reader used last gives the step", () => {
+  it("a press on any copy gives the step", () => {
     const { model } = open(`(real k 0) (play p ${STEPS}) (readout r f'{p.step}')`, "mtp-play p", "mtp-play p", "mtp-readout r");
     const rt = runtimeOf(model)!;
     (all("mtp-play [data-mtp-input=button]")[1] as HTMLElement).click();

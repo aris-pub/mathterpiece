@@ -132,32 +132,32 @@ This rule exists so that the movement of a listener can read the position of the
 ```{rule} pointer-binding
 `(as N)` in a listener of {numref}`listener-signatures` makes `N` a {term}`binding` in the movement
 of the listener. The value of `N` is the position of the pointer when the movement starts, as a
-point in the coordinates in which the position of the source is measured: the runtime draws the
-source under the pointer when that point is its position. The point for a group is in the
-coordinates of its `shift` ({numref}`drag-group-shift`). The point for an `on-pointermove` without a
+point in the coordinates in which the listener writes the position of the source
+({numref}`point-writes`): the runtime draws the source under the pointer when the listener writes
+that point to its position. The point for a group is in the coordinates of its `shift`
+({numref}`drag-group-shift`). The point for an `on-pointermove` without a
 source is in the coordinates of the scene ({numref}`coordinates`). No other expression reads the
 position of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source
-is a term is a {term}`compile error`.
+is a term is a {term}`compile error`. In an `on-drag`, the value of `N` is instead the position of the
+source at the press plus the motion of the pointer since, in the same coordinates. A listener on a group in a frame with a
+scale of 0 does nothing, since the point cannot be worked out.
 ```
 
-So `(on-drag p (as ptr) (move a (to ptr.x) (duration 0)))` writes the x of the pointer to `a` at
-each motion of the pointer, and
+So when a reader presses a disk near its edge and drags it, with `(on-drag c c.pos)`, the center of
+the disk does not jump to the pointer: the offset between the two stays the same during the whole
+drag. `(on-drag p (as ptr) (move a (to ptr.x) (duration 0)))` writes the x of the position that `p`
+would have to `a` at each motion of the pointer, and
 `(on-click board (as pointer) (move marker.pos (to pointer) (duration 0.3)))` moves a marker to the
-point where the reader clicked, when `board` and `marker` are in one {term}`collection` and have no
-frame of their own.
-
-:::{admonition} Code differs
-:class: note
-The value of the name of an `(as N)` in an `on-drag` is the position of the shape at the press plus
-the motion of the pointer since (`pointer` in web/src/drag.ts:207). Bead mtp-ydd4.7.100.
-:::
+point where the reader clicked, also when `board` and `marker` are in different groups.
 
 This rule exists to define the shape on which an event of the pointer happens.
 
 ```{rule} shape-hit
 The shape hit is the shape under the pointer that the view draws over every other shape under the
 pointer ({numref}`members`). An event of the pointer happens on the shape hit, on each group that
-holds it and on each shape declared with a motif that holds it.
+holds it and on each shape declared with a motif that holds it. When a finger, or a
+pen that does not hover, presses where no shape has a listener for the press, the shape hit is the nearest
+shape that has one, up to 22 CSS pixels away.
 ```
 
 So a press on a point where a circle `c` is drawn over a rect `q` happens on `c`, and on the group

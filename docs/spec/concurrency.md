@@ -102,7 +102,8 @@ goes on writing to it.
 ```{rule} priorities
 Every writer but `on-show` and `on-hide` has a priority: the value of the argument `priority` of its
 signature ({numref}`listener-arguments`, {numref}`view-listener-arguments`,
-{numref}`control-arguments`).
+{numref}`control-arguments`). The value is known when compiling ({numref}`known-when-compiling`), or it is
+a compile error.
 ```
 
 So `(button b (move k (to 1)) (priority 800))` has the priority 800, and an `on-click` with no
@@ -167,8 +168,8 @@ once would leave the container with no single value.
 Two movements of one movement group that write to the same container ({numref}`target-containers`)
 at times that overlap are a compile error. A movement writes from its start up to its start plus its
 duration ({numref}`movement-value`), and a movement whose duration is `none` writes from its start
-on. The times of two movements overlap when the two start together ({numref}`start-order`), or when
-each starts before the other ends.
+on. The times of two movements overlap when the two start at the same instant and no lag of at least 1
+puts one of them after the other ({numref}`start-order`), or when each starts before the other ends.
 ```
 
 So `(at-once (move k (to 2) (duration 1)) (move k (to 3) (duration 1)))` is a compile error, and

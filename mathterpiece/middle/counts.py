@@ -210,8 +210,14 @@ def _parameters(node: Form) -> None:
 
 def _defaults(node: Form) -> None:
     """The items (A V) of a (defaults …), also in a let and in a foreach."""
+    seen: set = set()
     for x in node.items[1:]:
         label = _label(x)
+        if label in seen and label not in ("let", "foreach"):
+            raise CompileError(
+                f"the default ({label} …) is given twice", x.pos, rules=("named-arguments-once",)
+            )
+        seen.add(label)
         if label in ("let", "foreach"):
             _defaults(Form((node.items[0], *x.items[2 if label == "let" else 3 :]), x.pos))
         elif label is not None:

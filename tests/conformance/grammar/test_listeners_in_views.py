@@ -66,7 +66,7 @@ class TestListenersInViews:
         accepted(
             "(scene s (circle c (r 1)) (circle d (r 1)))"
             " (canvas v s (let ((i 2)) (on-click c (move c.r (to i)))))"
-            " (canvas w s (foreach i 2 (on-click s[i] (move c.r (to i)))))"
+            " (canvas w s (foreach x {c d} (on-click x (move x.r (to 2)))))"
         )
 
     @pytest.mark.parametrize(

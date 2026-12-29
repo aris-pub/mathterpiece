@@ -763,6 +763,10 @@ class _Prover:
         self.in_body = 0
         self.evaluator = None
         self.in_page = 0
+        # The duration that the movement group around an expression gives to a move with none.
+        self.group_duration = 0
+        # The same for the lag, and None outside every movement group, where a lag has no effect.
+        self.group_lag = None
         # The view whose body is being proved.
         self.view: Form | None = None
         # Each attribute that a declaration sets, by the key of the object and the label.
@@ -2018,6 +2022,15 @@ class _Prover:
                         here = m.name == v
                     if here and _group_kind(m.form) in GROUP_KINDS:
                         out.append((m.form, m.env))
+            body = None
+            if not out and isinstance(v, str):
+                # A group of the body of a motif is an attribute of each shape declared with the
+                # motif (Rule motif-shapes).
+                whole = _strip(without_none(self.type_of_node(node.items[1])))
+                body = self.motif_members(whole)
+            for m in body[0] if body is not None else ():
+                if m.name == v and _group_kind(m.form) in GROUP_KINDS:
+                    out.append((m.form, m.env))
             return out
         return []
 
@@ -2204,7 +2217,8 @@ class _Prover:
             # A write to a spread writes to each member (Rule spreads).
             names = {m.name for form, env in found for m in self.members(form, env)[0]}
             own = {a for form, env in found for a in SHAPE_ATTRIBUTES[_group_kind(form)]}
-            return label not in names and label not in own
+            # A group has no position of its own: its x, y and pos are those of its members.
+            return label not in names and (label in SPREAD or label not in own)
         return (
             isinstance(whole, Obj)
             and whole.kind == "motif"
@@ -2747,8 +2761,6 @@ class _Prover:
             self.before_scene = before
         try:
             self.object_items(node, kind, nullable, sig_start=start)
-            if kind in ("canvas", "display"):
-                self.one_of_each(node)
             if kind == "canvas":
                 self.shown_items([x for x in node.items[2:] if _label(x) in ("let", "foreach")])
         finally:
@@ -5298,7 +5310,7 @@ class _Prover:
         that a spread holds none for it (Rule spreads)."""
         kind = self.kind_of.get(owner)
         collection = kind in COLLECTION_ATTRIBUTES
-        return kind in SHAPE_ATTRIBUTES and not collection and label not in _merged(kind)["named"]
+        return kind in SHAPE_ATTRIBUTES and not collection and label not in SHAPE_ATTRIBUTES[kind]
 
     def owner_known(self, owner, label: str, local: frozenset) -> bool:
         members = self.spread_over(owner, label)
@@ -5392,14 +5404,27 @@ class _Prover:
     def same_durations(self, then: Node, other: Node) -> None:
         """The two branches of an if whose test is known only while drawing, when both are
         movements: the duration of the if must be known when compiling, so both branches last
-        the same time (Rule known-durations)."""
+        the same time, and have the same lag in a movement group (Rule known-durations)."""
         a, b = self.known(then), self.known(other)
         if not (isinstance(a, tuple) and isinstance(b, tuple)):
             return
-        if a[:1] == b[:1] == ("movement",) and a[1] != b[1]:
+        if not a[:1] == b[:1] == ("movement",):
+            return
+        # A move with no duration of its own has that of the group around it (Rule
+        # movement-defaults).
+        first, second = (v[1] if v[3] else self.group_duration for v in (a, b))
+        if first != second:
             self.fail(
                 "the two branches of an if whose test is known only while drawing last the same"
-                f" time, not {_seconds(a[1])} and {_seconds(b[1])} seconds",
+                f" time, not {_seconds(first)} and {_seconds(second)} seconds",
+                then,
+                rules=("known-durations",),
+            )
+        first, second = (self.group_lag if v[2] is None else v[2] for v in (a, b))
+        if self.group_lag is not None and first != second:
+            self.fail(
+                "the two branches of an if whose test is known only while drawing have the same"
+                f" lag, not {first} and {second}",
                 then,
                 rules=("known-durations",),
             )
@@ -5408,9 +5433,41 @@ class _Prover:
         return id(branch) in self.never_run and id(branch) not in self.some_run
 
     def branches(self, test: Node, then: Node, other: Node):
-        """The types of the two branches of an if, each checked with the range of the name of its
+        """The types of the two branches of an if, each checked with the range of each name of its
         test narrowed to the values for which it runs, and None for a branch that never runs
         (Rule if-narrowing and Rule narrowed-reads)."""
+        out = []
+        for holds, branch in ((True, then), (False, other)):
+
+            def prove(branch=branch) -> Type:
+                self.some_run[id(branch)] = branch
+                return self.expr(branch)
+
+            out.append(self.where(test, holds, prove))
+            if out[-1] is None:
+                self.never_run[id(branch)] = branch
+        return out[0], out[1]
+
+    def where(self, test: Node, holds: bool, then):
+        """What then returns with each name of a test narrowed to the values for which the test
+        holds, or fails when holds is false, and None when it has no such values."""
+        if _label(test) == "if" and len(test.items) == 4:
+            # (and A B) is (if A B false), and (or A B) is (if A true B). Only one of its branches
+            # may give a value that is not written there, and then both tests are known.
+            ways = [
+                (known, x)
+                for known, x in ((True, test.items[2]), (False, test.items[3]))
+                if self.known(x) is not (not holds)
+            ]
+            if len(ways) != 1:
+                return then()
+            known, x = ways[0]
+            return self.where(test.items[1], known, lambda: self.where(x, holds, then))
+        head = test.items[0] if isinstance(test, Form) and test.items else None
+        if isinstance(head, Ref) and head.text == "not" and len(test.items) == 2:
+            decl = self.decls.get(head.decl)
+            if decl is not None and decl.kind == "builtin":
+                return self.where(test.items[1], not holds, then)
         if (
             _label(test) == "is"
             and len(test.items) == 3
@@ -5420,48 +5477,27 @@ class _Prover:
             # In the branch taken when (is X T) is true, X has the type T as well as its own,
             # and in the other, X is known not to be in T (Rule membership).
             key = test.items[1].decl
-            saved = self.types[key]
-            out = []
-            for part, branch in zip(
-                _split(saved, self.type_(test.items[2])), (then, other), strict=True
-            ):
-                if part is None:
-                    self.never_run[id(branch)] = branch
-                    out.append(None)
-                    continue
-                self.some_run[id(branch)] = branch
-                added = key not in self.before_narrowing
-                self.before_narrowing.setdefault(key, saved)
-                self.types[key] = part
-                try:
-                    out.append(self.expr(branch))
-                finally:
-                    self.types[key] = saved
-                    if added:
-                        del self.before_narrowing[key]
-            return out[0], out[1]
-        found = self.narrowing(test)
-        if found is None:
-            return self.expr(then), self.expr(other)
-        key, (part_a, part_b) = found
+            part = _split(self.types[key], self.type_(test.items[2]))[0 if holds else 1]
+        else:
+            found = self.narrowing(test)
+            if found is None:
+                return then()
+            key, parts = found
+            part = parts[0 if holds else 1]
+            if part is not None:
+                part = _ranged(_strip(without_none(self.types[key])), part)
+        if part is None:
+            return None
         saved = self.types[key]
-        out = []
-        for part, branch in ((part_a, then), (part_b, other)):
-            if part is None:
-                self.never_run[id(branch)] = branch
-                out.append(None)
-                continue
-            self.some_run[id(branch)] = branch
-            added = key not in self.before_narrowing
-            self.before_narrowing.setdefault(key, saved)
-            self.types[key] = _ranged(_strip(without_none(saved)), part)
-            try:
-                out.append(self.expr(branch))
-            finally:
-                self.types[key] = saved
-                if added:
-                    del self.before_narrowing[key]
-        return out[0], out[1]
+        added = key not in self.before_narrowing
+        self.before_narrowing.setdefault(key, saved)
+        self.types[key] = part
+        try:
+            return then()
+        finally:
+            self.types[key] = saved
+            if added:
+                del self.before_narrowing[key]
 
     def membership(self, node: Form):
         """(is X T): true when the type of X lies wholly inside T, false when wholly outside it,
@@ -5912,7 +5948,14 @@ class _Prover:
     # Expressions.
 
     def expr(self, node: Node) -> Type:
-        t = self._expr(node)
+        around = self.group_duration, self.group_lag
+        if _label(node) == "with-lag":
+            self.group_duration = self.given_default(node, "duration", 0)
+            self.group_lag = self.given_default(node, "lag", 0.5)
+        try:
+            t = self._expr(node)
+        finally:
+            self.group_duration, self.group_lag = around
         if (
             isinstance(node, Form)
             and node.items
@@ -5929,6 +5972,14 @@ class _Prover:
         # type, so that its id names no other node later.
         self.node_types[id(node)] = (node, t)
         return t
+
+    def given_default(self, group: Form, label: str, usual: float):
+        """The duration or the lag that the defaults of a movement group give to a member with none
+        of its own (Rule movement-defaults)."""
+        given = next((x for x in group.items[1:] if _label(x) == "defaults"), Form(()))
+        own = next((d for d in given.items[1:] if _label(d) == label), None)
+        known = self.known(own.items[1]) if own is not None and len(own.items) == 2 else usual
+        return usual if known is NOT_KNOWN else known
 
     def with_known_value(self, node: Node, t: Type) -> Type:
         """The type of an item, a let or a call of an fn with the range of its value when that is
@@ -7047,39 +7098,6 @@ class _Prover:
                 expected = signature_type(DRAWN_BY_A_CANVAS)
                 self.check(self.type_of_node(x), expected, x, "an item of a canvas")
 
-    def one_of_each(self, node: Form) -> None:
-        """A view has one listener of a kind for each source (Rules listener-signatures and
-        one-show-and-hide-per-shape) and one on-view (Rule one-on-view), counted with each copy
-        of a foreach of its body."""
-        seen: set = set()
-        body = [x for x in node.items[2:] if _label(x) in ("let", "foreach", *LISTENER_HEADS)]
-        for x in self.body_copies(body):
-            kind = _label(x)
-            if kind in MOVING_LISTENERS or kind in ("on-show", "on-hide"):
-                source = x.items[1] if len(x.items) > 1 else None
-                if source is not None and self.is_movement_node(source):
-                    source = None
-                key = (kind, self.source_key(source))
-            elif kind == "on-view":
-                key = (kind, None)
-            else:
-                continue
-            if key in seen and kind == "on-view":
-                self.fail("a canvas has one on-view", x, rules=("one-on-view",))
-            if key in seen and kind in MOVING_LISTENERS:
-                self.fail(
-                    f"the body of one view holds two {kind} listeners with one source",
-                    x,
-                    rules=("listener-signatures",),
-                )
-            if key in seen:
-                self.fail(
-                    f"a canvas has one {kind} for each shape",
-                    x,
-                    rules=("one-show-and-hide-per-shape",),
-                )
-            seen.add(key)
-
     def canvas_listeners(self, node: Form) -> None:
         """The listeners of a canvas: an on-view and an on-ready each with a movement (Rule
         view-listener-signatures), and an on-view that ends (Rule on-view-movement)."""
@@ -7163,46 +7181,6 @@ class _Prover:
                     rules=("listener-signatures",),
                 )
 
-    def source_key(self, source: Node | None):
-        """What tells the source of one listener from that of another, however each is written: the
-        key of its declaration, after those of the shapes declared with a motif that hold it."""
-        while isinstance(source, Ref) and source.decl in self.let_values:
-            source = self.let_values[source.decl]
-        if source is None:
-            return None
-        if isinstance(source, Ref):
-            return ((), source.decl)
-        if isinstance(source, Name) or _label(source) == "name":
-            # The copy of a foreach that is made here is a new node, and the prove step notes the
-            # declaration and the text that a built name spells by the node itself.
-            self.expr(source)
-            spelled = tuple(self.copies_read.get(id(source), (source, ()))[1])
-            return ((), spelled[0] if len(spelled) == 1 else id(source))
-        if _label(source) != "." or len(source.items) != 3:
-            return ((), id(source))
-        whole, k = self.source_key(source.items[1]), self.known(source.items[2])
-        found = self.collections_of(source.items[1])
-        members, exact = self.members(*found[0]) if len(found) == 1 else ([], False)
-        if isinstance(k, str):
-            members = [m for m in members if m.name == k]
-        elif exact and isinstance(k, int) and -len(members) <= k < len(members):
-            members = [members[k]]
-        else:
-            members = []
-        if len(members) == 1:
-            (m,) = members
-            name = m.form.items[1]
-            if isinstance(name, Def):
-                return (whole[0], name.decl)
-            built = self.built_keys.get(id(m.form))
-            key = (built[1], m.name) if built is not None else (m.form.pos, repr(m.env))
-            return (whole[0], key)
-        read = self.object_read(source)
-        if read is None or len(read[0]) != 1:
-            return (whole, self.known(source.items[2]))
-        around, owner = whole
-        return ((*around, owner) if self.template_of.get(owner) else around, read[0][0])
-
     def is_movement_node(self, x: Node) -> bool:
         if _label(x) in MOVEMENT_HEADS:
             return True
@@ -7245,16 +7223,26 @@ class _Prover:
                         rules=("drag-group-shift",),
                     )
 
+    def writes_parameter(self, target: Node) -> bool:
+        """Whether a target is a parameter of an animation, or a part of the point, the list or
+        the color that one holds, and no attribute of an object."""
+        while _label(target) == "." and len(target.items) == 3:
+            target = target.items[1]
+            t = _strip(without_none(self.expr(target)))
+            if t not in (POINT, COLOR, COMPLEX) and not isinstance(t, ListT):
+                return False
+        return (
+            isinstance(target, Ref)
+            and target.decl in self.animation_params
+            and target.decl not in self.seed_params
+        )
+
     def move(self, node: Form) -> None:
         """The value of the to of a move is of the type of its target, without its conditions
         (Rule expected-types)."""
         if len(node.items) < 2:
             return
-        if (
-            isinstance(node.items[1], Ref)
-            and node.items[1].decl in self.animation_params
-            and node.items[1].decl not in self.seed_params
-        ):
+        if self.writes_parameter(node.items[1]):
             # Rule animation-parameters: a parameter is a value, which no movement writes.
             self.fail(
                 "a movement writes to no parameter of its animation",
@@ -8994,6 +8982,9 @@ def _shape_attributes() -> dict[str, dict[str, Type]]:
             lengths, offset = (signature_type(a["type"]) for a in named["dash"]["args"])
             attrs.update({"dash": lengths, "dash-offset": offset})
         attrs.update({"x": REAL, "y": REAL, "pos": POINT, "name": STRING})
+        if kind == "text":
+            # The VALUE of a text is its attribute value (Rule shape-signatures).
+            attrs["value"] = STRING
         out[kind] = {k: v for k, v in attrs.items() if not _has_letter(v)}
     return out
 

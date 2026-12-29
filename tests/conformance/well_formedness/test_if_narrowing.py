@@ -1,5 +1,6 @@
 """Conformance tests of the rule if-narrowing (docs/spec/well-formedness.md)."""
 
+from ..live import live
 from ._shared import (
     Fraction,
     accepted,
@@ -197,12 +198,97 @@ class TestNoOtherConditionNarrows:
     @pytest.mark.parametrize(
         "cond",
         [
-            "(and (> k 0) (< k 3))",
             "(> (+ k 0) 0)",
             "(> k j)",
-            "(not (= k 0))",
             "(> (* 2 k) 0)",
+            "(or (> k 0) (> j 0))",
+            "(not (and (= k 0) (= j 0)))",
         ],
     )
     def test_a_condition_that_is_not_a_comparison_of_a_name_with_a_known_number(self, cond):
         compile_error(self.G + f"(func f ({self.K} ((int (>= 0) (<= 5)) j)) (if {cond} (g k) 1))")
+
+
+CONDITIONS = st.recursive(
+    st.tuples(st.sampled_from(OPS), st.integers(-2, 7)),
+    lambda c: st.one_of(
+        st.tuples(st.just("not"), c),
+        st.tuples(st.sampled_from(["and", "or"]), c, c),
+        st.tuples(st.sampled_from(["and", "or"]), c, c, c),
+    ),
+    max_leaves=4,
+)
+
+
+def written(c) -> str:
+    if c[0] in HOLDS:
+        return f"({c[0]} n {c[1]})"
+    return f"({c[0]} {' '.join(map(written, c[1:]))})"
+
+
+def met(c, n: int) -> bool:
+    if c[0] in HOLDS:
+        return HOLDS[c[0]](n, c[1])
+    if c[0] == "not":
+        return not met(c[1], n)
+    return (all if c[0] == "and" else any)(met(x, n) for x in c[1:])
+
+
+def part_left(c, holds: bool, ns: list) -> list:
+    """The ints from the smallest to the largest that the rule leaves of ns, worked out from its
+    text: one comparison after another, and nothing where either of two conditions may decide."""
+    if c[0] in HOLDS:
+        kept = [n for n in ns if HOLDS[c[0]](n, c[1]) == holds]
+        return list(range(min(kept), max(kept) + 1)) if kept else []
+    if c[0] == "not":
+        return part_left(c[1], not holds, ns)
+    if holds == (c[0] == "and"):
+        for x in c[1:]:
+            ns = part_left(x, holds, ns)
+        return ns
+    return ns
+
+
+@rule("if-narrowing")
+class TestAndOrAndNot:
+    @given(c=CONDITIONS, lo=st.integers(-1, 3), size=st.integers(0, 4))
+    def test_the_range_in_each_branch(self, c, lo, size):
+        ns = list(range(lo, lo + size + 1))
+        for holds in (True, False):
+            left = part_left(c, holds, ns)
+            # Every value for which the branch runs is in the range that the rule gives.
+            assert set(n for n in ns if met(c, n) == holds) <= set(left)
+            if not left:
+                continue
+            source = function("int", lo, lo + size, written(c), "A" if holds else "B")
+            range_is(source, min(left), max(left), "int")
+
+    @pytest.mark.parametrize(
+        ("source", "k", "v"),
+        [
+            ("(real v (if (and (> k 0) (< k 1)) (/ 1 k) 0))", 0.5, 2),
+            ("(real v (if (and (< k 1) (> k 0)) (/ 1 k) 0))", 0, 0),
+            ("(real v (if (and (< k 1) (> k 0) (!= k 0.5)) (/ 1 k) 0))", 0.25, 4),
+            ("(real v (if (or (<= k 0) (> k 1)) 0 (/ 1 k)))", 0.5, 2),
+            ("(real v (if (not (<= k 0)) (/ 1 k) 0))", 0.5, 2),
+            ("(real v (if (not (or (<= k 0) (> k 1))) (/ 1 k) 0))", 0.5, 2),
+            ("(real v (cond ((and (> k 0) (< k 1)) (/ 1 k)) (else 0)))", 0.5, 2),
+            ("(real|none n 4) (real v (if (and (is n real) (> k 0)) (+ n (/ 1 k)) 0))", 0.5, 6),
+        ],
+    )
+    def test_a_division_that_never_gives_none(self, source, k, v):
+        page = live(f"(real k 1) {source}")
+        page["k"] = k
+        assert page["v"] == v
+
+    def test_each_name_of_the_conditions_is_part_left(self):
+        page = live(
+            "(real a 1) (real b 1) (real v (if (and (> a 0) (< b 0)) (+ (/ 1 a) (/ 1 b)) 0))"
+        )
+        assert page["v"] == 0
+        page["b"] = -0.5
+        assert page["v"] == -1
+
+    def test_the_other_branch_is_not_part_left(self):
+        compile_error("(real k 1) (real v (if (and (> k 0) (< k 1)) 0 (/ 1 k)))")
+        compile_error("(real k 1) (real v (if (or (> k 0) (< k -1)) (/ 1 k) 0))")

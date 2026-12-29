@@ -582,6 +582,10 @@ class _Resolver:
             forms = parse(real.read_text(encoding="utf-8"), stem)
         except ParseError as e:
             raise CompileError(f"{path.name}: {e.msg}", e.pos, rules=("import-files",)) from e
+        except UnicodeDecodeError as e:
+            raise CompileError(
+                f"{path.name} is not a text in UTF-8", pos, rules=("source-text",)
+            ) from e
         from mathterpiece.middle.rewrite import rewrite
 
         forms = rewrite(forms)
@@ -800,6 +804,13 @@ class _Resolver:
             raise CompileError("a let takes a list of (NAME VALUE)", node.pos, rules=("forms",))
         inner = _Scope(scope, self, body=False)
         pairs = []
+        for x in _let_foreach_items(node.items[2:]):
+            if _head(x) == "import":
+                raise CompileError(
+                    "an import is written at the top level, and not in a let",
+                    x.pos,
+                    rules=("import-form",),
+                )
         for pair in node.items[1].items:
             if not (isinstance(pair, Form) and len(pair.items) == 2 and _text(pair.items[0])):
                 raise CompileError(

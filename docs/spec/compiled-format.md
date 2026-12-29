@@ -43,7 +43,8 @@ each variable that is not an attribute of an object. A binding of a `let` whose 
 declarations is such a variable. The id of an entry is its index in `objects`, counted from 0. Every
 reference to an entry is its id, and an entry may refer to an entry that comes after it. The entries
 come in the order of their declarations in the source, after the expand step
-({numref}`compile-steps`).
+({numref}`compile-steps`). The entries of an imported file come right after the entry that is the
+first to refer to one of them.
 ```
 
 This rule exists so that a .mtpc holds no more than its page can use.
@@ -194,7 +195,7 @@ of {numref}`sugar-rewrites`:
 | a spread `g.A` ({numref}`spreads`) | `["spread", t, e, "A"]` |
 | `(is X T)` | `["is", t, e, t]`, the last t the type T |
 | a value that the prover cannot prove to be in the type t without `none` | `["check", t, e]`: the value of e when it is in t, and `none` otherwise |
-| a number that goes into a modular type | `["wrap", t, e]`, with t the modular type ({numref}`modular-types`) |
+| a number that goes into a modular type | `["wrap", t, e]`, with t the modular type ({numref}`modular-types`), or the union of it and `none` when e may evaluate to `none` |
 | a `func`, or a built-in function, as a value | `["function", t, i]`, with i its index in `functions`, or `["function", t, "F"]`, with F its name in {doc}`builtins` |
 | `(fn PARAMS B)` | `["fn", t, [["N", t], …], e]` |
 | a call | {numref}`mtpc-calls` |
@@ -244,7 +245,8 @@ An expression is written in the entry that holds it, and in each entry reached f
 `parent` ({numref}`mtpc-entries`). A container that is an attribute is written in the same entries. The
 frames of the expression and of the container ({numref}`point-reads`) are the frames of the scene, the
 groups and the shapes of kind `motif` among those entries, and the frame of a shape that holds the
-expression or the container itself.
+expression or the container itself. The value of a target ({numref}`mtpc-targets`) is written in the
+file as the source has it, and the runtime converts it ({numref}`point-writes`).
 ```
 
 So the file holds no matrix and no frame beside the attributes `shift-x`, `shift-y`, `rotate`,

@@ -87,7 +87,7 @@ export class Drags {
     const own = ["shift", "shift-x", "shift-y"].map((a) => `${shape}:${a}`);
     const targets = new Player(this.rt, listener.movement!).targets;
     const shifts = GROUPS.has(this.rt.objects[shape]!.kind) || targets.some((t) => own.includes(t));
-    const start = this.rt.value(shape, shifts ? "shift" : "pos") as Point;
+    const start = (shifts ? this.rt.value(shape, "shift") : this.rt.outside(shape, "pos")) as Point;
     this.held = { listener, shape, grab: this.at(shape, shifts, scene), start, shifts, moved: false, cancelled: false };
     return true;
   }
@@ -107,11 +107,12 @@ export class Drags {
     this.held = null;
   }
 
-  // A point of the scene in the coordinates in which the position of a shape is measured, or its
+  // A point of the scene in the coordinates in which the drag writes the position of a shape, or its
   // shift.
   private at(shape: number, shifts: boolean, scene: Point): Point {
     const around = this.rt.toScene(this.rt.parent(shape));
-    return apply(invert(shifts ? around : compose(this.rt.local(shape), around)), scene) as Point;
+    if (shifts) return apply(invert(around), scene) as Point;
+    return this.rt.inPixels(shape) ? (apply(invert(compose(this.rt.local(shape), around)), scene) as Point) : scene;
   }
 }
 

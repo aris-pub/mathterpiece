@@ -223,7 +223,9 @@ relative to the start of the group.
 
 ```{rule} known-durations
 The `duration` and the `lag` of a movement, and the `rounds` of a movement group, must each be
-known when compiling ({numref}`known-when-compiling`), or it is a compile error.
+known when compiling ({numref}`known-when-compiling`), or it is a compile error. So the two branches of
+an `if` that is a movement and whose test is known only while drawing have the same duration, and when the
+`if` is a member of a movement group, the same lag.
 ```
 
 So `(move k (to 1) (duration (* 2 a)))` is a compile error when `a` is free, and
@@ -259,8 +261,10 @@ of their movement groups.
 A member of a movement group whose lag is at least 1 starts after the member before it, even when
 the two start at the same instant, and every movement inside that member starts after every movement
 inside the member before it. A movement that starts after a second movement also starts after every
-movement that the second one starts after. Two movements that start at the same instant, with
-neither starting after the other, start together.
+movement that the second one starts after. The rank of a movement is the largest number of movements
+that start one after another before it, each after the one before. Of two movements that start at the
+same instant, the one with the lower rank starts before the other, and two with the same rank start
+together.
 ```
 
 This rule exists to fix which writes a movement reads when it starts, so that what the movements
@@ -329,9 +333,11 @@ This rule exists so that the members of a movement group start at the times set 
 whatever happens to the writes of the group.
 
 ```{rule} start-times-fixed
-The start of every movement inside a movement group is fixed when the group starts, as a time of its
-writer ({numref}`writer-time`), by {numref}`lag-starts` and {numref}`group-rounds`. A rejected
-write ({doc}`concurrency`) changes the start of no movement.
+The start of every movement inside a movement group is a time of its writer ({numref}`writer-time`) that
+follows from the start of the group by {numref}`lag-starts` and {numref}`group-rounds`, and from nothing
+else but this: a member that evaluates to `none` when it starts lasts 0 seconds
+({numref}`with-lag-signature`), so the members after it start earlier. A rejected write
+({doc}`concurrency`) changes the start of no movement.
 ```
 
 So the movement of `j` still starts at 1 second when the reader drags `k` while a play runs
@@ -436,7 +442,8 @@ next step starts.
 ({numref}`movement-steps`) and the start of the next step of the same round
 ({numref}`group-rounds`), so each later movement of that round starts t seconds later. Those t
 seconds are part of the step before them. The `rest` must be known when compiling
-({numref}`known-when-compiling`), or it is a compile error.
+({numref}`known-when-compiling`), or it is a compile error. A play that the reader releases at the end
+of a bar is at the end of that step without its rest, and the next press starts the next step at once.
 ```
 
 So step 2 of `(play p (in-order a b) (rest 0.5))` starts 0.5 seconds after `a` ends, and a play
@@ -454,7 +461,9 @@ writes to that container starts after it at the same instant: the `to` of the fi
 duration 0. The runtime evaluates each `to` at the moment when it sets or reads the state.
 
 The runtime sets a state by writing each of its values to its container at one instant. Each of
-those writes is a write of the play or the stepper ({numref}`write-decision`).
+those writes is a write of the play or the stepper ({numref}`write-decision`). When a movement writes to an item
+of a list, or to the `x` or the `y` of a line, the state holds the whole list, or the ends of the line, as
+that movement leaves them.
 ```
 
 So state 0 of
@@ -514,10 +523,15 @@ A press of the `button` of a play does the first of these that applies, with k t
   executes the effect from the start of step k + 1 of its first round.
 - The press triggers the play with k equal to N: the runtime sets state 0 and executes the effect
   from its start.
+
+The copies of a play on a page are one play: each shows the same step and the same time, and a press or
+a drag on any of them acts on it. The same holds for the copies of a stepper.
 ```
 
 So a press of the button of a play that has ended plays it again from state 0, and a press after
 the reader has brought the containers to state 1 by other controls plays from step 2.
+When a play stands beside the text and again below it, a press on the second button pauses the play that
+the first one started, and both show it as paused.
 
 This rule exists so that the reader can start a play at the step of their choice.
 
@@ -547,7 +561,8 @@ sets the time of the play to T, which is the same fraction of the way through th
 the pointer is across the width of that bar. That bar is the bar under the pointer, or the bar
 nearest to the pointer. The runtime then sets state i - 1, for the step i that T is in
 ({numref}`step-states`), and writes the value of each movement for T ({numref}`movement-value`). The
-release pauses the play at T ({numref}`play-pause`).
+release pauses the play at T ({numref}`play-pause`). A container that only a later step writes to gets
+back the value that it held before the drag.
 ```
 
 This rule exists to fix what each input of a stepper does.

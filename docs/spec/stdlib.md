@@ -287,7 +287,7 @@ page.
 ```{rule} marks-shapes
 | Motif | Its shapes |
 |---|---|
-| `axes` | the x-axis from `left` to `right` and the y-axis from `bottom` to `top`, through `[0 0]`, with a head of kind `'dart'` at the upper end of each when `arrows` is true. A tick at every multiple of `ticks` but 0 along each axis when `ticks` is a number, each with its number beside it when `numbers` is true. Each tick is 8 pixels long, and its number is 8 pixels from the axis. The parameters `left`, `right`, `bottom`, `top` and `ticks` are const |
+| `axes` | the x-axis from `left` to `right` and the y-axis from `bottom` to `top`, through `[0 0]`, with a head of kind `'dart'` at the upper end of each when `arrows` is true. A tick at every multiple of `ticks` but 0 along each axis when `ticks` is a number, each with its number v beside it when `numbers` is true, written by `(fmt v 'g')`: `2` and `0.3`. Each tick is 8 pixels long, and its number is 8 pixels from the axis. The parameters `left`, `right`, `bottom`, `top` and `ticks` are const |
 | `grid` | a horizontal line at every multiple of `step` from `bottom` to `top`, and a vertical line at every multiple of `step` from `left` to `right`, with the stroke opacity `stroke-opacity`. The parameters `left`, `right`, `bottom`, `top` and `step` are const |
 | `angle-mark` | an arc of radius `r`, centered at the position of the mark, counterclockwise from the direction `from` to the direction `to`, and `label` 12 pixels outside the middle of the arc. A square with sides of 0.7 × `r` in place of the arc when the angle from `from` to `to` is 90 degrees |
 | `measure` | a line from `from` to `to` with a bar at each end, and `label` 6 pixels above the middle of the line |
@@ -337,9 +337,13 @@ gives d. none when a is b.'
   doc@'n! = 1 · 2 · … · n, and 0! = 1.'
   (max 1 (reduce (range 1 (+ (min n 200) 1)) 1 (fn ((int p) (int k)) (* p k)))))
 
+; A product of m factors that never falls below 1. With m from 500 on it is above the number limit.
 (func[int] binomial (((int (>= 0)) n) ((int (>= 0)) k))
   doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!), and 0 when k is above n.'
-  (if (> k n) 0 (floor (/ (factorial n) (* (factorial k) (factorial (max 0 (- n k))))))))
+  (if (> k n) 0
+    (let ((m (min k (- n k) 500)))
+      (floor (reduce (range 1 (+ m 1)) 1/1
+                     (fn ((ratio p) ((int (>= 1)) i)) (* p (/ (+ (- n m) i) i))))))))
 
 ; Euclid's algorithm. It takes at most 720 steps for two numbers within the number limit, and each
 ; call of gcd-of takes four of them, so that no chain of calls is longer than 181.
@@ -395,7 +399,7 @@ The file `geometry` holds exactly these declarations:
 
 (func line-circle-meet ((segment a) (circle c))
   doc@'Where the line through a meets the circle c: two points, the same point twice when the
-line touches it, and none when it misses.'
+line touches it, and an empty list when it misses.'
   (let ((d (- a.to a.from))
         (f (- a.from [c.x c.y]))
         (k (/ (dot f d) (dot d d)))
@@ -405,7 +409,7 @@ line touches it, and none when it misses.'
 
 (func circle-meet ((circle c) (circle d))
   doc@'Where the circles c and d meet: two points, the same point twice when they touch, and
-none when they do not meet or share a center.'
+an empty list when they do not meet or share a center.'
   (let ((p [c.x c.y])
         (q [d.x d.y])
         (n (dist p q))
