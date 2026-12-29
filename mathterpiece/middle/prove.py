@@ -7044,43 +7044,10 @@ class _Prover:
         return t
 
     def canvas_listeners(self, node: Form) -> None:
-        """The listeners of a canvas: one on-view (Rule one-on-view), one on-show and one
-        on-hide for each source (Rule one-show-and-hide-per-shape), an on-view and an on-ready
-        each with a movement (Rule view-listener-signatures), and an on-view that ends (Rule
-        on-view-movement)."""
-        seen: set = set()
+        """The listeners of a canvas: an on-view and an on-ready each with a movement (Rule
+        view-listener-signatures), and an on-view that ends (Rule on-view-movement)."""
         for x in _all_forms(node.items[2:]):
             kind = _label(x)
-            if kind in MOVING_LISTENERS:
-                source = x.items[1] if len(x.items) > 1 else None
-                if source is not None and self.is_movement_node(source):
-                    source = None
-                key = (kind, self.source_key(source))
-                if key in seen:
-                    self.fail(
-                        f"the body of one view holds two {kind} listeners with one source",
-                        x,
-                        rules=("listener-signatures",),
-                    )
-                seen.add(key)
-            if kind == "on-view":
-                if "on-view" in seen:
-                    self.fail(
-                        "a canvas has one on-view",
-                        x,
-                        rules=("one-on-view",),
-                    )
-                seen.add("on-view")
-            if kind in ("on-show", "on-hide") and len(x.items) > 1:
-                source = x.items[1]
-                key = (kind, source.decl if isinstance(source, Ref) else id(source))
-                if key in seen:
-                    self.fail(
-                        f"a canvas has one {kind} for each shape",
-                        x,
-                        rules=("one-show-and-hide-per-shape",),
-                    )
-                seen.add(key)
             if kind in ("on-view", "on-ready", "on-live", "on-quiet"):
                 movements = [y for y in x.items[1:] if self.is_movement_node(y)]
                 self.no_animation_name(movements)
@@ -7158,18 +7125,6 @@ class _Prover:
                     movements[0],
                     rules=("listener-signatures",),
                 )
-
-    def source_key(self, source: Node | None):
-        """What tells the source of one listener from that of another."""
-        if source is None:
-            return None
-        while isinstance(source, Ref) and source.decl in self.let_values:
-            source = self.let_values[source.decl]
-        if isinstance(source, Ref):
-            return source.decl
-        if _label(source) == "." and isinstance(source.items[2], StrLit):
-            return (self.source_key(source.items[1]), source.items[2].value)
-        return id(source)
 
     def is_movement_node(self, x: Node) -> bool:
         if _label(x) in MOVEMENT_HEADS:

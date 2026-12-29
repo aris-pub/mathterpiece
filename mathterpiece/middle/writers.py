@@ -92,6 +92,11 @@ WRITERS = frozenset(
     on-view on-ready on-live on-quiet on-show on-hide""".split()
 )
 STAND_INS = frozenset({"on-show", "on-hide"})
+# The listeners of which the body of a view holds one for each source, and one on-view.
+ONE_FOR_A_SOURCE = STAND_INS | frozenset(
+    """on-view on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter
+    on-leave""".split()
+)
 # The controls that write their target directly, by jumps (Rule the-types).
 JUMPERS = frozenset(
     "slider range-slider dial number-field text-field toggle select multi-select".split()
@@ -315,6 +320,12 @@ def _around(container: tuple, around: tuple) -> tuple:
     if isinstance(container[-1], tuple):
         return (*container[:-1], around + container[-1])
     return (*container, around)
+
+
+def _container(shape: tuple, label: str) -> tuple:
+    """The container of an attribute of a shape, given as held gives it."""
+    key, env, around = shape
+    return _around(_of_copy(("a", key, label), env), around)
 
 
 def _same_container(first: set, second: set) -> bool:
@@ -1037,14 +1048,7 @@ class _Writers:
             self.writer(node, label)
             return
         if label in ("canvas", "readout", "display"):
-            body = {_label(x) for x in node.items[2:]}
-            if "on-quiet" in body and "on-live" not in body:
-                # Rule on-quiet-needs-on-live.
-                self.fail(
-                    "an on-quiet is in a view whose body holds an on-live",
-                    node,
-                    rules=("on-quiet-needs-on-live",),
-                )
+            self.view_listeners(node)
         if label == "movement" and len(node.items) > 2:
             self.target(node.items[2], node, False)
             if isinstance(node.items[1], Def):
@@ -1069,6 +1073,84 @@ class _Writers:
                 )
         for x in node.items[1:]:
             self.writers(x, stand_in)
+
+    def view_listeners(self, view: Form) -> None:
+        """The rules on the listeners in the body of one view, in which each copy of a foreach is a
+        listener of its own: one on-view (Rule one-on-view), one listener of each kind for each
+        source (Rules listener-signatures and one-show-and-hide-per-shape), and an on-live beside
+        each on-quiet (Rule on-quiet-needs-on-live)."""
+        found: list = []
+        self.listeners_in(view.items[2:], {}, {}, found)
+        kinds = {_label(x) for x, _, _ in found}
+        if "on-quiet" in kinds and "on-live" not in kinds:
+            self.fail(
+                "an on-quiet is in a view whose body holds an on-live",
+                view,
+                rules=("on-quiet-needs-on-live",),
+            )
+        seen: set = set()
+        for x, env, places in found:
+            kind = _label(x)
+            if kind not in ONE_FOR_A_SOURCE:
+                continue
+            key = (kind, None if kind == "on-view" else self.source_of(x, env, places))
+            if key in seen and kind == "on-view":
+                self.fail("a canvas has one on-view", x, rules=("one-on-view",))
+            if key in seen and kind in STAND_INS:
+                self.fail(
+                    f"a canvas has one {kind} for each shape",
+                    x,
+                    rules=("one-show-and-hide-per-shape",),
+                )
+            if key in seen:
+                self.fail(
+                    f"the body of one view holds two {kind} listeners with one source",
+                    x,
+                    rules=("listener-signatures",),
+                )
+            seen.add(key)
+
+    def listeners_in(self, items, env: dict, places: dict, out: list) -> None:
+        """Each listener among the items of the body of a view, with the values of the foreach
+        names of its copy, and which copy of each foreach it is in."""
+        for x in items:
+            if _label(x) == "let":
+                self.listeners_in(x.items[2:], env, places, out)
+            elif _label(x) == "foreach" and self.prover is not None:
+                name = x.items[1].decl
+                for k, v in enumerate(self.prover.copy_values(x, env)):
+                    self.listeners_in(x.items[3:], {**env, name: v}, {**places, name: k}, out)
+            elif _label(x) in WRITERS:
+                out.append((x, env, places))
+
+    def source_of(self, listener: Form, env: dict, places: dict):
+        """What tells the source of a listener, in one copy, from that of another listener."""
+        from mathterpiece.middle.prove import NOT_KNOWN
+
+        source = listener.items[1] if len(listener.items) > 1 else None
+        if source is None or self.prover is None or self.prover.is_movement_node(source):
+            return None
+        read = {n.decl for n in _walk(source) if isinstance(n, Ref)} & set(places)
+        copy = tuple((k, places[k]) for k in places if k in read)
+        outer = self.copy
+        self.copy = {k: v for k, v in env.items() if v is not NOT_KNOWN}
+        try:
+            owners = self.owners(source, {})
+            around = self.motifs_around(source, {})
+            if isinstance(source, Ref) and source.decl in places:
+                # The name of a foreach over shapes stands for one of them in each copy.
+                items = self.item_owners(self.prover.foreach_of[source.decl].items[2], {})
+                k = places[source.decl]
+                owners = items[k : k + 1] if len(items) > k else owners
+        finally:
+            self.copy = outer
+        if len(owners) != 1:
+            return source, copy
+        key, values = owners[0]
+        if isinstance(self.nodes[key].items[1], Def):
+            return key, around
+        # The copies of a foreach that declares shapes share one key.
+        return key, around, repr(sorted(values.items(), key=repr)) if values else copy
 
     def branch_taken(self, node: Form, args: dict | None = None) -> Node | None:
         """The branch of an if whose test is known when compiling, and None when the test is
@@ -1415,39 +1497,26 @@ class _Writers:
             if not isinstance(test, bool):
                 break
             source = source.items[2 if test else 3]
-        if not isinstance(source, Ref):
-            # A member named through its group, as g.a, is checked as the shape a is.
-            owners = self.owners(source, {}) if _label(source) == "." else []
-            if len(owners) != 1 or owners[0][1]:
-                return
-            source = Ref("", owners[0][0], source.pos)
-        written = self.writes_of(node, {})
-
-        def covered(key: int, through: bool) -> bool:
-            here = all(("a", key, a) in written for a in ("drawn", "opacity"))
-            ok = through or here
-            children = self.children.get(key, ())
-            if not ok and children:
-                # A collection that the movement does not write is drawn as its members are.
-                return all(covered(c, False) for c in children)
-            return ok and all(covered(c, ok) for c in children)
-
-        if not covered(source.decl, False):
-            self.fail(
-                f"the movement of an {kind} writes to the drawn and the opacity of its source and"
-                " of every shape that it holds",
-                node,
-                rules=("show-and-hide-movements",),
-            )
-        inside = {source.decl}
-        todo = [source.decl]
-        while todo:
-            for c in self.children.get(todo.pop(), ()):
-                if c not in inside:
-                    inside.add(c)
-                    todo.append(c)
+        owners = self.owners(source, {})
+        if len(owners) != 1:
+            return
+        held = self.held(*owners[0], self.motifs_around(source, {}))
+        written = {c for c, _ in self.written_by(node, {})}
+        for each in held:
+            if self.is_collection(each[0]):
+                # A write to it is a write to each shape that it holds (Rules spreads and
+                # motif-shapes).
+                continue
+            if not all(_container(each, label) in written for label in ("drawn", "opacity")):
+                self.fail(
+                    f"the movement of an {kind} writes to the drawn and the opacity of its source"
+                    " and of every shape that it holds",
+                    node,
+                    rules=("show-and-hide-movements",),
+                )
+        inside = {(c[1], *c[3:]) for c in (_container(each, "") for each in held)}
         for w in written:
-            if w[0] != "a" or w[1] not in inside:
+            if w[0] != "a" or (w[1], *w[3:]) not in inside:
                 # Rule show-and-hide-targets.
                 self.fail(
                     f"the movement of an {kind} writes only to attributes of its source and of"
@@ -1455,6 +1524,30 @@ class _Writers:
                     node,
                     rules=("show-and-hide-targets",),
                 )
+
+    def is_collection(self, key) -> bool:
+        """Whether a shape is a group, or is declared with a motif, so that it holds shapes."""
+        template = self.templates.get(self.template_of.get(key))
+        return self.kinds[key] in ("group", "row", "column") or _label(template) == "motif"
+
+    def held(self, key, env: dict, around: tuple) -> list:
+        """A shape and every shape that it holds, at any depth, each as its key, the values of the
+        foreach names of its copy, and the shapes declared with a motif around it."""
+        out = [(key, env, around)]
+        if self.kinds[key] in ("group", "row", "column"):
+            members = self.members(self.nodes[key], env)
+        elif self.is_collection(key) and self.prover is not None:
+            body: list = []
+            template = self.templates[self.template_of[key]]
+            self.prover.add_members(template.items[3:], {}, False, body)
+            around = (*around, _named_as(key, env))
+            members = [(self.key_of(m.form), m.env) for m in body]
+        else:
+            members = []
+        for one, values in members:
+            if one in self.kinds:
+                out += self.held(one, values, around)
+        return out
 
     def written_by(
         self,
@@ -1561,7 +1654,8 @@ class _Writers:
             known = len(owners) == 1 or any_member or inside
         for owner, env in owners if known else ():
             out += self.attribute_target(owner, env, label, node, True)
-        return out
+        around = self.motifs_around(whole, {})
+        return [_around(c, around) for c in out]
 
     def timeline(self, node: Node, defaults: dict, stand_in: bool, args: dict | None = None):
         """The writes of a movement, each (start, end, writes, move) relative to the start of the
@@ -2517,18 +2611,19 @@ class _Writers:
             return []
         if any(self.decls[_param(prm)].text == label for prm in template.items[2].items):
             return []
-        around = (*around, _named_as(owner, env))
-        body: list = []
-        self.prover.add_members(template.items[3:], {}, False, body)
-        out, todo = [], [(self.key_of(m.form), m.env) for m in body]
-        for key, values in todo:
-            kind = self.kinds.get(key)
-            if kind in ("group", "row", "column"):
-                todo += self.members(self.nodes[key], values)
-            elif kind == "instance":
-                out += self.body_containers(key, values, label, around)
-            elif label in SHAPE_ATTRIBUTES.get(kind, ()):
-                out.append((*_of_copy(("a", key, label), values), around))
+        out = []
+        for shape in self.held(owner, env, around):
+            one = shape[0]
+            if self.is_collection(one):
+                continue
+            kind = self.kinds[one]
+            if kind == "instance":
+                t = self.prover.member_type(self.nodes[one])
+                has = self.prover.attribute_of(t, label) is not None
+            else:
+                has = label in SHAPE_ATTRIBUTES[kind]
+            if has:
+                out.append(_container(shape, label))
         return out
 
     def shapes_with(self, form: Form, env: dict, label: str) -> list:

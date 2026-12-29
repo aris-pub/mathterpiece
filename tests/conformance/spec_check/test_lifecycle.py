@@ -2,8 +2,6 @@
 
 import pytest
 
-from mathterpiece.errors import CompileError
-
 from ..live import live
 from ..support import accepted, compile_error
 from ._shared import at_once, fault, near, rule
@@ -20,13 +18,6 @@ def fade(*shapes: str, more: str = "") -> str:
 def canvas(shapes: str, listeners: str) -> str:
     motif = "(motif m () (circle p (r 1)) (rect u (width 1)))"
     return f"(real k 0) (real j 0) {motif} (scene s {shapes}) (canvas v s {listeners})"
-
-
-def allowed(src: str) -> None:
-    try:
-        accepted(src)
-    except CompileError as error:
-        pytest.fail(str(error))
 
 
 @rule("on-view-reads-no-target")
@@ -72,12 +63,8 @@ class TestOnViewReadsNoTarget:
         assert page.values("k", "a.r") == [1, 5]
 
 
-COPIES = "figures-20: the copies that a foreach makes in the body of a canvas are not checked: "
-
-
 @rule("one-on-view", "one-show-and-hide-per-shape", "on-quiet-needs-on-live")
 class TestListenersInAForeach:
-    @fault(COPIES + "two on-view compile, and the second one cancels the first")
     def test_two_copies_of_an_on_view(self):
         compile_error(canvas("(circle a)", "(foreach i 2 (on-view (jump k i)))"))
 
@@ -85,18 +72,53 @@ class TestListenersInAForeach:
         two = "(foreach i 1 (on-view (jump k i))) (on-view (jump j 1))"
         compile_error(canvas("(circle a)", two))
 
-    @fault(COPIES + "two on-show of one shape compile")
     def test_two_copies_of_an_on_show(self):
         compile_error(canvas("(circle a (r 1))", f"(foreach i 2 (on-show a {fade('a')}))"))
 
-    @fault(COPIES + "an on-quiet in a canvas with no on-live compiles")
     def test_an_on_quiet_and_no_on_live(self):
         compile_error(canvas("(circle a)", "(foreach i 1 (on-quiet (jump k 1)))"))
 
 
+CLICKED = """(group g (circle b) (circle e)) (group dots (foreach i 3 (circle_ (x i))))
+  (group named (foreach i 3 (circle @'c-{i}' (x i)))) (m d (x 1)) (m w (x 2))"""
+
+
+@rule("listener-signatures")
+class TestOneOnClickForAShape:
+    @pytest.mark.parametrize(
+        "listeners",
+        [
+            "(foreach s {b b} (on-click s J))",
+            "(on-click b J) (foreach s g.members (on-click s J))",
+            "(foreach i 3 (on-click dots[0] J))",
+            "(on-click dots[1] J) (on-click dots[-2] J)",
+            "(on-click dots[1] J) (foreach i 3 (on-click dots[i] J))",
+            "(on-click dots[1] J) (foreach s dots.members (on-click s J))",
+            "(foreach i 3 (on-click @'c-{i}' J)) (on-click c-1 J)",
+            "(foreach i 3 (on-click @'c-{i}' J)) (on-click named[2] J)",
+            "(on-click d.p J) (on-click d.p J)",
+            "(let ((q b)) (on-click q J)) (on-click b J)",
+        ],
+    )
+    def test_two_listeners_with_one_source(self, listeners):
+        compile_error(canvas(CLICKED, listeners.replace("J", "(jump k 1)")))
+
+    @pytest.mark.parametrize(
+        "listeners",
+        [
+            "(foreach s dots.members (on-click s J))",
+            "(foreach i 3 (on-click dots[i] J)) (on-click g[0] J)",
+            "(foreach i 3 (on-click @'c-{i}' J)) (on-click b J)",
+            "(on-click d.p J) (on-click w.p J) (on-click d J)",
+            "(foreach i 0 (on-click b J) (on-click b J))",
+        ],
+    )
+    def test_listeners_with_a_source_each(self, listeners):
+        accepted(canvas(CLICKED, listeners.replace("J", "(jump k 1)")))
+
+
 @rule("one-show-and-hide-per-shape")
 class TestOneShapeWithTwoNames:
-    @fault("figures-21: two on-show of one shape compile when one names it through its group")
     @pytest.mark.parametrize("kind", ["on-show", "on-hide"])
     @pytest.mark.parametrize("first, second", [("a", "g.a"), ("a", "g[0]"), ("g.a", "g.a")])
     def test_two_listeners(self, kind, first, second):
@@ -117,10 +139,6 @@ class TestShowAndHideMovements:
         accepted(canvas("(m d (x 1))", f"(on-show d {fade('d')})"))
         compile_error(canvas("(m d (x 1))", f"(on-show d {fade('d.p')})"))
 
-    @fault(
-        "figures-22: the shapes that a shape declared with a motif holds, and such a shape in a "
-        "group, are not counted among the shapes that the source holds"
-    )
     @pytest.mark.parametrize(
         "source, movement",
         [
@@ -131,7 +149,25 @@ class TestShowAndHideMovements:
         ],
     )
     def test_the_shapes_that_a_motif_holds(self, source, movement):
-        allowed(canvas("(group g (m d (x 1)) (circle a (r 1)))", f"(on-show {source} {movement})"))
+        accepted(canvas("(group g (m d (x 1)) (circle a (r 1)))", f"(on-show {source} {movement})"))
+
+    def test_a_motif_in_a_motif_and_a_group_in_a_motif(self):
+        src = "(motif n () (m i) (group h (circle q)) (square v)) (scene s (n d) (n w)) "
+        src = "(motif m () (circle p) (rect u)) (variant square () (rect_ (width 2))) " + src
+        src += "(canvas c s (on-show d {}))"
+        accepted(src.format(fade("d")))
+        accepted(src.format(fade("d.i", "d.h", "d.v")))
+        accepted(src.format(fade("d.i.p", "d.i.u", "d.h.q", "d.v")))
+        compile_error(src.format(fade("d.i.p", "d.h", "d.v")))
+        compile_error(src.format(fade("d.i", "d.h")))
+        compile_error(src.format(fade("d", "w.i")))
+
+    def test_the_copies_of_a_foreach(self):
+        shapes = "(group g (foreach i 3 (circle @'c-{i}' (x i)))) (circle a)"
+        accepted(canvas(shapes, f"(on-show g {fade('g')})"))
+        accepted(canvas(shapes, f"(on-show g {fade('c-0', 'c-1', 'c-2')})"))
+        compile_error(canvas(shapes, f"(on-show g {fade('c-0', 'c-1')})"))
+        accepted(canvas(shapes, f"(foreach i 3 (on-show g[i] {fade('g[i]')}))"))
 
 
 @rule("canvas-ready", "on-view-trigger", "on-ready-trigger")
