@@ -625,3 +625,30 @@ def test_binomial_gives_the_number_of_choices():
         for k in {0, 1, 2, 7, n // 2, max(n - 1, 0), n, n + 1}:
             page["n"], page["k"] = n, k
             assert page["v"] == min(math.comb(n, k), 10**150), (n, k)
+
+
+@rule("membership", "known-condition-takes-one-branch")
+class TestAKnownTestShowsTheTypeOfAName:
+    @pytest.mark.parametrize(
+        ("source", "w"),
+        [
+            ("(ratio|string v 1/3) (real w (if (is v ratio) (* v 1.5) 0))", 0.5),
+            ("(ratio|string v const@1/3) (real w (if (is v ratio) (* v 1.5) 0))", 0.5),
+            ("(int|string v const@'ab') (int w (if (is v int) v v.length))", 2),
+            ("(int|string v const@7) (int w (if (is v int) v v.length))", 7),
+            ("(int|string v const@7) (int w (if (not (is v string)) (+ v 1) v.length))", 8),
+            ("(real|string v const@4) (real w (if (and (is v real) (> v 0)) (/ 1 v) 0))", 0.25),
+        ],
+    )
+    def test_the_branch_taken_has_the_narrowed_type(self, source, w):
+        assert live(source)["w"] == w
+
+    def test_the_other_branch_is_not_checked(self):
+        assert (
+            live(
+                "(int|string v const@7) (int w (if (is v int) v (nosuch v)))".replace(
+                    "(nosuch v)", "(+ v 'a')"
+                )
+            )["w"]
+            == 7
+        )

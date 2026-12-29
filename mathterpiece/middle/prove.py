@@ -6204,8 +6204,10 @@ class _Prover:
             if taken is True or taken is False:
                 self.expr(items[1])
                 # Only the branch taken is proved, and gives the type (Rule
-                # known-condition-takes-one-branch).
-                return self.expr(items[2] if taken else items[3])
+                # known-condition-takes-one-branch), with what the test shows of each name in it.
+                branch = items[2] if taken else items[3]
+                t = self.where(items[1], taken, lambda: self.expr(branch))
+                return self.expr(branch) if t is None else t
             test = self.expr(items[1])
             if has_none(_strip(test)):
                 self.fail(
