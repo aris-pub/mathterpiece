@@ -66,11 +66,12 @@ class TestLetAndForeachInOtherBodies:
 
     def test_a_foreach_of_listeners(self):
         page = live(
-            "(real k 1) (scene s (circle c))"
-            " (canvas v s (foreach i 2 (on-click c (jump k (+ k 1)))))"
+            "(real k 1) (scene s (foreach i 2 (circle @'c-{i}')))"
+            " (canvas v s (foreach i 2 (on-click @'c-{i}' (jump k (+ k i 1)))))"
         )
-        page.click("c")
-        assert page["k"] == 3
+        page.click("c-0")
+        page.click("c-1")
+        assert page["k"] == 4
 
 
 @rule("body-let-foreach", "type-notation")

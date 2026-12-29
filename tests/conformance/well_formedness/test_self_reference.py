@@ -91,7 +91,7 @@ class TestCollections:
         [
             "(group g (clip (rect_ (width (max g.r)) (height 1))) (circle a (r 1)))",
             "(group g (defaults (stroke-width (max g.r))) (circle a (r 1)))",
-            "(group g (defaults (stroke-width g.members.length)) (circle a (r 1)))",
+            "(group g (defaults (stroke-width (count g.members (fn m true)))) (circle a (r 1)))",
         ],
     )
     def test_the_clip_and_the_defaults_never_read_the_collection(self, group):
