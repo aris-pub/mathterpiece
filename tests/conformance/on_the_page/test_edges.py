@@ -462,6 +462,26 @@ class TestSourcesFoundByChangingOthers:
             (("contexts",), "(scene s (foreach i 2 (circle @'c-{i}' (r (defaults i 1)))))"),
             (("contexts",), "(foreach j 2 (real|none @'x-{j}' ((rounds {}) j)))"),
             (("import-form",), "(let ((q 1)) (import math) (real x q))"),
+            (("modular-types",), "((modular int 0 12) h 3) ((modular int 0 12) v (+ h 1.5))"),
+            (
+                ("modular-types",),
+                "(real k 1) ((modular int 0 12) h 3) ((modular int 0 12) v (- h k))",
+            ),
+            (("slider-and-dial",), "(int n 0) (slider s n (from 0) (to 1) (step 0.25))"),
+            (("slider-and-dial",), "((modular int 0 12) n 0) (dial s n (step 0.5))"),
+            (("slider-and-dial",), "(int n 0) (number-field s n (step 1/2))"),
+            (
+                ("slider-and-dial",),
+                "(real n 0) (int m 0) (range-slider s n m (from 0) (to 9) (step 0.5))",
+            ),
+            (
+                ("canvas-view-box",),
+                "(scene s (circle c)) (canvas v (x 0) (y 0) (width 0) (height 1) s)",
+            ),
+            (
+                ("canvas-view-box",),
+                "(scene s (circle c)) (canvas v (x 0) (y 0) (width 2) (height -1) s)",
+            ),
             (("import-form",), "(let ((q 1)) (let ((p 2)) (import math gcd)))"),
             (
                 ("named-arguments-once",),
@@ -660,3 +680,17 @@ class TestAKnownTestShowsTheTypeOfAName:
             )["w"]
             == 7
         )
+
+
+@rule("modular-types", "slider-and-dial")
+@pytest.mark.parametrize(
+    "src",
+    [
+        "((modular int 0 12) h 3) ((modular int 0 12) v (+ h 14))",
+        "(angle h 3) (angle v (+ h 1.5 1/3))",
+        "(int n 0) (slider s n (from 0) (to 6) (step 2.0))",
+        "(real n 0) (slider s n (from 0) (to 1) (step 0.25))",
+    ],
+)
+def test_the_nearest_sources_that_keep_these_rules(src):
+    accepted(src)

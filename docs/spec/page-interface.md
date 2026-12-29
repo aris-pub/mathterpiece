@@ -286,7 +286,8 @@ one, two or three of them is a compile error, and the message of the error holds
 one that is missing. A copy of a canvas with all four draws the box of size `width` by `height`
 whose lower-left corner is the point `[x y]`, in the coordinates of the scene
 ({numref}`coordinates`). A canvas with none has no attributes `x`, `y`, `width` and `height`, so a
-read of one or a write to one is a compile error.
+read of one or a write to one is a compile error. A `width` or a `height` that is known when
+compiling and is not above 0 is a compile error, and a copy draws nothing while one of them is 0 or below.
 ```
 
 So in `(canvas v (x -3) (y -2) (width 6) (height 4) s)`, the runtime draws the box from -3 to 3

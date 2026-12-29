@@ -23,6 +23,9 @@ known only while drawing.
 - a parameter whose argument is known when compiling
 - a form whose evaluated parts are all known when compiling, except a call of `rand`, `rand-int`,
   `choice` or `shuffled`
+
+So the length of a list that is known only while drawing is known only while drawing too, also when its
+type holds `(length n)` ({numref}`known-lengths`).
 ```
 
 So a free container is known only while drawing, since a writer may write to it, and so is every

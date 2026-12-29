@@ -466,6 +466,8 @@ Each call of `rand`, `rand-int`, `choice` or `shuffled` ({numref}`seed-variable`
 - Each declaration `(M …)` of an `M`, for a motif `M`, and each `(A …)` for an animation `A`, is
   read as itself, followed by the body of `M` or of `A`. The body of a `motif` or an `animation`
   declaration is read only in this way.
+- An argument in the `(defaults …)` of a group is read once for each member that takes it, all of them
+  where the `(defaults …)` is written.
 ```
 
 So a call in a branch that is not taken has a site too. A call that is written in the arguments of
@@ -663,7 +665,9 @@ expression.
 
 ```{rule} same-value-at-both-times
 An expression evaluates to the same value when it is folded as when it is computed while drawing,
-for the same values of everything that it reads ({numref}`evaluation-is-pure`).
+for the same values of everything that it reads ({numref}`evaluation-is-pure`). The type of an expression may be narrower when it is
+folded: an `if` whose test is known has the type of the branch taken. So `(fmt (if on 1 2.5))` is `1` for
+a const `on` that is `true`, and `1.0` for a free one.
 ```
 
 This rule exists so that the compiler and every runtime compute the result of each built-in function

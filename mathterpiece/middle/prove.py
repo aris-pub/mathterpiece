@@ -3216,6 +3216,14 @@ class _Prover:
                 node,
                 rules=("canvas-view-box",),
             )
+        for x in node.items[2:]:
+            size = self.known(x.items[1]) if _label(x) in ("width", "height") else None
+            if _is_plain_number(size) and size <= 0:
+                self.fail(
+                    f"the {_label(x)} of a canvas is above 0",
+                    x.items[1],
+                    rules=("canvas-view-box",),
+                )
         if not given:
             name = node.items[1]
             self.fitted.add(name.decl if isinstance(name, Def) else self.built_key(node))
@@ -3654,6 +3662,8 @@ class _Prover:
                     k += 1
         if kind in SELECTS:
             self.select(node, kind, body, written)
+        if kind in CONTROLS:
+            self.whole_step(node, kind, written)
 
     def known_of_a_play(self, x: Form, label: str) -> None:
         """The buttons, the rest and the labels of a play are known when compiling."""
@@ -3758,6 +3768,21 @@ class _Prover:
             node,
             rules=("slider-and-dial",),
         )
+
+    def whole_step(self, node: Form, kind: str, written: list) -> None:
+        """A step of a control with a target that is an int is a whole number, since the target
+        could hold no other stop (Rules slider-and-dial and number-field)."""
+        step = next((x for x in node.items[1:] if _label(x) == "step"), None)
+        size = self.known(step.items[1]) if step is not None else None
+        if not _is_plain_number(size) or size == int(size):
+            return
+        targets = [_strip(without_none(t)) for t, _ in written]
+        if any(_number(t.base if isinstance(t, Modular) else t) == 0 for t in targets):
+            self.fail(
+                f"the target of the {kind} is an int, so its step is a whole number",
+                step.items[1],
+                rules=("slider-and-dial", "number-field"),
+            )
 
     def select(self, node: Form, kind: str, body: list, written: list) -> None:
         """The options and the guards of a select or a multi-select. written holds the types that
@@ -8827,6 +8852,7 @@ class _Prover:
                 self.fail(
                     f"({text} …) takes numbers of one modular type", node, rules=("modular-types",)
                 )
+            result = modulars.pop()
             for t, x in zip(stripped, node.items[1:], strict=False):
                 if not isinstance(t, Modular) and _number(t) not in (0, 1, 2):
                     self.fail(
@@ -8834,7 +8860,12 @@ class _Prover:
                         x,
                         rules=("operators",),
                     )
-            result = modulars.pop()
+                if _number(result.base) == 0 and _number(t) in (1, 2):
+                    self.fail(
+                        f"({text} …) of a modular int takes ints, not {t}",
+                        x,
+                        rules=("modular-types",),
+                    )
             self.modular_nodes[id(node)] = (node, (result.lo, result.hi))
             return self.propagate(result, args)
         ranks = []
