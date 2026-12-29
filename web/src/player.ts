@@ -17,16 +17,19 @@ import { type Moves, along, jumps } from "./transitions.ts";
  * it moves can follow values the scene goes on changing.
  */
 export interface Stage {
+  /** Whether it holds a stand-in that a write to an attribute of the entry moves. */
+  moves(id: number): boolean;
   value(id: number, attr: string | null): unknown;
   rest(id: number, attr: string | null): unknown;
   starts(id: number, attr: string | null): void;
   write(id: number, attr: string | null, value: unknown, move: StageMove): void;
 }
 
-/** A move's ends as read when it started, whether it had a to, and how far along it is. */
+/** A move's to as read when it started, whether it had one, how far along it is, and the value there
+ * on its path between two ends. */
 export interface StageMove {
-  from: unknown;
   to: unknown;
+  between: (from: unknown, to: unknown) => unknown;
   toGiven: boolean;
   along: number;
   moves: Moves;
@@ -415,8 +418,9 @@ export class Player {
   private start(m: Movement, parts: MoveParts, at: number, duration: number, defaults: Defaults): void {
     const { rt, into } = this;
     // A move to an attribute of a shape that does not exist writes nothing for its whole duration
-    // (rule absent-target).
-    const targets = (parts.target ?? []).filter(([id]) => into !== null || rt.exists(id));
+    // (rule absent-target). An on-show and an on-hide move only the stand-ins of the shapes for which
+    // they are triggered (docs/spec/lifecycle.md, rule show-and-hide).
+    const targets = (parts.target ?? []).filter(([id]) => (into !== null ? into.moves(id) : rt.exists(id)));
     if (targets.length === 0) {
       // A wait still takes its time.
       this.together!.push({ targets: [], start: at, duration, from: null, to: null, toGiven: false, moves: "jump", ease: null, path: null });
@@ -444,18 +448,23 @@ export class Player {
 
   private writeMove(r: Running, p: number): void {
     if (r.targets.length === 0) return;
-    const kinds = r.from instanceof Tagged && r.to instanceof Tagged && r.from.kind === r.to.kind ? r.from.kind : null;
-    const mixed = kinds === null && (r.from instanceof Tagged || r.to instanceof Tagged);
-    const from = kinds === null ? r.from : (r.from as Tagged).value;
-    const to = kinds === null ? r.to : (r.to as Tagged).value;
+    const kindOf = (a: unknown, b: unknown) => (a instanceof Tagged && b instanceof Tagged && a.kind === b.kind ? a.kind : null);
+    const bare = (v: unknown) => (v instanceof Tagged ? v.value : v);
     // A movement of duration 0 writes its end once, without its path or its ease.
-    const jump = r.duration === 0 || mixed || r.moves === "jump" || jumps(from, to);
-    const u = jump ? 1 : r.ease === null ? p : ((r.ease([p], null) as number | null) ?? p);
-    const plain = jump ? to : r.path === null ? along(from, to, toReal(u) as number, r.moves) : r.path([from, to, u], null);
-    const v = kinds === null || plain === null || jump ? (jump ? r.to : plain) : new Tagged(kinds, plain);
+    const jumping = (a: unknown, b: unknown) =>
+      r.duration === 0 || r.moves === "jump" || (kindOf(a, b) === null && (a instanceof Tagged || b instanceof Tagged)) || jumps(bare(a), bare(b));
+    const jump = jumping(r.from, r.to);
+    const u = r.duration === 0 || r.ease === null ? p : ((r.ease([p], null) as number | null) ?? p);
+    const between = (a: unknown, b: unknown): unknown => {
+      if (jumping(a, b)) return b;
+      const plain = r.path === null ? along(bare(a), bare(b), toReal(u) as number, r.moves) : r.path([bare(a), bare(b), u], null);
+      const kind = kindOf(a, b);
+      return kind === null || plain === null ? plain : new Tagged(kind, plain);
+    };
+    const v = between(r.from, r.to);
     for (const [id, attr] of r.targets) {
       const kept = guarded(this.rt, this.guards, id, attr, v, this.names);
-      if (this.into) this.into.write(id, attr, kept, { from: r.from, to: r.to, toGiven: r.toGiven, along: toReal(u) as number, moves: jump ? "jump" : r.moves });
+      if (this.into) this.into.write(id, attr, kept, { to: r.to, between, toGiven: r.toGiven, along: jump ? 1 : (toReal(u) as number), moves: jump ? "jump" : r.moves });
       else this.rt.write(id, attr, kept);
     }
   }

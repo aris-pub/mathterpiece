@@ -23,13 +23,13 @@ function figure(scene: string, canvas: string) {
     set: (name: string, attr: string, v: unknown) => rt.write(rt.id(name), attr, v),
     drawn: (name: string, attr: string) => near(view.drawnAs(rt.id(name), attr)),
     standIns: () => view.querySelectorAll("[data-mtp-stand-in]").length,
-    /** Where the center of the one stand-in is drawn, with the shifts around it added up. */
+    /** Where the center of the one stand-in is drawn, with every transform around it applied. */
     center: () => {
       const e = view.querySelector("[data-mtp-stand-in]")!;
       let [x, y] = [Number(e.getAttribute("cx")), Number(e.getAttribute("cy"))];
       for (let up: Element = e; up.parentElement!.tagName !== "svg"; up = up.parentElement!) {
-        x += numbers(up)[4]!;
-        y += numbers(up)[5]!;
+        const [a, b, c, d, dx, dy] = numbers(up) as [number, number, number, number, number, number];
+        [x, y] = [a * x + c * y + dx, b * x + d * y + dy];
       }
       return near([x, y]);
     },
@@ -60,14 +60,29 @@ describe("rule stand-in-values", () => {
     expect([f.drawn("d", "from"), f.drawn("d", "to")]).toEqual([[0, 4.5], [8, 4.5]]);
   });
 
-  it.fails("FAULT figures-24: the shift of a group moves each stand-in from the shift of its shape, and not from that of the group", () => {
+  it("moves each stand-in by the shift of its group, from the shift that the group holds", () => {
     const f = figure("(group g (shift [5 0]) (circle a (r 1)))", `z (when on g) ${show("g", move("g.shift", "(from [5 -4])"))}`);
     f.turn(true);
     pass(0.45);
     expect(f.center()).toEqual([5, -2]);
   });
 
-  it.fails("FAULT figures-24: the x of a shape declared with a motif moves the x of the shapes of its body, from where they are in the body", () => {
+  it("a group turns and grows about its own origin, also after the group has left", () => {
+    const f = figure("(group g (shift [5 0]) (circle a (r 1) (x 2)))", `z (when on g) ${show("g")} ${hide("g", `${move("g.rotate", "(to 180)")} ${move("g.scale-x", "(to 3)")}`)}`);
+    f.turn(true);
+    pass(1);
+    f.turn(false);
+    pass(0.45);
+    // Halfway the group is turned by 90 degrees, and twice as wide.
+    expect(f.center()).toEqual([5, 4]);
+    f.set("g", "shift-x", 7);
+    pass(0.05);
+    f.turn(true);
+    pass(0.5);
+    expect(f.standIns()).toBe(1);
+  });
+
+  it("moves each stand-in of the body of a motif by the x of the shape declared with it", () => {
     const f = figure("(m d (x 3))", `z (when on d) ${show("d", move("d.x", "(from 1)"))}`);
     f.turn(true);
     pass(0.45);
@@ -92,11 +107,20 @@ describe("rules show-and-hide and show-and-hide-sources", () => {
     expect([f.standIns(), f.drawn("a", "opacity"), f.drawn("a", "drawn")]).toEqual([1, 0.5, 0.5]);
   });
 
-  it.fails("FAULT figures-23: another member that comes alone is drawn whole and opaque from the start", () => {
+  it("and for another member that comes alone", () => {
     const f = figure(GROUP, `a (when on e) ${show("g")}`);
     f.turn(true);
     pass(0.45);
     expect(f.standIns()).toBe(1);
     expect([f.drawn("e", "opacity"), f.drawn("e", "drawn")]).toEqual([0.5, 0.5]);
+  });
+
+  it("each shape of a group moves between values of its own", () => {
+    // The movement has no to, so each stand-in ends on the opacity of its shape.
+    const group = "(group g (circle a (r 1) (opacity 0.4)) (circle e (r 2) (opacity 0.8)))";
+    const f = figure(group, `z (when on g) (on-show g (at-once ${move("g.drawn", "(from 0)")} ${move("g.opacity", "(from 0)")}))`);
+    f.turn(true);
+    pass(0.45);
+    expect([f.drawn("a", "opacity"), f.drawn("e", "opacity")]).toEqual([0.2, 0.4]);
   });
 });
