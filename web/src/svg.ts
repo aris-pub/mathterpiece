@@ -210,6 +210,8 @@ export interface Showing {
   governs(id: number): boolean;
   hidden(id: number): boolean;
   standIn(id: number): boolean;
+  /** What a stand-in is moved by, after its own frame, by a move of the frame of a container around it. */
+  carried(id: number, pixel: number): number[] | null;
 }
 
 interface Pass {
@@ -218,6 +220,8 @@ interface Pass {
   // Each drawing's marker and clip ids start with its SVG's own number.
   prefix: number;
   memo: DrawMemo | null;
+  // How many scene units one screen pixel is, outside every fixed-size group.
+  unitsPerPx: number;
 }
 
 // What each element on the page was last drawn as.
@@ -257,7 +261,7 @@ export function draw(
     memo.shapes.clear();
     memo.units = unitsPerPx;
   }
-  const pass: Pass = { rt: showing?.rt ?? rt, showing: showing ?? null, prefix: prefixes.get(out)!, memo: memo ?? null };
+  const pass: Pass = { rt: showing?.rt ?? rt, showing: showing ?? null, prefix: prefixes.get(out)!, memo: memo ?? null, unitsPerPx };
   for (const [id, shown] of shapes.flat()) {
     // A shape that holds one with an on-show or on-hide is drawn while that one's stand-in
     // hides, so that the stand-in is on the page.
@@ -528,7 +532,8 @@ function shapeDrawn(pass: Pass, i: number, unitsPerPx: number): Drawn[] {
   const out: Drawn[] = [];
   const el = shapeElement(rt, i, unitsPerPx);
   el.attrs["data-mtp-id"] = String(i);
-  const own = rt.local(i);
+  const carried = pass.showing?.carried(i, pass.unitsPerPx) ?? null;
+  const own = carried === null ? rt.local(i) : compose(rt.local(i), carried);
   if (o.kind === "text") {
     const [x, y] = rt.value(i, "pos") as number[];
     // Text is placed at its anchor and flipped back upright there.

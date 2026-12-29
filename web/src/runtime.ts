@@ -2,8 +2,8 @@
 // and holds the value of every variable and attribute. A write changes a free one and forgets only
 // what depends on it, and a bound one is computed again the next time that it is read
 // (docs/spec/reactivity.md). The compiler has proved every type, so nothing here checks one.
-import { BUILTINS, Complex, LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
-import { type Step, arg, hypot, moved, partsOf, stepped } from "./correct.ts";
+import { BUILTINS, Complex, FontParts, LIMIT, RANGE_LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
+import { type Step, arg, hypot, moved, partsOf, powerOfFractions } from "./correct.ts";
 import { type Geometry, type Bounds, boundsOf, cutTo, union } from "./bounds.ts";
 import { channels, colorFrom, dark, light, lightDark, readColor } from "./colors.ts";
 import type { Attribute, Doc, Expr, GroupParts, Guard, MoveParts, Obj, Param, Target, Type } from "./doc.ts";
@@ -12,7 +12,7 @@ import { cssVariable } from "./css.ts";
 import * as exact from "./exact.ts";
 import { isBig, toExact, toReal, type Exact } from "./exact.ts";
 import { format, pyStr } from "./format.ts";
-import { part, shuffle, within } from "./random.ts";
+import { nextSeed, part, shuffle, within } from "./random.ts";
 
 export { cssVariable };
 
@@ -53,11 +53,12 @@ const NONE_AWARE = new Set(["none?", "some?", "somes", "=", "!="]);
 const NUMBERS = new Set(["real", "int", "ratio"]);
 // What the arithmetic built-ins give for two plain numbers, as builtins.ts does: a result is
 // clamped to the number limit, and a NaN, which has no value to clamp, is none.
-const limit = (x: number) => (Number.isNaN(x) ? null : x > LIMIT ? LIMIT : x < -LIMIT ? -LIMIT : x);
+const limit = (x: number) => (Number.isNaN(x) ? null : x > LIMIT ? LIMIT : x < -LIMIT ? -LIMIT : 0 + x);
 
-/** Each number of a written point, list or complex clamped to the number limit (Rule number-limit). */
+/** Each number of a written point, list or complex clamped to the number limit (Rule number-limit). No
+ * number is -0, which 0 + turns into 0. */
 function withinLimit(v: unknown): unknown {
-  if (typeof v === "number") return Math.min(Math.max(v, -LIMIT), LIMIT);
+  if (typeof v === "number") return 0 + Math.min(Math.max(v, -LIMIT), LIMIT);
   if (v instanceof Complex) return new Complex(withinLimit(v.re) as number, withinLimit(v.im) as number);
   if (Array.isArray(v)) return v.map(withinLimit);
   return v;
@@ -219,10 +220,32 @@ function withPart(whole: unknown, k: string, v: number): unknown {
   return whole instanceof Complex ? new Complex(re, im) : [re, im];
 }
 
+/** A point or each point of a list after some steps, and any other value as it is. */
+function movedBy<T>(parts: Parts, v: T): T {
+  if (v instanceof Tagged) return new Tagged(v.kind, movedBy(parts, v.value)) as T;
+  if (isPoint(v)) return withinLimit(moved(parts, v as unknown as [number, number])) as T;
+  return Array.isArray(v) ? (v.map((x) => movedBy(parts, x)) as T) : v;
+}
+
 /** A condition of a type, with the values in it. */
 type Condition = [string, ...unknown[]];
 
 type Parts = ReturnType<typeof partsOf>;
+
+/** How a writer reads and writes a container that places something: in the coordinates in which an
+ * expression outside the scene reads it, with the frames around the container as they were when this
+ * was made (docs/spec/evaluation.md, rule point-writes). */
+export interface Placing {
+  /** What holds the point or the points: the attribute itself, or for a coordinate, that of its point. */
+  whole: string | null;
+  /** The coordinate that the container is, or null for a whole point or a list of points. */
+  axis: 0 | 1 | null;
+  /** Whether a frame turns, so that each coordinate outside depends on both inside. */
+  turned: boolean;
+  out: Parts;
+  /** null when a frame with a scale of 0 cannot be undone. */
+  back: Parts | null;
+}
 
 /** What was worked out since the last write, with the containers that it read. */
 interface Known<T> {
@@ -590,6 +613,12 @@ export class Runtime {
   /** The x and the y of a shape declared with a motif, which place the origin of its body. */
   private origin(id: number): number[] {
     return [1, 0, 0, 1, (this.value(id, "x") as number | null) ?? 0, (this.value(id, "y") as number | null) ?? 0];
+  }
+
+  /** Whether a shape is in a fixed-size group, at any depth. */
+  inPixels(id: number): boolean {
+    for (let j = this.parent(id); j !== null; j = this.parent(j)) if (this.isFixedSize(j)) return true;
+    return false;
   }
 
   isFixedSize(id: number): boolean {
@@ -1024,7 +1053,7 @@ export class Runtime {
       }
       v = x;
     } else if (typeof v === "number") {
-      v = Math.min(Math.max(v, -LIMIT), LIMIT);
+      v = withinLimit(v);
       // Rounded first, so an int that wraps never rounds up out of its interval.
       if (base === "int") v = roundHalfAway(v as number);
       for (const [op, limit, top] of this.constraints(t)) {
@@ -1139,7 +1168,10 @@ export class Runtime {
       const inner = this.decode(m, value);
       return kind === null || inner === null ? inner : new Tagged(kind, inner);
     }
-    return "object" in c ? new Ref(v as number) : v;
+    if (!("object" in c)) return v;
+    if (!Array.isArray(v)) return new Ref(v as number);
+    // A value of an interface that is no object is written with its own type.
+    return this.decode(this.doc.types[v[0] as number]!, v[1]);
   }
 
   // Expressions -------------------------------------------------------------------------
@@ -1180,10 +1212,40 @@ export class Runtime {
   }
 
   private compileForKind(t: Type, e: Expr): Compiled {
-    if (this.isExact(t) && this.isExact(e[1])) return this.compileExact(e);
-    const f = this.compile(e);
-    if (this.core(t) === "complex" && this.core(e[1]) !== "complex") return (ctx) => asComplex(f(ctx));
-    return this.holdsReals(t) && this.isExactList(e[1]) ? (ctx) => asReals(f(ctx)) : f;
+    // An int or a ratio stays exact but where a real or a complex is expected, alone, in a list or in a
+    // union.
+    const f = this.compileKept(e);
+    const held = this.numberHeld(t, e[1]);
+    return held ? (ctx) => held(f(ctx)) : f;
+  }
+
+  /** The types that a value of a type may have: the members of a union, and any other type itself. */
+  private members(t: Type): Type[] {
+    const c = this.core(t);
+    return typeof c === "object" && "tagged" in c ? c.tagged.map((m) => this.core(m)) : [c];
+  }
+
+  /**
+   * A function that brings the numbers of a value of the type from into the way that the type t holds
+   * them: an int or a ratio as a real where t holds reals, and each number as a complex where it holds
+   * complexes (docs/spec/evaluation.md, rule number-types). null when the two types hold them the same
+   * way.
+   */
+  private numberHeld(t: Type, from: Type): ((v: unknown) => unknown) | null {
+    const [to, given] = [this.members(t), this.members(from)];
+    const number = given.some((m) => m === "int" || m === "ratio" || m === "real");
+    const own = to.includes("complex") && number ? asComplex : to.includes("real") && number ? toReal : null;
+    const list = (types: Type[]) => types.find((m) => typeof m === "object" && "list" in m) as { list: Type } | undefined;
+    const [toList, fromList] = [list(to), list(given)];
+    const item = toList && fromList ? this.numberHeld(toList.list, fromList.list) : null;
+    if (!own && !item) return null;
+    const held = (v: unknown, point: boolean): unknown => {
+      if (v instanceof Tagged) return item && v.kind === "list" ? new Tagged("list", held(v.value, false)) : v;
+      if (Array.isArray(v)) return item && !point ? v.map(item) : v;
+      return own ? own(v) : v;
+    };
+    // A point is held as a list of two numbers, which stay reals.
+    return (v) => held(v, given.length === 1 && given[0] === "point");
   }
 
   /** The kind that a Tagged value of type t has: "string", "color", "point" or "list", and null for
@@ -1253,6 +1315,37 @@ export class Runtime {
   private holdsReals(t: Type): boolean {
     const c = this.core(t);
     return c === "real" || (typeof c === "object" && "list" in c && this.holdsReals(c.list));
+  }
+
+  /** Whether a type is a number type, or holds it in a list or in a union, at any depth. */
+  private holdsNumber(t: Type, kind: "real" | "complex"): boolean {
+    const c = this.core(t);
+    if (typeof c !== "object") return c === kind;
+    return "list" in c ? this.holdsNumber(c.list, kind) : "tagged" in c && c.tagged.some((m) => this.holdsNumber(m, kind));
+  }
+
+  /** Whether a type holds objects, or lists of them or functions that evaluate to one, at any depth. */
+  private holdsObject(t: Type): boolean {
+    if (typeof t !== "object") return false;
+    if ("union" in t) return t.union.some((m) => this.holdsObject(m));
+    if ("tagged" in t) return t.tagged.some((m) => this.holdsObject(m));
+    if ("refine" in t) return this.holdsObject(t.refine);
+    if ("func" in t) return this.holdsObject(t.result);
+    return "list" in t ? this.holdsObject(t.list) : "object" in t;
+  }
+
+  /** A value with each font in it read as its parts. */
+  private fontsRead(v: unknown): unknown {
+    if (Array.isArray(v)) return v.map((x) => this.fontsRead(x));
+    const parts = ["family", "style", "weight", "size"];
+    if (v instanceof Ref && this.objects[v.id]!.kind === "font") return new FontParts(parts.map((p) => this.value(v.id, p)));
+    if (v instanceof Rec && v.classes.includes("font")) return new FontParts(parts.map((p) => v.read[p]!()));
+    return v;
+  }
+
+  /** Whether the values of a type are ints or ratios, or lists of them. */
+  private allExact(t: Type): boolean {
+    return this.isExact(t) || this.isExactList(t);
   }
 
   /** The item type of a list type, and any other type itself. */
@@ -1345,6 +1438,7 @@ export class Runtime {
       "^": ([a, b]) => exact.power(a!, b as number | bigint),
       abs: ([a]) => exact.abs(a!),
       sign: ([a]) => exact.sign(a!),
+      "next-seed": ([s]) => nextSeed(s as number | bigint),
       floor: ([a]) => exact.floor(a!),
       ceil: ([a]) => exact.ceil(a!),
       unwrap: ([a]) => a!,
@@ -1427,9 +1521,13 @@ export class Runtime {
       }
       case "check": {
         const inner = this.compileFor(t, parts[0] as Expr);
+        const c = this.core(t);
+        // A value of a union meets the conditions of the member that it is in.
+        const union = typeof c === "object" && "tagged" in c;
+        const from = (parts[0] as Expr)[1];
         return (ctx) => {
           const v = inner(ctx);
-          return v === null || this.meetsConditions(t, v) ? v : null;
+          return v === null || (union ? this.isIn(v, from, t) : this.meetsConditions(t, v)) ? v : null;
         };
       }
       case "local": {
@@ -1506,7 +1604,7 @@ export class Runtime {
   /** A random value (docs/spec/evaluation.md, rule random-values). */
   private compileRandom(parts: unknown[]): Compiled {
     const [name, site, [id, attr], exprs] = parts as [string, number, Target, Expr[]];
-    const args = exprs.map((p) => this.compile(p));
+    const args = exprs.map((p) => this.compileKept(p));
     return (ctx) => {
       const seed = this.value(id, attr) as number | bigint;
       const vs = args.map((f) => f(ctx));
@@ -1569,8 +1667,8 @@ export class Runtime {
     }
     if (name === "steps") {
       const count = this.compile(exprs[0]!);
-      const at = named.at ? this.compile(named.at) : () => 1;
-      return (ctx) => stepsEase(count(ctx) as number, at(ctx) as number);
+      const at = named.at ? this.compileKept(named.at) : () => 1;
+      return (ctx) => stepsEase(count(ctx) as number, at(ctx) as Exact);
     }
     if (name === "range") {
       const by = "num" in named ? "num" : "gap";
@@ -1705,9 +1803,14 @@ export class Runtime {
 
   private compileBuiltin(t: Type, parts: unknown[]): Compiled {
     const name = parts[0] as string;
-    if (name in COMPARE && parts.length === 3 && (parts.slice(1) as Expr[]).every((x) => this.isExact(x[1]))) {
-      // Two ints or ratios are compared exactly (docs/spec/evaluation.md, rule equality-by-content).
-      const [fa, fb] = (parts.slice(1) as Expr[]).map((x) => this.compileExact(x)) as [Compiled, Compiled];
+    const exprs = parts.slice(1) as Expr[];
+    const areExact = exprs.map((x) => this.isExact(x[1]));
+    const numbers = exprs.every((x) => NUMBERS.has(this.core(x[1]) as string));
+    // Two ints or ratios are compared exactly, and so are an int or a ratio and a real, but for = and !=,
+    // which first convert it to a real (docs/spec/builtins.md, rule operators, and docs/spec/evaluation.md,
+    // rule equality-by-content).
+    if (name in COMPARE && exprs.length === 2 && (areExact.every(Boolean) || (numbers && areExact.some(Boolean) && name !== "=" && name !== "!="))) {
+      const [fa, fb] = exprs.map((x) => this.compileKept(x)) as [Compiled, Compiled];
       const holds = COMPARE[name]!;
       return (ctx) => {
         const [a, b] = [fa(ctx), fb(ctx)] as [Exact | null, Exact | null];
@@ -1715,11 +1818,22 @@ export class Runtime {
         return holds(exact.compare(a, b));
       };
     }
-    const args = this.compileArgs(name, t, parts.slice(1) as Expr[]);
+    const special = this.compileExactCall(name, t, exprs);
+    if (special) return special;
+    const args = this.compileArgs(name, t, exprs);
+    // Fonts are compared by their parts, which the runtime reads.
+    const objects = exprs.some((x) => this.holdsObject(x[1]));
+    const same = objects ? (a: unknown, b: unknown) => equal(this.fontsRead(a), this.fontsRead(b)) : equal;
+    if (objects && (name === "=" || name === "!=")) {
+      const [fa, fb] = args as [Compiled, Compiled];
+      return (ctx) => same(fa(ctx), fb(ctx)) === (name === "=");
+    }
     if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) {
-      const f = LISTS.has(name) ? this.compileList(name, args) : this.compileCollection(name, args);
+      const f = LISTS.has(name) ? this.compileList(name, args, same) : this.compileCollection(name, args, same);
       // A list of reals joined with one of ints, say, has items of both, each held as a real.
-      const mixed = this.holdsReals(t) && (parts.slice(1) as Expr[]).some((p) => this.isExactList(p[1]));
+      const mixed = this.holdsReals(t) && exprs.some((p) => this.isExactList(p[1]));
+      // The sum of no complex numbers is a complex too.
+      if (name === "sum" && this.core(t) === "complex") return (ctx) => asComplex(f(ctx));
       return mixed ? (ctx) => asReals(f(ctx)) : f;
     }
     if (name === "none?" || name === "some?") {
@@ -1731,8 +1845,7 @@ export class Runtime {
     const aware = NONE_AWARE.has(name);
     const isInt = this.core(t) === "int";
     const fast = FAST[name];
-    const exprs = parts.slice(1) as Expr[];
-    const plain = exprs.every((x) => NUMBERS.has(this.core(x[1]) as string));
+    const plain = numbers;
     if (plain && exprs.length > 2 && (name === "+" || name === "-" || name === "*")) {
       // More than two plain numbers: the exact result, rounded once and clamped once, as the
       // compiler folds it (docs/spec/evaluation.md, rule correctly-rounded-reals).
@@ -1782,6 +1895,65 @@ export class Runtime {
     };
   }
 
+  /** A call whose arguments are all ints and ratios, or lists of them, and whose result is no int and no
+   * ratio, worked out from their exact values. null for any other call. */
+  private compileExactCall(name: string, t: Type, exprs: Expr[]): Compiled | null {
+    // The step of a range is its last argument, after the name gap or num.
+    const given = name === "range" ? [exprs[0]!, exprs[1]!, exprs[3]!] : exprs;
+    if (!given.every((x) => this.allExact(x[1]))) return null;
+    const args = given.map((x) => this.compileKept(x));
+    const call = (f: (vs: unknown[]) => unknown): Compiled => {
+      return (ctx) => {
+        const vs = args.map((a) => a(ctx));
+        return vs.includes(null) ? null : f(vs);
+      };
+    };
+    if (name === "^") {
+      return call(([a, b]) => {
+        const [x, y] = [exact.parts(a as Exact), exact.parts(b as Exact)];
+        const v = powerOfFractions(x, y);
+        return v === null ? null : limit(v);
+      });
+    }
+    const each: Record<string, (xs: Exact[]) => Exact> = { "+": exact.add, "-": exact.subtract, "*": exact.multiply };
+    const item = each[name];
+    if (item && given.some((x) => this.isExactList(x[1]))) {
+      return call((vs) => {
+        const list = vs.find((v) => Array.isArray(v)) as unknown[];
+        return list.map((_, i) => item(vs.map((v) => (Array.isArray(v) ? v[i] : v) as Exact)));
+      });
+    }
+    if (name === "range" && given.every((x) => this.core(x[1]) === "int")) {
+      const held = this.holdsReals(t) ? asReals : (v: unknown) => v;
+      if (exprs[2]![2] === "gap") {
+        return call(([lo, hi, gap]) => (gap === 0 ? null : held(exact.range(lo as Exact, hi as Exact, gap as Exact, RANGE_LIMIT))));
+      }
+      return call(([lo, hi, n]) => {
+        const [count, from] = [toReal(n) as number, lo as Exact];
+        if (count < 0 || count > RANGE_LIMIT) return null;
+        if (count === 1) return held([from]);
+        const whole = exact.subtract([hi as Exact, from]);
+        return held(Array.from({ length: count }, (_, k) => exact.add([from, exact.divide(exact.multiply([whole, k]), count - 1)])));
+      });
+    }
+    return null;
+  }
+
+  /**
+   * An argument of a built-in, as the function takes it. = and the functions that compare with an item of
+   * a list keep ints and ratios exact, unless a real or a complex is among what they compare, and an int
+   * or a ratio is then a real (docs/spec/evaluation.md, rule equality-by-content). A function that gives an
+   * argument back keeps it exact too, and every other one takes reals.
+   */
+  private compileArg(name: string, exprs: Expr[], p: Expr): Compiled {
+    if (name === "repeated") return this.compileKept(p);
+    const compares = name === "=" || name === "!=" || name === "has?" || name === "index";
+    if (compares && !exprs.some((x) => this.holdsNumber(x[1], "real") || this.holdsNumber(x[1], "complex"))) return this.compileKept(p);
+    const f = this.compile(p);
+    const reals = compares || ["+", "-", "*", "min", "max", "lerp"].includes(name);
+    return reals && this.isExactList(p[1]) ? (ctx) => asReals(f(ctx)) : f;
+  }
+
   /**
    * The arguments of a built-in, where one of them or the result holds Tagged values. = and !=
    * compare a value of a tagged union with the kind of each side, so a string is never equal to a
@@ -1790,19 +1962,56 @@ export class Runtime {
    */
   private compileArgs(name: string, t: Type, exprs: Expr[]): Compiled[] {
     const tagged = exprs.find((x) => this.holdsTags(x[1]));
-    if (tagged === undefined && !this.holdsTags(t)) return exprs.map((p) => this.compile(p));
-    return exprs.map((p) => {
-      const f = this.compile(p);
+    const functions = exprs.some((x) => this.functionType(x[1])?.func.some((p) => this.holdsTags(p)));
+    if (tagged === undefined && !functions && !this.holdsTags(t)) return exprs.map((p) => this.compileArg(name, exprs, p));
+    const lists = COLLECTIONS.has(name) || name === "somes" || LISTS.has(name);
+    return exprs.map((p, i) => {
+      const f = this.compileArg(name, exprs, p);
       let fit: ((v: unknown) => unknown) | null = null;
       if ((name === "=" || name === "!=") && tagged !== undefined) fit = this.fitter(tagged[1], p[1]);
-      else if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) fit = this.fitter(t, p[1]);
-      else if (this.holdsTags(p[1])) fit = untag;
+      else if (this.functionType(p[1])) fit = this.functionFitter(name, exprs, p[1]);
+      else if (lists) {
+        const to = this.listArgument(name, t, exprs, i);
+        fit = to === null ? null : this.fitter(to, p[1]);
+      } else if (this.holdsTags(p[1])) fit = untag;
       return fit ? (ctx: Ctx) => fit(f(ctx)) : f;
     });
   }
 
+  private functionType(t: Type): { func: Type[]; result: Type } | null {
+    const c = this.core(t);
+    return typeof c === "object" && "func" in c ? c : null;
+  }
+
+  /** The type whose kinds the values of an argument of a list function have, or null for those of the
+   * argument itself. */
+  private listArgument(name: string, t: Type, exprs: Expr[], i: number): Type | null {
+    if (name === "has?" || name === "index") {
+      // The items and what is looked for are compared with the kinds of the one that is a union.
+      const item = this.itemType(exprs[0]![1]);
+      const one = this.holdsTags(item) ? item : exprs[1]![1];
+      return i === 0 ? { list: one } : one;
+    }
+    if (name === "repeated") return i === 0 ? this.itemType(t) : null;
+    if (name === "flattened") return { list: t };
+    if (name === "reduce") return i === 1 ? t : null;
+    // One of the items is the value.
+    if (name === "first" || name === "min-by" || name === "max-by") return this.holdsTags(t) ? { list: t } : null;
+    // The value is a list of items, but for map and the functions that count or test the items.
+    return name !== "map" && this.itemType(t) !== t ? t : null;
+  }
+
+  /** A function that a list function calls takes each item with the kinds of its own parameter. */
+  private functionFitter(name: string, exprs: Expr[], type: Type): ((f: unknown) => unknown) | null {
+    const item = this.itemType(exprs[0]![1]);
+    const given = name === "reduce" ? [exprs[1]![1], item] : [item];
+    const fits = this.functionType(type)!.func.map((p, k) => (given[k] === undefined ? null : this.fitter(p, given[k]!)));
+    if (!fits.some(Boolean)) return null;
+    return (f) => (args: unknown[], frame: Place) => (f as FnValue)(args.map((x, k) => (fits[k] ? fits[k]!(x) : x)), frame);
+  }
+
   /** The list functions of docs/spec/builtins.md whose arguments are not all functions. */
-  private compileList(name: string, args: Compiled[]): Compiled {
+  private compileList(name: string, args: Compiled[], same: typeof equal): Compiled {
     return (ctx) => {
       const vs = args.map((f) => f(ctx));
       // Rule none-propagates (docs/spec/evaluation.md).
@@ -1813,11 +2022,11 @@ export class Runtime {
           return this.items(vs[0]).find((x) => f([x], ctx.frame)) ?? null;
         }
         case "index": {
-          const k = this.items(vs[0]).findIndex((x) => equal(x, vs[1]));
+          const k = this.items(vs[0]).findIndex((x) => same(x, vs[1]));
           return k < 0 ? null : k;
         }
         case "has?":
-          return this.items(vs[0]).some((x) => equal(x, vs[1]));
+          return this.items(vs[0]).some((x) => same(x, vs[1]));
         case "joined":
           return vs.flatMap((xs) => this.items(xs));
         case "flattened":
@@ -1836,7 +2045,7 @@ export class Runtime {
     };
   }
 
-  private compileCollection(name: string, args: Compiled[]): Compiled {
+  private compileCollection(name: string, args: Compiled[], same: typeof equal): Compiled {
     return (ctx) => {
       const vs = args.map((f) => f(ctx));
       if (vs[0] === null) return null;
@@ -1849,8 +2058,8 @@ export class Runtime {
         case "where":
           return items.filter((x) => call(x));
         case "sorted": {
-          const keys = items.map((x) => call(x) as number);
-          return items.map((x, i) => [x, keys[i]!] as const).sort((a, b) => a[1] - b[1]).map(([x]) => x);
+          const keys = items.map((x) => call(x) as Exact);
+          return items.map((x, i) => [x, keys[i]!] as const).sort((a, b) => exact.compare(a[1], b[1])).map(([x]) => x);
         }
         case "reversed":
           return [...items].reverse();
@@ -1873,10 +2082,10 @@ export class Runtime {
           // The first item with the smallest or the largest key, and none for no items
           // (docs/spec/builtins.md, rule min-and-max).
           let best: unknown = null;
-          let bestKey = 0;
+          let bestKey: Exact = 0;
           for (const x of items) {
-            const k = call(x) as number;
-            if (best === null || (name === "min-by" ? k < bestKey : k > bestKey)) [best, bestKey] = [x, k];
+            const k = call(x) as Exact;
+            if (best === null || exact.compare(k, bestKey) === (name === "min-by" ? -1 : 1)) [best, bestKey] = [x, k];
           }
           return best;
         }
@@ -1886,7 +2095,7 @@ export class Runtime {
           const out: unknown[] = [];
           for (const x of items) {
             const k = vs.length === 1 ? x : call(x);
-            if (keys.some((y) => equal(y, k))) continue;
+            if (keys.some((y) => same(y, k))) continue;
             keys.push(k);
             out.push(x);
           }
@@ -2041,8 +2250,88 @@ export class Runtime {
     return id;
   }
 
-  /** The frames around a place, from the nearest out, each with a name of its own. */
-  private steps(at: Place): [string, () => Step[]][] {
+  /** The point, or the list of points, that a container is or is a coordinate of. */
+  pointOf(id: number, attr: string | null): { whole: string | null; axis: 0 | 1 | null } | null {
+    const { kind } = this.objects[id]!;
+    if (kind === "canvas" || attr === "shift" || (attr !== null && FRAME.has(attr))) return null;
+    if (attr === "pos") return { whole: "pos", axis: null };
+    if (attr === "x" || attr === "y") return this.takes(id, "pos") && !GROUPS.has(kind) ? { whole: "pos", axis: attr === "x" ? 0 : 1 } : null;
+    const item = itemOf(attr);
+    const t = this.typeOf(id, attr);
+    if (t !== undefined && this.isPlaced(t)) return { whole: attr, axis: null };
+    if (item === null) return null;
+    const [held, keys] = item;
+    const last = keys.at(-1);
+    const whole = withIndices(held, keys.slice(0, -1));
+    const point = this.typeOf(id, whole);
+    if (typeof last !== "number" || point === undefined || this.core(point) !== "point") return null;
+    return { whole, axis: ((last + 2) % 2) as 0 | 1 };
+  }
+
+  /** How a writer writes a container, or null when it writes the value as it is. */
+  placing(id: number, attr: string | null): Placing | null {
+    const point = this.pointOf(id, attr);
+    if (point === null) return null;
+    const steps = this.steps(this.placeOf(id, itemOf(point.whole)?.[0] ?? point.whole), false);
+    // One pixel has no size outside a fixed-size group, so a write there is in the units of the group.
+    if (steps.some(([name]) => name.startsWith("pixels"))) return null;
+    const around = steps.flatMap(([, step]) => step());
+    const out = partsOf(around);
+    if (out.length === 0) return null;
+    const lost = around.some((s) => s.scale[0] === 0 || s.scale[1] === 0);
+    const back = lost ? null : partsOf(around.reverse().map((s) => ({ ...s, undone: true })));
+    return { ...point, turned: out.some((p) => p.by === "turn"), out, back };
+  }
+
+  /** The value of a container as a writer reads it. */
+  outside(id: number, attr: string | null, p = this.placing(id, attr)): unknown {
+    if (p === null) return this.value(id, attr);
+    if (p.axis === null) return movedBy(p.out, this.value(id, attr));
+    const point = untag(this.value(id, p.whole));
+    return isPoint(point) ? movedBy(p.out, point as unknown as number[])[p.axis]! : null;
+  }
+
+  /** What a write of a value by a writer stores: each target with the value for it. Nothing when a
+   * frame with a scale of 0 cannot be undone. */
+  inside(id: number, attr: string | null, v: unknown, p = this.placing(id, attr)): [Target, unknown][] {
+    if (p === null || v === null) return [[[id, attr], v]];
+    if (p.back === null) return [];
+    if (p.axis === null) return [[[id, attr], movedBy(p.back, v)]];
+    const at = toReal(v as Exact);
+    if (typeof at !== "number") return [[[id, attr], v]];
+    if (!p.turned) return [[[id, attr], movedBy(p.back, p.axis === 0 ? [at, 0] : [0, at])[p.axis]!]];
+    // The other coordinate, as the writer reads it, stays as it is.
+    const now = untag(this.value(id, p.whole));
+    if (!isPoint(now)) return [];
+    const next = movedBy(p.out, now as unknown as number[]);
+    next[p.axis] = at;
+    return [[[id, p.whole], movedBy(p.back, next)]];
+  }
+
+  /** A write by a writer, of a value in the coordinates in which the writer reads the container. */
+  writeOutside(id: number, attr: string | null, v: unknown, p?: Placing | null): void {
+    for (const h of p === undefined ? this.holders(id, attr) : [id]) {
+      for (const [target, w] of this.inside(h, attr, v, p)) this.write(...target, w);
+    }
+  }
+
+  /** The runtime with other values in some containers, by "id:attr", to work out what a writer would
+   * store if they held them. */
+  holding(values: Map<string, unknown>): Runtime {
+    const seen = Object.create(this) as Runtime;
+    seen.moves = new Map();
+    seen.boxes = new Map();
+    seen.places = new Map();
+    seen.value = (id: number, attr: string | null = null) => {
+      const k = `${id}:${attr ?? ""}`;
+      return values.has(k) ? values.get(k) : Runtime.prototype.value.call(seen, id, attr);
+    };
+    return seen;
+  }
+
+  /** The frames around a place, from the nearest out, each with a name of its own. inRows is whether
+   * the place that a row or a column gives a member counts. */
+  private steps(at: Place, inRows = true): [string, () => Step[]][] {
     const out: [string, () => Step[]][] = [];
     const moved = (shift: number[]): Step[] => [{ scale: [1, 1], turn: 0, shift: shift as [number, number], undone: false }];
     let inside = at !== null && at < 0;
@@ -2053,7 +2342,7 @@ export class Runtime {
       if (inside && kind === "motif") out.push([`origin ${id}`, () => moved(this.origin(id).slice(4))]);
       // From outside a fixed-size group, each of its members is at its shift.
       if (inside && this.isFixedSize(id)) out.push([`pixels ${id}`, () => [{ scale: [0, 0], turn: 0, shift: [0, 0], undone: false }]]);
-      out.push([`frame ${id}`, () => [this.frameStep(id), ...moved(this.placeInRow(id))]]);
+      out.push([`frame ${id}`, () => [this.frameStep(id), ...(inRows ? moved(this.placeInRow(id)) : [])]]);
     }
     return out;
   }
@@ -2277,13 +2566,12 @@ export class Runtime {
 
 /** The ease of (steps N (at P)): how many of the N times P / N, (1 + P) / N, … are at t or before
  * it, divided by N (docs/spec/builtins.md, rule steps-ease). */
-function stepsEase(n: number, p: number): FnValue {
+function stepsEase(n: number, p: Exact): FnValue {
   return ([t]) => {
     if (t === null) return null;
     // The times at t or before it are those with k at most n × t - p, compared exactly.
-    let k = 0;
-    while (k < n && stepped(-(k + p), n, t as number) >= 0) k++;
-    return k / n;
+    const whole = exact.floor(exact.subtract([exact.multiply([n, t as Exact]), p]));
+    return Math.min(n, Math.max(0, Number(whole) + 1)) / n;
   };
 }
 
@@ -2378,7 +2666,7 @@ export function show(v: unknown, t: Type, spec: string): string {
   const kind = typeof t === "string" ? t : "real";
   // A ratio, and an int beyond 2^53, is shown with every digit, as the compiler shows it, unless a
   // format spec rounds it.
-  if (spec) return format(typeof v === "bigint" && kind === "int" ? v : toReal(v), spec, kind === "string" || typeof v === "string" ? "str" : kind);
+  if (spec) return format(v, spec, kind === "string" || typeof v === "string" ? "str" : kind);
   if (isBig(v) || (kind === "ratio" && typeof v === "number")) return exact.text(v as Exact);
   if (typeof v === "number") return kind === "int" ? String(Math.round(v)) : pyStr(v);
   if (typeof v === "boolean") return v ? "True" : "False";

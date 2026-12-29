@@ -3,6 +3,7 @@ page-interface.md: an end of a range, the smallest number of copies, two values 
 
 import itertools
 import json
+import math
 from fractions import Fraction
 
 import pytest
@@ -80,9 +81,16 @@ class TestRangesHoldEveryValue:
 
     @pytest.mark.parametrize(
         ("divisor", "low", "high"),
-        [((-1, 3), -6, 6), ((0, 3), 2, 6), ((-3, 0), -6, -2), ((-3, 3), -6, 6), ((2, 3), 2, 3)],
+        [
+            # When the range of the divisor holds 0, the whole number limit (Rule range-rules).
+            ((-1, 3), -1e150, 1e150),
+            ((0, 3), -1e150, 1e150),
+            ((-3, 0), -1e150, 1e150),
+            ((2, 3), 2, 3),
+            ((-3, -2), -3, -2),
+        ],
     )
-    def test_of_a_division_by_an_int_that_may_be_0(self, divisor, low, high):
+    def test_of_a_division_by_an_int(self, divisor, low, high):
         src = (
             "(func probe (((real CONDITIONS) x)) x)"
             f" (int n {divisor[1] or -1} (>= {divisor[0]}) (<= {divisor[1]}))"
@@ -166,10 +174,10 @@ class TestTheEndsOfAZoom:
 class TestOneNameInEachCopy:
     @pytest.mark.parametrize("count", [0, 1])
     def test_one_copy_or_none(self, count):
-        accepted(f"(real j const@3) (foreach i {count} (real @'v-{{j}}' i))")
+        accepted(f"(int j const@3) (foreach i {count} (real @'v-{{j}}' i))")
 
     def test_two_copies_that_declare_one_name(self):
-        compile_error("(real j const@3) (foreach i 2 (real @'v-{j}' i))")
+        compile_error("(int j const@3) (foreach i 2 (real @'v-{j}' i))")
 
 
 @rule("mtpc-defaults")
@@ -387,7 +395,8 @@ class TestEveryPlaceThatReceivesAnAngle:
 class TestAnEmptyListOfItems:
     def test_from_a_function(self):
         page = live(
-            "(bool on true) (func items ((bool b)) (if b {} none)) (scene s (circle c))"
+            "(bool on true) (func[list[shape]|none] items ((bool b)) (if b {} none))"
+            " (scene s (circle c))"
             " (func both () s.members) (canvas v (items true) (items on) (both))"
         )
         assert page.drawn("c")
@@ -440,6 +449,36 @@ class TestSourcesFoundByChangingOthers:
             (("writable-targets",), "(real k 0) (let ((e k)) (button b (jump e 2)))"),
             (("writable-targets",), "(let ((e #'red')) (button b (move e.r (to 1))))"),
             (("form-template",), "(func f ((real y)) ((fn ((real x)) () x) y))"),
+            (("form-template",), "(real x 1) (foreach i 3 (movement @'v-{i}'))"),
+            (
+                ("form-template",),
+                "(motif m ((func[real real] g (fn ((real x)) ()))) (circle_ (r (g 1))))"
+                " (scene s (m a))",
+            ),
+            (
+                ("contexts",),
+                "(foreach i 2 (variant @'v{i}' () (circle_ (r (+ i 1))))) (button s (v1 b))",
+            ),
+            (("contexts",), "(scene s (foreach i 2 (circle @'c-{i}' (r (defaults i 1)))))"),
+            (("contexts",), "(foreach j 2 (real|none @'x-{j}' ((rounds {}) j)))"),
+            (("import-form",), "(let ((q 1)) (import math) (real x q))"),
+            (("import-form",), "(let ((q 1)) (let ((p 2)) (import math gcd)))"),
+            (
+                ("named-arguments-once",),
+                "(scene s (group g (defaults (fill #'red') (fill #'blue')) (circle c)))",
+            ),
+            (
+                ("named-arguments-once",),
+                "(real k 0) (button b (in-order (defaults (duration 1) (duration 2)) (jump k 1)))",
+            ),
+            (("writable-targets",), "(point p [1 2]) (button b (jump p[4] 7))"),
+            (("writable-targets",), "(list[point] ps {[1 2] [3 4]}) (button b (jump ps[1][-3] 7))"),
+            (("declare-before-use",), "(scene s (foreach k -1 (circle c))) (real v c.r)"),
+            (("declare-before-use",), "(real v (if true 1 (scene s (circle f)))) (real w f.r)"),
+            (("declare-before-use",), "(real v (if true 1 (circle f))) (real w f.r)"),
+            (("form-types",), "(real k 1) (real v (. (or? {[0 0]} 'a') 0))"),
+            (("form-types",), "(int k 1) (real v (. (if (> k 2) 'a' {1}) 0))"),
+            (("form-types",), "(string v (. 'abc' 0))"),
         ],
     )
     def test_is_refused(self, rules, src):
@@ -476,3 +515,148 @@ class TestSourcesFoundByChangingOthers:
 
     def test_an_interface_that_names_the_type_of_a_control(self):
         accepted("(interface long (slider length)) (func n ((long o)) 1)")
+
+    def test_a_foreach_in_a_foreach_of_a_movement_group(self):
+        page = live(
+            "(real x 9) (button b (in-order"
+            " (foreach i 2 (foreach j 2 (move x (to (+ (* 10 i) j)) (duration 1))))))"
+        )
+        page.press("b")
+        seen = []
+        for _ in range(4):
+            page.wait(1)
+            seen.append(page["x"])
+        assert seen == pytest.approx([0, 1, 10, 11])
+
+    def test_members_around_a_foreach_in_a_foreach(self):
+        page = live(
+            "(real x 9) (button b (in-order (foreach i 2"
+            " (move x (to -1) (duration 1)) (foreach i 2 (move x (to i) (duration 1))))))"
+        )
+        page.press("b")
+        seen = []
+        for _ in range(6):
+            page.wait(1)
+            seen.append(page["x"])
+        assert seen == pytest.approx([-1, 0, 1, -1, 0, 1])
+
+    def test_an_animation_named_by_a_string(self):
+        page = live(
+            "(scene s (circle p (r 1))) (animation (name 'v') ((circle q)) (move q.r (to 2)))"
+            " (button b (v p))"
+        )
+        page.press("b")
+        assert page["p.r"] == 2
+
+    def test_a_movement_to_a_coordinate_of_an_item(self):
+        page = live("(list[point] ps {[1 2] [3 4]}) (button b (jump ps[1][-1] 7))")
+        page.press("b")
+        assert page["ps"] == [[1, 2], [3, 7]]
+
+
+@rule("if-narrowing")
+class TestBranchesThatNeverRun:
+    """The prover checks nothing in a branch that never runs, so it may hold any text."""
+
+    def test_a_movement(self):
+        page = live("(int m 1 (>= 0) (<= 9)) (button b (if (> m 20) (jump m button) (jump m 5)))")
+        page.press("b")
+        assert page["m"] == 5
+
+    def test_an_expression(self):
+        page = live("(int m 1 (>= 0) (<= 9)) (int k (if (> m 20) button (+ m 1)))")
+        page["m"] = 6
+        assert page["k"] == 7
+
+    def test_a_branch_inside_a_branch_of_a_function(self):
+        page = live(
+            "(func[int] f ((int m)) (if (<= m 0) 0 (if (<= m 0) real 5))) (int m 3) (int a (f m))"
+        )
+        assert page["a"] == 5
+        page["m"] = -1
+        assert page["a"] == 0
+
+
+@rule("interfaces", "mtpc-values")
+class TestValuesOfAnInterface:
+    """A value of an interface may be an object or not, so it is written with its type when it is
+    not, and read as one."""
+
+    @pytest.mark.parametrize(
+        ("declared", "read", "expected"),
+        [
+            ("(var p positioned [0 7])", "p.y", 7),
+            ("(interface red (real r)) (var p red #'red')", "p.r", 1),
+            ("(interface long (int length)) (var p long 'abc')", "p.length", 3),
+            ("(interface long (int length)) (var p long {[1 2] [3 4]})", "p.length", 2),
+            ("(interface long (int length)) (var p long {'a' {1 2.5} true})", "p.length", 3),
+            ("(interface im (real re)) (var p im 3+4i)", "p.re", 3),
+            ("(motif m ((positioned p [1 2])) (circle_ (x p.x))) (scene s (m a))", "a.p.x", 1),
+        ],
+    )
+    def test_a_value_that_is_no_object(self, declared, read, expected):
+        assert live(f"{declared} (real v {read})")["v"] == expected
+
+    def test_a_list_of_points_and_shapes(self):
+        page = live(
+            "(scene s (circle c (x 4))) (list[positioned] ps {[0 7] c}) (int i 0)"
+            " (real v (or? (. ps[i] 'x') -1))"
+        )
+        assert page["v"] == 0
+        page["i"] = 1
+        assert page["v"] == 4
+        page["c.x"] = 6
+        assert page["v"] == 6
+
+    def test_a_movement_to_another_value(self):
+        page = live("(var p positioned [0 7]) (real v p.y) (button b (jump p [3 4]))")
+        page.press("b")
+        assert page["v"] == 4
+
+
+@rule("import-files", "source-text")
+def test_an_imported_file_that_is_not_utf_8(tmp_path):
+    (tmp_path / "lib.mtp").write_bytes(b"(real a const@1) ; \xff\xfe")
+    with pytest.raises(CompileError) as found:
+        compile_source("(import lib) (real x lib.a)", path=tmp_path / "figure.mtp")
+    assert "source-text" in found.value.rules
+
+
+@rule("math-file")
+def test_binomial_gives_the_number_of_choices():
+    page = live(
+        "(import math) (int n 5 (>= 0)) (int k 2 (>= 0)) (int v (math.binomial n k))"
+        " (int w (math.binomial 120 2))"
+    )
+    assert page["w"] == 7140
+    for n in (0, 1, 2, 5, 13, 60, 200, 501, 1000):
+        for k in {0, 1, 2, 7, n // 2, max(n - 1, 0), n, n + 1}:
+            page["n"], page["k"] = n, k
+            assert page["v"] == min(math.comb(n, k), 10**150), (n, k)
+
+
+@rule("membership", "known-condition-takes-one-branch")
+class TestAKnownTestShowsTheTypeOfAName:
+    @pytest.mark.parametrize(
+        ("source", "w"),
+        [
+            ("(ratio|string v 1/3) (real w (if (is v ratio) (* v 1.5) 0))", 0.5),
+            ("(ratio|string v const@1/3) (real w (if (is v ratio) (* v 1.5) 0))", 0.5),
+            ("(int|string v const@'ab') (int w (if (is v int) v v.length))", 2),
+            ("(int|string v const@7) (int w (if (is v int) v v.length))", 7),
+            ("(int|string v const@7) (int w (if (not (is v string)) (+ v 1) v.length))", 8),
+            ("(real|string v const@4) (real w (if (and (is v real) (> v 0)) (/ 1 v) 0))", 0.25),
+        ],
+    )
+    def test_the_branch_taken_has_the_narrowed_type(self, source, w):
+        assert live(source)["w"] == w
+
+    def test_the_other_branch_is_not_checked(self):
+        assert (
+            live(
+                "(int|string v const@7) (int w (if (is v int) v (nosuch v)))".replace(
+                    "(nosuch v)", "(+ v 'a')"
+                )
+            )["w"]
+            == 7
+        )

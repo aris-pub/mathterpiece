@@ -47,7 +47,8 @@ class TestThePathOfAMovement:
     def test_with_no_path_the_path_is_lerp(self):
         assert self.path(mtpc(button("(move k (to 1) (duration 1))"))) is None
         given = self.path(mtpc(button("(move k (to 1) (duration 1) (path lerp))")))
-        assert given[3][:3] == ["call", "real", "lerp"]
+        # A built-in function that is a value is written by its name (Rule mtpc-expressions).
+        assert (given[0], given[2]) == ("function", "lerp")
 
     def test_a_declared_function(self):
         d = mtpc(button("(move k (to 1) (duration 1) (path half))", HALF))

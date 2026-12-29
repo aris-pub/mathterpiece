@@ -2,7 +2,7 @@
 // first draws them, with a margin of 5% of the box's larger side on each side, and keeps that box
 // (docs/spec/page-interface.md, "The view box of a canvas"). happy-dom lays nothing out, so a
 // text counts here by its position; test/browser/fit.test.ts measures one.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type MtpModel, define, frames, runtimeOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
@@ -13,13 +13,22 @@ frames.request = () => {};
 
 let rt: Runtime;
 
-beforeEach(() => {
+function load(): void {
   const names = ["two", "level", "spot", "empty", "fixed", "later", "absent", "words", "handled", "clipped", "turned", "zooms"];
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${names.map((n) => `<mtp-canvas model="m" name="${n}"></mtp-canvas>`).join("")}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("fit");
   rt = runtimeOf(model)!;
-});
+}
+beforeEach(load);
+
+/** Loads the page with each canvas 200 pixels wide, since only a copy with a size keeps its box (Rule
+ * canvas-fit). */
+function loadSized(): void {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 200, height: 200 } as DOMRect);
+  load();
+}
+afterEach(() => vi.restoreAllMocks());
 
 const svg = (name: string) => document.querySelector(`mtp-canvas[name="${name}"] svg`)!;
 
@@ -52,6 +61,7 @@ describe("a canvas with no view box of its own", () => {
   });
 
   it("keeps the box when its shapes move", () => {
+    loadSized();
     expect(box("fixed")).toEqual([-5.5, -5.5, 11, 11]);
     rt.write(rt.id("k"), null, 20);
     expect(svg("fixed").querySelector(`[data-mtp-id="${rt.id("moving")}"]`)!.getAttribute("cx")).toBe("20");
@@ -59,6 +69,7 @@ describe("a canvas with no view box of its own", () => {
   });
 
   it("keeps the box when a shape it did not draw at first appears", () => {
+    loadSized();
     const first = box("later");
     expect(first).toEqual([-0.2, -4.2, 4.4, 4.4]);
     rt.write(rt.id("on"), null, true);

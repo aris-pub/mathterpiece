@@ -38,7 +38,8 @@ This rule exists to specify when `(is X T)` is worked out by the compiler and wh
 compiling where X is known when compiling, and where the type of X lies wholly inside or wholly outside
 T, and is otherwise worked out while drawing. A real that is a whole number is in `int`. In the branch
 of an `if` that runs when it is true, X has the type T as well as its own, and in the other, X is known
-not to be in T.
+not to be in T. A complex number is not in `real`, also when its
+imaginary part is 0.
 ```
 
 So in `(func size ((point|circle p)) (if (is p circle) p.r 0))`, `p.r` is read only when `p` is a
@@ -74,7 +75,8 @@ from these, as {numref}`what-a-type-is` lists:
 | `V`, for a variant `V` | every `V` | {numref}`motif-and-variant-types` |
 | `scene` | the scene | |
 | `formula`, `term` | the formulas, and the terms | |
-| `record`, `font` | the records, and the fonts | a font is a record with a family, a style, a weight and a size |
+| `record`, `font` | the records, and the fonts | a font is a record with a family, a style, a weight and a size. Of a value whose type is `record`, no attribute is known: an {term}`interface` that lists the attribute allows a read of it |
+| `list` | the lists | only the head of a type, `list[T]` ({numref}`type-forms`) |
 | `movement` | every movement | the movements made by `move`, the movement groups and every `A` |
 | `movement-group` | the movement groups | the movements made by `with-lag`, `in-order` and `at-once` |
 | `A`, for an animation `A` | every `A` | {doc}`time` |
@@ -119,7 +121,7 @@ written there. A type written anywhere else, or a value written where a type is 
 {term}`compile error`. These are the places where a type is expected:
 
 - the head of a declaration, and the `TYPE` of `(var NAME TYPE DEFAULT)`
-- the type of a parameter, `(T N DEFAULT?)`, and of an interface item, `(T A C…)`
+- the type of a parameter, `(T N DEFAULT? C…)`, and of an interface item, `(T A C…)`
 - the `T` of `(type N T C…)`, the `R` of `(func[R] …)`, and the `T` of `(is X T)` and `(as T X)`
 - every item of the three type forms, the `T` of `(modular T lo hi)`, and the `T` of `(T C…)`
 ```
@@ -162,7 +164,9 @@ This rule exists to fix the conditions that a type may have, so that the prover 
 
 ```{rule} constraints
 A condition is a clause that limits the values of the type in the form around it: `(T C…)` holds the
-values of T that meet every condition C. A condition has no meaning outside that form. A condition is one of these forms, each on the
+values of T that meet every condition C. A condition has no meaning outside that form. A variable
+`(T N V C…)` and a parameter `(T N DEFAULT? C…)` have the type `(T C…)`, so their conditions may be
+written inside T or at the end, with the same meaning. A condition is one of these forms, each on the
 types of its row only, and its values are known when compiling. Any other form in the place of a
 condition, and a condition on a type outside its row, is a compile error. A type of objects may not
 have a condition: an intersection with an interface limits it instead.
@@ -186,7 +190,8 @@ This rule exists so that a number that wraps around, such as an angle, never has
 hi, hi left out, with no order. A number v that a container, a parameter or a function result of the
 type receives is never refused but replaced by lo + ((v - lo) `mod` (hi - lo)). Adding or subtracting a
 number evaluates to a value of the type, and comparing with `<`, `>`, `<=` or `>=` is not allowed. `(unwrap X)`
-is the number of X as an ordinary T.
+is the number of X as an ordinary T. An item of a list is not brought into
+the interval, so a `list[int]` is not accepted where a `list[angle]` is expected.
 ```
 
 So `((modular real 0 360) theta 400)` holds 40, `(+ theta 330)` is 10, and `(< theta 90)` is a compile
@@ -401,8 +406,8 @@ function.
 This rule exists so that the type of every parameter and the value of every default are known before the compiler checks a body.
 
 ```{rule} parameters
-A parameter `(T N DEFAULT?)` of a function, a motif, a variant or an animation has the type T, written
-with its conditions. Its default, if any, is of type T and known when compiling. A parameter left out
+A parameter `(T N DEFAULT? C…)` of a function, a motif, a variant or an animation has the type
+`(T C…)`. Its default, if any, is of that type and known when compiling. A parameter left out
 holds its default, or the default value of T ({numref}`type-values`). A parameter whose default is
 written `const@D` is const ({numref}`const-value`). A call of a `func` may leave out only
 its last arguments, and a call of a function value passes all of them. A parameter

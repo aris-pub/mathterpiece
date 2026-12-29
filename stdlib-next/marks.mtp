@@ -19,14 +19,14 @@
                   {})
     (group_ (fixed-size true) (shift-x v) (defaults (stroke (or? stroke ink)) (stroke-width 1))
       (line_ (from [0 -4]) (to [0 4]))
-      (text|none_ (when numbers (fmt v)) (pos [0 -8]) (fill (or? stroke ink)) (stroke none)
+      (text|none_ (when numbers (fmt v 'g')) (pos [0 -8]) (fill (or? stroke ink)) (stroke none)
           (halign 'middle') (valign 'top'))))
   (foreach v (or? (where (range (* ticks (ceil (/ bottom ticks))) (+ top (/ ticks 2)) (gap ticks))
                          (fn ((real v)) (!= v 0)))
                   {})
     (group_ (fixed-size true) (shift-y v) (defaults (stroke (or? stroke ink)) (stroke-width 1))
       (line_ (from [-4 0]) (to [4 0]))
-      (text|none_ (when numbers (fmt v)) (pos [-8 0]) (fill (or? stroke ink)) (stroke none)
+      (text|none_ (when numbers (fmt v 'g')) (pos [-8 0]) (fill (or? stroke ink)) (stroke none)
           (halign 'end') (valign 'middle')))))
 
 ; A foreach makes one line per count, so the bounds and the step are known when compiling.
@@ -49,7 +49,10 @@
                    (color|none stroke none))
   doc@'The angle at its position from the direction from to the direction to, counterclockwise.'
   (group mark (fixed-size true) (defaults (stroke (or? stroke ink)) (stroke-width 1.5) (fill none))
-    (arc|none turn (r r) (from from) (to to))
+    ; The arc is counterclockwise, so its end is ahead of its start, as at 370 for 350 to 10.
+    (arc|none turn (r r) (from from)
+        (to (let ((ahead (- to from))) (+ from (if (<= 0 ahead) (if (<= ahead 360) ahead (mod ahead 360))
+                                                 (mod ahead 360))))))
     (exists-when turn (!= (mod (- to from) 360) 90))
     (polyline|none corner
         (points {(polar (* 0.7 r) from) (+ (polar (* 0.7 r) from) (polar (* 0.7 r) to))

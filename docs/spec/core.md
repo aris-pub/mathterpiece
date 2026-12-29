@@ -69,7 +69,7 @@ any number of such texts.
 
 | Written | Means exactly | Conditions |
 |---|---|---|
-| `N[A:B]`, `N[A:]`, `N[:B]` | `(slice N A B)`, `(slice N A N.length)`, `(slice N 0 B)` | `N` does not name a type |
+| `N[A:B]`, `N[A:]`, `N[:B]`, `N[:]` | `(slice N A B)`, `(slice N A N.length)`, `(slice N 0 B)`, `(slice N 0 N.length)` | `N` does not name a type |
 | `N.A`, `N[X]`, where `N` does not name a type | `(. N 'A')`, `(. N X)`. A chain is rewritten from left to right: `p.pos.x` is `(. (. p 'pos') 'x')`, and `g[0].r` is `(. (. g 0) 'r')` | The name is written as an expression, as the target of a writer or as a head: `(marks.grid g …)` is `((. marks 'grid') g …)`. The name of a declaration is not rewritten |
 | `T[X…]`, where `T` names a type | `(type-apply T X…)`: `list[int]` is `(type-apply list int)`, and `func[real real]` is `(type-apply func real real)` | |
 | `T1\|T2…` | `(type-union T1 T2…)`: `real\|none` is `(type-union real none)` | |
@@ -91,7 +91,7 @@ any number of such texts.
 | `(pos [X Y])`, `(pos free@[X Y])`, `(pos const@[X Y])` | `(x X) (y Y)`, `(x free@X) (y free@Y)`, `(x const@X) (y const@Y)` | |
 | `(pos P)`, `(pos free@P)`, `(pos const@P)` | `(x (. P 0)) (y (. P 1))`, `(x free@(. P 0)) (y free@(. P 1))`, `(x const@(. P 0)) (y const@(. P 1))` | `P` is not written `[X Y]`, and holds no call of `rand`, `rand-int`, `choice` or `shuffled` |
 | `(foreach ((N1 S1) (N2 S2) MORE…) ITEMS…)`, `(foreach ((N S)) ITEMS…)` | `(foreach N1 S1 (foreach ((N2 S2) MORE…) ITEMS…))`, `(foreach N S ITEMS…)` | The names are all different |
-| `(wait T)`, in a movement group | `(move none (duration T))` | |
+| `(wait T)`, in a movement group, also inside an `if`, a `let` or a `foreach` of the group | `(move none (duration T))` | |
 | `(animation N (P…) A B MORE…)` | `(animation N (P…) (in-order A B MORE…))` | |
 | `(in-order ARGS… ITEMS…)`, `(at-once ARGS… ITEMS…)` | `(with-lag ARGS… ITEMS…)`, with `(lag 1)` for `in-order`, or `(lag 0)` for `at-once`, added to its `(defaults …)`, which is added when it has none | Its `(defaults …)` has no `lag` |
 | `(on-drag S S.pos ITEMS…)`, `(on-drag S S.x ITEMS…)`, `(on-drag S S.y ITEMS…)` | `(on-drag S (as P) (move S.pos (to P) (duration 0)) ITEMS…)`, `(on-drag S (as P) (move S.x (to P.x) (duration 0)) ITEMS…)`, `(on-drag S (as P) (move S.y (to P.y) (duration 0)) ITEMS…)` | `P` is a name that the source does not use ({numref}`pointer-binding`) |

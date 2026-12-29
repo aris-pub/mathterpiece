@@ -113,7 +113,8 @@ This rule exists because the runtime clamps each write to the guards of its writ
 Each guard of a control or a listener ({numref}`bodies-table`) is a comparison `(OP A B)`, with OP one
 of `<`, `<=`, `>` and `>=`. A is the target of the writer, or a container that the target stands for
 ({numref}`target-containers`). B is the limit, which must not depend on A, directly or through bound
-containers. Any other guard is a compile error.
+containers. Any other guard is a compile error. An attribute of a group that
+stands for the attributes of its members is a list, so no guard limits it.
 ```
 
 What a guard does to a write is defined in {doc}`reactivity`. A writer that writes to the `pos` of a
@@ -297,6 +298,9 @@ compiler does the following:
 | the body of a function declared with a result type R | when R includes `none`, a call evaluates to `none` where the value of the body breaks C, and the .mtpc holds a `check` for it. Otherwise a compile error |
 | an item of a list `{X…}`, where the expected type is a list type and C is a condition of its item type | a compile error |
 | a value that a writer writes, and that is known only while drawing | nothing: each write enforces C while drawing ({numref}`written-values`) |
+
+The starting value of a free container is brought into its conditions as a value that a writer writes
+({numref}`writes-to-conditions`).
 ```
 
 So `(real k 5 (<= 3))` is a compile error. With `(real a 1)` and
@@ -312,11 +316,16 @@ A branch of an `if` is checked only for the values for which it runs. In `(if (O
 N is a name whose range the prover works out, c is a number known in the prove step, and OP is one
 of `=`, `!=`, `<`, `<=`, `>` and `>=`, the range of N in A is the part of its range for which the
 comparison holds, and in B the part for which it fails. `(OP c N)` narrows as the comparison with N
-first that holds for the same values. `cond`,
-`when`, `and` and `or` narrow through their {term}`rewrites <rewrite>` into `if`
-({numref}`sugar-rewrites`). `(is X T)` narrows the range of X to the part of it in T in A, and to the
-part outside T in B ({numref}`membership`). No other condition narrows a range. With lo and hi the ends
-of the range of N:
+first that holds for the same values. `(is X T)` narrows the range of X to the part of it in T in A,
+and to the part outside T in B ({numref}`membership`). These conditions narrow through their own
+conditions C and D:
+
+- `(and C D)` narrows A by C and by D, which both hold there, and does not narrow B.
+- `(or C D)` narrows B by C and by D, which both fail there, and does not narrow A.
+- `(not C)` narrows A as C narrows B, and B as C narrows A.
+
+`cond` and `when` narrow through their {term}`rewrites <rewrite>` into `if` ({numref}`sugar-rewrites`).
+No other condition narrows a range. With lo and hi the ends of the range of N:
 
 - For an int N, the part in A is from the smallest to the largest of the ints from lo to hi for
   which the comparison holds, and the part in B is the same for the ints for which it fails.
@@ -364,6 +373,7 @@ With `(int k 1 (>= 0) (<= 5))`, `(if (< k 3) A B)` sets the range of `k` to 0 to
 5 in B, and `(if (> k 7) A B)` never runs A. With `(real x 1)`, `(if (> x 0) (sqrt x) 0)` is a
 `real`, since `x` in the first branch is from the smallest binary64 number above 0 to `1e150`. In
 `(if (> x 0) (/ 1 x) 0)`, `x` in the first branch has the same range, which does not hold 0, so
-`(/ 1 x)` is a `real` there. In `(if (and (> k 0) (< k 3)) A B)`, the condition is the `if` of the
-rewrite of `and`, which is not a comparison, so the range of `k` in A is not narrowed.
+`(/ 1 x)` is a `real` there. In `(if (and (> k 0) (< k 3)) A B)`, `k` is from 1 to 2 in A and from 0
+to 5 in B, since B runs for 0 and for 3 to 5. In `(if (or (< k 1) (> k 3)) A B)`, `k` is from 1 to 3
+in B.
 

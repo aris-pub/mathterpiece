@@ -12,7 +12,7 @@ The {term}`compiler` computes each expression that is known when compiling
 again each time a value that it reads changes ({doc}`reactivity`). Every rule on this page applies
 when folding and while drawing, unless the rule is stated for one of them.
 
-## Reads of points
+## Reads and writes of points
 
 This rule exists to fix the coordinates in which a read of a point evaluates.
 
@@ -21,18 +21,50 @@ The frames of a container are the frame of the scene, the frame of each group an
 declared with a motif that holds the container, and, for an attribute of a shape, the frame of that
 shape ({numref}`frames`). The frames of an expression are the frame of the scene, the frame of each
 group and of each shape declared with a motif that holds the expression, and, for an expression in
-an argument of a shape, the frame of that shape. An expression in the body of a function has the
-frames of the expression that calls the function. A read of a container that holds a point, a list
+an argument of a shape, the frame of that shape. An expression in the `shift`, `shift-x`, `shift-y`,
+`rotate`, `scale-x` or `scale-y` of a shape does not count the frame of that shape. For what the body of a
+motif holds, the `x` and the `y` of the shape declared with the motif count as one more shift, inside its
+frame, and the parameters of the motif are in the coordinates of its body. An expression in the body of a
+function has the frames of the expression that calls the function. A read of a container that holds a point, a list
 of points or a coordinate of a point evaluates to the value that it holds, with each frame of the
 container that is not a frame of the expression applied, from the nearest out, and then each frame
 of the expression that is not a frame of the container undone, from the outermost in. No other read
-is converted.
+is converted, and a `shift`, a `shift-x` and a `shift-y` are no coordinates of a point.
 ```
 
 So with `(group g (shift-x 5) (circle p (x 1)))`, `p.x` is 6 when read at the top level and 1 when
 read in the body of `g`. With `(circle o (x 1))` in the scene, `o.x` is -4 when read in the body of
 `g`, so `(circle q (pos o.pos))` in `g` is drawn where `o` is, and so is `(circle q (shift-x 3) (pos
 o.pos))`. The radius `p.r` is the same everywhere.
+
+This rule exists so that a value that is written to a position is the value that is read back.
+
+```{rule} point-writes
+A {term}`writer` writes to a container that holds a point, a list of points or a coordinate of a point
+in the coordinates in which an expression of the writer reads it ({numref}`point-reads`). The runtime
+stores the value for which that read evaluates to the value written: it undoes the frames of the
+container that are not frames of the writer, from the outermost in. The `to` of a movement, the points
+of its `path`, the ends of a control and the limit of a guard are in the same coordinates. These also
+hold:
+
+- A write to one coordinate leaves the other one, read by the writer, as it was. With a `rotate`
+  among the frames, the runtime changes both of the numbers that the shape holds.
+- The frames are those at the moment when the movement starts, or when the control writes. For a
+  state of a play or a stepper ({numref}`step-states`), they are those at the moment when the movement
+  that gives the value starts.
+- The place that a row or a column gives to a member is not undone.
+- A write to a container in a group with `(fixed-size true)` is not converted: it is in the pixels of
+  the group ({numref}`fixed-size-positions`).
+- A write through a frame whose `scale-x` or `scale-y` is 0 changes nothing.
+
+No other write is converted, and neither is a write to `shift`, `shift-x`, `shift-y`, `rotate`, `scale-x` or
+`scale-y`.
+```
+
+So with `(group g (shift [5 0]) (circle c))` and `(circle d (x 1))`, both in the scene, a button with
+`(jump c.pos d.pos)` puts `c` where `d` is: `c` holds the x -4, and `c.x`, read in a view, is 1. A
+slider on `c.x` from 0 to 5 moves `c` between the x 0 and the x 5 of the scene, and its thumb stands
+at 1.
 
 ## Evaluation changes nothing
 
@@ -159,7 +191,8 @@ that holds `none` as that item. The first sentence does not apply to these forms
   when X is `none` and true otherwise
 - `(= A B)` and `(!= A B)`, which are never `none`
 - a call that passes `none` to a parameter whose type includes `none`, which evaluates the body of
-  the function with `none` for that parameter
+  the function with `none` for that parameter. A built-in function has no body, so a call of one, such as
+  `(has? xs none)`, is `none`
 ```
 
 So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`, and `(or? (f 0) 5)`
@@ -275,7 +308,8 @@ A value of each of the four types of number ({numref}`the-types`) is held as the
 | `int` | an exact whole number |
 | `ratio` | an exact fraction |
 | `real` | an IEEE 754 binary64 number that is finite: not an infinity and not NaN |
-| `complex` | two binary64 numbers |
+| `complex` | two binary64 numbers | A value that goes into a container, a parameter or a function result of type `real` is held as a real.
+No number is -0.0: a result that would be -0.0 is 0.0.
 ```
 
 ```{mtp-example}

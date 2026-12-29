@@ -25,6 +25,8 @@ from mathterpiece.nodes import (
 )
 
 OPERATORS = frozenset({"+", "-", "*", "/", "^", "<", "<=", ">", ">=", "=", "!="})
+# The operators that are spelled as names (Rule literal-words).
+WORD_OPERATORS = frozenset({"not", "mod"})
 ESCAPES = {"'": "'", "\\": "\\", "n": "\n"}
 NAME_PART_RE = re.compile(r"[A-Za-z][A-Za-z0-9-]*\??")
 LITERALS = frozenset({"true", "false", "none"})
@@ -109,13 +111,13 @@ def _check_char(ch: str, pos: Pos) -> None:
         )
 
 
-def _valid_name_part(part: str) -> bool:
+def valid_name_part(part: str) -> bool:
     return NAME_PART_RE.fullmatch(part) is not None and part not in LITERALS
 
 
 def _part_error(part: str, text: str, at: Pos, first: bool) -> ParseError | None:
     """The error for a part of the name text that starts at at, or None if the part is right."""
-    if _valid_name_part(part):
+    if valid_name_part(part):
         return None
     if not part:
         if first:
@@ -335,7 +337,8 @@ class _Parser:
             raise ParseError(
                 "'@' follows the name of a head, as in r@1", pos, rules=("prefix-forms",)
             )
-        if head in OPERATORS or head == "." or head in LITERALS or head.endswith("_"):
+        words = OPERATORS | WORD_OPERATORS | LITERALS | {"."}
+        if head in words or head.endswith("_"):
             raise ParseError(
                 f"'@' cannot follow {head!r}, only the name of a head", pos, rules=("prefix-forms",)
             )
@@ -763,12 +766,14 @@ class _Parser:
         if self.peek() == ":":
             self.advance()
             at, start = self.pos(), self.i
-            while self.peek() and self.peek() not in "{}'":
+            while self.peek() and self.peek() not in "{}[]'":
                 self.advance()
             spec = StrLit(self.src[start : self.i], at)
-            if self.peek() == "{":
+            if self.peek() and self.peek() in "{[]":
                 raise ParseError(
-                    "a format spec cannot hold braces", self.pos(), rules=("interpolated-strings",)
+                    "a format spec cannot hold braces or brackets",
+                    self.pos(),
+                    rules=("interpolated-strings",),
                 )
         if self.peek() != "}":
             raise ParseError(

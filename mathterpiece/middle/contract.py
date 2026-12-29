@@ -12,7 +12,16 @@ from mathterpiece import types as old
 from mathterpiece.middle import shown
 from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.signatures import SIGNATURES
-from mathterpiece.model import Attribute, BuiltinRef, Expr, Model, Obj, ObjRef
+from mathterpiece.model import (
+    Attribute,
+    BuiltinRef,
+    Expr,
+    Model,
+    MovementRef,
+    Obj,
+    ObjRef,
+    SpreadExpr,
+)
 
 SPEC_VERSION = 1
 FRAME = ("shift-x", "shift-y", "rotate", "scale-x", "scale-y")
@@ -94,7 +103,7 @@ class Contract:
         """Whether a variable is an attribute of the object whose body declares it."""
         if obj.kind != "variable" or obj.parent is None or obj.name is None:
             return False
-        if "copy-exists" in obj.data or _core(obj.value.type) == old.FONT:
+        if "copy-exists" in obj.data or "font" in obj.data:
             return False
         return self.model.objects[obj.parent].kind in ("scene", "formula", "namespace")
 
@@ -140,7 +149,9 @@ class Contract:
 
     def type(self, t: old.Type):
         """A type as Rule mtpc-types writes it."""
-        members = _members(t)
+        members = self.members(t)
+        if len(members) == 1 and members != [t]:
+            return self.type(members[0])
         if len(members) > 1:
             return ["union", *(self.t(m) for m in members)]
         if members == [old.NONE]:
@@ -170,6 +181,14 @@ class Contract:
             return ["where", self.intern(base), conditions] if conditions else base
         raise TypeError(f"no .mtpc form for the type {t}")
 
+    def members(self, t: old.Type) -> list:
+        """The members of a union, each written type once: two records are of one type in the file,
+        whatever their attributes are (Rule mtpc-types)."""
+        members = _members(t)
+        if len(members) < 2:
+            return members
+        return list({self.t(m): m for m in members}.values())
+
     def condition(self, c: tuple, base: old.Type) -> list:
         op, x = c[0], c[1]
         if op == "length":
@@ -187,7 +206,7 @@ class Contract:
         """A value as Rule mtpc-values writes it, by its type."""
         if v is None:
             return None
-        members = _members(t)
+        members = self.members(t)
         others = [m for m in members if m != old.NONE]
         if len(others) > 1:
             i = _member_of(others, v)
@@ -196,6 +215,12 @@ class Contract:
             return self.value(others[0], v)
         if isinstance(v, ObjRef):
             return self.place[v.id][0]
+        if isinstance(v, MovementRef):
+            return self.movement_ids[v.key]
+        if isinstance(_core(t), old.Interface):
+            # A value of an interface that is no object is written with its own type.
+            own = _type_of(v)
+            return [self.t(own), self.value(own, v)]
         if isinstance(v, old.KindedValue):
             v = v.value
         t = _core(t)
@@ -288,13 +313,22 @@ class Contract:
             return self.typed("local", t, self.pointer if a[0] == "pointer" else a[0])
         if op == "list" and _core(t) == old.POINT:
             return self.point(t, a)
+        if isinstance(e, SpreadExpr):
+            i, label = e.spread_of
+            return self.typed(
+                "spread", t, ["object", self.t(self.object_type(i)), self.place[i][0]], label
+            )
+        if op == "list" and a and all(x.known or x.op == "obj" for x in a):
+            # A list of objects that the source names is known when compiling (Rule mtpc-folded).
+            return self.literal(t, [x.value if x.known else ObjRef(x.args[0]) for x in a])
         if op == "list":
             return self.typed("list", t, *self.exprs(a))
         if op == "format":
             parts = [p if isinstance(p, str) else [self.expr(p[0]), p[1]] for p in a]
             return self.typed("text", t, parts)
         if op == "check":
-            return self.typed("check", old.Maybe(_refined(t, a[1])), self.expr(a[0]))
+            held = old.Maybe(_refined(t, a[1])) if a[1] else t
+            return self.typed("check", held, self.expr(a[0]))
         if op == "wrap":
             modular = _refined(t, (("wrap", a[1], a[2]),))
             return self.typed("wrap", _like(t, modular), self.expr(a[0]))
@@ -356,7 +390,7 @@ class Contract:
         if op in ("rand", "rand-int", "pick", "shuffle"):
             seed = self.container_ref((a[1].args[0], a[1].args[1]))
             name = SPEC_NAMES.get(op, op)
-            return self.typed("random", t, name, a[0], seed, self.exprs(a[2:]))
+            return self.typed("random", t, name, a[0].n, seed, self.exprs(a[2:]))
         named = {}
         if op == "range":
             named = {a[2].value: self.expr(a[3])}
@@ -379,6 +413,8 @@ class Contract:
 
     def object_type(self, i: int) -> old.Type:
         obj = self.model.objects[i]
+        if "font" in obj.data:
+            return old.FONT
         t = _without_none(obj.type)
         if obj.kind == "group" and "layout" in obj.data:
             return old.ShapeT("group")
@@ -386,7 +422,9 @@ class Contract:
 
     def read(self, t: old.Type, i: int, attr: str | None) -> list:
         obj = self.model.objects[i]
-        if obj.kind == "variable" and _core(obj.value.type) == old.FONT:
+        if "font" in obj.data and attr is not None:
+            return self.typed("read", t, self.place[i][0], attr)
+        if "font" in obj.data:
             return ["object", self.t(old.FONT), self.place[i][0]]
         if obj.kind == "group" and attr == "pos":
             attr = "shift"
@@ -446,6 +484,12 @@ class Contract:
             key = key.value
         if isinstance(key, str) and written[0] == "object":
             return self.typed("read", t, written[2], key)
+        if whole.op == "obj" and isinstance(key, Expr) and type(key.value) is int:
+            members = self.model.objects[whole.args[0]].members
+            if key.known and -len(members) <= key.value < len(members):
+                # A member at a known index is an object named by the source (Rule mtpc-folded).
+                i = members[key.value]
+                return self.expr(Expr("obj", self.object_type(i), (i,)))
         return self.typed("part", t, written, key if isinstance(key, str) else self.expr(key))
 
     # Functions
@@ -516,7 +560,7 @@ class Contract:
 
     @staticmethod
     def kind_of(o: Obj) -> str:
-        if o.kind == "variable" and _core(o.value.type) == old.FONT:
+        if "font" in o.data:
             return "font"
         if o.kind == "group" and "layout" in o.data:
             return o.data["layout"]["axis"]
@@ -837,11 +881,11 @@ class Contract:
             x = stack.pop()
             if isinstance(x, dict):
                 if "classes" in x and "kind" not in x:
-                    x["classes"] = [c for c in x["classes"] if c in named]
+                    x["classes"] = _named_classes(x["classes"], named)
                 stack.extend(x.values())
             elif isinstance(x, list):
                 if len(x) == 4 and x[0] == "rec":
-                    x[2] = [c for c in x[2] if c in named]
+                    x[2] = _named_classes(x[2], named)
                 stack.extend(x)
 
     def classes(self, e: dict, of: tuple, named: set) -> list[str]:
@@ -856,7 +900,7 @@ class Contract:
             placed = {"x", "y"} <= e["attrs"].keys()
             if placed or kind in ("line", "triangle", "polyline", "polygon", "bezier"):
                 mine.add("positioned")
-        return sorted(c for c in mine if c in named)
+        return _named_classes(mine, named)
 
     def shared(self) -> dict:
         """The containers that most entries of a kind have, taken out of those entries (Rule
@@ -883,6 +927,12 @@ class Contract:
             if table:
                 out[kind] = table
         return out
+
+
+def _named_classes(mine, named: set) -> list[str]:
+    """Those of the types named that hold an object with the classes mine. An intersection holds
+    it when each of its types does."""
+    return sorted(c for c in named if all(part in mine for part in c.split("&")))
 
 
 def _entry(kind, name, full, parent, attrs, own, of) -> dict:
@@ -961,27 +1011,75 @@ def _is_empty(t: old.Type) -> bool:
 
 def _member_of(members: list, v) -> int:
     """The index of the member of a union that holds a value known when compiling."""
+    held = (i for i, m in enumerate(members) if _is_of(m, v) and _meets(m, v))
+    alike = (i for i, m in enumerate(members) if _is_of(m, v))
+    return next(held, next(alike, 0))
+
+
+def _is_of(m: old.Type, v) -> bool:
+    """Whether a value known when compiling is of a type, its conditions left out."""
     kind = v.kind if isinstance(v, old.KindedValue) else None
     v = v.value if isinstance(v, old.KindedValue) else v
+    core = _core(m)
+    if isinstance(v, list) and kind in (None, "list"):
+        # A union may hold lists of two types.
+        return isinstance(core, old.ListT) and all(
+            x is None or any(_is_of(t, x) for t in _members(core.item)) for x in v
+        )
+    if kind is not None:
+        return (core.name if isinstance(core, old.Prim) else "list") == kind
+    if isinstance(v, bool):
+        return core == old.BOOL
+    if isinstance(v, str):
+        return core == (old.COLOR if colors.is_color(v) else old.STRING)
+    if isinstance(v, tuple):
+        return core == old.POINT
+    if isinstance(v, (int, float, Fraction, complex)):
+        return core in old.NUMBERS
+    return not isinstance(core, (old.Prim, old.ListT))
 
-    def fits(m) -> bool:
-        core = _core(m)
-        if kind is not None:
-            return (core.name if isinstance(core, old.Prim) else "list") == kind
-        if isinstance(v, bool):
-            return core == old.BOOL
-        if isinstance(v, str):
-            looks = colors.is_color(v)
-            return core == (old.COLOR if looks else old.STRING)
-        if isinstance(v, tuple):
-            return core == old.POINT
-        if isinstance(v, list):
-            return isinstance(core, old.ListT)
-        if isinstance(v, (int, float, Fraction, complex)):
-            return core in old.NUMBERS
-        return not isinstance(core, (old.Prim, old.ListT))
 
-    return next((i for i, m in enumerate(members) if fits(m)), 0)
+def _meets(m: old.Type, v) -> bool:
+    """Whether a value of a type without its conditions meets them."""
+    v = v.value if isinstance(v, old.KindedValue) else v
+    tests = {
+        ">=": lambda c: v >= c,
+        ">": lambda c: v > c,
+        "<=": lambda c: v <= c,
+        "<": lambda c: v < c,
+        "one-of": lambda c: v in c,
+        "length": lambda c: len(v) == c,
+    }
+    while isinstance(m, old.Refine):
+        if not all(tests[c[0]](c[1]) for c in m.constraints if c[0] in tests):
+            return False
+        m = m.base
+    return True
+
+
+def _type_of(v) -> old.Type:
+    """The type of a value known when compiling that is no object."""
+    if isinstance(v, old.KindedValue) and v.kind in ("string", "color", "point"):
+        return old.Prim(v.kind)
+    v = v.value if isinstance(v, old.KindedValue) else v
+    if isinstance(v, list):
+        items = list(dict.fromkeys(_type_of(x) for x in v))
+        numbers = [t for t in old.NUMBERS if t in items]
+        if len(items) == len(numbers) and numbers:
+            return old.ListT(numbers[-1])
+        if not items:
+            # Any item type holds the items of an empty list.
+            return old.ListT(old.INT)
+        return old.ListT(items[0] if len(items) == 1 else old.Tagged(tuple(items)))
+    if isinstance(v, tuple):
+        return old.POINT
+    if isinstance(v, str):
+        return old.COLOR if colors.is_color(v) else old.STRING
+    if isinstance(v, bool):
+        return old.BOOL
+    if isinstance(v, Fraction):
+        return old.RATIO
+    return {int: old.INT, float: old.REAL, complex: old.COMPLEX}.get(type(v), old.NONE)
 
 
 def _core(t: old.Type) -> old.Type:

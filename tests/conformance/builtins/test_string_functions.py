@@ -80,7 +80,8 @@ class TestFmt:
     @example(1e16)
     @given(REALS)
     def test_a_real_is_the_shortest_decimal(self, x):
-        assert fmt(repr(x)) == repr(x)
+        # No value is -0.0, since 0 and -0 are the same number (Rule equality-by-content).
+        assert fmt(repr(x)) == repr(x + 0.0)
 
     @examples(100)
     @given(st.integers(-(10**30), 10**30))
@@ -110,7 +111,7 @@ class TestFmt:
     @example(536870912.0429688, 8)
     @given(st.floats(-1e9, 1e9), st.integers(0, 8))
     def test_a_format_spec_rounds_halves_away_from_0(self, x, d):
-        exact = Decimal(repr(x)).quantize(Decimal(1).scaleb(-d), rounding=ROUND_HALF_UP)
+        exact = Decimal(repr(x + 0.0)).quantize(Decimal(1).scaleb(-d), rounding=ROUND_HALF_UP)
         assert fmt(f"{x!r} '.{d}f'") == f"{exact:.{d}f}"
 
     @pytest.mark.parametrize(
@@ -120,7 +121,7 @@ class TestFmt:
             "(string v (fmt [1 2] '.2f'))",
             "(string v (fmt {1 2} '.2f'))",
             "(string v (fmt #'red'))",
-            "(string v (fmt (fn x x)))",
+            "(string v (fmt (fn ((real x)) x)))",
             "(string v (fmt 1 2))",
             "(real k 1) (string v (fmt k 'zz'))",
             "(real k 1) (string v f'{k:q}')",

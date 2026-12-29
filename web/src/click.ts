@@ -27,14 +27,15 @@ export class Listeners {
 }
 
 /** The name that the movement of a listener on a shape reads, with the pointer at a point of the
- * scene: that point measured as the position of the shape is, or for a group as its shift is (rule
- * pointer-binding). pixel is how many units of the scene one pixel is on the canvas, for a shape in a
- * fixed-size group. */
+ * scene: that point as the listener writes the position of the shape, or for a group, in the coordinates
+ * of its shift (rule pointer-binding). pixel is how many units of the scene one pixel is on the canvas,
+ * for a shape in a fixed-size group. */
 export function pointerNames(rt: Runtime, listener: Obj, scene: [number, number], pixel: number): Record<string, unknown> {
   if (!listener.as) return {};
   const shape = listener.source!;
   const around = rt.toScene(rt.parent(shape), pixel);
   const group = GROUPS.has(rt.objects[shape]!.kind);
+  if (!group && !rt.inPixels(shape)) return named(listener, scene);
   return named(listener, apply(invert(group ? around : compose(rt.local(shape), around)), scene) as [number, number]);
 }
 

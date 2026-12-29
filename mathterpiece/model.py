@@ -21,6 +21,21 @@ class Expr:
 
 
 @dataclass(frozen=True)
+class SpreadExpr(Expr):
+    """A spread of one collection, as the list of the attribute of each member. spread_of holds the
+    id of the collection and the label, as the .mtpc writes it (Rule mtpc-expressions)."""
+
+    spread_of: tuple = ()
+
+
+@dataclass(frozen=True)
+class MovementRef:
+    """A movement declared with a name, by the key of its declaration."""
+
+    key: int
+
+
+@dataclass(frozen=True)
 class ObjRef:
     """An entry as a value known when compiling, written {"ref": id} (Rule mtpc-values)."""
 

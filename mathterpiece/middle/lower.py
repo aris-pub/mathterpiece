@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import math
+from contextlib import contextmanager
 from fractions import Fraction
 
 from mathterpiece import types as old
@@ -22,6 +23,7 @@ from mathterpiece.middle.evaluate import (
     BadColor,
     Closure,
     Evaluator,
+    Font,
     NotKnown,
     TooDeep,
     holds_object,
@@ -33,6 +35,7 @@ from mathterpiece.middle.prove import (
     NOT_KNOWN,
     RANGE_ITEMS,
     SHAPE_ATTRIBUTES,
+    _interfaces_of,
     _is_condition,
     _is_movement_type,
     _label,
@@ -49,6 +52,7 @@ from mathterpiece.middle.prove import (
 )
 from mathterpiece.middle.resolve import NO_NAME, Decl, Def, Ref, Resolved, _before, _merged
 from mathterpiece.middle.signatures import SIGNATURES
+from mathterpiece.middle.sites import Sites
 from mathterpiece.middle.writers import SELECTS, holds_guards, holds_options
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
 from mathterpiece.model import (
@@ -57,9 +61,11 @@ from mathterpiece.model import (
     FuncDef,
     Model,
     MotifDef,
+    MovementRef,
     Obj,
     ObjRef,
     Param,
+    SpreadExpr,
     VariantDef,
 )
 from mathterpiece.nodes import NOPOS, ColorLit, Form, IntLit, Name, Node, NoneLit, RealLit, StrLit
@@ -133,7 +139,12 @@ def old_type(t: new.Type) -> old.Type:
             return tagged
         # The older .mtpc writes one member for such a union. The new one writes them all.
         ordered = sorted(t.members, key=str)
-        first = copy.copy(old_type(ordered[0]))
+        # The condition const goes around the whole union, so the type that stands for it is one
+        # with no conditions of its own.
+        first = old_type(ordered[0])
+        while isinstance(first, old.Refine):
+            first = first.base
+        first = copy.copy(first)
         object.__setattr__(first, "union", tuple(old_type(m) for m in ordered))
         return first
     if isinstance(t, new.Modular):
@@ -142,9 +153,14 @@ def old_type(t: new.Type) -> old.Type:
         if t.kind == "record":
             # A record is held as a namespace object.
             return old.Prim("namespace")
-        if t.kind == "interface":
-            name = t.key if isinstance(t.key, str) else TYPE_NAMES.get(t.key, "shape")
-            return old.Interface(name)
+        if t.kind == "interface" and not t.also:
+            return old.Interface(_interface_name(t.key))
+        if t.also:
+            # The class of an intersection is the classes of its types, joined by &.
+            whole = _interface_name(t.key) if t.kind == "interface" else old_type(_alone(t)).name
+            return old.Interface("&".join(sorted({whole, *map(_interface_name, t.also)})))
+        if t.kind == "animation":
+            return old.ComponentT(TYPE_NAMES.get(t.key, "animation"))
         if t.kind in ("motif", "variant") and t.key in TYPE_NAMES:
             # A shape declared with a motif or a variant has the type that the motif names.
             return old.ShapeT(TYPE_NAMES[t.key])
@@ -152,6 +168,15 @@ def old_type(t: new.Type) -> old.Type:
             return old.ShapeT("shape" if t.kind in ("motif", "variant") else t.kind)
         return old.ComponentT(t.kind) if t.kind in COMPONENTS else old.Prim(t.kind)
     return old.REAL
+
+
+def _interface_name(key) -> str:
+    return key if isinstance(key, str) else TYPE_NAMES.get(key, "shape")
+
+
+def _alone(t: new.Obj) -> new.Obj:
+    """The type of objects of an intersection, without its interfaces."""
+    return new.Obj(t.kind, t.key)
 
 
 def _tagged(t: new.Union) -> old.Type | None:
@@ -214,6 +239,10 @@ def _kinded(v, given: old.Type, t: old.Type):
         given = given.base if isinstance(given, old.Refine) else given.inner
     if v is None or isinstance(v, old.KindedValue):
         return v
+    if isinstance(t, old.Interface):
+        # A point, a color, a string or a list may be a value of an interface too.
+        kind = _kind(given)
+        return v if kind is None else old.KindedValue(kind, v)
     if isinstance(t, old.Tagged):
         kind = _kind(given)
         if kind is None:
@@ -292,6 +321,11 @@ def _list_test(items: new.Type, wanted: new.Type, point: bool) -> object:
     return {"list": [] if inside is None else _tests(items, wanted, outside)}
 
 
+def _own_name(obj: Obj) -> str | None:
+    """The name of an object, with no file, formula or record before it (Rule objects)."""
+    return None if obj.name is None else obj.name.rsplit(".", 1)[-1]
+
+
 def _const_type(t: old.Type) -> old.Type:
     """t with the condition const, which the .mtpc writes on a const container."""
     if isinstance(t, old.Refine):
@@ -359,6 +393,9 @@ class _Lowerer:
         self.written = written
         # The names built from strings in the copies of a foreach, by their text.
         self.built: dict[str, int] = {}
+        # In the body of a formula, the keys of its terms by their names, and the attributes that
+        # the copies of the body set.
+        self.terms: dict | None = None
         # For each variable of a copy of a foreach that may be none, the tests for whether the
         # copy is there (Rule foreach-bounded-length).
         self.below: dict[int, list[Node]] = {}
@@ -422,7 +459,7 @@ class _Lowerer:
             for f in _nested(forms):
                 if isinstance(f, Form) and len(f.items) > 1 and isinstance(f.items[1], Def):
                     self.file_of[f.items[1].decl] = stem
-        self.sites = 0
+        self.sites = Sites()
         self.exists_conditions: dict[int, Node] = {}
         self.later_exists: set = set()
         for forms in (*resolved.imported, resolved.forms):
@@ -471,6 +508,14 @@ class _Lowerer:
         TYPE_NAMES.clear()
         TYPE_NAMES.update({key: f.items[1].text for key, f in self.motifs.items()})
         TYPE_NAMES.update({k: d.text for k, d in resolved.decls.items() if d.kind == "interface"})
+        for k in prover.interfaces:
+            # An interface that a copy of a foreach declares has no name here.
+            if not isinstance(k, str) and k not in TYPE_NAMES:
+                TYPE_NAMES[k] = f"interface {k}"
+        for k, d in resolved.decls.items():
+            if d.kind == "animation":
+                stem = self.file_of.get(k)
+                TYPE_NAMES[k] = f"{stem}.{d.text}" if stem else d.text
 
     def is_function(self, f: Node) -> bool:
         return (
@@ -517,6 +562,7 @@ class _Lowerer:
         self.prefix = ""
         for f in self.resolved.forms:
             self.item(f, None)
+        self.sites.settle(self.resolved)
         self.mark_folded()
         self.mark_unused()
         for key, attrs in self.prover.interfaces.items():
@@ -650,6 +696,9 @@ class _Lowerer:
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
+        if self.terms is not None and label in ("term", "exists-when"):
+            self.term_in_copy(node)
+            return
         if label == "exists-when" and len(node.items) == 3:
             self.exists_when_built(node)
             return
@@ -786,12 +835,11 @@ class _Lowerer:
             ):
                 # A list of objects known when compiling, as the members of a group: one copy for
                 # each object, which names it (Rule foreach-copies).
-                for item in listed.args:
+                for k, item in enumerate(listed.args):
                     saved = self.base_env
                     self.base_env = {**saved, name.decl: item}
                     try:
-                        for x in node.items[3:]:
-                            self.item(self.instantiate(x), parent, defaults)
+                        self.copy_items(node, k, parent, defaults)
                     finally:
                         self.base_env = saved
                 return
@@ -806,8 +854,7 @@ class _Lowerer:
                     saved = self.base_env
                     self.base_env = {**saved, name.decl: self.expr(item, {})}
                     try:
-                        for x in node.items[3:]:
-                            self.item(self.instantiate(x), parent, defaults)
+                        self.copy_items(node, k, parent, defaults)
                     finally:
                         self.base_env = saved
                 return
@@ -826,11 +873,16 @@ class _Lowerer:
         for k, v in enumerate(items):
             self.values[name.decl] = v
             first = len(self.model.objects)
-            for x in node.items[3:]:
-                self.item(self.instantiate(x), parent, defaults)
+            self.copy_items(node, k, parent, defaults)
             if bound is not None:
                 self.exists_below(first, k, bound, parent)
         self.values.pop(name.decl, None)
+
+    def copy_items(self, node: Form, k: int, parent: int | None, defaults: dict | None) -> None:
+        """The items of copy k of a foreach."""
+        with self.sites.copy(node, k):
+            for x in node.items[3:]:
+                self.item(self.instantiate(x), parent, defaults)
 
     def bounded_list(self, node: Form, parent: int | None, defaults: dict | None) -> None:
         """A foreach over a list whose length is known only while drawing: as many copies as the
@@ -853,8 +905,7 @@ class _Lowerer:
                 item = Form((Name((".",), node.pos), listed, IntLit(k, node.pos)), node.pos)
                 self.base_env = {**saved, name.decl: self.expr(item, {})}
             try:
-                for x in node.items[3:]:
-                    self.item(self.instantiate(x), parent, defaults)
+                self.copy_items(node, k, parent, defaults)
             finally:
                 self.base_env = saved
             self.exists_below(first, k, count, parent)
@@ -893,6 +944,9 @@ class _Lowerer:
         outside T, and otherwise a test of the value while drawing (Rule membership). The test
         lists the kinds of value that are in T, among those that X may hold, each with its type
         in T when that has conditions."""
+        found = self.prover.membership(node)
+        if found is not NOT_KNOWN:
+            return _lit(old.BOOL, found)
         t = self.prover.type_of_node(node.items[1])
         wanted = self.prover.type_(node.items[2])
         e = self.expr(node.items[1], env)
@@ -903,6 +957,10 @@ class _Lowerer:
         if told is not None:
             return _lit(old.BOOL, told)
         tests = _tests(t, wanted, outside)
+        if any(_interfaces_of(w) for w in _members(wanted)):
+            # A point, a color, a string or a list has no classes. So the test is of the part of
+            # the type of X in T, which names those that have the attributes.
+            wanted = inside
         return Expr("is", old.BOOL, (e, tuple(tests), old_type(wanted)))
 
     def none_with_its_attributes(self, node: Form, obj: Obj, given: dict) -> None:
@@ -1048,6 +1106,8 @@ class _Lowerer:
         proved = self.prover.built_keys.get(id(form))
         if proved is not None:
             self.prover.types[key] = self.prover.types.get(proved[1], new.UNKNOWN)
+            if proved[1] in self.prover.named_types:
+                self.prover.named_types[key] = self.prover.named_types[proved[1]]
         return Def(text, key, form.pos)
 
     def variable(self, node: Form, parent: int | None) -> None:
@@ -1077,8 +1137,11 @@ class _Lowerer:
                 value = value.items[1]
             try:
                 v = self.known(value)
-                if isinstance(v, dict) and new.without_none(declared) != new.Obj("font"):
+                if _holds_record(v) and new.without_none(declared) != new.Obj("font"):
                     # A record is an object, and the variable holds that object.
+                    raise NotKnown
+                if _holds_movement(v):
+                    # Only the duration of a movement is known, which is not its value.
                     raise NotKnown
                 attr.value = new.held(v, declared)
                 # A free variable holds its value until a writer writes another, so only a const
@@ -1100,6 +1163,8 @@ class _Lowerer:
                     if e.known:
                         attr.value = new.held(attr.value, declared)
                         self.values[name.decl] = attr.value
+                elif e.op == "movement" and not self.reads(value):
+                    attr.start = e
                 elif e.op in ("rec", "let") and not _reads_any(e):
                     # A record made of values, which a writer may replace (Rule variables).
                     attr.start = e
@@ -1161,10 +1226,13 @@ class _Lowerer:
         includes none, held in a check that makes it none where it breaks them (Rule
         unproved-conditions)."""
         target = new.without_none(declared)
-        if not new.has_none(declared) or not isinstance(target, (new.Refined, new.ListT)):
+        kinds = (new.Refined, new.ListT, new.Union)
+        if not new.has_none(declared) or not isinstance(target, kinds):
             return e
         if self.prover.meets(self.prover.type_of_node(node), target):
             return e
+        if isinstance(target, new.Union):
+            return Expr("check", old_type(declared), (e, ()))
         kept = old_type(target)
         constraints = kept.constraints if isinstance(kept, old.Refine) else ()
         if not constraints:
@@ -1173,10 +1241,14 @@ class _Lowerer:
         return Expr("check", t, (e, tuple(constraints)))
 
     def declared_type(self, node: Form) -> new.Type:
-        t = self.prover.type_(node.items[0])
         conditions = [x for x in node.items[2:] if _is_condition(x) and _label(x) != "doc"]
         conditions = self.prover.body_copies(conditions)
-        return self.prover.refined(t, conditions) if conditions else t
+        saved, self.prover.copy_env = self.prover.copy_env, self.values
+        try:
+            t = self.prover.type_(node.items[0])
+            return self.prover.refined(t, conditions) if conditions else t
+        finally:
+            self.prover.copy_env = saved
 
     def function(self, node: Form) -> int:
         name: Def = node.items[1]
@@ -1225,12 +1297,14 @@ class _Lowerer:
         """The value of (font_ …): each part given, or its default (Rule font-parts)."""
         named = _merged("font")["named"]
         given = {_label(x): x for x in node.items[2:] if _label(x)}
-        return {
-            part: part_value(given[part].items[1])
-            if part in given
-            else self.default(named[part], "font", part)
-            for part in FONT_PARTS
-        }
+        return Font(
+            {
+                part: part_value(given[part].items[1])
+                if part in given
+                else self.default(named[part], "font", part)
+                for part in FONT_PARTS
+            }
+        )
 
     def font_part(self, part: str, x: Node | None, env: dict) -> Expr:
         """A part of a font as an expression, held in a check where it may break the conditions
@@ -1303,6 +1377,8 @@ class _Lowerer:
         if any(a.expr is not None or a.start is not None for a in parts.values()):
             attr = self.font_attribute(node, given, parts, value, parent)
         obj = Obj("variable", node.items[1].text, attr.type, attrs={"value": attr})
+        # Any other variable of the type font holds a font, and is none.
+        obj.data["font"] = True
         if links:
             obj.data["links"] = links
         obj.parent = parent
@@ -1379,8 +1455,16 @@ class _Lowerer:
             try:
                 colors = [ColorLit(c, node.pos) for c in self.known(listed)]
             except NotKnown:
-                return
+                # Each color of a list that is known only while drawing, whose length is known (Rule
+                # colormaps).
+                length = new.without_none(self.prover.type_of_node(listed)).length
+                colors = [
+                    Form((Name((".",), node.pos), listed, IntLit(k, node.pos)), node.pos)
+                    for k in range(length)
+                ]
         given = next((x for x in node.items[2:] if _label(x) == "positions"), None)
+        if given is not None and self.safe_known(given.items[1]) is None:
+            given = None
         n = len(colors)
         try:
             positions = (
@@ -1659,8 +1743,10 @@ class _Lowerer:
             core = t
             while isinstance(core, (old.Maybe, old.Refine)):
                 core = core.inner if isinstance(core, old.Maybe) else core.base
-            if isinstance(v, dict) and core != old.FONT:
+            if _holds_record(v) and core != old.FONT:
                 # A record stays the namespace object whose fields it reads. A font is a value.
+                raise NotKnown
+            if _holds_movement(v):
                 raise NotKnown
             folded = self.reads(node) or self.reads_const(node)
             if _holds_tags(t):
@@ -1747,8 +1833,10 @@ class _Lowerer:
             if label in WRITER_KINDS:
                 listeners.append(x)
             elif label in ("foreach", "let"):
-                # Listeners written in a foreach or a let of the body, made once all is declared.
+                # The listeners of a foreach or a let of the body are made once all is declared.
                 listeners.append(x)
+                if kind == "canvas":
+                    self.shown_copies(x, shows)
             elif label in ("x", "y", "width", "height") and kind == "canvas":
                 box[label] = self.attribute(x.items[1], old.REAL)
             elif label in FRAME and kind == "canvas":
@@ -1770,8 +1858,6 @@ class _Lowerer:
                 given = next((y for y in node.items[2:] if _label(y) == "kind"), None)
                 obj.data["as"] = self.known(given.items[1]) if given is not None else "block"
                 obj.data["shown"] = self.expr(x, {})
-            elif isinstance(x, Ref) and x.decl in self.ids:
-                shows.append(self.ids[x.decl])
             elif kind == "canvas":
                 shows.append(self.attribute(x, old.Maybe(old.ShapeT("shape"))))
         if kind == "canvas":
@@ -1811,26 +1897,101 @@ class _Lowerer:
             return
         if label != "foreach":
             return
-        name = x.items[1]
-        try:
-            over = self.known(x.items[2])
-            copies = [("value", v) for v in (range(over) if isinstance(over, int) else over)]
-        except NotKnown:
-            listed = self.expr(x.items[2], {})
-            if listed.op != "list":
-                return
-            copies = [("expr", e) for e in listed.args]
-        for how, v in copies:
-            saved = (self.base_env, dict(self.values))
-            if how == "value":
-                self.values[name.decl] = v
-            else:
-                self.base_env = {**self.base_env, name.decl: v}
-            try:
+        for k, (values, bound, around) in enumerate(self.copies(x, {})):
+            first = len(self.model.objects)
+            with self.copy(values, bound), self.sites.copy(x, k):
                 for y in x.items[3:]:
                     self.view_item(self.instantiate(y), view)
-            finally:
-                self.base_env, self.values = saved
+            for obj in self.model.objects[first:]:
+                here = {"copy-exists": obj.attrs.get("exists")}
+                self.copy_exists(here, around)
+                if here["copy-exists"] is not None:
+                    obj.attrs["exists"] = here["copy-exists"]
+
+    def shown_copies(self, x: Form, shows: list, around: tuple = ()) -> None:
+        """Adds the items that a canvas draws and that a foreach or a let of its body holds, each
+        copy with the values of its names (Rule body-let-foreach)."""
+        label = _label(x)
+        if label in WRITER_KINDS or label == "doc":
+            return
+        if label == "let":
+            values, bound = {}, {}
+            for pair in x.items[1].items:
+                with self.copy(values, bound):
+                    try:
+                        values[pair.items[0].decl] = self.known(pair.items[1])
+                    except NotKnown:
+                        bound[pair.items[0].decl] = self.expr(pair.items[1], {})
+            with self.copy(values, bound):
+                for y in x.items[2:]:
+                    self.shown_copies(y, shows, around)
+        elif label == "foreach":
+            for k, (values, bound, here) in enumerate(self.copies(x, {})):
+                with self.copy(values, bound), self.sites.copy(x, k):
+                    for y in x.items[3:]:
+                        self.shown_copies(self.instantiate(y), shows, (*around, *here))
+        else:
+            item = self.attribute(x, old.Maybe(old.ShapeT("shape")))
+            for k, count in around:
+                e = item.expr if item.expr is not None else self.expr(x, {})
+                t = old.Maybe(e.type) if not isinstance(e.type, old.Maybe) else e.type
+                either = Expr("if", t, (self.copy_test(k, count, {}), e, _lit(old.NONE, None)))
+                item = Attribute(item.type, None, either)
+            shows.append(item)
+
+    @contextmanager
+    def copy(self, values: dict, bound: dict):
+        """The names of one copy of a foreach, or of a let, around what is lowered inside."""
+        saved = (self.base_env, dict(self.values))
+        self.values.update(values)
+        self.base_env = {**self.base_env, **bound}
+        try:
+            yield
+        finally:
+            self.base_env, self.values = saved
+
+    def copies(self, node: Form, env: dict) -> list[tuple[dict, dict, tuple]]:
+        """The copies of a foreach whose body holds expressions or listeners: for each, the value of
+        its name when it is known, the expression of its name otherwise, and the pairs of
+        copy_exists (Rules foreach-copies and foreach-bounded-length)."""
+        name, listed = node.items[1].decl, node.items[2]
+        try:
+            over = self.known(listed, env)
+            each = range(over) if isinstance(over, int) else over or ()
+            return [({name: v}, {}, ()) for v in each]
+        except NotKnown:
+            pass
+        e = self.expr(listed, env)
+        if e.op == "list":
+            return [({}, {name: item}, ()) for item in e.args]
+
+        def item(k: int) -> Expr:
+            return self.expr(
+                Form((Name((".",), node.pos), listed, IntLit(k, node.pos)), node.pos), env
+            )
+
+        whole = new.without_none(self.prover.type_of_node(listed))
+        if not isinstance(whole, new.ListT):
+            r = self.prover_range(listed)
+            most = 0 if r is None else min(int(r[1]), RANGE_ITEMS)
+            return [({name: k}, {}, ((k, listed),)) for k in range(most)]
+        if whole.length is not None:
+            return [({}, {name: item(k)}, ()) for k in range(whole.length)]
+        most, start, gap = self.prover.list_bound(listed, self.known_or_not)
+        count = Form((Name((".",), listed.pos), listed, StrLit("length", listed.pos)), listed.pos)
+        return [
+            (
+                {} if start is None else {name: num.add(start, num.mul(gap, k))},
+                {name: item(k)} if start is None else {},
+                ((k, count),),
+            )
+            for k in range(most or 0)
+        ]
+
+    def copy_test(self, k: int, count: Node, env: dict) -> Expr:
+        """Whether copy k of a foreach exists: while k is below the count."""
+        test = Form((self.builtin_ref("<"), IntLit(k, count.pos), count), count.pos)
+        return self.expr(test, env)
 
     # Writers and movements.
 
@@ -2081,7 +2242,7 @@ class _Lowerer:
 
     def target(self, node: Node, env: dict | None = None) -> tuple:
         """A written container as [id, attr]: a variable is [id, null]."""
-        node = self.relink(self.with_known_keys(node, env))
+        node = self.prover.through_const(self.relink(self.with_known_keys(node, env)))
         if _label(node) == "name" and len(node.items) == 2:
             text = self.known_or_not(node.items[1])
             if isinstance(text, str):
@@ -2143,6 +2304,10 @@ class _Lowerer:
             if axis is not None and len(inner) == 2 and inner[1] == "shift":
                 # The x of the shift is shift-x, and its y is shift-y.
                 return (inner[0], f"shift-{axis}")
+            held = new.without_none(self.prover.type_of_node(node.items[1]))
+            if isinstance(key, int) and key < 0 and getattr(held, "length", None) is not None:
+                # A guard and the target that it limits name an item by one index.
+                key += held.length
             item = self.item_target(inner, key)
             if item is not None:
                 return item
@@ -2187,6 +2352,8 @@ class _Lowerer:
         label = _label(node)
         if label == "let" and len(node.items) == 3:
             return self.movement(_let_body(node), env, of)
+        if label in ("move", "with-lag") and self.takes_no_time(node):
+            of = (*of, "zero-duration")
         if label == "move":
             return ("move", {**self.move_parts(node, env), "of": of})
         if label == "with-lag":
@@ -2196,6 +2363,9 @@ class _Lowerer:
             if test.known:
                 # Only the branch taken is written (Rule known-condition-takes-one-branch).
                 return self.movement(node.items[2] if test.value else node.items[3], env, of)
+            taken = self.only_branch(node)
+            if taken is not None:
+                return self.movement(taken, env, of)
             branches = (self.movement(x, env, of) for x in node.items[2:4])
             return ("if", test, *branches)
         if isinstance(node, Ref) and node.decl in self.movements:
@@ -2214,7 +2384,8 @@ class _Lowerer:
         ):
             body, inner = self.animation_body(node, env)
             name = self.qualified(node.items[0])
-            return self.movement(body, inner, (*of, name)) if body is not None else ("none",)
+            with self.sites.copy(node):
+                return self.movement(body, inner, (*of, name)) if body is not None else ("none",)
         if self.gives_movement(node):
             # A call of a function is its body with each parameter replaced by its argument, as a
             # use of an animation, but the movement has no class of its own.
@@ -2231,6 +2402,19 @@ class _Lowerer:
         if e.op == "movement":
             return e.args[0]
         return ("none",) if e.known and e.value is None else ("expr", e)
+
+    def takes_no_time(self, node: Form) -> bool:
+        """Whether a movement is known to last 0 seconds, as the interface zero-duration lists
+        (Rule interfaces)."""
+        v = self.known_or_not(node)
+        return isinstance(v, tuple) and v[:1] == ("movement",) and v[1] == 0
+
+    def only_branch(self, node: Form) -> Node | None:
+        """The branch of an if that runs, when the prove step found that the other never does. It
+        checks nothing in a branch that never runs (Rule if-narrowing), so that branch may hold
+        what cannot be written."""
+        never = [self.prover.runs_never(x) for x in node.items[2:4]]
+        return node.items[2 + never.index(False)] if sum(never) == 1 else None
 
     def move_parts(self, node: Form, env: dict) -> dict:
         named = {_label(x): x for x in node.items[2:] if _label(x)}
@@ -2287,29 +2471,22 @@ class _Lowerer:
     def movement_copies(self, node: Form, env: dict, make) -> list:
         """What make returns for each member of each copy of a foreach in a movement group, in the
         order of the copies, each lowered with its own value (Rule with-lag-signature)."""
-        name = node.items[1]
-        try:
-            over = self.known(node.items[2], env)
-            copies = [("value", v) for v in (range(over) if isinstance(over, int) else over)]
-        except NotKnown:
-            listed = self.expr(node.items[2], env)
-            if listed.op != "list":
-                return []
-            copies = [("expr", e) for e in listed.args]
         out = []
-        for how, v in copies:
-            inner = dict(env)
-            saved = dict(self.values)
-            if how == "value":
-                self.values[name.decl] = v
-            else:
-                inner[name.decl] = v
-            try:
+        for i, (values, bound, around) in enumerate(self.copies(node, env)):
+            tests = [self.copy_test(k, count, env) for k, count in around]
+            inner = {**env, **bound}
+            with self.copy(values, {}), self.sites.copy(node, i):
                 for x in node.items[3:]:
-                    if _label(x) != "doc":
-                        out.append(make(self.instantiate(x), inner))
-            finally:
-                self.values = saved
+                    if _label(x) == "foreach":
+                        made = self.movement_copies(self.instantiate(x), inner, make)
+                    elif _label(x) != "doc":
+                        made = [make(self.instantiate(x), inner)]
+                    else:
+                        made = []
+                    for test in tests:
+                        # Rule mtpc-movements: the member is none while the copy does not exist.
+                        made = [("if", test, m, ("none",)) for m in made]
+                    out += made
         return out
 
     def makes_movement(self, node: Node) -> bool:
@@ -2390,14 +2567,18 @@ class _Lowerer:
         forms: dict = {}
         exists: dict = {}
         rest = []
+        keys = self.term_keys(node)
+        here = {self.resolved.decls[k].text: k for k in keys}
         for x in node.items[3:]:
             label = _label(x)
             if label == "defaults":
                 defaults.update({_label(d): d for d in x.items[1:] if _label(d)})
-            elif label == "term" and len(x.items) > 1 and isinstance(x.items[1], Ref):
-                forms[x.items[1].decl] = x
-            elif label == "exists-when" and len(x.items) == 3 and isinstance(x.items[1], Ref):
-                exists[x.items[1].decl] = x.items[2]
+            elif label in ("term", "exists-when"):
+                decl = self.term_name(x.items[1], here).decl
+                if label == "term":
+                    forms[decl] = x
+                else:
+                    exists[decl] = x.items[2]
             elif label != "doc":
                 rest.append(x)
         members = {}
@@ -2405,7 +2586,7 @@ class _Lowerer:
         saved = self.prefix
         self.prefix = f"{saved}{obj.name}." if obj.name else saved
         try:
-            for decl in self.term_keys(node):
+            for decl in keys:
                 text = self.resolved.decls[decl].text
                 given = {
                     _label(a): a
@@ -2438,16 +2619,50 @@ class _Lowerer:
                 term.name = f"{obj.name}.{text}" if obj.name else text
                 obj.members.append(j)
                 members[text] = j
-            for x in rest:
-                self.item(x, i)
+            outer, self.terms = self.terms, {"keys": here, "given": set()}
+            try:
+                for x in rest:
+                    self.item(x, i)
+                given_in_copies = self.terms["given"]
+            finally:
+                self.terms = outer
             for attrs, label, x, t in texts:
-                attrs[label] = self.attribute(x, t)
+                if (id(attrs), label) not in given_in_copies:
+                    attrs[label] = self.attribute(x, t)
         finally:
             self.prefix = saved
         for x in rest:
             if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
                 members[x.items[1].text] = self.ids.get(x.items[1].decl)
         obj.data = {"tex": tex, "members": members}
+
+    def term_name(self, node: Node, here: dict) -> Node:
+        """The name of a term, with one built from a string written as a reference to the term of
+        the formula, whose terms here holds by name (Rule names-from-values)."""
+        name = self.instantiate(node)
+        if isinstance(name, Name) and len(name.parts) == 1 and name.parts[0] in here:
+            return Ref(name.parts[0], here[name.parts[0]], node.pos)
+        return name
+
+    def term_in_copy(self, node: Form) -> None:
+        """A (term N …) or an (exists-when N C) in a let or in a copy of a foreach of the body of a
+        formula, which sets the attributes of its term (Rule body-let-foreach)."""
+        term = self.term_name(node.items[1], self.terms["keys"])
+        attrs = self.model.objects[self.ids[term.decl]].attrs
+        named = _merged("term")["named"]
+        found = {}
+        if _label(node) == "exists-when":
+            found["exists"] = (node.items[2], old.BOOL)
+        else:
+            for x in node.items[2:]:
+                label = _label(x)
+                if label in named:
+                    found[label] = (x.items[1], _attr_type(label, named[label]))
+                elif label != "doc":
+                    found["tex"] = (x, old.STRING)
+        for label, (x, t) in found.items():
+            attrs[label] = self.attribute(x, t)
+            self.terms["given"].add((id(attrs), label))
 
     def term_keys(self, node: Form) -> list[int]:
         """The keys of the terms of a formula, in the order of its string. The resolve step declares
@@ -2603,18 +2818,19 @@ class _Lowerer:
         self.prefix = f"{saved[0]}{obj.name}." if obj.name else saved[0]
         self.base_env = {**saved[1], **env}
         try:
-            for x in motif.items[3:]:
-                if _label(x) in ("as", "doc"):
-                    continue
-                if (
-                    isinstance(x, Form)
-                    and len(x.items) > 1
-                    and isinstance(x.items[1], Def)
-                    and self.resolved.decls[x.items[1].decl].kind == "variable"
-                ):
-                    self.body_variable(x, i)
-                    continue
-                self.item(x, i, defaults)
+            with self.sites.copy(node):
+                for x in motif.items[3:]:
+                    if _label(x) in ("as", "doc"):
+                        continue
+                    if (
+                        isinstance(x, Form)
+                        and len(x.items) > 1
+                        and isinstance(x.items[1], Def)
+                        and self.resolved.decls[x.items[1].decl].kind == "variable"
+                    ):
+                        self.body_variable(x, i)
+                        continue
+                    self.item(x, i, defaults)
         finally:
             self.prefix, self.base_env = saved
             self.values = saved_values
@@ -2631,6 +2847,13 @@ class _Lowerer:
             given = [x for x in node.items[2:] if _label(x) and _label(x) not in params]
             labels = {_label(x) for x in given}
             merged = [x for x in body.items[2:] if _label(x) not in labels] + given
+            own = [x for x in body.items[2:] if _label(x) == "defaults"]
+            if own and "defaults" in labels:
+                # A default of the variant wins over one of the declaration, and those of both
+                # hold (Rule motif-and-variant-types).
+                theirs = next(x for x in given if _label(x) == "defaults")
+                both = Form((*theirs.items, *own[0].items[1:]), theirs.pos)
+                merged = [both if x is theirs else x for x in merged]
             # The shape takes the place of the object that instance() made for the variant.
             self.model.objects.pop(i)
             if parent is not None:
@@ -2690,11 +2913,39 @@ class _Lowerer:
         if values and any(_label(c) == "const" for c in node.items[2:]):
             values[0] = Form((Name(("const",), node.pos), values[0]), node.pos)
         attr = self.attribute(values[0], t) if values else Attribute(t, _default_value(declared))
+        if values:
+            self.hold_in_type(attr, values[0], declared)
         attr.doc = _doc(node)
         obj = self.model.objects[instance]
         obj.attrs[name.text] = attr
         read = Expr("read", t, (instance, name.text))
         self.base_env[name.decl] = read
+
+    def hold_in_type(self, attr: Attribute, value: Node, declared: new.Type) -> None:
+        """Brings the value of a variable of a motif's body into its declared type: into the
+        interval of a modular type (Rule modular-types), and to none where it breaks the conditions
+        of a type that includes none (Rule unproved-conditions)."""
+        if _label(value) in ("const", "free"):
+            value = value.items[1]
+        target = new.without_none(declared)
+        if attr.expr is not None:
+            attr.expr = self.checked(attr.expr, value, declared)
+        elif attr.start is not None:
+            attr.start = self.checked(attr.start, value, declared)
+        elif attr.value is not None and new.has_none(declared):
+            given = self.prover.type_of_node(value)
+            attr.value = attr.value if self.prover.meets(given, target, attr.value) else None
+        ends = _modular_ends(declared)
+        if ends is None:
+            return
+        if attr.value is not None:
+            attr.value = wrap(attr.value, *ends)
+        elif self.prover.modular_ends(value) == ends:
+            return
+        elif attr.expr is not None:
+            attr.expr = self.wrapped(attr.expr, ends)
+        elif attr.start is not None:
+            attr.start = self.wrapped(attr.start, ends)
 
     def member_named(self, i: int, label: str) -> int | None:
         """The member of a group or of a shape declared with a motif that has a name."""
@@ -2739,7 +2990,8 @@ class _Lowerer:
         form, prefix = self.lazy.pop(key)
         saved, self.prefix = self.prefix, prefix
         try:
-            self.item(form, None)
+            with self.sites.outside():
+                self.item(form, None)
         finally:
             self.prefix = saved
         if key in self.ids:
@@ -2771,7 +3023,7 @@ class _Lowerer:
         if name == "next-seed":
             s = self.expr(args[0], env)
             return Expr("next-seed", RAND_SEED, (s,))
-        site, self.sites = self.sites, self.sites + 1
+        site = self.sites.of(node)
         parts = [self.expr(x, env) for x in args]
         op = {"rand": "rand", "rand-int": "rand-int", "choice": "pick", "shuffled": "shuffle"}[name]
         return Expr(op, t, (site, seed, *parts))
@@ -2822,7 +3074,31 @@ class _Lowerer:
         """An expression of the model, folded to its value when it is known when compiling, with
         the range that the prover gives it."""
         node = self.relink(node)
-        return self._expr(node, env)
+        return self._expr(self.of_all_members(node, env), env)
+
+    def of_all_members(self, node: Node, env: dict) -> Node:
+        """g.members.length and g.members[K] in the form of g itself, where only the members before
+        the read are written yet: the number of all the members, and the member that K chooses
+        among all of them, counted from the first (Rule self-reference)."""
+        if _label(node) != "." or len(node.items) != 3:
+            return node
+        listed, key = node.items[1], node.items[2]
+        if _label(listed) != "." or listed.items[2] != StrLit("members"):
+            return node
+        t = new.without_none(self.prover.type_of_node(listed))
+        n = t.length if isinstance(t, new.ListT) else None
+        i = self.object_id(listed.items[1], env)
+        if n is None or i is None or len(self.model.objects[i].members) >= n:
+            return node
+        if key == StrLit("length"):
+            return IntLit(n, node.pos)
+        k = self.known_or_not(key) if not isinstance(key, StrLit) else None
+        if not isinstance(k, int) or isinstance(k, bool):
+            return node
+        k = k + n if k < 0 else k
+        if k >= len(self.model.objects[i].members):
+            self.model.early.append((f"member {k}", node.pos))
+        return Form((node.items[0], listed, IntLit(k, node.pos)), node.pos)
 
     def prover_range(self, node: Node):
         """The range that the prover gives an expression, or None when it gives none."""
@@ -2838,7 +3114,7 @@ class _Lowerer:
         try:
             v = self.known(node, env)
             # A record is not folded: it stays the namespace object whose fields it reads.
-            if not _has_closure(v) and not isinstance(v, dict):
+            if not _has_closure(v) and not _holds_record(v):
                 if v is None and not _holds_none(t):
                     # A value is written with a type that holds it (Rule mtpc-values).
                     t = old.NONE
@@ -2899,6 +3175,9 @@ class _Lowerer:
             if first.known and isinstance(first.value, bool):
                 # The type of X decides an (is X T), whatever X holds.
                 return self.expr(items[2 if first.value else 3], env)
+            taken = self.only_branch(node)
+            if taken is not None:
+                return self.expr(taken, env)
             parts = [first, *(self.expr(x, env) for x in items[2:4])]
             if len(parts) == 3 and parts[1].type == parts[2].type == old.FONT:
                 # The prove step gives a font with no name no type.
@@ -2922,9 +3201,13 @@ class _Lowerer:
                 key = pair.items[0].decl
                 local = f"{pair.items[0].text}#{key}"
                 value = self.safe_known(pair.items[1])
-                if isinstance(value, tuple) and value[:1] == ("movement",):
-                    # The page has no movement as a value. The body reads only its duration, which
-                    # is known when compiling (Rule movement-duration).
+                if (
+                    isinstance(value, tuple)
+                    and value[:1] == ("movement",)
+                    and not _read_whole(items[2], key)
+                ):
+                    # The body reads only the duration of the movement, which is known when
+                    # compiling (Rule movement-duration).
                     self.values[key] = value
                     continue
                 e = self.expr(pair.items[1], inner)
@@ -2949,8 +3232,15 @@ class _Lowerer:
         if label == "is" and len(items) == 3:
             return self.membership(node, env)
         if label == "or?":
-            parts = [self.expr(x, env) for x in items[1:]]
-            return Expr("or?", t, tuple(parts))
+            types = [self.prover.type_of_node(x) for x in items[1:]]
+            whole = new.union(_strip(self.prover.type_of_node(node)), new.NONE)
+            # A default that is never used may be of another type (Rule form-types), and is not
+            # written then.
+            used = [
+                x for x, u in zip(items[1:], types, strict=True) if new.subtype(_strip(u), whole)
+            ]
+            parts = [self.expr(x, env) for x in used or items[1:2]]
+            return parts[0] if len(parts) == 1 else Expr("or?", t, tuple(parts))
         if self.makes_movement(node):
             return Expr("movement", t, (self.movement(node, env),))
         if label == "type-of":
@@ -3110,6 +3400,8 @@ class _Lowerer:
                 return Expr("builtinfunc", t, (RUNTIME_NAMES.get(v[1], v[1]),))
             raise Unwritten(node)
         obj = self.model.objects[i]
+        if "font" in obj.data:
+            return Expr("obj", old.FONT, (i,))
         if obj.kind == "variable":
             if _seed_core(obj.value.type):
                 t = obj.value.type
@@ -3176,7 +3468,7 @@ class _Lowerer:
             if obj.kind != "variable":
                 label = key.value
                 if label == "name":
-                    return _lit(t, obj.name)
+                    return _lit(t, _own_name(obj))
                 if label == "doc":
                     # The docstring of a shape or of the scene, known when compiling.
                     return _lit(t, obj.data.get("doc") or "")
@@ -3228,7 +3520,7 @@ class _Lowerer:
         whole = self.expr(whole_node, env)
         if isinstance(key, StrLit):
             if key.value == "name" and whole.op == "obj":
-                return _lit(t, self.model.objects[whole.args[0]].name)
+                return _lit(t, _own_name(self.model.objects[whole.args[0]]))
             if key.value == "doc" and whole.op == "obj":
                 return _lit(t, self.model.objects[whole.args[0]].data.get("doc") or "")
             if whole.op == "obj" and key.value not in ("name",):
@@ -3291,7 +3583,20 @@ class _Lowerer:
             if isinstance(params_node, Def)
             else [_param_key(p) for p in params_node.items]
         )
-        return self.function_of(keys, node.items[2], t, env, node)
+        body = node.items[2]
+        written = self.function_of(keys, body, t, env, node)
+        head = body.items[0] if isinstance(body, Form) and body.items else None
+        if isinstance(head, Ref) and head.pos == node.pos:
+            # The rewrite step wrote the name of a built-in function as an fn that calls it, so
+            # that the prove step finds its type. The .mtpc names the function (Rule
+            # mtpc-expressions).
+            f = self.model.functions[-1]
+            called = f.body
+            args = tuple(x.args[0] if x.op == "local" else None for x in called.args)
+            if args == tuple(p.name for p in f.params):
+                self.model.functions.pop()
+                return Expr("builtinfunc", t, (called.op,))
+        return written
 
     def function_of(self, keys: list, body_node: Node, t: old.Type, env: dict, node: Node) -> Expr:
         inner = dict(env)
@@ -3319,6 +3624,10 @@ class _Lowerer:
             return self.format(parts, t)
         if name == "fmt":
             spec = parts[1].value if len(parts) > 1 and parts[1].known else None
+            if spec == "" and parts[0].type == old.COMPLEX:
+                # The .mtpc writes no format spec as an empty text, and Python formats a complex
+                # with an empty one in another way. An alignment alone is the same as an empty one.
+                spec = ">"
             return Expr("format", old.STRING, ((parts[0], spec or ""),))
         if name == "range":
             # The runtime takes range as LO, HI, how the list is spaced, and by how much: (gap G)
@@ -3345,9 +3654,16 @@ class _Lowerer:
         obj = self.model.objects[i]
         if label in obj.attrs:
             return True
+        if obj.kind == "text" and label == "face":
+            return True
+        if obj.kind == "instance" and self.member_named(i, label) is not None:
+            # A shape or a variable of the body (Rule motif-shapes).
+            return True
         if obj.kind in COLLECTION_ATTRIBUTES or obj.kind == "instance" and label in ANY_DEFAULT:
             return any(self.has(m, label) for m in obj.members)
-        return label == "pos" and "x" in obj.attrs and "y" in obj.attrs
+        # Every other shape has a position, worked out from its points when it holds no x and no y
+        # (Rule positions).
+        return label in ("x", "y", "pos") and obj.kind in (*SHAPE_ATTRIBUTES, "instance")
 
     def spread(self, i: int, label: str, t: old.Type) -> Expr:
         """The attribute of each member, or none for a member that has no such attribute. That of
@@ -3368,13 +3684,23 @@ class _Lowerer:
                 parts.append(Expr("read", one, (m, label)))
             elif not self.has(m, label):
                 parts.append(_lit(old.NONE if hasattr(old, "NONE") else t, None))
-            elif self.model.objects[m].members:
+            elif label == "face" or label in ("x", "y"):
+                one = old.FONT if label == "face" else old.REAL
+                parts.append(Expr("read", one, (m, label)))
+            elif (
+                self.model.objects[m].kind == "instance"
+                and (part := self.member_named(m, label)) is not None
+            ):
+                parts.append(Expr("obj", self.model.objects[part].type, (part,)))
+            elif self.model.objects[m].members and not (
+                label == "pos" and self.model.objects[m].kind == "instance"
+            ):
                 parts.append(self.spread(m, label, nested))
             else:
                 # A shape holds its position as x and y.
                 xy = [Expr("read", old.REAL, (m, c)) for c in ("x", "y")]
                 parts.append(Expr("list", old.POINT, tuple(xy)))
-        return Expr("list", t, tuple(parts))
+        return SpreadExpr("list", t, tuple(parts), spread_of=(i, label))
 
     def shift(self, i: int) -> Expr:
         """The shift of a shape, the point of its shift-x and its shift-y
@@ -3527,6 +3853,23 @@ def _holds_movement(v) -> bool:
     if isinstance(v, list):
         return any(map(_holds_movement, v))
     return isinstance(v, tuple) and v[:1] == ("movement",)
+
+
+def _read_whole(node: Node, key: int) -> bool:
+    """Whether an expression reads a name as a whole, and not only an attribute of it."""
+    if isinstance(node, Ref):
+        return node.decl == key
+    if _label(node) == "." and isinstance(node.items[1], Ref) and isinstance(node.items[2], StrLit):
+        return False
+    return isinstance(node, Form) and any(_read_whole(x, key) for x in node.items)
+
+
+def _holds_record(v) -> bool:
+    """Whether a value is a dict, which holds a record or a font, or a list that holds a record. The
+    .mtpc writes a font as a value, and refers to a record."""
+    if isinstance(v, list):
+        return any(_holds_record(x) and not isinstance(x, Font) for x in v)
+    return isinstance(v, dict)
 
 
 def _has_closure(v) -> bool:
@@ -3832,6 +4175,8 @@ def _object_value(e: Expr):
         return e.value
     if e.op == "obj":
         return ObjRef(e.args[0])
+    if e.op == "movement" and e.args[0][0] == "named":
+        return MovementRef(e.args[0][1])
     if e.op == "list":
         return [_object_value(x) for x in e.args]
     if e.op == "if" and e.args[0].known and isinstance(e.args[0].value, bool):

@@ -549,13 +549,13 @@ describe("a play", () => {
   });
 
   describe("copies", () => {
-    it("each copy has its own page state, and the step read from the scene is the same", () => {
+    it("both copies show that the play plays, and its step", () => {
       const [, , v] = page(`<mtp-play model="m" name="tour"></mtp-play><mtp-play model="m" name="tour"></mtp-play>${BUTTONS}`);
       const [a, b] = [...document.querySelectorAll("mtp-play")] as HTMLElement[];
       input(a!, "button").click();
       pass(0.3);
       expect(a!.hasAttribute("data-mtp-playing")).toBe(true);
-      expect(b!.hasAttribute("data-mtp-playing")).toBe(false);
+      expect(b!.hasAttribute("data-mtp-playing")).toBe(true);
       expect(v("tour", "playing")).toBe(true);
       pass(5);
       expect([a!.getAttribute("data-mtp-step"), b!.getAttribute("data-mtp-step")]).toEqual(["2", "2"]);

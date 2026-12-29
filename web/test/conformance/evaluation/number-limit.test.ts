@@ -23,7 +23,8 @@ describe("rule number-limit: a write beyond the limit is clamped to it", () => {
     fc.assert(
       fc.property(NUMBERS, NUMBERS, (x, y) => {
         rt.write(rt.id("p"), null, [x, y]);
-        expect(v("p")).toEqual([clamp(x), clamp(y)]);
+        // No number is -0, since 0 and -0 are the same number (rule equality-by-content).
+        expect(v("p")).toEqual([clamp(x) + 0, clamp(y) + 0]);
       }),
       { numRuns: 1000, examples: [[1.0000000000000002e150, 0], [1e200, 0]], endOnFailure: true },
     );

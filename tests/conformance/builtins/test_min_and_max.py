@@ -3,6 +3,7 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
+from ..live import live
 from ..support import examples
 from ._shared import (
     XS,
@@ -45,8 +46,9 @@ class TestMinAndMax:
         assert value(f"(real v (max {x} {items}))", "v") == max(*xs, x)
 
     def test_no_items_at_all_give_none(self):
-        assert value("(real|none v (min (as list[real] {})))", "v") is None
-        assert value("(real|none v (max (as list[int] {}) (as list[int] {})))", "v") is None
+        # With lists known when compiling, it is an error (Rule none-for-known-arguments).
+        assert live("(list[real] xs) (real|none v (min xs))")["v"] is None
+        assert live("(list[int] xs) (int|none v (max xs xs))")["v"] is None
 
     def test_min_and_max_take_one_item_or_more(self):
         compile_error("(real v (min))")
@@ -115,8 +117,8 @@ class TestWithAKey:
         assert value(f"(point|none v {expr})", "v") == expected
 
     def test_an_empty_list_gives_none(self):
-        src = "(point|none v (min (as list[point] {}) (key (fn p p.x))))"
-        assert value(src, "v") is None
+        src = "(list[point] ps) (point|none v (min ps (key (fn p p.x))))"
+        assert live(src)["v"] is None
 
     def test_the_type_is_the_item_type(self):
         has_type(K, "(min {[k 0] [0 1]} (key (fn p p.x)))", "point")

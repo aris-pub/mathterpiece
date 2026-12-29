@@ -109,6 +109,10 @@ class Check:
             tagged = isinstance(v, list) and len(v) == 2 and v[0] in range(len(rest))
             return tagged and rest[v[0]] in others and self.holds(v[1], rest[v[0]])
         if head == "object":
+            if isinstance(v, list):
+                # A value of an interface that is no object, written with its own type.
+                own = self.types[v[0]] if len(v) == 2 and v[0] in range(len(self.types)) else None
+                return own not in (None, "none") and own[0] != "object" and self.holds(v[1], v[0])
             known = isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(self.objects)
             return known and rest[0] in self.objects[v]["classes"]
         return False

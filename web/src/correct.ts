@@ -583,18 +583,21 @@ function powerOf(x: Frac, n: number): Frac {
 }
 
 /** a^b, infinite above the largest binary64 number, and null where it is undefined. */
-export function power(a: number, b: number): number | null {
-  if (a === 0) return b < 0 ? null : b === 0 ? 1 : 0;
-  const whole = Number.isInteger(b);
-  if (a < 0 && !whole) return null;
-  if (a === 1 || b === 0) return 1;
-  const negative = a < 0 && Math.abs(b % 2) === 1;
-  if (a === -1) return negative ? -1 : 1;
+export const power = (a: number, b: number): number | null => powerOfFractions(frac(a), frac(b));
+
+/** x^y for two fractions, such as two ratios, which no real converts (docs/spec/evaluation.md, rule
+ * exact-numbers-to-reals). */
+export function powerOfFractions(x: Frac, y: Frac): number | null {
+  const [a, b] = [toNumber(x), toNumber(y)];
+  if (x[0] === 0n) return y[0] < 0n ? null : y[0] === 0n ? 1 : 0;
+  const whole = y[0] % y[1] === 0n;
+  if (x[0] < 0n && !whole) return null;
+  if (x[0] === x[1] || y[0] === 0n) return 1;
+  const negative = x[0] < 0n && (y[0] / y[1]) % 2n !== 0n;
+  if (x[0] === -x[1]) return negative ? -1 : 1;
   const bits = Math.log2(Math.abs(a)) * b;
   if (Math.abs(bits) > FAR) return (negative ? -1 : 1) * (bits > 0 ? Infinity : 0) + 0;
-  const x = frac(a);
   if (whole && Math.abs(b) <= 2000) return toNumber(powerOf(x, b));
-  const y = frac(b);
   const v = rounded((w) => {
     const g = w + 16;
     const [l, e] = ln(size(x), g);
@@ -606,7 +609,7 @@ export function power(a: number, b: number): number | null {
 
 /** a^b for complex numbers, by its principal value, as its real and imaginary parts. */
 export function complexPower(a: [number, number], b: [number, number]): [number, number] | null {
-  if (a[0] === 0 && a[1] === 0) return b[0] <= 0 ? null : [0, 0];
+  if (a[0] === 0 && a[1] === 0) return b[0] > 0 ? [0, 0] : b[0] === 0 && b[1] === 0 ? [1, 0] : null;
   const [ar, ai, br, bi] = [...a, ...b].map(frac) as [Frac, Frac, Frac, Frac];
   if (b[1] === 0 && Number.isInteger(b[0]) && Math.abs(b[0]) <= 200) return wholePower(ar, ai, b[0]);
   const length2 = plus(square(ar), square(ai));
@@ -656,15 +659,15 @@ export function complexPower(a: [number, number], b: [number, number]): [number,
 }
 
 function wholePower(x: Frac, y: Frac, n: number): [number, number] {
-  let [re, im]: [Frac, Frac] = [ONE, [0n, 1n]];
-  for (let k = 0; k < Math.abs(n); k++) [re, im] = [minus(times(re, x), times(im, y)), plus(times(re, y), times(im, x))];
-  if (n >= 0) return [toNumber(re), toNumber(im)];
-  const d = plus(square(re), square(im));
-  const part = (v: Frac): number => {
-    const q = over(v[0] * d[1], v[1] * d[0]);
-    return toNumber(q);
-  };
-  return [part(re), part([-im[0], im[1]])];
+  // Over one denominator, a power of 2, so that the numbers grow by the same bits at each step.
+  const d = max(x[1], y[1]);
+  const [u, v] = [x[0] * (d / x[1]), y[0] * (d / y[1])];
+  let [re, im] = [1n, 0n];
+  for (let k = 0; k < Math.abs(n); k++) [re, im] = [re * u - im * v, re * v + im * u];
+  const all = d ** BigInt(Math.abs(n));
+  if (n >= 0) return [toNumber([re, all]), toNumber([im, all])];
+  const length2 = re * re + im * im;
+  return [toNumber([re * all, length2]), toNumber([-im * all, length2])];
 }
 
 /** One step of the way of a point from the coordinates of one shape to those of another: the frame of a

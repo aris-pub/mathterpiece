@@ -21,6 +21,8 @@ export const VIEW = 1000;
  * if it gives one. */
 export interface How {
   reader: boolean;
+  /** The control or the listener, which is one writer for all its copies on the page. */
+  writer?: object;
   priority?: number | undefined;
   held?: boolean;
 }
@@ -141,6 +143,13 @@ export class Scheduler {
     return { source, player, time, late: this.since(), paused: false, how, born: ++this.triggers, blocked: new Set() };
   }
 
+  /** Ends the effect that a writer started from another of its copies, since a writer that is
+   * triggered again starts a new effect (docs/spec/concurrency.md, rule cancelled-writers). */
+  private endOther(source: object, how: How): void {
+    if (how.writer === undefined) return;
+    for (const s of this.sources.filter((r) => r.how.writer === how.writer && r.source !== source)) this.cancel(s);
+  }
+
   private cancel(s: Running): void {
     this.forget(s.source);
     s.cancelled?.();
@@ -152,6 +161,7 @@ export class Scheduler {
    * makes may be rejected, but the writer is not. */
   start(player: Player, source: object, how: How, from = 0, reset?: () => void, until?: number): boolean {
     this.forget(source);
+    this.endOther(source, how);
     player.release();
     this.run(player, source, how, from, reset, until);
     return true;
@@ -164,6 +174,7 @@ export class Scheduler {
    */
   scrub(player: Player, source: object, how: How, cancelled: () => void): void {
     this.forget(source);
+    this.endOther(source, how);
     player.release();
     this.sources.push({ ...this.entry(source, player, { ...how, held: true }), scrubbing: true, cancelled });
   }
@@ -204,7 +215,10 @@ export class Scheduler {
       reset?.();
       player.seek(s.time);
     });
-    if (!this.heard) this.redraw();
+    // An effect of duration 0 ends at once, and then owns nothing (docs/spec/concurrency.md, rule
+    // owners).
+    if (player.done) this.forget(s);
+    if (!this.heard || player.done) this.redraw();
     this.wake();
   }
 
@@ -233,7 +247,10 @@ export class Scheduler {
     const held = this.sources.find((r) => r.source === source && !r.player);
     const s = held ?? this.entry(source, null, how);
     if (held) held.how = { ...how, held: Boolean(held.how.held || how.held) };
-    else this.sources.push(s);
+    else {
+      this.endOther(source, how);
+      this.sources.push(s);
+    }
     const before = this.rejected;
     try {
       this.as(s, write);
@@ -247,6 +264,7 @@ export class Scheduler {
    * owns what its accepted writes write. cancelled is called if another writer cancels it. */
   grip(source: object, how: How, cancelled: () => void): void {
     this.forget(source);
+    this.endOther(source, how);
     this.sources.push({ ...this.entry(source, null, { ...how, held: true }), cancelled });
   }
 

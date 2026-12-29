@@ -125,7 +125,8 @@ each motion of the pointer from that press to its release moves the thumb again.
 {numref}`control-keys` moves the thumb by one key step: s with `(step s)`, and otherwise 1 when the
 target is an int and 1/100 of the length of the track or of the interval when the target is a real.
 The control writes the new value of the thumb to its target at each of these moves. A move that
-leaves the thumb where it stands writes nothing.
+leaves the thumb where it stands writes nothing. An arrow key on a thumb that stands
+between two stops moves it to the stop nearest to the value one key step away.
 ```
 
 This rule exists to fix where a slider and a dial have ticks.
@@ -149,7 +150,8 @@ its high target ({numref}`jumper-signatures`). {numref}`slider-and-dial`, {numre
 The low thumb stops at the value of the high target when the reader moves it past that value, and
 the high thumb stops at the value of the low target when the reader moves it past that value. A
 press on the track away from both thumbs moves the thumb whose value is nearer to the pointer, and
-the low thumb when the pointer is midway between the two.
+the low thumb when the pointer is midway between the two. When both thumbs are at
+one value, a press moves the low thumb when it is on the side of the `from`, and the high thumb otherwise.
 ```
 
 So no action of the reader on a range slider makes its low target larger than its high target.
@@ -161,8 +163,8 @@ field or a text field.
 ```{rule} typed-commits
 The reader commits the text typed into the `box` of a number field or a text field
 ({numref}`input-names`) with Enter, or by moving the focus out of the `box`. A number field then
-writes the number that the text reads as, and writes nothing for a text that is no number. A text
-field writes the text. The `box` then shows the value of the target
+writes the number that the text reads as, a ratio such as `1/3` included, and writes nothing for a text
+that is no number. A text field writes the text. The `box` then shows the value of the target
 ({numref}`writes-to-conditions`), and has a red outline for 1500 milliseconds after a commit that
 leaves the target with a value other than the committed number or text.
 
@@ -185,11 +187,12 @@ with the inputs of the number field ({numref}`input-names`):
   `step` while Shift is held.
 - The up arrow key adds `step` and the down arrow key subtracts it, or ten times `step` while Shift
   is held, while the `box` or the `value` has the focus and holds no text that is not committed.
-- A drag on the `scrub` adds `step` for every 4 CSS pixels that the pointer has moved to the right
+- A drag on the `scrub`, or on the `value` that is underlined, adds `step` for every 4 CSS pixels that the pointer has moved to the right
   of its press, or subtracts it for every 4 pixels to the left, and ten times `step` while Shift is
   held.
 
-The value of a number field with `(buttons false)` and `(typing false)` has a dotted underline. The
+A number field whose target holds `none`, or whose containers hold different numbers, shows nothing, and
+these ways then count from 0. The value of a number field with `(buttons false)` and `(typing false)` has a dotted underline. The
 mouse wheel does not change the value of a number field.
 ```
 
@@ -348,7 +351,8 @@ This rule exists to define the steps through which a play and a stepper go.
 ```{rule} movement-steps
 The steps of the effect of a play or a stepper ({numref}`mover-signatures`) are the members of one
 round of the effect ({numref}`group-rounds`), in order, when the effect is a {term}`movement group`
-whose members after the first all have the lag 1. Every other effect is one step.
+whose members after the first all have the lag 1. Every other effect is one step. A movement
+group with no members is one step, which lasts 0 seconds.
 ```
 
 So `(play p (in-order grow (wait 1) shrink))` has three steps, since every member of an `in-order`

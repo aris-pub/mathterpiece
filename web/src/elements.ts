@@ -20,13 +20,15 @@ import {
   parseNumber,
   pressedThumb,
   snap,
+  standing,
   stepFrom,
+  sumOf,
   tickValues,
   tidy,
   toggledList,
   valueAt,
 } from "./jumpers.ts";
-import { toReal } from "./exact.ts";
+import { type Exact, isBig, toReal } from "./exact.ts";
 import { Runtime, cssVariable, literal, show } from "./runtime.ts";
 import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
@@ -561,7 +563,7 @@ function makeSwitch(view: HTMLElement, press: () => void): HTMLButtonElement {
 /** How a writer was set off, by the reader or not (on-view), and the priority it gives, if any
  * (docs/concurrency-model.md). */
 function howOf(writer: Obj, reader: boolean): How {
-  return { reader, priority: writer.priority ?? undefined };
+  return { reader, writer, priority: writer.priority ?? undefined };
 }
 
 function playerFor(rt: Runtime, writer: Obj, names: Record<string, unknown> = {}): Player {
@@ -648,7 +650,7 @@ export class MtpCanvas extends MtpPart {
       if (svg.style.touchAction !== action) svg.style.touchAction = action;
       const shownBy = (k: number) => toggles.shownBy(k);
       if (fitting && !sized) {
-        fitted ??= fitBox(rt, canvas);
+        fitted = fitBox(rt, canvas);
         const width = svg.getBoundingClientRect?.().width ?? 0;
         if (width > 0) {
           // Drawn first with each text at its position, so that the texts are on the page to
@@ -814,7 +816,15 @@ export class MtpCanvas extends MtpPart {
       pressed = touch ? targetOf(event) : hitOf(event);
       held = touch && pressed !== null && reaches(pressed);
       if (held && event.target !== svg) (event.target as Element).addEventListener("touchstart", hold, { passive: false, once: true });
-      follow(event, pressed);
+      if (touch) {
+        // A finger comes onto the shape with its press.
+        follow(event, pressed);
+      } else {
+        // A press of the mouse is no motion, so it triggers no on-pointermove (Rule
+        // listener-triggers), and it is not a tap, so it ends the selection (Rule drag-by-taps).
+        play(event, pointer.onto(pressed));
+        deselect();
+      }
       if (touch && event.isPrimary) {
         press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: toScene(event), moved: false };
       }
@@ -1204,28 +1214,6 @@ function textPart(text: () => string): { node: Node; follow: () => void } {
   };
 }
 
-/** The copy of each play or stepper that moved it last. Two copies of one control on a page, such
- * as a block pinned beside the text, are two writers, decided between as any two are
- * (docs/reference.md, "Concurrency"), so only the one moved last writes the control's own step
- * and playing. */
-const movers = new WeakMap<Runtime, Map<number, Element>>();
-
-function moves(rt: Runtime, id: number, el: Element): void {
-  let byId = movers.get(rt);
-  if (!byId) movers.set(rt, (byId = new Map()));
-  byId.set(id, el);
-}
-
-function movedLastBy(rt: Runtime, id: number, el: Element): boolean {
-  return movers.get(rt)?.get(id) === el;
-}
-
-// Whether the reader has moved no copy of a control yet: each copy then shows state 0, and
-// writes the same.
-function unmoved(rt: Runtime, id: number): boolean {
-  return !movers.get(rt)?.has(id);
-}
-
 // The canvases with a copy on the page, by runtime. A control waits only for those: a canvas
 // not on the page never comes into view, so it would never be ready.
 const placed = new WeakMap<Runtime, Set<number>>();
@@ -1333,6 +1321,35 @@ function stepStarts() {
   };
 }
 
+/** What the copies of a play or a stepper on a page share. They are one writer, so each shows the same
+ * step and the same time, and the reader acts on the same effect with any of them (rule
+ * play-button). It is the source of the effect for the scheduler. */
+class Playing {
+  /** The player of the effect while it runs, is paused or is dragged. */
+  player: Player | null = null;
+  dragging = false;
+  readonly starts = stepStarts();
+  readonly copies = new Map<Element, () => void>();
+
+  /** layout works out the steps, and the step that the containers are in. */
+  constructor(readonly layout: Player) {}
+
+  /** Shows a change on every copy. */
+  tell(): void {
+    for (const refresh of [...this.copies.values()]) refresh();
+  }
+}
+
+const playings = new WeakMap<Runtime, Map<number, Playing>>();
+
+function playingOf(rt: Runtime, id: number): Playing {
+  let byId = playings.get(rt);
+  if (!byId) playings.set(rt, (byId = new Map()));
+  let one = byId.get(id);
+  if (!one) byId.set(id, (one = new Playing(playerFor(rt, rt.objects[id]!))));
+  return one;
+}
+
 /** Whether a paused time is partway through a step, so the step is the one paused in rather than
  * one read from the scene: past the start, and not at the end of a step. */
 function partway(spans: Span[], t: number): boolean {
@@ -1350,55 +1367,50 @@ function partway(spans: Span[], t: number): boolean {
 export class MtpPlay extends MtpPart {
   private refresh: () => void = () => {};
   private onPage: ((event: KeyboardEvent) => void) | null = null;
-  private unwatch: () => void = () => {};
+  private leave: () => void = () => {};
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     if (this.onPage) document.removeEventListener("keydown", this.onPage);
     this.onPage = null;
-    this.unwatch();
+    this.leave();
   }
 
   protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "play");
     const obj = rt.objects[id]!;
-    const layout = playerFor(rt, obj);
+    const one = playingOf(rt, id);
+    const { layout, starts } = one;
     const split = Boolean(rt.value(id, "buttons"));
     const all = layout.spans;
     const n = all.length;
     const spans = split ? all : [{ start: all[0]!.start, end: all.at(-1)!.end }];
     const labels = obj.labels ?? [];
     const how = howOf(obj, true);
-    // The player of this copy's effect while it runs, is paused or is dragged.
-    let player: Player | null = null;
-    let dragging = false;
-    const starts = stepStarts();
 
     const paused = () => {
-      const p = scheduler.pausedOf(this);
+      const p = scheduler.pausedOf(one);
       return p !== null && !p.done && partway(all, p.position);
     };
-    const moving = () => scheduler.running(this) || dragging || paused();
-    const stepNow = () => (moving() && player ? player.stepNow + 1 : layout.stepNowIn());
+    const moving = () => scheduler.running(one) || one.dragging || paused();
+    const stepNow = () => (moving() && one.player ? one.player.stepNow + 1 : layout.stepNowIn());
     // Set state j, then play steps j + 1 to N.
     const go = (j: number) => {
       if (!usable(rt, id)) return;
-      moves(rt, id, this);
-      player = playerFor(rt, obj);
+      one.player = layout.follow(playerFor(rt, obj));
       starts.started(j + 1);
-      scheduler.start(player, this, how, j, () => layout.setState(j));
-      this.refresh();
+      scheduler.start(one.player, one, how, j, () => layout.setState(j));
+      one.tell();
     };
     const press = () => {
       if (!usable(rt, id)) return;
-      moves(rt, id, this);
-      if (scheduler.running(this)) scheduler.pause(this);
-      else if (paused()) scheduler.resume(this, how);
+      if (scheduler.running(one)) scheduler.pause(one);
+      else if (paused()) scheduler.resume(one, how);
       else {
         const k = stepNow();
         go(k < n ? k : 0);
       }
-      this.refresh();
+      one.tell();
     };
 
     const play = document.createElement("button");
@@ -1518,8 +1530,8 @@ export class MtpPlay extends MtpPart {
     const taps = (h: { x: number; mouse: boolean }, x: number) => (h.mouse ? Math.abs(x - h.x) <= MOUSE_SLOP : Math.abs(x - h.x) < TOUCH_SLOP);
     track.addEventListener("pointerdown", (event) => {
       if (!usable(rt, id) || event.button !== 0) return;
-      const was = scheduler.running(this);
-      if (was) scheduler.pause(this);
+      const was = scheduler.running(one);
+      if (was) scheduler.pause(one);
       held = { x: event.clientX, mouse: event.pointerType === "mouse", was, moved: false, cut: false };
       track.setPointerCapture?.(event.pointerId);
       track.classList.add("mtp-dragging");
@@ -1531,17 +1543,16 @@ export class MtpPlay extends MtpPart {
       if (!h.moved && taps(h, event.clientX)) return;
       if (!h.moved) {
         h.moved = true;
-        dragging = true;
-        moves(rt, id, this);
-        player = playerFor(rt, obj);
-        scheduler.scrub(player, this, how, () => {
+        one.dragging = true;
+        one.player = layout.follow(playerFor(rt, obj));
+        scheduler.scrub(one.player, one, how, () => {
           h.cut = true;
-          dragging = false;
+          one.dragging = false;
         });
       }
       const t = timeAt(event.clientX);
-      rt.jump(() => scheduler.scrubTo(this, t));
-      this.refresh();
+      rt.jump(() => scheduler.scrubTo(one, t));
+      one.tell();
     });
     const release = (event: PointerEvent, tap: boolean) => {
       const h = held;
@@ -1549,26 +1560,30 @@ export class MtpPlay extends MtpPart {
       held = null;
       track.classList.remove("mtp-dragging");
       if (h.moved) {
-        dragging = false;
-        if (!h.cut) scheduler.pause(this);
+        one.dragging = false;
+        if (!h.cut) scheduler.pause(one);
       } else if (tap) go(split ? nearest(event.clientX) : 0);
-      else if (h.was) scheduler.resume(this, how);
-      this.refresh();
+      else if (h.was) scheduler.resume(one, how);
+      one.tell();
     };
     track.addEventListener("pointerup", (event) => release(event, true));
     track.addEventListener("pointercancel", (event) => release(event, false));
 
     // A pause ends when another writer writes what the play moves (the author, 2026-11-12;
     // which writes end it is not decided yet).
-    scheduler.watch(this, layout.targets, () => {
-      if (!scheduler.running(this) && !dragging && scheduler.pausedOf(this)) scheduler.letGo(this);
+    scheduler.watch(one, layout.targets, () => {
+      if (!scheduler.running(one) && !one.dragging && scheduler.pausedOf(one)) scheduler.letGo(one);
     });
-    this.unwatch = () => scheduler.unwatch(this);
+    one.copies.set(this, () => this.refresh());
+    this.leave = () => {
+      one.copies.delete(this);
+      if (one.copies.size === 0) scheduler.unwatch(one);
+    };
 
     this.refresh = () => {
-      const running = scheduler.running(this);
+      const running = scheduler.running(one);
       const active = usable(rt, id);
-      const shown = moving() ? player : null;
+      const shown = moving() ? one.player : null;
       const k = stepNow();
       if (running) starts.playing(k);
       const exploring = k === 0 && !shown;
@@ -1604,10 +1619,8 @@ export class MtpPlay extends MtpPart {
       // playing values that the attributes show. together holds back the change until after
       // mtp-state, so mtp-state still fires before mtp-change (mtp-gvrf.12).
       rt.together(() => {
-        if (movedLastBy(rt, id, this) || unmoved(rt, id)) {
-          if (rt.value(id, "playing") !== running) rt.write(id, "playing", running);
-          if (rt.value(id, "step") !== k) rt.write(id, "step", k);
-        }
+        if (rt.value(id, "playing") !== running) rt.write(id, "playing", running);
+        if (rt.value(id, "step") !== k) rt.write(id, "step", k);
         this.pageState({ inactive: !activeOf(rt, id), step: String(k), playing: running, exploring });
       });
     };
@@ -1637,33 +1650,33 @@ const NEXT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6
 export class MtpStepper extends MtpPart {
   private refresh: () => void = () => {};
   private onPage: ((event: KeyboardEvent) => void) | null = null;
+  private leave: () => void = () => {};
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     if (this.onPage) document.removeEventListener("keydown", this.onPage);
     this.onPage = null;
+    this.leave();
   }
 
   protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "stepper");
     const obj = rt.objects[id]!;
-    const layout = playerFor(rt, obj);
+    const one = playingOf(rt, id);
+    const { layout, starts } = one;
     const all = layout.spans;
     const n = all.length;
     const how = howOf(obj, true);
-    let player: Player | null = null;
-    const starts = stepStarts();
 
-    const stepNow = () => (scheduler.running(this) && player ? player.stepNow + 1 : layout.stepNowIn());
+    const stepNow = () => (scheduler.running(one) && one.player ? one.player.stepNow + 1 : layout.stepNowIn());
     // Dot i: set state i - 1, then play step i and stop at its end.
     const go = (i: number) => {
       if (!usable(rt, id) || i < 1 || i > n) return;
-      moves(rt, id, this);
-      player = playerFor(rt, obj);
-      player.holdFrom(i);
+      one.player = layout.follow(playerFor(rt, obj));
+      one.player.holdFrom(i);
       starts.started(i);
-      scheduler.start(player, this, how, i - 1, () => layout.setState(i - 1), all[i - 1]!.end);
-      this.refresh();
+      scheduler.start(one.player, one, how, i - 1, () => layout.setState(i - 1), all[i - 1]!.end);
+      one.tell();
     };
     const forward = () => go(stepNow() + 1);
     const backward = () => {
@@ -1728,7 +1741,7 @@ export class MtpStepper extends MtpPart {
     document.addEventListener("keydown", this.onPage);
 
     this.refresh = () => {
-      const running = scheduler.running(this);
+      const running = scheduler.running(one);
       const active = usable(rt, id);
       const k = stepNow();
       const exploring = k === 0 && !running;
@@ -1746,13 +1759,13 @@ export class MtpStepper extends MtpPart {
       group.setAttribute("aria-label", k ? `${label}: step ${k} of ${n}` : `${label}: ${n} ${n === 1 ? "step" : "steps"}`);
       // The writes come before mtp-state for the reason given in a play's refresh (mtp-gvrf.12).
       rt.together(() => {
-        if (movedLastBy(rt, id, this) || unmoved(rt, id)) {
-          if (rt.value(id, "playing") !== running) rt.write(id, "playing", running);
-          if (rt.value(id, "step") !== k) rt.write(id, "step", k);
-        }
+        if (rt.value(id, "playing") !== running) rt.write(id, "playing", running);
+        if (rt.value(id, "step") !== k) rt.write(id, "step", k);
         this.pageState({ inactive: !activeOf(rt, id), step: String(k), playing: running, exploring });
       });
     };
+    one.copies.set(this, () => this.refresh());
+    this.leave = () => one.copies.delete(this);
     this.replaceChildren(back, area, next, count);
     this.refresh();
   }
@@ -1835,23 +1848,21 @@ function targetType(rt: Runtime, target: Target[]): Type {
 
 /** The values of the containers of a target, those of an entry that does not exist left out. */
 function valuesOf(rt: Runtime, target: Target[]): unknown[] {
-  return containersOf(rt, target).flatMap(([id, attr]) => (rt.exists(id) ? [rt.value(id, attr)] : []));
+  return containersOf(rt, target).flatMap(([id, attr]) => (rt.exists(id) ? [rt.outside(id, attr)] : []));
 }
 
 /** The numbers held by the containers of a target. */
-function numbersOf(rt: Runtime, target: Target[]): number[] {
-  return valuesOf(rt, target)
-    .map(toReal)
-    .filter((v): v is number => typeof v === "number");
+function numbersOf(rt: Runtime, target: Target[]): Exact[] {
+  return valuesOf(rt, target).filter((v): v is Exact => typeof v === "number" || isBig(v));
 }
 
 /** The number that every container of a target holds, or null while they hold different numbers
  * (docs/spec/controls.md, rules slider-and-dial and number-field). Gives the fallback when no
  * container holds a number. */
-function sharedNumber(rt: Runtime, target: Target[], fallback: number): number | null {
+function sharedNumber(rt: Runtime, target: Target[], fallback: number): Exact | null {
   const values = numbersOf(rt, target);
   if (values.length === 0) return fallback;
-  return values.every((v) => v === values[0]) ? values[0]! : null;
+  return values.every((v) => equal(v, values[0])) ? values[0]! : null;
 }
 
 /** Stands for the value of a target whose containers hold different values. */
@@ -1871,7 +1882,7 @@ function sharedValue(rt: Runtime, target: Target[]): unknown {
 function jumpTo(rt: Runtime, scheduler: Scheduler, source: object, writer: Obj, target: Target[], v: unknown): boolean {
   return scheduler.instant(source, howOf(writer, true), () =>
     rt.together(() => {
-      for (const [id, attr] of target) rt.write(id, attr, guarded(rt, writer.guards ?? [], id, attr, v));
+      for (const [id, attr] of target) rt.writeOutside(id, attr, guarded(rt, writer.guards ?? [], id, attr, v));
     }),
   );
 }
@@ -1928,6 +1939,9 @@ function refuse(box: HTMLElement, live: HTMLElement, message: string): void {
   live.textContent = message;
 }
 
+/** A number as aria-valuenow holds it, which is a decimal number. */
+const nowText = (v: Exact): string => String(typeof v === "bigint" ? v : toReal(v));
+
 /** What a number is shown as, by its target's type, as a readout shows it with no format. */
 function shownNumber(rt: Runtime, type: Type, v: unknown): string {
   return show(v, rt.core(type), "");
@@ -1955,12 +1969,12 @@ function makeThumb(input: string): HTMLSpanElement {
 /** Sets a thumb's value for a screen reader. A null value is a target whose containers hold
  * different values: the thumb is then not drawn and has no value (docs/spec/accessibility.md, rule
  * jumper-roles), but it keeps the focus and the keys. */
-function setThumb(thumb: HTMLElement, v: number | null, min: number, max: number, text: string, on: boolean): void {
+function setThumb(thumb: HTMLElement, v: Exact | null, min: number, max: number, text: string, on: boolean): void {
   if (v === null) {
     thumb.removeAttribute("aria-valuenow");
     thumb.removeAttribute("aria-valuetext");
   } else {
-    thumb.setAttribute("aria-valuenow", String(v));
+    thumb.setAttribute("aria-valuenow", nowText(v));
     thumb.setAttribute("aria-valuetext", text);
   }
   thumb.toggleAttribute("data-mtp-mixed", v === null);
@@ -2026,9 +2040,9 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     return { lo: rt.value(id, "from") as number, hi: rt.value(id, "to") as number, step, int, wrap: false };
   };
   // The value of a target, or null while its containers hold different values.
-  const valueOfTarget = (k: number): number | null => sharedNumber(rt, targets[k]!, scale().lo);
+  const valueOfTarget = (k: number): Exact | null => sharedNumber(rt, targets[k]!, scale().lo);
   const valuesOfTarget = (k: number): number[] => {
-    const values = numbersOf(rt, targets[k]!);
+    const values = numbersOf(rt, targets[k]!).map((v) => toReal(v) as number);
     return values.length ? values : [scale().lo];
   };
   let held = false;
@@ -2037,7 +2051,7 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     const on = usable(rt, id);
     const name = labelOf(rt, id);
     const values = targets.map((_, k) => valueOfTarget(k));
-    const u = values.map((v) => fractionOf(s, v ?? s.lo));
+    const u = values.map((v) => fractionOf(s, toReal(v ?? s.lo) as number));
     thumbs.forEach((thumb, k) => {
       const v = values[k] ?? null;
       const text = v === null ? "" : shownNumber(rt, targetType(rt, targets[k]!), v);
@@ -2057,14 +2071,17 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
   // A range slider's low thumb stops at the high one, and the high one at the low one. When the
   // containers of the other target hold different values, the thumb stops at the nearest of them,
   // so that LOW is never above HIGH in any container.
-  const kept = (k: number, v: number): number => {
+  const kept = (k: number, v: Exact): Exact => {
     if (!ranged) return v;
-    return k === 0 ? Math.min(v, ...valuesOfTarget(1)) : Math.max(v, ...valuesOfTarget(0));
+    const x = toReal(v) as number;
+    const at = k === 0 ? Math.min(x, ...valuesOfTarget(1)) : Math.max(x, ...valuesOfTarget(0));
+    return at === x ? v : at;
   };
-  const write = (k: number, v: number) => {
+  const write = (k: number, v: Exact) => {
     // A held thumb becomes a writer at its first change of value (the author, 2026-11-12), so a
     // press where the thumb stands writes nothing.
-    if (kept(k, v) !== valueOfTarget(k)) jumpTo(rt, scheduler, part, obj, targets[k]!, kept(k, v));
+    const now = valueOfTarget(k);
+    if (now === null || !equal(kept(k, v), standing(scale(), now))) jumpTo(rt, scheduler, part, obj, targets[k]!, kept(k, v));
     refresh();
   };
   const along = (e: PointerEvent): number => {
@@ -2097,7 +2114,8 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
   thumbs.forEach((thumb, k) =>
     thumb.addEventListener("keydown", (e) => {
       const move = thumbKey(e.key);
-      if (move === null || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Alt, Control and Meta keep only the arrow keys from a thumb (Rule control-keys).
+      if (move === null || (typeof move === "number" && (e.altKey || e.ctrlKey || e.metaKey))) return;
       e.preventDefault();
       if (!usable(rt, id)) return;
       const s = scale();
@@ -2183,15 +2201,15 @@ export class MtpDial extends MtpPart {
     this.replaceChildren(wrap);
 
     // The target's value, or null while its containers hold different values.
-    const shown = (): number | null => sharedNumber(rt, target, lo);
+    const shown = (): Exact | null => sharedNumber(rt, target, lo);
     // A dial that shows no value steps from the start of the ring, as a slider does.
-    const now = (): number => shown() ?? lo;
+    const now = (): Exact => shown() ?? lo;
     let held = false;
     let ticksShown = "";
     this.refresh = () => {
       const s = scale();
       const v = shown();
-      const f = fractionOf(s, v ?? lo);
+      const f = fractionOf(s, toReal(v ?? lo) as number);
       const [x, y] = onRing(f);
       thumb.style.left = `${50 + x}%`;
       thumb.style.top = `${50 + y}%`;
@@ -2215,8 +2233,10 @@ export class MtpDial extends MtpPart {
       label.follow();
       this.pageState({ inactive: !activeOf(rt, id), held });
     };
-    const write = (v: number) => {
-      jumpTo(rt, scheduler, this, obj, target, v);
+    const write = (v: Exact) => {
+      // As on a slider, a move that leaves the thumb where it stands writes nothing.
+      const now = shown();
+      if (now === null || !equal(v, now)) jumpTo(rt, scheduler, this, obj, target, v);
       this.refresh();
     };
     const turned = (e: PointerEvent): number => {
@@ -2323,9 +2343,9 @@ export class MtpNumberField extends MtpPart {
     this.replaceChildren(wrap);
 
     // The target's value, or null while its containers hold different values.
-    const shown = (): number | null => sharedNumber(rt, target, 0);
+    const shown = (): Exact | null => sharedNumber(rt, target, 0);
     // A field that shows no value steps from 0.
-    const now = (): number => shown() ?? 0;
+    const now = (): Exact => shown() ?? 0;
     const step = () => rt.value(id, "step") as number;
     // Whether the box holds text typed and not yet committed: it then shows that text.
     let dirty = false;
@@ -2368,7 +2388,7 @@ export class MtpNumberField extends MtpPart {
         field.removeAttribute("aria-valuenow");
         field.removeAttribute("aria-valuetext");
       } else {
-        field.setAttribute("aria-valuenow", String(v));
+        field.setAttribute("aria-valuenow", nowText(v));
         field.setAttribute("aria-valuetext", text);
       }
       const on = usable(rt, id);
@@ -2382,21 +2402,22 @@ export class MtpNumberField extends MtpPart {
       label.follow();
       this.pageState({ inactive: !activeOf(rt, id), held });
     };
-    const write = (v: number) => {
+    const write = (v: Exact) => {
       jumpTo(rt, scheduler, this, obj, target, v);
       this.refresh();
     };
+    // A value with n steps added to it.
+    const added = (v: Exact, n: number): Exact => sumOf(v, tidy(n * step(), step()), rt.core(type) === "int");
     const stepBy = (n: number) => {
       if (!usable(rt, id)) return;
       dirty = false;
-      const v = now();
-      write(tidy(v + n * step(), v, step()));
+      write(added(now(), n));
     };
     const commit = () => {
       if (!(field instanceof HTMLInputElement) || !dirty) return;
       const typed = field.value;
       dirty = false;
-      const v = parseNumber(typed);
+      const v = parseNumber(typed, rt.core(type) === "int");
       if (v !== null && usable(rt, id)) jumpTo(rt, scheduler, this, obj, target, v);
       this.refresh();
       const after = shown();
@@ -2434,6 +2455,7 @@ export class MtpNumberField extends MtpPart {
       const v0 = now();
       let last = 0;
       held = true;
+      this.refresh();
       hold(
         this,
         scheduler,
@@ -2443,7 +2465,7 @@ export class MtpNumberField extends MtpPart {
           const n = Math.trunc((m.clientX - x0) / SCRUB_PX) * (m.shiftKey ? 10 : 1);
           if (n === last) return;
           last = n;
-          write(tidy(v0 + n * step(), v0, step()));
+          write(added(v0, n));
         },
         () => {
           held = false;
@@ -2586,8 +2608,7 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
     const values = choices.map((c) => c.value());
     if (many) return chosenIn(list(), values).map((c, i) => c && shown[i]!);
     const now = sharedValue(rt, target);
-    const at = now === MIXED ? -1 : values.findIndex((v, i) => shown[i] && equal(v, now));
-    return values.map((_, i) => i === at);
+    return values.map((v, i) => now !== MIXED && shown[i]! && equal(v, now));
   };
   // A multi-select counts only the options that are shown, so the value of an option that is
   // not shown stays in the list after the chosen ones, as any value that is no option does.
@@ -2603,9 +2624,9 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
     scheduler.instant(part, howOf(obj, true), () =>
       rt.together(() => {
         for (const [h, attr] of containersOf(rt, target)) {
-          const now = rt.value(h, attr);
+          const now = rt.outside(h, attr);
           const held = Array.isArray(now) ? now : [];
-          if (!held.some((x) => equal(x, v))) rt.write(h, attr, toggled(i, held));
+          if (!held.some((x) => equal(x, v))) rt.writeOutside(h, attr, toggled(i, held));
         }
       }),
     );
@@ -2822,6 +2843,9 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
     paint = (on, picked) => {
       marks.forEach((m, i) => {
         m.disabled = !on;
+        // Of the radio buttons with one name only one is checked, so when several options have the
+        // value of the target, each of them has a name of its own.
+        if (!many) m.name = picked[i] && picked.indexOf(true) !== i ? `${name}-${i}` : name;
         m.checked = picked[i]!;
       });
     };

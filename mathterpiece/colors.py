@@ -211,15 +211,6 @@ def light_dark(a: str, b: str) -> str:
     return la if la == db else f"{LIGHT_DARK}{la}, {db})"
 
 
-def same(a: object, b: object) -> bool:
-    """Equality of colors: two strings that both name colors are equal if the colors are."""
-    if isinstance(a, str) and isinstance(b, str) and a != b:
-        ca, cb = parse_color(a), parse_color(b)
-        if ca is not None and cb is not None:
-            return ca == cb
-    return a == b
-
-
 def channels(color: str) -> list[float]:
     """The channels r, g, b and a of a color with one value, each a real from 0 to 1 (Rule
     color-channel-values)."""

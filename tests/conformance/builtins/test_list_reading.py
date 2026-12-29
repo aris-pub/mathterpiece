@@ -1,5 +1,6 @@
 """Conformance tests of the rule list-reading (docs/spec/builtins.md)."""
 
+from ..live import live
 from ._shared import (
     XS,
     Fraction,
@@ -61,12 +62,14 @@ class TestHasAndIndex:
         [
             ("(index {5 6 7} 7)", 2),
             ("(index {5 6 5} 5)", 0),
-            ("(index {5 6 7} 9)", None),
             ("(index {{1 2} {3}} {3})", 1),
         ],
     )
     def test_index(self, expr, expected):
         assert value(f"(int|none v {expr})", "v") == expected
+
+    def test_index_of_what_is_not_there(self):
+        assert live("(list[int] xs {5 6 7}) (int|none v (index xs 9))")["v"] is None
 
     def test_the_type_of_index_includes_none(self):
         has_type(K, f"(index {XS} 2)", "int|none")

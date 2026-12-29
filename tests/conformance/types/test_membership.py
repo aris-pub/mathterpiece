@@ -135,7 +135,7 @@ class TestAKnownValue:
         assert value(CONSTS + f"(bool v {test})", "v") is expected
 
     def test_in_each_copy_of_a_foreach(self):
-        d = mtpc("(foreach k {1.0 1.5} (bool @'v-{(* 2 k)}-{k}' (is k int)))")
+        d = mtpc("(foreach k {1.0 1.5} (bool @'v-{(round (* 2 k))}' (is k int)))")
         values = [v for o in d["objects"] for k, v in o["value"].items() if k != "type"]
         assert values == [True, False]
 
