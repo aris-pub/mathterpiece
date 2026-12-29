@@ -16,16 +16,8 @@ def fault(number: int, what: str):
     return pytest.mark.xfail(strict=True, reason=f"FAULT values-{number}: {what}")
 
 
-def case(*values, n: int, what: str):
-    return pytest.param(*values, marks=fault(n, what))
-
-
-NEGATIVE = "the page divides by a negative int or ratio and holds 10^150"
-
-
 @rule("number-types", "operators", "same-value-at-both-times")
 class TestExactDivision:
-    @fault(1, NEGATIVE)
     @pytest.mark.parametrize(
         "a, b",
         [(1, -2), (-1, -2), (0, -3), (Fraction(1, 2), Fraction(-2, 3)), (Fraction(1, 2), -3)],
@@ -33,7 +25,6 @@ class TestExactDivision:
     def test_by_a_negative_number(self, a, b):
         assert drawn("(/ a b)", "ratio|none", a=number(a), b=number(b)) == Fraction(a) / b
 
-    @fault(1, NEGATIVE)
     def test_a_negative_int_to_a_negative_odd_power(self):
         k, j = number(-3), number(-1)
         assert drawn("(^ k j)", "ratio|none", k=k, j=j) == Fraction(-1, 3)
@@ -79,7 +70,6 @@ class TestPowersOfRatios:
 
 @rule("number-result-types", "same-value-at-both-times")
 class TestComplexPowers:
-    @fault(3, "the page stops with an error at the 100th power of a complex, after 27 s")
     def test_a_large_whole_power(self):
         # (1 + i)^2 is 2i, so (1 + i)^100 is (2i)^50, which is -2^50.
         assert drawn("(^ z n)", "complex|none", z=("complex", "1+1i"), n=("int", "100")) == -(2**50)
@@ -102,7 +92,6 @@ class TestComplexPowers:
         z = ("complex", f"{z.real}{sign}{abs(z.imag)}i")
         assert both("(^ z n)", "complex|none", z=z, n=number(n)) == (exact, exact)
 
-    @fault(4, "0 as a complex to the power 0 is none")
     def test_0_to_the_power_0_is_not_none(self):
         # The row for ^ lists 0 to a negative power, and 0 is not negative.
         z, n = ("complex", "0+0i"), ("int", "0")
