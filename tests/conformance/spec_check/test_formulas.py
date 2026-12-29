@@ -60,6 +60,11 @@ class TestLetAndForeachInAFormula:
 
 @rule("formula-terms", "name-characters")
 class TestNamesOfTerms:
+    @rule("terms")
+    @pytest.mark.parametrize("name", ["3", "'a'", "q"])
+    def test_a_form_names_a_term_of_the_formula(self, name):
+        compile_error(rf"(real q 1) (formula f $'\term{{a}}{{x}}' (term {name} 'y'))")
+
     @pytest.mark.parametrize("name", ["1a", "a b", "a_", "true"])
     def test_a_text_that_is_no_name(self, name):
         rejected(rf"(formula f $'\term{{{name}}}{{x}}')")

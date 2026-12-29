@@ -2787,6 +2787,9 @@ class _Prover:
             s = node.items[1]
             text = self.evaluate_in(s, self.with_lets(s, {}))
             return text if isinstance(text, str) else None
+        if isinstance(node, Name) and len(node.parts) == 1:
+            # A name that the resolve step left, since the prove step declares the terms.
+            return node.parts[0]
         return getattr(node, "text", None)
 
     def marked_terms(self, node: Form) -> dict:
@@ -2825,6 +2828,12 @@ class _Prover:
         seen: set = set()
         for x, name in self.term_copies(node):
             label = _label(x)
+            if name not in marks:
+                self.fail(
+                    f"a {label} in a formula names a term that the string of the formula marks",
+                    x.items[1],
+                    rules=("terms",) if label == "term" else ("term-exists", "exists-when"),
+                )
             if (label, name) in seen:
                 self.fail(
                     f"the term {name} has two {label} forms",
