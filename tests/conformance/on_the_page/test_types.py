@@ -419,3 +419,89 @@ class TestARangeThatMayBeNone:
         page = live(f"{declared} (int n (let ((xs {call})) xs.length))")
         page["g"] = written
         assert page["n"] == count
+
+
+@rule("mtpc-values")
+class TestAValueOfAUnion:
+    """Each value of a union, as a free value, a const one and one worked out while drawing."""
+
+    @pytest.mark.parametrize(
+        ("type_", "value", "held"),
+        [
+            ("real|string", "'a'", "a"),
+            ("real|string", "2.5", 2.5),
+            ("real|string|none", "none", None),
+            ("string|color", "'red'", "red"),
+            ("string|color", "#'red'", "#ff0000ff"),
+            ("real|bool", "true", True),
+            ("real|point", "[1 2]", [1, 2]),
+            ("real|list[real]", "{1 2}", [1, 2]),
+            ("list[real|string]", "{1 'a'}", [1, "a"]),
+        ],
+    )
+    def test_is_held_however_it_is_given(self, type_, value, held):
+        page = live(
+            f"(bool on true) ({type_} a {value}) ({type_} b const@{value})"
+            f" ({type_} c (if on {value} {value}))"
+        )
+        assert page.values("a", "b", "c") == [held] * 3
+
+
+@rule("point-arithmetic")
+class TestPointArithmetic:
+    @pytest.mark.parametrize(
+        ("call", "held"),
+        [
+            ("(/ p 2)", [1, 3]),
+            ("(* p 2)", [4, 12]),
+            ("(* 2 p)", [4, 12]),
+            ("(+ p q)", [3, 5]),
+            ("(- p q)", [1, 7]),
+            ("(- p)", [-2, -6]),
+            ("(+ (/ p 2) [1 1])", [2, 4]),
+            ("(* 0.5 (+ p q))", [1.5, 2.5]),
+        ],
+    )
+    def test_known_and_while_drawing(self, call, held):
+        assert live(f"(point p const@[2 6]) (point q const@[1 -1]) (point v {call})")["v"] == held
+        page = live(f"(point p [0 0]) (point q [1 -1]) (point v {call})")
+        page["p"] = [2, 6]
+        assert page["v"] == held
+
+
+@rule("membership")
+class TestMembershipOfNumbers:
+    @pytest.mark.parametrize(
+        ("value", "int_", "ratio"), [("2.5", False, True), ("2.0", True, True), ("-3", True, True)]
+    )
+    def test_known_and_while_drawing(self, value, int_, ratio):
+        src = "(bool a (is k int)) (bool b (is k ratio)) (bool c (is k real))"
+        assert live(f"(real k const@{value}) {src}").values("a", "b", "c") == [int_, ratio, True]
+        page = live(f"(real k 0.5) {src}")
+        page["k"] = float(value)
+        assert page.values("a", "b", "c") == [int_, ratio, True]
+
+
+@rule("mtpc-exists")
+@rule("foreach-bounded-length")
+class TestControlsInCopiesThatMayNotExist:
+    def test_a_button_acts_only_while_its_copy_exists(self):
+        page = live(
+            "(int n 2 (>= 0) (<= 4)) (real k 0) (foreach i n (button @'b-{i}' (jump k (+ i 5))))"
+        )
+        assert [page.exists(f"b-{i}") for i in range(4)] == [True, True, False, False]
+        page.press("b-1")
+        assert page["k"] == 6
+        page.press("b-3")
+        assert page["k"] == 6
+        page["n"] = 4
+        page.press("b-3")
+        assert page["k"] == 8
+
+
+@rule("priorities")
+class TestAPriority:
+    def test_is_known_when_compiling(self):
+        src = "(int p P (>= 1) (<= 9)) (real k 0) (button b (jump k 1) (priority p))"
+        live(src.replace("P", "const@7"))
+        compile_error(src.replace("P", "7"))

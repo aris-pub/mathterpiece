@@ -649,6 +649,18 @@ def _reads_container(node: Node, decls, bound: frozenset = frozenset()) -> bool:
     return False
 
 
+def _parameters_of_fns(node: Node) -> set[int]:
+    """The keys of the parameters of each fn inside an expression, which the expression does not
+    read from outside."""
+    return {
+        d.decl
+        for x in _walk_nodes(node)
+        if _label(x) == "fn" and len(x.items) > 2
+        for d in _walk_nodes(x.items[1])
+        if isinstance(d, Def)
+    }
+
+
 def _literal_value(node: Node):
     if isinstance(node, (IntLit, RealLit)):
         return node.value
@@ -3039,6 +3051,13 @@ class _Prover:
                         expected = union(expected, NONE)
                     expected = self.unless_checked(expected, x.items[1])
                     self.check(values[0], expected, x.items[1], f"the argument {label}")
+                if label == "priority" and not self.compile_time(x.items[1]):
+                    # The .mtpc holds the int of a priority (Rule mtpc-writers).
+                    self.fail(
+                        "the priority of a writer is known when compiling",
+                        x.items[1],
+                        rules=("priorities", "known-when-compiling"),
+                    )
                 if kind in TRACKS and label in ("step", "ticks") and values:
                     self.above_0(x.items[1], values[0], label, kind)
             else:
@@ -3542,8 +3561,9 @@ class _Prover:
         of a function, a let name or the name of a foreach, so that a variable with it is bound or
         const (Rule variables). With params, a parameter counts as a container too, as it does in a
         rec that a function makes."""
+        own = _parameters_of_fns(node)
         for x in _walk_nodes(node):
-            if not isinstance(x, Ref) or x.decl in seen:
+            if not isinstance(x, Ref) or x.decl in seen or x.decl in own:
                 continue
             d = self.decls.get(x.decl)
             inner = None
@@ -3726,11 +3746,10 @@ class _Prover:
                         if p.items[1].decl in self.const_params and _label(d) != "const":
                             self.known_argument(d, self.decls[p.items[1].decl].text)
                         if any(
-                            isinstance(x, Ref)
-                            and self.decls.get(x.decl) is not None
-                            and self.decls[x.decl].kind == "variable"
-                            and x.decl not in self.values
-                            for x in _walk_nodes(d)
+                            self.decls.get(k) is not None
+                            and self.decls[k].kind == "variable"
+                            and k not in self.values
+                            for k in set().union(*self.names_read(d))
                         ):
                             self.fail(
                                 "the default of a parameter is known when compiling",
@@ -4209,12 +4228,13 @@ class _Prover:
     def names_read(self, s: Node) -> tuple[set[int], set[int]]:
         """The keys of the names that an expression reads, and of those that it reads only
         through the let names among them."""
-        direct = {x.decl for x in _walk_nodes(s) if isinstance(x, Ref)}
+        direct = {x.decl for x in _walk_nodes(s) if isinstance(x, Ref)} - _parameters_of_fns(s)
         indirect: set[int] = set()
 
         def visit(key: int) -> None:
+            own = _parameters_of_fns(self.let_values[key])
             for x in _walk_nodes(self.let_values[key]):
-                if isinstance(x, Ref) and x.decl not in indirect:
+                if isinstance(x, Ref) and x.decl not in indirect | own:
                     indirect.add(x.decl)
                     if x.decl in self.let_values:
                         visit(x.decl)
@@ -5717,11 +5737,27 @@ class _Prover:
             # A call known in the prove step that goes deeper than the limit is an error where it
             # is written, whatever the form around it (Rule call-depth-limit).
             self.known(node)
+        t = self.with_known_value(node, t)
         # The type of each node as proved, with the ranges of a narrowed branch, which the
         # lower step reads back instead of proving the node again. The node is kept with its
         # type, so that its id names no other node later.
         self.node_types[id(node)] = (node, t)
         return t
+
+    def with_known_value(self, node: Node, t: Type) -> Type:
+        """The type of an item, a let or a call of an fn with the range of its value when that is
+        known (Rule ranges). The other expressions have it from the ranges of their parts."""
+        if not isinstance(node, Form) or not node.items or _number(t) not in (0, 1, 2):
+            return t
+        if _label(node) not in (".", "let") and _label(node.items[0]) != "fn":
+            return t
+        r = _rng(t)
+        if r is not None and Fraction(r[0]) == Fraction(r[1]):
+            return t
+        v = self.known(node)
+        if v is NOT_KNOWN or not _is_plain_number(v) or isinstance(_strip(t), Modular):
+            return t
+        return _ranged(_strip(t), (v, v))
 
     def type_seen(self, node: Node) -> Type | None:
         """The type of a node that the prove step has found already, or None."""

@@ -1684,7 +1684,8 @@ export class Runtime {
       case "int":
         return Number.isInteger(x) || typeof x === "bigint";
       case "ratio":
-        return isBig(x) || Number.isInteger(x) || (number && ["int", "ratio"].includes(this.core(from) as string));
+        // Each binary64 number is a fraction, so every real is in ratio, as the compiler has it.
+        return number;
       case "real":
         return number;
       case "complex":

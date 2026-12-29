@@ -148,6 +148,8 @@ export function times(xs: unknown[]): unknown {
 }
 
 function divide(a: unknown, b: unknown): unknown {
+  // A point divided by a number, part by part (docs/spec/builtins.md, rule list-arithmetic).
+  if (Array.isArray(a)) return a.map((x) => divide(x, b));
   if (isComplex(a, b)) {
     const x = complex(a);
     const y = complex(b);

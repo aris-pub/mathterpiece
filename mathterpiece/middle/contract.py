@@ -502,6 +502,7 @@ class Contract:
             own["formula"] = self.expr(o.data["shown"])
         else:
             attrs, own, parent = self.writer(o)
+        attrs.pop("exists", None)
         exists = self.exists(o)
         if exists is not None:
             own["exists"] = exists
@@ -940,7 +941,9 @@ def _members(t: old.Type) -> list:
         return list(t.members)
     if isinstance(t, old.Maybe):
         return [*(m for m in _members(t.inner) if m != old.NONE), old.NONE]
-    if isinstance(t, old.Refine) and isinstance(t.base, (old.Maybe, old.Tagged)):
+    if isinstance(t, old.Refine) and (
+        isinstance(t.base, (old.Maybe, old.Tagged)) or getattr(t.base, "union", None) is not None
+    ):
         return _members(t.base)
     return [t]
 

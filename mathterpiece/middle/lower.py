@@ -2859,7 +2859,15 @@ class _Lowerer:
                 self.evaluator.object_name = saved
             if isinstance(text, str):
                 return self.expr(self.written_name(text, node), env)
-        if label == "if":
+        if label == "if" and len(items) == 4:
+            try:
+                test = self.known(items[1], env)
+            except NotKnown:
+                test = None
+            if isinstance(test, bool):
+                # Only the branch taken is written, since the other may name what is not there
+                # (Rule known-condition-takes-one-branch).
+                return self.expr(items[2 if test else 3], env)
             parts = [self.expr(x, env) for x in items[1:4]]
             if len(parts) == 3 and parts[1].type == parts[2].type == old.FONT:
                 # The prove step gives a font with no name no type.

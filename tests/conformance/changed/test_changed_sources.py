@@ -26,7 +26,7 @@ CHANGES, RUNS = 1000, 20
 def sources() -> list[str]:
     """The sources that the conformance tests hold as strings of one line."""
     found = set()
-    for f in sorted((HERE / "conformance").rglob("test_*.py")):
+    for f in sorted(HERE.rglob("test_*.py")):
         for m in re.finditer(r'"((?:\(|doc@)[^"\n]{8,200})"', f.read_text(encoding="utf-8")):
             text = m[1].replace("\\\\", "\\").replace("\\'", "'")
             # A foreach over a count of many digits makes that many copies.
