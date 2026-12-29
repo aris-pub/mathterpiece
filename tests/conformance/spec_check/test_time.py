@@ -369,12 +369,29 @@ class TestAnimationParameters:
     def test_a_parameter_that_is_a_number(self):
         compile_error("(real k 0) (animation an ((real x)) (jump x 1)) (button go (an k))")
 
-    @fault(
-        "figures-9: a movement writes to the x of a parameter that is a point, and "
-        "so to the variable that is its argument"
-    )
     def test_the_x_of_a_parameter_that_is_a_point(self):
         compile_error("(point p [0 0]) (animation an ((point x)) (jump x.x 1)) (button go (an p))")
+
+    @pytest.mark.parametrize(
+        "declared, parameter, movement",
+        [
+            ("(list[real] p {1 2})", "(list[real] x)", "(jump x[0] 1)"),
+            ("(list[point] p {[1 2]})", "(list[point] x)", "(jump x[0].y 1)"),
+            ("(color p #'red')", "(color x)", "(jump x.r 1)"),
+            ("(complex p 1i)", "(complex x)", "(in-order (wait 1) (jump x.re 1))"),
+            ("(point p [0 0])", "(point x)", "(jump x[1] 1)"),
+        ],
+    )
+    def test_a_part_of_a_parameter(self, declared, parameter, movement):
+        src = f"{declared} (animation an ({parameter}) {movement})"
+        compile_error(src)
+        compile_error(src + " (button go (an p))")
+
+    def test_an_attribute_of_a_shape_that_is_the_argument(self):
+        page = live("""(scene s (circle c) (rect d)) (animation an ((circle|rect w))
+        (at-once (jump w.pos.x 3) (jump w.opacity 0))) (button go (in-order (an c) (an d)))""")
+        page.press("go")
+        assert page.values("c.x", "d.x", "c.opacity") == [3, 3, 0]
 
 
 @rule("seed-parameters")

@@ -7168,16 +7168,26 @@ class _Prover:
                         rules=("drag-group-shift",),
                     )
 
+    def writes_parameter(self, target: Node) -> bool:
+        """Whether a target is a parameter of an animation, or a part of the point, the list or
+        the color that one holds, and no attribute of an object."""
+        while _label(target) == "." and len(target.items) == 3:
+            target = target.items[1]
+            t = _strip(without_none(self.expr(target)))
+            if t not in (POINT, COLOR, COMPLEX) and not isinstance(t, ListT):
+                return False
+        return (
+            isinstance(target, Ref)
+            and target.decl in self.animation_params
+            and target.decl not in self.seed_params
+        )
+
     def move(self, node: Form) -> None:
         """The value of the to of a move is of the type of its target, without its conditions
         (Rule expected-types)."""
         if len(node.items) < 2:
             return
-        if (
-            isinstance(node.items[1], Ref)
-            and node.items[1].decl in self.animation_params
-            and node.items[1].decl not in self.seed_params
-        ):
+        if self.writes_parameter(node.items[1]):
             # Rule animation-parameters: a parameter is a value, which no movement writes.
             self.fail(
                 "a movement writes to no parameter of its animation",
