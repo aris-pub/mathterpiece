@@ -748,6 +748,7 @@ def _empty_list(node: Node) -> Node | None:
         items = node.items[1:]
         if all(isinstance(x, NoneLit) for x in items):
             return node
+        # An empty list among its items, whose type _lacks_items finds missing.
     elif label == "if" and len(node.items) == 4:
         items = node.items[2:]
     elif label in ("let", "or?"):
@@ -4217,11 +4218,11 @@ class _Prover:
                             )
         return out
 
-    def has_items(self, t: Type, node: Node) -> None:
+    def has_items(self, t: Type, node: Node, alone: bool = False) -> None:
         """A list with no items, or only none items, has a type only where list[T] is expected
         (Rule form-types)."""
         found = _empty_list(node)
-        if found is not None and _lacks_items(t):
+        if found is not None and (alone or _lacks_items(t)):
             self.fail(
                 "a list with no items needs its type: write (as list[T] {})",
                 found,
@@ -6171,6 +6172,8 @@ class _Prover:
                     node,
                     rules=("form-types",),
                 )
+            # No list type is expected here, so a list next to it gives an empty one no type.
+            self.has_items(actual, node, alone=True)
             wanted = [
                 x
                 for k in (without_none(e).key, *without_none(e).also)
@@ -7954,7 +7957,7 @@ class _Prover:
                 continue
             if d.kind == "variable" and x.decl not in self.values:
                 return True
-            if d.kind in SHAPE_ATTRIBUTES or d.kind == "instance":
+            if d.kind in SHAPE_ATTRIBUTES or d.kind in ("instance", "record"):
                 return True
             if d.pos.line == 0 and d.text in ("rand", "rand-int", "choice", "shuffled"):
                 return True

@@ -488,6 +488,8 @@ class TestTypesOfExpressions:
             "(bool b (= {none} {none}))",
             "(func f ((bool b)) (if b {} {}))",
             "(let ((q {{} {}})) (real a 1))",
+            "(interface long (int length)) (var p long {})",
+            "(interface long (int length)) (var p long {'a' {{} 2.5} true})",
         ],
     )
     def test_an_empty_list_needs_an_expected_type(self, src):
@@ -520,6 +522,21 @@ class TestAUnionOnThePage:
     def test_a_folded_result_that_breaks_the_condition_is_none(self):
         src = "(func[nonneg|string|none] f ((real x)) x) (nonneg|string|none q (f -1))"
         assert live(src)["q"] is None
+
+    @pytest.mark.parametrize(
+        "decl, held",
+        [
+            ("((type-union (int (<= 3)) (int (>= 7))) v 8)", 8),
+            ("((type-union (string (one-of 'a')) (string (length 2))) v 'bc')", "bc"),
+            ("(list[list[int]|list[string]] v {{1} {'a'} {}})", [[1], ["a"], []]),
+            (
+                "(interface long (int length)) (var v long {'a' {1} {'a' {1} true}})",
+                ["a", [1], ["a", [1], True]],
+            ),
+        ],
+    )
+    def test_a_known_value_is_written_with_the_member_that_holds_it(self, decl, held):
+        assert live(decl)["v"] == held
 
     def test_a_string_goes_where_a_number_was(self):
         assert after("(nonneg|string v 5)", "(jump v 'x')")["v"] == "x"

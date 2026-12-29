@@ -972,27 +972,50 @@ def _is_empty(t: old.Type) -> bool:
 
 def _member_of(members: list, v) -> int:
     """The index of the member of a union that holds a value known when compiling."""
+    held = (i for i, m in enumerate(members) if _is_of(m, v) and _meets(m, v))
+    alike = (i for i, m in enumerate(members) if _is_of(m, v))
+    return next(held, next(alike, 0))
+
+
+def _is_of(m: old.Type, v) -> bool:
+    """Whether a value known when compiling is of a type, its conditions left out."""
     kind = v.kind if isinstance(v, old.KindedValue) else None
     v = v.value if isinstance(v, old.KindedValue) else v
+    core = _core(m)
+    if isinstance(v, list) and kind in (None, "list"):
+        # A union may hold lists of two types.
+        return isinstance(core, old.ListT) and all(
+            x is None or any(_is_of(t, x) for t in _members(core.item)) for x in v
+        )
+    if kind is not None:
+        return (core.name if isinstance(core, old.Prim) else "list") == kind
+    if isinstance(v, bool):
+        return core == old.BOOL
+    if isinstance(v, str):
+        return core == (old.COLOR if colors.is_color(v) else old.STRING)
+    if isinstance(v, tuple):
+        return core == old.POINT
+    if isinstance(v, (int, float, Fraction, complex)):
+        return core in old.NUMBERS
+    return not isinstance(core, (old.Prim, old.ListT))
 
-    def fits(m) -> bool:
-        core = _core(m)
-        if kind is not None:
-            return (core.name if isinstance(core, old.Prim) else "list") == kind
-        if isinstance(v, bool):
-            return core == old.BOOL
-        if isinstance(v, str):
-            looks = colors.is_color(v)
-            return core == (old.COLOR if looks else old.STRING)
-        if isinstance(v, tuple):
-            return core == old.POINT
-        if isinstance(v, list):
-            return isinstance(core, old.ListT)
-        if isinstance(v, (int, float, Fraction, complex)):
-            return core in old.NUMBERS
-        return not isinstance(core, (old.Prim, old.ListT))
 
-    return next((i for i, m in enumerate(members) if fits(m)), 0)
+def _meets(m: old.Type, v) -> bool:
+    """Whether a value of a type without its conditions meets them."""
+    v = v.value if isinstance(v, old.KindedValue) else v
+    tests = {
+        ">=": lambda c: v >= c,
+        ">": lambda c: v > c,
+        "<=": lambda c: v <= c,
+        "<": lambda c: v < c,
+        "one-of": lambda c: v in c,
+        "length": lambda c: len(v) == c,
+    }
+    while isinstance(m, old.Refine):
+        if not all(tests[c[0]](c[1]) for c in m.constraints if c[0] in tests):
+            return False
+        m = m.base
+    return True
 
 
 def _type_of(v) -> old.Type:
@@ -1005,6 +1028,9 @@ def _type_of(v) -> old.Type:
         numbers = [t for t in old.NUMBERS if t in items]
         if len(items) == len(numbers) and numbers:
             return old.ListT(numbers[-1])
+        if not items:
+            # Any item type holds the items of an empty list.
+            return old.ListT(old.INT)
         return old.ListT(items[0] if len(items) == 1 else old.Tagged(tuple(items)))
     if isinstance(v, tuple):
         return old.POINT

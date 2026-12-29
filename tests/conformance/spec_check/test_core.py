@@ -129,6 +129,11 @@ class TestABuiltNameHidesABuiltIn:
 
 @rule("foreach-bounded-length")
 class TestCopies:
+    def test_a_count_in_a_record_needs_an_upper_bound(self):
+        compile_error("(record r (int n 3)) (foreach i r.n (real @'v-{i}' i))")
+        src = "(record r (int n 2 (>= 0) (<= 4))) (foreach i r.n (real @'v-{i}' i))"
+        assert live(src).values("v-1", "v-2") == [1, None]
+
     def test_a_copy_that_comes_back_keeps_its_attributes(self):
         page = live(
             "(int n 3 (>= 0) (<= 5)) (scene s (foreach i n (circle @'c-{i}' (r 1))))"
