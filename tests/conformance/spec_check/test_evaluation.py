@@ -165,6 +165,11 @@ class TestZeroWithASign:
 
 @rule("same-value-at-both-times")
 class TestSmallThings:
+    def test_a_ratio_beside_a_list_of_reals_in_a_value_of_an_interface(self):
+        src = "(interface long (int length)) (var p long {'a' {1 k} 1/2})"
+        for form in ("const@", ""):
+            assert live(f"(real k {form}2.5) {src}")["p"] == ["a", [1, 2.5], Fraction(1, 2)]
+
     def test_the_sum_of_an_empty_list_of_complexes(self):
         xs = ("list[complex]", "(as list[complex] {})")
         folded, page = both("(fmt (sum xs))", "string", xs=xs)

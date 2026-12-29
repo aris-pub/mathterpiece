@@ -2835,6 +2835,11 @@ class _Prover:
         tex = self.known(node.items[2])
         return {m.name: m for m in marks_of(tex if isinstance(tex, str) else "")}
 
+    def term_form_fails(self, msg: str, label: str, node: Node) -> None:
+        if label == "term":
+            self.fail(msg, node, rules=("terms",))
+        self.fail(msg, node, rules=("term-exists", "exists-when"))
+
     def term_copies(self, node: Form):
         """The (term N …) and the (exists-when N C) of the body of a formula, each with the name N,
         with each let and foreach replaced by its items (Rule body-let-foreach)."""
@@ -2867,17 +2872,13 @@ class _Prover:
         for x, name in self.term_copies(node):
             label = _label(x)
             if name not in marks:
-                self.fail(
+                self.term_form_fails(
                     f"a {label} in a formula names a term that the string of the formula marks",
+                    label,
                     x.items[1],
-                    rules=("terms",) if label == "term" else ("term-exists", "exists-when"),
                 )
             if (label, name) in seen:
-                self.fail(
-                    f"the term {name} has two {label} forms",
-                    x,
-                    rules=("terms",) if label == "term" else ("term-exists", "exists-when"),
-                )
+                self.term_form_fails(f"the term {name} has two {label} forms", label, x)
             seen.add((label, name))
             if label == "exists-when":
                 continue

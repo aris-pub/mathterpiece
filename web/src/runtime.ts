@@ -1185,7 +1185,11 @@ export class Runtime {
 
   private compileForKind(t: Type, e: Expr): Compiled {
     // An int or a ratio stays exact where no real is expected, such as in a value of an interface.
-    if (this.isExact(e[1]) && !this.holdsNumber(t, "real") && !this.holdsNumber(t, "complex")) return this.compileExact(e);
+    if (this.isExact(e[1])) {
+      const c = this.core(t);
+      const members = typeof c === "object" && "tagged" in c ? c.tagged.map((m) => this.core(m)) : [c];
+      if (!members.includes("real") && !members.includes("complex")) return this.compileExact(e);
+    }
     const f = this.compile(e);
     if (this.core(t) === "complex" && this.core(e[1]) !== "complex") return (ctx) => asComplex(f(ctx));
     return this.holdsReals(t) && this.isExactList(e[1]) ? (ctx) => asReals(f(ctx)) : f;
