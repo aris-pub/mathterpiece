@@ -6,7 +6,7 @@ import { Tagged } from "./builtins.ts";
 import type { Expr, GroupParts, Guard, MoveParts, Target, Type } from "./doc.ts";
 import { toReal } from "./exact.ts";
 import { guarded } from "./guards.ts";
-import { type FnValue, Movement, type Runtime } from "./runtime.ts";
+import { type FnValue, Movement, type Runtime, itemOf } from "./runtime.ts";
 import { same } from "./same.ts";
 import { type Moves, along, jumps } from "./transitions.ts";
 
@@ -519,9 +519,9 @@ export class Player {
       .map((l, i) => ({ l, i }))
       .sort((a, b) => a.l.top - b.l.top || a.l.start - b.l.start || a.l.stage - b.l.stage || a.i - b.i)
       .map(({ l }) => l)
-      .flatMap((l) => (l.parts.target ?? []).map((target) => ({ l, target, key: `${target[0]}:${target[1] ?? ""}` })));
+      .flatMap((l) => (l.parts.target ?? []).flatMap((target) => this.coordinates(target).map(({ part, axis }) => ({ l, part, axis, key: `${part[0]}:${part[1] ?? ""}` }))));
     const out = new Map<string, [Target, unknown]>();
-    order.forEach(({ l, target, key }, i) => {
+    order.forEach(({ l, part, axis, key }, i) => {
       // A move with no to ends where it started, so it fixes no value of its own.
       if (l.parts.to === null) return;
       if (j === 0) {
@@ -529,8 +529,43 @@ export class Player {
         const later = order.slice(i + 1).some((n) => n.key === key && Math.abs(n.l.start - l.start) <= eps(l.start) && n.l.stage > l.stage);
         if (!later) return;
       }
-      out.set(key, [target, this.rt.evaluate(l.parts.to, l.locals)]);
+      for (const [k, [covered]] of [...out]) if (k === key || this.covers(part, covered)) out.delete(k);
+      const to = this.rt.evaluate(l.parts.to, l.locals);
+      // The state is written in the order in which the last moves start.
+      out.set(key, [part, axis !== null && Array.isArray(to) ? to[axis] : to]);
     });
     return [...out.values()];
+  }
+
+  /** A target that holds a point as its two coordinates, which are two containers
+   * (docs/spec/concurrency.md, rule target-containers), and any other target as it is. axis is the
+   * coordinate of the point. */
+  private coordinates([id, attr]: Target): { part: Target; axis: 0 | 1 | null }[] {
+    const two = (x: string, y: string): { part: Target; axis: 0 | 1 | null }[] => [
+      { part: [id, x], axis: 0 },
+      { part: [id, y], axis: 1 },
+    ];
+    if (attr === "pos") return two("x", "y");
+    if (attr === "shift") return two("shift-x", "shift-y");
+    const isPoint = (a: string | null) => {
+      const t = this.rt.typeOf(id, a);
+      return t !== undefined && this.rt.core(t) === "point";
+    };
+    const item = itemOf(attr);
+    if (item === null) return isPoint(attr) ? two(`${attr ?? ""}[0]`, `${attr ?? ""}[1]`) : [{ part: [id, attr], axis: null }];
+    const [held, keys] = item;
+    // The indexes -2 and -1 of a point are its x and its y.
+    const k = keys.length === 1 && typeof keys[0] === "number" && isPoint(held) ? (keys[0] + 2) % 2 : null;
+    return [{ part: [id, k === null ? attr : `${held ?? ""}[${k}]`], axis: null }];
+  }
+
+  /** Whether a write to a whole list replaces what a write to another target wrote: to an item of
+   * it, or to the position of the polyline or the polygon whose points it holds. */
+  private covers([id, attr]: Target, [other, part]: Target): boolean {
+    if (id !== other || itemOf(attr) !== null) return false;
+    const item = itemOf(part);
+    if (item !== null) return item[0] === attr;
+    const kind = this.rt.objects[id]!.kind;
+    return attr === "points" && (kind === "polyline" || kind === "polygon") && (part === "x" || part === "y");
   }
 }

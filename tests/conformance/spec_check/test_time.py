@@ -386,7 +386,8 @@ class TestSeedParameters:
 
 
 def play(*steps: str, more: str = "", head: str = "play") -> str:
-    scene = "(scene s (circle o)) (point q [0 0])"
+    scene = "(scene s (circle o) (line ln) (polyline pl (points {[0 0] [2 0]})))"
+    scene += " (point q [0 0]) (list[real] xs {0 0})"
     return f"{REALS}{scene} ({head} p (in-order {' '.join(steps)}) {more})"
 
 
@@ -433,10 +434,6 @@ class TestStates:
         page.wait(2, 0.25)
         assert self.states(page) == [2, False]
 
-    @fault(
-        "figures-1: a state holds the pos and the x of a shape as two values, so the "
-        "step is 0 once the play has ended"
-    )
     @pytest.mark.parametrize(
         "steps",
         [
@@ -445,6 +442,11 @@ class TestStates:
             (move("o.shift", "[1 1]"), move("o.shift-y", "5")),
             (move("q", "[1 1]"), move("q.x", "5")),
             (move("q.y", "1"), move("q", "[5 5]")),
+            (move("q[-2]", "1"), move("q", "[5 5]")),
+            (move("ln.from", "[1 1]"), move("ln.from.y", "5")),
+            (move("ln.pos", "[1 1]"), move("ln.x", "5")),
+            (move("xs[0]", "1"), move("xs", "{5 6}")),
+            (move("pl.x", "3"), move("pl.points", "{[0 0] [0 1]}")),
         ],
     )
     def test_a_point_and_one_coordinate_of_it(self, steps):
@@ -453,7 +455,6 @@ class TestStates:
         page.wait(2.5, 0.25)
         assert self.states(page) == [2, False]
 
-    @fault("figures-2: setting a state writes the pos of step 2 after the x of step 3")
     def test_the_last_movement_to_start_sets_the_value(self):
         steps = (move("o.x", "1"), move("o.pos", "[5 5]"), move("o.x", "9"), move("a", "1"))
         page = live(play(*steps, head="stepper"))
