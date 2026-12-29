@@ -763,6 +763,8 @@ class _Prover:
         self.in_body = 0
         self.evaluator = None
         self.in_page = 0
+        # The duration that the movement group around an expression gives to a move with none.
+        self.group_duration = 0
         # The view whose body is being proved.
         self.view: Form | None = None
         # Each attribute that a declaration sets, by the key of the object and the label.
@@ -5397,10 +5399,15 @@ class _Prover:
         a, b = self.known(then), self.known(other)
         if not (isinstance(a, tuple) and isinstance(b, tuple)):
             return
-        if a[:1] == b[:1] == ("movement",) and a[1] != b[1]:
+        if not a[:1] == b[:1] == ("movement",):
+            return
+        # A move with no duration of its own has that of the group around it (Rule
+        # movement-defaults).
+        first, second = (v[1] if v[3] else self.group_duration for v in (a, b))
+        if first != second:
             self.fail(
                 "the two branches of an if whose test is known only while drawing last the same"
-                f" time, not {_seconds(a[1])} and {_seconds(b[1])} seconds",
+                f" time, not {_seconds(first)} and {_seconds(second)} seconds",
                 then,
                 rules=("known-durations",),
             )
@@ -5913,7 +5920,13 @@ class _Prover:
     # Expressions.
 
     def expr(self, node: Node) -> Type:
-        t = self._expr(node)
+        around = self.group_duration
+        if _label(node) == "with-lag":
+            self.group_duration = self.given_duration(node)
+        try:
+            t = self._expr(node)
+        finally:
+            self.group_duration = around
         if (
             isinstance(node, Form)
             and node.items
@@ -5930,6 +5943,14 @@ class _Prover:
         # type, so that its id names no other node later.
         self.node_types[id(node)] = (node, t)
         return t
+
+    def given_duration(self, group: Form):
+        """The duration that the defaults of a movement group give to a member with none of its own
+        (Rule movement-defaults)."""
+        given = next((x for x in group.items[1:] if _label(x) == "defaults"), Form(()))
+        own = next((d for d in given.items[1:] if _label(d) == "duration"), None)
+        known = self.known(own.items[1]) if own is not None and len(own.items) == 2 else 0
+        return 0 if known is NOT_KNOWN else known
 
     def with_known_value(self, node: Node, t: Type) -> Type:
         """The type of an item, a let or a call of an fn with the range of its value when that is

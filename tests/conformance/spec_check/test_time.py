@@ -308,6 +308,18 @@ class TestMovementsAtOnce:
             accepted(src.format(f"{first}.opacity", f"{second}.opacity"))
 
 
+@rule("movements-at-once", "movement-names", "animation-movements")
+class TestTheLagOfAMemberWithAName:
+    @pytest.mark.parametrize("member", ["late", "(an)", "(an2 0.5)", "(if t late late)"])
+    def test_a_lag_of_its_own(self, member):
+        src = REALS + "(movement late {0} (to 2) (duration 1) (lag 0.5)) "
+        src += "(animation an () (move {0} (to 2) (duration 1) (lag 0.5))) "
+        src += "(animation an2 ((nonneg q)) (move {0} (to 2) (duration 1) (lag q))) "
+        src += f"(button go (in-order (move a (to 1) (duration 1)) {member}))"
+        compile_error(src.format("a"))
+        assert timeline(src.format("b"), "a b", 0.75, 2) == [[0, 0], [0.75, 0.5], [1, 2]]
+
+
 @rule("known-durations")
 class TestKnownDurations:
     @pytest.mark.parametrize("rounds", ["n", "(if t 1 2)"])
@@ -566,12 +578,6 @@ class TestStepperInputs:
         assert page.values("a", "b") == near([2.8, 1])
 
 
-NAMED = fault(
-    "figures-10: a named movement that takes its duration from the defaults of a group counts as "
-    "0 seconds in the duration of that group"
-)
-
-
 @rule("movement-duration")
 class TestMovementDuration:
     @pytest.mark.parametrize(
@@ -580,20 +586,26 @@ class TestMovementDuration:
             ("(with-lag (wait 1) (wait 1) (wait 1))", 2),
             ("(with-lag (wait 10) (wait 1 LAG0))", 10),
             ("(with-lag (rounds 3) (wait 1) (wait 1))", 4.5),
-            pytest.param("(in-order (defaults (duration 3)) grow grow)", 6, marks=NAMED),
-            pytest.param("(in-order (defaults (duration 3)) grow (wait 1))", 4, marks=NAMED),
+            ("(in-order (defaults (duration 3)) grow grow)", 6),
+            ("(in-order (defaults (duration 3)) grow (wait 1))", 4),
             ("(in-order (rounds 2) (at-once (rounds none) (wait 1)))", None),
             ("(in-order (wait 1) (move none (duration 1) (lag 3)))", 4),
             ("(at-once)", 0),
+            ("(in-order (defaults (duration 3)) late (wait 1))", 4),
+            ("(in-order (wait 1) late)", 1),
+            ("(in-order (wait 2) late (wait 3))", 4),
+            ("(in-order (defaults (duration 3)) (if t grow (move b (to 1))))", 3),
+            ("(in-order (defaults (duration 3)) (if t grow (move b (to 1) (duration 3))))", 3),
+            ("(in-order (defaults (duration 3)) (let ((q 1)) (at-once grow)))", 0),
         ],
     )
     def test_the_duration_of_a_group(self, movement, seconds):
         movement = movement.replace("(wait 1 LAG0)", "(move none (duration 1) (lag 0))")
-        src = f"{REALS}(movement grow a (to 2)) (real|none e (. {movement} 'duration')) "
+        named = "(movement grow a (to 2)) (movement late c (to 2) (lag 0.5))"
+        src = f"{REALS}{named} (real|none e (. {movement} 'duration')) "
         page = live(src + "(real f grow.duration)")
         assert page.values("e", "f") == [seconds, 0]
 
-    @NAMED
     def test_the_rounds_of_a_group_whose_defaults_set_the_duration(self):
         # Each round lasts 1 second, by the defaults, so the group may repeat.
         group = "(in-order (rounds 2) (defaults (duration 1)) grow (jump a 0))"
@@ -604,6 +616,18 @@ class TestMovementDuration:
         page.press("go")
         page.wait(1.5, 0.25)
         assert page["a"] == near(1)
+
+
+@rule("known-durations")
+class TestTwoBranchesOfAnIf:
+    def test_the_duration_that_the_group_gives(self):
+        named = "(movement grow a (to 2))"
+        group = "(button go (in-order (defaults (duration 3)) (if t {} {})))"
+        accepted(REALS + named + group.format("grow", "(move b (to 1) (duration 3))"))
+        compile_error(REALS + named + group.format("grow", "(jump b 1)"))
+        compile_error(REALS + named + group.format("(jump b 1)", "(move b (to 1))"))
+        inside = group.format("(at-once grow)", "(jump b 1)")
+        accepted(REALS + named + inside)
 
 
 @rule("play-labels")

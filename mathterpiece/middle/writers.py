@@ -1660,9 +1660,9 @@ class _Writers:
                     result = self.timeline(
                         m, inner if _label(m) != "with-lag" else {}, stand_in, args
                     )
-                    own = _named(m.items[1:], "lag") if isinstance(m, Form) else None
-                    own = own or inner.get("lag")
-                    lag = Fraction(1, 2) if own is None else self.time(own.items[1], args)
+                    own = self.own_lag(m, args)
+                    own = inner["lag"].items[1] if own is None and "lag" in inner else own
+                    lag = Fraction(1, 2) if own is None else self.time(own, args)
                     found[here] = (self.in_each_copy(result, names), lag)
                 finally:
                     self.copy = outside
@@ -1708,6 +1708,25 @@ class _Writers:
             for a, b, w, move in each
         ]
         return entries, rounds * length
+
+    def own_lag(self, node: Node, args: dict) -> Node | None:
+        """The lag of a member of a movement group, also of one written as the name of a movement,
+        as a use of an animation, whose body it is, or as an if, or None when it has none."""
+        if self.is_use(node):
+            body = [x for x in self.animations[node.items[0].decl].items[3:] if _label(x) != "doc"]
+            given = self.given(node, args)
+            lag = self.own_lag(body[0], given) if len(body) == 1 else None
+            return _replaced(lag, given) if lag is not None else None
+        if isinstance(node, Ref) and node.decl in self.movements:
+            node = self.movements[node.decl]
+        if _label(node) == "if" and len(node.items) == 4:
+            taken = self.branch_taken(node, args)
+            if taken is not None:
+                return self.own_lag(taken, args)
+            first, second = (self.own_lag(x, args) for x in node.items[2:])
+            return first if first == second else None
+        named = _named(node.items[1:], "lag") if isinstance(node, Form) else None
+        return named.items[1] if named is not None else None
 
     def jump_to(self, previous: Node, m: Node, inner: dict) -> tuple | None:
         """The member m and the to of the member before it, when that member is a jump to the
