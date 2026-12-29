@@ -117,6 +117,8 @@ class Resolved:
 
 
 # The keywords of Rule keywords (docs/spec/lexical.md).
+# The heads of the conditions of a type (Rule constraints).
+LIMITS = frozenset({">=", ">", "<=", "<", "length", "one-of"})
 # The heads of the forms of the language that are expressions, and no named arguments.
 EXPRESSION_HEADS = frozenset(
     """if let fn is as or? rec name type-of list-of point-of color-of move with-lag""".split()
@@ -696,6 +698,14 @@ class _Resolver:
         head = _head(node)
         first = node.items[0]
         self.no_none_head(node)
+        if (
+            _head(first) == "type-apply"
+            and len(first.items) < 3
+            or (_head(first) == "." and len(first.items) != 3)
+        ):
+            raise CompileError(
+                "a type is written T[…], and a part (. X K)", node.pos, rules=("form-template",)
+            )
         if head in RAND_NAMES:
             # A call of a random function, which the file rand gives, is an expression.
             return self.expr(node, scope)
@@ -920,7 +930,12 @@ class _Resolver:
                 # A parameter of type rand-seed stands for the seed that is its argument (Rule
                 # seed-parameters).
                 self.seed_params.add(name.decl)
-            out.append(Form((type_, name, *default), p.pos))
+            # The conditions written after the name are conditions of the type.
+            limits = [x for x in default if _is_condition(x) and _head(x) in LIMITS]
+            if limits:
+                type_ = Form((type_, *limits), p.pos)
+            rest = [x for x in default if all(x is not y for y in limits)]
+            out.append(Form((type_, name, *rest), p.pos))
         return Form(tuple(out), node.pos)
 
     def arity(self, type_: Node) -> int | None:

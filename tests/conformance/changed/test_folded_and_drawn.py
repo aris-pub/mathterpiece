@@ -17,9 +17,10 @@ from .test_changed_sources import SOURCES
 from .test_same_meaning import NUMBER
 
 CHANGES, RUNS = 1500, 8
-# A random value depends on its place in the source, a formula holds its text, and the type of an
-# expression and the number of copies of a foreach may depend on what is known when compiling.
-LEFT_OUT = re.compile(r"rand|formula|type-of|foreach")
+# A random value depends on its place in the source, a formula holds its text, and a font that is
+# worked out while drawing is no object of its own. The type of an expression and the number of
+# copies of a foreach may depend on what is known when compiling.
+LEFT_OUT = re.compile(r"rand|formula|type-of|foreach|font_")
 
 
 def values(src: str) -> dict:

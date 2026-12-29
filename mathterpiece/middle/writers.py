@@ -1011,6 +1011,9 @@ class _Writers:
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
+        if label == "interface":
+            # Its items (T A) may name the type of a control.
+            return
         if label in WRITERS:
             self.writer(node, label)
             return

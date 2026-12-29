@@ -761,7 +761,9 @@ class Evaluator:
                 return args[0]
             if name == "*":
                 p = next(a for a in args if isinstance(a, tuple))
-                r = next(a for a in args if not isinstance(a, tuple))
+                r = next((a for a in args if not isinstance(a, tuple)), None)
+                if r is None or len(args) > 2:
+                    raise NotKnown
                 return (num.clamp(p[0] * _real(r)), num.clamp(p[1] * _real(r)))
             if name == "-" and len(args) == 1:
                 return (-args[0][0], -args[0][1])

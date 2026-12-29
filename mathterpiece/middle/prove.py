@@ -770,6 +770,8 @@ class _Prover:
         # The values of the foreach names in the copy that builds a name, by the key and
         # the name of the declaration.
         self.copy_values_of: dict[tuple, dict] = {}
+        # The keys of the names that an (as N) of a listener binds.
+        self.pointers: set[int] = set()
         # The attributes whose range is being worked out from their expressions.
         self.ranging: set[tuple] = set()
         # The declared type of each such attribute, by the read, which is that of its stand-in too.
@@ -927,7 +929,13 @@ class _Prover:
                     node,
                     rules=("modular-types",),
                 )
-            lo, hi = (Fraction(v) if not isinstance(v, float) else Fraction(v) for v in ends)
+            lo, hi = (Fraction(v) for v in ends)
+            if base == INT and not lo.denominator == hi.denominator == 1:
+                self.fail(
+                    "the ends of a modular type of ints are ints",
+                    node.items[2],
+                    rules=("modular-types",),
+                )
             if not lo < hi:
                 self.fail(
                     "the lo of a modular type is below its hi",
@@ -2968,7 +2976,7 @@ class _Prover:
                 and self.is_declaration(x)
                 and not effect
             ):
-                views = kind in ("canvas", "readout", "display")
+                views = kind in ("canvas", "readout", "display", "text")
                 declared = views and label not in LISTENER_HEADS
                 if (
                     (kind in WRITERS or declared)
@@ -3167,7 +3175,7 @@ class _Prover:
                         )
                     effect = _strip(t)
                     name = x.items[0] if isinstance(x, Form) else x
-                    built = id(name) in self.left_ids and self.keys_named(name.parts[0])
+                    built = effect == UNKNOWN and id(name) in self.left_ids
                     if getattr(effect, "kind", None) not in MOVEMENT_KINDS and not built:
                         self.fail(
                             f"the effect of a {kind} is a movement, not {effect}",
@@ -3841,6 +3849,9 @@ class _Prover:
             over = self.expr(node.items[2])
             name = node.items[1]
             self.foreach_of[name.decl] = node
+            if _number(over) == 0 and not self.loops_read([node.items[2]]):
+                # A count that is too large is an error also when the body is empty.
+                self.copy_values(node, {})
             if _number(over) == 0:
                 # From 0 to the upper end of the count, minus 1 (Rule range-rules).
                 r = _rng(over)
@@ -4715,8 +4726,15 @@ class _Prover:
             r = _rng(t)
             if r is None or r[1] >= num.REAL_LIMIT:
                 return [NOT_KNOWN] * 2
-            # More items than that make a range none (Rule expressions-that-evaluate-to-none).
-            return list(range(min(int(r[1]), RANGE_ITEMS)))
+            if r[1] > RANGE_ITEMS:
+                # More items than that make a range none (Rule expressions-that-evaluate-to-none).
+                self.fail(
+                    "a foreach over a count known only while drawing needs an upper bound of at"
+                    f" most {RANGE_ITEMS}",
+                    over,
+                    rules=("foreach-bounded-length", "foreach-count"),
+                )
+            return list(range(int(r[1])))
         if isinstance(without_none(t), ListT) and without_none(t).length is not None:
             return [NOT_KNOWN] * without_none(t).length
 
@@ -5861,12 +5879,17 @@ class _Prover:
     def _expr(self, node: Node) -> Type:
         head = node.items[0] if isinstance(node, Form) and node.items else None
         # (text|none none …) declares a shape with no name.
-        shape = _nullable_shape(head) is not None and any(
+        if _nullable_shape(head) is not None and any(
             isinstance(x, NoneLit) for x in node.items[1:2]
-        )
+        ):
+            self.fail(
+                "a shape is declared in a body, and used by its name in an expression",
+                node,
+                rules=("contexts",),
+            )
         # The name of a kind of object, such as circle, is a type too (Rule the-types).
         kind_name = isinstance(node, Name) and node.parts[0] in BUILTIN_TYPES
-        if (self.is_type_node(node) or kind_name and len(node.parts) == 1) and not shape:
+        if self.is_type_node(node) or kind_name and len(node.parts) == 1:
             self.fail(
                 "a type is written where a value is expected",
                 node,
@@ -6446,10 +6469,10 @@ class _Prover:
                 parts = (StrLit(text, key.pos) for text in t.one_of)
                 return union(*(self.dot(Form((*node.items[:2], x), node.pos)) for x in parts))
         nullable = has_none(self.expr(node.items[1]))
-        if label is not None and isinstance(whole, Union):
+        if isinstance(whole, Union):
             # K chooses an attribute only when every type in the union has it (Rule form-types).
             for m in whole.members:
-                if self.lacks(m, label):
+                if label is not None and self.lacks(m, label):
                     self.fail(f"a {m} has no attribute {label!r}", key, rules=("form-types",))
             parts = [self.part_of(node, m, _strip(m), label) for m in value.members]
             t = union(*parts)
@@ -6974,6 +6997,7 @@ class _Prover:
         for x in node.items[1:]:
             if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def):
                 self.types[x.items[1].decl] = POINT
+                self.pointers.add(x.items[1].decl)
                 source = _strip(without_none(self.expr(node.items[1])))
                 if isinstance(source, Obj) and source.kind == "term" and kind != "on-drag":
                     self.fail(
@@ -7092,6 +7116,15 @@ class _Prover:
             return
         target = self.expr(node.items[1])
         self.no_drawn_name(node.items[1], "the target of a movement")
+        root = node.items[1]
+        while _label(root) == "." and len(root.items) == 3:
+            root = root.items[1]
+        if isinstance(root, Ref) and root.decl in self.pointers:
+            self.fail(
+                f"{root.text} is the place of the pointer, and no container",
+                root,
+                rules=("writable-targets", "pointer-binding"),
+            )
         d = self.decls.get(node.items[1].decl) if isinstance(node.items[1], Ref) else None
         if d is not None and d.kind in ("instance", *SHAPE_ATTRIBUTES):
             self.fail(
@@ -8743,7 +8776,7 @@ def _ranged(base: Type, r) -> Type:
 
 def _nullable_shape(head: Node) -> str | None:
     """The shape kind of a head written H|none."""
-    if _label(head) == "type-union":
+    if _label(head) == "type-union" and any(isinstance(t, NoneLit) for t in head.items[1:]):
         for t in head.items[1:]:
             if isinstance(t, Name) and len(t.parts) == 1 and t.parts[0] in SHAPE_ATTRIBUTES:
                 return t.parts[0]

@@ -7,8 +7,10 @@ from fractions import Fraction
 
 import pytest
 
+from mathterpiece.errors import CompileError
 from mathterpiece.middle.compile import compile_source
 from mathterpiece.middle.contract import write
+from mathterpiece.parse import ParseError
 
 from ..live import live
 from ..support import accepted, compile_error, in_folder
@@ -389,3 +391,52 @@ class TestAnEmptyListOfItems:
             " (func both () s.members) (canvas v (items true) (items on) (both))"
         )
         assert page.drawn("c")
+
+
+class TestSourcesFoundByChangingOthers:
+    """Sources that broke a rule and compiled, or stopped the compiler."""
+
+    @pytest.mark.parametrize(
+        ("rules", "src"),
+        [
+            (("form-template",), "((type-apply list) v {1 2})"),
+            (("form-template",), "(scene b ((.) (polyline_)))"),
+            (("mover-signatures",), "(scene s (real k-1 1) (circle c)) (button b s.k-1)"),
+            (("foreach-count",), "(foreach v (+ (^ 10 149) 1))"),
+            (
+                ("foreach-bounded-length",),
+                "(int n 3 (>= 0) (<= 1e149)) (foreach k n (real @'v-{k}' 0))",
+            ),
+            (("constraints",), "(int c 1 (>= (* [0 0] [1 2])))"),
+            (
+                ("writable-targets",),
+                "(scene s (circle p)) (canvas v s (on-drag p (as at) (move at.x (to at.x))))",
+            ),
+            (("contexts",), "(scene s (text_ (font a)))"),
+            (("contexts",), "(color v (line|none none))"),
+            (("type-values",), "(record p (point|circle k))"),
+            (("modular-types",), "((modular int 1/2 12) h 1)"),
+            (("form-types",), "(real k 1) (real v (. (or? {[0 0]} {0 0}) 0))"),
+            (("writable-targets",), "(scene s (circle c)) (button b (move c (to c)))"),
+            (("none-for-known-arguments",), "(list v (range 0 1e149 (gap 1)))"),
+            (("where-types-are-written",), "(real|none w (real|none none))"),
+            (("contexts",), "(record p (foreach i 2 (colormap @'m{i}' {#'red'})))"),
+            (("contexts",), "(import rand rand) (rand 1 2)"),
+            (("name-lookup",), "(rand 1 2)"),
+        ],
+    )
+    def test_is_refused(self, rules, src):
+        with pytest.raises((CompileError, ParseError)) as found:
+            compile_source(src)
+        assert set(rules) & set(found.value.rules), str(found.value)
+
+    def test_a_parameter_with_conditions_and_no_default(self):
+        page = live(
+            "(int m 3) (animation go ((int v (>= 0))) (jump m v)) (button b (go))"
+            " (func f ((int v (>= 0))) v) (int w (f))"
+        )
+        page.press("b")
+        assert page.values("m", "w") == [0, 0]
+
+    def test_an_interface_that_names_the_type_of_a_control(self):
+        accepted("(interface long (slider length)) (func n ((long o)) 1)")

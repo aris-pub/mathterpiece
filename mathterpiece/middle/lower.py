@@ -2889,7 +2889,11 @@ class _Lowerer:
                 # Only the branch taken is written, since the other may name what is not there
                 # (Rule known-condition-takes-one-branch).
                 return self.expr(items[2 if test else 3], env)
-            parts = [self.expr(x, env) for x in items[1:4]]
+            first = self.expr(items[1], env)
+            if first.known and isinstance(first.value, bool):
+                # The type of X decides an (is X T), whatever X holds.
+                return self.expr(items[2 if first.value else 3], env)
+            parts = [first, *(self.expr(x, env) for x in items[2:4])]
             if len(parts) == 3 and parts[1].type == parts[2].type == old.FONT:
                 # The prove step gives a font with no name no type.
                 t = old.FONT
