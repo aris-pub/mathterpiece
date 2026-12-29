@@ -141,6 +141,19 @@ describe("Rule page-state-attributes: held", () => {
   });
 });
 
+describe("Rule mtpc-exists: an on-show that a copy of a foreach makes", () => {
+  it.each([[0, 1], [1, 0]])("with %i copies, the shape that comes in has the opacity %i at first", (n, opacity) => {
+    const p = open(
+      `(int n ${n} (>= 0) (<= 1)) (bool f false) (scene s (circle a)) (canvas v (when f a) (foreach i n (on-show a (at-once (move a.drawn (to 1) (duration 1)) (move a.opacity (to 1) (duration 1))))))`,
+      "mtp-canvas v",
+    );
+    p.write("f", true);
+    expect(Number(el("mtp-canvas circle").getAttribute("opacity"))).toBeCloseTo(opacity, 0);
+    pass(1.2);
+    expect(el("mtp-canvas circle").getAttribute("opacity")).toBe("1");
+  });
+});
+
 describe("Rule control-folding", () => {
   it("a control of two views is folded only while both are quiet", () => {
     open(

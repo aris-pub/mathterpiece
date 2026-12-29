@@ -107,12 +107,6 @@ class TestExpressions:
         )["value"]["bound"]
         assert inside(e, "list") == []
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=AssertionError,
-        reason="FAULT page-13: an item of a canvas that is the name of a variable is written as "
-        "an object, and not as a read",
-    )
     def test_a_variable_in_a_canvas(self):
         items = last("(scene s (circle a)) (list[circle] xs {a}) (canvas v xs)")["items"]
         assert [(e[0], *e[2:]) for e in items] == [("read", 2, None)]

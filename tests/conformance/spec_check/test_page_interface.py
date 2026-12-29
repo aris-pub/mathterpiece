@@ -2,8 +2,8 @@
 
 import pytest
 
-from ..live import PageError, live
-from ..support import compile_error
+from ..live import live
+from ..support import compile_error, raw_mtpc
 
 rule = pytest.mark.rule
 
@@ -37,12 +37,6 @@ class TestTheItemsOfACanvas:
     def test_an_expression(self, items, shapes):
         assert drawn(f"(canvas v {items})") == shapes
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=AssertionError,
-        reason="FAULT page-12: the shapes that a let or a foreach in the body of a canvas gives "
-        "are left out of the .mtpc, and the canvas draws nothing",
-    )
     @pytest.mark.parametrize(
         ("items", "shapes"),
         [
@@ -50,17 +44,77 @@ class TestTheItemsOfACanvas:
             ("(foreach i 2 g[i])", "ab"),
             ("(let ((q a)) q)", "a"),
             ("a (foreach q {b c} q)", "abc"),
+            ("(foreach q g.members (when (> q.r 2) q))", "b"),
+            (
+                "(let ((q {a}) (j 1)) q (foreach i 2 (if (= i j) g[i] none)))",
+                "ab",
+            ),
         ],
     )
     def test_a_let_or_a_foreach(self, items, shapes):
         assert drawn(f"(canvas v {items})") == shapes
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=PageError,
-        reason="FAULT page-13: the page refuses the .mtpc of a canvas that holds the name of a "
-        "variable as corrupt",
+    def test_a_foreach_with_a_count_known_only_while_drawing(self):
+        page = live(
+            f"(int n 1 (>= 0) (<= 2)) (int k 9) {SCENE} (list[circle] xs {{a c b}})"
+            "(canvas v (foreach i n g[i]) (foreach i n (on-click g[i] (jump k i))))"
+        )
+        assert [page.drawn(x) for x in "abc"] == [True, False, False]
+        page["n"] = 2
+        assert [page.drawn(x) for x in "abc"] == [True, True, False]
+        page.click("b")
+        assert page["k"] == 1
+        page["n"] = 1
+        page.wait(0.1)
+        page["n"] = 0
+        assert [page.drawn(x) for x in "abc"] == [False, False, False]
+
+
+@rule("foreach-bounded-length", "mtpc-exists", "mtpc-movements", "with-lag-signature")
+class TestTheCopiesOfAForeachThatMayNotExist:
+    """A listener and a member of a movement group that such a foreach makes."""
+
+    CLICKS = (
+        "(int n 1 (>= 0) (<= 2)) (int k 9) (scene s (group g (circle a) (circle b)))"
+        "(canvas v s (foreach i n (on-click g[i] (jump k i))))"
     )
+
+    def test_a_listener_acts_while_its_copy_exists(self):
+        page = live(self.CLICKS)
+        page.click("b")
+        assert page["k"] == 9
+        page.click("a")
+        assert page["k"] == 0
+        page["n"] = 2
+        page.click("b")
+        assert page["k"] == 1
+
+    @pytest.mark.parametrize("kind", ["on-ready", "on-live", "on-click a"])
+    def test_the_entry_of_a_listener_has_an_exists(self, kind):
+        doc = raw_mtpc(
+            "(int n 1 (>= 0) (<= 2)) (int k 0) (scene s (circle a))"
+            f"(canvas v s (foreach i n ({kind} (jump k i))))"
+        )
+        made = [o for o in doc["objects"] if o["kind"] == kind.split()[0]]
+        assert [set(o["exists"]) for o in made] == [{"type", "bound"}] * 2
+
+    @pytest.mark.parametrize("n, k", [(0, 5), (1, 50), (3, 5012)])
+    def test_the_members_of_a_group(self, n, k):
+        page = live(
+            f"(int n {n} (>= 0) (<= 3)) (real k 5)"
+            "(button b (in-order (foreach i n (jump k (+ (* 10 k) i)))))"
+        )
+        page.press("b")
+        assert page["k"] == k
+
+    def test_the_items_of_a_list_known_only_while_drawing(self):
+        page = live(
+            "(real a 3) (list[real] xs {a (* 2 a)}) (real k 0)"
+            "(button b (in-order (foreach x xs (jump k (+ (* 10 k) x)))))"
+        )
+        page.press("b")
+        assert page["k"] == 36
+
     @pytest.mark.parametrize(
         ("variable", "shapes"),
         [
