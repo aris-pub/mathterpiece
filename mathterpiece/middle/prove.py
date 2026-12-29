@@ -772,6 +772,11 @@ class _Prover:
         self.copy_values_of: dict[tuple, dict] = {}
         # The keys of the names that a foreach with no copies declares.
         self.no_copies: set[int] = set()
+        # The branches of an if that never run, by their ids, each kept so that its id stays its
+        # own. The body of a function is proved again for the arguments of a call, for which more
+        # of its branches never run, so the branches that run in some proof are kept too.
+        self.never_run: dict[int, Node] = {}
+        self.some_run: dict[int, Node] = {}
         # The keys of the names that an (as N) of a listener binds.
         self.pointers: set[int] = set()
         # The attributes whose range is being worked out from their expressions.
@@ -1204,19 +1209,10 @@ class _Prover:
         """A declaration whose head is a motif, a variant or a type whose name is built from
         values, as (v1 b) after (foreach i 2 (variant @'v{i}' …)): the rewrite step left the head
         and the name, and the declaration is proved as any other."""
-        if not (isinstance(node, Form) and self.left_pair(node)):
-            return False
-        head, name = node.items[:2]
-        key = next(
-            (
-                k
-                for k in self.keys_named(head.parts[0])
-                if k in self.templates or self.decls[k].kind == "type"
-            ),
-            None,
-        )
+        key = self.left_template_key(node)
         if key is None:
             return False
+        head, name = node.items[:2]
         kind = "instance" if key in self.templates else "variable"
         text = name.parts[0]
         if text in self.name_scopes[-1]:
@@ -1229,6 +1225,13 @@ class _Prover:
         self.item_once(Form((Ref(head.parts[0], key, head.pos), new, *node.items[2:]), node.pos))
         self.name_scopes[-1][text] = [(new.decl, {}, None)]
         return True
+
+    def left_template_key(self, node: Node) -> int | None:
+        if not (isinstance(node, Form) and self.left_pair(node)):
+            return None
+        keys = self.keys_named(node.items[0].parts[0])
+        kept = (k for k in keys if k in self.templates or self.decls[k].kind == "type")
+        return next(kept, None)
 
     def left_pair(self, node: Form) -> bool:
         return len(node.items) > 1 and all(
@@ -3025,7 +3028,7 @@ class _Prover:
                 if (
                     (kind in WRITERS or declared)
                     and label != "as"
-                    and self.item_kind(x) is not None
+                    and (self.item_kind(x) is not None or self.left_template_key(x) is not None)
                 ):
                     self.fail(f"the body of a {kind} holds no declaration", x, rules=("contexts",))
                 self.item(x)
@@ -3219,7 +3222,14 @@ class _Prover:
                         )
                     effect = _strip(t)
                     name = x.items[0] if isinstance(x, Form) else x
-                    built = effect == UNKNOWN and id(name) in self.left_ids
+                    built = (
+                        effect == UNKNOWN
+                        and id(name) in self.left_ids
+                        and not any(
+                            self.decls[k].kind in ("motif", "variant")
+                            for k in self.keys_named(name.parts[0])
+                        )
+                    )
                     if getattr(effect, "kind", None) not in MOVEMENT_KINDS and not built:
                         self.fail(
                             f"the effect of a {kind} is a movement, not {effect}",
@@ -3893,7 +3903,8 @@ class _Prover:
             over = self.expr(node.items[2])
             name = node.items[1]
             self.foreach_of[name.decl] = node
-            if self.known(node.items[2]) in (0, []) and self.known(node.items[2]) is not False:
+            count = self.known(node.items[2])
+            if count == [] or _is_plain_number(count) and count <= 0:
                 # What a foreach with no copies declares is not there.
                 self.no_copies |= {
                     x.items[1].decl
@@ -5384,6 +5395,9 @@ class _Prover:
                 rules=("known-durations",),
             )
 
+    def runs_never(self, branch: Node) -> bool:
+        return id(branch) in self.never_run and id(branch) not in self.some_run
+
     def branches(self, test: Node, then: Node, other: Node):
         """The types of the two branches of an if, each checked with the range of the name of its
         test narrowed to the values for which it runs, and None for a branch that never runs
@@ -5403,8 +5417,10 @@ class _Prover:
                 _split(saved, self.type_(test.items[2])), (then, other), strict=True
             ):
                 if part is None:
+                    self.never_run[id(branch)] = branch
                     out.append(None)
                     continue
+                self.some_run[id(branch)] = branch
                 added = key not in self.before_narrowing
                 self.before_narrowing.setdefault(key, saved)
                 self.types[key] = part
@@ -5423,8 +5439,10 @@ class _Prover:
         out = []
         for part, branch in ((part_a, then), (part_b, other)):
             if part is None:
+                self.never_run[id(branch)] = branch
                 out.append(None)
                 continue
+            self.some_run[id(branch)] = branch
             added = key not in self.before_narrowing
             self.before_narrowing.setdefault(key, saved)
             self.types[key] = _ranged(_strip(without_none(saved)), part)
@@ -6152,6 +6170,7 @@ class _Prover:
                     "ease",
                     "path",
                     "lag",
+                    "rounds",
                     "doc",
                 ):
                     for v in x.items[1:]:
@@ -6418,9 +6437,9 @@ class _Prover:
             )
         # A head in left_ids is a name that a copy of a foreach may declare.
         built = id(fn) in self.left_ids and self.keys_named(label)
-        if label in ("wait", "opt") or (
-            label is not None and label not in PARTS_OF_FORMS and not built
-        ):
+        if label not in (None, "const", "as", "doc") and not built:
+            # The rewrite step leaves a (const) beside the value of a const parameter, and the
+            # arguments of a listener and of a movement are read here too.
             self.fail(f"({label} …) is no expression", node, rules=("contexts",))
         if built:
             calls = [Form((Ref(label, k, fn.pos), *items[1:]), node.pos) for k in built]
@@ -6689,6 +6708,10 @@ class _Prover:
             t = union(ANGLE, NONE)
         elif whole == COMPLEX and label in ("re", "im"):
             t = REAL
+        elif whole in (STRING, COLOR, COMPLEX, BOOL) and label is None:
+            # An index chooses an item of a list, a coordinate of a point or a member (Rule
+            # dot-name-part).
+            self.fail(f"a {whole} has no items", key, rules=("form-types", "dot-name-part"))
         elif label is not None and not isinstance(whole, Obj) and self.lacks(whole, label):
             self.fail(f"a {whole} has no attribute {label!r}", key, rules=("form-types",))
         elif whole == Obj("shape") and label is not None:
@@ -8543,7 +8566,6 @@ def _no_range(t: Type) -> Type:
 
 
 # The clauses that the prover reads as it reads an expression, each checked by the form around it.
-PARTS_OF_FORMS = frozenset("const as rounds wait in-order at-once defaults doc opt seed".split())
 DECLARED_ONLY = frozenset(
     "motif variant animation type interface func import exists-when term record".split()
 )

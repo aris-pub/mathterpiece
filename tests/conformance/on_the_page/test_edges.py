@@ -440,6 +440,26 @@ class TestSourcesFoundByChangingOthers:
             (("writable-targets",), "(real k 0) (let ((e k)) (button b (jump e 2)))"),
             (("writable-targets",), "(let ((e #'red')) (button b (move e.r (to 1))))"),
             (("form-template",), "(func f ((real y)) ((fn ((real x)) () x) y))"),
+            (("form-template",), "(real x 1) (foreach i 3 (movement @'v-{i}'))"),
+            (
+                ("form-template",),
+                "(motif m ((func[real real] g (fn ((real x)) ()))) (circle_ (r (g 1))))"
+                " (scene s (m a))",
+            ),
+            (
+                ("contexts",),
+                "(foreach i 2 (variant @'v{i}' () (circle_ (r (+ i 1))))) (button s (v1 b))",
+            ),
+            (("contexts",), "(scene s (foreach i 2 (circle @'c-{i}' (r (defaults i 1)))))"),
+            (("contexts",), "(foreach j 2 (real|none @'x-{j}' ((rounds {}) j)))"),
+            (("writable-targets",), "(point p [1 2]) (button b (jump p[4] 7))"),
+            (("writable-targets",), "(list[point] ps {[1 2] [3 4]}) (button b (jump ps[1][-3] 7))"),
+            (("declare-before-use",), "(scene s (foreach k -1 (circle c))) (real v c.r)"),
+            (("declare-before-use",), "(real v (if true 1 (scene s (circle f)))) (real w f.r)"),
+            (("declare-before-use",), "(real v (if true 1 (circle f))) (real w f.r)"),
+            (("form-types",), "(real k 1) (real v (. (or? {[0 0]} 'a') 0))"),
+            (("form-types",), "(int k 1) (real v (. (if (> k 2) 'a' {1}) 0))"),
+            (("form-types",), "(string v (. 'abc' 0))"),
         ],
     )
     def test_is_refused(self, rules, src):
@@ -476,3 +496,100 @@ class TestSourcesFoundByChangingOthers:
 
     def test_an_interface_that_names_the_type_of_a_control(self):
         accepted("(interface long (slider length)) (func n ((long o)) 1)")
+
+    def test_a_foreach_in_a_foreach_of_a_movement_group(self):
+        page = live(
+            "(real x 9) (button b (in-order"
+            " (foreach i 2 (foreach j 2 (move x (to (+ (* 10 i) j)) (duration 1))))))"
+        )
+        page.press("b")
+        seen = []
+        for _ in range(4):
+            page.wait(1)
+            seen.append(page["x"])
+        assert seen == pytest.approx([0, 1, 10, 11])
+
+    def test_members_around_a_foreach_in_a_foreach(self):
+        page = live(
+            "(real x 9) (button b (in-order (foreach i 2"
+            " (move x (to -1) (duration 1)) (foreach i 2 (move x (to i) (duration 1))))))"
+        )
+        page.press("b")
+        seen = []
+        for _ in range(6):
+            page.wait(1)
+            seen.append(page["x"])
+        assert seen == pytest.approx([-1, 0, 1, -1, 0, 1])
+
+    def test_an_animation_named_by_a_string(self):
+        page = live(
+            "(scene s (circle p (r 1))) (animation (name 'v') ((circle q)) (move q.r (to 2)))"
+            " (button b (v p))"
+        )
+        page.press("b")
+        assert page["p.r"] == 2
+
+    def test_a_movement_to_a_coordinate_of_an_item(self):
+        page = live("(list[point] ps {[1 2] [3 4]}) (button b (jump ps[1][-1] 7))")
+        page.press("b")
+        assert page["ps"] == [[1, 2], [3, 7]]
+
+
+@rule("if-narrowing")
+class TestBranchesThatNeverRun:
+    """The prover checks nothing in a branch that never runs, so it may hold any text."""
+
+    def test_a_movement(self):
+        page = live("(int m 1 (>= 0) (<= 9)) (button b (if (> m 20) (jump m button) (jump m 5)))")
+        page.press("b")
+        assert page["m"] == 5
+
+    def test_an_expression(self):
+        page = live("(int m 1 (>= 0) (<= 9)) (int k (if (> m 20) button (+ m 1)))")
+        page["m"] = 6
+        assert page["k"] == 7
+
+    def test_a_branch_inside_a_branch_of_a_function(self):
+        page = live(
+            "(func[int] f ((int m)) (if (<= m 0) 0 (if (<= m 0) real 5))) (int m 3) (int a (f m))"
+        )
+        assert page["a"] == 5
+        page["m"] = -1
+        assert page["a"] == 0
+
+
+@rule("interfaces", "mtpc-values")
+class TestValuesOfAnInterface:
+    """A value of an interface may be an object or not, so it is written with its type when it is
+    not, and read as one."""
+
+    @pytest.mark.parametrize(
+        ("declared", "read", "expected"),
+        [
+            ("(var p positioned [0 7])", "p.y", 7),
+            ("(interface red (real r)) (var p red #'red')", "p.r", 1),
+            ("(interface long (int length)) (var p long 'abc')", "p.length", 3),
+            ("(interface long (int length)) (var p long {[1 2] [3 4]})", "p.length", 2),
+            ("(interface long (int length)) (var p long {'a' {1 2.5} 1/2})", "p.length", 3),
+            ("(interface im (real re)) (var p im 3+4i)", "p.re", 3),
+            ("(motif m ((positioned p [1 2])) (circle_ (x p.x))) (scene s (m a))", "a.p.x", 1),
+        ],
+    )
+    def test_a_value_that_is_no_object(self, declared, read, expected):
+        assert live(f"{declared} (real v {read})")["v"] == expected
+
+    def test_a_list_of_points_and_shapes(self):
+        page = live(
+            "(scene s (circle c (x 4))) (list[positioned] ps {[0 7] c}) (int i 0)"
+            " (real v (or? (. ps[i] 'x') -1))"
+        )
+        assert page["v"] == 0
+        page["i"] = 1
+        assert page["v"] == 4
+        page["c.x"] = 6
+        assert page["v"] == 6
+
+    def test_a_movement_to_another_value(self):
+        page = live("(var p positioned [0 7]) (real v p.y) (button b (jump p [3 4]))")
+        page.press("b")
+        assert page["v"] == 4
