@@ -93,6 +93,6 @@ listener may read a view, a control or a listener.
 ```
 
 So `(button b (active (= mode 'a')))` may read `mode`, and a readout may read the variable that
-a slider writes to, but `(circle c (r size.position))` in the scene, with `size` a slider, is a
-{term}`compile error`, and so is `(real r (if (> size.position 2) 2 1))` at the top level, since the
+a slider writes to, but `(circle c (r size.from))` in the scene, with `size` a slider, is a
+{term}`compile error`, and so is `(real r (if (> size.from 2) 2 1))` at the top level, since the
 scene could read the slider through `r`.

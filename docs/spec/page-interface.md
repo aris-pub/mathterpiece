@@ -247,7 +247,8 @@ A canvas has this signature ({ref}`signatures`):
 ```
 
 `ITEMS` are the listeners of the canvas ({numref}`listeners-in-views`) and the expressions whose
-values the runtime draws: each evaluates to a shape, the scene, a list of shapes or `none`.
+values the runtime draws: each evaluates to a shape, the scene, a list of shapes or `none`. A canvas with
+no such expression, or with only `none`, is a compile error.
 ````
 
 So `(canvas v (x -3) (y -2) (width 6) (height 4) (pan true) s)` draws the scene `s`, and
@@ -394,4 +395,4 @@ copy draws, within what {numref}`canvas-pan-and-zoom` allows:
 - A double click draws the first box again.
 ```
 
-So the reader cannot pan a copy that draws its first box, and pans only after zooming in or out.
+So the reader can pan a copy that draws its first box when the canvas has `(pan true)`.

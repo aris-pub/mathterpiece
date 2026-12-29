@@ -326,7 +326,8 @@ starts, and the movement writes only the offset. An attribute that holds a color
 no offset. A color of the stand-in is the color that the movement writes, with the color of the
 shape in place of a `from` or a `to` that the movement does not have, and `drawn` holds the value
 that the movement writes. The stand-in of a shape that stops existing holds the last values of the
-shape.
+shape. The `drawn` and the `opacity` of a stand-in of an `on-show` are 0 until the
+movement writes them.
 ```
 
 So a movement with no `to` ends on the value of the shape. For example, the stand-in of a text
@@ -341,7 +342,8 @@ The runtime ends the movement of an `on-hide` triggered for a shape in a copy wh
 into the canvas while that movement is executed, and ends the movement of an `on-show` when the
 shape leaves the canvas while that movement is executed. The movement of the `on-show` or the
 `on-hide` that the runtime triggers for the shape at that moment ({numref}`show-and-hide`) starts
-from the stand-in as the copy draws it at that moment.
+from the stand-in as the copy draws it at that moment. A `from` of that movement is a jump
+({numref}`sugar-rewrites`), so a stand-in whose movement has a `from` jumps to it.
 ```
 
 This rule exists so that a state set by a play or a stepper looks the same however the reader

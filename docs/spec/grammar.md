@@ -63,8 +63,8 @@ This rule exists to specify how the parser reads a list and a point, which are w
 ```{rule} lists
 A {term}`list` is written in braces, and is syntactic sugar for `(list-of …)` with the same
 items. A point is written in square brackets with two items, and is sugar for
-`(point-of …)` ({numref}`sugar-rewrites`). A `[` right after a list's `}` starts brackets holding
-one expression.
+`(point-of …)` ({numref}`sugar-rewrites`). A `[` right after a list's `}` or a point's `]` starts
+brackets holding one expression.
 ```
 
 So `{0 1}` is a list, `[0 1]` is a point, and `{a b c}[h]` is a list followed by brackets that hold
@@ -132,7 +132,7 @@ expression of a source is one of these:
 
 | Expression | Written | Holds |
 |---|---|---|
-| form | `(…)` | its items, in order. The head of a compound or a declaration is a name, or a form that evaluates to a type |
+| form | `(…)` | its items, in order. The head of a compound or a declaration is a name, a form that evaluates to a type, or an expression that evaluates to a function |
 | name | `p`, `real` | its text |
 | string literal | `'…'`, `$'…'` | its text |
 | {term}`int`, {term}`ratio`, {term}`real` or {term}`complex` literal | `3`, `1/3`, `2.5`, `1+2i` | the value ({numref}`number-literals`) |
@@ -272,8 +272,8 @@ type or object, so no other declaration needs a name.
 So `(circle c (r 1))` has the name `c`, and `(circle none (r 1))` and `(circle_ (r 1))` have no
 name. Inside `(foreach k 3 …)`, `(circle @'dot-{k}' (r 1))` declares the circles `dot-0`, `dot-1`
 and `dot-2`, and `(circle (name s) (r 1))` takes its name from the string `s`, which is known when
-compiling. `(real none 1)`, `(animation_ (move k (to 2)))` and `(func_ ((real x)) (* 2 x))` are
-allowed, and nothing can refer to them. `(canvas none s)`, `(slider_ k (from 0) (to 1))`,
+compiling. `(animation_ () (move k (to 2)))` and `(func_ ((real x)) (* 2 x))` are
+allowed, and nothing can refer to them. `(real none 1)` is an error ({numref}`variables`). `(canvas none s)`, `(slider_ k (from 0) (to 1))`,
 `(scene_ (circle c (r 1)))` and `(formula none $'x')` are errors, since those must have a name.
 `(circle 'c' (r 1))` is an error, since the name is in quotes, and so is `(circle p.r (r 1))`, since
 its name has two name parts.
@@ -315,7 +315,7 @@ canvas's body".
 This rule exists because a form with two values for one named argument would have no single meaning.
 
 ```{rule} named-arguments-once
-A named argument appears at most once in a form: a second is an error.
+A named argument appears at most once in a form: a second is an error. An item of a `(defaults …)` counts as a named argument of it.
 ```
 
 So `(circle c (fill #'red') (fill #'blue'))` and `(circle c (r 1) (r 2))` are errors, and

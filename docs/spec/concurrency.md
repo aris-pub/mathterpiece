@@ -102,7 +102,8 @@ goes on writing to it.
 ```{rule} priorities
 Every writer but `on-show` and `on-hide` has a priority: the value of the argument `priority` of its
 signature ({numref}`listener-arguments`, {numref}`view-listener-arguments`,
-{numref}`control-arguments`).
+{numref}`control-arguments`). The value is known when compiling ({numref}`known-when-compiling`), or it is
+a compile error.
 ```
 
 So `(button b (move k (to 1)) (priority 800))` has the priority 800, and an `on-click` with no

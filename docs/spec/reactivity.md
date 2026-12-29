@@ -139,7 +139,8 @@ that point to its position. The point for a group is in the coordinates of its `
 source is in the coordinates of the scene ({numref}`coordinates`). No other expression reads the
 position of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source
 is a term is a {term}`compile error`. In an `on-drag`, the value of `N` is instead the position of the
-source at the press plus the motion of the pointer since, in the same coordinates.
+source at the press plus the motion of the pointer since, in the same coordinates. A listener on a group in a frame with a
+scale of 0 does nothing, since the point cannot be worked out.
 ```
 
 So when a reader presses a disk near its edge and drags it, with `(on-drag c c.pos)`, the center of
@@ -154,7 +155,9 @@ This rule exists to define the shape on which an event of the pointer happens.
 ```{rule} shape-hit
 The shape hit is the shape under the pointer that the view draws over every other shape under the
 pointer ({numref}`members`). An event of the pointer happens on the shape hit, on each group that
-holds it and on each shape declared with a motif that holds it.
+holds it and on each shape declared with a motif that holds it. When a finger, or a
+pen that does not hover, presses where no shape has a listener for the press, the shape hit is the nearest
+shape that has one, up to 22 CSS pixels away.
 ```
 
 So a press on a point where a circle `c` is drawn over a rect `q` happens on `c`, and on the group
