@@ -629,6 +629,7 @@ export class MtpCanvas extends MtpPart {
     const [lo, hi] = rt.objects[canvas]!.zoom!;
     const allows = (attr: "pan" | "zoom") => hears() && (attr === "zoom" ? lo < hi : rt.value(canvas, "pan") === true);
     let wasQuiet = !this.awake;
+    let heard = hears();
     // A canvas with no view box of its own shows the box of its shapes as this copy first draws
     // them, and keeps it (the author, 2026-11-16). A text's size in the scene follows the copy's
     // width on screen, so the box is worked out again once, the first time the copy has a width:
@@ -642,9 +643,11 @@ export class MtpCanvas extends MtpPart {
       const quiet = !this.awake;
       // Back to quiet, the reader can no longer undo a pan or zoom, so the canvas drops it.
       if (quiet && !wasQuiet) Object.assign(look, { scale: 1, dx: 0, dy: 0 });
-      // Going live or back changes what its listeners hear, so what can be dragged or clicked.
-      const moded = quiet !== wasQuiet;
+      // Going live or back, and becoming ready, change what its listeners hear, so what can be
+      // dragged or clicked.
+      const moded = quiet !== wasQuiet || hears() !== heard;
       wasQuiet = quiet;
+      heard = hears();
       // Elsewhere a finger on the canvas scrolls the page.
       const action = allows("pan") || allows("zoom") || pointer.onCanvas ? "none" : "";
       if (svg.style.touchAction !== action) svg.style.touchAction = action;
