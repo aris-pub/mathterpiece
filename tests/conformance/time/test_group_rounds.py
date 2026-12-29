@@ -7,7 +7,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import accepted, button, compile_error, effect, mtpc, rule
+from ._shared import accepted, button, compile_error, effect, group, mtpc, rule
 
 ROUND = "(move k (to 1) (duration 1)) (move k (to 0) (duration 1))"
 INSTANT = "(move k (to 1) (duration 0))"
@@ -16,16 +16,15 @@ INSTANT = "(move k (to 1) (duration 0))"
 @rule("group-rounds")
 class TestGroupRounds:
     def test_rounds_without_end(self):
-        steps = effect(mtpc(button(f"(in-order (rounds none) {ROUND})")))
-        assert steps[0] == "loop"
-        assert steps[1] is None
+        movement = effect(mtpc(button(f"(in-order (rounds none) {ROUND})")))
+        assert group(movement)["rounds"] is None
 
     @examples(20)
     @example(2)
     @given(st.integers(2, 1000))
     def test_n_rounds(self, n):
-        steps = effect(mtpc(button(f"(in-order (rounds {n}) {ROUND})")))
-        assert steps[:2] == ["loop", n]
+        movement = effect(mtpc(button(f"(in-order (rounds {n}) {ROUND})")))
+        assert group(movement)["rounds"] == n
 
     def test_two_movements_of_different_rounds_never_run_at_the_same_time(self):
         # The jump of the first round, at second 1, comes before the move of the second round.

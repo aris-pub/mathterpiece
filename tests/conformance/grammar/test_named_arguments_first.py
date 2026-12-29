@@ -1,6 +1,6 @@
 """Conformance tests of the rule named-arguments-first (docs/spec/grammar.md)."""
 
-from ._shared import accepted, compile_error, mtpc, rule
+from ._shared import accepted, compile_error, mtpc, pytest, rule
 
 LIVE = "(on-live (move k (to 1) (duration 0)))"
 
@@ -33,3 +33,17 @@ class TestOptionalArgumentsFirst:
 
     def test_the_kind_of_a_display_before_its_listeners(self):
         accepted(f"(real k 0) (formula f $'x') (display d f (kind 'block') {LIVE})")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(real k 0) (button b (label 'a') (jump k 1))",
+            "(real k 0) (play p (label 'a') (move k (to 1)))",
+            "(real k 0) (slider s (from 0) (to 1) k)",
+            "(scene s (text t (x 1) 'a'))",
+            "(formula f $'x') (display d (kind 'block') f)",
+            "(font f (size 12)) (readout r (font f) 'a')",
+        ],
+    )
+    def test_a_positional_argument_after_a_named_one_is_an_error(self, src):
+        compile_error(src)

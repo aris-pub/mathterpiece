@@ -1,8 +1,9 @@
 // The page elements (docs/data-model.md, "On the page"; docs/reference.md, "Components" and
 // "Controls").
+import { idIn } from "./file-runtime.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Doc } from "../src/doc.ts";
-import { type MtpCanvas, type MtpModel, define, frames, markSeen } from "../src/elements.ts";
+import { type MtpCanvas, type MtpModel, define, frames, markSeen, runtimeOf, schedulerOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -28,7 +29,7 @@ function page(body: string, file: Doc = doc("page")): [MtpModel, Runtime, (name:
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = file;
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return [model, rt, (name, attr) => rt.value(rt.id(name), attr ?? null)];
 }
 
@@ -126,11 +127,11 @@ describe("controls", () => {
     expect(document.querySelector("mtp-slider [aria-valuenow]")!.getAttribute("aria-valuenow")).toBe("7");
   });
 
-  it("a toggle writes its target, and its value reads it", () => {
+  it("a toggle writes its target, and shows it", () => {
     const [, , v] = page(`<mtp-toggle model="m" name="own"></mtp-toggle><mtp-toggle model="m" name="t"></mtp-toggle>`);
     const [own, t] = [...document.querySelectorAll("mtp-toggle input")] as HTMLInputElement[];
     own!.click();
-    expect([v("mine"), v("own", "value")]).toEqual([true, true]);
+    expect([v("mine"), own!.checked]).toEqual([true, true]);
     t!.click();
     expect(v("on")).toBe(true);
   });
@@ -157,7 +158,7 @@ describe("controls", () => {
       };
       rt.write(mine, null, false);
       const model = document.querySelector("mtp-model") as MtpModel;
-      model.scheduler!.start(player as never, writer, { reader: true, priority });
+      schedulerOf(model)!.start(player as never, writer, { reader: true, priority });
       input.click();
       pass(1.5);
       return v("mine");
@@ -313,19 +314,13 @@ describe("panning and zooming a canvas", () => {
     pointer("pointerup", 164, 132);
   });
 
-  it("pans only inside the view box", () => {
-    // The author, 2026-11-04: the reader never sees past what the author framed.
+  // docs/spec/page-interface.md: panning has no limit, at any zoom.
+  it("pans past the view box", () => {
     page(`<mtp-canvas model="m" name="v"></mtp-canvas>`, doc("view"));
     pointer("pointerdown", 100, 100);
     pointer("pointermove", 164, 132);
-    expect(box()).toEqual([-10, -10, 20, 20]);
+    expect(rounded()).toEqual([-12, -11, 20, 20]);
     pointer("pointerup", 164, 132);
-    wheel(-500 * Math.log(2), false);
-    pointer("pointerdown", 0, 0);
-    // Far right and up: the view box stops at the left and top edges.
-    pointer("pointermove", 5000, -5000);
-    pointer("pointerup", 5000, -5000);
-    expect(rounded()).toEqual([-10, 0, 10, 10]);
   });
 
   it("zooms out no further than the view box, and in up to its bound", () => {
@@ -337,18 +332,10 @@ describe("panning and zooming a canvas", () => {
     expect(rounded()[2]).toBe(2);
   });
 
-  it("zooms out past the view box to a bound below 1, and pans with the view box inside", () => {
-    // The author, 2026-11-08: zooming out shows more than the view box; the view box then stays
-    // inside what the canvas shows.
+  it("zooms out past the view box to a bound below 1", () => {
     page(`<mtp-canvas model="m" name="wide"></mtp-canvas>`, doc("view"));
     for (let k = 0; k < 20; k++) wheel(500, false, svg("wide"));
-    const shown = () => box("wide").map((n) => Math.round(n * 1e6) / 1e6);
-    expect(shown()).toEqual([-20, -20, 40, 40]);
-    pointer("pointerdown", 0, 0, 1, svg("wide"));
-    pointer("pointermove", 5000, -5000, 1, svg("wide"));
-    pointer("pointerup", 5000, -5000, 1, svg("wide"));
-    // Far right and up: what is shown stops where the view box meets its right and bottom edges.
-    expect(shown()).toEqual([-30, -10, 40, 40]);
+    expect(box("wide").map((n) => Math.round(n * 1e6) / 1e6)).toEqual([-20, -20, 40, 40]);
   });
 
   it("zooms up to the bound the canvas gives", () => {
@@ -759,7 +746,7 @@ describe("the pointer over a shape", () => {
     const [, , v] = open();
     at(svg(), "pointermove", 4, -2);
     // The group around h has a scale of 2, and no part of that is undone (Rule pointer-binding).
-    expect(v("h", "translate")).toEqual([4, 2]);
+    expect(v("h", "shift")).toEqual([4, 2]);
   });
 });
 
@@ -850,34 +837,16 @@ describe("listeners inside a view", () => {
     expect([v("tapped-left"), v("tapped-right")]).toEqual([1, 1]);
   });
 
-  // mtp-ydd4.7.17: in an older form of the .mtpc, a listener with no in, or with several views in
-  // in, was heard in every view that shows its shape. The compiler writes one view in the in of
-  // every listener on a shape, and the schema allows only that, so the runtime refuses a file in
-  // the older form (mtp-ydd4.7.16).
-  const withPad = (views: (file: Doc) => number[] | undefined) => {
+  it("refuses a file with a listener that has no view", () => {
     const file = doc("in-views");
-    const pad = file.objects.find((o) => o.kind === "on-click" && o.shape === file.names["pad"] && o.in?.[0] === file.names["left"])!;
-    const into = views(file);
-    if (into === undefined) delete pad.in;
-    else pad.in = into;
-    return file;
-  };
-  const refused = (file: Doc) => {
+    file.objects.find((o: { kind: string }) => o.kind === "on-click").parent = null;
     const [model] = open(file);
-    expect(model.runtime).toBe(null);
+    expect(runtimeOf(model)).toBe(null);
     for (const canvas of ["left", "right"]) {
       const el = document.querySelector(`mtp-canvas[name="${canvas}"]`)!;
       expect(el.querySelector("[data-mtp-id]")).toBe(null);
-      expect(el.querySelector(".mtp-error")!.textContent).toContain("does not match the schema");
+      expect(el.querySelector(".mtp-error")!.textContent).toContain("the parent of a listener is not a view");
     }
-  };
-
-  it("refuses a file with a listener on a shape with no in", () => {
-    refused(withPad(() => undefined));
-  });
-
-  it("refuses a file with a listener on a shape with several views in in", () => {
-    refused(withPad((file) => [file.names["left"]!, file.names["right"]!]));
   });
 
   it("enters and follows the pointer in its view only", () => {
@@ -910,7 +879,7 @@ describe("listeners inside a view", () => {
 
   it("writes a control's views into the model, which changes nothing on the page", () => {
     const [, rt] = open();
-    expect(rt.objects[rt.id("b")]!.in).toEqual([rt.id("left"), rt.id("right")]);
+    expect(rt.objects[rt.id("b")]!.views).toEqual([rt.id("left"), rt.id("right")]);
   });
 });
 

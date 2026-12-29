@@ -2,9 +2,8 @@
 // It shows the lines that load the runtime and the compiled model, then every component in
 // source order, each live with its name and the HTML that places it, then the listeners, which
 // have no element, and the tokens, each with a control that restyles the components live.
-import { dark, light } from "./builtins.ts";
 import { cssVariable } from "./css.ts";
-import type { Doc, Obj } from "./doc.ts";
+import { type Doc, type Expr, type GroupParts, type MoveParts, type Obj, type Target, load } from "./doc.ts";
 
 const ELEMENTS = new Set([
   ...["canvas", "readout", "display", "slider", "toggle", "button", "play", "stepper"],
@@ -28,7 +27,7 @@ export interface InventoryOptions {
  * read the model opts.model. It takes the text, not the parsed model, since the runtime changes
  * the model it loads, and the block an author copies must hold the file as written. */
 export function inventory(root: HTMLElement, source: string, opts: InventoryOptions): void {
-  const doc = JSON.parse(source) as Doc;
+  const doc = load(JSON.parse(source));
   const page = el("div", "mtp-inv");
   page.append(style());
 
@@ -50,13 +49,13 @@ export function inventory(root: HTMLElement, source: string, opts: InventoryOpti
 
   page.append(el("h2", "", "Components"));
   page.append(el("p", "", "Each one, in the order the source declares it, with the line that places it."));
-  const name = (id: number) => doc.objects[id]?.name ?? `#${id}`;
+  const name = (id: number) => doc.objects[id]?.["full-name"] ?? `#${id}`;
   for (const o of doc.objects) {
-    if (ELEMENTS.has(o.kind) && o.name) page.append(component(o, opts));
+    if (ELEMENTS.has(o.kind) && o["full-name"]) page.append(component(o, opts));
     else if (LISTENERS.has(o.kind)) page.append(listener(doc, o, name));
   }
 
-  const tokens = doc.objects.filter((o) => o.kind === "variable" && o.token && o.name);
+  const tokens = doc.objects.filter((o) => o.kind === "font" && o["full-name"]);
   if (tokens.length) {
     page.append(el("h2", "", "Tokens"));
     page.append(
@@ -71,12 +70,12 @@ export function inventory(root: HTMLElement, source: string, opts: InventoryOpti
 
 function component(o: Obj, opts: InventoryOptions): HTMLElement {
   const entry = el("section", "mtp-inv-entry");
-  entry.append(head(o.kind, o.name!));
+  entry.append(head(o.kind, o["full-name"]!));
   if (o.doc) entry.append(el("p", "mtp-inv-doc", o.doc));
-  entry.append(snippet(`<mtp-${o.kind} model="${opts.id}" name="${o.name}"></mtp-${o.kind}>`));
+  entry.append(snippet(`<mtp-${o.kind} model="${opts.id}" name="${o["full-name"]}"></mtp-${o.kind}>`));
   const live = document.createElement(`mtp-${o.kind}`);
   live.setAttribute("model", opts.model);
-  live.setAttribute("name", o.name!);
+  live.setAttribute("name", o["full-name"]!);
   const holder = el("div", "mtp-inv-live");
   holder.append(live);
   entry.append(holder);
@@ -85,22 +84,19 @@ function component(o: Obj, opts: InventoryOptions): HTMLElement {
 
 function listener(doc: Doc, o: Obj, name: (id: number) => string): HTMLElement {
   const entry = el("section", "mtp-inv-entry");
-  const onView = o.kind === "on-live" || o.kind === "on-quiet";
-  const onCanvas = o.kind === "on-view" || onView || (o.kind === "on-pointermove" && o.view != null);
-  const of = onCanvas ? name(o.view!) : name(o.shape!);
+  const onCanvas = typeof o.source !== "number";
+  const of = name(onCanvas ? o.parent! : o.source!);
   entry.append(head(o.kind, of));
   if (o.doc) entry.append(el("p", "mtp-inv-doc", o.doc));
   let what: string;
-  // An on-drag or an on-pointermove holds a target, or an animation when its movement is not one move.
-  const written = o.target ? [target(o.target, name)] : movedBy(doc, o.animation ?? null).map((t) => target(t, name));
+  const written = movedBy(doc, o.movement!).map((t) => target(t, name));
   if (o.kind === "on-drag") {
     what = `The reader drags ${of}, which moves ${written.join(", ")}.`;
   } else if (o.kind === "on-pointermove") {
     const over = onCanvas ? `the canvas ${of}` : of;
     what = `While the reader's pointer is over ${over}, it writes the pointer's position to ${written.join(", ")}.`;
   } else {
-    const moves = movedBy(doc, o.animation ?? null).map((t) => target(t, name));
-    const plays = moves.length ? `plays an animation that moves ${moves.join(", ")}` : "plays an animation";
+    const plays = written.length ? `plays a movement that moves ${written.join(", ")}` : "plays a movement";
     what = {
       "on-click": `When the reader clicks ${of}, it ${plays}.`,
       "on-release": `When the reader lets go of ${of}, it ${plays}.`,
@@ -117,8 +113,7 @@ function listener(doc: Doc, o: Obj, name: (id: number) => string): HTMLElement {
   }
   entry.append(el("p", "", what));
   // A listener belongs to the one view whose body holds it (mtp-6k7f).
-  const view = doc.objects[o.shape!]?.kind === "term" ? "display" : "canvas";
-  const where = `${view} ${(o.in ?? []).map(name).join(", ")}`;
+  const where = `${doc.objects[o.parent!]!.kind} ${name(o.parent!)}`;
   entry.append(
     el(
       "p",
@@ -131,40 +126,20 @@ function listener(doc: Doc, o: Obj, name: (id: number) => string): HTMLElement {
 
 // A token's name, with its doc under it when it has one.
 function tokenName(o: Obj): HTMLElement {
-  const cell = el("td", "", o.name!);
+  const cell = el("td", "", o["full-name"]!);
   if (o.doc) cell.append(el("div", "mtp-inv-doc", o.doc));
   return cell;
 }
 
 function token(o: Obj): HTMLElement {
   const row = el("tr");
-  const variable = cssVariable(o.name!);
-  const value = (o.value && "free" in o.value ? o.value.free : null) as unknown;
+  const variable = cssVariable(o["full-name"]!);
   const root = document.documentElement.style;
   const control = el("td");
   const reset = el("button", "", "reset") as HTMLButtonElement;
   reset.type = "button";
-  if (o.type === "color" && typeof value === "string") {
-    // A color with a dark value of its own gets a control for each mode.
-    const modes = value === light(value) ? [light(value)] : [light(value), dark(value)];
-    const inputs = modes.map((start, k) => {
-      const input = document.createElement("input");
-      input.type = "color";
-      input.value = start.slice(0, 7);
-      input.setAttribute("aria-label", modes.length === 1 ? o.name! : `${o.name} ${k === 0 ? "light" : "dark"}`);
-      return input;
-    });
-    const css = () => (inputs.length === 1 ? inputs[0]!.value : `light-dark(${inputs[0]!.value}, ${inputs[1]!.value})`);
-    for (const input of inputs) input.addEventListener("input", () => root.setProperty(variable, css()));
-    reset.addEventListener("click", () => {
-      root.removeProperty(variable);
-      inputs.forEach((input, k) => (input.value = modes[k]!.slice(0, 7)));
-    });
-    control.append(...inputs);
-    row.append(tokenName(o), code(variable), control, code(value));
-  } else if (o.type === "font" && value && typeof value === "object") {
-    const font = value as Record<string, unknown>;
-    const parts: [string, HTMLInputElement | HTMLSelectElement, string][] = [];
+  const font = Object.fromEntries(Object.entries(o.attrs).map(([k, p]) => [k, p.const ?? p.free ?? null]));
+  const parts: [string, HTMLInputElement | HTMLSelectElement, string][] = [];
     const family = document.createElement("input");
     family.value = String(font.family ?? "");
     family.size = 28;
@@ -180,7 +155,7 @@ function token(o: Obj): HTMLElement {
     parts.push(["family", family, family.value], ["style", style, style.value], ["weight", weight, weight.value]);
     const names = el("div");
     for (const [part, input, start] of parts) {
-      input.setAttribute("aria-label", `${o.name} ${part}`);
+      input.setAttribute("aria-label", `${o["full-name"]} ${part}`);
       input.addEventListener("input", () => root.setProperty(`${variable}-${part}`, input.value));
       reset.addEventListener("click", () => {
         root.removeProperty(`${variable}-${part}`);
@@ -192,26 +167,23 @@ function token(o: Obj): HTMLElement {
     const namesCell = el("td");
     namesCell.append(names);
     row.append(tokenName(o), namesCell, control, code(`${font.size ?? 16}px`));
-  } else {
-    row.append(tokenName(o), code(variable), el("td"), code(JSON.stringify(value)));
-  }
   const last = el("td");
   last.append(reset);
   row.append(last);
   return row;
 }
 
-/** What an animation moves: every [id, attr] a move step names, in order. */
-function movedBy(doc: Doc, animation: number | null): [number, string | null][] {
-  if (animation === null) return [];
-  const out: [number, string | null][] = [];
-  const walk = (x: unknown): void => {
-    if (!Array.isArray(x)) return;
-    if (x[0] === "move" && Array.isArray(x[1])) out.push(x[1] as [number, string | null]);
-    for (const y of x) walk(y);
+/** The containers that a movement writes to, in order, each once. */
+function movedBy(doc: Doc, movement: Expr): Target[] {
+  const out = new Map<string, Target>();
+  const walk = ([form, , ...parts]: Expr): void => {
+    if (form === "move") for (const t of (parts[0] as MoveParts).target ?? []) out.set(t.join(":"), t);
+    else if (form === "with-lag") (parts[0] as GroupParts).members.forEach(walk);
+    else if (form === "if") (parts.slice(1) as Expr[]).forEach(walk);
+    else if (form === "object") walk(doc.objects[parts[0] as number]!.movementValue!);
   };
-  walk(doc.objects[animation]?.steps);
-  return out;
+  walk(movement);
+  return [...out.values()];
 }
 
 function target([id, attr]: [number, string | null], name: (id: number) => string): string {

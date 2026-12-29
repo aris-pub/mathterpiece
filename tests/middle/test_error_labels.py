@@ -10,13 +10,13 @@ MIDDLE = ROOT / "mathterpiece" / "middle"
 
 
 def _calls():
-    for path in sorted(MIDDLE.glob("*.py")):
+    for path in (MIDDLE.parent / "parse.py", *sorted(MIDDLE.glob("*.py"))):
         for node in ast.walk(ast.parse(path.read_text())):
             if not isinstance(node, ast.Call) or len(node.args) < 2:
                 continue
             f = node.func
             if (isinstance(f, ast.Attribute) and f.attr == "fail") or (
-                isinstance(f, ast.Name) and f.id == "CompileError"
+                isinstance(f, ast.Name) and f.id in ("CompileError", "ParseError")
             ):
                 yield path, node
 

@@ -296,7 +296,7 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
     expect(v("drawn")).toEqual(v("folded"));
   });
 
-  it.fails("mod of reals (mtp-ydd4.7.14: the runtime computes a - b * floor(a / b))", () => {
+  it("mod of reals", () => {
     const [folded, drawn] = bothTimes((x) => `(mod ${x} 0.1)`, "5.5");
     expect(drawn).toEqual(folded);
   });

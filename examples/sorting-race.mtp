@@ -59,7 +59,7 @@
 (list[real] deal (rand.shuffled (map (range 0 n) (fn k (+ k 1.0)))))
 ; How many comparisons each sort has made so far. Neither needs more than n (n - 1) / 2 + n.
 (int most const@(+ (floor (/ (* n (- n 1)) 2)) n))
-(int taken 0 (>= 0))
+(int taken 0 (>= 0) (<= 1000000))
 ; Each sort's state: its first state, on the bars dealt, stepped taken times.
 (list[real] bubble (reduce (range 0 taken) (fresh 0 n deal) (fn ((list[real] s) (int k)) (bubble-step s))))
 (list[real] insertion (reduce (range 0 taken) (fresh 1 1 deal) (fn ((list[real] s) (int k)) (insertion-step s))))
@@ -105,10 +105,10 @@
   doc@'Which sort finished first.')
 
 ; One comparison each every 0.12 seconds: taken is an int, so it moves up by one at a time.
-(play run (label 'race')
-    (move taken (from 0) (to most) (duration (* most 0.12)))
+(play run (move taken (from 0) (to most) (duration (* most 0.12)))
+    (label 'race')
   doc@'Steps both sorts, one comparison each, until both are done.')
 
-(button shuffle (label 'shuffle')
-    (in-order (rand.dice-roll) (move taken (to 0) (duration 0)))
+(button shuffle (in-order (rand.dice-roll) (move taken (to 0) (duration 0)))
+    (label 'shuffle')
   doc@'Puts new shuffled bars in front of both sorts and starts them again.')

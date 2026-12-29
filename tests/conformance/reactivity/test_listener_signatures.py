@@ -1,8 +1,6 @@
 """Conformance tests of the rule listener-signatures (docs/spec/reactivity.md)."""
 
-from mtpc_check import errors
-
-from ..support import raw_mtpc
+from ..support import format_errors, moves, raw_mtpc
 from ._shared import (
     MOVE,
     SCENE,
@@ -183,8 +181,8 @@ class TestTheSourceIsKnownWhenCompiling:
             ]
             if o["kind"] == kind
         )
-        assert listener["shape"] == 2
-        assert len(listener["conditions"]) == 1
+        assert listener["source"] == 2
+        assert len(listener["guards"]) == 1
 
     @pytest.mark.parametrize("guard", ["(if true (<= x 2) (<= x 3))", "(and (<= x 2) (>= x 0))"])
     def test_an_if_after_the_source_is_not_a_guard(self, guard):
@@ -213,19 +211,17 @@ class TestTheMovementOfAGestureIsAnyInstant:
     @pytest.mark.parametrize(
         "written", [f"(on-drag c (as p) {GROUP})", f"(on-pointermove c (as p) {GROUP})"]
     )
-    def test_a_group_of_two_moves_is_an_animation(self, written):
+    def test_a_group_of_two_moves_is_a_movement_group(self, written):
         d = mtpc(canvas(written))
         (found,) = [o for o in d["objects"] if o["kind"] == written[1:].split()[0]]
-        assert "target" not in found and "map" not in found
-        steps = d["objects"][found["animation"]]["steps"]
-        assert steps[0] == "at-once"
-        assert [s[1] for s in steps[1:]] == [
-            [d["names"]["k"], None],
-            [d["names"]["j"], None],
+        assert found["movement"][0] == "with-lag"
+        assert [m["target"] for m in moves(found)] == [
+            [[d["names"]["k"], None]],
+            [[d["names"]["j"], None]],
         ]
-        assert errors(raw_mtpc(canvas(written))) == []
+        assert format_errors(raw_mtpc(canvas(written))) == []
 
-    def test_a_use_of_an_animation_of_two_moves_is_an_animation(self):
+    def test_a_use_of_an_animation_of_two_moves_is_a_movement_group(self):
         src = (
             SCENE
             + "(animation put ((point at)) (at-once (move k (to at.x)) (move j (to at.y))))"
@@ -233,14 +229,14 @@ class TestTheMovementOfAGestureIsAnyInstant:
         )
         d = mtpc(src)
         (found,) = [o for o in d["objects"] if o["kind"] == "on-drag"]
-        assert "target" not in found
-        assert d["objects"][found["animation"]]["steps"][0] == "at-once"
+        assert found["movement"][0] == "with-lag"
 
-    def test_one_move_keeps_its_target_and_its_map(self):
+    def test_one_move_keeps_its_target_and_its_end(self):
         d = mtpc(canvas("(on-drag c (as p) (move c.pos (to p)))"))
         (found,) = [o for o in d["objects"] if o["kind"] == "on-drag"]
-        assert found["target"] == [d["names"]["c"], "pos"]
-        assert "map" in found and "animation" not in found
+        (move,) = moves(found)
+        assert move["target"] == [[d["names"]["c"], "pos"]]
+        assert move["to"] == ["local", "point", "p"]
 
 
 CHOICE = "(if (> p.x 0) (move k (to p.x) (duration 0)) (move j (to p.y) (duration 0)))"
@@ -263,9 +259,8 @@ class TestAnIfOfInstantsAsTheMovementOfAGesture:
     def test_an_if_of_two_moves(self, written):
         d = mtpc(canvas(written))
         (found,) = [o for o in d["objects"] if o["kind"] == written[1:].split()[0]]
-        assert "target" not in found
-        assert d["objects"][found["animation"]]["steps"][0] == "if"
-        assert errors(raw_mtpc(canvas(written))) == []
+        assert found["movement"][0] == "if"
+        assert format_errors(raw_mtpc(canvas(written))) == []
 
     @pytest.mark.parametrize("kind", ["on-drag c", "on-pointermove c", "on-pointermove"])
     def test_an_if_with_a_branch_that_takes_time(self, kind):
@@ -275,7 +270,6 @@ class TestAnIfOfInstantsAsTheMovementOfAGesture:
 
 @rule("listener-signatures")
 class TestOneListenerOfAKindPerSource:
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.135: the compiler accepts it")
     def test_two_clicks_on_one_shape(self):
         compile_error(
             "(real k 0) (scene s (circle c (r 1)))"

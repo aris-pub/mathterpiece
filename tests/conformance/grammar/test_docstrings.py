@@ -51,8 +51,14 @@ class TestDocstrings:
     def test_at_most_one(self):
         compile_error("(real k 1 doc@'a' doc@'b')")
 
+    def test_one_for_the_whole_file(self):
+        accepted("doc@'What the figure is about.'\n(real k 1)")
+        accepted("(real k 1)\ndoc@'What the figure is about.'")
+        rejected("doc@'a' doc@'b' (real k 1)")
+        rejected("(real k const@1) doc@f'k is {k}'")
+
     def test_an_interpolated_docstring_is_an_error(self):
-        rejected("(real k 1 (doc f'd{k}'))")
+        rejected("(real j const@2) (real k 1 (doc f'd{j}'))")
 
     @pytest.mark.parametrize(
         "src",

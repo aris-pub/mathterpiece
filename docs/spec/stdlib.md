@@ -332,17 +332,27 @@ The file `math` holds exactly these declarations:
 gives d. none when a is b.'
   (+ c (* (- d c) (/ (- x a) (- b a)))))
 
+; 200! is above the number limit, so every n from 200 on gives the limit itself.
 (func[(int (>= 1))] factorial (((int (>= 0)) n))
   doc@'n! = 1 · 2 · … · n, and 0! = 1.'
-  (max 1 (reduce (range 1 (+ n 1)) 1 (fn ((int p) (int k)) (* p k)))))
+  (max 1 (reduce (range 1 (+ (min n 200) 1)) 1 (fn ((int p) (int k)) (* p k)))))
 
 (func[int] binomial (((int (>= 0)) n) ((int (>= 0)) k))
   doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!), and 0 when k is above n.'
   (if (> k n) 0 (floor (/ (factorial n) (* (factorial k) (factorial (max 0 (- n k))))))))
 
+; Euclid's algorithm. It takes at most 720 steps for two numbers within the number limit, and each
+; call of gcd-of takes four of them, so that no chain of calls is longer than 181.
+(type int-pair list[int] (length 2))
+(func[int-pair] euclid ((int-pair p))
+  (if (= p[1] 0) p {(abs p[1]) (mod p[0] (max 1 (abs p[1])))}))
+(func[int] gcd-of ((int-pair p) ((int (>= 0)) left))
+  (cond ((<= left 0) (abs p[0]))
+        ((= p[1] 0) (abs p[0]))
+        (else (gcd-of (euclid (euclid (euclid (euclid p)))) (- left 1)))))
 (func[int] gcd ((int a) (int b))
-  doc@'The greatest common divisor of a and b, by Euclid\'s algorithm. (gcd 0 0) is 0.'
-  (if (= b 0) (abs a) (gcd (abs b) (mod a (max 1 (abs b))))))
+  doc@'The greatest common divisor of a and b. (gcd 0 0) is 0.'
+  (gcd-of {a b} 180))
 ```
 ````
 
@@ -411,12 +421,15 @@ none when they do not meet or share a center.'
     (+ a.from (* (/ (dot (- p a.from) d) (dot d d)) d))))
 
 (func angle-bisector ((point p) (point vertex) (point q))
-  doc@'The segment from vertex that halves the angle from p to q, as long as the shorter arm.'
+  doc@'The segment from vertex that halves the angle from p to q, as long as the shorter arm, and
+none when an arm has no length or the two arms point in opposite directions.'
   (let ((u (- p vertex))
         (v (- q vertex))
         (w (normalized (+ (normalized u) (normalized v)))))
-    (rec (point from vertex)
-         (point to (+ vertex (* (min u.mod v.mod) w))))))
+    (if (is w point)
+        (rec (point from vertex)
+             (point to (+ vertex (* (min u.mod v.mod) w))))
+        none)))
 
 (func circumcenter ((point p) (point q) (point r))
   doc@'The center of the circle through p, q and r, and none when the three lie on one line.'

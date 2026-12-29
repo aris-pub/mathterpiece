@@ -1466,6 +1466,10 @@
     "allOf": [
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "variable"
@@ -1478,6 +1482,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "scene"
@@ -1490,6 +1498,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "motif"
@@ -1502,6 +1514,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "record"
@@ -1514,6 +1530,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "font"
@@ -1526,6 +1546,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "movement"
@@ -1538,6 +1562,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "formula"
@@ -1550,6 +1578,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "term"
@@ -1562,6 +1594,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "canvas"
@@ -1574,6 +1610,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "readout"
@@ -1586,6 +1626,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "display"
@@ -1598,6 +1642,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "range-slider"
@@ -1610,6 +1658,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "play"
@@ -1622,6 +1674,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "circle"
@@ -1634,6 +1690,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "rect"
@@ -1646,6 +1706,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "ellipse"
@@ -1658,6 +1722,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "line"
@@ -1670,6 +1738,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "triangle"
@@ -1682,6 +1754,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "polyline"
@@ -1694,6 +1770,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "polygon"
@@ -1706,6 +1786,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "bezier"
@@ -1718,6 +1802,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "arc"
@@ -1730,6 +1818,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "ring"
@@ -1742,6 +1834,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "text"
@@ -1754,6 +1850,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "group"
@@ -1766,6 +1866,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "row"
@@ -1778,6 +1882,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "column"
@@ -1790,6 +1898,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "slider"
@@ -1802,6 +1914,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "dial"
@@ -1814,6 +1930,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "number-field"
@@ -1826,6 +1946,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "text-field"
@@ -1838,6 +1962,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "toggle"
@@ -1850,6 +1978,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "select"
@@ -1862,6 +1994,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "multi-select"
@@ -1874,6 +2010,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "button"
@@ -1886,6 +2026,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "stepper"
@@ -1898,6 +2042,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-drag"
@@ -1910,6 +2058,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-pointermove"
@@ -1922,6 +2074,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-click"
@@ -1934,6 +2090,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-release"
@@ -1946,6 +2106,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-dragstart"
@@ -1958,6 +2122,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-dragend"
@@ -1970,6 +2138,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-enter"
@@ -1982,6 +2154,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-leave"
@@ -1994,6 +2170,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-view"
@@ -2006,6 +2186,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-ready"
@@ -2018,6 +2202,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-live"
@@ -2030,6 +2218,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-quiet"
@@ -2042,6 +2234,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-show"
@@ -2054,6 +2250,10 @@
      },
      {
       "if": {
+       "type": "object",
+       "required": [
+        "kind"
+       ],
        "properties": {
         "kind": {
          "const": "on-hide"
@@ -2479,6 +2679,7 @@
    "allOf": [
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "value"
@@ -2502,6 +2703,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "read"
@@ -2537,6 +2739,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "object"
@@ -2562,6 +2765,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "local"
@@ -2587,6 +2791,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "let"
@@ -2629,6 +2834,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "if"
@@ -2660,6 +2866,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "or?"
@@ -2688,6 +2895,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "list"
@@ -2712,6 +2920,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "point"
@@ -2740,6 +2949,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "text"
@@ -2786,6 +2996,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "rec"
@@ -2814,6 +3025,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "part"
@@ -2849,6 +3061,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "spread"
@@ -2877,6 +3090,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "is"
@@ -2905,6 +3119,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "check"
@@ -2930,6 +3145,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "wrap"
@@ -2955,6 +3171,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "function"
@@ -2988,6 +3205,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "fn"
@@ -3016,6 +3234,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "call"
@@ -3065,6 +3284,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "random"
@@ -3109,6 +3329,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "move"
@@ -3134,6 +3355,7 @@
     },
     {
      "if": {
+      "type": "array",
       "prefixItems": [
        {
         "const": "with-lag"

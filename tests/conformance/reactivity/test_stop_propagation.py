@@ -13,16 +13,19 @@ class TestStopPropagation:
     def test_a_listener_on_a_shape_and_one_on_its_group(self, kind):
         d = mtpc(canvas(f"({kind} a {MOVE} (stop-propagation true)) ({kind} g {MOVE})"))
         inner, outer = [o for o in d["objects"] if o["kind"] == kind]
-        assert inner["stop-propagation"]["free"] is True
-        assert not outer.get("stop-propagation")
+        assert inner["attrs"]["stop-propagation"]["free"] is True
+        assert outer["attrs"]["stop-propagation"]["free"] is False
 
     def test_a_stop_propagation_that_reads_a_variable(self):
         d = mtpc("(bool stop false) " + canvas(f"(on-click a {MOVE} (stop-propagation stop))"))
-        assert "bound" in listener(d, "on-click")["stop-propagation"]
+        assert "bound" in listener(d, "on-click")["attrs"]["stop-propagation"]
 
     def test_an_on_pointermove_on_a_shape(self):
         src = "(on-pointermove c (as p) (move q (to p) (duration 0)) (stop-propagation true))"
-        assert listener(mtpc(canvas(src)), "on-pointermove")["stop-propagation"]["free"] is True
+        assert (
+            listener(mtpc(canvas(src)), "on-pointermove")["attrs"]["stop-propagation"]["free"]
+            is True
+        )
 
     def test_a_stop_propagation_is_a_bool(self):
         compile_error(canvas(f"(on-click a {MOVE} (stop-propagation 3))"))

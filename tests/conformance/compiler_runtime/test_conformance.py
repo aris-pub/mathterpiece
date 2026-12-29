@@ -5,10 +5,10 @@ from ._shared import (
     CompileError,
     _labels,
     compile_source,
+    format_errors,
     pytest,
     raw_mtpc,
     rule,
-    schema_errors,
 )
 
 
@@ -23,4 +23,4 @@ class TestConformance:
         assert carried <= _labels()
 
     def test_an_accepted_source_gives_a_valid_mtpc(self):
-        assert schema_errors(raw_mtpc(FIGURE)) == []
+        assert format_errors(raw_mtpc(FIGURE)) == []

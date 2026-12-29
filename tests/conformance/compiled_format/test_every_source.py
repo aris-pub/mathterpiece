@@ -11,6 +11,7 @@ from mathterpiece.middle import contract
 from mathterpiece.middle.compile import compile_source
 from scripts import check_mtpc
 
+from ..live import sound
 from ..support import ROOT
 
 LISTED = subprocess.run(["git", "ls-files", "*.mtp"], cwd=ROOT, capture_output=True, text=True)
@@ -26,4 +27,6 @@ SOURCES = [
 def test_the_mtpc_of_a_source_is_valid(source):
     path: Path = ROOT / source
     model = compile_source(path.read_text(encoding="utf-8"), path)
-    assert check_mtpc.errors(json.loads(contract.write(model))) == []
+    doc = json.loads(contract.write(model))
+    assert check_mtpc.errors(doc) == []
+    sound(doc)

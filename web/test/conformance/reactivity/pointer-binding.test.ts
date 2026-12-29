@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { corruptProblem } from "../../../src/corrupt.ts";
 import type { Doc, Obj } from "../../../src/doc.ts";
-import { type MtpModel, define, frames } from "../../../src/elements.ts";
+import { type MtpModel, define, frames, runtimeOf } from "../../../src/elements.ts";
 import type { Runtime } from "../../../src/runtime.ts";
 import { schemaProblem } from "../../../src/schema.ts";
 import { compile } from "../compile.ts";
@@ -41,7 +41,7 @@ function page(text: string) {
   document.body.innerHTML = `<mtp-model id="m"></mtp-model><mtp-canvas model="m" name="v"></mtp-canvas>`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = compile(text);
-  const rt = model.runtime as Runtime;
+  const rt = runtimeOf(model) as Runtime;
   const svg = document.querySelector("mtp-canvas svg")!;
   const send = (shape: string | null, type: string, x: number, y: number) => {
     const el = shape === null ? svg : document.querySelector(`mtp-canvas [data-mtp-id="${rt.id(shape)}"]`)!;
@@ -202,9 +202,8 @@ describe("rule pointer-binding", () => {
   it("the loader refuses a file in which the movement of a button reads the pointer", () => {
     const doc = compile(`${source("(on-click c (as at) (move k (to at.x)))")} (button b (move m (to 1)))`);
     expect(corruptProblem(doc)).toBe(null);
-    const button = doc.objects.find((o) => o.kind === "button") as Obj;
-    const click = doc.objects.find((o) => o.kind === "on-click") as Obj;
-    button.animation = click.animation!;
-    expect(corruptProblem(doc as Doc)).toContain("the name pointer is not bound here");
+    const of = (kind: string) => doc.objects.find((o: { kind: string }) => o.kind === kind);
+    of("button").effect = of("on-click").movement;
+    expect(corruptProblem(doc)).toContain('no binding of "at" is around it');
   });
 });

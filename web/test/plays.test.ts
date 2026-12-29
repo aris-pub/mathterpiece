@@ -2,7 +2,7 @@
 // (mtp-wjtd; docs/reference.md, "Controls"; docs/page-interface.md).
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Doc } from "../src/doc.ts";
-import { type MtpModel, define, frames } from "../src/elements.ts";
+import { type MtpModel, define, frames, runtimeOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -29,7 +29,7 @@ function page(body: string, file: Doc = doc("plays")): [MtpModel, Runtime, (name
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = file;
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return [model, rt, (name, attr) => rt.value(rt.id(name), attr ?? null)];
 }
 

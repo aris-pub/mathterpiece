@@ -63,10 +63,18 @@ class Obj(Type):
     declaration), scene, formula, term, record, font, movement and the rest of Rule the-types."""
 
     kind: str
-    key: int | None = None
+    key: int | str | tuple | None = None
+    # The interfaces of an intersection, as movement&zero-duration (Rule type-forms).
+    also: tuple = ()
 
     def __str__(self) -> str:
-        return self.kind if self.key is None else f"{self.kind}#{self.key}"
+        name = self.kind if self.key is None or self.kind == "record" else f"{self.kind}#{self.key}"
+        return "&".join((name, *map(str, self.also)))
+
+
+# Whether each value of a type has the attributes that an interface lists. The prove step sets it
+# to a function that knows the interfaces of the source.
+HOLDS: list = [lambda t, key: False]
 
 
 @dataclass(frozen=True)
@@ -197,12 +205,27 @@ def union(*types: Type) -> Type:
         flat.extend(t.members if isinstance(t, Union) else [t])
     if any(isinstance(t, Unknown) for t in flat):
         return UNKNOWN
+    flat = _with_known_items(flat)
     kept: list[Type] = []
     for t in flat:
         if any(t is not k and subtype(t, k) for k in kept):
             continue
         kept = [k for k in kept if not subtype(k, t)] + [t]
     return kept[0] if len(kept) == 1 else Union(frozenset(kept))
+
+
+def _with_known_items(types: list[Type]) -> list[Type]:
+    """The types without the type of {}, whose items have no type of their own, when another of them
+    is a list: {} is a list of that type too."""
+    empty = [t for t in types if isinstance(t, ListT) and isinstance(t.item, Unknown)]
+    others = [t for t in types if isinstance(t, ListT) and not isinstance(t.item, Unknown)]
+    if not empty or not others:
+        return types
+    lengths = {t.length for t in empty}
+    out = [t for t in types if all(t is not e for e in empty)]
+    return [
+        ListT(t.item, None) if isinstance(t, ListT) and {t.length} != lengths else t for t in out
+    ]
 
 
 def held(v, t: Type):
@@ -331,6 +354,13 @@ def subtype(a: Type, b: Type) -> bool:
         return all(subtype(q, p) for p, q in zip(a.params, b.params, strict=True)) and subtype(
             a.result, b.result
         )
+    if isinstance(b, Obj) and (b.also or b.kind == "interface"):
+        wanted = (*b.also, b.key) if b.kind == "interface" else b.also
+        rest = b.kind == "interface" or subtype(a, Obj(b.kind, b.key))
+        have = (*a.also, a.key) if isinstance(a, Obj) and a.kind == "interface" else ()
+        return rest and all(k in have or HOLDS[0](a, k) for k in wanted)
+    if isinstance(a, Obj) and a.also:
+        return subtype(Obj(a.kind, a.key), b)
     if isinstance(a, Obj) and isinstance(b, Obj):
         if a.key is not None:
             return a == b or b.key is None and _obj_above(a.kind, b.kind)

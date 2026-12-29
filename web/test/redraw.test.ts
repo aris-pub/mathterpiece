@@ -1,9 +1,11 @@
 // Drawing a canvas again into the SVG it drew before, keeping what has not changed: what it
 // shows must be what a first drawing shows.
+import { FileRuntime } from "./file-runtime.ts";
 import { describe, expect, it } from "vitest";
 import type { Doc } from "../src/doc.ts";
 import { Runtime } from "../src/runtime.ts";
 import { DrawMemo, draw } from "../src/svg.ts";
+import { at } from "./file-runtime.ts";
 import { load } from "./helpers.ts";
 
 // What an element shows, whatever the order its attributes and style were set in. Marker and
@@ -40,16 +42,16 @@ describe("drawing again", () => {
     again();
     rt.write(rt.id("k"), null, 2);
     again();
-    rt.write(rt.id("shown"), null, false);
+    rt.write(...at(rt, "shown"), false);
     again();
-    rt.write(rt.id("g"), "translate", [1, 1]);
+    rt.write(rt.id("g"), "shift", [1, 1]);
     again();
     rt.write(rt.id("ink"), null, "#00ff00ff");
     again();
     rt.write(rt.id("c"), "fill", "#0000ffff");
     rt.write(rt.id("t"), "value", "there");
     again();
-    rt.write(rt.id("shown"), null, true);
+    rt.write(...at(rt, "shown"), true);
     again();
   });
 
@@ -84,7 +86,7 @@ describe("drawing again", () => {
     const docs = import.meta.glob("./data/examples/*.mtpc", { query: "?raw", import: "default", eager: true });
     expect(Object.keys(docs).length).toBeGreaterThan(0);
     for (const raw of Object.values(docs)) {
-      const rt = new Runtime(JSON.parse(raw as string) as Doc);
+      const rt = new FileRuntime(JSON.parse(raw as string) as Doc);
       const canvases = rt.objects.flatMap((o, i) => (o.kind === "canvas" ? [i] : []));
       const views = canvases.map((c) => redrawn(rt, c));
       // A few free numbers in each, each moved a little.
@@ -92,7 +94,7 @@ describe("drawing again", () => {
         .flatMap((o, i) =>
           Object.entries({ ...(o.value ? { "": o.value } : {}), ...(o.attrs ?? {}) }).map(([a, p]) => [i, a === "" ? null : a, p] as const),
         )
-        .filter(([i, a, p]) => "free" in p && !p.fixed && typeof rt.value(i, a) === "number")
+        .filter(([i, a, p]) => "free" in p && typeof rt.value(i, a) === "number")
         .slice(0, 6);
       for (const [i, a] of free) {
         rt.write(i, a, (rt.value(i, a) as number) + 1);

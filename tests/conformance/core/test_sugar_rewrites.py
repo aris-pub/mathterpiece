@@ -5,7 +5,7 @@ from hypothesis import strategies as st
 
 from mathterpiece.errors import CompileError
 
-from ..support import examples, mtpc
+from ..support import examples, moves, mtpc
 from ._shared import (
     FREE,
     RAND,
@@ -237,7 +237,7 @@ class TestSugarRewrites:
 
     def test_a_use_of_an_animation_with_too_few_arguments(self):
         compile_error(
-            "(real k 0) (animation pulse ((real t)) (move k (to t) (duration 1)))"
+            "(scene s (circle c (r 1))) (animation pulse ((circle d)) (move d.r (to 2)))"
             " (button b (pulse))"
         )
 
@@ -280,13 +280,13 @@ class TestADragOfAShapeNamedByAString:
         )
         drags = [o for o in short["objects"] if o["kind"] == "on-drag"]
         assert drags == [o for o in written["objects"] if o["kind"] == "on-drag"]
-        assert [o["shape"] for o in drags] == [short["names"][f"c-{k}"] for k in range(3)]
+        assert [o["source"] for o in drags] == [short["names"][f"c-{k}"] for k in range(3)]
 
     def test_with_a_guard(self):
         drag = "(on-drag @'c-{k}' @'c-{k}'.pos (<= @'c-{k}'.x 1))"
         d = mtpc(THREE + f"(canvas v s (foreach k 3 {drag}))")
         (_, one, _) = [o for o in d["objects"] if o["kind"] == "on-drag"]
-        assert [g["target"] for g in one["conditions"]] == [[d["names"]["c-1"], "x"]]
+        assert [g["container"] for g in one["guards"]] == [[d["names"]["c-1"], "x"]]
 
     @pytest.mark.parametrize(
         "target", ["@'c-{k}'.r", "c-0.pos", "@'c-{(+ k 0)}'.pos", "(. @'c-{k}' 0)"]
@@ -301,9 +301,11 @@ class TestADragOfAShapeNamedByAString:
             mtpc(THREE + f"(canvas v s (foreach k 3 {x}))")
             for x in (f"(on-pointermove {target})", long)
         )
-        moves = [o for o in short["objects"] if o["kind"] == "on-pointermove"]
-        assert moves == [o for o in written["objects"] if o["kind"] == "on-pointermove"]
-        assert [o["target"][0] for o in moves] == [short["names"][f"c-{k}"] for k in range(3)]
+        found = [o for o in short["objects"] if o["kind"] == "on-pointermove"]
+        assert found == [o for o in written["objects"] if o["kind"] == "on-pointermove"]
+        assert [m["target"][0][0] for m in moves(found)] == [
+            short["names"][f"c-{k}"] for k in range(3)
+        ]
 
     def test_a_name_known_only_while_drawing(self):
         n = "(int n 0 (>= 0) (<= 2)) "
@@ -319,8 +321,7 @@ class TestANameBuiltInALetOfAForeach:
     def test_what_a_writer_writes_to(self, let):
         button = "(button @'b-{k}' (move c.r (to 2)))"
         d = mtpc(THREE + f"(foreach k 3 (let {let} {button}))")
-        moves = [o["steps"][1] for o in d["objects"] if o["kind"] == "animation"]
-        assert moves == [[d["names"][f"c-{k}"], "r"] for k in range(3)]
+        assert [m["target"] for m in moves(d)] == [[[d["names"][f"c-{k}"], "r"]] for k in range(3)]
 
     def test_a_bound_attribute_is_not_written(self):
         scene = "(real w 1) (scene s (foreach k 3 (circle @'c-{k}' (r w)))) "
@@ -330,11 +331,10 @@ class TestANameBuiltInALetOfAForeach:
     def test_the_value_of_a_let_name_in_the_copy_before_is_not_read(self):
         button = "(button @'b-{k}' (move @'c-{j}'.r (to 2)))"
         d = mtpc(THREE + f"(foreach k 3 (let ((j k)) {button}))")
-        moves = [o["steps"][1] for o in d["objects"] if o["kind"] == "animation"]
-        assert moves == [[d["names"][f"c-{k}"], "r"] for k in range(3)]
+        assert [m["target"] for m in moves(d)] == [[[d["names"][f"c-{k}"], "r"]] for k in range(3)]
         shape = "(circle @'d-{k}' (r @'c-{j}'.r))"
         d = mtpc(f"{THREE[:-2]} (foreach k 3 (let ((j k)) {shape})))")
         reads = [next(o for o in d["objects"] if o["name"] == f"d-{k}") for k in range(3)]
-        assert [o["attrs"]["r"]["deps"] for o in reads] == [
-            [[d["names"][f"c-{k}"], "r"]] for k in range(3)
+        assert [o["attrs"]["r"]["bound"][2:] for o in reads] == [
+            [d["names"][f"c-{k}"], "r"] for k in range(3)
         ]

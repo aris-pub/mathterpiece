@@ -4,17 +4,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import (
-    SCENE,
-    accepted,
-    button,
-    compile_error,
-    effect,
-    moves,
-    mtpc,
-    pytest,
-    rule,
-)
+from ._shared import SCENE, accepted, button, compile_error, effect, moves, mtpc, pytest, rule
 
 UNKNOWN = [
     ("(real a 1) ", "(* 2 a)"),
@@ -32,7 +22,7 @@ class TestKnownDurations:
     def test_a_duration_that_is_known_when_compiling(self):
         d = mtpc(button("(move k (to 1) (duration (* 2 a)))", "(real a const@1) "))
         (step,) = moves(effect(d))
-        assert step[3] == 2
+        assert step["duration"] == 2
 
     @examples(30)
     @example(0.0)
@@ -40,7 +30,7 @@ class TestKnownDurations:
     def test_every_known_duration_is_written(self, a):
         d = mtpc(button("(move k (to 1) (duration (* 2 a)))", f"(real a const@{a!r}) "))
         (step,) = moves(effect(d))
-        assert step[3] == 2 * a
+        assert step["duration"] == 2 * a
 
     def test_a_lag_that_is_not_known_when_compiling(self):
         accepted(button("(move k (to 1) (duration 1) (lag a))", "(real a const@1) "))

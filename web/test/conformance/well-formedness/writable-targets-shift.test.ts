@@ -2,7 +2,7 @@
 // stands for several containers: the shift of a shape is its shift-x and its shift-y
 // (docs/spec/data-model.md, the part "Objects").
 import { describe, expect, it } from "vitest";
-import { type MtpCanvas, type MtpModel, define, frames, markSeen } from "../../../src/elements.ts";
+import { type MtpCanvas, type MtpModel, define, frames, markSeen, runtimeOf } from "../../../src/elements.ts";
 import { Player } from "../../../src/player.ts";
 import type { Runtime } from "../../../src/runtime.ts";
 import { compile, live } from "../compile.ts";
@@ -28,7 +28,7 @@ function pass(seconds: number, step = 0.05): void {
 /** The live model of a source with a button b, after its movement has run to the end. */
 function pressed(source: string) {
   const [rt, v] = live(source);
-  new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(1);
+  new Player(rt, rt.objects[rt.id("b")]!.effect!).seek(1);
   return { rt, v };
 }
 
@@ -39,10 +39,10 @@ describe("rule writable-targets: a write to the shift of a shape", () => {
         "(slider f c.shift-x (from 0) (to 5))",
     );
     expect([v("c", "shift-x"), v("c", "shift-y")]).toEqual([2, 3]);
-    expect(v("c", "translate")).toEqual([2, 3]);
+    expect(v("c", "shift")).toEqual([2, 3]);
     rt.write(rt.id("c"), "shift-x", 4);
     expect([v("c", "shift-x"), v("c", "shift-y")]).toEqual([4, 3]);
-    expect(v("c", "translate")).toEqual([4, 3]);
+    expect(v("c", "shift")).toEqual([4, 3]);
   });
 
   it("a movement of the shift of a group moves the group and leaves its members as they are", () => {
@@ -50,7 +50,7 @@ describe("rule writable-targets: a write to the shift of a shape", () => {
       "(scene s (group g (circle c (x 1) (r 1))))\n(button b (move g.shift (to [2 3]) (duration 1)))",
     );
     expect([v("g", "shift-x"), v("g", "shift-y")]).toEqual([2, 3]);
-    expect(v("g", "translate")).toEqual([2, 3]);
+    expect(v("g", "shift")).toEqual([2, 3]);
     expect([v("c", "shift-x"), v("c", "shift-y")]).toEqual([0, 0]);
     expect(v("c", "pos")).toEqual([1, 0]);
   });
@@ -73,18 +73,18 @@ describe("rule writable-targets: an on-show that moves the shift of its shape", 
         "(canvas v (when show c) (on-show c (at-once (move c.drawn (to 1) (duration 0))\n" +
         "  (move c.opacity (to 1) (duration 0)) (move c.shift (from [-4 0]) (duration 1)))))",
     );
-    const rt = model.runtime as Runtime;
+    const rt = runtimeOf(model) as Runtime;
     const canvas = document.querySelector("mtp-canvas") as MtpCanvas;
     markSeen(canvas);
     pass(0.05);
     rt.write(rt.id("show"), null, true);
     pass(0.5);
-    const [x, y] = canvas.drawnAs(rt.id("c"), "translate") as number[];
+    const [x, y] = canvas.drawnAs(rt.id("c"), "shift") as number[];
     expect(x).toBeCloseTo(-2, 0);
     expect(y).toBe(0);
     expect(canvas.drawnAs(rt.id("c"), "shift")).toEqual([x, y]);
     expect(rt.value(rt.id("c"), "shift")).toEqual([0, 0]);
     pass(0.6);
-    expect(canvas.drawnAs(rt.id("c"), "translate")).toEqual([0, 0]);
+    expect(canvas.drawnAs(rt.id("c"), "shift")).toEqual([0, 0]);
   });
 });

@@ -1,8 +1,9 @@
 // Conformance tests of the rule jumper-signatures (docs/spec/controls.md): the .mtpc of each
-// jumper, as docs/mtpc.md writes it, loads, and one that lacks an argument without a default does
-// not.
+// jumper loads, and one that lacks an argument without a default does not.
 import { describe, expect, it } from "vitest";
-import type { Doc } from "../../../src/doc.ts";
+import { corruptProblem } from "../../../src/corrupt.ts";
+import type { File } from "../../file-runtime.ts";
+import type { Entry } from "../../build.ts";
 import { schemaProblem } from "../../../src/schema.ts";
 import { ANGLE, REAL_0_1, bool, control, maybe, mtpc, none, num, page, str, variable } from "./shared.ts";
 
@@ -15,7 +16,7 @@ const VARS = [
   variable("hi", REAL_0_1, 0.8),
 ];
 
-const JUMPERS: Record<string, object> = {
+const JUMPERS: Record<string, Entry> = {
   slider: control("slider", "c", { target: [0, null], attrs: { label: str(""), from: num(0), to: num(1), step: maybe(0.1), ticks: none() } }),
   "range-slider": control("range-slider", "c", {
     low: [0, null],
@@ -27,8 +28,7 @@ const JUMPERS: Record<string, object> = {
   "text-field": control("text-field", "c", { target: [2, null], attrs: { label: str("") } }),
   toggle: control("toggle", "c", {
     target: [4, null],
-    animation: null,
-    attrs: { label: str(""), value: { type: "bool", bound: ["read", "bool", 4, null, null], deps: [[4, null]] } },
+    attrs: { label: str("") },
   }),
   select: control("select", "c", {
     target: [2, null],
@@ -42,7 +42,7 @@ const JUMPERS: Record<string, object> = {
   }),
 };
 
-const problem = (doc: Doc) => schemaProblem(structuredClone(doc));
+const problem = (doc: File) => schemaProblem(doc) ?? corruptProblem(doc);
 
 describe("rule jumper-signatures: each jumper has the arguments of its signature", () => {
   for (const [kind, obj] of Object.entries(JUMPERS)) {
@@ -59,7 +59,7 @@ describe("rule jumper-signatures: each jumper has the arguments of its signature
     const obj = structuredClone(JUMPERS[kind]) as Record<string, Record<string, unknown>>;
     if (path.length === 1) delete obj[path[0]!];
     else delete obj[path[0]!]![path[1]!];
-    return mtpc(...VARS, obj);
+    return mtpc(...VARS, obj as unknown as Entry);
   };
 
   it("a slider has a target, a from and a to", () => {
@@ -78,27 +78,10 @@ describe("rule jumper-signatures: each jumper has the arguments of its signature
   });
 
   it("a select has at least one option, and a kind", () => {
-    const empty = structuredClone(JUMPERS["select"]) as Record<string, unknown>;
+    const empty = structuredClone(JUMPERS["select"]!);
     empty["options"] = [];
     expect(problem(mtpc(...VARS, empty))).not.toBe(null);
     expect(problem(without("select", ["attrs", "kind"]))).not.toBe(null);
     expect(problem(without("multi-select", ["attrs", "kind"]))).not.toBe(null);
   });
-
-  it("a slider in today's form, which plays an animation, still loads", () => {
-    const transition = { kind: "transition", type: "transition", access: "scene", name: null, from: num(0), to: num(1), duration: null, ease: null, path: null };
-    const animation = { kind: "animation", type: "animation", access: "scene", name: null, steps: ["move", [0, null], 1, 1, "linear"] };
-    const old = control("slider", "c", {
-      animation: 2,
-      attrs: { label: str("k"), position: free01(0), stops: { type: { refine: "int", constraints: [[">=", 2]] }, free: 5 } },
-    });
-    const doc = mtpc(variable("k", REAL_0_1, 0), transition, animation, old);
-    expect(problem(doc)).toBe(null);
-    page(`<mtp-slider model="m" name="c"></mtp-slider>`, doc);
-    expect((document.querySelector("mtp-slider input") as HTMLInputElement).type).toBe("range");
-  });
 });
-
-function free01(v: number) {
-  return { type: REAL_0_1, free: v };
-}

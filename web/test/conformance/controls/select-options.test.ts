@@ -1,4 +1,5 @@
 // Conformance tests of the rule select-options (docs/spec/controls.md).
+import { runtimeOf, schedulerOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import type { Attribute, Type } from "../../../src/doc.ts";
 import { compile } from "../compile.ts";
@@ -34,14 +35,14 @@ describe("rule select-options: a select's options, each a value with an optional
     option(3).click();
     expect(valueOf(model, "mean")).toBe("harmonic");
     expect(checked()).toEqual([false, false, true]);
-    expect(model.scheduler!.busy()).toBe(false);
+    expect(schedulerOf(model)!.busy()).toBe(false);
   });
 
   it("shows no option chosen when the target holds no option's value", () => {
     const model = select("string", "median", MEANS);
     expect(checked()).toEqual([false, false, false]);
     expect(document.querySelector("mtp-select .mtp-error")).toBe(null);
-    model.runtime!.write(0, null, "geometric");
+    runtimeOf(model)!.write(0, null, "geometric");
     expect(checked()).toEqual([false, true, false]);
   });
 
@@ -85,7 +86,7 @@ describe("rule select-options: a source that the compiler compiles", () => {
     const model = compiled("(string q 'y') (string|none m 'x') (select pick m (kind 'radio') (opt none 'no') (opt (concat q '!')))");
     option(1).click();
     expect(valueOf(model, "m")).toBe(null);
-    model.runtime!.write(model.runtime!.id("q"), null, "z");
+    runtimeOf(model)!.write(runtimeOf(model)!.id("q"), null, "z");
     option(2).click();
     expect(valueOf(model, "m")).toBe("z!");
   });
@@ -113,7 +114,7 @@ describe("rule select-options: a select whose target stands for several containe
   function spread(radii: [number, number], kind = "buttons") {
     const source = `(scene sc (group g (circle a (r ${radii[0]})) (circle b (r ${radii[1]})))) (select pick g.r (kind '${kind}') (opt 1) (opt 2) (opt 3))`;
     const model = page(`<mtp-select model="m" name="pick"></mtp-select>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     return { rt, radii: () => ["a", "b"].map((n) => rt.value(rt.id(n), "r")) };
   }
 

@@ -2,7 +2,7 @@
 // outline sit around its glyphs, and the page's color reaching glyphs no term colors.
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import { doc } from "../helpers.ts";
 
 define();
@@ -37,7 +37,7 @@ describe("a formula on a page", () => {
 
   it("plays on-enter when the pointer comes onto a term", async () => {
     const model = page(`<mtp-display model="m" name="d" style="font-size: 40px"></mtp-display>`);
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     await userEvent.hover(term("a"));
     await new Promise((r) => setTimeout(r, 100));
     expect(rt.value(rt.id("f.a"), "background")).not.toBeNull();
@@ -47,7 +47,7 @@ describe("a formula on a page", () => {
 describe("the pointer on a term", () => {
   it("is on it between its glyphs, where its box is unpainted", async () => {
     const model = page(`<mtp-display model="m" name="d" style="font-size: 40px"></mtp-display>`);
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const box = term("a").querySelector("rect.mtp-term-box")!.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + 1, box.top + 1);
     expect(hit?.closest(".mtp-term-a")).not.toBeNull();

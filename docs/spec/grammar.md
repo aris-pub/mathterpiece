@@ -372,15 +372,6 @@ is a special form, and a `foreach` is an error. `(let ((k 2)) (real a k))` may b
 written among the steps of an animation, and `(circle c (let ((k 2)) (r k)))` is an error, because
 `(r k)` is a named argument of the circle.
 
-:::{admonition} Code differs
-:class: note
-- `let` and `foreach` are errors in a palette (`_Rewriter.sugar_palette` in
-  mathterpiece/middle/rewrite.py), an interface (`_Resolver.interface` in
-  mathterpiece/middle/resolve.py) and a `defaults` (`_Resolver.defaults`), and a `foreach` is an
-  error in a record (`_Prover.item` in mathterpiece/middle/prove.py). Bead mtp-ydd4.7.8 allows them
-  in every body marked "yes" in {numref}`bodies-table`.
-:::
-
 ## Imports
 
 An `import` is written only at the top level of a source or of a file to import, and never inside

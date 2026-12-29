@@ -23,7 +23,6 @@ class TestCanvasViewBox:
         assert not o.get("fit")
         assert [o["attrs"][a]["free"] for a in BOX] == [-3, -2, 6, 4]
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.119: the compiler accepts part of a box")
     @pytest.mark.parametrize(
         "given", [["x"], ["width"], ["x", "width"], ["x", "y", "width"], ["y", "width", "height"]]
     )
@@ -35,7 +34,7 @@ class TestCanvasViewBox:
 class TestCanvasFit:
     def test_a_canvas_with_none_of_the_four_fits_its_shapes(self):
         o = canvas("(canvas v s)")
-        assert o["fit"] is True and not set(BOX) & set(o["attrs"])
+        assert not set(BOX) & set(o["attrs"])
 
 
 @rule("canvas-frame")

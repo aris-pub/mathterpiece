@@ -1,5 +1,6 @@
 // The ease and the path of a movement that are known only while drawing
 // (docs/spec/compiled-format.md, rule mtpc-transitions).
+import { FileRuntime } from "./file-runtime.ts";
 import { describe, expect, it } from "vitest";
 import { Player } from "../src/player.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -16,8 +17,8 @@ function played(move: string): [Runtime, (name: string, time: number) => unknown
   const doc = compile(`${HEAD}(button go ${move})`);
   expect(schemaProblem(doc)).toBe(null);
   expect(corruptProblem(doc)).toBe(null);
-  const rt = new Runtime(doc);
-  const player = new Player(rt, rt.objects.findIndex((o) => o.kind === "animation"));
+  const rt = new FileRuntime(doc);
+  const player = new Player(rt, rt.objects[rt.id("go")]!.effect!);
   return [
     rt,
     (name, time) => {

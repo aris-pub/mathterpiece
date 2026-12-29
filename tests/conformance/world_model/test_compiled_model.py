@@ -20,12 +20,14 @@ class TestCompiledModel:
 
     def test_each_container_holds_its_value_or_its_expression(self):
         for container in containers(mtpc(SOURCE)):
-            assert len({"free", "start", "bound"} & set(container)) == 1, container
+            assert (
+                len({"free", "free-from", "const", "const-from", "bound"} & set(container)) == 1
+            ), container
 
     def test_a_free_container_holds_its_value(self):
         d = mtpc(SOURCE)
         assert obj(d, "a")["value"]["free"] == 1
-        assert obj(d, "r")["attrs"]["width"]["free"] == 4
+        assert obj(d, "r")["attrs"]["width"]["const"] == 4
 
     def test_a_bound_container_holds_its_expression(self):
         d = mtpc(SOURCE)
@@ -34,4 +36,4 @@ class TestCompiledModel:
         assert "bound" in obj(d, "d")["attrs"]["size"]
 
     def test_a_container_with_a_free_starting_value_holds_its_expression(self):
-        assert "start" in obj(mtpc(SOURCE), "c")["value"]
+        assert "free-from" in obj(mtpc(SOURCE), "c")["value"]

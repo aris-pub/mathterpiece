@@ -96,13 +96,6 @@ with a type of primitives, such as `(var p point [3 4])`, is a {term}`compile er
 is declared with its type as the head, `(point p [3 4])`. A variable is not an object: it
 has no attributes, only what it holds.
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts `(var NAME TYPE DEFAULT)`, but writes nothing of it in the .mtpc: `_Lowerer`
-(mathterpiece/middle/lower.py) has no case for `var`, so each read of such a variable is `none`.
-`(var p point [3 4])` compiles. Bead mtp-wppk.
-:::
-
 ## Objects
 
 This rule exists to define objects, which keep their identity while their attributes change.
@@ -123,13 +116,6 @@ the runtime do with an object beyond holding its attributes is its behavior:
 | functions | called |
 | records | none |
 ```
-
-:::{admonition} Code differs
-:class: note
-A movement and a record have no attribute `name`: with a movement `t`, `t.name` is the error "a
-movement has no attribute 'name'". `f.name` of a function `f` compiles, but to a read of the part
-`name` of the function value, with the type `real`, and it is not folded to `'f'`. Bead mtp-teu1.
-:::
 
 ```{diagram} kinds-of-object
 :file: diagrams/kinds-of-object.svg
@@ -174,13 +160,6 @@ as `pos` is the joint meaning of `x` and `y`. `shift` is the joint meaning of `s
 may write to `c.rotate` while `c.shift-x` is bound to an expression. There is no transform value. A frame
 is reused through a group, whose frame applies to every member, through `(defaults …)`, or through
 `(like …)`.
-
-:::{admonition} Code differs
-:class: note
-A shape takes its frame by the attributes of the rule, but the compiler also gives every shape and
-the scene the attributes `translate` and `transform`, and a source may read them: with a circle
-`c`, `(point v c.translate)` compiles. Bead mtp-1vyc.
-:::
 
 ## Identity
 
@@ -247,9 +226,3 @@ each time that it is evaluated. So `(var s record (rec (real height k)))` declar
 whose `height` updates when `k` changes, and `(var s record (rec (real width 1)))` is a compile error, since
 `width` is free.
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts `(rec …)`, but writes it in the .mtpc as a call of `none`: `_Lowerer._expr`
-(mathterpiece/middle/lower.py) has no case for `rec`. A free attribute in a `(rec …)`, as in
-`(var s record (rec (real width 1)))`, is not a compile error. Bead mtp-h732.
-:::

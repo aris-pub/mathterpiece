@@ -42,9 +42,9 @@ from sphinx.application import Sphinx
 from sphinx.domains.std import ProductionList
 from sphinx.util.docutils import SphinxDirective
 
-from mathterpiece import builtins, types
+from mathterpiece import types
 from mathterpiece.build import BRAIID, BuildError, compiled, runtime
-from mathterpiece.middle.resolve import BUILTIN_FUNCTIONS, KEYWORDS
+from mathterpiece.middle.resolve import BUILTIN_FUNCTIONS, CONSTANTS, KEYWORDS
 from mathterpiece.middle.rewrite import BUILTIN_TYPES
 
 # The lexer takes its words from the compiler, so it stays in step with the language.
@@ -72,13 +72,8 @@ DECLARING = {
     "var",
 }
 SPECIAL = {*(KEYWORDS - DECLARING), "defaults", "like", "modular", "is", "else"}
-BUILTIN = {
-    *builtins.BUILTINS,
-    *builtins.SPECIAL_BUILTINS,
-    *builtins.PRIMITIVES,
-    *BUILTIN_FUNCTIONS,
-}
-CONSTANT = {*builtins.CONSTANTS, "true", "false", "none", "self"}
+BUILTIN = {*BUILTIN_FUNCTIONS, "concat", "fmt", "=", "!="}
+CONSTANT = {*CONSTANTS, "true", "false", "none", "self"}
 # A name part as docs/spec/lexical.md defines it (rule name-characters), and the _ that may end
 # the head of a form (rule name-underscore).
 NAME = r"[A-Za-z][A-Za-z0-9-]*\??_?"
@@ -497,7 +492,7 @@ class MtpExample(SphinxDirective):
                 # The spec's own examples are in the syntax of the spec, which the new compiler
                 # reads (mathterpiece/middle).
                 from mathterpiece.middle.compile import compile_source
-                from mathterpiece.mtpc import write
+                from mathterpiece.middle.contract import write
 
                 mtpc = write(compile_source(src))
             else:

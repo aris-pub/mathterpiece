@@ -5,9 +5,8 @@ import { arcPath, ringPath } from "./arc.ts";
 import { Ref, apply, compose, invert } from "./builtins.ts";
 import { curvePath } from "./curve.ts";
 import { drawnPart, outlineOf, outlinePath } from "./outline.ts";
-import type { Expr } from "./doc.ts";
-import { isBound, itemsOf } from "./doc.ts";
-import { type Runtime, cssVariable } from "./runtime.ts";
+import type { Bounds } from "./bounds.ts";
+import { Rec, type Runtime, cssVariable } from "./runtime.ts";
 
 const NS = "http://www.w3.org/2000/svg";
 const FLIP = [1, 0, 0, -1, 0, 0];
@@ -23,11 +22,15 @@ function matrix(m: number[]): string {
  */
 export function viewOf(rt: Runtime, canvas: number, fitted?: number[]): { box: number[]; toUser: number[] } {
   const v = (a: string) => rt.value(canvas, a) as number;
-  // The view box is given in the scene's own coordinates, which the scene's transform takes to
-  // where they are drawn (mtp-y0gh): the region shown is the box around its corners there.
-  const own = sceneTransform(rt);
-  const given = rt.objects[canvas]!.fit ? (fitted ?? fitBox(rt, canvas)) : [v("x"), v("y"), v("width"), v("height")];
-  const [x0, y0, w0, h0] = given as [number, number, number, number];
+  // The box is in the coordinates of the scene, before its frame, so what is shown is the box around
+  // its corners after the frame.
+  const own = sceneFrame(rt);
+  const [x0, y0, w0, h0] = (fits(rt, canvas) ? (fitted ?? fitBox(rt, canvas)) : [v("x"), v("y"), v("width"), v("height")]) as [
+    number,
+    number,
+    number,
+    number,
+  ];
   const corners = [
     [x0, y0],
     [x0 + w0, y0],
@@ -38,12 +41,14 @@ export function viewOf(rt: Runtime, canvas: number, fitted?: number[]): { box: n
   const y = Math.min(...corners.map((c) => c[1]!));
   const width = Math.max(...corners.map((c) => c[0]!)) - x;
   const height = Math.max(...corners.map((c) => c[1]!)) - y;
-  const cx = x + width / 2;
-  const cy = y + height / 2;
-  // A canvas's transform applies about the center of its view box.
-  const t = rt.value(canvas, "transform") as number[];
-  const view = compose([1, 0, 0, 1, -cx, -cy], t, [1, 0, 0, 1, cx, cy]);
-  return { box: [x, -(y + height), width, height], toUser: compose(own, view, FLIP) };
+  // The frame of the canvas applies after that of the scene, as the frame of a group that held the
+  // scene would, and does not change the box (docs/spec/page-interface.md, rule canvas-frame).
+  return { box: [x, -(y + height), width, height], toUser: compose(own, rt.frameOf(canvas), FLIP) };
+}
+
+/** Whether a canvas has no box of its own, and shows that of its shapes (rule canvas-fit). */
+export function fits(rt: Runtime, canvas: number): boolean {
+  return !rt.has(canvas, "width");
 }
 
 // The margin around the box of a canvas's shapes, on each side, as a share of the box's larger
@@ -62,17 +67,14 @@ const EMPTY = 20;
  * text is wider than the copy, each text counts by its position.
  */
 export function fitBox(rt: Runtime, canvas: number, svg?: SVGSVGElement, width = 0, drawnWith?: number[]): number[] {
-  const view = rt.objects[canvas]!;
-  const items = itemsOf(view);
-  let k = 0;
-  const ids = (view.shows ?? []).flatMap((s) => (typeof s === "number" ? [s] : shapesOf(rt.evaluate(items[k++]!))));
+  const ids = rt.objects[canvas]!.items!.flatMap((e) => shapesOf(rt.evaluate(e)));
   const texts = svg && width > 0 && drawnWith ? drawnTexts(svg) : new Map<number, TextDrawn>();
   // The box with each text grown about its position by a share of its size as drawn.
   const grown = (by: number) =>
     framed(
       rt.shownBox(ids, (id) => {
         const t = texts.get(id);
-        return t ? t.box.map((n, j) => t.at[j % 2]! + (n - t.at[j % 2]!) * by) : null;
+        return t ? (t.box.map((n, j) => t.at[j % 2]! + (n - t.at[j % 2]!) * by) as Bounds) : null;
       }),
     );
   const positions = grown(0);
@@ -141,9 +143,9 @@ function framed(box: number[] | null): number[] {
   return [l - m, b - m, w + 2 * m, h + 2 * m];
 }
 
-function sceneTransform(rt: Runtime): number[] {
+function sceneFrame(rt: Runtime): number[] {
   const scene = rt.objects.findIndex((o) => o.kind === "scene");
-  return scene >= 0 && rt.objects[scene]!.attrs?.transform ? (rt.value(scene, "transform") as number[]) : [1, 0, 0, 1, 0, 0];
+  return scene >= 0 ? rt.frameOf(scene) : [1, 0, 0, 1, 0, 0];
 }
 
 /**
@@ -245,14 +247,10 @@ export function draw(
   const { box: authors, toUser } = viewOf(rt, canvas, fitted);
   const box = lookBox(authors, look);
   setIfNew(out, "viewBox", box.join(" "));
-  const view = rt.objects[canvas]!;
-  const shows = view.shows ?? [];
-  const items = itemsOf(view);
-  const shapes = items.map((item, k): [number, boolean][] =>
-    shownBy ? shownBy(k) : shapesOf(rt.evaluate(item)).map((id) => [id, true]),
+  const shapes = rt.objects[canvas]!.items!.map((e, k): [number, boolean][] =>
+    shownBy ? shownBy(k) : shapesOf(rt.evaluate(e)).map((id) => [id, true]),
   );
-  let j = 0;
-  background(rt, shows.flatMap((s) => (typeof s === "number" ? [s] : shapes[j++]!.map(([id]) => id))), out);
+  background(rt, shapes.flatMap((ids) => ids.map(([id]) => id)), out);
   const top = node("g", { transform: matrix(toUser) });
   const unitsPerPx = unitsPerPxOf(out, box, memo?.width ?? undefined);
   if (memo && memo.units !== unitsPerPx) {
@@ -260,18 +258,11 @@ export function draw(
     memo.units = unitsPerPx;
   }
   const pass: Pass = { rt: showing?.rt ?? rt, showing: showing ?? null, prefix: prefixes.get(out)!, memo: memo ?? null };
-  let k = 0;
-  for (const shown of shows) {
-    if (typeof shown === "number") {
-      drawObject(pass, shown, top.children, unitsPerPx);
-      continue;
-    }
-    for (const [id, shown] of shapes[k++]!) {
-      // A shape that holds one with an on-show or on-hide is drawn while that one's stand-in
-      // hides, so that the stand-in is on the page.
-      if (showing?.around(id)) drawObject(pass, id, top.children, unitsPerPx, shown);
-      else if (shown) drawObject(pass, id, top.children, unitsPerPx);
-    }
+  for (const [id, shown] of shapes.flat()) {
+    // A shape that holds one with an on-show or on-hide is drawn while that one's stand-in
+    // hides, so that the stand-in is on the page.
+    if (showing?.around(id)) drawObject(pass, id, top.children, unitsPerPx, shown);
+    else if (shown) drawObject(pass, id, top.children, unitsPerPx);
   }
   placed = new Set();
   patchChildren(out, [top]);
@@ -461,7 +452,7 @@ export function zoom(rt: Runtime, canvas: number, svg: SVGSVGElement, look: Look
 // Font sizes are in screen pixels, whatever the view box. A size of none is the size of the text
 // around the canvas, which an em of the SVG element is.
 function fontSize(rt: Runtime, i: number, unitsPerPx: number): string {
-  const size = (rt.value(i, "font") as Record<string, unknown>).size as number | null;
+  const size = fontOf(rt, i)!.part("size") as number | null;
   return size === null ? `${unitsPerPx}em` : String(size * unitsPerPx);
 }
 
@@ -472,7 +463,7 @@ function background(rt: Runtime, shown: number[], svg: SVGSVGElement): void {
   const bg = root === undefined || rt.objects[root]!.kind !== "scene" ? null : rt.value(root, "background");
   if (bg === null) svg.style.removeProperty("background-color");
   else {
-    const css = paintCss(rt, root!, "background");
+    const css = String(bg);
     if (svg.style.getPropertyValue("background-color") !== css) svg.style.setProperty("background-color", css);
   }
 }
@@ -484,14 +475,15 @@ function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, sh
     for (const m of o.members ?? []) drawObject(pass, m, into, unitsPerPx, shown);
     return;
   }
-  if (o.kind === "group" || o.kind === "instance") {
+  if (rt.holdsShapes(i)) {
     if (absent(rt, i)) return;
     const g = node("g", { transform: matrix(rt.local(i, true, unitsPerPx)), "data-mtp-id": i });
     // Inside a fixed-size group one unit is one screen pixel, so what is sized in pixels inside
     // it needs no converting.
-    const inside = o["fixed-size"] ? 1 : unitsPerPx;
-    if (o["fixed-size"]) g.attrs["data-mtp-fixed-size"] = "";
-    if (o.clip !== undefined) clipTo(pass, i, o.clip, g, inside);
+    const fixed = rt.isFixedSize(i);
+    const inside = fixed ? 1 : unitsPerPx;
+    if (fixed) g.attrs["data-mtp-fixed-size"] = "";
+    if (typeof o.clip === "number") clipTo(pass, i, o.clip, g, inside);
     for (const m of o.members ?? []) drawObject(pass, m, g.children, inside, shown);
     into.push(g);
     return;
@@ -521,14 +513,12 @@ function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, sh
 }
 
 // Whether what a shape is drawn as follows only its own attributes, so can be kept until one of
-// them changes: not in a row or a column, whose places follow the other members, and not a text
-// whose font token falls back on another font, which none of its attributes reads.
+// them changes: not in a row or a column, whose places follow the other members, and not a text,
+// whose font is an entry of its own.
 function keepable(rt: Runtime, i: number): boolean {
   const up = rt.parent(i);
-  if (up !== null && rt.objects[up]!.layout) return false;
-  if (rt.objects[i]!.kind !== "text") return true;
-  const variable = tokenOf(rt, i, "font");
-  return variable === null || rt.objects[rt.id(variable)]!.links === undefined;
+  const placed = up !== null && ["row", "column"].includes(rt.objects[up]!.kind);
+  return !placed && rt.objects[i]!.kind !== "text";
 }
 
 // A shape's heads, then the shape.
@@ -610,7 +600,7 @@ const HEAD_SHAPES: Record<string, { refX: number; tag: string; attrs: Record<str
  */
 function heads(pass: Pass, i: number, el: Drawn, into: Drawn[], unitsPerPx: number): void {
   const rt = pass.rt;
-  if (!["line", "polyline", "curve", "arc"].includes(rt.objects[i]!.kind)) return;
+  if (!["line", "polyline", "bezier", "arc"].includes(rt.objects[i]!.kind)) return;
   const stroke = paintCss(rt, i, "stroke");
   if (stroke === "none") return;
   const px = HEAD_LENGTH * (rt.value(i, "stroke-width") as number) * (rt.value(i, "head-size") as number);
@@ -650,7 +640,7 @@ function heads(pass: Pass, i: number, el: Drawn, into: Drawn[], unitsPerPx: numb
 
 // A shape declared T|none is not drawn when it is absent: while its exists-when does not hold, or
 // when an attribute it needs is none. Fill, stroke and the heads may be none without it.
-const MAY_BE_NONE = new Set(["fill", "stroke", "head-start", "head-end", "exists"]);
+const MAY_BE_NONE = new Set(["fill", "stroke", "head-start", "head-end"]);
 
 // Each kind of object's attributes that must not be none, found once.
 const needed = new WeakMap<object, string[]>();
@@ -662,8 +652,8 @@ function absent(rt: Runtime, i: number): boolean {
   if (!attrs) {
     // An attribute whose type holds none, such as a parameter of a motif declared color|none,
     // may be none while the shape is drawn.
-    attrs = Object.entries(o.attrs ?? {}).flatMap(([attr, p]) =>
-      !MAY_BE_NONE.has(attr) && p.type && !rt.mayBeNone(p.type) ? [attr] : [],
+    attrs = Object.entries(o.attrs).flatMap(([attr, p]) =>
+      !MAY_BE_NONE.has(attr) && !rt.mayBeNone(p.type) ? [attr] : [],
     );
     needed.set(o, attrs);
   }
@@ -729,7 +719,7 @@ function shapeElement(rt: Runtime, i: number, unitsPerPx: number): Drawn {
     case "polyline":
     case "polygon":
       return node(o.kind, { points: pointsText(rt.value(i, "points") as number[][]) });
-    case "curve": {
+    case "bezier": {
       const [from, to] = ["from", "to"].map((e) => rt.value(i, e) as number[]);
       return node("path", { d: curvePath(from!, rt.value(i, "controls") as number[][], to!) });
     }
@@ -763,7 +753,7 @@ function text(rt: Runtime, i: number, unitsPerPx: number): Drawn {
 // multiply, and opacity fades the drawn shape as a whole.
 function paint(rt: Runtime, i: number, el: Drawn): void {
   // A line, a polyline, a curve and an arc are paths with no inside, so their fill is never drawn.
-  const open = ["line", "polyline", "curve", "arc"].includes(rt.objects[i]!.kind);
+  const open = ["line", "polyline", "bezier", "arc"].includes(rt.objects[i]!.kind);
   el.style.fill = open ? "none" : paintCss(rt, i, "fill");
   el.style.stroke = paintCss(rt, i, "stroke");
   const a = el.attrs;
@@ -782,42 +772,39 @@ function paint(rt: Runtime, i: number, el: Drawn): void {
   if (rt.value(i, "pointer-events") === false) a["pointer-events"] = "none";
 }
 
-/** A paint as CSS: none, a color, or one computed from tokens through their CSS variables (docs/mtpc.md). */
+/** A paint as CSS: a color, or none. */
 export function paintCss(rt: Runtime, i: number, attr: string): string {
   const v = rt.value(i, attr);
-  if (v === null) return "none";
-  return rt.css(i, attr) ?? String(v);
+  return v === null ? "none" : String(v);
 }
 
-/** A font token's part as CSS: its own variable, falling back to the font it reads the part
- * from, if any, and then to its value. */
-function fontPartCss(rt: Runtime, id: number, part: string): string {
-  const o = rt.objects[id]!;
-  const link = o.links?.[part];
-  const own = (rt.value(id, null) as Record<string, unknown>)[part];
-  const fallback = link !== undefined ? fontPartCss(rt, link, part) : own === null ? null : String(own);
-  return `var(${cssVariable(o.name!)}-${part}${fallback === null ? "" : `, ${fallback}`})`;
+/** The font of a text or a readout, if it has one: an entry, or a font that an expression makes,
+ * which has no name. */
+function fontOf(rt: Runtime, i: number): { name: string | null; part: (label: string) => unknown } | null {
+  const v = rt.value(i, rt.objects[i]!.kind === "text" ? "face" : "font") as Ref | Rec | null;
+  if (v === null) return null;
+  if (v instanceof Rec) return { name: null, part: (label) => v.read[label]!() };
+  return { name: rt.objects[v.id]!["full-name"], part: (label) => rt.value(v.id, label) };
+}
+
+/** The size of the font of a readout, in pixels, or null for that of the text around it. */
+export function readoutSize(rt: Runtime, i: number): number | null {
+  const font = fontOf(rt, i);
+  return font === null ? null : (font.part("size") as number | null);
 }
 
 /** The family, the style and the weight of the font of a text or a readout, each as CSS, when it
- * has one (docs/spec/page-interface.md, rule page-custom-properties). */
+ * has one. The page may set each part of a font with a name through a custom property
+ * (docs/spec/page-interface.md, rule page-custom-properties). */
 export function fontCss(rt: Runtime, i: number): Record<string, string> {
-  const font = rt.value(i, "font") as Record<string, unknown> | null;
-  const variable = tokenOf(rt, i, "font");
+  const font = fontOf(rt, i);
   const out: Record<string, string> = {};
+  if (font === null) return out;
+  const { name } = font;
   for (const part of ["family", "style", "weight"]) {
-    const css = variable === null ? font?.[part] : fontPartCss(rt, rt.id(variable), part);
-    if (css !== null && css !== undefined) out[part] = String(css);
+    const held = font.part(part);
+    if (name !== null) out[part] = `var(${cssVariable(name)}-${part}${held === null ? "" : `, ${String(held)}`})`;
+    else if (held !== null) out[part] = String(held);
   }
   return out;
-}
-
-// The name of the token variable an attribute reads directly, if it does.
-function tokenOf(rt: Runtime, i: number, attr: string): string | null {
-  const p = rt.objects[i]!.attrs?.[attr];
-  if (!p || !isBound(p)) return null;
-  const e = p.bound as Expr;
-  if (e[0] !== "read" || e[3] !== null) return null;
-  const v = rt.objects[e[2] as number]!;
-  return v.kind === "variable" && v.token ? v.name : null;
 }

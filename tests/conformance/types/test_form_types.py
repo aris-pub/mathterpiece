@@ -189,3 +189,15 @@ class TestAttributesOfAVariant:
         src = self.SRC + "(button b (move d0.face (to X)))"
         accepted(src.replace("X", "2"))
         compile_error(src.replace("X", "'a'"))
+
+
+@rule("form-types")
+class TestTheHeadOfACall:
+    def test_a_function_written_in_place(self):
+        accepted("(real v ((fn ((real x)) (* 2 x)) 3))")
+        compile_error("(real v ((fn ((real x)) x) 'a'))")
+        compile_error("(string v ((fn ((real x)) x) 3))")
+
+    @pytest.mark.parametrize("head", ["3", "2.5", "'a'", "true", "((steps 3) 0.5)"])
+    def test_a_value_that_is_not_a_function(self, head):
+        compile_error(f"(real v ({head} 4))")

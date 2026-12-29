@@ -1,4 +1,5 @@
 // What the conformance tests of docs/spec/evaluation.md share.
+import { FileRuntime } from "../../file-runtime.ts";
 import { Runtime } from "../../../src/runtime.ts";
 import { compile, live } from "../compile.ts";
 
@@ -106,12 +107,12 @@ export const RANDOM_FREE = `
 /** The live model of a source, a reader of its values, and the site of each random variable. */
 export function randomLive(source: string) {
   const doc = compile(source);
-  const rt = new Runtime(doc);
+  const rt = new FileRuntime(doc);
   const sites = new Map<string, number>();
   for (const o of doc.objects as { name: string; value?: { bound?: unknown[] } }[]) {
     const bound = o.value?.bound;
-    if (bound && ["rand", "rand-int", "pick", "shuffle"].includes(bound[0] as string)) {
-      sites.set(o.name, bound[2] as number);
+    if (bound?.[0] === "random") {
+      sites.set(o.name, bound[3] as number);
     }
   }
   return { rt, v: (name: string) => rt.value(rt.id(name), null), site: (name: string) => sites.get(name)! };

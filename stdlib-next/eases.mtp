@@ -1,5 +1,5 @@
-; The standard library as designed on 2026-11-25, for the new compiler. Written to the spec, and
-; checked by hand only: no compiler builds it yet. Bead mtp-ydd4.6 holds the decisions.
+; A file of the standard library, which docs/spec/stdlib.md defines. Bead mtp-ydd4.6 holds the
+; decisions.
 ; Eases to give a move: (import eases cubic-in-out) and (ease cubic-in-out), or (import eases) and
 ; (ease eases.cubic-in-out). Each takes the progress t, a unit from 0 to 1, and gives how far
 ; along the move is, 0 at the start and 1 at the end; t being a unit keeps each from ever giving

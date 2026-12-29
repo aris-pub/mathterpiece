@@ -2,7 +2,7 @@
 // display. A term's content may follow an expression, a term may not exist, and its look follows
 // its attributes; on-click, on-enter and on-leave listen to it.
 import { beforeEach, describe, expect, it } from "vitest";
-import { type MtpModel, define, frames } from "../src/elements.ts";
+import { type MtpModel, define, frames, runtimeOf } from "../src/elements.ts";
 import { latexOf } from "../src/math.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
@@ -54,7 +54,7 @@ function page(body: string): Runtime {
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("formula");
-  return model.runtime!;
+  return runtimeOf(model)!;
 }
 
 const term = (name: string, at = document.body) => at.querySelector(`.mtp-term-${name}`) as SVGGElement | null;

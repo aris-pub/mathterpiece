@@ -2,7 +2,7 @@
 // canvas draws a stand-in in place of the shape, which the animation moves; the scene never
 // changes.
 import { beforeEach, describe, expect, it } from "vitest";
-import { type MtpCanvas, type MtpModel, define, frames, markSeen } from "../src/elements.ts";
+import { type MtpCanvas, type MtpModel, define, frames, markSeen, runtimeOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -30,7 +30,7 @@ function page(...canvases: string[]): [MtpModel, Runtime] {
     `<mtp-model id="m"></mtp-model>` + canvases.map((c) => `<mtp-canvas model="m" name="${c}"></mtp-canvas>`).join("");
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("show-hide");
-  return [model, model.runtime!];
+  return [model, runtimeOf(model)!];
 }
 
 const canvasOf = (name: string) => document.querySelector(`mtp-canvas[name="${name}"]`) as MtpCanvas;

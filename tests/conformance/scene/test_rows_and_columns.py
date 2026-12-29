@@ -7,33 +7,23 @@ from ._shared import accepted, compile_error, mtpc, obj, pytest, rule, scene
 
 
 def _layout(src: str) -> dict:
-    """The layout of the row g, with a gap or an align that reads an attribute of g replaced by
-    the value of that attribute, since gap and align are attributes of g (Rule
-    collection-signatures)."""
-    d = mtpc(src)
-    g = obj(d, "g")
-
-    def free(v: dict):
-        read = v.get("bound")
-        if read is not None and read[0] == "read" and read[2] == d["names"]["g"]:
-            return g["attrs"][read[3]]["free"]
-        return v["free"]
-
-    return {k: free(v) if isinstance(v, dict) else v for k, v in g["layout"].items()}
+    """The kind of the collection g, with its gap and its align."""
+    g = obj(mtpc(src), "g")
+    return {"kind": g["kind"], **{k: g["attrs"][k]["free"] for k in ("gap", "align")}}
 
 
 @rule("rows-and-columns")
 class TestRowsAndColumns:
     def test_a_row(self):
         src = scene("(row g (gap 2) (align 'top') (circle a) (rect b) (circle c))")
-        assert _layout(src) == {"axis": "row", "gap": 2, "align": "top"}
+        assert _layout(src) == {"kind": "row", "gap": 2, "align": "top"}
 
     def test_a_column(self):
         src = scene("(column g (gap 0.5) (circle a) (rect b))")
-        assert _layout(src) == {"axis": "column", "gap": 0.5, "align": "middle"}
+        assert _layout(src) == {"kind": "column", "gap": 0.5, "align": "middle"}
 
     def test_a_group_has_no_layout(self):
-        assert "layout" not in obj(mtpc(scene("(group g (circle a) (rect b))")), "g")
+        assert "gap" not in obj(mtpc(scene("(group g (circle a) (rect b))")), "g")["attrs"]
 
     def test_a_member_that_may_not_exist(self):
         accepted(

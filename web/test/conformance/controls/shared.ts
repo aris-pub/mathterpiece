@@ -1,8 +1,12 @@
-// What the conformance tests of docs/spec/controls.md share. Most tests hold a
-// .mtpc written by hand in the form that docs/mtpc.md gives, and the others compile a source.
-import type { Attribute, Doc, Obj, Type } from "../../../src/doc.ts";
-import { type MtpModel, define, frames } from "../../../src/elements.ts";
+// What the conformance tests of docs/spec/controls.md share. Most tests build a .mtpc of a few entries
+// (test/build.ts), and the others compile a source.
+import type { Type } from "../../../src/doc.ts";
+import { corruptProblem } from "../../../src/corrupt.ts";
+import type { File } from "../../file-runtime.ts";
+import { type MtpModel, define, frames, runtimeOf } from "../../../src/elements.ts";
 import { schemaProblem } from "../../../src/schema.ts";
+
+export { bool, canvas, control, free, guard, maybe, move, mtpc, none, num, onView, scene, str, variable } from "../../build.ts";
 
 define();
 
@@ -23,32 +27,9 @@ export function pass(seconds: number, step = 0.05): void {
   }
 }
 
-/** A free value. */
-export const free = (type: Type, value: unknown): Attribute => ({ type, free: value });
-export const str = (value: string): Attribute => free("string", value);
-export const num = (value: number): Attribute => free("real", value);
-export const bool = (value: boolean): Attribute => free("bool", value);
-export const none = (): Attribute => free({ union: ["real", "none"] }, null);
-export const maybe = (value: number): Attribute => free({ union: ["real", "none"] }, value);
-
-/** A variable of the scene. */
-export function variable(name: string, type: Type, value: unknown): Obj {
-  return { kind: "variable", type, access: "scene", name, token: false, value: free(type, value) } as Obj;
-}
-
-/** A .mtpc of the given objects, each named object in names by its position. */
-export function mtpc(...objects: object[]): Doc {
-  const names: Record<string, number> = {};
-  objects.forEach((o, i) => {
-    const name = (o as { name?: string | null }).name;
-    if (name) names[name] = i;
-  });
-  return { mtpc: 1, types: [], objects: objects as Obj[], functions: [], names };
-}
-
 /** A page with one model and the given elements, loaded from a .mtpc that must match the schema. */
-export function page(body: string, doc: Doc): MtpModel {
-  const problem = schemaProblem(structuredClone(doc));
+export function page(body: string, doc: File): MtpModel {
+  const problem = schemaProblem(doc) ?? corruptProblem(doc);
   if (problem) throw new Error(problem);
   queued = [];
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
@@ -59,7 +40,7 @@ export function page(body: string, doc: Doc): MtpModel {
 
 /** The value of a variable of the model by name. */
 export function valueOf(model: MtpModel, name: string): unknown {
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return rt.value(rt.id(name), null);
 }
 
@@ -99,16 +80,6 @@ export function typeInto(box: HTMLInputElement, text: string): void {
   box.focus();
   box.value = text;
   box.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-/** A control object of a new kind, with the keys that every control has. */
-export function control(kind: string, name: string, keys: Record<string, unknown>): object {
-  return { kind, type: { component: kind }, access: "page", name, conditions: [], active: null, ...keys };
-}
-
-/** A writer's guard: before a write to the target, the value is clamped to the limit. */
-export function guard(target: [number, string | null], op: ">=" | ">" | "<=" | "<", limit: number): object {
-  return { target, op, limit: num(limit) };
 }
 
 export const REAL_0_1: Type = { refine: "real", constraints: [[">=", 0], ["<=", 1]] };

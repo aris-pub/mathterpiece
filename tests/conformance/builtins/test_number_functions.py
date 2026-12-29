@@ -6,6 +6,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from mathterpiece.colors import from_channels
+
 from ..support import examples
 from ._shared import (
     Fraction,
@@ -225,7 +227,6 @@ class TestLerp:
     def test_numbers(self, expr, expected):
         assert value(f"(real v {expr})", "v") == expected
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.128: the built-in lerp clamps T")
     @pytest.mark.parametrize(
         "expr, expected", [("(lerp 0 10 1.1)", 11.0), ("(lerp 0 10 -1)", -10.0)]
     )
@@ -235,11 +236,12 @@ class TestLerp:
     def test_points(self):
         assert value("(point v (lerp [0 0] [10 20] 0.5))", "v") == (5, 10)
 
-    def test_points_with_t_clamped(self):
-        assert value("(point v (lerp [0 0] [10 20] 3))", "v") == (10, 20)
+    def test_points_past_the_ends(self):
+        assert value("(point v (lerp [0 0] [10 20] 3))", "v") == (30, 60)
 
     def test_colors(self):
-        assert value("(color v (lerp #'000000' #'ffffff' 0.5))", "v") == "#808080ff"
+        half = value("(color v (lerp #'000000' #'ffffff' 0.5))", "v")
+        assert half == from_channels([0.5, 0.5, 0.5, 1])
         assert value("(color v (lerp #'000000' #'ffffff' 2))", "v") == "#ffffffff"
 
     def test_a_color_that_is_none_gives_none(self):
@@ -279,6 +281,11 @@ class TestLerp:
     def test_a_t_that_is_none_gives_none(self):
         src = "(real|none t const@none) (color|none v (lerp #'red' #'blue' t))"
         assert value(src, "v") is None
+
+    def test_two_known_lists_whose_types_give_no_length(self):
+        src = "(list[real] v (lerp (as list[real] {0 1}) (as list[real] {2 3}) 0.5))"
+        assert value(src, "v") == [1, 2]
+        compile_error(src.replace("{2 3}", "{2 3 4}"))
 
     def test_items_that_are_none_in_the_body_of_a_function(self):
         src = "(func f ((list[color|none] a)) (lerp a a 0.5)) (list[color|none] v (f {none}))"

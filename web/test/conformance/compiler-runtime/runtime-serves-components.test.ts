@@ -1,4 +1,5 @@
 // Conformance tests of the rule runtime-serves-components (docs/spec/compiler-runtime.md).
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import { compile } from "../compile.ts";
 import { FIGURE, page } from "./shared.ts";
@@ -16,7 +17,7 @@ describe("rule runtime-serves-components: each element draws the component that 
 
   it("an element follows the model as it changes", () => {
     const model = page(`<mtp-readout model="m" name="r"></mtp-readout>`, compile(FIGURE));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     rt.write(rt.id("k"), null, 4);
     expect(document.querySelector("mtp-readout")!.textContent).toBe("k = 4.0");
   });

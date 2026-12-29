@@ -326,12 +326,6 @@ and a stepper, and what `buttons`, `rest` and `labels` do, is defined in {doc}`t
 `buttons` must be known when compiling ({numref}`known-when-compiling`).
 ````
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts a value of `buttons` that is known only while drawing, such as `(play p M
-(buttons b))` with a free variable `b`. Bead mtp-ydd4.7.137.
-:::
-
 This rule exists to fix what a press on a button does.
 
 ```{rule} button-press

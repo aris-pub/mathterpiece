@@ -9,13 +9,12 @@ import sys
 from pathlib import Path
 
 import pytest
-from mtpc_check import errors as schema_errors
 
 from mathterpiece.build import compiled
 from mathterpiece.cli import main
 from mathterpiece.errors import CompileError
 from mathterpiece.middle.compile import compile_source
-from mathterpiece.mtpc import SPEC_VERSION
+from mathterpiece.middle.contract import SPEC_VERSION
 from mathterpiece.parse import ParseError, parse
 
 from ..support import (
@@ -24,6 +23,7 @@ from ..support import (
     SPEC,
     accepted,
     compile_error,
+    format_errors,
     in_folder,
     mtpc,
     obj,
@@ -114,7 +114,7 @@ __all__ = [
     "sys",
     "Path",
     "pytest",
-    "schema_errors",
+    "format_errors",
     "compiled",
     "main",
     "CompileError",

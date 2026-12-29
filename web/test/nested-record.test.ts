@@ -1,5 +1,6 @@
 // A record in a record, read while drawing (docs/spec/heads.md, the contexts of record).
 import { describe, expect, it } from "vitest";
+import { at } from "./file-runtime.ts";
 import { load } from "./helpers.ts";
 
 describe("a record in a record", () => {
@@ -7,7 +8,7 @@ describe("a record in a record", () => {
     const rt = load("nested-record");
     expect(rt.value(rt.id("w"), null)).toBe(2);
     expect(rt.value(rt.id("c"), "stroke")).toBe("#112233ff");
-    rt.write(rt.id("style.edge.width"), null, 3);
+    rt.write(...at(rt, "style.edge.width"), 3);
     expect(rt.value(rt.id("w"), null)).toBe(6);
   });
 });

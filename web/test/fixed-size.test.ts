@@ -24,7 +24,7 @@ describe("a fixed-size group", () => {
 
   it("has a box of no size at its position, whatever its members", () => {
     const rt = load("fixed-size");
-    expect(rt.box(rt.id("grip"), null)).toEqual([1, 2, 1, 2]);
+    expect(rt.box(rt.id("grip"))).toEqual([1, 2, 1, 2]);
     expect(rt.read(rt.id("beside"), "pos", null)).toEqual([1.5, 2.5]);
   });
 
@@ -52,9 +52,8 @@ describe("a fixed-size group", () => {
     const drags = new Drags(rt);
     const tip = rt.id("tip");
     expect(drags.grab(tip, [1, 2])).toBe(true);
-    expect(drags.targets).toEqual([`${rt.id("grip")}:shift`]);
     drags.move([4, 0]);
-    expect(rt.value(rt.id("grip"), "translate")).toEqual([4, 0]);
+    expect(rt.value(rt.id("grip"), "shift")).toEqual([4, 0]);
     expect(rt.read(rt.id("follower"), "pos", null)).toEqual([4, 0]);
   });
 });

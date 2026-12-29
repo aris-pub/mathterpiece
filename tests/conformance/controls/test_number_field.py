@@ -9,8 +9,9 @@ N = "(int n 3 (>= 3) (<= 12)) "
 class TestNumberField:
     def test_the_defaults(self):
         o = control(N + "(number-field f n (label 'sides'))")
-        assert o["target"] == [0, None]
+        assert o["target"] == [[0, None]]
         assert {a: given(v) for a, v in o["attrs"].items()} == {
+            "active": True,
             "label": "sides",
             "step": 1,
             "buttons": True,
@@ -32,11 +33,11 @@ class TestNumberField:
             " (number-field f n (step s) (buttons b) (typing (not b)))"
         )
         for a, i in (("step", 1), ("buttons", 2), ("typing", 2)):
-            assert o["attrs"][a]["deps"] == [[i, None]]
+            assert f"{i}, None]" in str(o["attrs"][a]["bound"])
 
     def test_a_label_that_is_a_tex_string_is_an_ordinary_string(self):
         o = control(N + r"(number-field f n (label $'\alpha'))")
-        assert "label-tex" not in o and given(o["attrs"]["label"]) == r"\alpha"
+        assert given(o["attrs"]["label"]) == r"\alpha"
 
     @pytest.mark.parametrize("step", ["0", "-1", "(- n 4)"])
     def test_a_step_that_may_be_0_or_below_is_an_error(self, step):

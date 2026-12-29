@@ -38,6 +38,9 @@ class TestListArithmetic:
             "(list[real] v (/ {1 2} 2))",
             "(list[real] v (* {'a'} 2))",
             "(list[real] v (* {1 2} {3 4} 2))",
+            "(list v (* {1 2} true))",
+            "(list v (* {'a'} 3))",
+            "(list v (+ {[1 2]} {[3 4]}))",
         ],
     )
     def test_other_calls_on_lists_are_compile_errors(self, src):

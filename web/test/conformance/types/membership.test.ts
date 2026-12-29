@@ -9,7 +9,7 @@ import { compile, live } from "../compile.ts";
 /** Whether the value e, written to x while drawing, is in T. */
 function isIn(declared: string, t: string, e: string): unknown {
   const [rt, v] = live(`${declared} (bool b (is x ${t})) (button go (jump x ${e}))`);
-  new Player(rt, rt.objects[rt.id("go")]!.animation!).seek(0);
+  new Player(rt, rt.objects[rt.id("go")]!.effect!).seek(0);
   return v("b");
 }
 
@@ -87,7 +87,7 @@ describe("rule membership: values of a union that are held alike while drawing",
   it("an item of a list of strings and colors keeps its kind", () => {
     const [rt, v] = live("(list[string|color] x {#'red'}) (bool b (is x[0] color)) (button go (jump x {'#ff0000ff'}))");
     expect(v("b")).toBe(true);
-    new Player(rt, rt.objects[rt.id("go")]!.animation!).seek(0);
+    new Player(rt, rt.objects[rt.id("go")]!.effect!).seek(0);
     expect(v("b")).toBe(false);
   });
 
@@ -112,7 +112,7 @@ describe("rule membership: values of a union that are held alike while drawing",
     );
     expect(v("s")).toBe("a");
     expect(v("k")).toBe("#0000ffff");
-    new Player(rt, rt.objects[rt.id("go")]!.animation!).seek(0);
+    new Player(rt, rt.objects[rt.id("go")]!.effect!).seek(0);
     expect(v("s")).toBe("n");
     expect(v("k")).toBe("#ff0000ff");
   });
@@ -121,13 +121,13 @@ describe("rule membership: values of a union that are held alike while drawing",
     const text = (source: string) => live(source)[1]("g");
     const [rt, v] = live("(point|list[real] x [1 2]) (string g f'{x}') (button go (jump x {1 2}))");
     expect(v("g")).toBe(text("(point x [1 2]) (string g f'{x}') (button go (jump x [0 0]))"));
-    new Player(rt, rt.objects[rt.id("go")]!.animation!).seek(0);
+    new Player(rt, rt.objects[rt.id("go")]!.effect!).seek(0);
     expect(v("g")).toBe(text("(list[real] x {1 2}) (string g f'{x}') (button go (jump x {0}))"));
   });
 
   it("a point of a union with lists keeps its kind while a move runs", () => {
     const [rt, v] = live("(point|list[real] x [1 2]) (bool b (is x point)) (string g f'{x}') (button go (move x (to [3 4]) (duration 1)))");
-    new Player(rt, rt.objects[rt.id("go")]!.animation!).seek(0.5);
+    new Player(rt, rt.objects[rt.id("go")]!.effect!).seek(0.5);
     expect(v("b")).toBe(true);
     expect(v("g")).toBe(live("(point x [2 3]) (string g f'{x}') (button go (jump x [0 0]))")[1]("g"));
   });

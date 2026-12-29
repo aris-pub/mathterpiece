@@ -1,5 +1,5 @@
 (real k 1)
-(int n 5)
+(int n 5 (<= 100))
 (func twice ((real x)) (* 2 x))
 (func scaled ((real x)) (* k x))
 (func[int] fact ((int n)) (if (<= n 1) 1 (* n (fact (- n 1)))))

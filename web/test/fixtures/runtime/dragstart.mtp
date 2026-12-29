@@ -15,6 +15,6 @@
   (on-dragstart p (move o (to 0) (duration 0)))
   (on-dragstart g (move up (to 1) (duration 0)))
   (on-drag q q.pos)
-  (on-dragstart q (stop-propagation true) (move stopped (to 1) (duration 0)))
+  (on-dragstart q (move stopped (to 1) (duration 0)) (stop-propagation true))
   (on-drag r r.pos)
-  (on-dragstart r (active false) (move off (to 1) (duration 0))))
+  (on-dragstart r (move off (to 1) (duration 0)) (active false)))

@@ -11,8 +11,7 @@ class TestTermOpacity:
 
     def test_a_writer_writes_to_the_opacity_of_a_term(self):
         accepted(
-            "(formula f $'\\term{v}{x}')"
-            " (button b (move f.v.opacity (to 0.3) (duration 0.2)))"
+            "(formula f $'\\term{v}{x}') (button b (move f.v.opacity (to 0.3) (duration 0.2)))"
         )
 
     def test_an_opacity_above_1(self):

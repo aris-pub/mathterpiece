@@ -2,7 +2,7 @@
 // script acts through (docs/page-interface.md; the author, 2026-11-13).
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Doc } from "../src/doc.ts";
-import { type MtpModel, define, frames } from "../src/elements.ts";
+import { type MtpModel, define, frames, runtimeOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
 
@@ -27,7 +27,7 @@ function page(body: string, file: Doc): [MtpModel, Runtime] {
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = file;
-  return [model, model.runtime!];
+  return [model, runtimeOf(model)!];
 }
 
 beforeEach(() => {

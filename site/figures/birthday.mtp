@@ -1,6 +1,6 @@
 ; the birthday problem: among 23 people a shared birthday is likely
 (int n 23 (>= 2) (<= 60))  ; typechecked: 2 to 60 people
-(func pair ((int m)) (- 1 (reduce (range 0 m) 1
+(func pair (((int (<= 61)) m)) (- 1 (reduce (range 0 m) 1
   (fn ((real q) (int k)) (* q (/ (- 365 k) 365))))))
 (func yours ((int m)) (- 1 (^ (/ 364 365) (- m 1))))
 

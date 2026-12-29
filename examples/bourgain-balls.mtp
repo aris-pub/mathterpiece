@@ -156,7 +156,7 @@
             (move share (to 1))
             (move replace-x (to (not replace-x)) (duration 0))))
       doc@'Makes the point x or y, in place of the older of the two.'))
-  (on-live (wait 0) doc@'Brings out the controls.')
+  (on-live (move none) doc@'Brings out the controls.')
   (on-quiet (move share (to 1) (duration 0.4))
     doc@'Grows the balls back to δ/2, the figure at rest.'))
 (canvas the-bar (pan true) (zoom 1 10) (x 0) (y -356) (width 600) (height 56)
@@ -169,7 +169,7 @@
 (slider radius share (from 0) (to 1) (label 'r') (in the-space)
   doc@'Sets r, the radius of both balls.')
 
-(play grow (in the-space) (move share (from 0) (to 1) (duration 3.6) (ease linear))
+(play grow (move share (from 0) (to 1) (duration 3.6) (ease linear)) (in the-space)
   (label 'grow')
   doc@'Grows the balls from radius 0 to δ/2.')
 

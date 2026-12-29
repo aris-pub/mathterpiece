@@ -24,3 +24,8 @@ class TestKnownLengths:
 
     def test_an_if_whose_branches_have_the_same_known_length(self):
         accepted("(bool c true) (real a 1) (real v (. (if c {a 1} {2 a}) 1))")
+
+    def test_an_if_whose_branches_have_the_same_length(self):
+        accepted("(bool c true) (real v (. (if c {1 2} {3 4}) 1))")
+        accepted("(bool c true) (list[real] w (if c {1 2} {3 4})) (real v w[1])")
+        compile_error("(bool c true) (real v (. (if c {1 2} {3}) 1))")

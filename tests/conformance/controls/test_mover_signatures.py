@@ -65,10 +65,8 @@ class TestButtonsKnownWhenCompiling:
     def test_buttons_known_when_compiling(self):
         accepted("(real k 0) (play p (move k (to 1) (duration 1)) (buttons true))")
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.137: the compiler accepts it")
     def test_buttons_known_only_while_drawing(self):
         compile_error(
             "(real k 0) (bool b false) (toggle t b)"
             " (play p (move k (to 1) (duration 1)) (buttons b))"
         )
-

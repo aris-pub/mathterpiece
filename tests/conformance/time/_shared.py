@@ -2,6 +2,7 @@
 
 import pytest
 
+from .. import support
 from ..support import accepted, compile_error, mtpc, obj, rejected, same_meaning, value
 
 rule = pytest.mark.rule
@@ -17,32 +18,25 @@ def button(movement: str, before: str = "") -> str:
 
 
 def effect(d: dict, name: str = "b") -> list:
-    """The steps of the animation that the control or listener of that name plays, in a .mtpc."""
-    return d["objects"][obj(d, name)["animation"]]["steps"]
+    """The expression of the movement that a control plays, in a .mtpc."""
+    return obj(d, name)["effect"]
 
 
-def moves(step: list) -> list:
-    """Each move step of a tree of steps, in the order of the tree."""
-    if step[0] == "move":
-        return [step]
-    if step[0] == "wait":
-        return []
-    if step[0] == "loop":
-        return moves(step[2])
-    if step[0] == "if":
-        return moves(step[2]) + moves(step[3])
-    return [m for s in step[1:] for m in moves(s)]
+def group(movement: list) -> dict:
+    """The parts of a movement group."""
+    assert movement[0] == "with-lag"
+    return movement[2]
 
 
-def target(d: dict, step: list) -> tuple:
-    """The name and the attribute of the target of a move step."""
-    i, attr = step[1]
+def moves(movement) -> list[dict]:
+    """The parts of each move with a target in a movement, in the order written."""
+    return [m for m in support.moves(movement) if m["target"] is not None]
+
+
+def target(d: dict, move: dict) -> tuple:
+    """The name and the attribute of the target of a move."""
+    ((i, attr),) = move["target"]
     return d["objects"][i]["name"], attr
-
-
-def ends(d: dict, step: list) -> dict:
-    """The transition of a move step, which holds its ends."""
-    return d["objects"][step[2]]
 
 
 __all__ = [
@@ -61,5 +55,5 @@ __all__ = [
     "effect",
     "moves",
     "target",
-    "ends",
+    "group",
 ]

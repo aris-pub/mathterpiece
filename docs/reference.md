@@ -23,7 +23,7 @@ Every declaration may take `doc@'text'`, an optional argument that says what the
 - **`doc@'text'` is `(doc 'text')`:** the reader makes one the other, and either may be written. `mtp fmt` writes `doc@'text'`, and puts a docstring on a line of its own 2 in, with the body, whatever form it documents.
 
 - **It is plain text, known when compiling:** an interpolated string is a compile error. It says what something is; a readout shows what it currently holds.
-- **Variables, shapes, components and the rest of the objects** keep it in the compiled model (mtpc.md), and the inventory page `mtp build` writes shows each component's, each listener's and each token's. A function written into the compiled model keeps its own; a type, a motif or an interface keeps it in the compiler only.
+- **Variables, shapes, components and the rest of the objects** keep it in the compiled model (spec/compiled-format.md), and the inventory page `mtp build` writes shows each component's, each listener's and each token's. A function written into the compiled model keeps its own; a type, a motif or an interface keeps it in the compiler only.
 - **It is for the illustrator and the author,** never a description for a reader, which is a separate matter (mtp-fl20).
 - **It is given once:** two docstrings on one declaration are a compile error. `doc` is a reserved word.
 

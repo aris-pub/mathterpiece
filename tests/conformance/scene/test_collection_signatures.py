@@ -1,5 +1,6 @@
 """Conformance tests of the rule collection-signatures (docs/spec/scene.md)."""
 
+from ..support import moves
 from ._shared import (
     FRAME,
     accepted,
@@ -25,8 +26,8 @@ READS = [
 @rule("collection-signatures")
 class TestCollectionSignatures:
     @pytest.mark.parametrize("head", ["group", "row", "column"])
-    def test_each_head_declares_a_group(self, head):
-        assert obj(mtpc(scene(f"({head} g (circle c))")), "g")["kind"] == "group"
+    def test_each_head_declares_an_object_of_its_kind(self, head):
+        assert obj(mtpc(scene(f"({head} g (circle c))")), "g")["kind"] == head
 
     def test_the_defaults_of_a_row_and_a_column(self):
         same_meaning(
@@ -112,15 +113,8 @@ class TestTheAttributesOfACollection:
         w = d["names"]["w"]
         assert obj(d, "w")["attrs"]["gap"]["free"] == 2
         assert obj(d, "w")["attrs"]["align"]["free"] == align
-        assert read_of(d, "v") == ["read", "real", w, "gap", None]
+        assert read_of(d, "v") == ["read", "real", w, "gap"]
         assert read_of(d, "u")[2:4] == [w, "align"]
-
-    def test_the_places_of_the_members_follow_the_gap_and_the_align(self):
-        d = mtpc(scene("(row w (gap 2) (circle c) (circle e))"))
-        layout = obj(d, "w")["layout"]
-        w = d["names"]["w"]
-        assert [w, "gap"] in layout["gap"]["deps"]
-        assert [w, "align"] in layout["align"]["deps"]
 
     @pytest.mark.parametrize("attr, to", [("gap", "5"), ("align", "'bottom'")])
     def test_a_move_of_gap_and_align_writes_an_attribute_of_the_row(self, attr, to):
@@ -128,8 +122,7 @@ class TestTheAttributesOfACollection:
             scene("(row w (gap 2) (circle c) (circle e))")
             + f" (button b (move w.{attr} (to {to}) (duration 0)))"
         )
-        steps = d["objects"][obj(d, "b")["animation"]]["steps"]
-        assert steps[1] == [d["names"]["w"], attr]
+        assert [m["target"] for m in moves(d)] == [[[d["names"]["w"], attr]]]
         assert attr in obj(d, "w")["attrs"]
 
     @pytest.mark.parametrize("given, fixed", [("(fixed-size true)", True), ("", False)])
@@ -143,7 +136,7 @@ class TestTheAttributesOfACollection:
             + " (real|none v g.clip.x)"
         )
         real_or_none = {"union": ["real", "none"]}
-        assert read_of(d, "v") == ["read", real_or_none, d["names"]["cr"], "x", None]
+        assert read_of(d, "v") == ["read", real_or_none, d["names"]["cr"], "x"]
 
     def test_a_read_of_an_attribute_that_only_some_shapes_of_a_clip_have(self):
         src = scene("(group g (clip (rect cr (width 3))) (circle c) (circle e))")

@@ -1,5 +1,7 @@
 // Conformance tests of the rule foreach-bounded-length (docs/spec/core.md): a variable of copy k of a
 // foreach is none while k is not below the length, and comes back as it was.
+import { runtimeOf } from "../../../src/elements.ts";
+import { FileRuntime } from "../../file-runtime.ts";
 import { describe, expect, it } from "vitest";
 import { Runtime } from "../../../src/runtime.ts";
 import { compile } from "../compile.ts";
@@ -8,7 +10,7 @@ import { input, key, page as pageOf, valueOf } from "../controls/shared.ts";
 const N = "(int n 3 (>= 0) (<= 5)) ";
 
 function page(source: string) {
-  const rt = new Runtime(compile(N + source));
+  const rt = new FileRuntime(compile(N + source));
   const v = (name: string) => rt.value(rt.id(name), null);
   const write = (name: string, value: unknown) => rt.write(rt.id(name), null, value);
   return { v, write };
@@ -53,11 +55,11 @@ describe("rule foreach-bounded-length: options and guards of a copy", () => {
     const model = pageOf(`<mtp-select model="m" name="pick"></mtp-select>`, compile(source));
     const shown = () => [1, 2, 3, 4].map((i) => !input("mtp-select", `option-${i}`).hidden);
     expect(shown()).toEqual([true, true, false, false]);
-    model.runtime!.write(model.runtime!.id("n"), null, 4);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("n"), null, 4);
     expect(shown()).toEqual([true, true, true, true]);
     input("mtp-select", "option-4").click();
     expect(valueOf(model, "m")).toBe(3);
-    model.runtime!.write(model.runtime!.id("n"), null, 2);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("n"), null, 2);
     expect(shown()).toEqual([true, true, false, false]);
     expect(input("mtp-select", "option-4").getAttribute("aria-checked")).toBe("false");
   });
@@ -67,7 +69,7 @@ describe("rule foreach-bounded-length: options and guards of a copy", () => {
     const model = pageOf(`<mtp-slider model="m" name="f"></mtp-slider>`, compile(source));
     key(input("mtp-slider", "thumb"), "Home");
     expect(valueOf(model, "m")).toBe(0.25);
-    model.runtime!.write(model.runtime!.id("n"), null, 4);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("n"), null, 4);
     key(input("mtp-slider", "thumb"), "Home");
     expect(valueOf(model, "m")).toBe(0.75);
   });

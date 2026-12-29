@@ -44,8 +44,8 @@ describe("rule rounding: halves round away from zero while drawing", () => {
     );
   });
 
-  it.fails(
-    "a format spec with more places than the shortest decimal form (no bead: the runtime shows the digits of the binary value, so 0.1 to 17 places is 0.10000000000000001)",
+  it(
+    "a format spec with more places than the shortest decimal form",
     () => {
       const [rt, v] = live(`(real x 0 (>= -1e6) (<= 1e6)) (string s f'{x:.17f}')`);
       fc.assert(

@@ -65,13 +65,6 @@ So `(on-drag c c.pos (<= c.x 5))` keeps `c.x` at 5 when the reader drags `c` pas
 a write to `c.pos` is a write to `c.x` and to `c.y` ({numref}`target-containers`), and a slider with
 no guard may still write 8 to `c.x`.
 
-:::{admonition} Code differs
-:class: note
-A guard limits only a number that is written to exactly the container that it names
-(web/src/player.ts:404, `clamped`), so `(<= c.x 5)` does not limit a movement that writes a point
-to `c.pos`. Bead mtp-ydd4.7.101.
-:::
-
 ## The listeners that the pointer triggers
 
 This rule exists to fix the arguments that every listener triggered by the pointer shares.
@@ -129,23 +122,10 @@ that triggers the `on-drag` to the release. Two listeners of the same kind with 
 the body of one view are a {term}`compile error`.
 ````
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts two listeners of the same kind with the same source, such as `(on-click c (jump
-k 1))` and `(on-click c (jump k 2))`. Bead mtp-ydd4.7.135.
-:::
-
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
 an `on-drag` is an `instant`, a movement whose duration is 0 ({numref}`interfaces`).
 `(on-click g[n] …)` is a compile error for a group `g` and a free `n`, and is not one for a const
 `n`.
-
-:::{admonition} Code differs
-:class: note
-The compiler takes the movement of a listener anywhere among its arguments, so
-`(on-click c (stop-propagation true) (move k (to 1)))` compiles (`_Prover.listener_movement` in
-mathterpiece/middle/prove.py). Bead mtp-ydd4.7.100.
-:::
 
 This rule exists so that the movement of a listener can read the position of the pointer.
 

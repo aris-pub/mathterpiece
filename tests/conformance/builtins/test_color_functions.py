@@ -3,6 +3,8 @@
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from mathterpiece.colors import from_channels
+
 from ..support import examples
 from ._shared import (
     Fraction,
@@ -22,23 +24,18 @@ COLOR = st.tuples(CHANNEL, CHANNEL, CHANNEL, CHANNEL)
 AMOUNT = st.integers(0, 64).map(lambda n: n / 64)
 
 
-def up(x: Fraction) -> int:
-    """x rounded to a whole number with halves up."""
-    return int((x + Fraction(1, 2)) // 1)
-
-
 def hex_color(c) -> str:
     return "".join(f"{v:02x}" for v in c)
 
 
 def css_mix(c, d, t: float) -> str:
     """CSS color-mix(in srgb, c, d p%) for p = 100 × t, with premultiplied alpha, worked out
-    exactly, and each channel rounded with halves up."""
+    exactly, and each channel rounded once to binary64."""
     t = Fraction(t)
-    ca, da = Fraction(c[3], 255), Fraction(d[3], 255)
-    alpha = (1 - t) * ca + t * da
-    rgb = [((1 - t) * x * ca + t * y * da) / alpha for x, y in zip(c[:3], d[:3], strict=True)]
-    return "#" + hex_color([up(v) for v in rgb] + [up(alpha * 255)])
+    c, d = ([Fraction(x / 255) for x in color] for color in (c, d))
+    alpha = (1 - t) * c[3] + t * d[3]
+    rgb = [((1 - t) * x * c[3] + t * y * d[3]) / alpha for x, y in zip(c[:3], d[:3], strict=True)]
+    return from_channels([*rgb, alpha])
 
 
 @rule("color-functions")
@@ -60,13 +57,16 @@ class TestColorFunctions:
         compile_error("(color v (rgb 0 0 0 -1))")
 
     def test_mix_of_two_opaque_colors(self):
-        assert value("(color v (mix #'000000' #'ffffff' 0.5))", "v") == "#808080ff"
+        assert value("(color v (mix #'000000' #'ffffff' 0.5))", "v") == from_channels(
+            [0.5, 0.5, 0.5, 1]
+        )
         assert value("(color v (mix #'ff0000' #'0000ff' 0))", "v") == "#ff0000ff"
         assert value("(color v (mix #'ff0000' #'0000ff' 1))", "v") == "#0000ffff"
 
     def test_mix_premultiplies_alpha(self):
-        assert value("(color v (mix #'ff000080' #'0000ff' 0.5))", "v") == "#5500aac0"
-        assert value("(color v (mix #'ff000000' #'0000ffff' 0.5))", "v") == "#0000ff80"
+        assert value("(color v (mix #'ff000000' #'0000ffff' 0.5))", "v") == from_channels(
+            [0, 0, 1, 0.5]
+        )
 
     @examples(300)
     @example((0, 0, 0, 255), (5, 5, 5, 255), 0.5)

@@ -1,13 +1,13 @@
 // A text shows its string as written, though SVG collapses white space by default
 // (docs/reference.md, "Shapes"). Only a real browser lays text out, so widths are checked here.
 import { beforeEach, describe, expect, it } from "vitest";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import { doc } from "../helpers.ts";
 
 define();
 
 function width(name: string): number {
-  const rt = (document.querySelector("mtp-model") as MtpModel).runtime!;
+  const rt = runtimeOf(document.querySelector("mtp-model") as MtpModel)!;
   return (document.querySelector(`[data-mtp-id="${rt.id(name)}"]`) as SVGTextElement).getBBox().width;
 }
 

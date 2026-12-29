@@ -58,7 +58,6 @@ exclude_patterns = [
     "concurrency-model.md",
     "data-model.md",
     "figure-guidelines.md",
-    "mtpc.md",
     "page-interface.md",
     "reference.md",
     "syntax.md",

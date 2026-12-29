@@ -1,9 +1,9 @@
-// The jumpers (docs/spec/controls.md) with real layout and a real pointer, from .mtpc written by
-// hand, since the compiler cannot write them yet.
+// The jumpers (docs/spec/controls.md) with real layout and a real pointer, from .mtpc files of two
+// entries each (test/build.ts).
 import { describe, expect, it } from "vitest";
 import { cdp } from "vitest/browser";
-import type { Doc } from "../../src/doc.ts";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
+import { type Entry, control, free, mtpc, none, variable } from "../build.ts";
 
 define();
 
@@ -15,15 +15,10 @@ const frames = (n = 2) =>
     step(n);
   });
 
-const free = (type: unknown, value: unknown) => ({ type, free: value });
-const none = free({ union: ["real", "none"] }, null);
-const variable = (name: string, type: unknown, value: unknown) => ({ kind: "variable", type, access: "scene", name, token: false, value: free(type, value) });
-const control = (kind: string, keys: object) => ({ kind, type: { component: kind }, access: "page", name: "c", conditions: [], active: null, ...keys });
-
-async function open(tag: string, v: object, c: object): Promise<MtpModel> {
+async function open(tag: string, v: Entry, c: Entry): Promise<MtpModel> {
   document.body.innerHTML = `<mtp-model id="m"></mtp-model><${tag} model="m" name="c"></${tag}>`;
   const model = document.querySelector("mtp-model") as MtpModel;
-  model.doc = { mtpc: 1, types: [], objects: [v, c], functions: [], names: { [(v as { name: string }).name]: 0, c: 1 } } as unknown as Doc;
+  model.doc = mtpc(v, c);
   await frames();
   return model;
 }
@@ -57,7 +52,7 @@ describe("the jumpers in a browser", () => {
     const model = await open(
       "mtp-slider",
       variable("k", "real", 0.25),
-      control("slider", { target: [0, null], attrs: { label: free("string", "k"), from: free("real", 0), to: free("real", 1), step: none, ticks: none } }),
+      control("slider", "c", { target: [0, null], attrs: { label: free("string", "k"), from: free("real", 0), to: free("real", 1), step: none(), ticks: none() } }),
     );
     const track = document.querySelector("mtp-slider .mtp-track")!;
     const thumb = document.querySelector("mtp-slider .mtp-thumb")!;
@@ -65,7 +60,7 @@ describe("the jumpers in a browser", () => {
     expect([box(thumb).width, box(thumb).height]).toEqual([16, 16]);
     expect(center(thumb)[0]).toBeCloseTo(t.left + 8 + 0.25 * (t.width - 16), 0);
     await tap([t.left + 8 + 0.75 * (t.width - 16), t.top + t.height / 2]);
-    expect(model.runtime!.value(0, null) as number).toBeCloseTo(0.75, 1);
+    expect(runtimeOf(model)!.value(0, null) as number).toBeCloseTo(0.75, 1);
     expect(document.activeElement).toBe(thumb);
   });
 
@@ -73,7 +68,7 @@ describe("the jumpers in a browser", () => {
     const model = await open(
       "mtp-dial",
       variable("theta", { refine: "real", constraints: [["wrap", 0, 360]] }, 0),
-      control("dial", { target: [0, null], attrs: { label: free("string", "theta"), step: free({ union: ["real", "none"] }, 15), ticks: none } }),
+      control("dial", "c", { target: [0, null], attrs: { label: free("string", "theta"), step: free({ union: ["real", "none"] }, 15), ticks: none() } }),
     );
     const svg = document.querySelector("mtp-dial svg")!;
     const thumb = document.querySelector("mtp-dial .mtp-thumb")!;
@@ -82,7 +77,7 @@ describe("the jumpers in a browser", () => {
     expect(center(thumb)[0]).toBeCloseTo(s.left + s.width / 2, 0);
     expect(center(thumb)[1]).toBeCloseTo(s.top + s.height / 2 - r, 0);
     await tap([s.left + s.width / 2 + r, s.top + s.height / 2]);
-    expect(model.runtime!.value(0, null)).toBe(90);
+    expect(runtimeOf(model)!.value(0, null)).toBe(90);
     expect(center(thumb)[0]).toBeCloseTo(s.left + s.width / 2 + r, 0);
     expect(document.querySelectorAll("mtp-dial .mtp-tick").length).toBe(24);
   });
@@ -91,7 +86,7 @@ describe("the jumpers in a browser", () => {
     await open(
       "mtp-number-field",
       variable("n", "real", 5),
-      control("number-field", { target: [0, null], attrs: { label: free("string", "n"), step: free("real", 1), buttons: free("bool", true), typing: free("bool", true) } }),
+      control("number-field", "c", { target: [0, null], attrs: { label: free("string", "n"), step: free("real", 1), buttons: free("bool", true), typing: free("bool", true) } }),
     );
     const field = document.querySelector("mtp-number-field .mtp-box")!;
     const before = getComputedStyle(field).borderTopColor;
@@ -109,7 +104,7 @@ describe("the jumpers in a browser", () => {
     await open(
       "mtp-number-field",
       variable("n", "real", 5),
-      control("number-field", { target: [0, null], attrs: { label: free("string", "n"), step: free("real", 1), buttons: free("bool", false), typing: free("bool", false) } }),
+      control("number-field", "c", { target: [0, null], attrs: { label: free("string", "n"), step: free("real", 1), buttons: free("bool", false), typing: free("bool", false) } }),
     );
     const value = document.querySelector("mtp-number-field .mtp-value")!;
     expect(getComputedStyle(value).textDecorationStyle).toBe("dotted");
@@ -120,14 +115,14 @@ describe("the jumpers in a browser", () => {
     const model = await open(
       "mtp-select",
       variable("w", "string", "a"),
-      control("select", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "menu") } }),
+      control("select", "c", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "menu") } }),
     );
     const button = document.querySelector("mtp-select .mtp-menu-button")!;
     await tap(center(button));
     const list = document.querySelector("mtp-select .mtp-listbox")!;
     expect(box(list).top).toBeGreaterThanOrEqual(box(button).bottom);
     await tap(center(document.querySelectorAll("mtp-select .mtp-option")[1]!));
-    expect(model.runtime!.value(0, null)).toBe("b");
+    expect(runtimeOf(model)!.value(0, null)).toBe("b");
     expect(getComputedStyle(list).display).toBe("none");
   });
 
@@ -136,7 +131,7 @@ describe("the jumpers in a browser", () => {
     await open(
       "mtp-select",
       variable("w", "string", "z"),
-      control("select", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "menu") } }),
+      control("select", "c", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "menu") } }),
     );
     expect(getComputedStyle(document.querySelector("mtp-select .mtp-placeholder")!).color).toBe(SUBTLE);
     expect(getComputedStyle(document.querySelector("mtp-select .mtp-menu-text")!).color).toBe(ACTIVE);
@@ -147,10 +142,9 @@ describe("the jumpers in a browser", () => {
     const model = await open(
       "mtp-toggle",
       variable("b", "bool", false),
-      control("toggle", {
+      control("toggle", "c", {
         target: [0, null],
-        animation: null,
-        attrs: { label: free("string", "show"), value: { type: "bool", bound: ["read", "bool", 0, null, null], deps: [[0, null]] } },
+        attrs: { label: free("string", "show") },
       }),
     );
     const input = document.querySelector("mtp-toggle input") as HTMLInputElement;
@@ -165,7 +159,7 @@ describe("the jumpers in a browser", () => {
     // A press on the drawn box reaches the native checkbox through its label.
     const b = box(label);
     await tap([b.left + 8, b.top + b.height / 2]);
-    expect(model.runtime!.value(0, null)).toBe(true);
+    expect(runtimeOf(model)!.value(0, null)).toBe(true);
     expect(input.checked).toBe(true);
     expect(drawn().backgroundColor).toBe(HILITE);
     expect(drawn().borderTopColor).toBe(ACTIVE);
@@ -183,7 +177,7 @@ describe("the jumpers in a browser", () => {
     await open(
       "mtp-multi-select",
       variable("l", { list: "string" }, []),
-      control("multi-select", { target: [0, null], options: [{ value: free("string", "a") }], attrs: { label: free("string", "l"), kind: free("string", "checkbox") } }),
+      control("multi-select", "c", { target: [0, null], options: [{ value: free("string", "a") }], attrs: { label: free("string", "l"), kind: free("string", "checkbox") } }),
     );
     const line = document.querySelector("mtp-multi-select .mtp-mark")!;
     expect(getComputedStyle(line, "::before").outlineStyle).toBe("none");
@@ -200,7 +194,7 @@ describe("the jumpers in a browser", () => {
     const model = await open(
       "mtp-select",
       variable("w", "string", "a"),
-      control("select", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "radio") } }),
+      control("select", "c", { target: [0, null], options: [{ value: free("string", "a") }, { value: free("string", "b") }], attrs: { label: free("string", "w"), kind: free("string", "radio") } }),
     );
     const [first, second] = [...document.querySelectorAll("mtp-select .mtp-mark")];
     expect(getComputedStyle(first!.querySelector("input")!).opacity).toBe("0");
@@ -211,7 +205,7 @@ describe("the jumpers in a browser", () => {
     expect(getComputedStyle(second!, "::after").content).toBe("none");
     const b = box(second!);
     await tap([b.left + 8, b.top + b.height / 2]);
-    expect(model.runtime!.value(0, null)).toBe("b");
+    expect(runtimeOf(model)!.value(0, null)).toBe("b");
     expect(getComputedStyle(second!, "::before").borderTopColor).toBe(ACTIVE);
   });
 });

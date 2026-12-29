@@ -105,12 +105,6 @@ def ids(d: dict, *names: str) -> list:
     return [d["names"][n] for n in names]
 
 
-def deps(d: dict, name: str) -> list:
-    """The containers that the expression of a bound variable can read, as [name, attr]."""
-    by_id = {i: o.get("name") for i, o in enumerate(d["objects"])}
-    return [[by_id[i], attr] for i, attr in obj(d, name)["value"]["deps"]]
-
-
 __all__ = [
     "pytest",
     "example",
@@ -143,5 +137,4 @@ __all__ = [
     "attributes",
     "same_attributes",
     "ids",
-    "deps",
 ]

@@ -9,15 +9,15 @@ whose value is known only while drawing."""
 from __future__ import annotations
 
 import math
-import re
 import sys
 from dataclasses import dataclass, field
 from decimal import Decimal, localcontext
 from fractions import Fraction
 
-from mathterpiece import builtins as old_builtins
 from mathterpiece import colors
+from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
+from mathterpiece.middle.format import format_real
 from mathterpiece.middle.resolve import Def, Ref
 from mathterpiece.middle.types import ListT, Refined, Type, held
 from mathterpiece.nodes import (
@@ -40,6 +40,21 @@ CALL_DEPTH_LIMIT = 256
 # Each call of the evaluator takes a few frames of Python's stack.
 sys.setrecursionlimit(max(sys.getrecursionlimit(), 40_000))
 CONSTANTS = {"pi": math.pi, "tau": math.tau, "euler": math.e}
+# The functions of one real (Rules number-functions and angle-functions). None is where one is
+# undefined.
+REAL_FUNCTIONS = {
+    **{
+        name: getattr(correct, name)
+        for name in """sin cos tan sec csc cot sind cosd tand secd cscd cotd asin acos atan asec
+        acsc acot asind acosd atand asecd acscd acotd""".split()
+    },
+    "exp": correct.e_to,
+    "rad": correct.to_degrees,
+    "turn": lambda x: 360 * x,
+    "deg": lambda x: x,
+    "to-rad": correct.to_radians,
+    "to-turn": lambda x: x / 360,
+}
 
 
 class NotKnown(Exception):
@@ -129,6 +144,12 @@ def _label(node: Node) -> str | None:
     return None
 
 
+def _between(a: float, b: float, t: float) -> float:
+    """The exact value of a + t × (b - a), rounded once."""
+    x, y = Fraction(a), Fraction(b)
+    return num.clamp(correct.nearest(x + Fraction(t) * (y - x)))
+
+
 def known_color(text: str, node: Node) -> str:
     """The color that a text known when compiling names (Rule color-literals)."""
     color = colors.color_of(text)
@@ -140,14 +161,24 @@ def known_color(text: str, node: Node) -> str:
 def _channel(color: str, label: str) -> float:
     """A channel of a color. It is not known where the light value and the dark value of the color
     have different channels (Rule color-channels)."""
-    values = [colors.light(color), colors.dark(color)]
-    if not all(re.fullmatch("#[0-9a-f]{8}", c) for c in values):
-        raise NotKnown
-    k = 1 + 2 * "rgba".index(label)
-    light, dark = (int(c[k : k + 2], 16) for c in values)
+    k = "rgba".index(label)
+    light, dark = (colors.channels(c)[k] for c in (colors.light(color), colors.dark(color)))
     if light != dark:
         raise NotKnown
-    return light / 255
+    return light
+
+
+def _part_of_key(v):
+    """An argument as a part of the key of a call, or None. Numbers that are equal and of different
+    types, and 0.0 and -0.0, are different arguments."""
+    if isinstance(v, float):
+        return (float, v, math.copysign(1, v))
+    if isinstance(v, (bool, int, str, Fraction)):
+        return (type(v), v)
+    if isinstance(v, tuple) and len(v) <= 4:
+        parts = tuple(map(_part_of_key, v))
+        return None if None in parts else parts
+    return None
 
 
 def _is_number(v) -> bool:
@@ -181,11 +212,18 @@ class Evaluator:
         self.functions = functions
         self.type_name = type_name
         self.depth = 0
+        # The values of the calls of declared functions, each with the call depth that it needed,
+        # and the greatest depth reached since the call that is being evaluated began.
+        self.calls: dict = {}
+        self.reads: dict[int, tuple] = {}
+        self.deepest = 0
         # For a function declared inside a foreach, the values of the names that its body reads
         # in that copy.
         self.captured: dict[int, dict] = {}
         self.defaults: dict[int, dict] = {}
         self.results: dict[int, Type] = {}
+        # The ends of the modular type that a declared function has as its result type.
+        self.result_ends: dict[int, tuple] = {}
         # For an expression node or the key of a parameter, the ends lo and hi of its modular
         # type, or None.
         self.modular = None
@@ -195,6 +233,8 @@ class Evaluator:
         self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
         self.refuses_none = None
+        # Whether an object, by the key of its declaration, may be none while drawing.
+        self.may_be_none = None
         # The name of an object by the key of its declaration, for (name obj.name) in the prove
         # step (Rule names-from-values).
         self.object_name = None
@@ -278,6 +318,8 @@ class Evaluator:
                 return None
             return self.evaluate(items[2] if test else items[3], env)
         if label == "let":
+            if len(items) != 3:
+                raise NotKnown
             inner = dict(env)
             for pair in items[1].items:
                 # A value that nothing reads is not evaluated (Rule forms-evaluate-some-parts),
@@ -307,7 +349,7 @@ class Evaluator:
                 else [p.decl if isinstance(p, Def) else p.items[1].decl for p in params.items]
             )
             return Closure(keys, items[2], dict(env))
-        if label == "as":
+        if label == "as" and len(items) == 3:
             return self.evaluate(items[2], env)
         if label == "const" and len(items) == 2:
             return self.evaluate(items[1], env)
@@ -326,6 +368,8 @@ class Evaluator:
         if label == "or?":
             for x in items[1:]:
                 v = self.evaluate(x, env)
+                if self.may_vanish(v):
+                    raise NotKnown
                 if v is not None:
                     return v
             return None
@@ -420,8 +464,19 @@ class Evaluator:
         lag = self.evaluate(lag_node.items[1], env) if lag_node is not None else 0.5
         return d, lag
 
+    def may_vanish(self, v) -> bool:
+        """Whether a value is an object that is none while it does not exist (Rule exists-when)."""
+        return (
+            isinstance(v, ObjectValue) and self.may_be_none is not None and self.may_be_none(v.decl)
+        )
+
     def read(self, node: Form, env):
         whole_node, key = node.items[1], node.items[2]
+        if isinstance(key, StrLit) and key.value == "name" and isinstance(whole_node, Ref):
+            d = self.decls.get(whole_node.decl)
+            if d is not None and d.kind in ("movement", "func"):
+                # The value of a movement or of a function holds no name.
+                return d.text
         try:
             whole = self.evaluate(whole_node, env)
         except NotKnown:
@@ -448,13 +503,9 @@ class Evaluator:
             if isinstance(whole, tuple) and label in ("x", "y"):
                 return whole[0 if label == "x" else 1]
             if isinstance(whole, (tuple, complex)) and label in ("mod", "arg"):
-                z = complex(*whole) if isinstance(whole, tuple) else whole
-                if label == "mod":
-                    return num.clamp(abs(z))
-                if z == 0:
-                    return None
-                # An angle in degrees, from 0 up to 360 (Rule the-types, angle).
-                return math.degrees(math.atan2(z.imag, z.real)) % 360
+                z = whole if isinstance(whole, tuple) else (whole.real, whole.imag)
+                # The angle is in degrees, from 0 up to 360 (Rule the-types, angle).
+                return num.clamp(correct.hypot(*z)) if label == "mod" else correct.arg(*z)
             if isinstance(whole, complex) and label in ("re", "im"):
                 return whole.real if label == "re" else whole.imag
             if isinstance(whole, list) and label == "length":
@@ -479,6 +530,65 @@ class Evaluator:
         raise NotKnown
 
     def apply(self, fn, args: list, named: dict | None = None):
+        key = self.call_key(fn, args)
+        if key is None:
+            return self.applied(fn, args, named)
+        found = self.calls.get(key)
+        if found is not None:
+            v, height = found
+            if self.depth + height > CALL_DEPTH_LIMIT:
+                raise TooDeep
+            self.deepest = max(self.deepest, self.depth + height)
+            return v
+        before, self.deepest = self.deepest, self.depth
+        try:
+            v = self.applied(fn, args, named)
+            self.calls[key] = (v, self.deepest - self.depth)
+        finally:
+            self.deepest = max(self.deepest, before)
+        return v
+
+    def call_key(self, fn, args: list):
+        """What the value of a call of a declared function depends on, or None when the call is not
+        kept. A kept value is given to the next call with the same arguments. Without this, a
+        function that calls itself twice would need a time that doubles with each step."""
+        if not isinstance(fn, Closure) or fn.decl is None:
+            return None
+        parts = tuple(map(_part_of_key, args))
+        if None in parts:
+            return None
+        for k in self.names_read(fn.decl):
+            if k in fn.env:
+                part = _part_of_key(fn.env[k])
+                if part is None:
+                    return None
+                parts += ((k, part),)
+        return (fn.decl, parts)
+
+    def names_read(self, decl: int) -> tuple:
+        """The names, by their keys, that the body of a declared function reads and does not bind,
+        with those that the functions named in it read."""
+        found = self.reads.get(decl)
+        if found is None:
+            seen, names, bound = {decl}, set(), set(self.functions[decl][0])
+            left = [self.functions[decl][1]]
+            left += [d for d in self.defaults.get(decl, {}).values() if isinstance(d, Node)]
+            while left:
+                x = left.pop()
+                if isinstance(x, Form):
+                    left += x.items
+                elif isinstance(x, Def):
+                    bound.add(x.decl)
+                elif isinstance(x, Ref):
+                    if x.decl not in self.functions:
+                        names.add(x.decl)
+                    elif x.decl not in seen:
+                        seen.add(x.decl)
+                        left.append(self.functions[x.decl][1])
+            found = self.reads[decl] = tuple(sorted(names - bound))
+        return found
+
+    def applied(self, fn, args: list, named: dict | None = None):
         named = named or {}
         if isinstance(fn, Closure):
             if self.depth >= CALL_DEPTH_LIMIT:
@@ -498,14 +608,21 @@ class Evaluator:
                     raise NotKnown
                 d = fn.defaults[k]
                 # A parameter with no default holds the default value of its type.
-                env[k] = d[1] if isinstance(d, tuple) else self.evaluate(d, env)
+                v = d[1] if isinstance(d, tuple) else self.evaluate(d, env)
+                ends = self.modular(k) if self.modular is not None else None
+                env[k] = wrap(v, *ends) if ends is not None else v
             self.depth += 1
+            self.deepest = max(self.deepest, self.depth)
             try:
                 v = self.evaluate(fn.body, env)
             finally:
                 self.depth -= 1
             if fn.result is not None and v is not None and not _meets(v, fn.result):
                 return None
+            ends = self.result_ends.get(fn.decl)
+            if ends is not None:
+                # A result of a modular type is brought into its interval (Rule modular-types).
+                return wrap(v, *ends)
             return v
         if isinstance(fn, tuple) and fn and fn[0] == "builtin":
             return self.builtin(fn[1], args, named)
@@ -518,6 +635,8 @@ class Evaluator:
         raise NotKnown
 
     def builtin(self, name: str, args: list, named: dict):
+        if name in ("none?", "some?", "somes", "=", "!=") and any(map(self.may_vanish, args)):
+            raise NotKnown
         if any(a is None for a in args) and name not in ("none?", "some?", "somes", "=", "!="):
             # A call evaluates to none when an argument is none (Rule none-propagates).
             return None
@@ -559,25 +678,13 @@ class Evaluator:
             return num.sqrt(args[0])
         if name == "log":
             x = _real(args[0])
-            if x <= 0:
-                return None
-            # Worked out to 60 digits and rounded once (Rule correctly-rounded-reals).
-            with localcontext() as ctx:
-                ctx.prec = 60
-                ln = Decimal(x).ln()
-                if len(args) > 1:
-                    b = _real(args[1])
-                    if b <= 0 or b == 1:
-                        return None
-                    return num.clamp(float(ln / Decimal(b).ln()))
-                return num.clamp(float(ln))
-        if name == "exp" and len(args) == 1 and _is_number(args[0]):
-            x = _real(args[0])
-            if x > 709.8:
-                return num.REAL_LIMIT
-            with localcontext() as ctx:
-                ctx.prec = 60
-                return num.clamp(float(Decimal(x).exp()))
+            v = correct.log(x, *(_real(b) for b in args[1:]))
+            return None if v is None else num.clamp(v)
+        if name == "sign":
+            return (Fraction(args[0]) > 0) - (Fraction(args[0]) < 0)
+        if name in REAL_FUNCTIONS:
+            v = REAL_FUNCTIONS[name](_real(args[0]))
+            return None if v is None else num.clamp(v)
         if name in ("round", "floor", "ceil"):
             # A real is rounded on its shortest decimal form (Rule rounding).
             x = (
@@ -598,7 +705,10 @@ class Evaluator:
                 if isinstance(args[0], float)
                 else Fraction(args[0])
             )
-            scale = Fraction(10) ** args[1]
+            if args[1] > 400:
+                # No real has a digit so far after the point.
+                return num.clamp(float(x))
+            scale = Fraction(10) ** max(args[1], -400)
             y = x * scale
             r = math.floor(y + Fraction(1, 2)) if y >= 0 else -math.floor(-y + Fraction(1, 2))
             return num.clamp(float(Fraction(r) / scale))
@@ -619,18 +729,16 @@ class Evaluator:
         if name == "light-dark":
             return colors.light_dark(args[0], args[1])
         if name == "rgb":
-            channels = [round(min(max(_real(c), 0.0), 1.0) * 255) for c in args]
-            if len(channels) == 3:
-                channels.append(255)
-            return "#" + "".join(f"{c:02x}" for c in channels)
+            channels = [_real(c) for c in args]
+            return colors.from_channels(channels if len(channels) == 4 else [*channels, 1.0])
         if name == "polar":
             # The angle is in degrees: x is R × cos A° and y is R × sin A° (Rule
             # point-functions).
-            r, a = _real(args[0]), _real(args[1])
-            return (num.clamp(r * old_builtins.cosd(a)), num.clamp(r * old_builtins.sind(a)))
+            x, y = correct.polar(_real(args[0]), _real(args[1]))
+            return (num.clamp(x), num.clamp(y))
         if name == "dist":
             (ax, ay), (bx, by) = args
-            return num.clamp(math.hypot(bx - ax, by - ay))
+            return num.clamp(correct.dist(ax, ay, bx, by))
         if name == "lerp":
             return self.lerp(*args)
         if name == "concat":
@@ -639,12 +747,6 @@ class Evaluator:
             return fmt(args[0], args[1] if len(args) > 1 else None)
         if name in LIST_FUNCTIONS or name in ("min", "max") and "key" in named:
             return self.list_function(name, args, named)
-        if name in old_builtins.BUILTINS:
-            try:
-                v = old_builtins.BUILTINS[name].fold(*(_real(a) for a in args))
-            except (old_builtins.Undefined, ValueError, ZeroDivisionError, OverflowError):
-                return None
-            return num.clamp(v) if _is_number(v) else v
         raise NotKnown
 
     def arith(self, name: str, args: list):
@@ -658,9 +760,13 @@ class Evaluator:
                 return out
             return [self.arith(name, list(xs)) for xs in zip(*lists, strict=True)]
         if any(isinstance(a, tuple) for a in args):
+            if name in ("*", "+") and len(args) == 1:
+                return args[0]
             if name == "*":
                 p = next(a for a in args if isinstance(a, tuple))
-                r = next(a for a in args if not isinstance(a, tuple))
+                r = next((a for a in args if not isinstance(a, tuple)), None)
+                if r is None or len(args) > 2:
+                    raise NotKnown
                 return (num.clamp(p[0] * _real(r)), num.clamp(p[1] * _real(r)))
             if name == "-" and len(args) == 1:
                 return (-args[0][0], -args[0][1])
@@ -671,19 +777,21 @@ class Evaluator:
         return {"+": num.add, "-": num.sub, "*": num.mul}[name](*args)
 
     def lerp(self, a, b, t):
-        t = min(max(_real(t), 0.0), 1.0)
+        t = _real(t)
         if a is None or b is None:
             # An item of a list that is none (Rule none-propagates).
             return None
         if isinstance(a, str):
-            return colors.mix(a, b, t)
+            # A color stops at its ends, and a number or a point goes past them (Rule
+            # number-functions).
+            return colors.mix(a, b, min(max(t, 0.0), 1.0))
         if isinstance(a, list):
             if len(a) != len(b):
                 return None
             return [self.lerp(x, y, t) for x, y in zip(a, b, strict=True)]
         if isinstance(a, tuple):
-            return tuple(num.clamp(x + (y - x) * t) for x, y in zip(a, b, strict=True))
-        return num.clamp(_real(a) + (_real(b) - _real(a)) * t)
+            return tuple(_between(x, y, t) for x, y in zip(a, b, strict=True))
+        return _between(_real(a), _real(b), t)
 
     def list_function(self, name: str, args: list, named: dict):
         call = self.apply
@@ -697,22 +805,29 @@ class Evaluator:
                     return [lo]
                 if isinstance(lo, float) or isinstance(hi, float):
                     # Each item worked out exactly and rounded once (Rule range-function).
-                    a, b = Fraction(lo), Fraction(hi)
-                    return [num.clamp(float(a + (b - a) * k / (n - 1))) for k in range(n)]
+                    a, b = Fraction(_real(lo)), Fraction(_real(hi))
+                    items = (a + (b - a) * k / (n - 1) for k in range(n))
+                    return [num.clamp(correct.nearest(x)) for x in items]
                 step = num.div(num.sub(hi, lo), n - 1)
                 return [num.add(lo, num.mul(step, k)) for k in range(n)]
             gap = named.get("gap", [1])[0]
             if gap == 0:
                 return None
-            out, x = [], lo
-            while (
-                (Fraction(x) < Fraction(hi)) if Fraction(gap) > 0 else (Fraction(x) > Fraction(hi))
-            ):
-                out.append(x)
-                if len(out) > 1_000_000:
-                    return None
-                x = num.add(x, gap)
-            return out
+            real = any(isinstance(x, float) for x in (lo, hi, gap))
+            start, end, step = (Fraction(_real(x)) if real else x for x in (lo, hi, gap))
+
+            def item(k: int):
+                # Exact, and rounded once for a real (Rule correctly-rounded-reals).
+                x = start + k * step
+                return num.clamp(correct.nearest(x)) if real else num.clamp(x)
+
+            n = max(0, math.ceil(Fraction(end - start) / step))
+            if n > 1_000_000:
+                return None
+            # An item just below HI may round to it.
+            while n > 0 and (item(n - 1) >= end if step > 0 else item(n - 1) <= end):
+                n -= 1
+            return [item(k) for k in range(n)]
         xs = args[0]
         if name == "map":
             return [call(args[1], [x]) for x in xs]
@@ -730,14 +845,7 @@ class Evaluator:
                 acc = call(args[2], [acc, x])
             return acc
         if name == "sum":
-            if any(isinstance(x, float) for x in xs) and not any(
-                isinstance(x, complex) for x in xs
-            ):
-                # The exact sum, rounded once (Rule correctly-rounded-reals).
-                return num.clamp(
-                    math.fsum(float(x) if isinstance(x, float) else Fraction(x) for x in xs)
-                )
-            return num.add(0, *xs) if xs else 0
+            return num.add(*xs) if xs else 0
         if name == "count":
             return sum(1 for x in xs if call(args[1], [x]))
         if name == "any":
@@ -790,6 +898,7 @@ SPECIAL_FORMS = frozenset(
         "free",
         "or?",
         "as",
+        "is",
         "type-of",
         "rec",
         "color-of",
@@ -837,26 +946,18 @@ def fmt(x, spec: str | None = None) -> str:
         return format(x, spec)
     if isinstance(x, complex):
         return format(x, spec)
-    from decimal import ROUND_HALF_UP, Decimal
-
+    if isinstance(x, int) and (not spec or spec[-1] not in "eEfFgG%") and "." not in spec:
+        return format(x, spec)
+    if isinstance(x, (float, Fraction)) and "." not in spec and spec[-1:] not in tuple("eEfFgG%"):
+        # With neither a type nor a precision, Python gives every digit of a real.
+        return format(float(x), spec)
     # The shortest decimal that converts back to the real, which is what a real is rounded by.
-    d = (
-        Decimal(repr(float(x)))
-        if isinstance(x, float)
-        else Decimal(x.numerator) / Decimal(x.denominator)
-        if isinstance(x, Fraction)
-        else Decimal(x)
-    )
-    import re as _re
-
-    m = _re.search(r"\.(\d+)([fe%]?)$", spec)
-    if m and m.group(2) in ("f", "%", ""):
-        places = int(m.group(1))
-        scaled = d * 100 if m.group(2) == "%" else d
-        rounded = scaled.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
-        value = rounded / 100 if m.group(2) == "%" else rounded
-        return format(value, spec)
-    return format(float(x) if isinstance(x, Fraction) else x, spec)
+    d = Decimal(x) if isinstance(x, int) else Decimal(repr(float(x)))
+    if isinstance(x, Fraction) and spec[-1:] in ("f", "F", "%"):
+        with localcontext() as exact:
+            exact.prec = 500
+            d = Decimal(x.numerator) / Decimal(x.denominator)
+    return format_real(d, spec)
 
 
 def _literal(x) -> str:

@@ -1,4 +1,5 @@
 // Conformance tests of the rule number-field (docs/spec/controls.md).
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import type { Type } from "../../../src/doc.ts";
 import { compile } from "../compile.ts";
@@ -27,7 +28,7 @@ describe("rule number-field: a number field changes by typing, buttons, arrow ke
     expect(box().value).toBe("5.0");
     expect(box().getAttribute("role")).toBe("spinbutton");
     expect(box().getAttribute("aria-valuenow")).toBe("5");
-    model.runtime!.write(0, null, 7);
+    runtimeOf(model)!.write(0, null, 7);
     expect(box().value).toBe("7.0");
   });
 
@@ -157,7 +158,7 @@ describe("rule number-field: a source that the compiler compiles", () => {
     const model = compiled(`(real x 0) (real s 0.5 (>= 0.1)) (number-field f x (step s))`);
     input("mtp-number-field", "plus").click();
     expect(valueOf(model, "x")).toBe(0.5);
-    model.runtime!.write(model.runtime!.id("s"), null, 2);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("s"), null, 2);
     key(box(), "ArrowUp");
     expect(valueOf(model, "x")).toBe(2.5);
   });
@@ -171,7 +172,7 @@ describe("rule number-field: a source that the compiler compiles", () => {
 
   it("follows the values of buttons and typing", () => {
     const model = compiled(`${N}(bool a true) (bool b true) (number-field f n (buttons a) (typing b))`);
-    const set = (name: string, v: boolean) => model.runtime!.write(model.runtime!.id(name), null, v);
+    const set = (name: string, v: boolean) => runtimeOf(model)!.write(runtimeOf(model)!.id(name), null, v);
     const parts = () => ["minus", "plus", "box", "value"].filter((part) => hasInput("mtp-number-field", part));
     expect(parts()).toEqual(["minus", "plus", "box"]);
     set("a", false);
@@ -194,10 +195,10 @@ describe("rule number-field: a source that the compiler compiles", () => {
     // commit, so the text is dropped and the target keeps its value.
     const model = compiled(`${N}(bool b true) (number-field f n (typing b))`);
     typeInto(box(), "7");
-    model.runtime!.write(model.runtime!.id("b"), null, false);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("b"), null, false);
     expect(valueOf(model, "n")).toBe(3);
     expect(input("mtp-number-field", "value").textContent).toBe("3");
-    model.runtime!.write(model.runtime!.id("b"), null, true);
+    runtimeOf(model)!.write(runtimeOf(model)!.id("b"), null, true);
     expect(box().value).toBe("3");
     enter(box());
     expect(valueOf(model, "n")).toBe(3);
@@ -208,7 +209,7 @@ describe("rule number-field: a number field whose target stands for several cont
   function spread(radii: [number, number], args = "") {
     const source = `(scene sc (group g (circle a (r ${radii[0]})) (circle b (r ${radii[1]})))) (number-field f g.r ${args})`;
     const model = page(`<mtp-number-field model="m" name="f"></mtp-number-field>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     return { rt, radii: () => ["a", "b"].map((n) => rt.value(rt.id(n), "r")) };
   }
 

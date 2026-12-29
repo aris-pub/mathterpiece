@@ -2,6 +2,7 @@
 // yet: a press on a range slider's track, the arrow keys and Escape in a number field and a text
 // field, and the placeholder of a menu. The look of the checkboxes and radio buttons is tested in
 // test/browser/jumpers.test.ts, since happy-dom does not apply CSS.
+import { runtimeOf } from "./../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import {
   REAL_0_1,
@@ -150,7 +151,7 @@ describe("Escape in a number field or a text field", () => {
     const model = textField();
     const box = input("mtp-text-field", "box") as HTMLInputElement;
     typeInto(box, "squ");
-    model.runtime!.write(0, null, "ellipse");
+    runtimeOf(model)!.write(0, null, "ellipse");
     keyDown(box, "Escape");
     expect(box.value).toBe("ellipse");
   });

@@ -25,17 +25,6 @@ that marks one name twice is a {term}`compile error`.
 
 So `\term{all}{\frac{\term{top}{a}}{b}}` marks the term `all` and, inside it, the term `top`.
 
-:::{admonition} Code differs
-:class: note
-The {term}`compiler` rejects a formula string known when compiling that is an
-{term}`interpolated string` with a term in it: with `(real m const@2)`,
-`(formula f f'x^{m} + \\term{a}{y}')` is the error "the string of a formula is a string known when
-compiling" (`_Prover.object` in mathterpiece/middle/prove.py). `(formula f f'x^{m} + y')` compiles.
-Bead mtp-33l1. A formula whose string is read from a const variable, and that has no `(term N …)`
-form for a term that the string marks, compiles with no such term in its .mtpc. Bead
-mtp-ydd4.7.117.
-:::
-
 This rule exists so that every runtime typesets a formula the same way.
 
 ```{rule} formula-latex
@@ -48,12 +37,6 @@ typeset is shown as plain text, as written.
 ```
 
 So `(formula f $'\frac{x')` is a compile error, since its brace is not closed.
-
-:::{admonition} Code differs
-:class: note
-The compiler does not check the LaTeX of a formula, and the runtime shows what MathJax shows for a
-string that it cannot typeset. Bead mtp-ydd4.7.114.
-:::
 
 This rule exists to fix the attributes of a term, so that a {term}`writer` may change how a display
 shows part of a formula.
@@ -75,12 +58,6 @@ term. A formula has at most one `(term N …)` form for each term N:
 ```
 ````
 
-:::{admonition} Code differs
-:class: note
-Two `(term N …)` forms for one term compile, and the later one replaces the earlier one. Bead
-mtp-ydd4.7.115.
-:::
-
 This rule exists to fix the text that the runtime shows for a term.
 
 ```{rule} term-text
@@ -100,13 +77,6 @@ shows the value of 2q, typeset again when `q` changes.
 
 In a formula `g` with the string `$'\term{area}{(\term{side}{a + b})^2}'`, `g.area.tex` is `'(a +
 b)^2'`, and with `(term side 'c')` in the body it is `'(c)^2'`.
-
-:::{admonition} Code differs
-:class: note
-A read of `tex` for a term whose form has no string stops the runtime, and a string in the form of a
-term that holds other terms compiles. The runtime typesets a formula again at most once each 100
-ms. Bead mtp-ydd4.7.115.
-:::
 
 This rule exists to fix the box of a term, which the runtime draws and which the pointer reaches.
 
@@ -149,12 +119,6 @@ of an attribute of either, includes `none`.
 So with `(bool on true)` and `(exists-when a on)` in a formula `f`, `f.a.opacity` has the type
 `unit|none`, and `(real o f.a.opacity)` is a compile error ({numref}`none-only-where-allowed`).
 
-:::{admonition} Code differs
-:class: note
-A read of an attribute of a term that has an `exists-when`, or of a term inside it, has a type
-without `none`. Bead mtp-ydd4.7.115.
-:::
-
 This rule exists so that a formula can set an attribute once for all its terms.
 
 ```{rule} formula-defaults
@@ -166,11 +130,6 @@ A `(defaults (A V)…)` in a formula sets `A` to `V` on each term whose `(term �
 So in `(formula f $'\term{a}{x} + \term{b}{y}' (defaults (padding 3)) (term a (padding 1)))`, the
 padding of `a` is 1 and the padding of `b` is 3. `(defaults (width 3))` in a formula is a compile
 error, since a term has no `width`.
-
-:::{admonition} Code differs
-:class: note
-A `(defaults)` with no items compiles in a formula. Bead mtp-ydd4.7.117.
-:::
 
 ## Displays
 
@@ -200,9 +159,3 @@ out ({numref}`form-template`), and `(display d f (label 'f'))` is one, since the
 holds no `(label …)` ({numref}`contexts`). With two formulas `f` and `g` and `(bool on true)`,
 `(display d (if on f g))` shows `f` while `on` is true and `g` while it is false.
 
-:::{admonition} Code differs
-:class: note
-The .mtpc of `(display d (if on f g))` holds no formula for the display, so the runtime has nothing
-to show. `(display d f g)` compiles, though a display has one positional argument
-({numref}`form-template`), and `g` is not used. Bead mtp-ydd4.7.116.
-:::

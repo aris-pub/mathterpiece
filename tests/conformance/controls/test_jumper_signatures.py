@@ -1,6 +1,6 @@
 """Conformance tests of the rule jumper-signatures (docs/spec/controls.md)."""
 
-from ._shared import accepted, mtpc, obj, pytest, refused, rule
+from ._shared import accepted, moves, mtpc, obj, pytest, refused, rule
 
 SCENE = "(scene s (circle c (r 1)) (arc a (r 1)) (group g (circle d (r 1)))) "
 
@@ -103,26 +103,24 @@ class TestTheTargetInTheMtpc:
     @pytest.mark.parametrize(
         "target, owner, rest",
         [
-            ("pt.x", "pt", [None, 0]),
-            ("pt[0]", "pt", [None, 0]),
-            ("pt[1]", "pt", [None, 1]),
-            ("pt[-1]", "pt", [None, 1]),
-            ("(. pt (- 2 2))", "pt", [None, 0]),
-            ("@'p-{1}'.x", "p-1", [None, 0]),
-            ("@'p-{1}'[1]", "p-1", [None, 1]),
-            ("rc.v.y", "rc.v", [None, 1]),
-            ("rc.v[0]", "rc.v", [None, 0]),
+            ("pt.x", "pt", [None, "x"]),
+            ("pt[0]", "pt", [None, "x"]),
+            ("pt[1]", "pt", [None, "y"]),
+            ("pt[-1]", "pt", [None, "y"]),
+            ("(. pt (- 2 2))", "pt", [None, "x"]),
+            ("@'p-{1}'.x", "p-1", [None, "x"]),
+            ("@'p-{1}'[1]", "p-1", [None, "y"]),
+            ("rc.v.y", "rc", ["v", "y"]),
+            ("rc.v[0]", "rc", ["v", "x"]),
             ("c.pos[0]", "c", ["x"]),
         ],
     )
     def test_the_x_and_the_y_of_a_point(self, target, owner, rest):
-        # The x and the y of a point variable are its items 0 and 1 (docs/spec/compiled-format.md).
         d = mtpc(
             f"{POINTS}(slider w {target} (from 0) (to 1)) (button b (move {target} (to 1)))"
             f" (range-slider rs {target} pt.x (from 0) (to 1))"
         )
         where = [d["names"][owner], *rest]
-        assert obj(d, "w")["target"] == where
-        assert obj(d, "rs")["low"] == where
-        (moves,) = [o["steps"] for o in d["objects"] if o["kind"] == "animation"]
-        assert moves[1] == where
+        assert obj(d, "w")["target"] == [where]
+        assert obj(d, "rs")["low"] == [where]
+        assert [m["target"] for m in moves(d)] == [[where]]

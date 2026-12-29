@@ -2,6 +2,7 @@
 
 from mathterpiece.errors import CompileError
 
+from ..support import mtpc, obj
 from ._shared import accepted, compile_error, pytest, rule
 
 
@@ -79,3 +80,38 @@ def rejected(src: str, status: str) -> None:
     with pytest.raises(CompileError) as e:
         accepted(src)
     assert f"is {status}" in e.value.msg
+
+
+TWO = "(scene s (circle c) (circle d (r 2)) (rect e)) "
+
+
+@rule("variables")
+class TestVariablesThatHoldObjects:
+    def test_it_holds_the_object_at_first(self):
+        d = mtpc(TWO + "(var sel shape c)")
+        assert obj(d, "sel")["value"]["free"] == d["names"]["c"]
+
+    def test_a_writer_writes_another_object(self):
+        accepted(TWO + "(var sel circle c) (button b (jump sel d))")
+        compile_error(TWO + "(var sel circle c) (button b (jump sel e))")
+        compile_error(TWO + "(var sel circle const@c) (button b (jump sel d))")
+
+    def test_a_read_of_an_attribute_of_the_object(self):
+        accepted(TWO + "(var sel circle c) (real v sel.r)")
+        compile_error(TWO + "(var sel shape c) (real v sel.r)")
+
+    def test_it_may_hold_none(self):
+        accepted(TWO + "(var sel shape|none none) (bool v (some? sel)) (button b (jump sel c))")
+        compile_error(TWO + "(var sel shape none)")
+
+    def test_an_expression_that_reads_a_variable_makes_it_bound(self):
+        d = mtpc(TWO + "(bool on true) (var sel circle (if on c d))")
+        assert "bound" in obj(d, "sel")["value"]
+
+    @pytest.mark.parametrize("t, x", [("point", "[3 4]"), ("real", "3"), ("list[int]", "{1}")])
+    def test_a_type_of_primitives(self, t, x):
+        compile_error(f"(var p {t} {x})")
+        accepted(f"({t} p {x})")
+
+    def test_a_list_of_shapes_is_free(self):
+        assert "free" in obj(mtpc(TWO + "(list[circle] cs {c d})"), "cs")["value"]

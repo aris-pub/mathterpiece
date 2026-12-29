@@ -124,3 +124,19 @@ class TestARowAndAColumnAreGroups:
         src = ROW.replace("KIND", kind)
         compile_error(src + "(foreach m g (readout @'r-{m.name}' f'{m.r}'))")
         accepted(src + "(foreach m g.members (readout @'r-{m.name}' f'{m.r}'))")
+
+
+@rule("the-types")
+class TestNoneAsADeclaredType:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(func f ((none x)) 1)",
+            "(motif m ((none q)) (circle c))",
+            "(real v ((fn ((none x)) 1) none))",
+            "(type t none) (t a none)",
+            "(var x none none)",
+        ],
+    )
+    def test_no_declaration_and_no_parameter_has_the_type_none(self, src):
+        compile_error(src)

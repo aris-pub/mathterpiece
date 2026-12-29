@@ -16,20 +16,21 @@ def refused(src: str) -> CompileError:
 @rule("display-signature")
 class TestDisplaySignature:
     def test_the_kind_is_block_by_default(self):
-        assert obj(mtpc(FORMULA + "(display d f)"), "d")["as"] == "block"
+        assert obj(mtpc(FORMULA + "(display d f)"), "d")["attrs"]["kind"]["const"] == "block"
 
     @pytest.mark.parametrize("kind", ["block", "inline"])
     def test_a_kind_written_as_a_literal(self, kind):
-        assert obj(mtpc(FORMULA + f"(display d f (kind '{kind}'))"), "d")["as"] == kind
+        assert (
+            obj(mtpc(FORMULA + f"(display d f (kind '{kind}'))"), "d")["attrs"]["kind"]["const"]
+            == kind
+        )
 
     def test_a_kind_read_from_a_const_variable(self):
         src = "(string k const@'inline') " + FORMULA + "(display d f (kind k))"
-        assert obj(mtpc(src), "d")["as"] == "inline"
+        assert obj(mtpc(src), "d")["attrs"]["kind"]["const"] == "inline"
 
     def test_a_kind_that_a_control_writes_to_is_an_error(self):
-        e = refused(
-            "(string k 'block') " + FORMULA + "(display d f (kind k)) (text-field t k)"
-        )
+        e = refused("(string k 'block') " + FORMULA + "(display d f (kind k)) (text-field t k)")
         assert "display-signature" in e.rules
         assert "known when compiling" in str(e)
 
@@ -53,11 +54,9 @@ class TestDisplaySignature:
         assert "display-signature" in e.rules
         assert "no argument 'label'" in str(e)
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.116: the .mtpc holds no formula")
     def test_a_formula_chosen_by_an_if(self):
         src = "(formula g $'y') (bool on true) " + FORMULA + "(display d (if on f g))"
-        assert obj(mtpc(src), "d")["formula"] is not None
+        assert obj(mtpc(src), "d")["formula"][0] == "if"
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.116: the compiler accepts it")
     def test_a_display_with_two_formulas_is_an_error(self):
         refused("(formula g $'y') " + FORMULA + "(display d f g)")

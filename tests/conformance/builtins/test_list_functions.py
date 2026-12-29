@@ -82,7 +82,7 @@ class TestSorted:
 
     def test_f_evaluates_to_a_real(self):
         compile_error("(list[int] v (sorted {1 2} (fn k (> k 1))))")
-        compile_error("(list[int] v (sorted {2 1}))")
+        compile_error("(list[int] v (sorted {2 1} (fn k 'a')))")
 
     def test_sorted_keeps_the_item_type(self):
         range_is(K, f"(. (sorted {XS} (fn x x)) 0)", 1, 3)
@@ -115,6 +115,7 @@ class TestCount:
 
     def test_count_takes_f(self):
         compile_error("(int v (count {3 1 2}))")
+        compile_error("(int v (count {3 1 2} (fn k k)))")
 
     def test_its_range_with_a_known_length(self):
         range_is(K, f"(count {XS} (fn x (> x 1)))", 0, 3, "int")

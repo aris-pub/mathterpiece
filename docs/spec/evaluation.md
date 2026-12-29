@@ -34,14 +34,6 @@ read in the body of `g`. With `(circle o (x 1))` in the scene, `o.x` is -4 when 
 `g`, so `(circle q (pos o.pos))` in `g` is drawn where `o` is, and so is `(circle q (shift-x 3) (pos
 o.pos))`. The radius `p.r` is the same everywhere.
 
-:::{admonition} Code differs
-:class: note
-The runtime does not undo the frames of the expression: `o.x` read in the body of `g` is 1, and a
-read in an argument of a shape does not undo the frame of that shape. A point variable in the body
-of a motif, read from outside the shape declared with the motif, is not converted. Bead
-mtp-ydd4.7.130.
-:::
-
 ## Evaluation changes nothing
 
 This rule exists so that the compiler and the runtime may compute an expression at any time and get
@@ -194,14 +186,6 @@ So `(sum {1 (f 0)})` is a compile error, and `(sum (somes {1 (f 0)}))` is 1. Wit
 `list[real|none]`, `(sorted xs (fn ((real x)) x))` is a compile error, and `(sorted (somes xs) (fn
 ((real x)) x))` compiles.
 
-:::{admonition} Code differs
-:class: note
-`(sorted xs (fn ((real x)) x))` compiles for an `xs` of type `list[real|none]`, and the runtime
-sorts `{1 none -2}` to `{-2 none 1}`. The compiler cites {numref}`none-only-where-allowed` in the
-error for a list passed to `sum`, `count`, `min`, `max`, `any`, `all` or `reduce`
-(mathterpiece/middle/prove.py). Bead mtp-ydd4.7.120.
-:::
-
 ## Expressions that result in none
 
 This rule exists to list the arguments for which a built-in function, an index or a
@@ -271,13 +255,6 @@ the `none` with a default. `(f -1)` is 1 with
 `(func[real] f ((real x)) (/ 1 x))` is a compile error at `(/ 1 x)`
 ({numref}`check-bodies-once`), since its body results in `none` when `x` is 0 and its declared
 result type does not include `none`.
-
-:::{admonition} Code differs
-:class: note
-The compiler rejects `(/ 1 (f 0))` and `(sqrt (f 0))` with "evaluates to none for these arguments",
-and accepts `(+ (f 0) 1)`. `(int|none a (rand-int 10 3))`, `(real a (or? (rand 10 3) 0))` and
-`(int|none a (choice {}))` compile. Bead mtp-ydd4.7.121.
-:::
 
 ```{mtp-example}
 ; sec θ has no value at 90°, and there the readout holds its default text
@@ -361,13 +338,6 @@ fewest digits that converts back to the same real, and not by its exact binary v
 So `(round 2.5)` is 3, `(round -2.5)` is -3, and `(places 2.675 2)` is 2.68, although the binary64
 number nearest to 2.675 is below 2.675.
 
-:::{admonition} Code differs
-:class: note
-The runtime has no `places`: a .mtpc that holds a call of `places` known only while drawing stops
-the runtime with "unknown built-in places" (web/src/builtins.ts has no entry for it). Bead
-mtp-ydd4.7.111.
-:::
-
 This rule exists so that a color holds the same channels in mtp as in CSS.
 
 ```{rule} color-channel-values
@@ -379,13 +349,6 @@ rounds no channel.
 So `(rgb 0.5 0 0).r` is 0.5, `(= (rgb 0.5 0 0) (rgb 0.501 0 0))` is false, and each of the channels
 `r`, `g` and `b` of `(mix #'000000' #'050505' 0.5)` is 2.5 / 255. The hex digits `80` of `#'800000'`
 stand for the channel 128 / 255.
-
-:::{admonition} Code differs
-:class: note
-The compiler and the runtime hold each channel as one of the 256 values k / 255: `(rgb 0.5 0 0).r`
-is 128 / 255, and `mix` rounds each channel to the nearest such value, with halves up. Bead
-mtp-ydd4.7.133.
-:::
 
 ### Colormaps
 
@@ -408,13 +371,6 @@ A
 has an item below the item before it, is a compile error. A `COLORS` that has no {term}`known
 length <known length>` of at least 1 is a compile error.
 ````
-
-:::{admonition} Code differs
-:class: note
-`(colormap heat {})` stops the compiler with a Python `IndexError` (bead mtp-ydd4.7.122), and
-`(colormap heat cs)` compiles for `(list[color] cs {#'blue' #'red'})`, whose length is not known
-(bead mtp-ydd4.7.132).
-:::
 
 This rule exists to fix the color that a call of a colormap evaluates to.
 
@@ -444,12 +400,6 @@ that an import makes usable for them ({numref}`rand-module`). A seed is a free v
 seed S of the call's named argument `(seed S)`, or the {term}`default seed` of the file that holds
 the call when the call has no `(seed …)`. An S that is not a seed is a compile error.
 ```
-
-:::{admonition} Code differs
-:class: note
-The compiler accepts `(seed q)` for a parameter `q` of a motif of type `rand-seed`. Bead
-mtp-ydd4.7.134.
-:::
 
 So a const variable of type `rand-seed` is not a seed.
 
@@ -528,13 +478,6 @@ that differs from x by a multiple of 2³².
         h = h xor (h >> 15)
 ```
 
-:::{admonition} Code differs
-:class: note
-The runtime holds the value of a seed as a binary64 number, so a seed value beyond 2⁵³ is not exact:
-for the seed 10³⁰ at site 3, `(rand)` is 0.49885886418633163 in the runtime, and 0.9005455856677145
-by the steps of the rule (`hash` in web/src/random.ts). Bead mtp-ydd4.7.111.
-:::
-
 This rule exists so that every runtime turns the same hash into the same random value.
 
 ```{rule} random-values
@@ -607,24 +550,10 @@ result.
 | every other object | the two are the same object ({numref}`identity`) |
 ```
 
-:::{admonition} Code differs
-:class: note
-The runtime reads the declared value of an attribute of a font, even where the page's CSS sets
-another value for it ({numref}`records`). Bead mtp-ydd4.7.131.
-:::
-
 So `(= 1/3 0.3333333333333333)` is true, and an int or a ratio equals a real exactly when their
 difference is 0. `(= (+ 0.1 0.2) 0.3)` is false, since `=` on reals is exact: the sum is
 0.30000000000000004. `(= ink #'000080')` is true with `(color ink #'navy')`. Two circles with the
 same attributes are not equal, since they are two objects.
-
-:::{admonition} Code differs
-:class: note
-The compiler folds `(= (move k (to 1)) (move k (to 1)))`, and `(= (go 1) (go 1))` for an animation
-`go`, to true, though each is an object of its own ({numref}`identity`). `(= a b)` for two records
-`a` and `b` is the error "= compares values of one type, not record#1 and record#3", though both
-are of type `record` ({numref}`equality-operands`). Bead mtp-ydd4.7.111.
-:::
 
 ### Matching
 
@@ -644,12 +573,6 @@ Only the runtime matches values, and no form evaluates to whether two values mat
 The runtime matches values to read the step of a play or a stepper from the containers
 ({numref}`step-read`), and to decide whether to trigger the `on-view` of a canvas
 ({numref}`on-view-trigger`).
-
-:::{admonition} Code differs
-:class: note
-Two equal complex numbers do not match in the runtime (`same` in web/src/same.ts). Bead
-mtp-ydd4.7.111.
-:::
 
 (termination)=
 ## Termination
@@ -698,15 +621,6 @@ would choose for `n`.
 
 The spec sets no limit on the time that a computation takes.
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts a call that may go deeper than `max-call-depth` while drawing, such as `(down
-n)` with `(int n 3 (>= 0) (<= 2000))`. The runtime has no limit on the depth of calls
-(`Runtime.call` in web/src/runtime.ts), and a call that is too deep for the browser is drawn as an
-error in place of the {term}`view` or the control (`guard` in web/src/elements.ts). This breaks
-{numref}`no-errors-after-loading`. Beads mtp-ydd4.7.143 and mtp-ydd4.7.15.
-:::
-
 (folding-and-drawing)=
 ## The same value when folded and while drawing
 
@@ -744,23 +658,6 @@ each bound of the range in one of these two ways:
 
 The prover therefore does not widen the ranges that it works out ({numref}`prover-finds-ranges`).
 
-:::{admonition} Code differs
-:class: note
-The compiler and the runtime differ in these places, which the rules above do not allow:
-
-| Where | When compiling | While drawing | Bead |
-|---|---|---|---|
-| the functions on reals other than `+`, `-`, `*`, `/`, `sqrt`, `sum`, `exp` and `log` | Python's `math` module, which is not correctly rounded | ECMAScript `Math`, which is not correctly rounded | mtp-ydd4.7.38 |
-| `mod` of reals | exact | `a - b × ⌊a / b⌋`, so `(mod 5.5 0.1)` is 0 and not 0.0999999999999997 | mtp-ydd4.7.38 |
-
-So values of the functions in the first row are wrong in the last bits, which breaks
-{numref}`correctly-rounded-reals`. The compiler and the runtime differ for `sind` on 120 of 2,881
-angles from -360 to 360 degrees, a quarter of a degree apart. They differ in the last bits for
-`sin`, `cos`, `tan` and `atan` on 51, 40, 417 and 62 of 1,031 values evenly apart from -8 to 8, and
-for `asin` and `acos` on 7 and 27 of the 129 of those values that lie from -1 to 1. `exp` and `log`
-are worked out to 60 decimal digits at both times and then rounded to the nearest binary64 number.
-:::
-
 ## The number limit
 
 This rule exists so that no number ever overflows.
@@ -792,9 +689,3 @@ value beyond the number limit is always a literal: `(real k 1e200)` is a compile
 clamped, because a literal is not the result of a call. With `(real big 1e150)` and
 `(point p [big big])`, `p.mod` is `1e150`.
 
-:::{admonition} Code differs
-:class: note
-The runtime does not clamp a read of `mod` or a read of a position through frames: with
-`(real big 1e150)` and `(point p [big big])`, `p.mod` is 1.4142135623730951e+150 in the runtime, and
-the compiler folds the same read of a const point to `1e150`. Bead mtp-ydd4.7.123.
-:::

@@ -33,7 +33,7 @@ describe("rule writes-to-conditions: a number written to a real", () => {
     ["(move p (to 3) (duration 1))", "3.0"],
   ])("is held as a real when the writer is %s", (movement, text) => {
     const [rt, v] = live(`(real p 7) (int n 3) (ratio q 1/2) (string shown (fmt p)) (button b ${movement})`);
-    const player = new Player(rt, rt.objects[rt.id("b")]!.animation!);
+    const player = new Player(rt, rt.objects[rt.id("b")]!.effect!);
     player.seek(player.duration);
     expect(v("shown")).toBe(text);
   });
@@ -44,7 +44,7 @@ describe("rule writes-to-conditions: a number written to a real", () => {
     ["(jump ps {q q})", "{0.5 0.5}"],
   ])("is held as a real in a list when the writer is %s", (movement, text) => {
     const [rt, v] = live(`(list[real] ps {7.5 8}) (ratio q 1/2) (string shown (fmt ps)) (button b ${movement})`);
-    new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
+    new Player(rt, rt.objects[rt.id("b")]!.effect!).seek(0);
     expect(v("shown")).toBe(text);
   });
 });
@@ -55,7 +55,7 @@ describe("rule writes-to-conditions: a number written to a real", () => {
 function moved(declared: string, e: string): unknown {
   const type = declared.slice(1, declared.indexOf(" n "));
   const [rt, v] = live(`${declared} (${type} w ${e}) (string shown (fmt n)) (button b (jump n w))`);
-  new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
+  new Player(rt, rt.objects[rt.id("b")]!.effect!).seek(0);
   return v("shown");
 }
 
@@ -102,7 +102,7 @@ describe("rule writes-to-conditions: a string written to a string of a fixed len
 
   it("is written by a movement", () => {
     const [rt, v] = live("(string n 'ab' (length 2)) (button b (jump n 'cd'))");
-    new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
+    new Player(rt, rt.objects[rt.id("b")]!.effect!).seek(0);
     expect(v("n")).toBe("cd");
   });
 
@@ -129,7 +129,7 @@ describe("rule writes-to-conditions: a whole list written to a list whose items 
 
   it("is brought into the conditions when a movement writes it", () => {
     const [rt, v] = live("(list[(real (>= 0) (<= 3))] l {1 1}) (list[real] w {5 5}) (button b (jump l w))");
-    new Player(rt, rt.objects[rt.id("b")]!.animation!).seek(0);
+    new Player(rt, rt.objects[rt.id("b")]!.effect!).seek(0);
     expect(v("l")).toEqual([3, 3]);
   });
 });

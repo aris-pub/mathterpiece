@@ -4,10 +4,10 @@ from ._shared import (
     FIGURE,
     RAND,
     compile_error,
+    format_errors,
     pytest,
     raw_mtpc,
     rule,
-    schema_errors,
     syntax_error,
 )
 
@@ -49,4 +49,4 @@ class TestStepRejectsOrPasses:
         ],
     )
     def test_an_accepted_source_gives_a_valid_mtpc(self, src):
-        assert schema_errors(raw_mtpc(src)) == []
+        assert format_errors(raw_mtpc(src)) == []

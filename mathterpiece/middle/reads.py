@@ -1,0 +1,68 @@
+"""The checks of the reads of a source that need the model, where each copy of a foreach and of a
+motif is written out and each read names the container that it reads."""
+
+from mathterpiece.errors import CompileError
+from mathterpiece.model import Expr, Model
+
+
+def check_reads(model: Model) -> None:
+    if model.early:
+        name, pos = model.early[0]
+        raise CompileError(
+            f"no declaration of {name!r} comes before this use", pos, rules=("declare-before-use",)
+        )
+    check_cycles(model)
+
+
+def check_cycles(model: Model) -> None:
+    """Rule no-dependency-cycles: no container reads itself."""
+    exprs = {}
+    for i, obj in enumerate(model.objects):
+        for label, a in obj.attrs.items():
+            # The start of a free container is read when the page loads, so it makes a cycle too.
+            e = a.expr if a.expr is not None else a.start
+            if e is not None:
+                exprs[(i, None if obj.kind == "variable" else label)] = e
+
+    def reads(x, called: frozenset):
+        if isinstance(x, Expr):
+            if x.op == "read":
+                yield tuple(x.args[:2])
+                if (x.args[0], "exists") in exprs:
+                    # A shape that does not exist has no attributes (Rule exists-when).
+                    yield (x.args[0], "exists")
+                return
+            if x.op in ("call", "func") and isinstance(x.args[0], int):
+                if x.args[0] not in called:
+                    f = model.functions[x.args[0]]
+                    yield from reads(f.body, called | {x.args[0]})
+            yield from reads(x.args, called)
+        elif isinstance(x, (tuple, list)):
+            for y in x:
+                yield from reads(y, called)
+
+    done: set = set()
+    for first in exprs:
+        if first in done:
+            continue
+        # A long chain of reads would pass the depth that Python allows for its own calls.
+        path, within = [(first, reads(exprs[first], frozenset()))], {first}
+        while path:
+            container, rest = path[-1]
+            d = next(rest, None)
+            if d is None:
+                path.pop()
+                within.discard(container)
+                done.add(container)
+            elif d in within:
+                obj = model.objects[d[0]]
+                name = obj.name or f"a {obj.kind}"
+                what = name if d[1] is None else f"{name}.{d[1]}"
+                raise CompileError(
+                    f"{what} reads itself through the values that it reads",
+                    obj.pos,
+                    rules=("no-dependency-cycles",),
+                )
+            elif d in exprs and d not in done:
+                within.add(d)
+                path.append((d, reads(exprs[d], frozenset())))

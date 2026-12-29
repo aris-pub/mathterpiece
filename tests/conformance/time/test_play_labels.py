@@ -3,7 +3,7 @@
 What a play shows is checked with the runtime. The compiler writes the strings of (labels …) into
 the .mtpc, in order."""
 
-from ._shared import K, compile_error, mtpc, obj, pytest, rejected, rule
+from ._shared import K, compile_error, mtpc, obj, rejected, rule
 
 STEPS = "(in-order (move k (to 1) (duration 1)) (move k (to 2) (duration 1)))"
 
@@ -27,9 +27,5 @@ class TestPlayLabels:
     def test_a_stepper_takes_no_labels(self):
         rejected(K + f"(stepper p {STEPS} (labels 'a' 'b'))")
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="mtp-ydd4.7.127: a label that is not known when compiling stops the compiler",
-    )
     def test_a_label_that_is_not_known_when_compiling(self):
         compile_error(K + f"(string s 'a') (play p {STEPS} (labels s 'b'))")

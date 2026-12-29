@@ -25,3 +25,23 @@ class TestTypeForms:
 
     def test_the_type_forms_written_out(self):
         same_meaning("((type-apply list int) v {1 2})", "(list[int] v {1 2})")
+
+
+@rule("type-forms")
+class TestIntersections:
+    def test_a_value_of_both_types(self):
+        src = "(interface radial (real r)) (func f ((shape&radial o)) (+ o.r o.opacity)) "
+        accepted(src + "(scene s (circle c)) (real v (f c))")
+        compile_error(src + "(scene s (rect c)) (real v (f c))")
+        compile_error(src + "(record q (real r 1)) (real v (f q))")
+
+    def test_two_ranges(self):
+        src = "(type low (real (<= 5))) (nonneg&low k 1) "
+        accepted(src + "((real (>= 0) (<= 5)) j k)")
+        compile_error(src + "((real (>= 0) (<= 4)) j k)")
+
+    def test_two_kinds_of_number(self):
+        accepted("(int&real k 1) (int j k)")
+
+    def test_types_that_share_no_value(self):
+        compile_error("(string&real k 1)")

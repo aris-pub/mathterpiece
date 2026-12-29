@@ -1,4 +1,4 @@
-import { Tagged } from "./builtins.ts";
+import { Complex, Tagged } from "./builtins.ts";
 import { isBig, toReal } from "./exact.ts";
 
 // Whether two values are the same for reading a play's or a stepper's step from the scene, and a
@@ -18,6 +18,8 @@ export function same(a: unknown, b: unknown): boolean {
     const d = Math.abs(a - b);
     return a === b || d <= FLOOR || d <= TOLERANCE * Math.max(Math.abs(a), Math.abs(b));
   }
+  // Two complex numbers match only when they are equal (docs/spec/evaluation.md, rule matching).
+  if (a instanceof Complex && b instanceof Complex) return a.re === b.re && a.im === b.im;
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
   return a === b;
 }

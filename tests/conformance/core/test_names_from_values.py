@@ -41,8 +41,8 @@ class TestNamesFromValues:
         d = mtpc(f"(scene s (foreach k 3 (circle @'d-{{k}}' (r (if (= k 0) 1 {read})))))")
         for k in (1, 2):
             r = d["objects"][d["names"][f"d-{k}"]]["attrs"]["r"]
-            assert [d["names"][f"d-{k - 1}"], "r"] in r["deps"]
-            assert str(["lit", "real", None]) not in str(r["bound"])
+            assert f"""{d["names"][f"d-{k - 1}"]}, 'r']""" in str(r["bound"])
+            assert "'real', None]" not in str(r["bound"])
 
     def test_the_name_names_an_object_for_every_value_of_the_string(self):
         compile_error(HALVES.format(start=0))
@@ -181,14 +181,14 @@ class TestTypeOfACopy:
     def test_a_parameter_of_a_copy_has_its_type(self, scene, label, t):
         d = mtpc(DIE + f"(scene s {scene}) (readout r f'{{die-0.{label}}}')")
         bound = obj(d, "r")["attrs"]["value"]["bound"]
-        assert bound[2] == [["read", t, d["names"]["die-0"], label, None], ""]
+        assert bound[2] == [[["read", t, d["names"]["die-0"], label], ""]]
 
     @pytest.mark.parametrize("read", ["g[0]", "(. g 'die-0')", "@'die-{i}'", "g[i]"])
     def test_a_member_read_in_another_way_has_the_type_too(self, read):
         src = DIE + "(int i const@0) (scene s (group g (foreach k 2 (die @'die-{k}'))))"
         d = mtpc(src + f" (readout r f'{{(. {read} 'face')}}')")
         bound = obj(d, "r")["attrs"]["value"]["bound"]
-        assert bound[2] == [["read", "int", d["names"]["die-0"], "face", None], ""]
+        assert bound[2] == [[["read", "int", d["names"]["die-0"], "face"], ""]]
 
     def test_a_name_of_shapes_of_two_kinds_has_the_attributes_of_both(self):
         src = "(scene s (circle d-0 (r 1)) (rect d-1 (width 1)) (foreach k 2 {}))"
@@ -287,7 +287,8 @@ class TestStringKnownOnlyWhileDrawing:
         for i in (0, 1):
             r = obj(d, f"d-{i}")["attrs"]["r"]
             ids = [d["names"][f"c-{i}-{j}"] for j in (0, 1)]
-            assert r["deps"] == sorted([[d["names"]["n"], None], *([k, "r"] for k in ids)])
+            reads = [f"{d['names']['n']}, None]", *(f"{k}, 'r']" for k in ids)]
+            assert all(x in str(r["bound"]) for x in reads)
 
     def test_a_name_in_the_body_of_a_motif(self):
         src = (
@@ -296,9 +297,9 @@ class TestStringKnownOnlyWhileDrawing:
         )
         d = mtpc(src)
         for name in ("a", "b"):
-            deps = obj(d, f"{name}.d")["attrs"]["r"]["deps"]
+            bound = str(obj(d, f"{name}.d")["attrs"]["r"]["bound"])
             for k in (0, 1):
-                assert [d["names"][f"{name}.c-{k}"], "r"] in deps
+                assert f"""{d["names"][f"{name}.c-{k}"]}, 'r']""" in bound
 
     def test_a_variable_and_a_record(self):
         n = "(int n 1 (>= 0) (<= 1)) "
@@ -358,16 +359,14 @@ class TestStringKnownOnlyWhileDrawing:
         d = mtpc(DRAWN + "(real v @'c-{n}'.r)")
         t, pairs, body = obj(d, "v")["value"]["bound"][1:]
         ((local, string),) = pairs
-        assert (t, string[0]) == ("real", "format")
-        reads = [["read", "real", d["names"][f"c-{k}"], "r", None] for k in range(3)]
-        assert body[:2] == ["cond", "real"]
-        assert [v for _, v in body[2]] + [body[3]] == reads
-        for k, (test, _) in enumerate(body[2]):
-            lit = ["lit", "string", f"c-{k}"]
-            assert test == ["builtin", "bool", "=", ["local", "string", local], lit]
-        assert obj(d, "v")["value"]["deps"] == sorted(
-            [[d["names"]["n"], None], *([d["names"][f"c-{k}"], "r"] for k in range(3))]
-        )
+        assert (t, string[0]) == ("real", "text")
+        for k in range(2):
+            form, _, test, read, body = body
+            lit = ["value", "string", f"c-{k}"]
+            assert form == "if"
+            assert test == ["call", "bool", "=", [["local", "string", local], lit], {}]
+            assert read == ["read", "real", d["names"][f"c-{k}"], "r"]
+        assert body == ["read", "real", d["names"]["c-2"], "r"]
 
     def test_the_shape_of_an_exists_when_is_known_when_compiling(self):
         src = (
@@ -391,6 +390,6 @@ class TestStringKnownOnlyWhileDrawing:
     @pytest.mark.parametrize(
         "body", ["(* i @'c-{n}'.r)", "(let ((y (* i n))) (+ y y))", "(let ((y i)) @'c-{n}'.r)"]
     )
-    def test_a_function_captures_no_name_that_its_body_binds(self, body):
+    def test_a_function_whose_body_binds_a_name(self, body):
         d = mtpc(DRAWN + f"(list[real] v (map {{0 1}} (fn ((int i)) {body})))")
-        assert obj(d, "v")["value"]["bound"][4][3] == []
+        assert obj(d, "v")["value"]["bound"][3][1][0] == "fn"

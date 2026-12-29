@@ -1,8 +1,6 @@
 """Conformance tests of the rule foreach-bounded-length (docs/spec/core.md)."""
 
-from mtpc_check import errors
-
-from ..support import raw_mtpc
+from ..support import format_errors, raw_mtpc
 from ._shared import accepted, compile_error, mtpc, obj, pytest, rule
 
 
@@ -112,9 +110,9 @@ class TestReadsOfACopyThatMayBeNone:
         d = mtpc(src)
         ids = {k: d["names"][f"c-{k}"] for k in (0, 4)}
         none = {"union": ["real", "none"]}
-        assert obj(d, "v")["value"]["bound"] == ["read", none, ids[4], "r", None]
-        assert obj(d, "w")["value"]["bound"] == ["read", "real", ids[0], "r", None]
-        assert str(["read", none, ids[4], "r", None]) in str(obj(d, "u")["value"]["bound"])
+        assert obj(d, "v")["value"]["bound"] == ["read", none, ids[4], "r"]
+        assert obj(d, "w")["value"]["bound"] == ["read", "real", ids[0], "r"]
+        assert str(["read", none, ids[4], "r"]) in str(obj(d, "u")["value"]["bound"])
 
     def test_the_copies_in_the_body_of_a_motif(self):
         src = N.format(lo=1) + "(motif m () (foreach k n (circle @'c-{k}' (r 1)))) (scene s (m a)) "
@@ -159,39 +157,20 @@ class TestAVariableOfACopyThatMayBeNone:
         bound = obj(d, "w")["value"]["bound"]
         n = d["names"]["n"]
         assert bound[0] == "if"
-        assert bound[2] == [
-            "builtin",
-            "bool",
-            "<",
-            ["lit", "int", 4],
-            ["read", "int", n, None, None],
-        ]
-        assert bound[4] == ["lit", {"union": ["real", "none"]}, None]
-        assert [n, None] in obj(d, "w")["value"]["deps"]
+        assert bound[2] == _is_below(4, n)
+        assert bound[4][0] == "value" and bound[4][2] is None
 
     def test_the_mtpc_tells_whether_the_copy_of_a_variable_or_a_shape_exists(self):
         # The page writes nothing to a copy that does not exist, so that the copy holds what it
-        # had when it comes back (docs/mtpc.md, "Objects").
+        # had when it comes back (Rule mtpc-exists).
         d = mtpc(
             "(int n 3 (>= 0) (<= 5)) (foreach k n (real @'v-{k}' 0))"
             " (scene s (foreach k n (circle @'c-{k}' (r 1))))"
         )
         n = d["names"]["n"]
         for name in ("v-4", "c-4"):
-            assert obj(d, name)["copy-exists"] == {
-                "bound": [
-                    "builtin",
-                    "bool",
-                    "<",
-                    ["lit", "int", 4],
-                    ["read", "int", n, None, None],
-                ],
-                "deps": [[n, None]],
-                "type": "bool",
-            }
-        assert "copy-exists" not in obj(mtpc("(foreach k 3 (real @'v-{k}' 0))"), "v-2")
-        shape = obj(mtpc("(bool on true) (scene s (circle|none c (r 1)) (exists-when c on))"), "c")
-        assert "copy-exists" not in shape
+            assert obj(d, name)["exists"] == {"bound": _is_below(4, n), "type": "bool"}
+        assert "exists" not in obj(mtpc("(foreach k 3 (real @'v-{k}' 0))"), "v-2")
 
     def test_a_foreach_in_a_foreach(self):
         src = (
@@ -200,8 +179,8 @@ class TestAVariableOfACopyThatMayBeNone:
         )
         compile_error(src + " (real w v-0-0)")
         d = mtpc(src + " (real|none w v-2-1)")
-        deps = obj(d, "w")["value"]["deps"]
-        assert [d["names"]["n"], None] in deps and [d["names"]["m"], None] in deps
+        bound = str(obj(d, "w")["value"]["bound"])
+        assert f"{d['names']['n']}, None]" in bound and f"{d['names']['m']}, None]" in bound
 
     def test_the_length_of_a_list_in_a_copy_may_be_none(self):
         src = "(int n 3 (>= 0) (<= 5)) (foreach k n (list[real] @'v-{k}' {1 2})) "
@@ -210,7 +189,7 @@ class TestAVariableOfACopyThatMayBeNone:
 
     def test_the_variables_of_a_motif(self):
         src = (
-            "(int n 3 (>= 1) (<= 5)) (motif m () (foreach k n (real @'v-{k}' k))"
+            "(int n 3 (>= 1) (<= 5)) (motif m () (foreach k n (real @'v-{k}' const@k))"
             " (circle c (r 1))) (scene s (m a)) "
         )
         accepted(src + "(real w a.v-0) (real|none u a.v-4)")
@@ -228,13 +207,9 @@ class TestNoBoundBelowTheNumberLimit:
         )
 
 
-def _below(k: int, count: list, n: int) -> dict:
-    """The copy-exists of copy k of a foreach over the count n."""
-    return {
-        "bound": ["builtin", "bool", "<", ["lit", "int", k], count],
-        "deps": [[n, None]],
-        "type": "bool",
-    }
+def _is_below(k: int, n: int) -> list:
+    """The test that copy k of a foreach over the count n exists."""
+    return ["call", "bool", "<", [["value", "int", k], ["read", "int", n, None]], {}]
 
 
 @rule("foreach-bounded-length")
@@ -247,34 +222,32 @@ class TestOptionsAndGuardsOfACopy:
         d = mtpc(self.N + "(int m 0) (select f m (opt 9) (foreach i n (opt i)))")
         options = obj(d, "f")["options"]
         assert [o["value"]["free"] for o in options] == [9, 0, 1, 2, 3]
-        assert "copy-exists" not in options[0]
+        assert "exists" not in options[0]
         n = d["names"]["n"]
-        count = ["read", "int", n, None, None]
-        assert [o["copy-exists"] for o in options[1:]] == [_below(k, count, n) for k in range(4)]
+        assert [o["exists"]["bound"] for o in options[1:]] == [_is_below(k, n) for k in range(4)]
 
     def test_the_options_of_a_foreach_over_a_list_known_only_while_drawing(self):
         src = "(int m 0) (select f m (foreach v (range 1 n) (opt (* 2 v))))"
         options = obj(mtpc(self.N + src), "f")["options"]
         assert [o["value"]["free"] for o in options] == [2, 4, 6]
-        assert all("bound" in o["copy-exists"] for o in options)
+        assert all("bound" in o["exists"] for o in options)
 
     def test_the_guards_of_a_foreach_over_a_count_known_only_while_drawing(self):
         src = "(real m 0) (slider f m (from 0) (to 1) (foreach i n (> m (* i 1/4))))"
         d = mtpc(self.N + src)
-        guards = obj(d, "f")["conditions"]
-        assert [g["limit"]["free"] for g in guards] == [0, 0.25, 0.5, 0.75]
+        guards = obj(d, "f")["guards"]
+        assert [g["limit"][2] for g in guards] == [0, 0.25, 0.5, 0.75]
         n = d["names"]["n"]
-        count = ["read", "int", n, None, None]
-        assert [g["copy-exists"] for g in guards] == [_below(k, count, n) for k in range(4)]
+        assert [g["exists"]["bound"] for g in guards] == [_is_below(k, n) for k in range(4)]
 
-    def test_a_foreach_over_a_count_known_when_compiling_has_no_copy_exists(self):
+    def test_a_foreach_over_a_count_known_when_compiling_has_no_exists(self):
         d = mtpc("(int m 0) (select f m (foreach i 2 (opt i)) (foreach i 2 (>= m i)))")
-        assert all("copy-exists" not in x for x in obj(d, "f")["options"])
-        assert all("copy-exists" not in x for x in obj(d, "f")["conditions"])
+        assert all("exists" not in x for x in obj(d, "f")["options"])
+        assert all("exists" not in x for x in obj(d, "f")["guards"])
 
     def test_the_mtpc_matches_the_schema(self):
         src = "(int m 0) (select f m (foreach i n (opt i) (>= m i)))"
-        assert errors(raw_mtpc(self.N + src)) == []
+        assert format_errors(raw_mtpc(self.N + src)) == []
 
     def test_a_foreach_of_options_with_no_upper_bound_is_an_error(self):
         compile_error("(int n 2 (>= 0)) (int m 0) (select f m (foreach i n (opt i)))")

@@ -11,7 +11,7 @@ from ._shared import SCENE, WRITERS, mtpc, pytest, rule, writer
 class TestDefaultPriorities:
     @pytest.mark.parametrize("kind", WRITERS)
     def test_a_writer_with_no_priority(self, kind):
-        assert "priority" not in writer(mtpc(SCENE + WRITERS[kind].format(args="")), kind)
+        assert writer(mtpc(SCENE + WRITERS[kind].format(args="")), kind)["priority"] is None
 
     @pytest.mark.parametrize("kind", WRITERS)
     def test_a_writer_whose_priority_is_the_default(self, kind):

@@ -1,13 +1,6 @@
 """Conformance tests of the rule animation-parameters (docs/spec/time.md)."""
 
-from ._shared import (
-    SCENE,
-    accepted,
-    button,
-    compile_error,
-    rule,
-    same_meaning,
-)
+from ._shared import SCENE, accepted, button, compile_error, rule, same_meaning
 
 FADE = "(animation fade ((shape who)) (move who.opacity (to 0) (duration 1))) "
 BUMP = "(animation bump ((real t)) (move t (to 2) (duration 1))) "
@@ -37,5 +30,5 @@ class TestAnimationParameters:
             button("(grow)", SCENE + grow.replace("circle q c", "circle q g.a")),
             button("(move g.a.r (to 2))", SCENE + grow),
         )
-        bound = "(real n 1) (scene s (circle c (r (* 2 n)))) "
+        bound = "(real n 1 (>= 0)) (scene s (circle c (r (* 2 n)))) "
         compile_error(button("(grow)", bound + grow))

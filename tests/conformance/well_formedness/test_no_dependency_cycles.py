@@ -67,3 +67,35 @@ class TestNoDependencyCycles:
             "(motif dot (((real (>= 0)) size 1)) (as self) (circle c (r size))"
             " (text_ self.name (pos (top self 0.2)))) (scene s (dot d1))"
         )
+
+
+@rule("no-dependency-cycles")
+class TestCyclesThroughACollection:
+    def test_a_shape_that_reads_itself_by_its_name_in_its_group(self):
+        compile_error("(scene s (group g (circle a) (circle c (r g.c.r))))")
+        accepted("(scene s (group g (circle a) (circle c (r g.a.r))))")
+
+    def test_a_const_attribute_that_reads_itself_through_its_group(self):
+        compile_error("(scene s (group g (circle c (r const@g.c.r))))")
+
+    def test_a_shape_that_reads_itself_through_the_scene(self):
+        compile_error("(scene s (circle a) (circle c (r s.c.r)))")
+        accepted("(scene s (circle a) (circle c (r s.a.r)))")
+
+    def test_an_attribute_of_a_group_and_an_attribute_of_its_member(self):
+        accepted("(scene s (group g (shift-x g.d.r) (circle d)))")
+        compile_error("(scene s (group g (shift-x (* 2 g.d.x)) (circle d (x g.shift-x))))")
+
+    def test_a_variable_of_the_scene_that_reads_itself_through_the_scene(self):
+        compile_error("(scene s (real k s.k) (circle c))")
+
+    def test_a_cycle_through_a_function(self):
+        rejected("(real k 1) (func f ((real x)) (* x j)) (real j (f k))")
+
+    @examples(20)
+    @given(st.integers(2, 12), st.data())
+    def test_a_member_that_reads_another_member_by_its_index(self, n, data):
+        k = data.draw(st.integers(0, n - 1))
+        reads = data.draw(st.integers(0, n - 1))
+        items = " ".join(f"(circle c{i}{f' (x g[{reads}].x)' if i == k else ''})" for i in range(n))
+        (accepted if reads < k else compile_error)(f"(scene s (group g {items}))")

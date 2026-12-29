@@ -30,10 +30,10 @@ class TestConstValue:
 
     def test_x_may_read_the_name_of_a_foreach(self):
         d = mtpc("(scene s (foreach i 2 (circle @'c{i}' (r const@(+ i 1)))))")
-        assert [obj(d, f"c{i}")["attrs"]["r"]["free"] for i in range(2)] == [1, 2]
+        assert [obj(d, f"c{i}")["attrs"]["r"]["const"] for i in range(2)] == [1, 2]
         d = mtpc("(real a 1) (scene s (foreach i 2 (rect @'w{i}' (x const@(+ a i)))))")
         slots = [obj(d, f"w{i}")["attrs"]["x"] for i in range(2)]
-        assert all("start" in x and is_const(x) for x in slots)
+        assert all("const-from" in x for x in slots)
         accepted("(real a 1) (scene s (foreach x {a 2} (rect_ (x const@x))))")
 
     def test_x_that_is_not_evaluated_may_read_a_free_variable(self):
@@ -46,7 +46,7 @@ class TestConstValue:
 
     def test_a_const_attribute(self):
         d = mtpc("(scene s (circle c (r const@2)))")
-        assert obj(d, "c")["attrs"]["r"]["free"] == 2
+        assert obj(d, "c")["attrs"]["r"]["const"] == 2
         compile_error("(scene s (circle c (r const@2))) (slider sl c.r (from 0) (to 5))")
 
     def test_a_const_parameter_lets_a_foreach_count_with_it(self):
@@ -142,7 +142,7 @@ class TestConstValue:
             "(motif m (((real (>= 0)) k const@1)) (circle c (r const@k))"
             " (rect w (width const@c.r) (height 1))) (scene s (m d (k 4)))"
         )
-        assert obj(d, "d.w")["attrs"]["width"]["free"] == 4
+        assert obj(d, "d.w")["attrs"]["width"]["const"] == 4
 
     def test_a_const_attribute_counts_as_known_wherever_that_is_needed(self):
         s = "(scene s (circle c (r const@2)) (circle d (r 1))"
@@ -176,8 +176,8 @@ class TestConstValue:
     def test_a_const_attribute_that_is_not_known(self):
         src = "((real (>= 0)) k 2) (scene s (circle c (r const@k) (pos (const [k 2]))))"
         a = obj(mtpc(src), "c")["attrs"]
-        assert all("start" in a[n] and is_const(a[n]) for n in ("r", "x"))
-        assert a["y"]["free"] == 2 and is_const(a["y"])
+        assert all("const-from" in a[n] for n in ("r", "x"))
+        assert a["y"]["const"] == 2
         compile_error(src + " (button b (move c.r (to 2) (duration 0)))")
         compile_error(src + " (button b (move c.x (to 2) (duration 0)))")
 
@@ -186,46 +186,41 @@ class TestConstValue:
     def test_a_const_frame_attribute_that_is_not_known(self, attr, shape):
         d = mtpc(f"(real k 2) (scene s {shape.format(f'({attr} const@k)')})")
         a = obj(d, "c")["attrs"]
-        assert "start" in a[attr] and is_const(a[attr])
-        assert "bound" in a["translate" if attr == "shift-x" else "transform"]
+        assert "const-from" in a[attr]
 
     @pytest.mark.parametrize("attr", ["shift-x", "rotate", "scale-x"])
     def test_a_const_frame_attribute_of_a_canvas_beside_a_bound_one(self, attr):
-        # The runtime draws a canvas with one transform. The const part is computed once, so
-        # the transform reads it and not k.
         bound = "(shift-y t)" if attr != "shift-y" else "(rotate t)"
         d = mtpc(f"(real k 2) (real t 0) (scene s) (canvas v ({attr} const@k) {bound} s)")
         a = obj(d, "v")["attrs"]
-        assert "start" in a[attr] and is_const(a[attr])
-        k = next(i for i, o in enumerate(d["objects"]) if o.get("name") == "k")
-        assert [k, None] not in a["transform"]["deps"]
+        assert "const-from" in a[attr]
 
     def test_a_const_attribute_of_a_record_that_is_not_known(self):
         src = "(real k 2) (record r (real a const@k)) (real v (+ r.a 1))"
-        assert started(src, "r.a")
+        assert "const-from" in obj(mtpc(src), "r")["attrs"]["a"]
         assert "bound" in obj(mtpc(src), "v")["value"]
 
     def test_a_const_variable_of_a_motif_that_is_not_known(self):
         src = "(motif m (((real (>= 0)) q 2)) (real w const@q) (circle c (r w)))"
         src += " (scene s (m d (q 3)))"
         w = obj(mtpc(src), "d")["attrs"]["w"]
-        assert "start" in w and is_const(w)
+        assert "const-from" in w
         compile_error(src + " (button b (move d.w (to 2) (duration 0)))")
 
     def test_a_const_attribute_that_holds_an_argument(self):
         src = "((real (>= 0)) k 1) (motif m (((real (>= 0)) q 2)) (circle c (r q)))"
         src += " (scene s (m d (q const@k)))"
         a = obj(mtpc(src), "d")["attrs"]["q"]
-        assert "start" in a and is_const(a)
+        assert "const-from" in a
         compile_error(src + " (button b (move d.q (to 2) (duration 0)))")
 
     def test_a_const_number_of_a_modular_type_is_brought_into_its_interval(self):
-        start = obj(mtpc("(real a 400) (angle v const@a)"), "v")["value"]["start"]
+        start = obj(mtpc("(real a 400) (angle v const@a)"), "v")["value"]["const-from"]
         assert start[0] == "wrap"
 
     def test_a_const_value_that_may_break_the_conditions_is_checked(self):
         start = obj(mtpc("(real a 4) (type u (real (<= 1))) (u|none v const@a)"), "v")["value"]
-        assert start["start"][0] == "check"
+        assert start["const-from"][0] == "check"
 
     def test_the_length_of_a_const_list_is_known(self):
         src = "(real k 1) (list[real] o const@{k 2 3})"
@@ -315,11 +310,9 @@ class TestConstValue:
 
 
 def started(src: str, name: str) -> bool:
-    """Whether the .mtpc holds a starting value for a variable, and a (const) in its type."""
-    v = obj(mtpc(src), name)["value"]
-    return "start" in v and is_const(v)
+    """Whether a variable is const with a value that is computed when the page opens."""
+    return "const-from" in obj(mtpc(src), name)["value"]
 
 
 def is_const(slot: dict) -> bool:
-    t = slot["type"]
-    return isinstance(t, dict) and ["const"] in t.get("constraints", [])
+    return "const" in slot or "const-from" in slot

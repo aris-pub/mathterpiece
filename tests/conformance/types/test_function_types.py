@@ -25,3 +25,16 @@ class TestFunctionTypes:
     )
     def test_no_variable_and_no_result_holds_a_function(self, src):
         compile_error(src)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(list[real] v (map {1} (fn (x y) x)))",
+            "(func f ((real a) (real b)) a) (list[real] v (map {1} f))",
+            "(list[real] v (map {1} (fn () 1)))",
+            "(real v (reduce {1} 0 (fn (x) x)))",
+            "(real v (min {1 2} (key (fn (x y) x))))",
+        ],
+    )
+    def test_a_function_of_another_number_of_parameters(self, src):
+        compile_error(src)

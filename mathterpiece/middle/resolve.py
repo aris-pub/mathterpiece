@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mathterpiece.errors import CompileError
-from mathterpiece.middle.rewrite import BUILTIN_TYPES
+from mathterpiece.middle.rewrite import BUILTIN_TYPES, _walk
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.nodes import NOPOS, Bar, Form, Name, Node, NoneLit, Pos, StrLit
 from mathterpiece.parse import ParseError, parse
@@ -112,9 +112,17 @@ class Resolved:
     # The names that the resolve step left for the copies of a foreach to build, which are errors
     # when no copy builds them.
     left: tuple = ()
+    # Those of them that are written through the scene, as s.k-1.
+    through_scene: tuple = ()
 
 
 # The keywords of Rule keywords (docs/spec/lexical.md).
+# The heads of the conditions of a type (Rule constraints).
+LIMITS = frozenset({">=", ">", "<=", "<", "length", "one-of"})
+# The heads of the forms of the language that are expressions, and no named arguments.
+EXPRESSION_HEADS = frozenset(
+    """if let fn is as or? rec name type-of list-of point-of color-of move with-lag""".split()
+)
 KEYWORDS = frozenset(
     """scene formula record palette movement circle rect ellipse line triangle polyline polygon
     bezier arc ring text group row column parametric canvas readout display slider button play
@@ -147,6 +155,12 @@ SHAPE_HEADS = frozenset(
     column""".split()
 )
 VIEW_HEADS = frozenset({"canvas", "readout", "display"})
+# The text of a declaration written with none in place of its name.
+NO_NAME = "(none)"
+TEMPLATE_KINDS = frozenset("func colormap motif variant animation type interface".split())
+SCENE_ATTRIBUTES = frozenset(
+    "background shift-x shift-y shift rotate scale-x scale-y doc name members".split()
+)
 LISTENER_HEADS = frozenset(
     h for h, sigs in SIGNATURES.items() if any("listener" in s["like"] for s in sigs)
 ) | frozenset({"on-view", "on-ready", "on-live", "on-quiet", "on-show", "on-hide"})
@@ -170,6 +184,7 @@ def resolve(forms: tuple[Node, ...], path: Path | None = None, library: Path = L
         tuple(r.stems),
         r.files.get(Path("rand"), {}),
         tuple(r.left),
+        tuple(r.through_scene),
     )
 
 
@@ -242,6 +257,14 @@ def _is_condition(node: Node) -> bool:
     return head in CONDITION_HEADS and (head not in (">=", ">", "<=", "<") or len(node.items) == 2)
 
 
+def _holds_conditions(node: Node) -> bool:
+    """Whether an item of a declaration is a condition, a let or a foreach of conditions, or the
+    docstring."""
+    if _head(node) in ("let", "foreach"):
+        return all(_is_condition(x) for x in _let_foreach_items((node,)))
+    return _is_condition(node) or _head(node) == "doc"
+
+
 def _let_foreach_items(items):
     """The items of a body, with those of each let and foreach in it, at any depth."""
     for x in items:
@@ -251,6 +274,16 @@ def _let_foreach_items(items):
             yield from _let_foreach_items(x.items[3:])
         else:
             yield x
+
+
+def _unwrapped(item: Node, let: Form) -> list[Node]:
+    """The items (A V) that a let of a (defaults …) holds, each with the let around its V."""
+    if _head(item) == "let":
+        return [q for y in item.items[2:] for p in _unwrapped(y, item) for q in _unwrapped(p, let)]
+    if not isinstance(item, Form) or len(item.items) != 2:
+        return [item]
+    value = Form((*let.items[:2], item.items[1]), let.pos)
+    return [Form((item.items[0], value), item.pos)]
 
 
 class _Scope:
@@ -306,8 +339,11 @@ class _Scope:
                     "func",
                     *SHAPE_HEADS,
                     "motif",
+                    "scene",
                 ):
                     raise CompileError(f"{text!r} reads itself", pos, rules=("self-reference",))
+                if key in self.r.built_imports:
+                    return self.r.left_name(self.r.built_imports[key], pos)
                 return Ref(text, key, pos)
             scope = scope.parent
         if text in BUILTIN_FUNCTIONS or text in CONSTANTS or text in ("concat", "fmt"):
@@ -321,12 +357,32 @@ class _Scope:
         if self.r.built_names:
             # A name built from a string, (name S), is known only once S is: the prove step
             # resolves the names that may be among them (docs/spec/scope.md).
-            left = Name((text,), pos)
-            self.r.left.append(left)
-            return left
+            return self.r.left_name(text, pos)
         raise CompileError(
             f"no declaration of {text!r} comes before this use", pos, rules=("declare-before-use",)
         )
+
+
+# The number of arguments of each argument that is a function, by the function that takes it and the
+# place of the argument, and by the label of a named argument.
+FUNCTION_ARGUMENTS = {
+    (f, k): slot["type"].count(" ")
+    for f in BUILTIN_FUNCTIONS
+    for sig in SIGNATURES.get(f, ())
+    for k, slot in enumerate(sig["positional"])
+    if slot["type"].startswith("func[")
+}
+FUNCTION_LABELS = {"key": 1, "ease": 1, "path": 3}
+
+
+# The kinds of declaration whose name is, or may be, the name of a type.
+TYPE_KINDS = frozenset({"type", "interface", "motif", "variant", "animation", "import", "file"})
+# The heads whose second item is a name (Rule declared-names).
+NAMED_HEADS = frozenset(
+    """func colormap motif variant animation type interface record scene formula font movement
+    canvas readout display slider range-slider dial number-field text-field toggle select
+    multi-select button play stepper""".split()
+)
 
 
 class _Resolver:
@@ -343,6 +399,8 @@ class _Resolver:
         # expand step.
         self.built_files: set[Path] = set()
         self.built_exports: set[int] = set()
+        # The names imported from such a file by (import F N), as F.N, by their keys.
+        self.built_imports: dict[int, str] = {}
         self.imported: list[tuple] = []
         self.stems: list[str] = []
         self.decls: dict[int, Decl] = {}
@@ -358,6 +416,10 @@ class _Resolver:
         self.seed_types: set[int] = set()
         # The places of the parameters of type rand-seed of each animation, by its key.
         self.seed_places: dict[int, list[int]] = {}
+        # The number of arguments of each type, parameter and variable that is a function, by the
+        # key of its name, and of each parameter of a function or a template that is one.
+        self.arities: dict[int, int] = {}
+        self.param_arities: dict[int, list[tuple[str, int | None]]] = {}
         self.rand_imported = False
         self.builtins: dict[str, int] = {}
         self.open: set[int] = set()
@@ -366,6 +428,9 @@ class _Resolver:
         self.built_names = False
         # The keys of the names that the scene declares, and whether its body is being resolved.
         self.in_scene: set[int] = set()
+        self.before_scene: set[int] = set()
+        # The names left for the prove step that are written through the scene, as s.k-1.
+        self.through_scene: list = []
         self.scene = False
         self.left: list = []
 
@@ -415,13 +480,32 @@ class _Resolver:
             # refer to it, so the seed of the file rand is not the default either.
             default = rand["seed"]
 
-        def fix(node):
+        called = takers | {rand["next-seed"]}
+
+        def random_function(node) -> str | None:
+            """The name of the random function to which a node refers, also as rand.N."""
+            if isinstance(node, Ref) and node.decl in called:
+                return node.text
+            if _head_label(node) == "." and len(node.items) == 3:
+                whole, part = node.items[1:]
+                if isinstance(whole, Ref) and whole.decl in self.exports:
+                    key = self.exports[whole.decl].get(getattr(part, "value", None))
+                    if key in called:
+                        return part.value
+            return None
+
+        def fix(node, head=False):
+            text = None if head else random_function(node)
+            if text is not None:
+                raise CompileError(
+                    f"{text} is only called, as ({text} …)", node.pos, rules=("random-calls",)
+                )
             if self.seed_through_file(node):
                 # rand.seed: the file rand has no .mtp file, so its seed is referred to directly.
                 key = self.exports[node.items[1].decl][node.items[2].value]
                 return Ref(node.items[2].value, key, node.pos)
             if isinstance(node, Form) and node.items:
-                items = tuple(fix(x) for x in node.items)
+                items = tuple(fix(x, k == 0) for k, x in enumerate(node.items))
                 first = items[0]
                 needs = (
                     isinstance(first, Ref)
@@ -518,6 +602,12 @@ class _Resolver:
         self.files[real] = names
         return names
 
+    def left_name(self, text: str, pos: Pos) -> Name:
+        """A name that the prove step looks up among those built from values."""
+        left = Name((text,), pos)
+        self.left.append(left)
+        return left
+
     def importable(self, form: Node, bound: frozenset = frozenset()) -> bool:
         head = _head(form)
         if head in ("let", "foreach") and isinstance(form, Form) and len(form.items) > 2:
@@ -607,8 +697,25 @@ class _Resolver:
             return self.expr(node, scope)
         head = _head(node)
         first = node.items[0]
+        self.no_none_head(node)
+        if (
+            _head(first) == "type-apply"
+            and len(first.items) < 3
+            or (_head(first) == "." and len(first.items) != 3)
+        ):
+            raise CompileError(
+                "a type is written T[…], and a part (. X K)", node.pos, rules=("form-template",)
+            )
+        if head in RAND_NAMES:
+            # A call of a random function, which the file rand gives, is an expression.
+            return self.expr(node, scope)
+        if len(node.items) < 2 and (head in NAMED_HEADS or head in SHAPE_HEADS):
+            raise CompileError(
+                f"a {head} takes a name, or none for no name", node.pos, rules=("declared-names",)
+            )
         if head == "scene" and not self.scene:
             self.scene, before = True, set(scope.file.names.values())
+            self.before_scene = before
             try:
                 return self.item(node, scope)
             finally:
@@ -636,17 +743,6 @@ class _Resolver:
             return self.interface(node, scope)
         if head in ("record", "rec"):
             return self.record(node, scope)
-        if head == "var":
-            name = self.define(node.items[1], scope, "var")
-            return Form(
-                (
-                    first,
-                    name,
-                    self.type_(node.items[2], scope),
-                    *self.values(node.items[3:], scope),
-                ),
-                node.pos,
-            )
         if head in VIEW_HEADS:
             return self.view(node, scope, head)
         if head not in SHAPE_HEADS and self.kind_of(first, scope) in ("motif", "variant"):
@@ -674,6 +770,9 @@ class _Resolver:
     def define(self, node: Node, scope: _Scope, kind: str) -> Node:
         """The name of a declaration: a Def, none for a declaration with no name, or (name S)."""
         if isinstance(node, NoneLit):
+            if kind in TEMPLATE_KINDS:
+                # Nothing can name it, and its body is checked as any other (Rule declared-names).
+                return Def(NO_NAME, self.new(NO_NAME, kind, node.pos), node.pos)
             return node
         if _head(node) == "name":
             self.built_names = True
@@ -776,6 +875,7 @@ class _Resolver:
             elif built:
                 # The file may declare this name with (name S): the prove step checks it.
                 out.append(scope.add(text, "import", n.pos))
+                self.built_imports[out[-1].decl] = f"{file}.{text}"
             else:
                 raise CompileError(
                     f"{file}.mtp has no name {text!r}", n.pos, rules=("import-declares-names",)
@@ -790,15 +890,20 @@ class _Resolver:
             self.seeds.add(self.files[Path("rand")]["seed"])
         return self.files[Path("rand")]
 
-    def params(self, node: Node, outer: _Scope, inner: _Scope) -> Node:
+    def params(self, node: Node, outer: _Scope, inner: _Scope, bare: bool = False) -> Node:
         """A list of parameters (T N DEFAULT?). The types and defaults are read in the scope
-        around the form, so a default never reads another parameter."""
+        around the form, so a default never reads another parameter. bare is true for a fn, whose
+        parameters may be bare names."""
         if not isinstance(node, Form):
             raise CompileError(
                 "expected a list of parameters", getattr(node, "pos", NOPOS), rules=("parameters",)
             )
         out = []
         for p in node.items:
+            if _text(p) and not bare:
+                raise CompileError(
+                    "each parameter is (TYPE NAME DEFAULT?)", p.pos, rules=("parameters",)
+                )
             if _text(p):
                 out.append(inner.add(_text(p), "binding", p.pos))
                 continue
@@ -807,7 +912,15 @@ class _Resolver:
                     "each parameter is (TYPE NAME DEFAULT?)", p.pos, rules=("parameters",)
                 )
             type_ = self.type_(p.items[0], outer)
+            if isinstance(type_, NoneLit):
+                raise CompileError(
+                    "none is the type of an expression only: write T|none",
+                    p.pos,
+                    rules=("the-types",),
+                )
+            arity = self.arity(type_)
             default = self.values(p.items[2:], outer)
+            default = [self.as_function(x, arity, outer) for x in default]
             name = inner.add(_text(p.items[1]), "binding", p.items[1].pos)
             if (
                 _text(p.items[0]) == "rand-seed"
@@ -817,8 +930,54 @@ class _Resolver:
                 # A parameter of type rand-seed stands for the seed that is its argument (Rule
                 # seed-parameters).
                 self.seed_params.add(name.decl)
-            out.append(Form((type_, name, *default), p.pos))
+            # The conditions written after the name are conditions of the type.
+            limits = [x for x in default if _is_condition(x) and _head(x) in LIMITS]
+            if limits:
+                type_ = Form((type_, *limits), p.pos)
+            rest = [x for x in default if all(x is not y for y in limits)]
+            out.append(Form((type_, name, *rest), p.pos))
         return Form(tuple(out), node.pos)
+
+    def arity(self, type_: Node) -> int | None:
+        """The number of arguments of the functions of a type, or None for any other type."""
+        if _text(type_) in ("ease", "curve", "colormap"):
+            return 1
+        if isinstance(type_, Ref):
+            return self.arities.get(type_.decl)
+        if _head(type_) == "type-apply" and _text(type_.items[1]) == "func":
+            return len(type_.items) - 3
+        if _head(type_) == "type-union":
+            return next((n for t in type_.items[1:] if (n := self.arity(t)) is not None), None)
+        return None
+
+    def keep_arities(self, name: Node, params: Node) -> None:
+        if isinstance(name, Def) and isinstance(params, Form):
+            self.param_arities[name.decl] = [
+                (p.items[1].text, self.arity(p.items[0])) if isinstance(p, Form) else (p.text, None)
+                for p in params.items
+            ]
+
+    def as_function(self, node: Node, arity: int | None, scope: _Scope) -> Node:
+        """A built-in function f named as a value, where a function of arity arguments is expected,
+        as (fn a b (f a b)), so that the prove step finds its type from its arguments."""
+        if arity is None:
+            return node
+        if isinstance(node, Ref):
+            builtin = self.decls[node.decl].kind == "builtin" and node.text in BUILTIN_FUNCTIONS
+            if not builtin or node.text in RAND_NAMES:
+                return node
+            inner = _Scope(scope, self)
+            params = [inner.add(f"x{k + 1}", "binding", node.pos) for k in range(arity)]
+            call = Form((node, *(Ref(p.text, p.decl, node.pos) for p in params)), node.pos)
+            return Form((Name(("fn",), node.pos), Form(tuple(params), node.pos), call), node.pos)
+        head = _head(node)
+        if head in ("free", "const") and len(node.items) == 2 or head == "let":
+            last = self.as_function(node.items[-1], arity, scope)
+            return Form((*node.items[:-1], last), node.pos)
+        if head == "if" and len(node.items) == 4:
+            branches = (self.as_function(x, arity, scope) for x in node.items[2:])
+            return Form((*node.items[:2], *branches), node.pos)
+        return node
 
     def function(self, node: Form, scope: _Scope) -> Form:
         head = node.items[0]
@@ -836,7 +995,21 @@ class _Resolver:
         if isinstance(name, Def):
             self.open.add(name.decl)
         body = _Scope(scope, self)
+        if isinstance(name, Def):
+            for p in node.items[2].items if isinstance(node.items[2], Form) else ():
+                for x in _walk(Form(p.items[2:], p.pos)) if isinstance(p, Form) else ():
+                    if _text(x) == name.text:
+                        raise CompileError(
+                            f"the default of a parameter of {name.text} does not read it",
+                            p.pos,
+                            rules=("declare-before-use",),
+                        )
         params = self.params(node.items[2], scope, body)
+        self.keep_arities(name, params)
+        if not any(_head(x) != "doc" for x in node.items[3:]):
+            raise CompileError(
+                "a func takes a name, parameters and a body", node.pos, rules=("functions",)
+            )
         rest = [
             self.expr(x, body) if _head(x) != "doc" else self.item(x, scope) for x in node.items[3:]
         ]
@@ -854,6 +1027,12 @@ class _Resolver:
         body = _Scope(scope, self)
         body.motif = head in ("motif", "variant")
         params = self.params(node.items[2], scope, body)
+        self.no_own_type(name, params.items)
+        self.keep_arities(name, params)
+        if head != "animation":
+            # Only an animation stands for its parameter's argument, a seed: a parameter of a motif
+            # is an attribute of the shape (Rule seed-variable).
+            self.seed_params -= {p.items[1].decl for p in params.items if isinstance(p, Form)}
         if head == "animation" and isinstance(name, Def):
             self.seed_places[name.decl] = [
                 k
@@ -877,12 +1056,20 @@ class _Resolver:
     def type_decl(self, node: Form, scope: _Scope) -> Form:
         if len(node.items) < 3:
             raise CompileError("a type takes a name and a type", node.pos, rules=("type-forms",))
-        name = self.define(node.items[1], scope, "type")
+        self.only_conditions(
+            [node.items[1], *(x for x in node.items[3:] if not _holds_conditions(x))][1:],
+            node.items[3:],
+        )
+        # The base comes first, since a type does not read its own name.
         base = self.type_(node.items[2], scope)
+        name = self.define(node.items[1], scope, "type")
         if isinstance(name, Def) and (
             _text(base) == "rand-seed" or isinstance(base, Ref) and base.decl in self.seed_types
         ):
             self.seed_types.add(name.decl)
+        arity = self.arity(base)
+        if isinstance(name, Def) and arity is not None:
+            self.arities[name.decl] = arity
         return Form(
             (
                 node.items[0],
@@ -895,25 +1082,54 @@ class _Resolver:
 
     def interface(self, node: Form, scope: _Scope) -> Form:
         name = self.define(node.items[1], scope, "interface")
-        out = []
-        for a in node.items[2:]:
+
+        def item(a: Node, scope: _Scope) -> Node:
+            if _head(a) == "let":
+                return self.let(a, scope, item)
+            if _head(a) == "foreach":
+                return self.foreach(a, scope, item)
             if not (isinstance(a, Form) and len(a.items) >= 2):
                 raise CompileError(
                     "each item of an interface is (TYPE ATTRIBUTE CONDITION…)",
                     a.pos,
                     rules=("interfaces",),
                 )
-            out.append(
-                Form(
-                    (
-                        self.type_(a.items[0], scope),
-                        a.items[1],
-                        *(self.condition(c, scope) for c in a.items[2:]),
-                    ),
+            label = a.items[1]
+            if _text(label) is None and _head(label) != "name":
+                raise CompileError(
+                    "each item of an interface is (TYPE ATTRIBUTE CONDITION…)",
                     a.pos,
+                    rules=("interfaces",),
                 )
+            self.only_conditions([x for x in a.items[2:] if not _holds_conditions(x)], a.items[2:])
+            return Form(
+                (
+                    self.type_(a.items[0], scope),
+                    label if isinstance(label, Name) else self.expr(label, scope),
+                    *(self.condition(c, scope) for c in a.items[2:]),
+                ),
+                a.pos,
             )
-        return Form((node.items[0], name, *out), node.pos)
+
+        body = _Scope(scope, self)
+        items = tuple(item(a, body) for a in node.items[2:])
+        self.no_own_type(name, items)
+        return Form((node.items[0], name, *items), node.pos)
+
+    def no_own_type(self, name: Node, items: tuple) -> None:
+        """An interface, and the parameters of a motif, a variant or an animation, may not name the
+        type that they declare, which comes after them (Rule declare-before-use)."""
+        left = [y for x in items if isinstance(x, Form) for y in (x.items[0], *x.items[2:])]
+        while left:
+            x = left.pop()
+            if isinstance(x, Form):
+                left += x.items
+            elif isinstance(x, Ref) and isinstance(name, Def) and x.decl == name.decl:
+                raise CompileError(
+                    f"no declaration of {x.text!r} comes before this use",
+                    x.pos,
+                    rules=("declare-before-use", "self-reference"),
+                )
 
     def record(self, node: Form, scope: _Scope) -> Form:
         rec = _head(node) == "rec"
@@ -965,8 +1181,11 @@ class _Resolver:
             return self.named_argument(x, scope)
         return self.body_expr(x, scope)
 
-    def named_argument(self, x: Form, scope: _Scope) -> Form:
-        return Form((x.items[0], *(self.value(v, scope) for v in x.items[1:])), x.pos)
+    def named_argument(self, x: Form, scope: _Scope, arity: int | None = None) -> Form:
+        if arity is None:
+            arity = FUNCTION_LABELS.get(_head(x))
+        values = (self.as_function(self.value(v, scope), arity, scope) for v in x.items[1:])
+        return Form((x.items[0], *values), x.pos)
 
     def value(self, node: Node, scope: _Scope) -> Node:
         """An expression in a place where free@X and const@X may be written (Rule const-value)."""
@@ -974,10 +1193,36 @@ class _Resolver:
             return Form((node.items[0], self.expr(node.items[1], scope)), node.pos)
         return self.expr(node, scope)
 
+    def only_conditions(self, others: list, items) -> None:
+        """Rule constraints: a declaration holds at most one value and its docstring beside its
+        conditions, so any other item stands in the place of a condition. Each condition has the
+        number of values that the table of the rule gives it."""
+        for x in others:
+            if _head(x) in ("free", "const"):
+                raise CompileError(
+                    "free@X and const@X are written in the place of the value only",
+                    x.pos,
+                    rules=("const-value",),
+                )
+            raise CompileError(
+                "a condition is (>= c), (> c), (<= c), (< c), (length n) or (one-of v …)",
+                x.pos,
+                rules=("constraints",),
+            )
+        for x in _let_foreach_items(items):
+            head = _head(x)
+            if head == "length" and len(x.items) != 2 or head == "one-of" and len(x.items) < 2:
+                raise CompileError(
+                    "a length holds one int" if head == "length" else "one-of holds its choices",
+                    x.pos,
+                    rules=("constraints",),
+                )
+
     def values(self, items, scope: _Scope) -> list[Node]:
         """The items of a variable or of a parameter after its name: its value or its default, and
         its conditions. The rewrite step has put (const) among the conditions of a const variable,
         so its value is X, which holds no free@ or const@."""
+        self.only_conditions([x for x in items if not _holds_conditions(x)][1:], items)
         at = next((k for k, x in enumerate(items) if not _is_condition(x)), None)
         if at is None or any(_head(x) == "const" and len(x.items) == 1 for x in items):
             return [self.condition(x, scope) for x in items]
@@ -999,6 +1244,12 @@ class _Resolver:
             return self.let(x, scope, self.body_expr)
         return self.expr(x, scope)
 
+    @staticmethod
+    def no_none_head(node: Form) -> None:
+        if isinstance(node.items[0], NoneLit):
+            # A variable of type none could only hold none, and none is no function.
+            raise CompileError("none heads no form", node.pos, rules=("unnamed-head", "form-types"))
+
     def is_type(self, node: Node, scope: _Scope) -> bool:
         """Whether a head is a type, so that the form declares a variable or a shape."""
         if isinstance(node, Bar):
@@ -1007,7 +1258,7 @@ class _Resolver:
         if text is not None:
             return text in BUILTIN_TYPES or self.kind_of(node, scope) in ("type", "interface")
         h = _head(node)
-        if h in ("type-apply", "type-union", "type-intersect", "modular"):
+        if h in ("type-apply", "type-union", "type-intersect", "modular", "var-type"):
             return True
         if h == ".":
             return self.kind_of(node, scope) in ("type", "interface")
@@ -1033,7 +1284,7 @@ class _Resolver:
         if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
             # Only a shape may go without a name (Rule variables).
             raise CompileError("a variable takes a name", node.pos, rules=("variables",))
-        type_ = self.type_(first, scope)
+        type_ = first if _text(first) == "list" else self.type_(first, scope)
         name = self.define(node.items[1], scope, "variable")
         if isinstance(name, Def):
             self.open.add(name.decl)
@@ -1045,7 +1296,13 @@ class _Resolver:
             const = any(_head(c) == "const" for c in node.items[3:])
             if seed_type:
                 self.seed_typed.add(name.decl)
+            if seed_type and any(_text(x) in self.random_names(scope) for x in _walk(node)):
+                raise CompileError(
+                    "the value of a seed is no random value", node.pos, rules=("seed-variable",)
+                )
         rest = self.values(node.items[2:], scope)
+        if rest:
+            rest[0] = self.as_function(rest[0], self.arity(type_), scope)
         if isinstance(name, Def):
             self.open.discard(name.decl)
             value = rest[0] if rest else None
@@ -1054,6 +1311,12 @@ class _Resolver:
                 # (Rule variables, Rule seed-variable).
                 self.seeds.add(name.decl)
         return Form((type_, name, *rest), node.pos)
+
+    def random_names(self, scope: _Scope) -> set:
+        """The names of the random functions that a source imports by name."""
+        rand = self.files.get(Path("rand"), {})
+        functions = {rand[n] for n in ("rand", "rand-int", "choice", "shuffled") if n in rand}
+        return {t for t, k in scope.file.names.items() if k in functions}
 
     def reads(self, node: Node | None) -> bool:
         """Whether a resolved expression reads a variable or an object."""
@@ -1084,7 +1347,8 @@ class _Resolver:
             elif _head(x) in ("let", "foreach", "exists-when"):
                 out.append(self.item(x, scope))
             elif isinstance(x, Form) and _head(x):
-                out.append(self.named_argument(x, scope))
+                arities = dict(self.param_arities.get(motif, ()))
+                out.append(self.named_argument(x, scope, arities.get(_head(x))))
             else:
                 out.append(self.expr(x, scope))
         for x in likes:
@@ -1181,16 +1445,27 @@ class _Resolver:
         return copy
 
     def defaults(self, x: Form, scope: _Scope) -> Form:
-        pairs = []
-        for p in x.items[1:]:
+
+        def pairs(p: Node) -> list[Node]:
+            if _head(p) != "let":
+                return [pair(p)]
+            # Each item of the let reads its names in its own value (Rule body-let-foreach).
+            out = []
+            for y in p.items[2:]:
+                for q in _unwrapped(y, p):
+                    out.append(pair(q))
+            return out
+
+        def pair(p: Node) -> Node:
             if not (isinstance(p, Form) and len(p.items) >= 2 and _head(p)):
                 raise CompileError(
                     "each item of defaults is (ATTRIBUTE VALUE)",
                     getattr(p, "pos", x.pos),
                     rules=("collection-defaults",),
                 )
-            pairs.append(self.named_argument(p, scope))
-        return Form((x.items[0], *pairs), x.pos)
+            return self.named_argument(p, scope)
+
+        return Form((x.items[0], *(q for p in x.items[1:] for q in pairs(p))), x.pos)
 
     def signed(self, node: Form, scope: _Scope, head: str, head_node: Node | None = None) -> Form:
         """A form whose head has a signature: its items are matched to the named arguments by
@@ -1256,11 +1531,19 @@ class _Resolver:
                 k += 1
                 slot = slots[k]
             if slot is None or (k >= len(slots) and slot["mult"] not in ("*", "+")):
-                raise CompileError(
-                    f"{head} takes no item like this one",
-                    getattr(x, "pos", node.pos),
-                    rules=("movement-signatures",),
-                )
+                pos = getattr(x, "pos", node.pos)
+                message = f"{head} takes no item like this one"
+                if head in SHAPE_HEADS:
+                    raise CompileError(message, pos, rules=("shape-signatures", "shape-arguments"))
+                if head in ("on-show", "on-hide", "on-view", "on-ready", "on-live", "on-quiet"):
+                    raise CompileError(message, pos, rules=("view-listener-signatures",))
+                if head in LISTENER_HEADS:
+                    raise CompileError(message, pos, rules=("listener-signatures",))
+                if head in ("move", "movement"):
+                    raise CompileError(
+                        message, pos, rules=("movement-signatures", "movement-arguments")
+                    )
+                raise CompileError(message, pos, rules=("form-template",))
             if slot["mult"] not in ("*", "+"):
                 k += 1
             if slot["name"] == "N" and head == "term":
@@ -1310,6 +1593,10 @@ class _Resolver:
         self, x: Form, label: str, spec: dict | None, scope: _Scope, as_scope: _Scope
     ) -> Node:
         if label == "as" and as_scope is not scope:
+            if _text(x.items[1]) not in as_scope.names:
+                raise CompileError(
+                    "a listener has one (as N) at most", x.pos, rules=("named-arguments-once",)
+                )
             return Form(
                 (
                     x.items[0],
@@ -1321,6 +1608,15 @@ class _Resolver:
             return self.item(x, scope)
         if label == "defaults":
             return self.defaults(x, scope)
+        held = x.items[1] if label == "clip" and len(x.items) == 2 else None
+        if isinstance(held, Form) and held.items and self.shape_head(held.items[0], scope):
+            nullable = any(isinstance(t, NoneLit) for t in getattr(held.items[0], "items", ()))
+            if nullable:
+                raise CompileError(
+                    "the shape of a clip always exists, so it is not declared H|none",
+                    held.pos,
+                    rules=("clips",),
+                )
         return self.named_argument(x, scope)
 
     # Types and conditions.
@@ -1328,9 +1624,19 @@ class _Resolver:
     def type_(self, node: Node, scope: _Scope) -> Node:
         text = _text(node)
         if text is not None:
+            if text == "list":
+                raise CompileError(
+                    "list with no item type is only the head of a variable: write list[T]",
+                    node.pos,
+                    rules=("type-forms",),
+                )
             if text in BUILTIN_TYPES:
                 return node
-            return scope.lookup(text, node.pos)
+            found = scope.lookup(text, node.pos)
+            decl = self.decls.get(found.decl) if isinstance(found, Ref) else None
+            if decl is not None and decl.kind not in TYPE_KINDS:
+                raise CompileError(f"{text!r} is not a type", node.pos, rules=("type-notation",))
+            return found
         if isinstance(node, NoneLit):
             return node
         if isinstance(node, Bar):
@@ -1341,9 +1647,20 @@ class _Resolver:
         h = _head(node)
         if h == ".":
             # A type through a file, as lib.small.
-            return self.expr(node, scope)
-        if h in ("type-apply", "type-union", "type-intersect"):
+            found = self.expr(node, scope)
+            decl = self.decls.get(found.decl) if isinstance(found, Ref) else None
+            if decl is None or decl.kind not in TYPE_KINDS:
+                raise CompileError("expected a type", node.pos, rules=("type-notation",))
+            return found
+        if h == "type-apply" and len(node.items) > 1 and _text(node.items[1]) in ("list", "func"):
+            args = (self.type_(t, scope) for t in node.items[2:])
+            return Form((*node.items[:2], *args), node.pos)
+        if h in ("type-apply", "type-union", "type-intersect", "var-type"):
             return Form((node.items[0], *(self.type_(t, scope) for t in node.items[1:])), node.pos)
+        if h == "modular" and len(node.items) != 4:
+            raise CompileError(
+                "a modular type is (modular T LO HI)", node.pos, rules=("modular-types",)
+            )
         if h == "modular":
             return Form(
                 (
@@ -1394,6 +1711,9 @@ class _Resolver:
             return node
         head = _head(node)
         items = node.items
+        self.no_none_head(node)
+        if head == "." and len(items) != 3:
+            raise CompileError(". is written (. X K)", node.pos, rules=("form-template",))
         if head == ".":
             key = items[2]
             key = key if isinstance(key, StrLit) else self.expr(key, scope)
@@ -1409,6 +1729,20 @@ class _Resolver:
                         key.pos,
                         rules=("import-declares-names",),
                     )
+                return self.left_name(f"{whole.text}.{key.value}", node.pos)
+            if isinstance(whole, Ref) and self.decls[whole.decl].kind == "scene":
+                k = scope.file.names.get(key.value) if isinstance(key, StrLit) else None
+                inside = k in self.in_scene or self.scene and k not in self.before_scene
+                if k is not None and inside and self.decls[k].kind == "variable":
+                    # A variable of the scene, read or written as by its name (Rule the-scene).
+                    return scope.file.lookup(key.value, node.pos)
+                if k is None and self.built_names and isinstance(key, StrLit):
+                    if key.value not in SCENE_ATTRIBUTES:
+                        # The prove step finds the names built from values.
+                        left = Name((key.value,), node.pos)
+                        self.left.append(left)
+                        self.through_scene.append(left)
+                        return left
             return Form((items[0], whole, key), node.pos)
         if head == "let":
             return self.let(node, scope, self.expr)
@@ -1428,7 +1762,7 @@ class _Resolver:
             if _text(params):
                 p = inner.add(_text(params), "binding", params.pos)
             else:
-                p = self.params(params, scope, inner)
+                p = self.params(params, scope, inner, bare=True)
             return Form((items[0], p, *(self.expr(x, inner) for x in items[2:])), node.pos)
         if head in ("type-apply", "type-union", "type-intersect", "modular"):
             return self.type_(node, scope)
@@ -1477,16 +1811,22 @@ class _Resolver:
         labels = _merged(head)["named"] if head in SIGNATURES and provided else {}
         args = []
         positional = []
+        params = self.param_arities.get(fn.decl, []) if isinstance(fn, Ref) else []
+        by_label = dict(params)
         for x in items[1:]:
             if (
                 _head(x) in labels
                 or kind == "animation"
                 and _head(x)
-                and not self.callable(x, scope)
+                and (_head(x) in by_label or not self.callable(x, scope))
             ):
-                args.append(self.named_argument(x, scope))
+                args.append(self.named_argument(x, scope, by_label.get(_head(x))))
             else:
-                args.append(self.expr(x, scope))
+                k = len(positional)
+                arity = FUNCTION_ARGUMENTS.get((head, k)) if provided else None
+                if k < len(params):
+                    arity = params[k][1]
+                args.append(self.as_function(self.expr(x, scope), arity, scope))
                 positional.append(args[-1])
         for k in self.seed_places.get(fn.decl, []) if kind == "animation" else []:
             given = positional[k] if k < len(positional) else None
@@ -1503,4 +1843,8 @@ class _Resolver:
         return Form((fn, *args), node.pos)
 
     def callable(self, x: Form, scope: _Scope) -> bool:
-        return self.kind_of(x.items[0], scope) is not None or _head(x) in BUILTIN_FUNCTIONS
+        return (
+            self.kind_of(x.items[0], scope) is not None
+            or _head(x) in BUILTIN_FUNCTIONS
+            or _head(x) in EXPRESSION_HEADS
+        )

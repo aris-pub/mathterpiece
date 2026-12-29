@@ -2,24 +2,24 @@
 // conditions (docs/spec/compiled-format.md, rule mtpc-expressions, and docs/spec/well-formedness.md,
 // rule unproved-conditions). Each kind of condition has its own test: a comparison, (length n) on a
 // string and on a list, and (one-of v...).
+import { type File, FileRuntime, idIn } from "./file-runtime.ts";
 import { describe, expect, it } from "vitest";
-import type { Doc, Expr } from "../src/doc.ts";
-import { Runtime } from "../src/runtime.ts";
+import type { Runtime } from "../src/runtime.ts";
 import { doc, load } from "./helpers.ts";
 
 /** The fixture with the conditions of the check of one variable replaced, and its expression
  * made to read another variable when reads is given. The compiler writes no check with one-of,
  * nor one of a list, so these are made here from the checks that it does write. */
 function withCheck(name: string, conditions: unknown[], reads?: string): Runtime {
-  const d: Doc = doc("check-conditions");
-  const value = d.objects[d.names[name]!]!.value as { bound: unknown[]; deps: unknown[] };
-  value.bound[3] = conditions;
-  if (reads !== undefined) {
-    const id = d.names[reads]!;
-    value.bound[2] = ["read", "string", id, null, null] as Expr;
-    value.deps = [[id, null]];
-  }
-  return new Runtime(d);
+  const d: File = doc("check-conditions");
+  const [, t, inner] = d.objects[idIn(d, name)].value.bound;
+  const id = reads === undefined ? null : idIn(d, reads);
+  const read = id === null ? inner : ["read", d.objects[id].value.type, id, null];
+  const base = id === null ? d.types[d.types[t][1]][1] : read[1];
+  d.types.push(["where", base, conditions]);
+  d.types.push(["union", d.types.length - 1, d.types.indexOf("none")]);
+  d.objects[idIn(d, name)].value = { type: d.types.length - 1, bound: ["check", d.types.length - 1, read] };
+  return new FileRuntime(d);
 }
 
 describe("a check", () => {

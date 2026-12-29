@@ -1,6 +1,4 @@
 (real k 0 (>= 0) (<= 10))
-(point start [1 0])
-(point corner [1 0])
 (int steps 0 (>= 0) (<= 5))
 (real top 10 (>= 0) (<= 10))
 (bool on false)
@@ -14,14 +12,14 @@
   (circle boxed (pos [0 0]))
   (circle knob (pos [steps 0]))
   (circle edge (pos [top 5]))
-  ; A handle drawn turned a quarter, its position a global point: the pointer reaches the move in
-  ; the turned frame, so (to pointer) puts the handle under it.
+  ; A handle drawn turned a quarter: the pointer reaches the move in the turned frame, so
+  ; (to pointer) puts the handle under it.
   (group turned (rotate 90)
-    (circle handle (pos start))
-    (group grip (fixed-size true) (shift corner) (circle_ (r 6)))))
+    (circle handle (pos [1 0]))
+    (group grip (fixed-size true) (shift [1 0]) (circle_ (r 6)))))
 (slider sl k (from 0) (to 10) (label 'k'))
 (slider told k (from 0) (to 10) (label f'k = {k:.0f}'))
-(button set-five (label f'set {k:.0f}') (move k (to 5) (duration 0)))
+(button set-five (move k (to 5) (duration 0)) (label f'set {k:.0f}'))
 (toggle said on (label f'on with k = {k:.0f}'))
 (button go (move k (to 5) (duration 1)))
 (play run (in-order (move k (to 2) (duration 1)) (move k (to 4) (duration 1))) (buttons true))
@@ -41,7 +39,7 @@
   (on-drag boxed boxed.pos (<= boxed.x 2) (>= boxed.pos[1] -1) (<= boxed.pos.y 3))
   (on-drag knob (as pointer) (move steps (to (round pointer.x))))
   (on-drag edge (as pointer) (move top (to pointer.x)))
-  (on-drag handle (as pointer) (move start (to pointer)))
-  (on-drag grip (as pointer) (move corner (to pointer)))
+  (on-drag handle (as pointer) (move handle.pos (to pointer)))
+  (on-drag grip (as pointer) (move grip.shift (to pointer)))
   (on-click orbit (move on (to true) (duration 0))))
 (slider stepped k (from 0) (to 10) (step 2))

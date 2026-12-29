@@ -39,12 +39,6 @@ default, is transparent. Each variable declared in the body is an attribute of t
 with its name.
 ````
 
-:::{admonition} Code differs
-:class: note
-The compiler rejects a read of a variable through the scene: with `(scene s (real k 2))`, `s.k` is
-the error "the scene has no attribute 'k'". Bead mtp-ydd4.7.112.
-:::
-
 So with `(scene s (real k 2) (circle c))`, `s.k` is 2, as `k` is, and `s.c` is the circle `c`
 ({numref}`members`).
 
@@ -340,12 +334,6 @@ So `(group g (shift-x 5) (circle p (x 1)))` draws `p` at x 6, while the attribut
 the shift then moves its origin. With `(scene s (scale-y -1) (circle c (y 1)))`, the runtime draws
 `c` one unit below the origin, where SVG has it, and `c.y` is still 1.
 
-:::{admonition} Code differs
-:class: note
-The runtime applies the shift of a shape or a group first, then its scales, then its rotation. Bead
-mtp-ydd4.7.113.
-:::
-
 ## Collections
 
 This rule exists to fix the named arguments of the forms that declare a group.
@@ -534,13 +522,6 @@ So with `(motif dot (((real (>= 0)) size 1)) (circle c (r size)))`, `(dot d1 (si
 circle of radius 0.5 around `[2 0]`, `d1.size` is a free attribute that a slider may write to, and
 `d1.c.r` reads `d1.size`. `d1.fill` is the list of the fill of `d1.c`. The runtime draws the shapes
 of the body of an `M` in the order written, at the place of the `M` in the order of its collection.
-
-:::{admonition} Code differs
-:class: note
-The compiler reads a shape declared with a motif as a collection when it is read by an index:
-with `d1` above, `(. (. d1 0) 'r')` compiles, and reads the `r` of `d1.c`, though `d1` has no
-members. The .mtpc writes `d1` with the shapes of its body as its members. Bead mtp-ar1u.
-:::
 
 This rule exists to define the shape that `(V …)` declares for a variant `V`.
 

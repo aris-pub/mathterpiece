@@ -14,13 +14,6 @@ Two files go with this page:
   [example.mtpc](https://github.com/aris-pub/mathterpiece/blob/main/docs/spec/example.mtpc) is a
   complete .mtpc of the source at the end of this page.
 
-:::{admonition} Code differs
-:class: note
-The compiler writes, and the runtime reads, an older format, whose schema is
-mathterpiece/mtpc-today.schema.json. The .mtpc files that the other pages show are in that format.
-Beads mtp-ydd4.18 and mtp-zmwi.
-:::
-
 In the listings of this page, t is the index of a type in `types`, `id` is the index of an entry in
 `objects`, e is an expression, C is a container, V is a value, and s is a number of seconds.
 
@@ -213,7 +206,8 @@ This rule exists so that a name in an expression always means one binding.
 
 ```{rule} mtpc-locals
 A `["local", t, "N"]` reads the nearest binding of N around it: a `let`, the parameters of an `fn`
-or of an entry of `functions`, or the `"as"` of a listener. No expression binds a name that a binding
+or of an entry of `functions`, or the `"as"` of a listener. Its t is the type of that binding, or a
+type with only some of its members where an `is` around it leaves only those. No expression binds a name that a binding
 around it already binds.
 ```
 
@@ -305,9 +299,11 @@ is open.
 
 ```{rule} mtpc-exists
 `exists` is a const or bound container of type `bool`. An entry has one when an `exists-when` names it
-({numref}`exists-when`, {numref}`term-exists`), or when it is made by a copy of a `foreach` whose
-number of copies is known only while drawing ({numref}`foreach-bounded-length`). The container is
-false while the test of the `exists-when` is false or the copy does not exist. Every read of the entry
+({numref}`exists-when`, {numref}`term-exists`), when it is made by a copy of a `foreach` whose
+number of copies is known only while drawing ({numref}`foreach-bounded-length`), or when it is a
+shape declared `H|none` with an attribute that may evaluate to `none`
+({numref}`none-only-where-allowed`). The container is false while the test of the `exists-when` is
+false, the copy does not exist, or such an attribute evaluates to `none`. Every read of the entry
 or of one of its attributes evaluates to `none` while `exists` is false, and the runtime makes no write
 to the entry and triggers nothing by it.
 ```

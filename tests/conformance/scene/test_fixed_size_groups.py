@@ -10,7 +10,7 @@ from ._shared import accepted, compile_error, mtpc, obj, rule, scene
 class TestFixedSizeGroups:
     def test_a_fixed_size_group(self):
         d = mtpc(scene("(group g (fixed-size true) (circle c (x 10) (r 6)))"))
-        assert obj(d, "g")["fixed-size"] is True
+        assert obj(d, "g")["attrs"]["fixed-size"]["const"] is True
 
     def test_a_group_that_is_not_fixed_size(self):
         d = mtpc(scene("(group g (fixed-size false) (circle c))"))
@@ -18,7 +18,7 @@ class TestFixedSizeGroups:
 
     def test_fixed_size_known_when_compiling(self):
         d = mtpc("(bool b const@true) " + scene("(group g (fixed-size b) (circle c))"))
-        assert obj(d, "g")["fixed-size"] is True
+        assert obj(d, "g")["attrs"]["fixed-size"]["const"] is True
         accepted(scene("(group g (fixed-size (= 1 1)) (circle c))"))
 
     def test_no_writer_writes_fixed_size(self):

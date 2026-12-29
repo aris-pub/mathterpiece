@@ -12,7 +12,7 @@ class TestCompilerNeverActsWhileDrawing:
 
     def test_a_token_is_written_with_its_declared_value_and_never_folded(self):
         d = mtpc("(color ink #'navy') (scene s (circle c (r 1) (fill ink)))")
-        assert obj(d, "ink")["value"]["free"] == "#000080ff"
+        assert obj(d, "ink")["value"]["free"] == [0, 0, 128 / 255, 1]
         fill = obj(d, "c")["attrs"]["fill"]
         assert fill["bound"][0] == "read" and fill["bound"][2] == d["names"]["ink"]
 

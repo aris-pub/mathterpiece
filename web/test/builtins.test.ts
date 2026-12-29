@@ -1,7 +1,7 @@
 // The runtime's built-ins on their own (docs/reference.md, "Functions"); each mirrors the
-// compiler's folding in mathterpiece/builtins.py.
+// compiler's folding in mathterpiece/middle/evaluate.py.
 import { describe, expect, it } from "vitest";
-import { BUILTINS, Complex, Undefined, frexp, ldexp, scaledProduct } from "../src/builtins.ts";
+import { BUILTINS, Complex, Undefined } from "../src/builtins.ts";
 
 const range = (start: number, stop: number, by: string, step: number) => BUILTINS.range!(start, stop, by, step) as number[];
 
@@ -86,46 +86,11 @@ describe("sign (mtp-a5np)", () => {
   });
 });
 
-// The expected values are what Python's math.frexp and math.ldexp, and scaled_product in
-// mathterpiece/builtins.py, give for the same inputs.
 describe("the product past the largest binary64 number", () => {
-  it("splits a number as frexp does", () => {
-    const cases: [number, [number, number]][] = [
-      [1, [0.5, 1]],
-      [-1, [-0.5, 1]],
-      [3, [0.75, 2]],
-      [1e150, [0.6109872726999209, 499]],
-      [5e-324, [0.5, -1073]],
-      [2.2250738585072014e-308, [0.5, -1021]],
-      [1e-310, [0.5752618031559393, -1029]],
-      [1.7976931348623157e308, [0.9999999999999999, 1024]],
-      [-7e-320, [-0.86474609375, -1060]],
-    ];
-    for (const [x, parts] of cases) expect(frexp(x)).toEqual(parts);
-  });
-
-  it("puts a number together again as ldexp does, rounding once", () => {
-    const cases: [number, number, number][] = [
-      [0.75, 1024, 1.348269851146737e308],
-      [0.75, 1023, 6.741349255733685e307],
-      [0.75, -1074, 5e-324],
-      [0.75, -1073, 1e-323],
-      [0.6, -1080, 0],
-      [0.999, -1050, 8.280757e-317],
-      [0.75, 2000, Infinity],
-      [-0.9, -1060, -7.2855e-320],
-    ];
-    for (const [m, e, x] of cases) expect(ldexp(m, e)).toBe(x);
-  });
-
-  it("multiplies from left to right with the exponent kept apart", () => {
-    expect(scaledProduct([1e150, 1e150, 1e150, 1e-310])).toBe(9.999999999999969e139);
-    expect(scaledProduct([1e150, -1e150, 1e150, 1e-300, 3])).toBe(-2.9999999999999998e150);
-    expect(scaledProduct([1e-200, 1e-200, 1e200, 1e200])).toBe(0.9999999999999998);
-    expect(scaledProduct([0.1, 0.2, 0.3])).toBe(0.1 * 0.2 * 0.3);
-    expect(scaledProduct([1e150, 1e150, 1e150, 0])).toBe(0);
-    const c = scaledProduct([new Complex(1e150, 1e150), new Complex(1e150, -3e149), 1e150, new Complex(1e-300, 2e-301)]);
-    expect(c).toEqual(new Complex(1.1599999999999999e150, 9.599999999999999e149));
+  it("is exact, rounded once and clamped once", () => {
+    expect(BUILTINS["*"]!(1e150, 1e150, 1e150, 1e-310)).toBe(9.999999999999969e139);
+    expect(BUILTINS["*"]!(1e-200, 1e-200, 1e200, 1e200)).toBe(0.9999999999999999);
+    expect(BUILTINS["*"]!(1e150, 1e150)).toBe(1e150);
   });
 
   it("clamps each part of a complex power", () => {
@@ -134,17 +99,9 @@ describe("the product past the largest binary64 number", () => {
 });
 
 describe("mix", () => {
-  // Each pair, worked out exactly, rounds a channel  // differently from the same mix in binary64 arithmetic.
-  it.each([
-    ["#cb4a12b9", "#52e4da8c", 0.3, "#ad7043ac"],
-    ["#8c7018ec", "#24bc5183", 0.3, "#787f23cd"],
-    ["#9f9899da", "#be54ed99", 0.1, "#a1939fd3"],
-    ["#2e823345", "#2a472972", 0.3, "#2c6a2f52"],
-  ])("rounds each channel of the exact mix of %s and %s once", (a, b, t, expected) => {
-    expect(BUILTINS["mix"]!(a, b, t)).toBe(expected);
-  });
-
-  it("takes a none color as transparent", () => {
-    expect(BUILTINS["mix"]!("none", "#ff0000ff", 0.5)).toBe("#ff000080");
+  it("keeps each channel of the exact mix, rounded once to a binary64 number", () => {
+    expect(BUILTINS["mix"]!("#cb4a12b9", "#52e4da8c", 0)).toBe("#cb4a12b9");
+    expect(BUILTINS["mix"]!("#000000ff", "#050505ff", 0.5)).toBe(`color(srgb ${2.5 / 255} ${2.5 / 255} ${2.5 / 255} / 1)`);
+    expect(BUILTINS["mix"]!("#ff000000", "#0000ffff", 0.5)).toBe("color(srgb 0 0 1 / 0.5)");
   });
 });

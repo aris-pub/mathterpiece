@@ -73,8 +73,8 @@
     (on-drag p p.pos doc@'Moves the piece.')
     (on-dragend p (move p.pos (to [(round p.x) (round p.y)]) (duration 0.12))
       doc@'Settles the piece into the nearest holes.')
-    (on-click p (active (and (= p.x (round p.x)) (= p.y (round p.y))))
-        (move p.orient (to (mod (+ p.orient 1) 8)) (duration 0))
+    (on-click p (move p.orient (to (mod (+ p.orient 1) 8)) (duration 0))
+        (active (and (= p.x (round p.x)) (= p.y (round p.y))))
       doc@'Turns the piece a quarter, or flips it after four turns.')))
 
 ; The holes some ball sits in, counting each hole once.

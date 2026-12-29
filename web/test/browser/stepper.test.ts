@@ -2,7 +2,7 @@
 // 2026-11-10).
 import { describe, expect, it } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
-import { type MtpModel, define } from "../../src/elements.ts";
+import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import type { Runtime } from "../../src/runtime.ts";
 import { doc } from "../helpers.ts";
 
@@ -20,7 +20,7 @@ async function open(body = `<mtp-stepper model="m" name="hints"></mtp-stepper>`)
   document.body.innerHTML = `<mtp-model id="m"></mtp-model>${body}`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc("plays");
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   await frames();
   return { rt, v: (n, a) => rt.value(rt.id(n), a ?? null) };
 }

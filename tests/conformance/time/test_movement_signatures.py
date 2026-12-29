@@ -6,7 +6,6 @@ from ._shared import (
     button,
     compile_error,
     effect,
-    ends,
     moves,
     mtpc,
     rejected,
@@ -21,10 +20,11 @@ GROW = "(movement grow c.r (to 2) (duration 1))\n"
 class TestMovementSignatures:
     def test_movement_declares_a_named_movement(self):
         d = mtpc(button("grow", SCENE + GROW))
-        (step,) = moves(effect(d))
+        assert effect(d)[0] == "object"
+        (step,) = moves(d["objects"][effect(d)[2]]["value"])
         assert target(d, step) == ("c", "r")
-        assert step[3] == 1
-        assert ends(d, step)["to"]["free"] == 2
+        assert step["duration"] == 1
+        assert step["to"][2] == 2
 
     def test_movement_is_a_top_level_form(self):
         accepted(SCENE + GROW)
@@ -41,7 +41,7 @@ class TestMovementSignatures:
         d = mtpc(button("(move k (to 1) (duration 2))"))
         (step,) = moves(effect(d))
         assert target(d, step) == ("k", None)
-        assert ends(d, step)["name"] is None
+        assert effect(d)[0] == "move"
 
     def test_move_takes_no_name(self):
         compile_error(button("(move j k (to 1) (duration 2))"))

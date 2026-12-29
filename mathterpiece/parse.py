@@ -38,6 +38,8 @@ REAL_RE = re.compile(rf"[+-]?{_UREAL}")
 IMAG_RE = re.compile(rf"([+-]?{_UREAL})i")
 COMPLEX_RE = re.compile(rf"([+-]?{_UREAL})([+-]{_UREAL})i")
 LOOKS_NUMERIC_RE = re.compile(r"[+-]?\.?[0-9]")
+# The H@ of a form that is written H@X.
+PREFIXED = re.compile(rf"{NAME_PART_RE.pattern}(\.{NAME_PART_RE.pattern})*@")
 BOM = "\ufeff"
 WHITESPACE = " \t\n"
 # Characters that unicodedata gives no name.
@@ -50,27 +52,17 @@ CONTROL_NAMES = {
 
 
 class ParseError(Exception):
-    def __init__(self, msg: str, pos: Pos):
+    def __init__(self, msg: str, pos: Pos, rules: tuple[str, ...]):
         super().__init__(f"{pos}: {msg}")
         self.msg = msg
+        # The labels of the rules of the spec that the source breaks (Rule conformance).
+        self.rules = rules
         self.pos = pos
 
 
 def parse(src: str, file: str | None = None) -> tuple[Form, ...]:
     """The forms of a source; file, for one imported, is kept in every position."""
     return _Parser(src, file).parse()
-
-
-def parse_name(text: str, pos: Pos) -> Name:
-    parser = _Parser(text)
-    try:
-        node = parser.atom() if text else None
-    except ParseError:
-        node = None
-    if not isinstance(node, Name) or parser.peek() or node.parts[0] in OPERATORS:
-        raise ParseError(f"{text!r} is not a name", pos)
-    parts = tuple(p if isinstance(p, str) else _at(p, pos) for p in node.parts)
-    return Name(parts, pos)
 
 
 # Positions inside the string would be relative to the string, so every node gets its position.
@@ -100,14 +92,20 @@ def _check_char(ch: str, pos: Pos) -> None:
     """Raises for a character that may not be written in a word."""
     if ch == BOM:
         raise ParseError(
-            "a byte order mark (U+FEFF) may only be the first character of a source", pos
+            "a byte order mark (U+FEFF) may only be the first character of a source",
+            pos,
+            rules=("source-text",),
         )
     if ch.isdecimal() and not ch.isascii():
-        raise ParseError(f"{ch!r} is not a digit: the digits are 0 to 9", pos)
+        raise ParseError(
+            f"{ch!r} is not a digit: the digits are 0 to 9", pos, rules=("source-text",)
+        )
     # Python counts more characters as space than mtp does, such as U+00A0 and U+2028.
     if ch.isspace() and ch not in WHITESPACE:
         raise ParseError(
-            f"{_shown(ch)} is not whitespace: whitespace is only space, tab and newline", pos
+            f"{_shown(ch)} is not whitespace: whitespace is only space, tab and newline",
+            pos,
+            rules=("whitespace-and-comments",),
         )
 
 
@@ -121,11 +119,19 @@ def _part_error(part: str, text: str, at: Pos, first: bool) -> ParseError | None
         return None
     if not part:
         if first:
-            return ParseError(f"a name starts with an ASCII letter: {text!r}", at)
+            return ParseError(
+                f"a name starts with an ASCII letter: {text!r}", at, rules=("name-characters",)
+            )
         dot = Pos(at.line, at.col - 1, at.file)
-        return ParseError(f"each '.' in a name is followed by a name part: {text!r}", dot)
+        return ParseError(
+            f"each '.' in a name is followed by a name part: {text!r}",
+            dot,
+            rules=("name-characters",),
+        )
     if part in LITERALS:
-        return ParseError(f"{part!r} cannot be a part of a name: {text!r}", at)
+        return ParseError(
+            f"{part!r} cannot be a part of a name: {text!r}", at, rules=("name-characters",)
+        )
     for j, ch in enumerate(part):
         where = Pos(at.line, at.col + j, at.file)
         if ch.isascii() and ch.isalpha():
@@ -135,15 +141,29 @@ def _part_error(part: str, text: str, at: Pos, first: bool) -> ParseError | None
         if j and ch == "?" and j == len(part) - 1:
             continue
         if ch == "_":
-            return ParseError(UNDERSCORE, where)
+            return ParseError(UNDERSCORE, where, rules=("name-underscore",))
         if j == 0 and (ch.isascii() and ch.isdigit() or ch in "-?"):
             if first:
-                return ParseError(f"a name starts with an ASCII letter: {text!r}", where)
-            return ParseError(f"each part of a name starts with an ASCII letter: {text!r}", where)
+                return ParseError(
+                    f"a name starts with an ASCII letter: {text!r}",
+                    where,
+                    rules=("name-characters",),
+                )
+            return ParseError(
+                f"each part of a name starts with an ASCII letter: {text!r}",
+                where,
+                rules=("name-characters",),
+            )
         if ch == "?":
-            return ParseError(f"'?' may only end a part of a name: {text!r}", where)
+            return ParseError(
+                f"'?' may only end a part of a name: {text!r}", where, rules=("name-characters",)
+            )
         shown = repr(ch) if ch.isprintable() else _shown(ch)
-        return ParseError(f"a name holds only ASCII letters, digits and hyphens: {shown}", where)
+        return ParseError(
+            f"a name holds only ASCII letters, digits and hyphens: {shown}",
+            where,
+            rules=("name-characters",),
+        )
     raise AssertionError(part)
 
 
@@ -180,7 +200,7 @@ def _number(text: str, pos: Pos) -> Node | None:
         return IntLit(int(text), pos)
     if m := RATIO_RE.fullmatch(text):
         if int(m[2]) == 0:
-            raise ParseError(f"zero denominator in {text!r}", pos)
+            raise ParseError(f"zero denominator in {text!r}", pos, rules=("number-literals",))
         return RatioLit(Fraction(int(m[1]), int(m[2])), pos)
     if REAL_RE.fullmatch(text):
         return RealLit(float(text), pos)
@@ -237,9 +257,16 @@ class _Parser:
             if not self.peek():
                 return tuple(forms)
             if self.peek() != "(":
-                pos = self.pos()
-                self.node()
-                raise ParseError("expected a form at the top level", pos)
+                pos, start = self.pos(), self.i
+                node = self.node()
+                if PREFIXED.match(self.src, start) and isinstance(node, Form):
+                    # H@X is the form (H X) (Rule prefix-forms), as in the docstring of the whole
+                    # file (Rule docstrings).
+                    forms.append(node)
+                    continue
+                raise ParseError(
+                    "expected a form at the top level", pos, rules=("top-level-forms",)
+                )
             forms.append(self.form())
 
     def node(self, head: bool = False) -> Node:
@@ -248,30 +275,37 @@ class _Parser:
         if ch == "(":
             return self.form()
         if ch == ")":
-            raise ParseError("unexpected ')'", pos)
+            raise ParseError("unexpected ')'", pos, rules=("forms",))
         if ch == "'":
             return self.string()
         if ch == "$":
             if self.peek(1) != "'":
-                raise ParseError("'$' must be followed by a quote", pos)
+                raise ParseError(
+                    "'$' must be followed by a quote", pos, rules=("reserved-characters",)
+                )
             return self.tex_string()
         if ch == "#":
             if self.peek(1) != "'":
-                raise ParseError("'#' starts a color: #'red'", pos)
+                raise ParseError("'#' starts a color: #'red'", pos, rules=("reserved-characters",))
             return self.color_literal()
         if ch == "@" and self.peek(1) == "'":
             return self.name_string()
         if ch == '"':
-            raise ParseError("double quotes are not allowed; use single quotes", pos)
+            raise ParseError(
+                "double quotes are not allowed: use single quotes",
+                pos,
+                rules=("reserved-characters",),
+            )
         if ch in "[{":
             return self.list_literal()
         if ch in "]}":
-            raise ParseError(f"unexpected {ch!r}", pos)
+            raise ParseError(f"unexpected {ch!r}", pos, rules=("forms",))
         if ch == ":":
             raise ParseError(
                 "':' may only start the format spec in the braces of an interpolated string, as"
                 " in f'{x:.2f}'",
                 pos,
+                rules=("reserved-characters",),
             )
         if self.src.startswith("f'", self.i):
             return self.interp_string()
@@ -298,9 +332,13 @@ class _Parser:
             _check_char(self.peek(), self.pos())
             self.advance()
         if not head:
-            raise ParseError("'@' follows the name of a head, as in r@1", pos)
+            raise ParseError(
+                "'@' follows the name of a head, as in r@1", pos, rules=("prefix-forms",)
+            )
         if head in OPERATORS or head == "." or head in LITERALS or head.endswith("_"):
-            raise ParseError(f"'@' cannot follow {head!r}, only the name of a head", pos)
+            raise ParseError(
+                f"'@' cannot follow {head!r}, only the name of a head", pos, rules=("prefix-forms",)
+            )
         name = Name(tuple(_name_parts(head, pos)), pos)
         self.advance()
         return Form((name, self.prefixed_item(head)), pos)
@@ -309,11 +347,17 @@ class _Parser:
         ch = self.peek()
         if not ch or ch in WHITESPACE or ch in ");]}":
             raise ParseError(
-                f"{head}@ is followed directly by its item, as in {head}@1", self.pos()
+                f"{head}@ is followed directly by its item, as in {head}@1",
+                self.pos(),
+                rules=("prefix-forms",),
             )
         starts_word = ch not in "'$#[{(" and not self.src.startswith(("f'", "@'"), self.i)
         if starts_word and self.prefix_end() is not None:
-            raise ParseError(f"a prefixed form cannot follow {head}@: write ({head} …)", self.pos())
+            raise ParseError(
+                f"a prefixed form cannot follow {head}@: write ({head} …)",
+                self.pos(),
+                rules=("prefix-forms",),
+            )
         return self.node()
 
     def name_string(self) -> Node:
@@ -327,6 +371,7 @@ class _Parser:
                 "a name string fills values into a name: with none, write the name itself, or"
                 " (name 'text')",
                 pos,
+                rules=("interpolated-strings",),
             )
         whole: Node = Form((Name(("name",), pos), text), pos)
         while self.peek() in (".", "["):
@@ -336,13 +381,17 @@ class _Parser:
                 part_pos = self.pos()
                 part = self.run()
                 if not part:
-                    raise ParseError("expected a name after '.'", part_pos)
+                    raise ParseError(
+                        "expected a name after '.'", part_pos, rules=("name-characters",)
+                    )
                 for name in _name_parts(part, part_pos, after_dot=True):
                     whole = Form((Name((".",), at), whole, StrLit(name, part_pos)), at)
             else:
                 index = self.items_in("brackets")
                 if len(index) != 1:
-                    raise ParseError("brackets after a name hold one position", at)
+                    raise ParseError(
+                        "brackets after a name hold one position", at, rules=("name-brackets",)
+                    )
                 whole = Form((Name((".",), at), whole, index[0]), at)
         self.expect_delimiter()
         return whole
@@ -354,13 +403,17 @@ class _Parser:
         while True:
             self.skip_blank()
             if not self.peek():
-                raise ParseError("unclosed '('", pos)
+                raise ParseError("unclosed '('", pos, rules=("forms",))
             if self.peek() == ")":
                 self.advance()
                 break
             items.append(self.node(head=not items))
         if self.peek() in (".", "["):
-            raise ParseError("a part cannot follow a form; use (. X Y)", self.pos())
+            raise ParseError(
+                "a part cannot follow a form: use (. X Y)",
+                self.pos(),
+                rules=("no-name-part-after-form",),
+            )
         # (head_ …) is (head none …): the form has no name.
         if items and (head := _unnamed(items[0])) is not None:
             items = [head, NoneLit(items[0].pos), *items[1:]]
@@ -377,13 +430,17 @@ class _Parser:
             bracket = self.pos()
             index = self.items_in("brackets")
             if len(index) != 1:
-                raise ParseError(f"brackets after a {what} hold one position", bracket)
+                raise ParseError(
+                    f"brackets after a {what} hold one position", bracket, rules=("name-brackets",)
+                )
             whole = Form((Name((".",), bracket), whole, index[0]), whole.pos)
         if self.peek() and not (
             _is_delimiter(self.peek()) or self.peek() in "]}" or self.ends_braces()
         ):
             _check_char(self.peek(), self.pos())
-            raise ParseError(f"unexpected {self.peek()!r} after a {what}", self.pos())
+            raise ParseError(
+                f"unexpected {self.peek()!r} after a {what}", self.pos(), rules=("adjacent-items",)
+            )
         return whole
 
     def items_in(self, what: str) -> tuple[Node, ...]:
@@ -395,12 +452,14 @@ class _Parser:
         while True:
             self.skip_blank()
             if not self.peek():
-                raise ParseError(f"unclosed {opening!r}", pos)
+                raise ParseError(f"unclosed {opening!r}", pos, rules=("lists",))
             if self.peek() == closing:
                 self.advance()
                 break
             if self.peek() in ")]}":
-                raise ParseError(f"expected {closing!r} to close the {what}", self.pos())
+                raise ParseError(
+                    f"expected {closing!r} to close the {what}", self.pos(), rules=("lists",)
+                )
             items.append(self.node())
         return tuple(items)
 
@@ -421,16 +480,20 @@ class _Parser:
                 if self.peek() != sep:
                     # A word holds | or &, not both (Rule broadened-types).
                     raise ParseError(
-                        "a type joins its words with | or with &, not both", self.pos()
+                        "a type joins its words with | or with &, not both",
+                        self.pos(),
+                        rules=("broadened-types",),
                     )
                 self.advance()
                 if not self.peek() or _is_delimiter(self.peek()) or self.peek() in "|&]}":
-                    raise ParseError(f"expected a type after '{sep}'", self.pos())
+                    raise ParseError(
+                        f"expected a type after '{sep}'", self.pos(), rules=("broadened-types",)
+                    )
                 items.append(self.operand(head))
             node = Bar(tuple(items), pos) if sep == "|" else Amp(tuple(items), pos)
         # A word ends at '{', so {…} right after it would otherwise be read as an item of its own.
         if self.peek() == "{":
-            raise ParseError("a space must come before '{'", self.pos())
+            raise ParseError("a space must come before '{'", self.pos(), rules=("adjacent-items",))
         return node
 
     def operand(self, head: bool = False) -> Node:
@@ -438,7 +501,7 @@ class _Parser:
         pos = self.pos()
         text = self.run()
         if not text:
-            raise ParseError(f"unexpected {self.peek()!r}", pos)
+            raise ParseError(f"unexpected {self.peek()!r}", pos, rules=("word-ends",))
         if self.peek() == "[":
             return self.access(text, pos)
         if text in OPERATORS or text == ".":
@@ -448,13 +511,19 @@ class _Parser:
         if text == "none":
             return NoneLit(pos)
         if "@" in text:
-            raise ParseError("'@' follows only the name of a head, as in r@1", pos)
+            raise ParseError(
+                "'@' follows only the name of a head, as in r@1", pos, rules=("prefix-forms",)
+            )
         if text == "_":
-            raise ParseError("_ is not a name: write none, or head_ for a form with no name", pos)
+            raise ParseError(
+                "_ is not a name: write none, or head_ for a form with no name",
+                pos,
+                rules=("name-underscore",),
+            )
         if (number := _number(text, pos)) is not None:
             return number
         if LOOKS_NUMERIC_RE.match(text):
-            raise ParseError(f"invalid number {text!r}", pos)
+            raise ParseError(f"invalid number {text!r}", pos, rules=("word-ends",))
         # In (line|none_ …) only the last word of the head may end with '_'. form() takes it off.
         if head and self.peek() not in ("|", "&") and text.endswith("_"):
             if text == "none_":
@@ -465,20 +534,26 @@ class _Parser:
 
     def access(self, text: str, pos: Pos) -> Name:
         if text in OPERATORS or text in LITERALS or LOOKS_NUMERIC_RE.match(text):
-            raise ParseError(f"only names can be indexed, got {text!r}", pos)
+            raise ParseError(
+                f"only names can be indexed, got {text!r}", pos, rules=("name-brackets",)
+            )
         parts = _name_parts(text, pos)
         while self.peek() == "[":
             bracket = self.pos()
             self.advance()
             self.skip_blank()
             if self.peek() == "]":
-                raise ParseError("empty index", bracket)
+                raise ParseError("empty index", bracket, rules=("name-brackets",))
             if not self.peek():
-                raise ParseError("unclosed '['", bracket)
+                raise ParseError("unclosed '['", bracket, rules=("name-brackets",))
             if (cut := self.slice_part(bracket)) is not None:
                 parts.append(cut)
                 if self.peek() == ".":
-                    raise ParseError("a part cannot follow a slice; use (. X Y)", self.pos())
+                    raise ParseError(
+                        "a part cannot follow a slice: use (. X Y)",
+                        self.pos(),
+                        rules=("name-brackets",),
+                    )
                 continue
             items = [self.node()]
             self.skip_blank()
@@ -489,7 +564,7 @@ class _Parser:
                 items.append(self.node())
                 self.skip_blank()
             if self.peek() != "]":
-                raise ParseError("expected ']' after '['", bracket)
+                raise ParseError("expected ']' after '['", bracket, rules=("name-brackets",))
             self.advance()
             parts.append(items[0] if len(items) == 1 else Brackets(tuple(items), bracket))
             if self.peek() == ".":
@@ -497,11 +572,15 @@ class _Parser:
                 part_pos = self.pos()
                 part = self.run()
                 if not part:
-                    raise ParseError("expected a name after '.'", part_pos)
+                    raise ParseError(
+                        "expected a name after '.'", part_pos, rules=("name-characters",)
+                    )
                 parts.extend(_name_parts(part, part_pos, after_dot=True))
         if self.peek() and not _ends_run(self.peek()):
             _check_char(self.peek(), self.pos())
-            raise ParseError(f"unexpected {self.peek()!r} after index", self.pos())
+            raise ParseError(
+                f"unexpected {self.peek()!r} after index", self.pos(), rules=("name-brackets",)
+            )
         return Name(tuple(parts), pos)
 
     def slice_part(self, bracket: Pos, start: Node | None = None) -> Form | None:
@@ -516,7 +595,7 @@ class _Parser:
             end = self.node()
             self.skip_blank()
         if self.peek() != "]":
-            raise ParseError("expected ']' after '['", bracket)
+            raise ParseError("expected ']' after '['", bracket, rules=("name-brackets",))
         self.advance()
         return Form((Name((":",), bracket), start or NoneLit(bracket), end), bracket)
 
@@ -529,16 +608,20 @@ class _Parser:
             _is_delimiter(self.peek()) or self.peek() in "]}" or self.ends_braces()
         ):
             _check_char(self.peek(), self.pos())
-            raise ParseError("expected whitespace, '(', ')' or ';' after a string", self.pos())
+            raise ParseError(
+                "expected whitespace, '(', ')' or ';' after a string",
+                self.pos(),
+                rules=("adjacent-items",),
+            )
 
     def escape(self, start: Pos) -> str:
         pos = self.pos()
         self.advance()
         ch = self.peek()
         if not ch:
-            raise ParseError("unterminated string", start)
+            raise ParseError("unterminated string", start, rules=("string-literals",))
         if ch not in ESCAPES:
-            raise ParseError(f"invalid escape '\\{ch}'", pos)
+            raise ParseError(f"invalid escape '\\{ch}'", pos, rules=("string-literals",))
         self.advance()
         return ESCAPES[ch]
 
@@ -549,7 +632,7 @@ class _Parser:
         while True:
             ch = self.peek()
             if not ch:
-                raise ParseError("unterminated string", pos)
+                raise ParseError("unterminated string", pos, rules=("string-literals",))
             if ch == "'":
                 self.advance()
                 break
@@ -557,22 +640,22 @@ class _Parser:
         self.expect_delimiter()
         return StrLit("".join(chars), pos)
 
-    def color_literal(self) -> ColorLit:
-        """#'red', #'#f00' or #'f00': a CSS color name, transparent, or hex digits."""
+    def color_literal(self) -> Node:
+        """#'red', #'#f00' or #'f00': a CSS color name, transparent, or hex digits. With braces,
+        #'{h}' is (color-of f'{h}') (Rule color-literals)."""
         pos = self.pos()
-        self.advance()
-        self.advance()
-        start = self.i
-        while self.peek() and self.peek() != "'":
-            self.advance()
-        if not self.peek():
-            raise ParseError("unterminated string", pos)
-        text = self.src[start : self.i]
-        self.advance()
+        whole = self.interp_string()
+        pieces = whole.items[1:]
+        if not all(isinstance(piece, StrLit) for piece in pieces):
+            return Form((Name(("color-of",), pos), whole), pos)
+        text = "".join(piece.value for piece in pieces)
         value = color_of(text)
         if value is None:
-            raise ParseError(f"'{text}' is not a color: write a CSS color name or hex digits", pos)
-        self.expect_delimiter()
+            raise ParseError(
+                f"'{text}' is not a color: write a CSS color name or hex digits",
+                pos,
+                rules=("color-literals",),
+            )
         return ColorLit(value, pos)
 
     def tex_string(self) -> StrLit:
@@ -585,7 +668,7 @@ class _Parser:
         while True:
             ch = self.peek()
             if not ch:
-                raise ParseError("unterminated string", pos)
+                raise ParseError("unterminated string", pos, rules=("string-literals",))
             if ch == "'":
                 self.advance()
                 break
@@ -616,7 +699,7 @@ class _Parser:
         while True:
             ch = self.peek()
             if not ch:
-                raise ParseError("unterminated string", pos)
+                raise ParseError("unterminated string", pos, rules=("string-literals",))
             if ch == "'":
                 self.advance()
                 break
@@ -633,7 +716,11 @@ class _Parser:
                 self.advance()
                 text.append("}")
             elif ch == "}":
-                raise ParseError("unmatched '}'; write '}}' for a literal brace", self.pos())
+                raise ParseError(
+                    "unmatched '}': write '}}' for a literal brace",
+                    self.pos(),
+                    rules=("interpolated-strings",),
+                )
             elif ch == "{":
                 flush()
                 parts.append(self.interp_part())
@@ -651,7 +738,9 @@ class _Parser:
             self.advance()
         if self.peek() == ";":
             raise ParseError(
-                "no comment may be written in the braces of an interpolated string", self.pos()
+                "no comment may be written in the braces of an interpolated string",
+                self.pos(),
+                rules=("interpolated-strings",),
             )
 
     def interp_part(self) -> Form:
@@ -659,7 +748,9 @@ class _Parser:
         self.advance()
         self.skip_space_in_braces()
         if self.peek() in ("}", ":", ""):
-            raise ParseError("expected an expression inside braces", brace)
+            raise ParseError(
+                "expected an expression inside braces", brace, rules=("interpolated-strings",)
+            )
         # Inside braces, '}' and ':' may follow a string or a list. The old value is set back, since
         # these braces may be inside a string that is itself inside braces, as in f'{f'{a}'}'.
         outer, self.in_braces = self.in_braces, True
@@ -676,9 +767,15 @@ class _Parser:
                 self.advance()
             spec = StrLit(self.src[start : self.i], at)
             if self.peek() == "{":
-                raise ParseError("a format spec cannot hold braces", self.pos())
+                raise ParseError(
+                    "a format spec cannot hold braces", self.pos(), rules=("interpolated-strings",)
+                )
         if self.peek() != "}":
-            raise ParseError("expected a single expression and '}' inside braces", brace)
+            raise ParseError(
+                "expected a single expression and '}' inside braces",
+                brace,
+                rules=("interpolated-strings",),
+            )
         self.advance()
         head = Name(("fmt",), brace)
         return Form((head, expr) if spec is None else (head, expr, spec), brace)

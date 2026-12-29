@@ -1,6 +1,6 @@
 """Conformance tests of the rule any-compiler-any-runtime (docs/spec/compiler-runtime.md)."""
 
-from ._shared import ROOT, SPEC_VERSION, compiled, json, pytest, rule, schema_errors
+from ._shared import ROOT, SPEC_VERSION, compiled, format_errors, json, pytest, rule
 
 
 @rule("any-compiler-any-runtime")
@@ -13,5 +13,5 @@ class TestAnyCompilerAnyRuntime:
     )
     def test_the_mtpc_of_each_example_page_matches_the_schema(self, src):
         doc = json.loads(compiled(src.read_text(encoding="utf-8"), src))
-        assert schema_errors(doc) == []
+        assert format_errors(doc) == []
         assert doc["mtpc"] == SPEC_VERSION

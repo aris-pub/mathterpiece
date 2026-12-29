@@ -8,7 +8,7 @@ import { compile, live } from "../compile.ts";
 /** The fill of c at u of the way through the movement played by the button z. */
 function fillAt(source: string, u: number): unknown {
   const [rt, v] = live(source);
-  new Player(rt, rt.objects[rt.id("z")]!.animation!).seek(u);
+  new Player(rt, rt.objects[rt.id("z")]!.effect!).seek(u);
   return v("c", "fill");
 }
 
@@ -23,11 +23,11 @@ describe("rule none-ends: a color", () => {
 
   it("moves to #'transparent'", () => {
     const source = "(scene s (circle c (fill #'red'))) (button z (move c.fill (to #'transparent') (duration 1)))";
-    expect(fillAt(source, 0.5)).toBe("#ff000080");
+    expect(fillAt(source, 0.5)).toBe("color(srgb 1 0 0 / 0.5)");
   });
 
   it.each([
-    [0.5, "#ff000080"],
+    [0.5, "color(srgb 1 0 0 / 0.5)"],
     [1, null],
   ])("fades out and then jumps to none, at %s", (u, expected) => {
     const source =
@@ -37,7 +37,7 @@ describe("rule none-ends: a color", () => {
   });
 
   it.each([
-    [0.5, "#ff000080"],
+    [0.5, "color(srgb 1 0 0 / 0.5)"],
     [1, "#ff0000ff"],
   ])("fades in from #'transparent', at %s", (u, expected) => {
     const source = "(scene s (circle c (fill none))) (button z (move c.fill (from #'transparent') (to #'red') (duration 1)))";

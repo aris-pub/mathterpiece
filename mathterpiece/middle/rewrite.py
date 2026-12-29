@@ -59,6 +59,21 @@ DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "s
 
 def rewrite(forms: tuple[Node, ...]) -> tuple[Node, ...]:
     """The core forms that the forms of a source mean."""
+    docs = [f for f in forms if _head(f) == "doc"]
+    if len(docs) > 1:
+        raise CompileError(
+            "a file has one docstring at its top level", docs[1].pos, rules=("docstrings",)
+        )
+    if docs and not (
+        len(docs[0].items) == 2
+        and isinstance(docs[0].items[1], StrLit)
+        and not docs[0].items[1].tex
+    ):
+        raise CompileError(
+            "a docstring is a plain string literal", docs[0].pos, rules=("docstrings",)
+        )
+    # The .mtpc holds the docstrings of declarations only (Rule mtpc-entries).
+    forms = tuple(f for f in forms if _head(f) != "doc")
     r = _Rewriter(forms)
     for form in forms:
         for node in _walk(form):
@@ -137,7 +152,7 @@ class _Rewriter:
         if not isinstance(node, Form):
             return node
         items = tuple(self.const_variables(x) for x in node.items)
-        k = 3 if _head(node) == "var" else 2
+        k = 2
         while k < len(items) and self.is_condition(items[k]):
             k += 1
         if (
@@ -161,7 +176,7 @@ class _Rewriter:
             return True
         if isinstance(head, Name) and isinstance(head.parts[0], str):
             text = head.parts[0]
-            return text in VALUE_TYPES or text == "var" or text in self.types - BUILTIN_TYPES
+            return text in VALUE_TYPES or text in self.types - BUILTIN_TYPES
         return False
 
     def unused_name(self, pos: Pos) -> Name:
@@ -238,6 +253,9 @@ class _Rewriter:
                 after = self.items(node.items[at + 1 :], head)
                 written = Form(tuple(self.param(p) for p in params.items), params.pos)
                 return Form((first, *before, written, *after), node.pos)
+            if head in ("if", "let", "foreach") and parent in MOVEMENT_GROUPS:
+                # A member of the group that the form chooses or copies is in the group too.
+                head = parent
             return Form((first, *self.items(node.items[1:], head)), node.pos)
         return node
 
@@ -452,7 +470,9 @@ class _Rewriter:
         froms = [k for k, a in enumerate(form.items) if _head(a) == "from"]
         if not froms:
             return form
-        if len(froms) > 1 or len(form.items[froms[0]].items) != 2 or len(form.items) < 2:
+        if froms[0] == 1:
+            raise CompileError("a move takes a target", form.pos, rules=("form-template",))
+        if len(froms) > 1 or len(form.items[froms[0]].items) != 2:
             raise CompileError(
                 "a move has at most one (from F)", form.pos, rules=("sugar-rewrites",)
             )
@@ -502,21 +522,48 @@ class _Rewriter:
             return form
         return Form((*form.items[:3], *args, _form(form.pos, "in-order", *body)), form.pos)
 
+    def sugar_var(self, form: Form) -> Node:
+        """(var NAME TYPE VALUE) as ((var-type TYPE) NAME VALUE), the shape of every other
+        variable."""
+        if len(form.items) < 3:
+            raise CompileError(
+                "a variable that holds an object is (var NAME TYPE VALUE)",
+                form.pos,
+                rules=("variables",),
+            )
+        name, held, *rest = form.items[1:]
+        return _form(form.pos, _form(held.pos, "var-type", held), name, *rest)
+
     def sugar_palette(self, form: Form) -> Node:
         pos = form.pos
         if len(form.items) < 2:
             raise CompileError("a palette takes a name", pos, rules=("sugar-rewrites",))
-        colors = []
-        for item in form.items[2:]:
-            if _head(item) == "doc":
-                colors.append(item)
-                continue
-            if not (isinstance(item, Form) and len(item.items) == 2 and _plain(item.items[0])):
+
+        def colors(items) -> list[Node]:
+            out = []
+            for item in items:
+                head = _head(item)
+                if head == "doc":
+                    out.append(item)
+                elif head == "let" and len(item.items) > 1:
+                    out.append(Form((*item.items[:2], *colors(item.items[2:])), item.pos))
+                elif head == "foreach" and len(item.items) > 2:
+                    # (foreach NAME LIST ITEM…), or (foreach ((NAME LIST) …) ITEM…).
+                    k = 2 if isinstance(item.items[1], Form) else 3
+                    out.append(Form((*item.items[:k], *colors(item.items[k:])), item.pos))
+                else:
+                    out.append(color(item))
+            return out
+
+        def color(item: Node) -> Node:
+            named = isinstance(item, Form) and len(item.items) == 2
+            if not named or not (_plain(item.items[0]) or _head(item.items[0]) == "name"):
                 raise CompileError(
                     "each item of a palette is (NAME COLOR)", item.pos, rules=("sugar-rewrites",)
                 )
-            colors.append(_form(item.pos, "color", *item.items))
-        return _form(pos, "record", form.items[1], *colors)
+            return _form(item.pos, "color", *item.items)
+
+        return _form(pos, "record", form.items[1], *colors(form.items[2:]))
 
     def sugar_parametric(self, form: Form) -> Node:
         pos = form.pos

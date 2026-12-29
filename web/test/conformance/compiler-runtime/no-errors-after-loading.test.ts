@@ -15,11 +15,11 @@ describe("rule no-errors-after-loading: nothing fails once the model is loaded",
     expect(v("x")).toBe(1);
   });
 
-  it.fails("a deep chain of calls (mtp-ydd4.7.15: a call too deep throws RangeError)", () => {
-    const [rt, v] = live(`(int n 1 (>= 0) (<= 100000))
+  it("the deepest chain of calls that the compiler accepts", () => {
+    const [rt, v] = live(`(int n 1 (>= 0) (<= 255))
 (func[int] down ((int m)) (if (<= m 0) 0 (+ 1 (down (- m 1)))))
 (int d (down n))`);
-    rt.write(rt.id("n"), null, 100000);
-    expect(() => v("d")).not.toThrow();
+    rt.write(rt.id("n"), null, 255);
+    expect(v("d")).toBe(255);
   });
 });

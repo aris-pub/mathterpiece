@@ -14,12 +14,12 @@ describe("a namespace given to a function through an interface", () => {
     expect(rt.value(rt.id("c"), "fill")).toBe("#e8e4d8ff");
   });
 
-  // mtp-dliq: a color returned by a function is no longer a token.
-  it.fails("keeps a color read through it a token", () => {
+  // Rule page-custom-properties (docs/spec/page-interface.md) lists no property for a color.
+  it("draws a color read through it as its value, with no custom property of the page", () => {
     const rt = load("interface");
-    expect(paintCss(rt, rt.id("c"), "fill")).toBe("var(--mtp-day-ink, #1f2a44ff)");
+    expect(paintCss(rt, rt.id("c"), "fill")).toBe("#1f2a44ff");
     rt.write(rt.id("dark"), null, true);
-    expect(paintCss(rt, rt.id("c"), "fill")).toBe("var(--mtp-night-ink, #e8e4d8ff)");
+    expect(paintCss(rt, rt.id("c"), "fill")).toBe("#e8e4d8ff");
   });
 });
 

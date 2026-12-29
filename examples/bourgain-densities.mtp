@@ -68,7 +68,7 @@
     (let ((half (floor (/ n 2))))
       (lower (best-in LL a step half)
              (best-in LL (max 0 (+ a (* step half))) step (- n half))))))
-(func best ((real LL))
+(func best (((real (>= 0) (<= 12)) LL))
   (let ((coarse (best-in LL 0.3 0.05 (+ 15 (* 20 (round LL))))))
     (best-in LL (max 0 (- (or? coarse[1] 1) 0.05)) 0.005 21)))
 ; Only the tour shows the best density, and only at 4, 6, 8 and 10 levels.

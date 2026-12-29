@@ -16,6 +16,8 @@ from mathterpiece.middle import numbers as num
 from mathterpiece.middle.evaluate import ObjectValue
 from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
 from mathterpiece.middle.types import (
+    COLOR,
+    COMPLEX,
     NONE,
     POINT,
     UNKNOWN,
@@ -66,6 +68,14 @@ GROUP_OWN = frozenset(
         "align",
     }
 )
+# The parts of a primitive that a writer may write to by a label (docs/spec/data-model.md).
+VALUE_PARTS = {
+    POINT: ("x", "y", "mod", "arg"),
+    COMPLEX: ("re", "im", "mod", "arg"),
+    COLOR: ("r", "g", "b", "a"),
+}
+# The forms that make a value, which no container holds.
+MADE_VALUES = frozenset({"list-of", "point-of", "color-of", "rec"})
 LITERALS = (IntLit, RatioLit, RealLit, ComplexLit, StrLit, BoolLit, ColorLit, NoneLit)
 SHAPES = frozenset(
     """circle rect ellipse line triangle polyline polygon bezier arc ring text group row
@@ -88,7 +98,6 @@ JUMPERS = frozenset(
 # The controls whose body holds options beside guards (Rule select-options).
 SELECTS = frozenset({"select", "multi-select"})
 GUARD_OPS = frozenset({"<", "<=", ">", ">="})
-VALUE_LABELS = frozenset({"to", "duration", "ease", "path", "lag", "doc", "like"})
 
 
 # The most copies of a foreach that are compared with each other in a movement group.
@@ -438,27 +447,29 @@ class _Writers:
                 d = self.decls.get(n.decl)
                 if d is not None and d.kind in ("variable", "instance", *SHAPES):
                     out.add(("v", n.decl))
-            if _label(n) == "." and len(n.items) == 3 and isinstance(n.items[1], Ref):
-                key, part = n.items[1].decl, n.items[2]
-                if isinstance(part, StrLit):
-                    for label in _parts(part.value):
+            if _label(n) == "." and len(n.items) == 3 and isinstance(n.items[2], StrLit):
+                key = self.shape_named(n.items[1])
+                if key is not None:
+                    for label in _parts(n.items[2].value):
                         out.add(("a", key, label))
-            if (
-                _label(n) == "."
-                and len(n.items) == 3
-                and isinstance(n.items[2], StrLit)
-                and _label(n.items[1]) == "."
-                and isinstance(n.items[1].items[1], Ref)
-                and isinstance(n.items[1].items[2], IntLit)
-            ):
-                # g[k].r: the r of member k of g, when k is known.
-                members = self.children.get(n.items[1].items[1].decl, [])
-                k = n.items[1].items[2].value
-                if -len(members) <= k < len(members):
-                    label = n.items[2].value
-                    for one in _parts(label):
-                        out.add(("a", members[k], one))
         return out
+
+    def shape_named(self, node: Node):
+        """The key of what a name stands for, or of a member read by its name or by a known index,
+        as g.c and g[0], and None for any other expression."""
+        if isinstance(node, Ref):
+            return node.decl
+        if _label(node) != "." or len(node.items) != 3:
+            return None
+        members = self.children.get(self.shape_named(node.items[1]), [])
+        part = node.items[2]
+        if isinstance(part, IntLit):
+            k = part.value
+            return members[k] if -len(members) <= k < len(members) else None
+        if isinstance(part, StrLit):
+            named = (m for m in members if m in self.decls and self.decls[m].text == part.value)
+            return next(named, None)
+        return None
 
     def status_of(self, value: Node, conditions, env: dict | None = None) -> str:
         """Whether a container with this expression is free, bound or const (Rule variables). env
@@ -467,6 +478,8 @@ class _Writers:
         if any(_label(c) == "const" for c in conditions) or _label(value) == "const":
             return "const"
         if _label(value) == "free" or isinstance(value, LITERALS):
+            return "free"
+        if self.prover is not None and self.prover.only_names_objects(value):
             return "free"
         reads = self.all_reads(value, set())
         if not reads:
@@ -752,6 +765,8 @@ class _Writers:
                 # variables whose values are their arguments (Rule motif-shapes).
                 kind = "instance"
         key = self.key_of(node)
+        if _label(node) == "scene" and key is not None:
+            self.children[key] = [y for x in node.items[2:] for y in _shapes_in(x)]
         if kind is not None and key is not None:
             self.kinds[key] = kind
             self.nodes[key] = node
@@ -778,6 +793,10 @@ class _Writers:
                     and isinstance(x.items[0], Name)
                     and label not in ("let", "foreach", "exists-when", "defaults", "like")
                 ):
+                    if label == "clip":
+                        # The shape of a clip has containers of its own, and is no member that takes
+                        # the defaults of the collection (Rule clips).
+                        self.collect(x.items[1], {})
                     container = ("a", key, label)
                     self.status[container] = self.status_of(x.items[1], ())
                     if kind == "instance" and label in self.const_labels(head.decl):
@@ -973,7 +992,7 @@ class _Writers:
             if c in stack:
                 self.fail(
                     f"the attribute {c[2]} of a shape reads itself through its other attributes",
-                    Form(()),
+                    self.nodes[key],
                     rules=("no-dependency-cycles",),
                 )
             if seen.get(c) == 1:
@@ -992,6 +1011,9 @@ class _Writers:
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
+        if label == "interface":
+            # Its items (T A) may name the type of a control.
+            return
         if label in WRITERS:
             self.writer(node, label)
             return
@@ -1206,6 +1228,15 @@ class _Writers:
             self.writer_copy(node, kind)
         self.copy = {}
 
+    def jumper_target(self, x: Node, node: Form, stand_in: bool) -> None:
+        """A target of a jumper. A select with an option none writes none to it."""
+        containers = self.target(x, node, stand_in)
+        if _label(node) in SELECTS and any(
+            _label(o) == "opt" and len(o.items) > 1 and self.none_end(o.items[1], {})
+            for o in _walk(node)
+        ):
+            self.none_written |= set(containers)
+
     def writer_copy(self, node: Form, kind: str) -> None:
         stand_in = kind in STAND_INS
         for use in self.uses(node):
@@ -1236,6 +1267,10 @@ class _Writers:
             elif self.is_use(x):
                 self.use_targets(x, {}, stand_in)
                 self.timeline(x, {}, stand_in)
+            elif kind in JUMPERS and not targets and x is node.items[2]:
+                # A call, or another expression that is not the name of a container.
+                targets.append(x)
+                self.jumper_target(x, node, stand_in)
             elif isinstance(x, Form) and isinstance(x.items[0], Ref) and kind in WRITERS:
                 # A guard must be one of the four comparisons (Rule writer-guards).
                 if (
@@ -1250,14 +1285,11 @@ class _Writers:
                         )
             elif label in ("move", "with-lag", "if"):
                 self.timeline(x, {}, stand_in)
-            elif kind in JUMPERS and (isinstance(x, Ref) or label == "." or self.keys_read(x)):
-                containers = self.target(x, node, stand_in)
+            elif kind in JUMPERS and (
+                isinstance(x, (Ref, *LITERALS)) or label == "." or self.keys_read(x)
+            ):
                 targets.append(x)
-                if kind in SELECTS and any(
-                    _label(o) == "opt" and len(o.items) > 1 and self.none_end(o.items[1], {})
-                    for o in _walk(node)
-                ):
-                    self.none_written |= set(containers)
+                self.jumper_target(x, node, stand_in)
         if guards:
             written: list = []
             self.written_by(node, {}, each=written)
@@ -1609,15 +1641,15 @@ class _Writers:
                     result = self.timeline(
                         m, inner if _label(m) != "with-lag" else {}, stand_in, args
                     )
-                    found[here] = self.in_each_copy(result, names)
+                    own = _named(m.items[1:], "lag") if isinstance(m, Form) else None
+                    own = own or inner.get("lag")
+                    lag = Fraction(1, 2) if own is None else self.time(own.items[1], args)
+                    found[here] = (self.in_each_copy(result, names), lag)
                 finally:
                     self.copy = outside
-            result = found[here]
+            result, lag = found[here]
             if names is None:
                 continue
-            own = _named(m.items[1:], "lag") if isinstance(m, Form) else None
-            own = own or inner.get("lag")
-            lag = Fraction(1, 2) if own is None else self.time(own.items[1], args)
             if result is None or lag is None:
                 known = False
             if not known or not starts:
@@ -1667,7 +1699,7 @@ class _Writers:
             return None
         given = _named(previous.items[2:], "duration") or inner.get("duration")
         to = _named(previous.items[2:], "to")
-        if to is None or given is not None and _known(given.items[1]) != 0:
+        if to is None or given is not None and self.time(given.items[1], {}) != 0:
             return None
         return m, to.items[1]
 
@@ -2068,6 +2100,16 @@ class _Writers:
         t = self.prover.types.get(key) if self.prover is not None else None
         return t is not None and without_none(t) == POINT
 
+    def value_part(self, node: Node, label: str) -> bool:
+        """Whether a label chooses a part of the point, the complex number or the color that a node
+        holds, which is no container of its own."""
+        if label in ("x", "y") and (self.prover is None or self.holds_items(node)):
+            return True
+        if self.prover is None:
+            return False
+        t = base(without_none(self.prover.type_of_node(node)))
+        return label in VALUE_PARTS.get(t, ())
+
     def holds_items(self, node: Node) -> bool:
         """Whether a node holds a point or a list, whose items a writer may write to."""
         return self.held_kind(node) is not None
@@ -2115,6 +2157,12 @@ class _Writers:
         if _label(node) == "." and len(node.items) == 3:
             whole, part = node.items[1], node.items[2]
             self.no_font_target(node)
+            if isinstance(whole, LITERALS) or _label(whole) in MADE_VALUES:
+                self.fail(
+                    "a value that no container holds cannot be written to",
+                    whole,
+                    rules=("writable-targets",),
+                )
             if self.drawn_whole(whole):
                 self.fail(
                     "an object whose attribute is written to must be known when compiling",
@@ -2157,7 +2205,8 @@ class _Writers:
             if isinstance(whole, Ref) and whole.decl in args and self.prover is not None:
                 self.prover.no_drawn_name(args[whole.decl], "the target of a movement")
             self.free_field(node, stand_in)
-            if part.value in ("x", "y") and self.field_of(whole) is not None:
+            in_value = self.value_part(whole, part.value)
+            if in_value and self.field_of(whole) is not None:
                 # The x or the y of a field is a part of the field, as for a variable (Rule
                 # target-containers).
                 return self.target(whole, at, stand_in, args)
@@ -2181,7 +2230,7 @@ class _Writers:
                 # A member of a group, a shape of the body of a motif or a name of a let.
                 around = self.motifs_around(whole, args)
                 return [(*c, around) for c in out] if around else out
-            if (self.is_variable(whole) or self.keys_read(whole)) and part.value in ("x", "y"):
+            if (self.is_variable(whole) or self.keys_read(whole)) and in_value:
                 # The x or the y of a point variable is a part of that variable, written with the
                 # coordinate that coordinate() gives (Rule target-containers).
                 return self.target(whole, at, stand_in)
@@ -2189,12 +2238,15 @@ class _Writers:
                 # An attribute of a shape that a binding names, as d.value in a foreach over
                 # shapes: its container is known only after the expand step.
                 return [("a", whole.decl, part.value)]
-            if part.value in ("x", "y") and _label(whole) == "." and self.holds_items(whole):
+            if in_value and _label(whole) == ".":
                 # The x or the y of a point that an attribute holds is a part of that attribute,
                 # written with the coordinate that coordinate() gives (Rule target-containers).
                 return self.target(whole, at, stand_in, args)
             return []
-        if isinstance(node, Form) and _label(node) != "name":
+        if isinstance(node, NoneLit):
+            # A movement to none is a wait.
+            return []
+        if isinstance(node, LITERALS) or isinstance(node, Form) and _label(node) != "name":
             self.fail(
                 "the target of a writer is a name or a qualified name",
                 node,
@@ -2718,12 +2770,17 @@ class _Writers:
 
         node = _replaced(node, args)
         known = _known(node)
-        if known is not None or not self.symbolic:
+        if known is not None or self.prover is None:
             return known
         v = self.prover.known(node)
+        if v is NOT_KNOWN and self.copy:
+            # It reads the name of a foreach around the member, which has a value in this copy.
+            v = self.prover.evaluate_in(node, self.prover.with_lets(node, self.copy))
         if v is not NOT_KNOWN:
             plain = isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
             return Fraction(v) if plain else None
+        if not self.symbolic:
+            return None
         try:
             r = _rng(self.prover.type_of_node(node))
         except CompileError:

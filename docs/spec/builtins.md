@@ -181,13 +181,6 @@ So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(si
 to 1, and the range of `(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`. `(sqrt j)` is
 a `real` whose range is 1 to 3, with `(real j 4 (>= 1) (<= 9))`. `(lerp 0 10 2)` is 10.
 
-:::{admonition} Code differs
-:class: note
-`(list[real] v (lerp xs ys 0.5))` compiles for two free lists `xs` and `ys` whose lengths may
-differ, though the call may evaluate to `none` ({numref}`expressions-that-evaluate-to-none`). Bead
-mtp-ydd4.7.110.
-:::
-
 ## Angles
 
 This rule exists to list the trigonometric functions, in radians and in degrees.
@@ -483,11 +476,6 @@ So `(max g.r)` is the largest radius of the members of a group `g`, and
 `(min ps (key (fn p (dist p q))))` is the point of `ps` nearest to `q`. `(min 1+2i 3)` is a compile
 error, since complex numbers have no order.
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts `(min 1+2i 3)`, with the type `complex`. Bead mtp-ydd4.7.129.
-:::
-
 This rule exists so that the {term}`prover` can work out the ranges of the parameters of a function
 that is passed to a built-in function.
 
@@ -508,13 +496,6 @@ includes `none`.
 
 So `(min ps (key (fn ((real p)) (/ 1 p))))` is a compile error, and
 `(min ps (key (fn ((real p)) (or? (/ 1 p) 0))))` compiles.
-
-:::{admonition} Code differs
-:class: note
-The compiler cites {numref}`list-function-parameter-ranges` in this error, and
-{numref}`operators` in the errors of {numref}`list-arithmetic` (mathterpiece/middle/prove.py). Bead
-mtp-ydd4.7.129.
-:::
 
 This rule exists to state which calls of built-in functions evaluate to lists of a known length.
 
@@ -572,13 +553,6 @@ it, divided by N. A call of `steps` whose N or P is not known when compiling is 
 ````
 
 So `(steps 1 (at 0.5))` is 0 before the time 0.5 and 1 from 0.5 on.
-
-:::{admonition} Code differs
-:class: note
-A call of `steps` that is not the ease of a movement compiles with an N that is not known when
-compiling, or that is not an int: `(real w ((steps n) 0.5))` with `(real n 2)`. Bead
-mtp-ydd4.7.110.
-:::
 
 ## Constants
 

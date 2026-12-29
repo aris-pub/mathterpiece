@@ -9,6 +9,7 @@ from ._shared import (
     pytest,
     rejected,
     rule,
+    same_meaning,
     value,
 )
 
@@ -49,9 +50,9 @@ class TestBodyLetForeach:
     def test_a_function_in_a_let_called_on_a_free_variable(self):
         m = accepted(
             "(let ((k 2)) (func f ((real x k)) (* k x)))"
-            " (real x 1 (>= 0) (<= 3)) (real v (f x)) (real w (f))"
+            " (func probe (((real (>= 0) (<= 6)) y)) y)"
+            " (real x 1 (>= 0) (<= 3)) (real v (probe (f x))) (real w (f))"
         )
-        assert m.get("v").value.expr.range == (0, 6)
         assert m.get("w").value.value == 4
 
     def test_a_foreach_holds_no_function(self):
@@ -170,7 +171,7 @@ class TestBodyLetForeach:
         src = "(real k 0) (scene s (circle c (r 1)) (circle d (r 1)))"
         d = mtpc(src + " (canvas v s (on-click (let ((q d)) q) (move k (to 1))))")
         (listener,) = [o for o in d["objects"] if o["kind"] == "on-click"]
-        assert d["objects"][listener["shape"]]["name"] == "d"
+        assert d["objects"][listener["source"]]["name"] == "d"
 
     def test_never_in_the_body_of_a_function(self):
         rejected("(func f ((real x)) (let ((k 2)) (real a k)))")
@@ -195,7 +196,7 @@ class TestBodyLetForeach:
     @pytest.mark.parametrize(
         "src",
         [
-            "(real k 0) (animation a () (foreach i 2 (move k (to i) (duration 1))))",
+            "(real k 0) (animation a () (in-order (foreach i 2 (move k (to i) (duration 1)))))",
             "(real k 0) (button b (in-order (foreach i 2 (move k (to i) (duration 1)))))",
             "(scene s (circle c (r 1)) (circle d (r 1))) (canvas v (foreach x {c d} x))",
             "(scene s (circle c (r 1))) (canvas v s (let ((k 2)) (foreach x {c} x)))",
@@ -230,7 +231,7 @@ class TestBodyLetForeach:
 
     def test_the_type_of_a_variable_holds_the_conditions_in_a_foreach(self):
         d = mtpc("(int n 2 (foreach k {2} (>= k)) (let ((m 5)) (<= m)))")
-        assert d["objects"][0]["type"]["constraints"] == [[">=", 2], ["<=", 5]]
+        assert d["objects"][0]["value"]["type"]["conditions"] == [[">=", 2], ["<=", 5]]
 
     @pytest.mark.parametrize(
         "body", ["(foreach i {0 2} (>= k i))", "(foreach i {0 2} (let ((j i)) (>= k j)))"]
@@ -238,8 +239,8 @@ class TestBodyLetForeach:
     def test_the_guards_in_a_foreach_count(self, body):
         d = mtpc(f"(real k 1) (slider sl k (from 0) (to 1) {body})")
         (slider,) = [o for o in d["objects"] if o["kind"] == "slider"]
-        assert [c["limit"]["free"] for c in slider["conditions"]] == [0, 2]
-        assert all(c["target"] == [0, None] and c["op"] == ">=" for c in slider["conditions"])
+        assert [c["limit"][2] for c in slider["guards"]] == [0, 2]
+        assert all(c["container"] == [0, None] and c["op"] == ">=" for c in slider["guards"])
 
     def test_a_guard_in_a_foreach_over_shapes(self):
         d = mtpc(
@@ -247,7 +248,7 @@ class TestBodyLetForeach:
             " (jump b.r 2)) (foreach c {a b} (<= c.r 5)))"
         )
         (button,) = [o for o in d["objects"] if o["kind"] == "button"]
-        assert [c["target"] for c in button["conditions"]] == [
+        assert [c["container"] for c in button["guards"]] == [
             [d["names"]["a"], "r"],
             [d["names"]["b"], "r"],
         ]
@@ -257,7 +258,7 @@ class TestBodyLetForeach:
             "(real k 0) (foreach i 3 (button @'b-{i}' (move k (to 1)) (foreach j i (<= k j))))"
         )
         limits = {
-            o["name"]: [c["limit"]["free"] for c in o["conditions"]]
+            o["name"]: [c["limit"][2] for c in o["guards"]]
             for o in d["objects"]
             if o["kind"] == "button"
         }
@@ -277,3 +278,37 @@ class TestBodyLetForeach:
 
     def test_an_exists_when_names_a_shape_declared_before_it(self):
         compile_error("(scene s (group g (exists-when c true) (circle|none c (r 1))))")
+
+
+@rule("body-let-foreach")
+class TestLetAndForeachInOtherBodies:
+    def test_in_a_palette(self):
+        same_meaning("(palette p (let ((k #'red')) (a k)))", "(palette p (a #'red'))")
+        same_meaning(
+            "(palette p (foreach n {'a' 'b'} (@'c-{n}' #'red'))) (color c p.c-b)",
+            "(palette p (c-a #'red') (c-b #'red')) (color c p.c-b)",
+        )
+
+    def test_in_a_record(self):
+        same_meaning(
+            "(record r (let ((k 2)) (real a k) (real b (* 2 k)))) (real v r.b)",
+            "(record r (real a 2) (real b 4)) (real v r.b)",
+        )
+        same_meaning(
+            "(record r (foreach n 3 (real @'x-{n}' n))) (real v r.x-2)",
+            "(record r (real x-0 0) (real x-1 1) (real x-2 2)) (real v r.x-2)",
+        )
+
+    def test_in_an_interface(self):
+        src = "(interface i (foreach n {'a' 'b'} (real @'c-{n}')))"
+        src += " (record r (real c-a 1) (real c-b 2)) (func[real] f ((i o)) (+ o.c-a o.c-b))"
+        accepted(src + " (real v (f r))")
+        compile_error(src.replace("(real c-b 2)", "") + " (real v (f r))")
+
+    def test_in_the_defaults_of_a_group(self):
+        m = accepted(
+            "(scene s (group g (defaults (let ((k 2)) (stroke-width k) (opacity (/ k 4))))"
+            " (circle c)))"
+        )
+        assert m.get("c").attrs["stroke-width"].value == 2
+        assert m.get("c").attrs["opacity"].value == 0.5

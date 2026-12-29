@@ -1,4 +1,5 @@
 // Conformance tests of the rule text-field (docs/spec/controls.md).
+import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import type { Type } from "../../../src/doc.ts";
 import { compile } from "../compile.ts";
@@ -17,7 +18,7 @@ describe("rule text-field: a text field writes its string when committed", () =>
     const model = field();
     expect(box().value).toBe("circle");
     expect(box().type).toBe("text");
-    model.runtime!.write(0, null, "ellipse");
+    runtimeOf(model)!.write(0, null, "ellipse");
     expect(box().value).toBe("ellipse");
   });
 
@@ -36,7 +37,7 @@ describe("rule text-field: a text field writes its string when committed", () =>
   it("keeps what the reader types while another writer changes the target", () => {
     const model = field();
     typeInto(box(), "squ");
-    model.runtime!.write(0, null, "ellipse");
+    runtimeOf(model)!.write(0, null, "ellipse");
     expect(box().value).toBe("squ");
   });
 
@@ -55,7 +56,7 @@ describe("rule text-field: a text field whose target stands for several containe
   function spread(aligns: [string, string]) {
     const texts = `(text a 'x' (halign '${aligns[0]}')) (text b 'y' (halign '${aligns[1]}'))`;
     const model = page(`<mtp-text-field model="m" name="t"></mtp-text-field>`, compile(`(scene sc (group g ${texts})) (text-field t g.halign)`));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     return { rt, aligns: () => ["a", "b"].map((n) => rt.value(rt.id(n), "halign")) };
   }
 

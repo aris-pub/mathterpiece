@@ -8,7 +8,7 @@
 ; expect at-anchor [12,0]
 ; write c.r 2
 ; expect top-c [1,4]
-; write g.translate [20,0]
+; write g.shift [20,0]
 ; expect below-g [20,-2.5]
 (motif tag (((real (>= 0)) w 2))
   (rect box (width w) (height 1))

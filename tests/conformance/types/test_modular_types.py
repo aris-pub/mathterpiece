@@ -39,13 +39,13 @@ class TestModularTypes:
             " (scene s (mark m1 (q 400)) (mark m2 (q a)) (mark m3 (q free@a)) (mark2 m4))"
         )
         d = mtpc(src)
-        read = ["read", "real", 0, None, None]
+        read = ["read", "real", 0, None]
         assert obj(d, "m1")["attrs"]["q"]["free"] == 40
-        assert obj(d, "m2")["attrs"]["q"]["bound"] == ["wrap", "real", read, 0, 360]
-        assert obj(d, "m3")["attrs"]["q"]["start"] == ["wrap", "real", read, 0, 360]
+        assert obj(d, "m2")["attrs"]["q"]["bound"][::2] == ["wrap", read]
+        assert obj(d, "m3")["attrs"]["q"]["free-from"][::2] == ["wrap", read]
         assert obj(d, "m4")["attrs"]["q"]["free"] == 40
         assert obj(d, "m4.c")["attrs"]["rotate"]["free"] == 40
 
     def test_a_starting_value_known_only_while_drawing_is_brought_in(self):
-        start = obj(mtpc("(real a 400) (angle v free@a)"), "v")["value"]["start"]
-        assert start == ["wrap", "real", ["read", "real", 0, None, None], 0, 360]
+        start = obj(mtpc("(real a 400) (angle v free@a)"), "v")["value"]["free-from"]
+        assert start[::2] == ["wrap", ["read", "real", 0, None]]

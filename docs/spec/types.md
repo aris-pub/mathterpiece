@@ -96,12 +96,6 @@ is not inside `real`. `instant` is drawn inside `movement`, overlapping `movemen
 drawn, since it holds values from several boxes: the points and most shapes.
 ```
 
-:::{admonition} Code differs
-:class: note
-- `(curve b)` in a scene compiles, to the same shape as `(bezier b)`, so `curve` still names a
-  shape. Bead mtp-qnws.
-:::
-
 Which of these are primitives and which are objects is defined in {doc}`data-model`. A free
 variable of type `rand-seed` is a {term}`seed` ({numref}`seed-variable`).
 
@@ -389,14 +383,6 @@ wherever a `rect` is, `(bar b2 (width 2))` is a compile error, and so is
 `(variant bar ((real p 0) (real q 1)) (rect_ (width 0.8) (height (* 5 p))))`, since S does not
 read `q`. A square is a rect with one parameter:
 `(variant square ((real side 1 (>= 0))) (rect_ (width side) (height side)))`.
-
-:::{admonition} Code differs
-:class: note
-The compiler accepts a variant parameter that no attribute of its shape reads, as `q` in
-`(variant bar ((real p 0 (>= 0)) (real q 1)) (rect_ (width 0.8) (height (* 5 p))))`, and a
-parameter named like an attribute of the shape's type, as `width` in
-`(variant bar ((real width 1 (>= 0))) (rect_ (width width) (height 1)))`. Bead mtp-ydd4.7.61.
-:::
 
 ## Functions
 

@@ -56,17 +56,3 @@ export function ringPath(cx: number, cy: number, r: number, width: number, from:
   const back = ri === 0 ? "" : steps(cx, cy, ri, from + s, -s);
   return `${outer}L${point(at(cx, cy, ri, from + s))}${back}Z`;
 }
-
-/** The box around an arc (width null) or a ring, [x0, y0, x1, y1]: its ends, and wherever it
- * crosses one of the four directions along the axes. */
-export function arcBox(cx: number, cy: number, r: number, width: number | null, from: number, to: number): number[] | null {
-  const s = sweep(from, to);
-  if (s === 0) return null;
-  const [lo, hi] = s > 0 ? [from, from + s] : [from + s, from];
-  const radii = width === null ? [r] : [r, inner(r, width)];
-  const pts = radii.flatMap((q) => [at(cx, cy, q, lo), at(cx, cy, q, hi)]);
-  for (let k = Math.ceil(lo / 90); k * 90 <= hi; k++) pts.push(at(cx, cy, r, k * 90));
-  const xs = pts.map((p) => p[0]!);
-  const ys = pts.map((p) => p[1]!);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-}

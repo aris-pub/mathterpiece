@@ -7,7 +7,10 @@ NESTED = "(scene s (group g (circle a) (circle b)) (circle c))"
 
 def _member_lists(d: dict) -> list:
     """The members of the scene and of each group of a .mtpc, as lists of ids."""
-    return [o["members"] for o in d["objects"] if o["kind"] in ("scene", "group")]
+    return [o["members"] for o in d["objects"] if o["kind"] in COLLECTIONS]
+
+
+COLLECTIONS = ("scene", "group", "row", "column")
 
 
 @rule("members")
@@ -86,3 +89,11 @@ class TestMembers:
             compile_error(src + " (real v g[i].t)")
             compile_error(src + " (real v g[i].nothing)")
             accepted(src + " (canvas v s (foreach p g.members (on-click p (move p.t (to 'b')))))")
+
+
+@rule("members")
+class TestAShapeOfAMotif:
+    def test_it_has_no_members(self):
+        src = "(motif m () (circle c (r 1))) (scene s (m d1)) "
+        accepted(src + "(real v d1.c.r)")
+        compile_error(src + "(real v (. (. d1 0) 'r'))")

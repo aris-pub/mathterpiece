@@ -7,7 +7,7 @@ import pytest
 
 from mathterpiece.errors import CompileError
 
-from ..support import REJECTION, ROOT, accepted, compile_error, in_folder
+from ..support import REJECTION, ROOT, accepted, because, compile_error, in_folder
 
 rule = pytest.mark.rule
 
@@ -21,8 +21,9 @@ def _case_blind() -> bool:
 def rejected_in(folder: Path, files: dict[str, str], main: str) -> None:
     """Writes the files into the folder, and the rewrite or the prove step rejects main (Rule
     step-rejects-or-passes)."""
-    with pytest.raises(CompileError):
-        in_folder(folder, files, main, prove=True)
+    with pytest.raises(CompileError) as e:
+        in_folder(folder, files, main)
+    because(e.value)
 
 
 __all__ = [

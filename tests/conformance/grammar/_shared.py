@@ -29,6 +29,7 @@ from ..support import (
     name,
     obj,
     rejected,
+    same_meaning,
     syntax_error,
     value,
 )
@@ -48,6 +49,7 @@ def dot(x, y):
 
 __all__ = [
     "pytest",
+    "same_meaning",
     "field",
     "interp",
     "Amp",

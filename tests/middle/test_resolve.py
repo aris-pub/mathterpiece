@@ -194,9 +194,7 @@ class TestImports:
         return resolve(rewrite(parse(main)), path=path)
 
     def test_an_imported_name_refers_to_the_declaration_in_its_file(self, tmp_path):
-        r = self.files(
-            tmp_path, {"lib.mtp": "(real k const@3)"}, "(import lib k) (real v (* 2 k))"
-        )
+        r = self.files(tmp_path, {"lib.mtp": "(real k const@3)"}, "(import lib k) (real v (* 2 k))")
         assert r.decls[[x for x in refs(r.forms[1]) if x.text == "k"][0].decl].kind == "variable"
 
     def test_a_file_imported_whole_is_read_through_its_name(self, tmp_path):

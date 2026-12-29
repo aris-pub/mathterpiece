@@ -8,7 +8,7 @@
 ; expect x 1e150
 (real x 3)
 (animation forever () (in-order (rounds none) (move x (to 4) (duration 1))))
-(real|none d forever.duration)
-(bool known (some? forever.duration))
-(real shown (or? forever.duration 10))
-(real|none sum (+ x forever.duration))
+(real|none d (let ((m (forever))) m.duration))
+(bool known (let ((m (forever))) (some? m.duration)))
+(real shown (let ((m (forever))) (or? m.duration 10)))
+(real|none sum (let ((m (forever))) (+ x m.duration)))

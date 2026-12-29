@@ -1,7 +1,19 @@
 """Conformance tests of an if, a when or a cond whose branches are movements, written where a
 movement goes (Rules the-types, mtpc-movements and known-condition-takes-one-branch)."""
 
-from ._shared import K, accepted, button, compile_error, effect, moves, mtpc, pytest, rule, target
+from ._shared import (
+    K,
+    accepted,
+    button,
+    compile_error,
+    effect,
+    group,
+    moves,
+    mtpc,
+    pytest,
+    rule,
+    target,
+)
 
 GO = (
     "(animation go () (move k (to 1) (duration 1)))\n"
@@ -11,13 +23,9 @@ FREE = "(bool t true)\n" + GO
 KNOWN = "(bool t const@false)\n" + GO
 
 
-def ends(d: dict, step: list) -> list:
-    """The name and the attribute of the target of each move of a tree of steps, with its to."""
-    out = []
-    for m in moves(step):
-        to = d["objects"][m[2]]["to"]
-        out.append((*target(d, m), to.get("free")))
-    return out
+def ends(d: dict, movement: list) -> list:
+    """The name and the attribute of the target of each move of a movement, with its to."""
+    return [(*target(d, m), m["to"][2]) for m in moves(movement)]
 
 
 @rule("known-condition-takes-one-branch")
@@ -33,7 +41,7 @@ class TestATestKnownWhenCompiling:
 
     def test_in_a_movement_group(self):
         d = mtpc(button("(in-order (if t (go) (st)) (wait 1))", KNOWN))
-        assert effect(d)[0] == "in-order"
+        assert effect(d)[0] == "with-lag"
         assert ends(d, effect(d)) == [("k", None, 0)]
 
     def test_a_when_whose_test_is_true(self):
@@ -50,23 +58,23 @@ class TestATestKnownOnlyWhileDrawing:
         d = mtpc(button("(if t (go) (st))", FREE))
         step = effect(d)
         assert step[0] == "if"
-        assert "bound" in step[1]
-        assert ends(d, step[2]) == [("k", None, 1)]
-        assert ends(d, step[3]) == [("k", None, 0)]
+        assert step[2] == ["read", "bool", d["names"]["t"], None]
+        assert ends(d, step[3]) == [("k", None, 1)]
+        assert ends(d, step[4]) == [("k", None, 0)]
 
     def test_a_cond(self):
         d = mtpc(button("(cond (t (go)) ((> k 2) (st)) (else (move k (to 5) (duration 1))))", FREE))
         step = effect(d)
         assert step[0] == "if"
-        assert step[3][0] == "if"
+        assert step[4][0] == "if"
         assert ends(d, step) == [("k", None, 1), ("k", None, 0), ("k", None, 5)]
 
     def test_in_a_movement_group(self):
         d = mtpc(button("(in-order (if t (go) (st)) (wait 1))", FREE))
         step = effect(d)
-        assert step[0] == "in-order"
-        assert step[1][0] == "if"
-        assert step[2] == ["wait", 1]
+        first, second = group(step)["members"]
+        assert first[0] == "if"
+        assert second[2]["target"] is None and second[2]["duration"] == 1
 
     def test_the_defaults_of_the_group_reach_the_branches(self):
         d = mtpc(
@@ -74,7 +82,8 @@ class TestATestKnownOnlyWhileDrawing:
                 "(in-order (defaults (duration 2)) (if t (move k (to 1)) (move j (to 1))))", FREE
             )
         )
-        assert [m[3] for m in moves(effect(d))] == [2, 2]
+        assert group(effect(d))["defaults"]["duration"] == 2
+        assert [m["duration"] for m in moves(effect(d))] == [None, None]
 
     def test_a_when_whose_test_is_not_known(self):
         # (when t m) is (if t m none), and none is no movement (Rule mover-signatures).
@@ -84,7 +93,7 @@ class TestATestKnownOnlyWhileDrawing:
         scene = "(scene s (circle c (r 1)))\n"
         d = mtpc(f"{K}{FREE}{scene}(canvas v s (on-click c (if t (go) (st))))")
         listener = next(o for o in d["objects"] if o["kind"] == "on-click")
-        assert d["objects"][listener["animation"]]["steps"][0] == "if"
+        assert listener["movement"][0] == "if"
         compile_error(f"{K}{FREE}{scene}(canvas v s (on-click c (when t (go))))")
 
     def test_the_body_of_an_animation(self):
@@ -140,8 +149,8 @@ class TestTheTargetsOfBothBranches:
 class TestGuardsAndBranches:
     def test_a_guard_on_a_container_that_only_one_branch_writes(self):
         d = mtpc(button("(if t (go) (move j (to 9) (duration 1))) (<= j 5)", FREE))
-        (clamp,) = d["objects"][d["names"]["b"]]["conditions"]
-        assert d["objects"][clamp["target"][0]]["name"] == "j"
+        (clamp,) = d["objects"][d["names"]["b"]]["guards"]
+        assert d["objects"][clamp["container"][0]]["name"] == "j"
 
     def test_a_guard_on_a_container_that_no_branch_writes(self):
         compile_error(button("(if t (go) (st)) (<= j 5)", FREE))
@@ -152,4 +161,4 @@ class TestGuardsAndBranches:
     )
     def test_an_if_in_the_place_of_a_guard(self, guard):
         compile_error(button(f"(go) {guard}", FREE))
-        compile_error(f"{K}{FREE}(slider s k {guard})")
+        compile_error(f"{K}{FREE}(slider s k (from 0) (to 1) {guard})")

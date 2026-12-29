@@ -23,9 +23,7 @@ class TestBroadenedTypes:
         syntax_error(src)
 
     def test_an_intersection_is_a_type(self):
-        accepted(
-            "(func px ((shape&positioned p)) p.x) (scene s (circle c (r 1))) (real v (px c))"
-        )
+        accepted("(func px ((shape&positioned p)) p.x) (scene s (circle c (r 1))) (real v (px c))")
 
     def test_the_compiler_reads_it_as_a_type(self):
         m = accepted("(real|none k none)")

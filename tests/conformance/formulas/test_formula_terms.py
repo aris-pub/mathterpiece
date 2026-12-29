@@ -12,7 +12,7 @@ NAMES = st.lists(st.sampled_from(["a", "b", "top", "all", "x1", "gap"]), min_siz
 def terms(src: str, formula: str = "f") -> list[str]:
     """The names of the terms of a formula, in the order of its .mtpc."""
     d = mtpc(src)
-    return [d["objects"][i]["term"] for i in obj(d, formula)["members"]]
+    return [d["objects"][i]["name"] for i in obj(d, formula)["terms"]]
 
 
 @rule("formula-terms")
@@ -76,6 +76,5 @@ class TestFormulaTerms:
     def test_a_string_not_known_when_compiling_or_not_a_string(self, src):
         compile_error(src)
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.117: the .mtpc holds no such term")
     def test_a_string_read_from_a_const_variable_marks_its_terms(self):
         assert terms("(string t const@$'\\term{a}{x}') (formula f t)") == ["a"]

@@ -4,13 +4,12 @@ When the runtime reads each end is checked with the runtime. The compiler writes
 movement as an expression that the runtime reads when the movement starts, and never as the
 value of that expression when the page opens."""
 
-from ._shared import button, effect, ends, moves, mtpc, rule
+from .. import support
+from ._shared import button, effect, moves, mtpc, rule
 
 
-def reads(d: dict, step: list) -> list:
-    to = ends(d, step)["to"]
-    assert "bound" in to
-    return [d["objects"][i]["name"] for i, _ in to["deps"]]
+def reads(d: dict, step: dict) -> list:
+    return [d["objects"][i]["name"] for i, _ in support.reads(step["to"])]
 
 
 @rule("ends-read-at-start")

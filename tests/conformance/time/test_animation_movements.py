@@ -5,6 +5,7 @@ from ._shared import (
     button,
     compile_error,
     effect,
+    group,
     mtpc,
     pytest,
     rule,
@@ -24,7 +25,6 @@ class TestAnimationMovements:
     def test_a_parameter_with_no_argument_is_replaced_by_its_default(self):
         same_meaning(button("(pulse 2)", PULSE), button("(move k (to 1) (duration 2))", PULSE))
 
-    @pytest.mark.xfail(strict=True, reason="mtp-ydd4.7.110: (pulse) is a compile error")
     def test_a_parameter_with_no_default_and_no_argument_holds_the_default_of_its_type(self):
         same_meaning(button("(pulse)", PULSE), button("(pulse 0)", PULSE))
 
@@ -45,10 +45,8 @@ class TestAnimationMovements:
         compile_error(button("(slow (* 2 a))", "(real a 1) " + SLOW))
 
     def test_a_use_written_as_a_member_of_a_group_is_one_member(self):
-        steps = effect(mtpc(button("(in-order (pulse 2) (move j (to 1) (duration 1)))", PULSE)))
-        assert steps[0] == "in-order"
-        assert len(steps) == 3
-        assert steps[1][0] == "move"
+        movement = effect(mtpc(button("(in-order (pulse 2) (move j (to 1) (duration 1)))", PULSE)))
+        assert [m[0] for m in group(movement)["members"]] == ["move", "move"]
 
     def test_a_body_may_not_hold_a_use_of_its_own_animation(self):
         accepted(

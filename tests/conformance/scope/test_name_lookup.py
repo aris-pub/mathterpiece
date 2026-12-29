@@ -1,5 +1,6 @@
 """Conformance tests of the rule name-lookup (docs/spec/scope.md)."""
 
+from ..support import dependencies
 from ._shared import accepted, compile_error, free, mtpc, pytest, rule, value
 
 
@@ -31,7 +32,7 @@ class TestNameLookup:
 
     def test_the_parts_after_the_first_are_not_looked_up(self):
         m = accepted("(real r const@5) (scene s (circle p (r 1))) (real v p.r)")
-        assert (m.id("p"), "r") in m.get("v").value.deps
+        assert (m.id("p"), "r") in dependencies(m)
 
     @pytest.mark.parametrize(
         "src", ["(real v zz)", "(int v (rand-int 1 6))", "(int v (rand.rand-int 1 6))"]

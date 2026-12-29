@@ -4,6 +4,7 @@ from ._shared import (
     CompileError,
     accepted,
     compile_error,
+    moves,
     mtpc,
     pytest,
     rule,
@@ -85,9 +86,8 @@ class TestTargetsThatStandForSeveralContainers:
         attrs = d["objects"][c]["attrs"]
         assert attrs["shift-x"]["free"] == 0
         assert attrs["shift-y"]["free"] == 0
-        assert d["objects"][d["names"]["sl"]]["target"] == [c, "shift-x"]
-        (steps,) = [o["steps"] for o in d["objects"] if o["kind"] == "animation"]
-        assert steps[1] == [c, "shift"]
+        assert d["objects"][d["names"]["sl"]]["target"] == [[c, "shift-x"]]
+        assert [m["target"] for m in moves(d)] == [[[c, "shift"]]]
 
     def test_an_attribute_of_a_group_whose_members_are_all_free(self):
         accepted("(scene s (group g (circle a (r 1)) (circle d (r 2)))) " + button("g.r"))
@@ -384,9 +384,8 @@ CIRCLES = "(real a 1 (>= 0)) (scene s (foreach i 2 (circle @'c-{{i}}' (r {0}))))
 
 def written_to(d: dict) -> list:
     """The containers that the sliders and the movements of a document write to."""
-    out = [o["target"] for o in d["objects"] if o.get("target")]
-    out += [o["steps"][1] for o in d["objects"] if o.get("steps")]
-    return out
+    out = [ref for o in d["objects"] for ref in o.get("target", [])]
+    return out + [ref for m in moves(d) for ref in m["target"]]
 
 
 @rule("writable-targets")
@@ -710,7 +709,7 @@ class TestTargetsChosenByAForeachName:
         d = mtpc(NAMED + each_of(XY, src))
         (one, two) = (o for o in d["objects"] if o["kind"] == "slider")
         for o in (one, two):
-            assert [c["target"] for c in o["conditions"]] == [o["target"]]
+            assert [g["container"] for g in o["guards"]] == o["target"]
         assert one["target"] != two["target"]
 
     def test_a_member_chosen_by_the_name(self):
@@ -727,9 +726,8 @@ class TestTargetsChosenByAForeachName:
     def test_a_movement_group_with_a_foreach(self, src):
         moves = "(at-once " + each_of(XY, "(move (. {} k) (to 1))") + ")"
         d = mtpc(NAMED + src.replace("{}", moves.replace("{}", "a")))
-        (steps,) = [o["steps"] for o in d["objects"] if o.get("steps")]
         a = d["names"]["a"]
-        assert [x[1] for x in steps[1:]] == [[a, "x"], [a, "y"]]
+        assert written_to(d) == [[a, "x"], [a, "y"]]
         if "animation" in src:
             moves = moves.replace("'y'", "'r'").replace("{}", "c")
             refused(src.replace("{}", moves), "writable-targets")
@@ -940,8 +938,7 @@ class TestMovementsInAForeachOfAMovementGroup:
             " (button b (at-once (foreach i 2 (move @'v-{i}' (to 1)))))"
         )
         d = mtpc(src.replace("V", "0"))
-        (steps,) = [o["steps"] for o in d["objects"] if o.get("steps")]
-        assert [x[1] for x in steps[1:]] == [[d["names"][f"v-{i}"], None] for i in (0, 1)]
+        assert written_to(d) == [[d["names"][f"v-{i}"], None] for i in (0, 1)]
         refused_alone(src.replace("V", "const@0"), "writable-targets")
 
 
@@ -1032,7 +1029,7 @@ class TestTargetsChosenWhileDrawing:
         d = mtpc(self.MAYBE + "(slider q (. (if true b d) 'r') (from 0) (to 2))")
         (slider,) = [o for o in d["objects"] if o["kind"] == "slider"]
         (b,) = [i for i, o in enumerate(d["objects"]) if o.get("name") == "b"]
-        assert slider["target"] == [b, "r"]
+        assert slider["target"] == [[b, "r"]]
 
 
 @rule("writable-targets")
@@ -1123,7 +1120,7 @@ class TestWritersNamedByAShape:
         d = mtpc(self.SHAPES + src)
         for shape in "ae":
             control = d["objects"][d["names"][f"w-{shape}"]]
-            assert control["target"] == [d["names"][shape], "r"]
+            assert control["target"] == [[d["names"][shape], "r"]]
 
     def test_the_name_of_a_button(self):
         d = mtpc(self.SHAPES + "(foreach p {a e} (button @'w-{p.name}' (move p.r (to 1))))")
@@ -1229,8 +1226,8 @@ class TestTargetsThatMayBeNone:
         copies = "(foreach k n (real @'t-{k}' 0) (real @'u-{k}' 1)) "
         d = mtpc(COUNT + copies + "(range-slider q t-3 u-3 (from 0) (to 1))")
         (q,) = [o for o in d["objects"] if o["kind"] == "range-slider"]
-        assert q["low"] == [d["names"]["t-3"], None]
-        assert q["high"] == [d["names"]["u-3"], None]
+        assert q["low"] == [[d["names"]["t-3"], None]]
+        assert q["high"] == [[d["names"]["u-3"], None]]
 
     def test_a_movement(self):
         d = mtpc(COUNT + MAYBE_VARIABLES.replace("T", "real").replace("V", "0") + button("t-3"))
@@ -1413,7 +1410,7 @@ class TestOneItemOfAListOrAPoint:
         d = mtpc("(list[real] v {1 2 3}) " + button("v[-1]"))
         assert written_to(d) == [[d["names"]["v"], None, -1]]
 
-    @pytest.mark.parametrize("part, index", [(".x", 0), ("[0]", 0), (".y", 1), ("[1]", 1)])
+    @pytest.mark.parametrize("part, index", [(".x", "x"), ("[0]", "x"), (".y", "y"), ("[1]", "y")])
     def test_an_end_of_a_line_with_a_slider(self, part, index):
         d = mtpc(
             f"(scene s (line ln (from [0 0]) (to [1 1]))) (slider sl ln.from{part} (from 0) (to 1))"
@@ -1422,9 +1419,9 @@ class TestOneItemOfAListOrAPoint:
 
     def test_an_end_of_a_line_with_a_movement(self):
         d = mtpc("(scene s (line ln (from [0 0]) (to [1 1]))) " + button("ln.from.x", "1"))
-        assert written_to(d) == [[d["names"]["ln"], "from", 0]]
+        assert written_to(d) == [[d["names"]["ln"], "from", "x"]]
 
-    @pytest.mark.parametrize("part, index", [(".x", 0), ("[1]", 1)])
+    @pytest.mark.parametrize("part, index", [(".x", "x"), ("[1]", "y")])
     def test_a_point_variable(self, part, index):
         d = mtpc(f"(point p [0 0]) (slider sl p{part} (from 0) (to 1))")
         assert written_to(d) == [[d["names"]["p"], None, index]]
@@ -1435,8 +1432,7 @@ class TestOneItemOfAListOrAPoint:
             "(slider sl rr.xs[1] (from 0) (to 1)) " + button("rr.p.y")
         )
         xs, p = written_to(d)
-        assert xs[1:] == [None, 1] and p[1:] == [None, 1]
-        assert d["objects"][xs[0]]["kind"] == d["objects"][p[0]]["kind"] == "variable"
+        assert xs == [d["names"]["rr"], "xs", 1] and p == [d["names"]["rr"], "p", "y"]
 
     @pytest.mark.parametrize("part", [".x", "[1]"])
     def test_an_end_of_a_line_that_is_bound(self, part):
@@ -1459,7 +1455,7 @@ class TestOneItemOfAListOrAPoint:
             + button("ps[0].y")
         )
         ps = d["names"]["ps"]
-        assert written_to(d) == [[ps, None, 1, 0], [ps, None, 0, 1]]
+        assert written_to(d) == [[ps, None, 1, "x"], [ps, None, 0, "y"]]
 
     @pytest.mark.parametrize(
         "writer",
@@ -1477,3 +1473,18 @@ class TestOneItemOfAListOrAPoint:
 
     def test_a_value_of_another_type_for_an_item(self):
         refused_alone("(list[real] v {1 2 3}) (text-field tf v[0])", "form-types")
+
+
+@rule("writable-targets")
+class TestAValueAsATarget:
+    @pytest.mark.parametrize(
+        "writer",
+        [
+            "(button b (move 3 (to 1)))",
+            "(button b (jump 3 1))",
+            "(slider b 3 (from 0) (to 1))",
+            "(button b (jump (+ k 1) 1))",
+        ],
+    )
+    def test_a_target_is_a_name(self, writer):
+        compile_error(f"(real k 0) {writer}")

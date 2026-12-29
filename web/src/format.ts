@@ -41,24 +41,14 @@ function withPoint(digits: string, point: number, keepZero: boolean): string {
   return `${whole}.${frac}`;
 }
 
-// The exact decimal value of a finite double, as all its digits and where the point goes.
-function exactDigits(x: number): { digits: string; point: number } {
-  if (x === 0) return { digits: "0", point: 1 };
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, Math.abs(x));
-  const bits = view.getBigUint64(0);
-  const biased = Number((bits >> 52n) & 0x7ffn);
-  let mantissa = bits & ((1n << 52n) - 1n);
-  let exp: number;
-  if (biased === 0) {
-    exp = -1074;
-  } else {
-    mantissa |= 1n << 52n;
-    exp = biased - 1075;
-  }
-  if (exp >= 0) return { digits: (mantissa << BigInt(exp)).toString(), point: 0 };
-  const digits = (mantissa * 5n ** BigInt(-exp)).toString();
-  return { digits, point: -exp };
+// The shortest decimal that reads back as |x|, as its digits and how many of them come after the
+// point. A real is shown by it, and not by its exact binary value (docs/spec/evaluation.md, rule
+// rounding).
+function shortestDigits(x: number): { digits: string; point: number } {
+  const [mantissa = "0", exp] = Math.abs(x).toExponential().split("e");
+  const digits = mantissa.replace(".", "");
+  const point = digits.length - 1 - Number(exp);
+  return point >= 0 ? { digits, point } : { digits: digits + "0".repeat(-point), point: 0 };
 }
 
 // Rounds a digit string to `keep` digits, half to even, using the digits that follow.
@@ -78,9 +68,11 @@ function roundDigits(digits: string, keep: number): { digits: string; carry: boo
   return { digits: raised.padStart(keep, "0"), carry: false };
 }
 
-// |x| in fixed notation with `decimals` digits after the point.
-function fixed(x: number, decimals: number): string {
-  const { digits, point } = exactDigits(Math.abs(x));
+// |x| in fixed notation with `decimals` digits after the point, or |x| times 100 as a percentage.
+function fixed(x: number, decimals: number, percent = false): string {
+  const read = shortestDigits(x);
+  const point = Math.max(read.point - (percent ? 2 : 0), 0);
+  const digits = percent && read.point < 2 ? read.digits + "0".repeat(2 - read.point) : read.digits;
   const whole = Math.max(digits.length - point, 0);
   const padded = whole === 0 ? "0".repeat(point - digits.length) + digits : digits;
   const wholeDigits = Math.max(padded.length - point, 0);
@@ -102,7 +94,7 @@ function scientific(x: number, decimals: number, upper: boolean): string {
     mantissa = "0".repeat(decimals + 1);
     exp = 0;
   } else {
-    const { digits, point } = exactDigits(abs);
+    const { digits, point } = shortestDigits(abs);
     const lead = digits.replace(/^0+/, "");
     exp = digits.length - point - (digits.length - lead.length) - 1;
     const { digits: kept, carry } = roundDigits(lead, decimals + 1);
@@ -238,7 +230,7 @@ export function format(value: unknown, spec: string, kind: Kind): string {
     } else if (t === "e" || t === "E") {
       body = Number.isFinite(abs) ? scientific(abs, precision ?? 6, t === "E") : specialFloat(abs, t === "E");
     } else if (t === "%") {
-      body = `${fixed(abs * 100, precision ?? 6)}%`;
+      body = `${fixed(abs, precision ?? 6, true)}%`;
     } else if (t === "g" || t === "G") {
       body = general(abs, precision ?? 6, t === "G", Boolean(g.alt), false);
     } else {

@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 from mathterpiece.middle.compile import compile_forms as compile_model
-from mathterpiece.mtpc import write
+from mathterpiece.middle.contract import write
 from mathterpiece.parse import parse
 
 WEB = Path(__file__).parent.parent / "web"
@@ -44,7 +44,7 @@ def _bundle(file: str) -> str:
     if not sources:
         raise BuildError(f"the runtime's source is not in {WEB / 'src'}")
     # The runtime checks each .mtpc with a validator that its build writes from the schema.
-    schema = WEB.parent / "mathterpiece" / "mtpc-today.schema.json"
+    schema = WEB.parent / "docs" / "spec" / "mtpc.schema.json"
     sources += [schema] if schema.is_file() else []
     newest = max(p.stat().st_mtime for p in sources)
     if any(not b.exists() or b.stat().st_mtime < newest for b in built):

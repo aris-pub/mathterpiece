@@ -55,7 +55,7 @@ export function outlineOf(kind: string, v: (attr: string) => unknown): Outline {
       if (points.length < 2) return [];
       return [through(kind === "polygon" ? [...points, points[0]!] : points)];
     }
-    case "curve":
+    case "bezier":
       return [[{ bezier: [v("from") as Point, ...(v("controls") as Point[]), v("to") as Point] }]];
     case "arc": {
       const s = sweep(n("from"), n("to"));

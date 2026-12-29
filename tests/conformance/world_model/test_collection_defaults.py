@@ -33,7 +33,7 @@ class TestCollectionDefaults:
     def test_a_default_that_is_not_a_default_attribute_of_the_member(self):
         d = mtpc("(scene s (group g (defaults (stroke #'000000')) (text t 'a') (circle c)))")
         assert free(d, "t", "stroke") is None
-        assert free(d, "c", "stroke") == "#000000ff"
+        assert free(d, "c", "stroke") == [0, 0, 0, 1]
 
     def test_a_member_declared_with_a_motif(self):
         same_meaning(
@@ -50,9 +50,9 @@ class TestCollectionDefaults:
 
     def test_defaults_on_a_shape_declared_with_a_motif(self):
         d = mtpc(MOTIF + "(scene s (m mm (defaults (fill #'ff0000') (stroke #'000000'))))")
-        assert free(d, "mm.c", "fill") == "#ff0000ff"
-        assert free(d, "mm.d", "fill") == "#0000ffff"
-        assert free(d, "mm.e", "fill") == "#ff0000ff"
-        assert free(d, "mm.t", "fill") == "#ff0000ff"
-        assert free(d, "mm.c", "stroke") == "#000000ff"
+        assert free(d, "mm.c", "fill") == [1, 0, 0, 1]
+        assert free(d, "mm.d", "fill") == [0, 0, 1, 1]
+        assert free(d, "mm.e", "fill") == [1, 0, 0, 1]
+        assert free(d, "mm.t", "fill") == [1, 0, 0, 1]
+        assert free(d, "mm.c", "stroke") == [0, 0, 0, 1]
         assert free(d, "mm.t", "stroke") is None

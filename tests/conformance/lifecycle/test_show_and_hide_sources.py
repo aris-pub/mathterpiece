@@ -5,7 +5,7 @@ from ._shared import appear, mtpc, rule, shown
 
 
 def sources(d: dict, kind: str) -> list:
-    return [d["objects"][o["shape"]]["name"] for o in d["objects"] if o["kind"] == kind]
+    return [d["objects"][o["source"]]["name"] for o in d["objects"] if o["kind"] == kind]
 
 
 @rule("show-and-hide-sources")

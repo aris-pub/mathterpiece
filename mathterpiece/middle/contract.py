@@ -1,15 +1,16 @@
 """Writes a model as the .mtpc of docs/spec/compiled-format.md, the contract between the compiler
-and the runtime. mathterpiece/mtpc.py writes the older format from the same model, until the page
-runtime that reads it is replaced (mtp-ydd4.18, mtp-zmwi)."""
+and the runtime."""
 
 from __future__ import annotations
 
 import json
 import math
-import re
 from fractions import Fraction
 
+from mathterpiece import colors
 from mathterpiece import types as old
+from mathterpiece.middle import shown
+from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.model import Attribute, BuiltinRef, Expr, Model, Obj, ObjRef
 
@@ -38,7 +39,6 @@ SHAPES = frozenset(
     motif""".split()
 )
 MOVEMENT = old.Prim("movement")
-HEX = re.compile(r"#([0-9a-f]{8})")
 
 
 def write(model: Model) -> str:
@@ -73,7 +73,7 @@ class Contract:
         for i, obj in enumerate(self.model.objects):
             while moved and moved[0][1]["at"] <= i:
                 self.plan_movement(moved.pop(0)[0])
-            if obj.kind in ("transition", "animation") or self.is_font_part(obj):
+            if self.is_font_part(obj) or "unused" in obj.data:
                 continue
             if self.is_attribute(obj):
                 continue
@@ -82,7 +82,7 @@ class Contract:
         for key, _ in moved:
             self.plan_movement(key)
         for i, obj in enumerate(self.model.objects):
-            if self.is_attribute(obj):
+            if self.is_attribute(obj) and obj.parent in self.place:
                 assert obj.parent is not None
                 self.place[i] = (self.place[obj.parent][0], _last(obj.name))
 
@@ -110,6 +110,7 @@ class Contract:
         ]
         self.entries = written + self.entries
         self.write_classes()
+        shown.mark(self.entries, self.functions, self.types)
         return {
             "mtpc": SPEC_VERSION,
             "types": self.types,
@@ -142,6 +143,8 @@ class Contract:
         members = _members(t)
         if len(members) > 1:
             return ["union", *(self.t(m) for m in members)]
+        if members == [old.NONE]:
+            return "none"
         if isinstance(t, old.Prim):
             if t.name in ("rand-seed", "int"):
                 return "int"
@@ -320,10 +323,22 @@ class Contract:
                 for part, x in zip(FONT_TYPES, a, strict=True)
             }
             return self.typed("rec", old.FONT, ["font"], attrs)
+        if op == "rec":
+            attrs = {}
+            for label, part, x in a[0]:
+                written = self.expr(x)
+                const = _is_const(part) and written[0] in ("value", "object")
+                attrs[label] = {"type": self.t(part)}
+                attrs[label] |= (
+                    {"const": self.known_value(part, x, written)} if const else {"bound": written}
+                )
+            return self.typed("rec", t, self.record_classes(a[0]), attrs)
         if op in ("part", "member"):
             return self.expr(a[0]) if a[1] is None else self.part(t, a[0], a[1])
         if op == "spread":
             return self.typed("spread", t, self.expr(a[0]), a[1])
+        if op == "movement":
+            return self.movement(a[0])
         if op == "func":
             return self.function_value(t, a[0])
         if op == "builtinfunc":
@@ -379,14 +394,38 @@ class Contract:
 
     def container_ref(self, target: tuple) -> list:
         """A container, or a part of the value that it holds, as Rule mtpc-targets writes it."""
-        i, attr, *keys = target
+        i, attr, *_ = target
+        if attr is not None and attr not in self.model.objects[i].attrs:
+            i, attr = self.own_entry(i, attr)
+            target = (i, attr, *target[2:])
         place, own = self.place[i]
         kind = self.model.objects[i].kind
         if own is not None:
             attr = own
         elif kind == "text" and attr == "font":
             attr = "face"
-        return [place, attr, *keys]
+        return [place, attr, *self.keys(target)]
+
+    def own_entry(self, i: int, attr: str) -> tuple[int, str | None]:
+        """A variable that the body of an object declares and that has an entry of its own, since a
+        copy of a foreach that may be none holds it."""
+        for j, obj in enumerate(self.model.objects):
+            held = obj.kind == "variable" and obj.parent == i and obj.name is not None
+            if held and _last(obj.name) == attr and self.place.get(j, (0, ""))[1] is None:
+                return j, None
+        return i, attr
+
+    def keys(self, target: tuple) -> list:
+        """The keys of a part: x or y in a point, and the index of an item in a list."""
+        i, attr, *keys = target
+        held = self.model.objects[i].attrs.get("value" if attr is None else attr)
+        t = held.type if held is not None else old.POINT
+        out = []
+        for key in keys:
+            t = _core(t)
+            out.append("xy"[key] if t == old.POINT and isinstance(key, int) else key)
+            t = t.item if isinstance(t, old.ListT) else old.REAL
+        return out
 
     def point(self, t: old.Type, a: tuple) -> list:
         """A point made from its coordinates. The x and the y of one shape are read as one point,
@@ -465,6 +504,7 @@ class Contract:
             own["formula"] = self.expr(o.data["shown"])
         else:
             attrs, own, parent = self.writer(o)
+        attrs.pop("exists", None)
         exists = self.exists(o)
         if exists is not None:
             own["exists"] = exists
@@ -501,6 +541,16 @@ class Contract:
             if all(k in has and old.fits(_plain(has[k]), t) for k, t in wanted.items()):
                 out.append(name)
         return tuple(out)
+
+    def record_classes(self, attrs: tuple) -> list[str]:
+        """The classes of a (rec …): record, and the interfaces whose attributes it has."""
+        has = {label: t for label, t, _ in attrs}
+        fits = [
+            name
+            for name, wanted in self.model.interfaces.items()
+            if all(k in has and old.fits(_plain(has[k]), t) for k, t in wanted.items())
+        ]
+        return ["record", *fits]
 
     def exists(self, o: Obj) -> dict | None:
         for a in (o.attrs.get("exists"), o.data.get("copy-exists")):
@@ -545,7 +595,7 @@ class Contract:
     def shape(self, i: int, o: Obj, kind: str) -> tuple[dict, dict]:
         attrs = {}
         for label, a in o.attrs.items():
-            if label not in ("exists", "translate", "transform"):
+            if label != "exists":
                 name = "face" if kind == "text" and label == "font" else label
                 attrs[name] = self.container(a)
         own: dict = {}
@@ -577,7 +627,7 @@ class Contract:
     def term(self, i: int, o: Obj) -> tuple[dict, dict, int]:
         assert o.parent is not None
         formula = self.model.objects[o.parent]
-        marks = {m.name: m for m in _marks(formula.data["tex"])}
+        marks = {m.name: m for m in marks_of(formula.data["tex"])}
         attrs = {k: self.container(a) for k, a in o.attrs.items() if k not in ("exists", "tex")}
         attrs["tex"] = self.term_tex(formula, marks, o.data["term"])
         around = marks[o.data["term"]].around if o.data["term"] in marks else None
@@ -615,21 +665,19 @@ class Contract:
             if label in o.attrs:
                 attrs[label] = self.container(o.attrs[label])
         for label in FRAME:
-            a = o.data["frame"].get(label)
-            if a is None:
-                a = Attribute(old.REAL, 1 if label.startswith("scale") else 0)
-            attrs[label] = self.container(a)
+            attrs[label] = self.container(o.attrs[label])
         items = []
-        for shown in o.data["shows"]:
-            if isinstance(shown, int):
-                items.append(self.expr(Expr("obj", self.object_type(shown), (shown,))))
-            elif shown.expr is not None:
-                items.append(self.expr(shown.expr))
-            elif isinstance(shown.value, ObjRef):
-                j = shown.value.id
+        for x in o.data["shows"]:
+            if isinstance(x, int):
+                items.append(self.expr(Expr("obj", self.object_type(x), (x,))))
+            elif x.expr is not None:
+                items.append(self.expr(x.expr))
+            elif isinstance(x.value, ObjRef):
+                j = x.value.id
                 items.append(self.expr(Expr("obj", self.object_type(j), (j,))))
             else:
-                items.append(self.literal(shown.type, shown.value))
+                listed = old.ListT(old.ShapeT("shape"))
+                items.append(self.literal(listed if isinstance(x.value, list) else x.type, x.value))
         ends = [_number(o.attrs[z].value) for z in ("zoom-min", "zoom-max")]
         return attrs, {"items": items, "zoom": ends}
 
@@ -647,15 +695,9 @@ class Contract:
             own["priority"] = o.data.get("priority")
             own["guards"] = [self.guard(g) for g in o.data["conditions"]]
         if kind in CONTROLS:
-            attrs.update(
-                {
-                    k: self.container(a)
-                    for k, a in o.attrs.items()
-                    if not (k == "value" or k in ("playing", "step") and kind in MOVERS)
-                }
-            )
+            attrs.update({k: self.container(a) for k, a in o.attrs.items()})
             own["views"] = [self.place[v][0] for v in o.data.get("in") or ()]
-            own["canvases"] = [self.place[v][0] for v in o.data.get("canvases") or ()]
+            own["canvases"] = []
             self.control(kind, o, attrs, own)
         else:
             own["movement"] = self.movement(o.data.get("effect", ("none",)))
@@ -741,6 +783,8 @@ class Contract:
         form, x = m[0], m[1] if len(m) > 1 else None
         if form == "none":
             return self.literal(old.NONE, None)
+        if form == "expr":
+            return self.expr(x)
         if form == "named":
             return ["object", self.t(MOVEMENT), self.movement_ids[x]]
         if form == "if":
@@ -777,7 +821,8 @@ class Contract:
     def movement_entry(self, key: int) -> dict:
         m = self.model.movements[key]
         value = self.movement(m["tree"])
-        return _entry("movement", m["name"], m["full-name"], None, {}, {"value": value}, ())
+        own = {"value": value} | ({"doc": m["doc"]} if m.get("doc") else {})
+        return _entry("movement", m["name"], m["full-name"], None, {}, own, ())
 
     # The parts that are written once the entries are
 
@@ -887,49 +932,6 @@ def attributes_of(kind: str) -> list[str]:
     return sorted(names | ({extra[kind]} if kind in extra else set()))
 
 
-class _Mark:
-    """A term of the string of a formula: its name, the term around it, and its text as strings
-    and the terms inside it."""
-
-    def __init__(self, name: str | None, around: str | None):
-        self.name = name
-        self.around = around
-        self.parts: list = []
-
-
-def _marks(tex: str) -> list[_Mark]:
-    r"""Each \term{N}{…} of a string of LaTeX."""
-    out: list[_Mark] = []
-
-    def read(i: int, into: _Mark, closing: bool) -> int:
-        depth, start = 0, i
-        while i < len(tex):
-            found = re.compile(r"\\term\{([^{}]*)\}\{").match(tex, i)
-            if found:
-                into.parts.append(tex[start:i])
-                mark = _Mark(found[1], into.name)
-                out.append(mark)
-                into.parts.append(mark)
-                i = start = read(found.end(), mark, True)
-                continue
-            if tex[i] == "\\":
-                i += 2
-                continue
-            if tex[i] == "{":
-                depth += 1
-            elif tex[i] == "}":
-                if depth == 0 and closing:
-                    into.parts.append(tex[start:i])
-                    return i + 1
-                depth -= 1
-            i += 1
-        into.parts.append(tex[start:])
-        return i
-
-    read(0, _Mark(None, None), False)
-    return out
-
-
 def _last(name: str | None) -> str | None:
     return None if name is None else name.rsplit(".", 1)[-1]
 
@@ -942,10 +944,19 @@ def _members(t: old.Type) -> list:
     if isinstance(t, old.Tagged):
         return list(t.members)
     if isinstance(t, old.Maybe):
-        return [*(m for m in _members(t.inner) if m != old.NONE), old.NONE]
-    if isinstance(t, old.Refine) and isinstance(t.base, (old.Maybe, old.Tagged)):
+        inner = [m for m in _members(t.inner) if m != old.NONE and not _is_empty(m)]
+        return [*inner, old.NONE]
+    if isinstance(t, old.Refine) and (
+        isinstance(t.base, (old.Maybe, old.Tagged)) or getattr(t.base, "union", None) is not None
+    ):
         return _members(t.base)
     return [t]
+
+
+def _is_empty(t: old.Type) -> bool:
+    """Whether a type is a choice type none of whose choices meets its other conditions (Rule
+    choice-types). A variable of such a type with none holds none alone."""
+    return isinstance(t, old.Refine) and any(c == ("one-of", ()) for c in t.constraints)
 
 
 def _member_of(members: list, v) -> int:
@@ -960,7 +971,7 @@ def _member_of(members: list, v) -> int:
         if isinstance(v, bool):
             return core == old.BOOL
         if isinstance(v, str):
-            looks = HEX.search(v) is not None
+            looks = colors.is_color(v)
             return core == (old.COLOR if looks else old.STRING)
         if isinstance(v, tuple):
             return core == old.POINT
@@ -1012,15 +1023,17 @@ def _is_const(t: old.Type) -> bool:
 
 
 def _may_be_none(m: tuple) -> bool:
+    if m[0] == "expr":
+        return isinstance(m[1].type, old.Maybe)
     return m[0] == "none" or m[0] == "if" and any(_may_be_none(b) for b in m[2:4])
 
 
 def _color(text: str) -> list:
-    """The channels of a color, which the compiler holds as hex digits (mtp-ydd4.7.133)."""
+    """The channels of a color, or those of its light value and then of its dark value."""
     values = [
-        [_number(int(h[k : k + 2], 16) / 255) for k in (0, 2, 4, 6)] for h in HEX.findall(text)
+        [_number(c) for c in colors.channels(x)] for x in (colors.light(text), colors.dark(text))
     ]
-    if len(values) == 2 and values[0] != values[1]:
+    if values[0] != values[1]:
         return values[0] + values[1]
     return values[0]
 

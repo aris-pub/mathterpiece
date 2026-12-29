@@ -13,8 +13,8 @@ class TestMultiSelect:
         o = control(
             C + "(multi-select f c (label 'l') (kind 'checkbox') (opt 'x') (opt 'y' 'why'))"
         )
-        assert o["target"] == [0, None] and given(o["attrs"]["kind"]) == "checkbox"
-        assert set(o["attrs"]) == {"label", "kind"} and "as" not in o
+        assert o["target"] == [[0, None]] and given(o["attrs"]["kind"]) == "checkbox"
+        assert set(o["attrs"]) == {"active", "label", "kind"} and "as" not in o
         assert [given(x["value"]) for x in o["options"]] == ["x", "y"]
         assert given(o["options"][1]["label"]) == "why"
 

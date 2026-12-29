@@ -1,16 +1,11 @@
 """The world model the compiler builds: objects, their attributes, and typed expressions
-(docs/data-model.md; docs/mtpc.md describes how it is written out)."""
+(docs/data-model.md; docs/spec/compiled-format.md describes how it is written out)."""
 
 from dataclasses import dataclass, field
 from typing import Any
 
 from mathterpiece.nodes import NOPOS, Form, Node, Pos
 from mathterpiece.types import Type
-
-# What an attribute or an expression reads: (object id, attribute), with None for a variable.
-Dep = tuple[int, str | None]
-# A number's range, (low, high), both ends included; None when not a number.
-Range = tuple[float, float] | None
 
 
 @dataclass(frozen=True)
@@ -21,8 +16,6 @@ class Expr:
     op: str
     type: Type
     args: tuple = ()
-    deps: frozenset[Dep] = frozenset()
-    range: Range = None
     known: bool = False
     value: Any = None
 
@@ -44,7 +37,7 @@ class BuiltinRef:
 @dataclass
 class Attribute:
     """A variable's value or an object's attribute: free (it holds value) or bound (it always
-    equals expr, and is recomputed when anything in deps changes)."""
+    equals expr)."""
 
     type: Type
     value: object = None
@@ -63,12 +56,6 @@ class Attribute:
     @property
     def bound(self) -> bool:
         return self.expr is not None
-
-    @property
-    def deps(self) -> frozenset[Dep]:
-        if self.expr:
-            return self.expr.deps
-        return self.start.deps if self.start else frozenset()
 
 
 @dataclass
@@ -116,14 +103,12 @@ class MotifDef:
 
 @dataclass
 class FuncDef:
-    """A function: declared with func (with a name) or written in place with fn. deps are the
-    attributes its body reads besides its parameters."""
+    """A function: declared with func (with a name) or written in place with fn."""
 
     name: str | None
     params: tuple[Param, ...]
     result: Type
     body: Expr | None = None
-    deps: frozenset[Dep] = frozenset()
     pos: Pos = NOPOS
     # What the body reads through each parameter that holds shapes: attribute names, with
     # "[]." before one read on each item of a collection ("[].r").
@@ -169,6 +154,10 @@ class Model:
     # Each movement declared with a name, by the key of its declaration: its name, the number of
     # objects before it, and its movement as _Lowerer.movement makes it (Rule mtpc-movements).
     movements: dict[int, dict] = field(default_factory=dict)
+
+    # Each read of a member of a group that is not among the members before it: the name that it
+    # reads and its position.
+    early: list[tuple] = field(default_factory=list)
 
     def id(self, name: str) -> int:
         return self.names[name]

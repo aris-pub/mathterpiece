@@ -271,12 +271,6 @@ So `#'red'`, `#'ff0000'` and `#'ff0000'` are the same color, and `#'f00'` is too
 `#'#{h}'` is the color whose hex digits are the string `h`. No CSS color
 name is made only of hex digits, so a name and a hex color are never confused. `(fill 'red')` is a compile error, since `'red'` is a string.
 
-:::{admonition} Code differs
-:class: note
-The parser reads `#'…'` as a color literal whose text holds no braces (`color_literal` in
-mathterpiece/parse.py), so `#'#{h}'` is a syntax error. Bead mtp-ivdt.
-:::
-
 ## Prefixes
 
 ```{mtp-grammar} prefixes

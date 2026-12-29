@@ -14,7 +14,7 @@ describe("a light-dark color", () => {
 
   it("is mixed for each mode while drawing", () => {
     const rt = load("light-dark");
-    expect(rt.value(rt.id("live"), null)).toBe("light-dark(#800000ff, #ff8080ff)");
+    expect(rt.value(rt.id("live"), null)).toBe("light-dark(color(srgb 0.5 0 0 / 1), color(srgb 1 0.5 0.5 / 1))");
     rt.write(rt.id("t"), null, 1);
     // Red in both modes is one color.
     expect(rt.value(rt.id("live"), null)).toBe("#ff0000ff");
@@ -40,7 +40,7 @@ describe("a light-dark color", () => {
     const rt = load("light-dark");
     const p = new Player(rt, played(rt, "fade"));
     p.seek(0.5);
-    expect(rt.value(rt.id("moved"), "fill")).toBe("light-dark(#808080ff, #000000ff)");
+    expect(rt.value(rt.id("moved"), "fill")).toBe("light-dark(color(srgb 0.5 0.5 0.5 / 1), #000000ff)");
     p.seek(1);
     expect(rt.value(rt.id("moved"), "fill")).toBe("light-dark(#ffffffff, #000000ff)");
   });

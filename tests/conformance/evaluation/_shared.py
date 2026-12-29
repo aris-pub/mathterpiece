@@ -72,8 +72,8 @@ def _sites(d: dict) -> dict:
     found = {}
     for o in d["objects"]:
         bound = o.get("value", {}).get("bound")
-        if bound and bound[0] in ("rand", "rand-int", "pick", "shuffle"):
-            found[o["name"]] = bound[2]
+        if bound and bound[0] == "random":
+            found[o["name"]] = bound[3]
     return found
 
 

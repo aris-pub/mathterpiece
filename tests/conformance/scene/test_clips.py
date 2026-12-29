@@ -1,8 +1,6 @@
 """Conformance tests of the rule clips (docs/spec/scene.md)."""
 
-from mtpc_check import errors
-
-from ..support import raw_mtpc
+from ..support import format_errors, raw_mtpc
 from ._shared import (
     CLIP_SHAPES,
     NOT_CLIP_SHAPES,
@@ -45,7 +43,7 @@ class TestClips:
         assert obj(d, "w")["kind"] == "circle"
 
     def test_the_clip_of_a_shape_declared_with_a_motif_fits_the_schema(self):
-        assert errors(raw_mtpc(MOTIF + scene("(m mm (clip (circle w (r 1))))"))) == []
+        assert format_errors(raw_mtpc(MOTIF + scene("(m mm (clip (circle w (r 1))))"))) == []
 
     def test_the_clip_of_a_shape_declared_with_a_motif_is_read(self):
         m = accepted(MOTIF + scene("(m mm (clip (rect w (width 4))))") + " (real v w.width)")
@@ -59,7 +57,7 @@ class TestClips:
         compile_error(scene("(circle c (clip (rect w)))"))
 
     def test_a_clip_declared_with_none(self):
-        compile_error(scene("(group g (clip (rect|none w)) (circle a))"))
+        compile_error(scene("(group g (clip (rect|none w (width 2))) (circle a))"))
 
     def test_a_clip_always_exists(self):
         compile_error(
@@ -81,5 +79,5 @@ class TestClips:
         accepted(src + writes("w.width", "0", "a"))
 
     def test_a_bound_attribute_of_the_clip_is_not_written_to(self):
-        src = "(real k 4) " + scene("(group g (clip (rect w (width k))) (circle a))")
+        src = "(real k 4 (>= 0)) " + scene("(group g (clip (rect w (width k))) (circle a))")
         compile_error(src + writes("w.width", "0", "a"))

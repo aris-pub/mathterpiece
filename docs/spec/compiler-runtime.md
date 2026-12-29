@@ -241,13 +241,9 @@ each component of its model, with both versions when they differ.
 
 :::{admonition} Code differs
 :class: note
-The runtime refuses a corrupt .mtpc only when one of its checks finds the problem
-(web/src/corrupt.ts), and some corrupt files pass them. The checks do not test that the type of each
-expression is the type that the prover worked out, that a bound value lies in the range that the
-compiler proved, that every attribute of a shape is written, that each type written `{"named": N}`
-is in `types`, or that the frame of a read is the innermost collection around it. The check of `deps`
-does not follow a part of an entry chosen while drawing, a call of a function value, or the frame of
-a read. The check of folding misses an expression that holds an `obj` or a `part`. mtp-ydd4.7.27.
+The checks of the runtime (web/src/corrupt.ts) do not find every corrupt .mtpc. They do not find an
+expression that is known when compiling and written unfolded, a bound value outside the range that
+the compiler proved, or a wrong value of the right type. Bead mtp-ydd4.7.27.
 :::
 
 This rule exists because a reader cannot fix an error.
@@ -384,9 +380,3 @@ Each conforms only when it also follows every rule of this page about it.
 
 For example, an error may carry the label `declare-before-use`.
 
-:::{admonition} Code differs
-:class: note
-A compile error carries the labels of the rules that it reports (`CompileError.rules`,
-mathterpiece/errors.py), but a syntax error carries no label: `ParseError` (mathterpiece/parse.py)
-holds only a message and a position. Bug mtp-ydd4.7.53.
-:::

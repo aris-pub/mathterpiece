@@ -2,10 +2,9 @@
 // item of a list or of a point puts a new list or point, with only that item changed, into the
 // variable or the attribute that holds it.
 import { describe, expect, it } from "vitest";
-import type { Doc } from "../../../src/doc.ts";
-import { type MtpCanvas, markSeen } from "../../../src/elements.ts";
+import { type MtpCanvas, markSeen, runtimeOf } from "../../../src/elements.ts";
 import { compile } from "../compile.ts";
-import { control, guard, input, mtpc, none, num, page, pass, place, press, str, valueOf } from "../controls/shared.ts";
+import { input, page, pass, place, press, valueOf } from "../controls/shared.ts";
 
 function slider(source: string) {
   const model = page(`<mtp-slider model="m" name="w"></mtp-slider>`, compile(source));
@@ -22,7 +21,7 @@ function buttons(source: string, ...names: string[]) {
 }
 
 function attr(model: ReturnType<typeof page>, name: string, a: string): unknown {
-  const rt = model.runtime!;
+  const rt = runtimeOf(model)!;
   return rt.value(rt.id(name), a);
 }
 
@@ -102,25 +101,6 @@ describe("rule writable-targets: a write to the x or the y of a point", () => {
     const { model, track } = slider("(point p [0 0.5]) (slider w p.x (from 0) (to 1))");
     press(track, 83);
     expect(valueOf(model, "p")).toEqual([0.75, 0.5]);
-  });
-});
-
-describe("rule writable-targets: a guard of a writer of one item", () => {
-  it("clamps the item that the writer writes", () => {
-    const list = { refine: { list: "real" }, constraints: [["length", 2]] };
-    const doc = mtpc(
-      { kind: "variable", type: list, access: "scene", name: "l", token: false, value: { type: list, free: [1, 2] } },
-      control("slider", "w", {
-        target: [0, null, 0],
-        attrs: { label: str("w"), from: num(0), to: num(5), step: none(), ticks: none() },
-        conditions: [guard([0, null, 0] as unknown as [number, null], "<=", 3)],
-      }),
-    ) as Doc;
-    const model = page(`<mtp-slider model="m" name="w"></mtp-slider>`, doc);
-    const track = input("mtp-slider", "track");
-    place(track, 0, 0, 116, 24);
-    press(track, 83);
-    expect(valueOf(model, "l")).toEqual([3, 2]);
   });
 });
 
@@ -207,7 +187,7 @@ describe("rule writable-targets: an on-show that moves the x of an end of a line
       " (canvas v s (on-show ln (at-once (move ln.drawn (to 1) (duration 0)) (move ln.opacity (to 1) (duration 0))" +
       " (move ln.from.x (from 2) (duration 1)))))";
     const model = page(`<mtp-canvas model="m" name="v"></mtp-canvas>`, compile(source));
-    const rt = model.runtime!;
+    const rt = runtimeOf(model)!;
     const canvas = document.querySelector("mtp-canvas") as MtpCanvas;
     markSeen(canvas);
     pass(0.05);

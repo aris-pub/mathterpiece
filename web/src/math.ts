@@ -14,6 +14,7 @@ import "mathjax-full/js/input/tex/configmacros/ConfigMacrosConfiguration.js";
 import "mathjax-full/js/input/tex/html/HtmlConfiguration.js";
 import "mathjax-full/js/input/tex/mathtools/MathtoolsConfiguration.js";
 import "mathjax-full/js/input/tex/newcommand/NewcommandConfiguration.js";
+import { MapHandler } from "mathjax-full/js/input/tex/MapHandler.js";
 import { TeX } from "mathjax-full/js/input/tex.js";
 import { mathjax } from "mathjax-full/js/mathjax.js";
 import { SVG } from "mathjax-full/js/output/svg.js";
@@ -29,14 +30,45 @@ let typesetter: Typesetter | null = null;
 function start(): Typesetter {
   const adaptor = browserAdaptor();
   RegisterHTMLHandler(adaptor);
-  const tex = new TeX({ packages: PACKAGES, macros: { term: [`\\class{${termClass("#1")}}{#2}`, 2] } });
+  const formatError = (_: unknown, error: Error) => {
+    throw error;
+  };
+  const tex = new TeX({ packages: PACKAGES, macros: { term: [`\\class{${termClass("#1")}}{#2}`, 2] }, formatError });
   // Each formula keeps its own glyphs, so two displays, or a copy of one, never share them by id.
   const svg = new SVG({ fontCache: "local" });
   // A fragment, not the page itself: MathJax only converts strings here, and never searches the
   // page for math.
   const doc = mathjax.document(document.createDocumentFragment(), { InputJax: tex, OutputJax: svg });
   document.head.appendChild(svg.styleSheet(doc) as unknown as Node);
-  return { convert: (latex, display) => doc.convert(latex, { display }) as Element };
+  return {
+    convert: (latex, display) => {
+      // What one formula defines, with \\newcommand for example, is not in the next one.
+      for (const name of DEFINED) (MapHandler.getMap(name) as unknown as { map: Map<string, unknown> } | undefined)?.map.clear();
+      return doc.convert(latex, { display }) as Element;
+    },
+  };
+}
+
+// Where MathJax keeps what a formula defines.
+const DEFINED = ["new-Command", "new-Delimiter", "new-Environment", "ams-declare-ops", "mathtools-paired-delims"];
+
+const checked = new Map<string, boolean>();
+
+/** The tex of a term that is known only while drawing, as it is written in a formula: itself, or plain
+ * text when it cannot be typeset (docs/spec/formulas.md, rule formula-latex). */
+export function shownTex(tex: string): string {
+  let good = checked.get(tex);
+  if (good === undefined) {
+    try {
+      typeset(tex, false);
+      good = true;
+    } catch {
+      good = false;
+    }
+    if (checked.size > 500) checked.clear();
+    checked.set(tex, good);
+  }
+  return good ? tex : `\\text{${tex.replace(/[\\{}$]/g, "\\$&")}}`;
 }
 
 /** The LaTeX typeset, as an mjx-container holding an SVG. */

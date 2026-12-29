@@ -30,6 +30,8 @@ interface Running {
   // A drag and a slider's knob have no player: they write as the pointer moves.
   player: Player | null;
   time: number;
+  // The seconds of the frame in which it was triggered that had passed by then.
+  late: number;
   paused: boolean;
   // Where it pauses by itself: a stepper plays one step and stops at its end.
   until?: number | undefined;
@@ -66,11 +68,14 @@ export class Scheduler {
   private heard = false;
 
   /** wake is called whenever something starts moving, so the page can ask for frames; reach
-   * gives the free values a write of a target ("id:attr") writes, for the watchers. */
+   * gives the free values a write of a target ("id:attr") writes, for the watchers. since gives the
+   * seconds since the last frame, which a writer triggered now does not run for at the next one
+   * (docs/spec/time.md, rule writer-time). */
   constructor(
     private redraw: () => void,
     private wake: () => void,
     private reach: (target: string) => string[] = (t) => [t],
+    private since: () => number = () => 0,
   ) {}
 
   /** The page calls this whenever it tells its views of a change. */
@@ -84,16 +89,17 @@ export class Scheduler {
 
   /** Moves view state with the clock; tick gives whether it has more to do. */
   addTicker(tick: (seconds: number) => boolean): void {
-    this.tickers.push(tick);
+    let late = this.since();
+    this.tickers.push((seconds) => {
+      const passed = Math.max(seconds - late, 0);
+      late = 0;
+      return tick(passed);
+    });
     this.wake();
   }
 
   running(source: object): boolean {
     return this.sources.some((s) => s.source === source && !s.paused && !s.scrubbing);
-  }
-
-  playerOf(source: object): Player | null {
-    return this.sources.find((s) => s.source === source)?.player ?? null;
   }
 
   /** The player of a source that is paused, or null. */
@@ -132,7 +138,7 @@ export class Scheduler {
 
   private triggers = 0;
   private entry(source: object, player: Player | null, how: How, time = 0): Running {
-    return { source, player, time, paused: false, how, born: ++this.triggers, blocked: new Set() };
+    return { source, player, time, late: this.since(), paused: false, how, born: ++this.triggers, blocked: new Set() };
   }
 
   private cancel(s: Running): void {
@@ -140,7 +146,8 @@ export class Scheduler {
     s.cancelled?.();
   }
 
-  /** Starts a player for a source, from the time from, and pauses it at until when given.
+  /** Starts a player for a source, from the start of its step from, and pauses it at the time until
+   * when given.
    * reset, when given, writes first, as part of the same effect. Every start is made: a write it
    * makes may be rejected, but the writer is not. */
   start(player: Player, source: object, how: How, from = 0, reset?: () => void, until?: number): boolean {
@@ -161,18 +168,14 @@ export class Scheduler {
     this.sources.push({ ...this.entry(source, player, { ...how, held: true }), scrubbing: true, cancelled });
   }
 
-  /** Moves a scrubbing source's player to a time. reset, when given, writes first. Gives false
-   * when the source no longer scrubs. */
-  scrubTo(source: object, time: number, reset?: () => void): boolean {
+  /** Moves a scrubbing source's player to a time. Gives false when the source no longer scrubs. */
+  scrubTo(source: object, time: number): boolean {
     const s = this.sources.find((r) => r.source === source && r.scrubbing);
     if (!s?.player) return false;
     s.time = time;
     this.heard = false;
     const player = s.player;
-    this.as(s, () => {
-      reset?.();
-      player.seek(time);
-    });
+    this.as(s, () => player.scrub(time));
     if (!this.heard) this.redraw();
     return true;
   }
@@ -189,18 +192,17 @@ export class Scheduler {
   }
 
   private run(player: Player, source: object, how: How, from: number, reset?: () => void, until?: number): void {
-    const s = this.entry(source, player, how, from);
+    player.place(from);
+    const s = this.entry(source, player, how, player.time);
     s.until = until;
     this.sources.push(s);
     // A seek that writes something tells the views already, as they stand now.
     this.heard = false;
-    // The source counts as running from here, so a play or stepper refreshed by the reset's writes
-    // computes its step from player.position. Setting the time to from first keeps one started at
-    // step i from reporting step 1 for an instant.
-    player.place(from);
+    // The source counts as running from here, and its player already stands at the step from, so a
+    // play or stepper refreshed by the reset's writes shows that step.
     this.as(s, () => {
       reset?.();
-      player.seek(from);
+      player.seek(s.time);
     });
     if (!this.heard) this.redraw();
     this.wake();
@@ -271,6 +273,7 @@ export class Scheduler {
     s.born = ++this.triggers;
     s.blocked.clear();
     s.paused = false;
+    s.late = this.since();
     s.until = until;
     this.wake();
     return true;
@@ -281,7 +284,8 @@ export class Scheduler {
     this.heard = false;
     for (const s of [...this.sources]) {
       if (s.paused || s.scrubbing || !s.player || !this.sources.includes(s)) continue;
-      s.time += seconds;
+      s.time += Math.max(seconds - s.late, 0);
+      s.late = 0;
       // Frame times add up with rounding, so a sum can fall a hair under until, a time that a
       // stepper already counts as the next step's start.
       if (s.until !== undefined && s.time >= s.until - 1e-9 * Math.max(1, Math.abs(s.until))) {

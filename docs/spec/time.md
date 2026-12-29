@@ -34,14 +34,6 @@ type is `T`. A duration is a number of seconds, and `lerp` is the built-in funct
 at the value that its target holds when it starts.
 ````
 
-:::{admonition} Code differs
-:class: note
-- An ease or a path whose result may be `none` compiles, such as `(ease (fn ((unit t)) (/ 1 t)))`.
-  Bead mtp-ydd4.7.110.
-- The built-in function `lerp` clamps its third argument to the range 0 to 1 in the compiler and in
-  the runtime (web/src/builtins.ts), so `(lerp 0 10 1.1)` is 10. Bead mtp-ydd4.7.128.
-:::
-
 This rule exists to fix the two forms that create one movement: a declaration that names it, and a
 compound that creates a new movement each time that it is evaluated.
 
@@ -90,13 +82,6 @@ So the second movement of
 `(button b (in-order (move k (to 1) (duration 0.5)) (move j (to 1) (duration 1))))` starts at the
 time 0.5 of `b`, half a second after the press, or at the first drawing instant after that.
 
-:::{admonition} Code differs
-:class: note
-The time of a writer that is triggered while another writer runs grows, at its first drawing
-instant after the trigger, by the seconds since the browser last drew the page, which may be more
-than the seconds since the trigger (`Scheduler.tick` in web/src/animate.ts). Bead mtp-ydd4.7.124.
-:::
-
 This rule exists to define the value that a movement writes to its target at each instant.
 
 ```{rule} movement-value
@@ -137,12 +122,6 @@ runtime draws their shapes ({numref}`members`).
 So the movement `(move g.r (to 3) (duration 1))` starts at 1, the `r` of `a`, for
 `(group g (rect q) (circle a (r 1)) (circle e (r 2)))`, and writes each of its values to `a.r` and
 to `e.r`.
-
-:::{admonition} Code differs
-:class: note
-The runtime looks for the value only in the first member of each group, and not in the first shape
-that has the attribute (`Player.holder` in web/src/player.ts). Bead mtp-ydd4.7.125.
-:::
 
 This rule exists because no value lies between `none` and another value, so a movement from or to
 `none` has no path.
@@ -272,17 +251,6 @@ at 0.5 seconds in
 `(with-lag (defaults (lag 0.25) (duration 1)) (move a (to 1)) (move b (to 1)) (move c (to 1)))`.
 `(at-once (foreach d dots (move d.r (to 0) (duration 1))))` results in a movement that moves the `r`
 of every item of `dots` to 0 over the same second.
-
-:::{admonition} Code differs
-:class: note
-- The compiler does not use a `lag` written on a `(move …)`: the second movement of
-  `(with-lag (move k (to 1) (duration 2)) (move j (to 1) (lag 0)))` starts after 1 second.
-- A member that comes right after a member that never ends starts as if that member lasted one
-  round: after `(in-order (rounds none) a b)`, with an `a` and a `b` of 1 second each, a member
-  with the lag 0.5 starts after 1 second.
-
-Bead mtp-ydd4.7.126.
-:::
 
 This rule exists to order the movements that start at the same instant, by the order of the members
 of their movement groups.
@@ -415,16 +383,6 @@ parameter of `pulse` is written as a duration, by {numref}`known-durations`, and
 is written as a `to`. The body of `A` may not hold an `(A …)`, directly or through the bodies of
 other animations ({numref}`declare-before-use`).
 
-:::{admonition} Code differs
-:class: note
-- `(pulse)` is a compile error for `(animation pulse ((nonneg t) (real u 1)) …)`, where it should be
-  `(pulse 0)` by {numref}`type-values`.
-- `(pulse (d 2))` compiles for `(animation pulse ((real d 1)) …)` when the source declares no
-  function `d`.
-
-Bead mtp-ydd4.7.110.
-:::
-
 This rule exists because a movement in the body of an animation writes to containers, and a
 parameter is not a container.
 
@@ -465,13 +423,6 @@ movement may be written, so an animation `A` is used only as `(A …)`
 So `(in-order grow (wait 1))`, written after `(movement grow c.r (to 2) (duration 1))`, results in a
 movement that plays `grow` and then waits for 1 second.
 
-:::{admonition} Code differs
-:class: note
-The compiler accepts the name of an animation with no parameters as a movement: `(in-order pulse
-(wait 1))`, `(button b pulse)` and `pulse.duration` compile for `(animation pulse () …)`. Bead
-mtp-ydd4.7.136.
-:::
-
 ## Plays and steppers
 
 The inputs of a play and of a stepper are named in {numref}`input-names`, their keys are stated in
@@ -490,12 +441,6 @@ seconds are part of the step before them. The `rest` must be known when compilin
 
 So step 2 of `(play p (in-order a b) (rest 0.5))` starts 0.5 seconds after `a` ends, and a play
 with one step has no rest.
-
-:::{admonition} Code differs
-:class: note
-A `rest` that is not known when compiling stops the compiler with an exception of Python, and not
-with a compile error (`_Lowerer.writer` in mathterpiece/middle/lower.py). Bead mtp-ydd4.7.127.
-:::
 
 This rule exists to define the values that the containers hold after each step of a play or a
 stepper, which the runtime writes when the reader goes to a step.
@@ -641,9 +586,3 @@ when compiling ({numref}`known-when-compiling`), or it is a compile error.
 
 So `(play p (in-order a b) (buttons true) (labels 'Grow' 'Shrink'))` shows `1 / 2 · Grow` at step 1.
 
-:::{admonition} Code differs
-:class: note
-A string of `(labels …)` that is not known when compiling stops the compiler with an exception of
-Python, and not with a compile error (`_Lowerer.writer` in mathterpiece/middle/lower.py). Bead
-mtp-ydd4.7.127.
-:::
