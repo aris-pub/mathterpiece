@@ -532,7 +532,7 @@ the same text for each value.
 |---|---|
 | `(concat PARTS…)` | the strings of PARTS, joined in order, and `''` when there are none |
 | `(fmt X)` | the text of X: an int in decimal digits, a ratio with numerator N and denominator D in lowest terms as `N/D`, or as `N` when D is 1, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex with real part A and imaginary part B as `A+Bi`, or as `A-Ci` when B is -C below 0, a bool as `true` or `false`, a string as itself, a point with coordinates x and y as `[x y]`, and a list as `{…}` with its items written in the same way. The parts of a complex and the coordinates of a point are each written as a real. T is one of the types of X |
-| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT, which is known when compiling, as Python 3.12 formats it, except that a number is rounded by {numref}`rounding`, and that a ratio is formatted from its exact value as a real is |
+| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT, which is known when compiling, as Python 3.12 formats it, except that a number is rounded by {numref}`rounding`, and that a ratio is formatted from its exact value as a real is, or as `(fmt X)` writes it when FORMAT is `''` |
 ````
 
 So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`parser-sugar`), is
