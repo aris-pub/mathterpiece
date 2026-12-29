@@ -96,6 +96,8 @@ export function parts(x: Exact): [bigint, bigint] {
 
 /** n / d clamped to the number limit (docs/spec/evaluation.md, rule number-limit). */
 function clamped(n: bigint, d: bigint): Exact {
+  // A quotient by a number below 0 has a denominator below 0.
+  if (d < 0n) [n, d] = [-n, -d];
   if (n > LIMIT * d) return LIMIT;
   if (n < -LIMIT * d) return -LIMIT;
   return make(n, d);
