@@ -2,8 +2,8 @@
 // and holds the value of every variable and attribute. A write changes a free one and forgets only
 // what depends on it, and a bound one is computed again the next time that it is read
 // (docs/spec/reactivity.md). The compiler has proved every type, so nothing here checks one.
-import { BUILTINS, Complex, LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
-import { type Step, arg, hypot, moved, partsOf, stepped } from "./correct.ts";
+import { BUILTINS, Complex, LIMIT, RANGE_LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
+import { type Step, arg, hypot, moved, partsOf, powerOfFractions } from "./correct.ts";
 import { type Geometry, type Bounds, boundsOf, cutTo, union } from "./bounds.ts";
 import { channels, colorFrom, dark, light, lightDark, readColor } from "./colors.ts";
 import type { Attribute, Doc, Expr, GroupParts, Guard, MoveParts, Obj, Param, Target, Type } from "./doc.ts";
@@ -12,7 +12,7 @@ import { cssVariable } from "./css.ts";
 import * as exact from "./exact.ts";
 import { isBig, toExact, toReal, type Exact } from "./exact.ts";
 import { format, pyStr } from "./format.ts";
-import { part, shuffle, within } from "./random.ts";
+import { nextSeed, part, shuffle, within } from "./random.ts";
 
 export { cssVariable };
 
@@ -53,11 +53,12 @@ const NONE_AWARE = new Set(["none?", "some?", "somes", "=", "!="]);
 const NUMBERS = new Set(["real", "int", "ratio"]);
 // What the arithmetic built-ins give for two plain numbers, as builtins.ts does: a result is
 // clamped to the number limit, and a NaN, which has no value to clamp, is none.
-const limit = (x: number) => (Number.isNaN(x) ? null : x > LIMIT ? LIMIT : x < -LIMIT ? -LIMIT : x);
+const limit = (x: number) => (Number.isNaN(x) ? null : x > LIMIT ? LIMIT : x < -LIMIT ? -LIMIT : 0 + x);
 
-/** Each number of a written point, list or complex clamped to the number limit (Rule number-limit). */
+/** Each number of a written point, list or complex clamped to the number limit (Rule number-limit). No
+ * number is -0, which 0 + turns into 0. */
 function withinLimit(v: unknown): unknown {
-  if (typeof v === "number") return Math.min(Math.max(v, -LIMIT), LIMIT);
+  if (typeof v === "number") return 0 + Math.min(Math.max(v, -LIMIT), LIMIT);
   if (v instanceof Complex) return new Complex(withinLimit(v.re) as number, withinLimit(v.im) as number);
   if (Array.isArray(v)) return v.map(withinLimit);
   return v;
@@ -1024,7 +1025,7 @@ export class Runtime {
       }
       v = x;
     } else if (typeof v === "number") {
-      v = Math.min(Math.max(v, -LIMIT), LIMIT);
+      v = withinLimit(v);
       // Rounded first, so an int that wraps never rounds up out of its interval.
       if (base === "int") v = roundHalfAway(v as number);
       for (const [op, limit, top] of this.constraints(t)) {
@@ -1183,7 +1184,8 @@ export class Runtime {
   }
 
   private compileForKind(t: Type, e: Expr): Compiled {
-    if (this.isExact(t) && this.isExact(e[1])) return this.compileExact(e);
+    // An int or a ratio stays exact where no real is expected, such as in a value of an interface.
+    if (this.isExact(e[1]) && !this.holdsNumber(t, "real") && !this.holdsNumber(t, "complex")) return this.compileExact(e);
     const f = this.compile(e);
     if (this.core(t) === "complex" && this.core(e[1]) !== "complex") return (ctx) => asComplex(f(ctx));
     return this.holdsReals(t) && this.isExactList(e[1]) ? (ctx) => asReals(f(ctx)) : f;
@@ -1256,6 +1258,18 @@ export class Runtime {
   private holdsReals(t: Type): boolean {
     const c = this.core(t);
     return c === "real" || (typeof c === "object" && "list" in c && this.holdsReals(c.list));
+  }
+
+  /** Whether a type is a number type, or holds it in a list or in a union, at any depth. */
+  private holdsNumber(t: Type, kind: "real" | "complex"): boolean {
+    const c = this.core(t);
+    if (typeof c !== "object") return c === kind;
+    return "list" in c ? this.holdsNumber(c.list, kind) : "tagged" in c && c.tagged.some((m) => this.holdsNumber(m, kind));
+  }
+
+  /** Whether the values of a type are ints or ratios, or lists of them. */
+  private allExact(t: Type): boolean {
+    return this.isExact(t) || this.isExactList(t);
   }
 
   /** The item type of a list type, and any other type itself. */
@@ -1348,6 +1362,7 @@ export class Runtime {
       "^": ([a, b]) => exact.power(a!, b as number | bigint),
       abs: ([a]) => exact.abs(a!),
       sign: ([a]) => exact.sign(a!),
+      "next-seed": ([s]) => nextSeed(s as number | bigint),
       floor: ([a]) => exact.floor(a!),
       ceil: ([a]) => exact.ceil(a!),
       unwrap: ([a]) => a!,
@@ -1509,7 +1524,7 @@ export class Runtime {
   /** A random value (docs/spec/evaluation.md, rule random-values). */
   private compileRandom(parts: unknown[]): Compiled {
     const [name, site, [id, attr], exprs] = parts as [string, number, Target, Expr[]];
-    const args = exprs.map((p) => this.compile(p));
+    const args = exprs.map((p) => this.compileKept(p));
     return (ctx) => {
       const seed = this.value(id, attr) as number | bigint;
       const vs = args.map((f) => f(ctx));
@@ -1572,8 +1587,8 @@ export class Runtime {
     }
     if (name === "steps") {
       const count = this.compile(exprs[0]!);
-      const at = named.at ? this.compile(named.at) : () => 1;
-      return (ctx) => stepsEase(count(ctx) as number, at(ctx) as number);
+      const at = named.at ? this.compileKept(named.at) : () => 1;
+      return (ctx) => stepsEase(count(ctx) as number, at(ctx) as Exact);
     }
     if (name === "range") {
       const by = "num" in named ? "num" : "gap";
@@ -1708,9 +1723,14 @@ export class Runtime {
 
   private compileBuiltin(t: Type, parts: unknown[]): Compiled {
     const name = parts[0] as string;
-    if (name in COMPARE && parts.length === 3 && (parts.slice(1) as Expr[]).every((x) => this.isExact(x[1]))) {
-      // Two ints or ratios are compared exactly (docs/spec/evaluation.md, rule equality-by-content).
-      const [fa, fb] = (parts.slice(1) as Expr[]).map((x) => this.compileExact(x)) as [Compiled, Compiled];
+    const exprs = parts.slice(1) as Expr[];
+    const areExact = exprs.map((x) => this.isExact(x[1]));
+    const numbers = exprs.every((x) => NUMBERS.has(this.core(x[1]) as string));
+    // Two ints or ratios are compared exactly, and so are an int or a ratio and a real, but for = and !=,
+    // which first convert it to a real (docs/spec/builtins.md, rule operators, and docs/spec/evaluation.md,
+    // rule equality-by-content).
+    if (name in COMPARE && exprs.length === 2 && (areExact.every(Boolean) || (numbers && areExact.some(Boolean) && name !== "=" && name !== "!="))) {
+      const [fa, fb] = exprs.map((x) => this.compileKept(x)) as [Compiled, Compiled];
       const holds = COMPARE[name]!;
       return (ctx) => {
         const [a, b] = [fa(ctx), fb(ctx)] as [Exact | null, Exact | null];
@@ -1718,11 +1738,15 @@ export class Runtime {
         return holds(exact.compare(a, b));
       };
     }
-    const args = this.compileArgs(name, t, parts.slice(1) as Expr[]);
+    const special = this.compileExactCall(name, t, exprs);
+    if (special) return special;
+    const args = this.compileArgs(name, t, exprs);
     if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) {
       const f = LISTS.has(name) ? this.compileList(name, args) : this.compileCollection(name, args);
       // A list of reals joined with one of ints, say, has items of both, each held as a real.
-      const mixed = this.holdsReals(t) && (parts.slice(1) as Expr[]).some((p) => this.isExactList(p[1]));
+      const mixed = this.holdsReals(t) && exprs.some((p) => this.isExactList(p[1]));
+      // The sum of no complex numbers is a complex too.
+      if (name === "sum" && this.core(t) === "complex") return (ctx) => asComplex(f(ctx));
       return mixed ? (ctx) => asReals(f(ctx)) : f;
     }
     if (name === "none?" || name === "some?") {
@@ -1734,8 +1758,7 @@ export class Runtime {
     const aware = NONE_AWARE.has(name);
     const isInt = this.core(t) === "int";
     const fast = FAST[name];
-    const exprs = parts.slice(1) as Expr[];
-    const plain = exprs.every((x) => NUMBERS.has(this.core(x[1]) as string));
+    const plain = numbers;
     if (plain && exprs.length > 2 && (name === "+" || name === "-" || name === "*")) {
       // More than two plain numbers: the exact result, rounded once and clamped once, as the
       // compiler folds it (docs/spec/evaluation.md, rule correctly-rounded-reals).
@@ -1785,6 +1808,65 @@ export class Runtime {
     };
   }
 
+  /** A call whose arguments are all ints and ratios, or lists of them, and whose result is no int and no
+   * ratio, worked out from their exact values. null for any other call. */
+  private compileExactCall(name: string, t: Type, exprs: Expr[]): Compiled | null {
+    // The step of a range is its last argument, after the name gap or num.
+    const given = name === "range" ? [exprs[0]!, exprs[1]!, exprs[3]!] : exprs;
+    if (!given.every((x) => this.allExact(x[1]))) return null;
+    const args = given.map((x) => this.compileKept(x));
+    const call = (f: (vs: unknown[]) => unknown): Compiled => {
+      return (ctx) => {
+        const vs = args.map((a) => a(ctx));
+        return vs.includes(null) ? null : f(vs);
+      };
+    };
+    if (name === "^") {
+      return call(([a, b]) => {
+        const [x, y] = [exact.parts(a as Exact), exact.parts(b as Exact)];
+        const v = powerOfFractions(x, y);
+        return v === null ? null : limit(v);
+      });
+    }
+    const each: Record<string, (xs: Exact[]) => Exact> = { "+": exact.add, "-": exact.subtract, "*": exact.multiply };
+    const item = each[name];
+    if (item && given.some((x) => this.isExactList(x[1]))) {
+      return call((vs) => {
+        const list = vs.find((v) => Array.isArray(v)) as unknown[];
+        return list.map((_, i) => item(vs.map((v) => (Array.isArray(v) ? v[i] : v) as Exact)));
+      });
+    }
+    if (name === "range" && given.every((x) => this.core(x[1]) === "int")) {
+      const held = this.holdsReals(t) ? asReals : (v: unknown) => v;
+      if (exprs[2]![2] === "gap") {
+        return call(([lo, hi, gap]) => (gap === 0 ? null : held(exact.range(lo as Exact, hi as Exact, gap as Exact, RANGE_LIMIT))));
+      }
+      return call(([lo, hi, n]) => {
+        const [count, from] = [toReal(n) as number, lo as Exact];
+        if (count < 0 || count > RANGE_LIMIT) return null;
+        if (count === 1) return held([from]);
+        const whole = exact.subtract([hi as Exact, from]);
+        return held(Array.from({ length: count }, (_, k) => exact.add([from, exact.divide(exact.multiply([whole, k]), count - 1)])));
+      });
+    }
+    return null;
+  }
+
+  /**
+   * An argument of a built-in, as the function takes it. = and the functions that compare with an item of
+   * a list keep ints and ratios exact, unless a real or a complex is among what they compare, and an int
+   * or a ratio is then a real (docs/spec/evaluation.md, rule equality-by-content). A function that gives an
+   * argument back keeps it exact too, and every other one takes reals.
+   */
+  private compileArg(name: string, exprs: Expr[], p: Expr): Compiled {
+    if (name === "repeated") return this.compileKept(p);
+    const compares = name === "=" || name === "!=" || name === "has?" || name === "index";
+    if (compares && !exprs.some((x) => this.holdsNumber(x[1], "real") || this.holdsNumber(x[1], "complex"))) return this.compileKept(p);
+    const f = this.compile(p);
+    const reals = compares || ["+", "-", "*", "min", "max", "lerp"].includes(name);
+    return reals && this.isExactList(p[1]) ? (ctx) => asReals(f(ctx)) : f;
+  }
+
   /**
    * The arguments of a built-in, where one of them or the result holds Tagged values. = and !=
    * compare a value of a tagged union with the kind of each side, so a string is never equal to a
@@ -1793,9 +1875,9 @@ export class Runtime {
    */
   private compileArgs(name: string, t: Type, exprs: Expr[]): Compiled[] {
     const tagged = exprs.find((x) => this.holdsTags(x[1]));
-    if (tagged === undefined && !this.holdsTags(t)) return exprs.map((p) => this.compile(p));
+    if (tagged === undefined && !this.holdsTags(t)) return exprs.map((p) => this.compileArg(name, exprs, p));
     return exprs.map((p) => {
-      const f = this.compile(p);
+      const f = this.compileArg(name, exprs, p);
       let fit: ((v: unknown) => unknown) | null = null;
       if ((name === "=" || name === "!=") && tagged !== undefined) fit = this.fitter(tagged[1], p[1]);
       else if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) fit = this.fitter(t, p[1]);
@@ -1852,8 +1934,8 @@ export class Runtime {
         case "where":
           return items.filter((x) => call(x));
         case "sorted": {
-          const keys = items.map((x) => call(x) as number);
-          return items.map((x, i) => [x, keys[i]!] as const).sort((a, b) => a[1] - b[1]).map(([x]) => x);
+          const keys = items.map((x) => call(x) as Exact);
+          return items.map((x, i) => [x, keys[i]!] as const).sort((a, b) => exact.compare(a[1], b[1])).map(([x]) => x);
         }
         case "reversed":
           return [...items].reverse();
@@ -1876,10 +1958,10 @@ export class Runtime {
           // The first item with the smallest or the largest key, and none for no items
           // (docs/spec/builtins.md, rule min-and-max).
           let best: unknown = null;
-          let bestKey = 0;
+          let bestKey: Exact = 0;
           for (const x of items) {
-            const k = call(x) as number;
-            if (best === null || (name === "min-by" ? k < bestKey : k > bestKey)) [best, bestKey] = [x, k];
+            const k = call(x) as Exact;
+            if (best === null || exact.compare(k, bestKey) === (name === "min-by" ? -1 : 1)) [best, bestKey] = [x, k];
           }
           return best;
         }
@@ -2280,13 +2362,12 @@ export class Runtime {
 
 /** The ease of (steps N (at P)): how many of the N times P / N, (1 + P) / N, … are at t or before
  * it, divided by N (docs/spec/builtins.md, rule steps-ease). */
-function stepsEase(n: number, p: number): FnValue {
+function stepsEase(n: number, p: Exact): FnValue {
   return ([t]) => {
     if (t === null) return null;
     // The times at t or before it are those with k at most n × t - p, compared exactly.
-    let k = 0;
-    while (k < n && stepped(-(k + p), n, t as number) >= 0) k++;
-    return k / n;
+    const whole = exact.floor(exact.subtract([exact.multiply([n, t as Exact]), p]));
+    return Math.min(n, Math.max(0, Number(whole) + 1)) / n;
   };
 }
 

@@ -193,14 +193,13 @@ def wrap(v, lo, hi):
     """v brought into the interval from lo up to hi, hi left out (Rule modular-types)."""
     if v is None or isinstance(v, bool) or not isinstance(v, (int, float, Fraction)):
         return v
-    out = (
-        lo + (Fraction(v) - lo) % (hi - lo)
-        if not isinstance(v, float)
-        else (float(lo) + (v - float(lo)) % float(hi - lo))
-    )
-    if isinstance(v, int) and isinstance(out, Fraction) and out.denominator == 1:
-        return int(out)
-    return out
+    start, end = Fraction(lo), Fraction(hi)
+    out = start + (Fraction(v) - start) % (end - start)
+    if isinstance(v, float):
+        # Rounded once. A value just below lo can round up to hi, which is not in the interval.
+        near = float(out)
+        return near if near < end else float(lo)
+    return int(out) if isinstance(v, int) and out.denominator == 1 else out
 
 
 class Evaluator:
@@ -630,7 +629,8 @@ class Evaluator:
             # The number of the N times (k + P) / N at t or before it, divided by N (Rule
             # steps-ease), counted exactly.
             _, n, at = fn
-            count = math.floor(Fraction(args[0]) * n - Fraction(at)) + 1
+            # Its parameter is a unit, which holds a real.
+            count = math.floor(Fraction(_real(args[0])) * n - Fraction(at)) + 1
             return min(n, max(0, count)) / n
         raise NotKnown
 
@@ -650,11 +650,8 @@ class Evaluator:
             return self.arith(name, args)
         if name == "/":
             if len(args) == 2 and isinstance(args[0], tuple):
-                return (
-                    None
-                    if args[1] == 0
-                    else (args[0][0] / _real(args[1]), args[0][1] / _real(args[1]))
-                )
+                x, y = (num.div(c, _real(args[1])) for c in args[0])
+                return None if x is None else (x, y)
             return num.div(*args)
         if name == "mod":
             return num.mod(*args)
@@ -686,16 +683,16 @@ class Evaluator:
             v = REAL_FUNCTIONS[name](_real(args[0]))
             return None if v is None else num.clamp(v)
         if name in ("round", "floor", "ceil"):
+            if name != "round":
+                # The largest int at most X and the smallest at least X, by its exact value.
+                x = Fraction(args[0])
+                return num.clamp(math.floor(x) if name == "floor" else math.ceil(x))
             # A real is rounded on its shortest decimal form (Rule rounding).
             x = (
                 Fraction(Decimal(repr(args[0])))
                 if isinstance(args[0], float)
                 else Fraction(args[0])
             )
-            if name == "floor":
-                return math.floor(x)
-            if name == "ceil":
-                return math.ceil(x)
             return math.floor(x + Fraction(1, 2)) if x >= 0 else -math.floor(-x + Fraction(1, 2))
         if name == "places":
             # On the decimal with the fewest digits that converts back to the real, halves away
@@ -769,7 +766,7 @@ class Evaluator:
                     raise NotKnown
                 return (num.clamp(p[0] * _real(r)), num.clamp(p[1] * _real(r)))
             if name == "-" and len(args) == 1:
-                return (-args[0][0], -args[0][1])
+                return (num.neg(args[0][0]), num.neg(args[0][1]))
             xs = [a[0] for a in args]
             ys = [a[1] for a in args]
             f = num.add if name == "+" else num.sub
@@ -784,7 +781,7 @@ class Evaluator:
         if isinstance(a, str):
             # A color stops at its ends, and a number or a point goes past them (Rule
             # number-functions).
-            return colors.mix(a, b, min(max(t, 0.0), 1.0))
+            return a if t < 0 else b if t > 1 else colors.mix(a, b, t)
         if isinstance(a, list):
             if len(a) != len(b):
                 return None
@@ -803,7 +800,7 @@ class Evaluator:
                     return None
                 if n == 1:
                     return [lo]
-                if isinstance(lo, float) or isinstance(hi, float):
+                if any(isinstance(x, (float, Fraction)) for x in (lo, hi)):
                     # Each item worked out exactly and rounded once (Rule range-function).
                     a, b = Fraction(_real(lo)), Fraction(_real(hi))
                     items = (a + (b - a) * k / (n - 1) for k in range(n))
@@ -813,7 +810,8 @@ class Evaluator:
             gap = named.get("gap", [1])[0]
             if gap == 0:
                 return None
-            real = any(isinstance(x, float) for x in (lo, hi, gap))
+            # The numbers of a range are ints or reals.
+            real = any(isinstance(x, (float, Fraction)) for x in (lo, hi, gap))
             start, end, step = (Fraction(_real(x)) if real else x for x in (lo, hi, gap))
 
             def item(k: int):

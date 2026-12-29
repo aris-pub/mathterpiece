@@ -230,6 +230,14 @@ export function sign(x: Exact): Exact {
   return compare(x, 0);
 }
 
+/** The items lo, lo + gap and so on that are below hi, or above it for a gap below 0, and null for
+ * more than most items (docs/spec/builtins.md, rule range-function). */
+export function range(lo: Exact, hi: Exact, gap: Exact, most: number): Exact[] | null {
+  const n = ceil(divide(subtract([hi, lo]), gap));
+  if (compare(n, most) > 0) return null;
+  return Array.from({ length: Math.max(Number(n), 0) }, (_, k) => add([lo, multiply([gap, k])]));
+}
+
 /** x brought into the interval from lo up to hi, hi left out. */
 export function wrap(x: Exact, lo: Exact, hi: Exact): Exact {
   return add([lo, mod(subtract([x, lo]), subtract([hi, lo]))]);

@@ -62,7 +62,6 @@ class TestPowersOfRatios:
     def test_known(self, a, b, exact):
         assert known("(^ a b)", "real|none", a=number(a), b=number(b)) == exact
 
-    @fault(2, "the page converts a ratio to a real before it works out a power")
     @pytest.mark.parametrize("a, b, exact", CASES)
     def test_drawn(self, a, b, exact):
         assert drawn("(^ a b)", "real|none", a=number(a), b=number(b)) == exact
@@ -104,19 +103,16 @@ class TestAnglesOnThePage:
 
     WRAPS = "the page changes the last digits of a real that it puts into a modular type"
 
-    @fault(5, WRAPS)
     @pytest.mark.parametrize("v", [0.1, 1e-300, 5.739170477266787])
     def test_a_write_of_a_number_in_the_interval(self, v):
         page = live(f"(angle a 0) (real k {v!r}) (button b (jump a k))")
         page.press("b")
         assert page["a"] == v
 
-    @fault(5, WRAPS)
     def test_the_inverse_sine_in_degrees(self):
         # asin(0.1) is 5.73917047726678702…°.
         assert drawn("(asind x)", "angle|none", x=("real", "0.1")) == 5.739170477266787
 
-    @fault(5, WRAPS)
     def test_the_arg_of_a_point(self):
         # atan(2) is 63.4349488229220106…°.
         assert drawn("p.arg", "angle|none", p=("point", "[1 2]")) == 63.43494882292201
@@ -135,7 +131,6 @@ class TestRoundingOfLargeReals:
     def test_round_reads_the_shortest_decimal(self):
         assert known("(round x)", "int", x=("real", "1e23")) == 10**23
 
-    @fault(6, "round on the page reads the exact binary value of a real above 2^53")
     def test_round_on_the_page(self):
         assert drawn("(round x)", "int", x=("real", "1e23")) == 10**23
 
@@ -143,7 +138,6 @@ class TestRoundingOfLargeReals:
     def test_floor_and_ceil_on_the_page(self, f):
         assert drawn(f"({f} x)", "int", x=("real", "1e23")) == self.EXACT
 
-    @fault(6, "a folded floor or ceil reads the shortest decimal of a real above 2^53")
     @pytest.mark.parametrize("f", ["floor", "ceil"])
     def test_floor_and_ceil_known(self, f):
         # (floor X) is the largest int at most X, and 10^23 is above X.
@@ -154,7 +148,6 @@ class TestRoundingOfLargeReals:
 class TestZeroWithASign:
     """0 and -0 are one number, but fmt writes them as two texts."""
 
-    @fault(7, "the page and the compiler keep the sign of a 0 in different cases")
     @pytest.mark.parametrize(
         "expr, x",
         [
@@ -172,13 +165,11 @@ class TestZeroWithASign:
 
 @rule("same-value-at-both-times")
 class TestSmallThings:
-    @fault(8, "the sum of no complex numbers is a complex when folded and a real on the page")
     def test_the_sum_of_an_empty_list_of_complexes(self):
         xs = ("list[complex]", "(as list[complex] {})")
         folded, page = both("(fmt (sum xs))", "string", xs=xs)
         assert folded == page
 
-    @fault(9, "the position of a steps that is a ratio becomes a real on the page")
     def test_steps_at_a_ratio(self):
         # 1/3 is above 0.3333333333333333, so no step is at that time or before it.
         expr = "((steps 1 (at 1/3)) t)"
@@ -225,14 +216,12 @@ class TestEqualityOfObjects:
 
 @rule("equality-by-content", "list-reading")
 class TestEqualityInsideAList:
-    @fault(12, "has? and index on the page miss a ratio, and an int of 2^53 or more")
     @pytest.mark.parametrize("x", [Fraction(1, 3), 2**53 + 1, 10**150])
     def test_an_item_that_is_there(self, x):
         listed = (f"list[{of_type(x)}]", f"{{7 {number(x)[1]}}}")
         assert drawn("(has? xs x)", "bool", xs=listed, x=number(x)) is True
         assert drawn("(index xs x)", "int|none", xs=listed, x=number(x)) == 1
 
-    @fault(12, "2^53 and 2^53 + 1 are equal in has? on the page")
     def test_an_item_that_is_not_there(self):
         inputs = {"xs": ("list[int]", f"{{{2**53}}}"), "x": number(2**53 + 1)}
         assert drawn("(has? xs x)", "bool", **inputs) is False
@@ -257,7 +246,6 @@ class TestOrder:
     def test_known(self, op, a, b):
         assert known(f"({op} a b)", "bool", a=number(a), b=number(b)) is True
 
-    @fault(13, "the page converts an int or a ratio to a real before it compares it with a real")
     @pytest.mark.parametrize("op, a, b", CASES)
     def test_drawn(self, op, a, b):
         assert drawn(f"({op} a b)", "bool", a=number(a), b=number(b)) is True
@@ -348,13 +336,11 @@ class TestRandomValues:
             page.press("r")
             seed = hashed(seed, 0x9E3779B9)
 
-    @fault(16, "the next value of a seed of 2^53 or more is worked out from other digits")
     def test_the_next_value_of_a_large_seed(self):
         seed = 2**53 + 1
         page = live(f"{NAMES} (rand-seed s {seed}) (int n (next-seed s))")
         assert page["n"] == hashed(seed, 0x9E3779B9)
 
-    @fault(17, "rand-int on the page is not exact between ends that are far apart")
     def test_a_rand_int_between_ends_far_apart(self):
         page = live(f"{NAMES} (rand-seed s 7) (int n (rand-int 0 {10**24}))")
         assert page["n"] == math.floor(u(7, 0) * (10**24 + 1))

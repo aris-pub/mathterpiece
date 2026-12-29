@@ -583,18 +583,21 @@ function powerOf(x: Frac, n: number): Frac {
 }
 
 /** a^b, infinite above the largest binary64 number, and null where it is undefined. */
-export function power(a: number, b: number): number | null {
-  if (a === 0) return b < 0 ? null : b === 0 ? 1 : 0;
-  const whole = Number.isInteger(b);
-  if (a < 0 && !whole) return null;
-  if (a === 1 || b === 0) return 1;
-  const negative = a < 0 && Math.abs(b % 2) === 1;
-  if (a === -1) return negative ? -1 : 1;
+export const power = (a: number, b: number): number | null => powerOfFractions(frac(a), frac(b));
+
+/** x^y for two fractions, such as two ratios, which no real converts (docs/spec/evaluation.md, rule
+ * exact-numbers-to-reals). */
+export function powerOfFractions(x: Frac, y: Frac): number | null {
+  const [a, b] = [toNumber(x), toNumber(y)];
+  if (x[0] === 0n) return y[0] < 0n ? null : y[0] === 0n ? 1 : 0;
+  const whole = y[0] % y[1] === 0n;
+  if (x[0] < 0n && !whole) return null;
+  if (x[0] === x[1] || y[0] === 0n) return 1;
+  const negative = x[0] < 0n && (y[0] / y[1]) % 2n !== 0n;
+  if (x[0] === -x[1]) return negative ? -1 : 1;
   const bits = Math.log2(Math.abs(a)) * b;
   if (Math.abs(bits) > FAR) return (negative ? -1 : 1) * (bits > 0 ? Infinity : 0) + 0;
-  const x = frac(a);
   if (whole && Math.abs(b) <= 2000) return toNumber(powerOf(x, b));
-  const y = frac(b);
   const v = rounded((w) => {
     const g = w + 16;
     const [l, e] = ln(size(x), g);

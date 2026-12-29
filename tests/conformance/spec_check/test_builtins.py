@@ -122,7 +122,6 @@ class TestFormatOnThePage:
 
 @rule("list-functions", "same-value-at-both-times")
 class TestSortedByLargeKeys:
-    @fault(33, "sorted on the page stops with an error at a key of 2^53 or more")
     def test_ints(self):
         xs = ("list[int]", f"{{{2**53 + 1} 5}}")
         assert drawn("(sorted xs (fn x x))", "list[int]", xs=xs) == [5, 2**53 + 1]
@@ -159,7 +158,6 @@ class TestLerpOfLists:
 
 @rule("number-functions")
 class TestLerpOfColors:
-    @fault(36, "lerp mixes the channels of a clear color away also below 0 and above 1")
     @pytest.mark.parametrize("t, color", [("-1", "#ff000000"), ("2", "#00ff0000")])
     def test_outside_0_to_1_it_is_one_of_the_two(self, t, color):
         colors = {"a": ("color", "#'ff000000'"), "b": ("color", "#'00ff0000'")}
