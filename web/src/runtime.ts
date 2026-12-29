@@ -1139,7 +1139,10 @@ export class Runtime {
       const inner = this.decode(m, value);
       return kind === null || inner === null ? inner : new Tagged(kind, inner);
     }
-    return "object" in c ? new Ref(v as number) : v;
+    if (!("object" in c)) return v;
+    if (!Array.isArray(v)) return new Ref(v as number);
+    // A value of an interface that is no object is written with its own type.
+    return this.decode(this.doc.types[v[0] as number]!, v[1]);
   }
 
   // Expressions -------------------------------------------------------------------------

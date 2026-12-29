@@ -1182,6 +1182,9 @@ class _Resolver:
         return self.body_expr(x, scope)
 
     def named_argument(self, x: Form, scope: _Scope, arity: int | None = None) -> Form:
+        if _head(x) == "clip":
+            # The shape of a clip declares its name in the scope around it (Rule clips).
+            return Form((x.items[0], *(self.item(v, scope) for v in x.items[1:])), x.pos)
         if arity is None:
             arity = FUNCTION_LABELS.get(_head(x))
         values = (self.as_function(self.value(v, scope), arity, scope) for v in x.items[1:])
@@ -1803,7 +1806,9 @@ class _Resolver:
             and head not in RAND_NAMES
             and scope.r.kind_of(items[0], scope) is None
         ):
-            return self.item(node, scope)
+            # A declaration in an expression is an error, except in a branch that is not taken,
+            # where it declares nothing for what follows.
+            return self.item(node, _Scope(scope, self))
         fn = self.expr(items[0], scope)
         kind = self.decls[fn.decl].kind if isinstance(fn, Ref) else None
         rand = self.files.get(Path("rand"), {})
