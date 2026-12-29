@@ -2,6 +2,8 @@
 
 import pytest
 
+from mathterpiece.errors import CompileError
+
 from ..live import live
 from ..support import compile_error
 
@@ -115,6 +117,49 @@ class TestGuardLimits:
         assert page["k"] == 5
         page.wait(5, step=0.5)
         assert page["k"] == 5
+
+
+@rule("writer-guards", "guard-limits")
+class TestTheContainerOfAGuard:
+    @pytest.mark.xfail(
+        strict=True,
+        raises=CompileError,
+        reason="FAULT page-25: a guard on the target of its writer is refused when the target is "
+        "an attribute of a term, or a shape written in another way than in the guard",
+    )
+    @pytest.mark.parametrize(
+        ("target", "guarded", "read"),
+        [
+            ("f.t.opacity", "f.t.opacity", "f.t.opacity"),
+            ("g[0].opacity", "c.opacity", "c.opacity"),
+            ("c.opacity", "g.c.opacity", "c.opacity"),
+        ],
+    )
+    def test_the_target_of_the_writer(self, target, guarded, read):
+        page = live(
+            r"(formula f $'\term{t}{x}') (scene s (group g (circle c)))"
+            f"(button b (jump {target} 0.9) (<= {guarded} 0.5))"
+        )
+        page.press("b")
+        assert page[read] == 0.5
+
+    @pytest.mark.xfail(
+        strict=True,
+        raises=CompileError,
+        reason="FAULT page-26: a guard on the target of its writer is refused when the target is "
+        "an item of a list, or a part of one",
+    )
+    @pytest.mark.parametrize(
+        ("declared", "target", "held"),
+        [
+            ("(list[real] v {1 2} (length 2))", "v[0]", [5, 2]),
+            ("(list[point] v {[1 2]} (length 1))", "v[0].x", [[5, 2]]),
+        ],
+    )
+    def test_an_item_of_a_list(self, declared, target, held):
+        page = live(f"{declared} (real far 9) (button b (jump {target} far) (<= {target} 5))")
+        page.press("b")
+        assert page["v"] == held
 
 
 @rule("listener-signatures")
