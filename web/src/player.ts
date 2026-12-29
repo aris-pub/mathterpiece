@@ -295,7 +295,9 @@ export class Player {
   scrub(time: number): void {
     const k = this.stepAt(time);
     this.rt.together(() => {
-      for (const [[id, attr], v] of this.origins.values()) this.rt.write(id, attr, v);
+      // The last one first, since a list may hold what an earlier write put into an item of it.
+      for (const [[id, attr], v] of [...this.origins.values()].reverse()) this.rt.write(id, attr, v);
+      for (const [target] of this.stateOf(k)) this.remember(target);
       this.setState(k);
       this.place(k);
       this.seek(time);
@@ -424,6 +426,7 @@ export class Player {
     const [id, attr] = targets[0]!;
     const here = into ? into.value(id, attr) : rt.value(id, attr);
     if (into) for (const [i, a] of targets) into.starts(i, a);
+    else targets.forEach((target) => this.remember(target));
     const to = parts.to ? rt.evaluate(parts.to, m.locals) : into ? into.rest(id, attr) : here;
     const ease = parts.ease ? rt.evaluate(parts.ease, m.locals) : defaults.ease ? rt.evaluate(defaults.ease, defaults.locals) : null;
     this.together!.push({
@@ -451,11 +454,17 @@ export class Player {
     const plain = jump ? to : r.path === null ? along(from, to, toReal(u) as number, r.moves) : r.path([from, to, u], null);
     const v = kinds === null || plain === null || jump ? (jump ? r.to : plain) : new Tagged(kinds, plain);
     for (const [id, attr] of r.targets) {
-      const key = `${id}:${attr ?? ""}`;
-      if (!this.into && !this.origins.has(key)) this.origins.set(key, [[id, attr], this.rt.value(id, attr)]);
       const kept = guarded(this.rt, this.guards, id, attr, v, this.names);
       if (this.into) this.into.write(id, attr, kept, { from: r.from, to: r.to, toGiven: r.toGiven, along: toReal(u) as number, moves: jump ? "jump" : r.moves });
       else this.rt.write(id, attr, kept);
+    }
+  }
+
+  /** Keeps what a target held before this player first wrote to it. */
+  private remember(target: Target): void {
+    for (const { part } of this.coordinates(target)) {
+      const key = `${part[0]}:${part[1] ?? ""}`;
+      if (!this.origins.has(key)) this.origins.set(key, [part, this.rt.value(...part)]);
     }
   }
 

@@ -83,7 +83,7 @@ describe("rule play-scrub", () => {
     expect(f.k()).toBe(0.4);
   });
 
-  it.fails("FAULT figures-3: the value at a time depends on the times that the drag passed before it", () => {
+  it("the value at a time does not depend on the times that the drag passed before it", () => {
     // The same as the test before, without the first motion. k held 0 when the play was triggered.
     const f = figure(`(play p ${TWO})`);
     f.down(10);
@@ -91,5 +91,19 @@ describe("rule play-scrub", () => {
     expect(f.k()).toBe(2);
     f.move(20);
     expect(f.k()).toBe(0.4);
+  });
+
+  it.each<[string, string, string, (number | number[])[]]>([
+    ["a point and one coordinate of it", "(point q [0 0])", "(move q.x (to 1) (duration 1)) (move q (to [3 4]) (duration 1))", [[2, 2], [0.4, 0]]],
+    ["an item of a list and the list", "(list[real] q {0 0})", "(move q[0] (to 1) (duration 1)) (move q (to {3 4}) (duration 1))", [[2, 2], [0.4, 0]]],
+  ])("%s", (_, declared, steps, [late, early]) => {
+    const o = open(`${declared} (play p (in-order ${steps}))`, "mtp-play p");
+    place(input("mtp-play", "bar-1"), 0, 0, 100, 10);
+    const at = (type: string, x: number) => pointer(el("mtp-play [role=slider]"), type, x, 5, { pointerType: "mouse" });
+    at("pointerdown", 10);
+    at("pointermove", 75);
+    expect(o.value("q")).toEqual(late);
+    at("pointermove", 20);
+    expect(o.value("q")).toEqual(early);
   });
 });
