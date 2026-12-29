@@ -69,7 +69,8 @@ def _check(node: Node, decls: dict, arity: dict, params: bool = False) -> None:
         label = _label(node)
         if label == "move" and len(node.items) < 2:
             _fail("a move takes a target", node)
-        if label == "movement" and _declares(node) and len(node.items) < 3:
+        built = len(node.items) > 1 and _label(node.items[1]) == "name"
+        if label == "movement" and (_declares(node) or built) and len(node.items) < 3:
             _fail("a movement takes a target", node)
         if label == "fn" and len(node.items) != 3:
             _fail("a fn is written (fn PARAMS BODY)", node)
@@ -100,7 +101,9 @@ def _check(node: Node, decls: dict, arity: dict, params: bool = False) -> None:
                 x.pos,
                 rules=("import-puts-in",),
             )
-        listed = isinstance(x, Form) and k == PARAMETERS.get(_label(node) or _typed_label(node))
+        # (func[R] N DEFAULT) as a parameter has a default where a declaration has parameters.
+        listed = isinstance(x, Form) and not params
+        listed = listed and k == PARAMETERS.get(_label(node) or _typed_label(node))
         if listed:
             for y in x.items:
                 _check(y, decls, arity, params=True)

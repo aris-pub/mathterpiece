@@ -214,6 +214,10 @@ def _kinded(v, given: old.Type, t: old.Type):
         given = given.base if isinstance(given, old.Refine) else given.inner
     if v is None or isinstance(v, old.KindedValue):
         return v
+    if isinstance(t, old.Interface):
+        # A point, a color, a string or a list may be a value of an interface too.
+        kind = _kind(given)
+        return v if kind is None else old.KindedValue(kind, v)
     if isinstance(t, old.Tagged):
         kind = _kind(given)
         if kind is None:
@@ -2196,6 +2200,9 @@ class _Lowerer:
             if test.known:
                 # Only the branch taken is written (Rule known-condition-takes-one-branch).
                 return self.movement(node.items[2] if test.value else node.items[3], env, of)
+            taken = self.only_branch(node)
+            if taken is not None:
+                return self.movement(taken, env, of)
             branches = (self.movement(x, env, of) for x in node.items[2:4])
             return ("if", test, *branches)
         if isinstance(node, Ref) and node.decl in self.movements:
@@ -2231,6 +2238,13 @@ class _Lowerer:
         if e.op == "movement":
             return e.args[0]
         return ("none",) if e.known and e.value is None else ("expr", e)
+
+    def only_branch(self, node: Form) -> Node | None:
+        """The branch of an if that runs, when the prove step found that the other never does. It
+        checks nothing in a branch that never runs (Rule if-narrowing), so that branch may hold
+        what cannot be written."""
+        never = [self.prover.runs_never(x) for x in node.items[2:4]]
+        return node.items[2 + never.index(False)] if sum(never) == 1 else None
 
     def move_parts(self, node: Form, env: dict) -> dict:
         named = {_label(x): x for x in node.items[2:] if _label(x)}
@@ -2306,7 +2320,9 @@ class _Lowerer:
                 inner[name.decl] = v
             try:
                 for x in node.items[3:]:
-                    if _label(x) != "doc":
+                    if _label(x) == "foreach":
+                        out += self.movement_copies(self.instantiate(x), inner, make)
+                    elif _label(x) != "doc":
                         out.append(make(self.instantiate(x), inner))
             finally:
                 self.values = saved
@@ -2899,6 +2915,9 @@ class _Lowerer:
             if first.known and isinstance(first.value, bool):
                 # The type of X decides an (is X T), whatever X holds.
                 return self.expr(items[2 if first.value else 3], env)
+            taken = self.only_branch(node)
+            if taken is not None:
+                return self.expr(taken, env)
             parts = [first, *(self.expr(x, env) for x in items[2:4])]
             if len(parts) == 3 and parts[1].type == parts[2].type == old.FONT:
                 # The prove step gives a font with no name no type.

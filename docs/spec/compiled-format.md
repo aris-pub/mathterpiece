@@ -122,7 +122,11 @@ A value is written as JSON, by the type that is written with it:
 | a union of `none` and one other type | `null` for `none`, and otherwise as a value of the other type |
 | a union with two members or more besides `none` | `null` for `none`, and otherwise `[i, v]`, with i the index of the member in the union, counted from 0 with `none` included, and v the value written as a value of that member |
 | a type of objects | the id of the object |
+| an {term}`interface`, for a value that is no object | `[t, v]`, with t the type of the value and v the value written as a value of t |
 ```
+
+So with `(var p positioned [0 7])`, the value of `p` is written as `[t, [0, 7]]`, with t the index of
+`"point"` in `types`, since the type `positioned` holds points as well as shapes.
 
 No value is a function, since no container holds one ({numref}`function-types`). An expression may
 still evaluate to a function ({numref}`mtpc-expressions`).

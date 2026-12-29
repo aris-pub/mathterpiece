@@ -123,6 +123,8 @@ export interface Doc {
   mtpc: number;
   objects: Obj[];
   functions: Fn[];
+  /** The types of the file, by the index that a value of an interface names. */
+  types: Type[];
 }
 
 /** The parts of a file that load reads. Its schema has been checked. */
@@ -183,6 +185,7 @@ class Loader {
   load(): Doc {
     return {
       mtpc: this.file.mtpc,
+      types: this.types,
       objects: this.file.objects.map((o) => this.entry(o)),
       functions: this.file.functions.map((f) => ({
         ...f,
