@@ -2133,6 +2133,8 @@ class _Writers:
         if copies != [node]:
             return [c for x in copies for c in self.target(x, at, stand_in, args)]
         node = self.part_of_pos(node, args)
+        if self.prover is not None:
+            node = self.prover.through_const(node)
         for key in self.keys_read(node):
             if self.decls[key].kind == "variable":
                 self.free(("v", key), "this variable", node, stand_in)
@@ -2163,7 +2165,8 @@ class _Writers:
                     whole,
                     rules=("writable-targets",),
                 )
-            if self.drawn_whole(whole):
+            held = self.prover is not None and self.prover.variable_object(whole)
+            if held or self.drawn_whole(whole):
                 self.fail(
                     "an object whose attribute is written to must be known when compiling",
                     whole,

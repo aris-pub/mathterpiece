@@ -316,6 +316,11 @@ def _list_test(items: new.Type, wanted: new.Type, point: bool) -> object:
     return {"list": [] if inside is None else _tests(items, wanted, outside)}
 
 
+def _own_name(obj: Obj) -> str | None:
+    """The name of an object, with no file, formula or record before it (Rule objects)."""
+    return None if obj.name is None else obj.name.rsplit(".", 1)[-1]
+
+
 def _const_type(t: old.Type) -> old.Type:
     """t with the condition const, which the .mtpc writes on a const container."""
     if isinstance(t, old.Refine):
@@ -2119,7 +2124,7 @@ class _Lowerer:
 
     def target(self, node: Node, env: dict | None = None) -> tuple:
         """A written container as [id, attr]: a variable is [id, null]."""
-        node = self.relink(self.with_known_keys(node, env))
+        node = self.prover.through_const(self.relink(self.with_known_keys(node, env)))
         if _label(node) == "name" and len(node.items) == 2:
             text = self.known_or_not(node.items[1])
             if isinstance(text, str):
@@ -3272,7 +3277,7 @@ class _Lowerer:
             if obj.kind != "variable":
                 label = key.value
                 if label == "name":
-                    return _lit(t, obj.name)
+                    return _lit(t, _own_name(obj))
                 if label == "doc":
                     # The docstring of a shape or of the scene, known when compiling.
                     return _lit(t, obj.data.get("doc") or "")
@@ -3324,7 +3329,7 @@ class _Lowerer:
         whole = self.expr(whole_node, env)
         if isinstance(key, StrLit):
             if key.value == "name" and whole.op == "obj":
-                return _lit(t, self.model.objects[whole.args[0]].name)
+                return _lit(t, _own_name(self.model.objects[whole.args[0]]))
             if key.value == "doc" and whole.op == "obj":
                 return _lit(t, self.model.objects[whole.args[0]].data.get("doc") or "")
             if whole.op == "obj" and key.value not in ("name",):

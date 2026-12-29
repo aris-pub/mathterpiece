@@ -93,11 +93,9 @@ class TestNames:
             ("(record r (record q (real y 2))) (string|none n r.q.name)", "q"),
         ],
     )
-    @fault(29, "the name of an object inside another holds the name of the outer one too")
     def test_the_name_of_a_term_and_of_a_record_in_a_record(self, src, held):
         assert live(src)["n"] == held
 
-    @fault(29, "the name of an imported record is 'lib.lib.theme'")
     def test_the_name_of_an_imported_record(self, tmp_path):
         main = "(import lib theme) (string n theme.name)"
         in_folder(tmp_path, {"lib.mtp": "(record theme (real a 1))"}, main)
@@ -123,3 +121,9 @@ class TestTheWorldModel:
         in_folder(tmp_path, {"lib.mtp": lib}, main)
         held = [o["full-name"] for o in mtpc(main, tmp_path / "main.mtp")["objects"]]
         assert sorted(held) == ["c-0", "c-0.c", "c-1", "c-1.c", "k", "lib.used", "s"]
+
+    def test_the_name_of_a_record_as_a_function_reads_it(self, tmp_path):
+        lib = "(record theme (real a 1)) (func own ((record r)) (or? r.name '?'))"
+        main = "(import lib) (string n (lib.own lib.theme)) (string m lib.theme.name)"
+        in_folder(tmp_path, {"lib.mtp": lib}, main)
+        assert live(main, tmp_path / "main.mtp").values("n", "m") == ["theme", "theme"]

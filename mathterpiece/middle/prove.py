@@ -935,6 +935,8 @@ class _Prover:
         self.foreach_of: dict[int, Form] = {}
         self.built_keys: dict[int, tuple] = {}
         self.left_ids: set[int] = set()
+        # The expression of each const variable that names an object, by the key of its name.
+        self.const_objects: dict[int, Node] = {}
         self.hidden: frozenset = frozenset()
         self.through_scene: set[int] = set()
         # The names of the top level when the scene starts, while its body is proved.
@@ -3715,6 +3717,8 @@ class _Prover:
             # A variable whose expression reads no other variable is free (Rule variables).
             free = self.starts_free(values[0])
             const = any(_label(c) == "const" for c in conditions)
+            if const and self.only_names_objects(values[0]):
+                self.const_objects[name.decl] = values[0]
             if const or not free:
                 self.variable_values[name.decl] = values[0]
             if not const and not free:
@@ -4727,6 +4731,45 @@ class _Prover:
         key = self.with_fields(key)
         v = self.known(key)
         return v if isinstance(v, str) else self.evaluate_in(key, self.with_lets(key, env))
+
+    def through_const(self, node: Node) -> Node:
+        """A target with the object itself in place of each const variable that holds one, whose
+        attributes are those of that object."""
+        if _label(node) != "." or len(node.items) != 3:
+            return node
+        whole = node.items[1]
+        if isinstance(whole, Ref) and whole.decl in self.const_objects:
+            whole = self.const_objects[whole.decl]
+        whole = self.through_const(whole)
+        return (
+            node
+            if whole is node.items[1]
+            else Form((node.items[0], whole, node.items[2]), node.pos)
+        )
+
+    def variable_object(self, node: Node) -> bool:
+        """Whether an expression reads an object from a variable, an attribute or an item of a list
+        that a variable holds, any of which may hold another object while drawing."""
+        t = _strip(without_none(self.type_of_node(node)))
+        kinds = t.item if isinstance(t, ListT) else t
+        if not all(isinstance(m, Obj) for m in _members(without_none(kinds))):
+            return False
+        field = self.with_fields(node)
+        if isinstance(field, Ref):
+            d = self.decls.get(field.decl)
+            return d is not None and d.kind == "variable"
+        if _label(node) != "." or len(node.items) != 3:
+            return False
+        if isinstance(_strip(without_none(self.type_of_node(node.items[1]))), ListT):
+            return self.variable_object(node.items[1])
+        whole = _strip(without_none(self.type_of_node(node.items[1])))
+        template = self.templates.get(whole.key) if isinstance(whole, Obj) else None
+        label = node.items[2]
+        return (
+            template is not None
+            and isinstance(label, StrLit)
+            and label.value in self.param_labels(template) - self.const_param_labels(template)
+        )
 
     def with_fields(self, node: Node) -> Node:
         """A node with the name of the field itself in place of each read of a field of a record,

@@ -79,15 +79,12 @@ class TestRanges:
         range_is(decls, x, lo, hi, t)
 
     @pytest.mark.parametrize("x, t", [("(/ 1 n)", "ratio"), ("(/ 5 n)", "ratio")])
-    @fault(32, "a division by an int whose range holds 0 has a smaller range than the table")
     def test_a_division_by_an_int_that_may_be_0(self, x, t):
         compile_error(probe(N, x, t, "(<= 5)"))
 
-    @fault(32, "a power of an int whose range holds a number below 0 has a smaller range")
     def test_a_power_with_a_base_below_0(self):
         compile_error(probe(N + "(int e 1 (>= 1) (<= 3))", "(^ n e)", "int", "(<= 27)"))
 
-    @fault(32, "the whole number limit of a ratio ends at 1e150, which is below 10^150")
     def test_the_whole_number_limit_of_a_ratio(self):
         decls = "(int n 1) (int e 1 (>= -1) (<= 3))"
         compile_error(probe(decls, "(^ n e)", "ratio", f"(> {-LIMIT}) (< {LIMIT})"))
@@ -203,10 +200,24 @@ class TestTargets:
     def test_a_name_and_a_length_are_no_targets(self, src):
         compile_error(src)
 
-    @fault(18, "a write to v.r compiles and changes nothing when v is a variable with a circle")
-    def test_an_attribute_of_the_shape_that_a_variable_holds(self):
-        src = "(scene s (circle c (r 4))) (var v circle c)"
-        assert after(src, "(jump v.r 3)")["c.r"] == 3
+    SHAPES = "(scene s (circle c (r 4)) (circle d (r 5))) "
+
+    @pytest.mark.parametrize(
+        "decl, target",
+        [
+            ("(var v circle c)", "v.r"),
+            ("(var v circle c)", "v.pos.x"),
+            ("(list[circle] v {c d})", "v[0].r"),
+            ("(record q (var v circle c))", "q.v.r"),
+            ("(record q (real a 1)) (interface has (real a)) (var v has q)", "v.a"),
+        ],
+    )
+    def test_an_attribute_of_the_object_that_a_free_variable_holds(self, decl, target):
+        compile_error(f"{self.SHAPES} {decl} (button b (jump {target} 3))")
+
+    def test_an_attribute_of_the_object_that_a_const_variable_holds(self):
+        page = after(self.SHAPES + "(var v circle const@c)", "(at-once (jump v.r 3) (jump v.x 1))")
+        assert page.values("c.r", "c.x", "d.r") == [3, 1, 5]
 
     @pytest.mark.parametrize(
         "decls, movement, name, held",

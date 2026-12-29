@@ -152,7 +152,8 @@ class _Rewriter:
         if not isinstance(node, Form):
             return node
         items = tuple(self.const_variables(x) for x in node.items)
-        k = 2
+        # (var N T X) has its type after its name.
+        k = 3 if _head(node) == "var" else 2
         while k < len(items) and self.is_condition(items[k]):
             k += 1
         if (
@@ -160,7 +161,7 @@ class _Rewriter:
             and _head(items[k]) == "const"
             and len(items[k].items) == 2
             and (isinstance(items[1], Name) or _head(items[1]) == "name")
-            and self.is_type(items[0])
+            and (k == 3 and _head(node) == "var" or self.is_type(items[0]))
         ):
             mark = Form((_name("const", items[k].pos),), items[k].pos)
             items = (*items[:k], items[k].items[1], *items[k + 1 :], mark)
