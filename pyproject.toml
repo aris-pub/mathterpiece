@@ -1,6 +1,6 @@
 [project]
 name = "mathterpiece"
-version = "0.1.0"
+version = "0.2.0"
 description = "A language for math you can touch: interactive, accessible, typesafe math figures for the web."
 readme = "README.md"
 license = "MIT"
