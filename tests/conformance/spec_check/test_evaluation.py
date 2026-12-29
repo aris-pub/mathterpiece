@@ -515,3 +515,54 @@ class TestDepthThroughBuiltInFunctions:
         page["n"] = 254
         assert page["v"] == [254]
         compile_error(f"{DOWN} (int n 1 (>= 0) (<= 255)) (list[int] v (map {{n}} (fn k (down k))))")
+
+
+@rule("range-rules", "form-types")
+@fault(48, "the range of a power is narrower than the rule states")
+def test_the_range_of_a_power_of_an_int_that_may_be_negative():
+    # The lower end of k is below 0 and j is not known, so the range is the whole number limit.
+    compile_error(
+        "(int k 3 (>= -3) (<= 3)) (int j 3 (>= 2) (<= 3)) (int v (^ k j) (>= -30) (<= 30))"
+    )
+
+
+@rule("light-and-dark-values", "color-channels")
+class TestLightAndDarkOnThePage:
+    COLORS = "(color a (light-dark #'red' #'blue')) (color b (light-dark #'lime' #'white'))"
+
+    def test_a_channel_is_read_from_the_light_value(self):
+        page = live(f"{self.COLORS} (list[real] v {{a.r a.g a.b b.r b.g}})")
+        assert page["v"] == [1, 0, 0, 0, 1]
+
+    @pytest.mark.parametrize("i, light, dark", [(0, 0.5, 0.5), (1, 0.5, 0.5), (2, 0, 1)])
+    def test_each_value_is_mixed_with_the_value_of_the_same_page(self, i, light, dark):
+        page = live(f"{self.COLORS} (color v (mix a b 0.5))")
+        both_values = page["v"].removeprefix("light-dark(").removesuffix(")").split("), ")
+        channels = [float(value.replace("color(srgb ", "").split()[i]) for value in both_values]
+        assert channels == [light, dark]
+
+
+@rule("colormaps")
+def test_a_color_of_a_colormap_that_a_writer_changes():
+    page = live("(color c #'red') (colormap m {c #'blue'}) (color v (m 0))")
+    page["c"] = "#00ff00ff"
+    assert page["v"] == "#00ff00ff"
+
+
+@rule("colormaps")
+class TestTheArgumentsOfAColormap:
+    @fault(49, "the compiler stops with an error of its own at a call of such a colormap")
+    @pytest.mark.parametrize(
+        "colors",
+        [
+            "((list[color] (length 2)) c {#'red' #'blue'})",
+            "(color k #'red') (list[color] c {k #'blue'})",
+        ],
+    )
+    def test_colors_of_a_known_length_that_are_not_known(self, colors):
+        assert live(f"{colors} (colormap m c) (color v (m 0))")["v"] == "#ff0000ff"
+
+    @fault(50, "positions written as none, the default, is refused")
+    def test_positions_of_none(self):
+        page = live("(colormap m {#'red' #'blue'} (positions none)) (color v (m 1))")
+        assert page["v"] == "#0000ffff"
