@@ -21,4 +21,4 @@
   (label 'play the times tables'))
 
 ; accessible and interactive: mouse, touch or keyboard
-(slider points n (from 12) (to 240) (label 'points'))
+(slider points n (from 0) (to 240) (ticks 50) (label 'points'))
