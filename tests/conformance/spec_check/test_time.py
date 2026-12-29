@@ -162,6 +162,21 @@ class TestNoneEnds:
     def test_a_member_with_no_arguments_that_another_writer_makes_none(self):
         compile_error(GROUP + RED + "(button x (jump a.fill none))")
 
+    @fault(
+        "figures-18: a movement of g.r is refused when a member with an argument has no r, such as "
+        "a rect, since the none of that member in a read counts as a value to start at"
+    )
+    @pytest.mark.parametrize("other", ["(rect q (x 1))", "(line q (to [1 1]))", "(text q 'x')"])
+    def test_a_member_that_has_no_such_attribute(self, other):
+        src = f"(scene s (group g {other} (circle a (r 1)) (circle e (r 2)))) "
+        try:
+            page = live(src + "(button go (move g.r (to 3) (duration 1)))")
+        except CompileError as error:
+            pytest.fail(str(error))
+        page.press("go")
+        page.wait(0.5, 0.25)
+        assert page.values("a.r", "e.r") == near([2, 2])
+
     def test_a_spread_that_another_writer_makes_none(self):
         src = GROUP + "(button go (move e.fill (to #'red') (duration 1))) "
         compile_error(src + "(button x (jump g.fill none))")
