@@ -978,31 +978,6 @@ class _Writers:
             return self.drawn_whole(node.items[1 if _label(node) == "." else 2])
         return False
 
-    def writes_of(self, node: Node, args: dict) -> set:
-        """The containers that the moves of a movement write to, through the bodies of the
-        animations that it uses, each parameter taken as its argument."""
-        out = set()
-        for m in _walk(node):
-            if _label(m) == "move" and len(m.items) > 1:
-                target = m.items[1]
-                if _label(target) == "." and isinstance(target.items[1], Ref):
-                    whole = args.get(target.items[1].decl, target.items[1])
-                    target = Form((target.items[0], whole, target.items[2]), target.pos)
-                elif isinstance(target, Ref):
-                    target = args.get(target.decl, target)
-                out |= set(self.target_ids(target, args))
-            head = m.items[0] if isinstance(m, Form) and m.items else None
-            if isinstance(head, Ref) and head.decl in self.animations:
-                template = self.animations[head.decl]
-                params = template.items[2].items if len(template.items) > 2 else ()
-                given = dict(args)
-                for prm, arg in zip(params, m.items[1:], strict=False):
-                    key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
-                    given[key] = args.get(arg.decl, arg) if isinstance(arg, Ref) else arg
-                for x in template.items[3:]:
-                    out |= self.writes_of(x, given)
-        return out
-
     def known_after_expand(self, node: Node) -> bool:
         """Whether an expression reads only literals and the names of a let or a foreach, so that
         it is known in each copy once the expand step has made them."""
@@ -1454,11 +1429,11 @@ class _Writers:
         given = self.given(use, args)
         for m in _walk(Form(tuple(template.items[3:]), template.pos)):
             if _label(m) == "move" and len(m.items) > 1 and not isinstance(m.items[1], NoneLit):
-                written = self.writes_of(Form((m,), m.pos), given)
+                written = self.stands_for(_replaced(m.items[1], given))
                 for x in m.items[2:]:
                     if _label(x) != "to" or len(x.items) != 2:
                         continue
-                    if written & self.depends(_replaced(x.items[1], given)):
+                    if _same_container(written, self.limit_depends(_replaced(x.items[1], given))):
                         self.fail(
                             "the to of a movement in an on-view reads its target",
                             use,
@@ -1475,9 +1450,11 @@ class _Writers:
         keys = self.prover.string_keys(move.items[1]) if self.prover is not None else []
         for copy in self.copies_inside(keys):
             self.copy = copy
-            written = set(self.target_ids(move.items[1]))
+            written = self.stands_for(move.items[1])
             for x in move.items[2:]:
-                if _label(x) == "to" and len(x.items) == 2 and written & self.depends(x.items[1]):
+                if _label(x) != "to" or len(x.items) != 2:
+                    continue
+                if _same_container(written, self.limit_depends(x.items[1])):
                     self.fail(
                         "the to of a movement in an on-view reads its target",
                         x,
@@ -2782,8 +2759,8 @@ class _Writers:
         return out
 
     def limit_depends(self, node: Node) -> set:
-        """What the limit of a guard reads, directly or through bound containers, as pairs of a
-        container and a coordinate."""
+        """What the limit of a guard, or the to of a movement of an on-view, reads, directly or
+        through bound containers, as pairs of a container and a coordinate."""
         if self.prover is not None:
             node = self.prover.with_keys(node, self.copy)
         out, todo = set(), list(self.read_by(node))
@@ -2924,58 +2901,6 @@ class _Writers:
                 node,
                 rules=("records",),
             )
-
-    def target_ids(self, node: Node, args: dict | None = None) -> list:
-        each = self.plain(node, args or {})
-        if each != [node]:
-            return [c for x in each for c in self.target_ids(x)]
-        copies = self.copy_containers(node)
-        if copies:
-            return copies
-        if isinstance(node, Ref):
-            return [("v", node.decl)]
-        if _label(node) == "." and len(node.items) == 3 and _label(node.items[1]) == ".":
-            # c.pos.x and c.pos[0] are the x of c, and c.pos.y and c.pos[1] its y.
-            inner, part = node.items[1], node.items[2]
-            if (
-                isinstance(inner.items[1], Ref)
-                and isinstance(inner.items[2], StrLit)
-                and inner.items[2].value == "pos"
-            ):
-                coord = (
-                    part.value
-                    if isinstance(part, StrLit)
-                    else {0: "x", 1: "y"}.get(getattr(part, "value", None))
-                )
-                if coord in ("x", "y"):
-                    return [("a", inner.items[1].decl, coord)]
-        if _label(node) == "." and len(node.items) == 3 and isinstance(node.items[1], Ref):
-            part = node.items[2]
-            if isinstance(part, StrLit):
-                return [("a", node.items[1].decl, p) for p in _parts(part.value)]
-        if _label(node) == "." and len(node.items) == 3 and isinstance(node.items[2], StrLit):
-            # An attribute of a member named through its group, as g.a.r.
-            owners = self.owners(node.items[1], args or {}) if self.prover is not None else []
-            if len(owners) == 1 and not owners[0][1]:
-                part = node.items[2].value
-                return [("a", owners[0][0], p) for p in _parts(part)]
-        return []
-
-    def depends(self, node: Node) -> set:
-        """The containers that an expression reads, directly or through bound containers."""
-        if self.prover is not None:
-            node = self.prover.with_keys(node, self.copy)
-        out, todo = set(), list(self.containers_read(node))
-        todo += [c for n in _walk(node) for c in self.copy_containers(n)]
-        while todo:
-            c = todo.pop()
-            if c in out:
-                continue
-            out.add(c)
-            shared = c[: 2 if c[0] == "v" else 3]
-            if self.status.get(shared) == "bound":
-                todo.extend(self.reads.get(shared, ()))
-        return out
 
     def time(self, node: Node, args: dict):
         """The number of seconds of a duration or a lag, or None when it is not known. While a

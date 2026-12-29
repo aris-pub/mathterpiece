@@ -4,7 +4,7 @@ import pytest
 
 from ..live import live
 from ..support import accepted, compile_error
-from ._shared import at_once, fault, near, rule
+from ._shared import at_once, near, rule
 
 
 def fade(*shapes: str, more: str = "") -> str:
@@ -22,8 +22,8 @@ def canvas(shapes: str, listeners: str) -> str:
 
 @rule("on-view-reads-no-target")
 class TestOnViewReadsNoTarget:
-    SHAPES = """(circle a (r 1)) (group g (circle e (r 1))) (line l (from [0 0]))
-      (triangle t (a [0 0]))"""
+    SHAPES = """(circle a (r 1)) (group g (circle e (r 1))) (group w (m d (x 1)))
+      (line l (from [0 0])) (triangle t (a [0 0])) (real a2 (* 2 e.x))"""
 
     @pytest.mark.parametrize(
         "target, to",
@@ -37,10 +37,6 @@ class TestOnViewReadsNoTarget:
         view = f"(on-view (move {target} (to {to}) (duration 1)))"
         compile_error(canvas(self.SHAPES, view))
 
-    @fault(
-        "figures-19: a to that reads the same container through another target compiles: a spread "
-        "and a member, or the x of a line and one of its ends"
-    )
     @pytest.mark.parametrize(
         "target, to",
         [
@@ -50,11 +46,28 @@ class TestOnViewReadsNoTarget:
             ("l.pos", "l.from"),
             ("l.from", "l.pos"),
             ("t.y", "t.a.y"),
+            ("d.opacity", "d.p.opacity"),
+            ("d.p.opacity", "w.opacity[0][0]"),
+            ("g.x", "a2"),
         ],
     )
     def test_a_target_that_stands_for_other_containers(self, target, to):
         view = f"(on-view (move {target} (to {to}) (duration 1)))"
         compile_error(canvas(self.SHAPES, view))
+
+    @pytest.mark.parametrize(
+        "target, to",
+        [
+            ("l.x", "l.from.y"),
+            ("l.from", "l.to"),
+            ("a.x", "a.y"),
+            ("d.p.opacity", "d.u.opacity"),
+            ("g.opacity", "a.opacity"),
+        ],
+    )
+    def test_a_to_that_reads_another_container(self, target, to):
+        view = f"(on-view (move {target} (to {to}) (duration 1)))"
+        accepted(canvas(self.SHAPES, view))
 
     def test_a_to_that_reads_the_target_of_another_movement(self):
         page = live(canvas(self.SHAPES, f"(on-view {at_once('(jump k a.r)', '(jump a.r 5)')})"))
