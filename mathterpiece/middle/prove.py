@@ -3216,6 +3216,14 @@ class _Prover:
                 node,
                 rules=("canvas-view-box",),
             )
+        for x in node.items[2:]:
+            size = self.known(x.items[1]) if _label(x) in ("width", "height") else None
+            if _is_plain_number(size) and size <= 0:
+                self.fail(
+                    f"the {_label(x)} of a canvas is above 0",
+                    x.items[1],
+                    rules=("canvas-view-box",),
+                )
         if not given:
             name = node.items[1]
             self.fitted.add(name.decl if isinstance(name, Def) else self.built_key(node))
@@ -3654,6 +3662,8 @@ class _Prover:
                     k += 1
         if kind in SELECTS:
             self.select(node, kind, body, written)
+        if kind in CONTROLS:
+            self.whole_step(node, kind, written)
 
     def known_of_a_play(self, x: Form, label: str) -> None:
         """The buttons, the rest and the labels of a play are known when compiling."""
@@ -3758,6 +3768,21 @@ class _Prover:
             node,
             rules=("slider-and-dial",),
         )
+
+    def whole_step(self, node: Form, kind: str, written: list) -> None:
+        """A step of a control with a target that is an int is a whole number, since the target
+        could hold no other stop (Rules slider-and-dial and number-field)."""
+        step = next((x for x in node.items[1:] if _label(x) == "step"), None)
+        size = self.known(step.items[1]) if step is not None else None
+        if not _is_plain_number(size) or size == int(size):
+            return
+        targets = [_strip(without_none(t)) for t, _ in written]
+        if any(_number(t.base if isinstance(t, Modular) else t) == 0 for t in targets):
+            self.fail(
+                f"the target of the {kind} is an int, so its step is a whole number",
+                step.items[1],
+                rules=("slider-and-dial", "number-field"),
+            )
 
     def select(self, node: Form, kind: str, body: list, written: list) -> None:
         """The options and the guards of a select or a multi-select. written holds the types that
@@ -3983,8 +4008,9 @@ class _Prover:
                     values[0],
                     rules=("none-for-known-arguments", "form-types"),
                 )
-            if _holds_function(declared):
-                # Rule function-types: no variable holds a function.
+            if _holds_function(declared) or _holds_function(self.type_of_node(values[0])):
+                # Rule function-types: no variable holds a function, also not in a list that is a
+                # value of an interface.
                 self.fail("no variable holds a function", node, rules=("function-types",))
             # A variable whose expression reads no other variable is free (Rule variables).
             free = self.starts_free(values[0])
@@ -5987,6 +6013,9 @@ class _Prover:
             # and in the other, X is known not to be in T (Rule membership).
             key = test.items[1].decl
             part = _split(self.types[key], self.type_(test.items[2]))[0 if holds else 1]
+        elif (tested := self.none_test(test)) is not None:
+            key, is_none = tested
+            part = _split(self.types[key], NONE)[0 if holds == is_none else 1]
         else:
             found = self.narrowing(test)
             if found is None:
@@ -6049,6 +6078,23 @@ class _Prover:
         if t == UNKNOWN or wanted == UNKNOWN:
             return None
         return _value_is(v, t, wanted)
+
+    def none_test(self, test: Node) -> tuple[int, bool] | None:
+        """For a test of whether a name is none, the key of the name, and whether the test holds
+        when it is none: (none? N), (some? N), (= N none) and (!= N none)."""
+        if not (isinstance(test, Form) and isinstance(test.items[0], Ref)):
+            return None
+        decl = self.decls.get(test.items[0].decl)
+        if decl is None or decl.kind != "builtin":
+            return None
+        op, args = test.items[0].text, test.items[1:]
+        if op in ("=", "!=") and len(args) == 2 and any(isinstance(x, NoneLit) for x in args):
+            args = [x for x in args if not isinstance(x, NoneLit)]
+        elif op not in ("none?", "some?"):
+            return None
+        if len(args) != 1 or not isinstance(args[0], Ref) or args[0].decl not in self.types:
+            return None
+        return args[0].decl, op in ("none?", "=")
 
     def narrowing(self, test: Node):
         """For a test (OP N c) or (OP c N), the key of N and the parts of its range for which the
@@ -6223,6 +6269,14 @@ class _Prover:
         seen = self.modular_nodes.get(id(x))
         return seen[1] if seen is not None and seen[0] is x else None
 
+    def type_name(self, node: Node) -> str:
+        """The name of the type of an expression, without its conditions, as type-of writes it."""
+        t = _strip(self.type_of_node(node))
+        if isinstance(t, Union):
+            rest = sorted(str(m) for m in t.members if m != NONE)
+            return "|".join(rest + (["none"] if NONE in t.members else []))
+        return str(t)
+
     def known_here(self, node: Node):
         if isinstance(node, (IntLit, RealLit, ComplexLit)):
             return num.clamp(node.value)
@@ -6372,7 +6426,8 @@ class _Prover:
         meet them (Rule unproved-conditions)."""
         if not has_none(expected) or self.known(node) not in (NOT_KNOWN, None):
             return expected
-        if self.breaks_in_a_copy(expected, node):
+        if _label(node) == "type-of" or self.breaks_in_a_copy(expected, node):
+            # The name of a type is known when compiling, and its type holds that string alone.
             return expected
         return _without_conditions(expected)
 
@@ -6796,7 +6851,9 @@ class _Prover:
                 return self.with_value_range(node, self.dot(node))
             if label == "type-of":
                 self.has_items(self.expr(items[1]), items[1])
-                return STRING
+                # The name of a type is known when compiling, so its type holds that string alone,
+                # as that of a string literal does.
+                return Refined(STRING, None, None, one_of=(self.type_name(items[1]),))
             if label == "color-of" and len(items) == 2:
                 # A color when S is known when compiling, and color|none otherwise (Rule
                 # form-types).
@@ -7651,7 +7708,9 @@ class _Prover:
                 self.shown_items(x.items[2 if label == "let" else 3 :])
             elif label not in LISTENER_HEADS and label != "doc":
                 expected = signature_type(DRAWN_BY_A_CANVAS)
-                self.check(self.type_of_node(x), expected, x, "an item of a canvas")
+                t = self.type_of_node(x)
+                # An item with no type is one that no expression may be, such as a declaration.
+                self.check(self.expr(x) if t == UNKNOWN else t, expected, x, "an item of a canvas")
 
     def canvas_listeners(self, node: Form) -> None:
         """The listeners of a canvas: an on-view and an on-ready each with a movement (Rule
@@ -8827,6 +8886,7 @@ class _Prover:
                 self.fail(
                     f"({text} …) takes numbers of one modular type", node, rules=("modular-types",)
                 )
+            result = modulars.pop()
             for t, x in zip(stripped, node.items[1:], strict=False):
                 if not isinstance(t, Modular) and _number(t) not in (0, 1, 2):
                     self.fail(
@@ -8834,7 +8894,12 @@ class _Prover:
                         x,
                         rules=("operators",),
                     )
-            result = modulars.pop()
+                if _number(result.base) == 0 and _number(t) in (1, 2):
+                    self.fail(
+                        f"({text} …) of a modular int takes ints, not {t}",
+                        x,
+                        rules=("modular-types",),
+                    )
             self.modular_nodes[id(node)] = (node, (result.lo, result.hi))
             return self.propagate(result, args)
         ranks = []

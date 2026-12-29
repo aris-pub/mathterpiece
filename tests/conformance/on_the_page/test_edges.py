@@ -462,6 +462,42 @@ class TestSourcesFoundByChangingOthers:
             (("contexts",), "(scene s (foreach i 2 (circle @'c-{i}' (r (defaults i 1)))))"),
             (("contexts",), "(foreach j 2 (real|none @'x-{j}' ((rounds {}) j)))"),
             (("import-form",), "(let ((q 1)) (import math) (real x q))"),
+            (
+                ("where-types-are-written",),
+                "(scene s (circle c)) (canvas v s (foreach i 2 (real @'a{i}' 1)))",
+            ),
+            (("contexts",), "(scene s (circle c)) (canvas v s (foreach i 2 (circle @'a{i}')))"),
+            (("form-types",), "(string|none x (type-of 1) (one-of '0' '1'))"),
+            (
+                ("form-types",),
+                "(foreach i 3 (string|none @'x-{i}' (type-of i) (one-of '0' '1')))",
+            ),
+            (("function-types",), "(interface long (int length)) (var p long {fmt [3 4]})"),
+            (("function-types",), "(interface long (int length)) (var p long {'a' {1 sin}})"),
+            (("form-types",), "(import rand rand) (real v (()))"),
+            (("form-types",), "(import rand rand) (real v (() 1))"),
+            (("form-template",), "(formula f $'\\term{a}{x}' (term))"),
+            (("form-template",), "(formula f $'\\term{a}{x}' (let ((q 1)) (term)))"),
+            (("modular-types",), "((modular int 0 12) h 3) ((modular int 0 12) v (+ h 1.5))"),
+            (
+                ("modular-types",),
+                "(real k 1) ((modular int 0 12) h 3) ((modular int 0 12) v (- h k))",
+            ),
+            (("slider-and-dial",), "(int n 0) (slider s n (from 0) (to 1) (step 0.25))"),
+            (("slider-and-dial",), "((modular int 0 12) n 0) (dial s n (step 0.5))"),
+            (("slider-and-dial",), "(int n 0) (number-field s n (step 1/2))"),
+            (
+                ("slider-and-dial",),
+                "(real n 0) (int m 0) (range-slider s n m (from 0) (to 9) (step 0.5))",
+            ),
+            (
+                ("canvas-view-box",),
+                "(scene s (circle c)) (canvas v (x 0) (y 0) (width 0) (height 1) s)",
+            ),
+            (
+                ("canvas-view-box",),
+                "(scene s (circle c)) (canvas v (x 0) (y 0) (width 2) (height -1) s)",
+            ),
             (("import-form",), "(let ((q 1)) (let ((p 2)) (import math gcd)))"),
             (
                 ("named-arguments-once",),
@@ -660,3 +696,68 @@ class TestAKnownTestShowsTheTypeOfAName:
             )["w"]
             == 7
         )
+
+
+@rule("modular-types", "slider-and-dial")
+@pytest.mark.parametrize(
+    "src",
+    [
+        "((modular int 0 12) h 3) ((modular int 0 12) v (+ h 14))",
+        "(angle h 3) (angle v (+ h 1.5 1/3))",
+        "(int n 0) (slider s n (from 0) (to 6) (step 2.0))",
+        "(real n 0) (slider s n (from 0) (to 1) (step 0.25))",
+    ],
+)
+def test_the_nearest_sources_that_keep_these_rules(src):
+    accepted(src)
+
+
+@rule("form-types", "motif-and-variant-types")
+class TestAnAttributeOfOneOfTwoShapes:
+    BOTH = (
+        "(variant red ((nonneg k 2)) (circle_ (r k)))"
+        " (variant blue ((nonneg k 3)) (rect_ (width k)))"
+        " (bool on true) (scene s (red a) (blue b) (rect c)) "
+    )
+
+    def test_a_parameter_that_both_variants_have(self):
+        page = live(self.BOTH + "(real v (. (if on a b) 'k'))")
+        assert page["v"] == 2
+        page["on"] = False
+        assert page["v"] == 3
+
+    @pytest.mark.parametrize(
+        "read", ["(. (if on a c) 'k')", "(. (if on a b) 'width')", "(. (if on b a) 'width')"]
+    )
+    def test_an_attribute_that_one_of_them_lacks(self, read):
+        compile_error(self.BOTH + f"(real v {read})")
+
+
+@rule("signature-letters")
+class TestTheRangeOfTheItemsOfJoinedLists:
+    LISTS = "(list[(real (>= 0) (<= 1))] xs {1}) (list[(real (>= 2) (<= 3))] ys {2}) "
+
+    def test_it_holds_the_items_of_both(self):
+        accepted(self.LISTS + "(list[(real (>= 0) (<= 3))] v (joined xs ys))")
+
+    @pytest.mark.parametrize("t", ["(real (>= 0) (<= 2))", "(real (>= 1) (<= 3))"])
+    def test_and_no_less(self, t):
+        compile_error(self.LISTS + f"(list[{t}] v (joined xs ys))")
+
+
+@rule("form-types")
+def test_a_seed_is_not_called():
+    with pytest.raises(CompileError) as found:
+        compile_source("(import rand seed) (real v (seed 1))")
+    assert "form-types" in found.value.rules
+
+
+@rule("like-copies")
+class TestTheStringOfACopiedText:
+    def test_a_text_with_no_string_takes_the_one_that_it_is_like(self):
+        page = live("(scene s (text a 'one' (x 1)) (text b (like a)))")
+        assert page.values("b.value", "b.x") == ["one", 1]
+
+    def test_a_text_with_a_string_of_its_own_keeps_it(self):
+        page = live("(scene s (text a 'one' (x 1)) (text b 'two' (like a) (y 3)))")
+        assert page.values("b.value", "b.x", "b.y") == ["two", 1, 3]

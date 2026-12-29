@@ -108,7 +108,8 @@ holds a value outside the track. The thumb of a control with `(step s)` stops on
 that are a whole number of s away from the start, which is `from` on a slider and the lower end of
 the interval on a dial. The thumb of a control with no `step` stops at every value when the target
 is a real, and at each whole number when the target is an int. A `step` or a `ticks` that the
-compiler cannot prove to be above 0 is a {term}`compile error`.
+compiler cannot prove to be above 0 is a {term}`compile error`. A `step` that is known when compiling and is no
+whole number is a compile error when a target is an int, here and on a number field.
 ```
 
 So the thumb of `(slider size k (from 0) (to 1) (step 0.25))` stops at 0, 0.25, 0.5, 0.75 and 1, and

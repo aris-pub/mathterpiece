@@ -45,7 +45,7 @@ whose rewrite would need the value of a `foreach` name or a motif parameter is c
 
 **Decided (2026-11-15):** a branch of an `if` is checked only for the values for which it runs. The
 spec lists exactly which conditions narrow the range of a name: a comparison with `=`, `!=`, `<`,
-`<=`, `>` or `>=` of the name with a number known in the prove step, `(is X T)`, `and`, `or` and
+`<=`, `>` or `>=` of the name with a number known in the prove step, `(is X T)`, a test for `none`, `and`, `or` and
 `not` of such conditions, and `cond` and `when`. No other condition narrows ({numref}`if-narrowing`)
 (Q-well-formedness-1). So examples/spiral-of-copies.mtp, which reads `dot-{(- k 1)}` only where
 `k` is not 0, compiles once the body of a `foreach` is checked once.

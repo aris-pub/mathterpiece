@@ -139,6 +139,7 @@ SEEN_THROUGH = {
         "name-underscore",
         "reserved-characters",
         "source-text",
+        "string-literals",
         "whitespace-and-comments",
         "word-ends",
     },

@@ -189,7 +189,7 @@ This rule exists so that a number that wraps around, such as an angle, never has
 `(modular T lo hi)`, with `T` either `int` or `real` and lo below hi, is the set of the numbers from lo up to
 hi, hi left out, with no order. A number v that a container, a parameter or a function result of the
 type receives is never refused but replaced by lo + ((v - lo) `mod` (hi - lo)). Adding or subtracting a
-number evaluates to a value of the type, and comparing with `<`, `>`, `<=` or `>=` is not allowed. `(unwrap X)`
+number, which is an int for a `(modular int lo hi)`, evaluates to a value of the type, and comparing with `<`, `>`, `<=` or `>=` is not allowed. `(unwrap X)`
 is the number of X as an ordinary T. An item of a list is not brought into
 the interval, so a `list[int]` is not accepted where a `list[angle]` is expected.
 ```
@@ -324,7 +324,8 @@ This rule exists to define the choice types, which selects and some attributes u
 
 ```{rule} choice-types
 A {term}`choice type` is a refined type with a `(one-of v1 …)` among its conditions. Its values are the
-choices that meet its other conditions.
+choices that meet its other conditions. A type with conditions that no value meets together
+holds no value, or `none` alone when it is a union with `none`.
 ```
 
 So with `(type side string (one-of 'left' 'right'))`, a `side` is a string, and a string is a
@@ -378,7 +379,8 @@ This rule exists to specify the types that a motif, an animation and a variant d
 `(motif M PARAMS …)` declares the shape type M, and `(animation A PARAMS …)` the movement type A, each
 disjoint from every other type. `(variant V PARAMS S)` declares the type V, a subtype of the type of S,
 with the attributes of S's type and the parameters of V. An attribute that S sets is const when its
-expression reads no parameter of V and bound otherwise, and a V may not set it. Each parameter of V
+expression reads no parameter of V and no free or bound container, and bound otherwise, and a V may not
+set it. Each parameter of V
 must be read by S and may not be named like an attribute of S's type. Where S and a V both set a
 default for one attribute, the default of S wins.
 ```

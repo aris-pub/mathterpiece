@@ -24,7 +24,7 @@ class TestNumberField:
         ]
 
     def test_the_arguments_that_are_given(self):
-        o = control(N + "(number-field f n (step 0.5) (buttons false) (typing false))")
+        o = control("(real n 3) (number-field f n (step 0.5) (buttons false) (typing false))")
         assert [given(o["attrs"][a]) for a in ("step", "buttons", "typing")] == [0.5, False, False]
 
     def test_arguments_that_read_variables(self):
