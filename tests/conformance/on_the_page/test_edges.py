@@ -221,3 +221,171 @@ class TestTheTypeOfAnOwnAttribute:
         held = 0 if label in ("x", "y") else 3
         assert live(src.replace("T", "real"))["a.v"] == held
         compile_error(src.replace("T", "color"))
+
+
+@rule("if-narrowing")
+class TestTheOtherBranchOfAMembership:
+    @pytest.mark.parametrize(
+        ("type_", "holds"),
+        [
+            ("(real (>= 3))", True),
+            ("(real (> 3))", False),
+            ("(real (<= 3))", True),
+            ("(real (< 3))", False),
+            ("(real (>= 2) (<= 4))", False),
+        ],
+    )
+    def test_has_the_range_that_is_left(self, type_, holds):
+        src = f"(real k 1 (>= 0) (<= 9)) (real v (if (is k {type_}) 0 (/ 1 (- k 3))))"
+        if holds:
+            page = live(src)
+            for k in (0, 2.5, 3, 3.5, 9):
+                page["k"] = k
+                assert page["v"] == (0 if (k >= 3) == (">" in type_) or k == 3 else 1 / (k - 3))
+        else:
+            compile_error(src)
+
+
+@rule("like-copies")
+class TestLikeARecord:
+    def test_a_shape_and_a_shape_of_a_motif(self):
+        page = live(
+            "(record st (nonneg r 3)) (record look (color fill #'red') (real x 5))"
+            " (motif m ((nonneg r 1)) (circle_ (r r)))"
+            " (scene s (circle a (like look) (x 2)) (m d (like st)))"
+        )
+        assert page.values("a.fill", "a.x", "d.r") == ["#ff0000ff", 2, 3]
+
+
+@rule("choice-types", "type-values")
+class TestAChoiceTypeWithNoChoices:
+    def test_holds_none_alone(self):
+        page = live("(real k -1) (real|none v (one-of -1 -2) (>= 0)) (button b (jump v k))")
+        assert page["v"] is None
+        page.press("b")
+        assert page["v"] is None
+
+    def test_has_no_value_and_no_default(self):
+        compile_error("(real v (one-of -1) (>= 0))")
+        compile_error("(real|none v 3 (one-of -1) (>= 0))")
+
+
+@rule("where-types-are-written")
+class TestAValueWhereATypeIsExpected:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(var v s.c)",
+            "(func f ((s.c x)) x)",
+            "(func f ((k x)) x)",
+            "(bool b (is k k))",
+            "(type t k)",
+            "(interface t (k a))",
+            "(real b (as k 1))",
+            "(list[k] xs {1})",
+            "(real|k x 1)",
+        ],
+    )
+    def test_is_an_error(self, src):
+        compile_error("(real k 1) (scene s (circle c)) " + src)
+
+
+@rule("declare-before-use")
+class TestATypeInItsOwnDeclaration:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(interface inky (inky ink))",
+            "(type a list[a])",
+            "(motif m ((m a)) (circle c))",
+            "(motif m ((list[m] a)) (circle c))",
+            "(real k 0) (animation a ((a x)) (move k (to 1)))",
+        ],
+    )
+    def test_is_an_error(self, src):
+        compile_error(src)
+
+
+@rule("modular-types", "form-types")
+class TestAnAngleThatAFormStates:
+    def test_a_number_is_no_angle_by_an_as(self):
+        compile_error("(list[angle] xs {(as angle 361)})")
+        accepted("(angle a 1) (angle b (as angle a))")
+
+    def test_a_function_brings_its_result_into_the_interval(self):
+        page = live("(func[angle] f ((real x)) x) (list[angle] xs {(f 361) (f -1)})")
+        assert page["xs"] == [1, 359]
+
+
+@rule("jumper-signatures")
+class TestTheOptionsOfEachCopyOfASelect:
+    def test_a_copy_with_none_is_an_error(self):
+        src = "(int k 0) (foreach i RANGE (select @'s-{i}' k (foreach j i (opt j))))"
+        accepted(src.replace("RANGE", "(range 1 4)"))
+        compile_error(src.replace("RANGE", "4"))
+
+
+@rule("exists-when")
+class TestAShapeWhoseNameACopyBuilds:
+    def test_exists_while_its_test_holds(self):
+        page = live(
+            "(bool on false) (scene s (foreach i 2 (circle|none @'c-{i}')) (exists-when c-1 on))"
+        )
+        assert (page.exists("c-0"), page.exists("c-1")) == (True, False)
+        page["on"] = True
+        assert page.exists("c-1")
+
+
+@rule("modular-types")
+class TestEveryPlaceThatReceivesAnAngle:
+    """A container, a parameter and a result of a function bring a number into the interval."""
+
+    BEFORE = (
+        "(real k 361) (func[angle] f ((real x)) x) (func g ((angle a)) (unwrap a))"
+        " (func h ((angle a X)) (unwrap a)) (func[angle|none] i ((real x)) (if (> x 0) x none))"
+        " (motif m ((angle a)) (circle c) (real w (unwrap a))) (record r (angle a X))"
+        " (scene s (m p (a X))) (angle b X) (real got 0)"
+        " (animation t ((angle a)) (jump got (unwrap a)))"
+        " (animation u ((angle a X)) (jump got (unwrap a))) "
+    )
+
+    @pytest.mark.parametrize("given", ["361", "k"])
+    @pytest.mark.parametrize(
+        "read",
+        [
+            "(unwrap b)",
+            "(unwrap (f X))",
+            "(g X)",
+            "(unwrap (or? (i X) (f 0)))",
+            "(unwrap ((fn ((angle a)) a) X))",
+            "p.w",
+            "(unwrap r.a)",
+            "(let ((xs (map {X 5} (fn ((real x)) (unwrap (f x)))))) xs[0])",
+        ],
+    )
+    def test_of_an_expression(self, read, given):
+        # The default of a parameter is known when compiling, so h has the number itself.
+        before = self.BEFORE.replace("(angle a X)) (unwrap", "(angle a 361)) (unwrap")
+        before = before.replace("u ((angle a X))", "u ((angle a 361))")
+        page = live((before + f"(real v {read}) (real d (h))").replace("X", given))
+        assert page.values("v", "d") == [1, 1]
+        if given == "k" and "5" not in read:
+            page["k"] = -1
+            assert page["v"] == (0 if "or?" in read else 359)
+
+    @pytest.mark.parametrize("use", ["(t 361)", "(t k)", "(u)"])
+    def test_of_an_animation(self, use):
+        before = self.BEFORE.replace("X", "361")
+        page = live(before + f"(button go {use})")
+        page.press("go")
+        assert page["got"] == 1
+
+
+@rule("canvas-signature")
+class TestAnEmptyListOfItems:
+    def test_from_a_function(self):
+        page = live(
+            "(bool on true) (func items ((bool b)) (if b {} none)) (scene s (circle c))"
+            " (func both () s.members) (canvas v (items true) (items on) (both))"
+        )
+        assert page.drawn("c")

@@ -352,7 +352,7 @@ class TestAWriteToAnItem:
             (SMALL, 2.5, [1, 2.5]),
             (BIG, 9, [1, 2]),
             (BIG, 2.5, [1, 2.5]),
-            ("(list[angle] xs {(as angle 1) (as angle 2)}) ", 370, [1, 10]),
+            ("(func[angle] f ((real x)) x) (list[angle] xs {(f 1) (f 2)}) ", 370, [1, 10]),
         ],
     )
     def test_of_a_list(self, src, written, held):

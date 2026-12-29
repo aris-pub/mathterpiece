@@ -143,6 +143,8 @@ class Contract:
         members = _members(t)
         if len(members) > 1:
             return ["union", *(self.t(m) for m in members)]
+        if members == [old.NONE]:
+            return "none"
         if isinstance(t, old.Prim):
             if t.name in ("rand-seed", "int"):
                 return "int"
@@ -674,7 +676,8 @@ class Contract:
                 j = x.value.id
                 items.append(self.expr(Expr("obj", self.object_type(j), (j,))))
             else:
-                items.append(self.literal(x.type, x.value))
+                listed = old.ListT(old.ShapeT("shape"))
+                items.append(self.literal(listed if isinstance(x.value, list) else x.type, x.value))
         ends = [_number(o.attrs[z].value) for z in ("zoom-min", "zoom-max")]
         return attrs, {"items": items, "zoom": ends}
 
@@ -940,12 +943,19 @@ def _members(t: old.Type) -> list:
     if isinstance(t, old.Tagged):
         return list(t.members)
     if isinstance(t, old.Maybe):
-        return [*(m for m in _members(t.inner) if m != old.NONE), old.NONE]
+        inner = [m for m in _members(t.inner) if m != old.NONE and not _is_empty(m)]
+        return [*inner, old.NONE]
     if isinstance(t, old.Refine) and (
         isinstance(t.base, (old.Maybe, old.Tagged)) or getattr(t.base, "union", None) is not None
     ):
         return _members(t.base)
     return [t]
+
+
+def _is_empty(t: old.Type) -> bool:
+    """Whether a type is a choice type none of whose choices meets its other conditions (Rule
+    choice-types). A variable of such a type with none holds none alone."""
+    return isinstance(t, old.Refine) and any(c == ("one-of", ()) for c in t.constraints)
 
 
 def _member_of(members: list, v) -> int:

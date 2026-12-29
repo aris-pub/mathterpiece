@@ -222,6 +222,8 @@ class Evaluator:
         self.captured: dict[int, dict] = {}
         self.defaults: dict[int, dict] = {}
         self.results: dict[int, Type] = {}
+        # The ends of the modular type that a declared function has as its result type.
+        self.result_ends: dict[int, tuple] = {}
         # For an expression node or the key of a parameter, the ends lo and hi of its modular
         # type, or None.
         self.modular = None
@@ -606,7 +608,9 @@ class Evaluator:
                     raise NotKnown
                 d = fn.defaults[k]
                 # A parameter with no default holds the default value of its type.
-                env[k] = d[1] if isinstance(d, tuple) else self.evaluate(d, env)
+                v = d[1] if isinstance(d, tuple) else self.evaluate(d, env)
+                ends = self.modular(k) if self.modular is not None else None
+                env[k] = wrap(v, *ends) if ends is not None else v
             self.depth += 1
             self.deepest = max(self.deepest, self.depth)
             try:
@@ -615,6 +619,10 @@ class Evaluator:
                 self.depth -= 1
             if fn.result is not None and v is not None and not _meets(v, fn.result):
                 return None
+            ends = self.result_ends.get(fn.decl)
+            if ends is not None:
+                # A result of a modular type is brought into its interval (Rule modular-types).
+                return wrap(v, *ends)
             return v
         if isinstance(fn, tuple) and fn and fn[0] == "builtin":
             return self.builtin(fn[1], args, named)
@@ -900,12 +908,6 @@ LIST_FUNCTIONS = frozenset(
     """range map where first sorted reversed reduce sum count any all joined flattened somes has?
     index repeated slice distinct""".split()
 )
-
-
-def _is_object(v) -> bool:
-    if isinstance(v, tuple) and v[:1] == ("movement",):
-        return True
-    return isinstance(v, dict) and v.keys() != {"family", "style", "weight", "size"}
 
 
 def _equal(a, b) -> bool:

@@ -1002,6 +1002,8 @@ export class Runtime {
   private constrain(t: Type, value: unknown, old: unknown): unknown {
     if (value === null) return value;
     const base = this.core(t);
+    // A choice type with none and with no choices left holds none alone.
+    if (base === "none") return old;
     if (typeof base === "object" && "tagged" in base) return this.constrainTagged(base, value, old);
     // A writer with a target in each copy of a foreach may write a value of a union, whose kind a
     // container of one type does not hold.
@@ -1803,32 +1805,31 @@ export class Runtime {
   private compileList(name: string, args: Compiled[]): Compiled {
     return (ctx) => {
       const vs = args.map((f) => f(ctx));
+      // Rule none-propagates (docs/spec/evaluation.md).
+      if (vs.includes(null)) return null;
       switch (name) {
         case "first": {
-          if (vs[0] === null) return null;
           const f = vs[1] as FnValue;
           return this.items(vs[0]).find((x) => f([x], ctx.frame)) ?? null;
         }
         case "index": {
-          if (vs[0] === null) return null;
           const k = this.items(vs[0]).findIndex((x) => equal(x, vs[1]));
           return k < 0 ? null : k;
         }
         case "has?":
-          return vs[0] !== null && this.items(vs[0]).some((x) => equal(x, vs[1]));
+          return this.items(vs[0]).some((x) => equal(x, vs[1]));
         case "joined":
-          return vs.includes(null) ? null : vs.flatMap((xs) => this.items(xs));
+          return vs.flatMap((xs) => this.items(xs));
         case "flattened":
-          return vs[0] === null ? null : this.items(vs[0]).flatMap((xs) => (xs === null ? [] : this.items(xs)));
+          return this.items(vs[0]).flatMap((xs) => (xs === null ? [] : this.items(xs)));
         case "slice": {
-          if (vs.includes(null)) return null;
           const items = this.items(vs[0]);
           // A negative index counts back from the end, and an index past an end is that end.
           const at = (i: number) => Math.max(0, Math.min(items.length, i < 0 ? i + items.length : i));
           return items.slice(at(vs[1] as number), Math.max(at(vs[1] as number), at(vs[2] as number)));
         }
         case "repeated":
-          return vs[1] === null ? null : Array.from({ length: vs[1] as number }, () => vs[0]);
+          return Array.from({ length: vs[1] as number }, () => vs[0]);
         default:
           throw new Error(`unknown list function ${name}`);
       }

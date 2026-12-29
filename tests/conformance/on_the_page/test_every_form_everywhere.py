@@ -4,6 +4,7 @@ same value everywhere, before and after a write (docs/spec/grammar.md, rule pars
 import pytest
 
 from ..live import live
+from ..support import compile_error
 
 rule = pytest.mark.rule
 
@@ -136,3 +137,56 @@ class TestEveryFormInEveryPlace:
         page.press("b")
         page.wait(1.2)
         assert page["v"] == 9
+
+
+# A call of each built-in function, with the type of its value, and with X for one argument of type
+# real, point, list, string, color, complex, bool or modular.
+CALLS = [
+    *(("real", f"({f} X)", "real", 0.5) for f in "abs exp sqrt log sin cos sind cosd".split()),
+    *(("int", f"({f} X)", "real", 0.5) for f in "floor ceil round sign".split()),
+    *(("real", f"({f} X 2)", "real", 3) for f in "+ - * / ^ mod min max".split()),
+    *(("real", f"({f} 2 X)", "real", 3) for f in "+ - * / ^ mod min max".split()),
+    *(("bool", f"({f} X 2)", "real", 3) for f in "< <= > >=".split()),
+    ("real", "(max 1 X 2)", "real", 3),
+    ("real", "(places X 2)", "real", 3),
+    ("real", "(lerp X 2 0.5)", "real", 3),
+    ("real", "(lerp 1 2 X)", "real", 0.5),
+    ("real", "(dist X [0 0])", "point", [3, 4]),
+    ("point", "(+ X [1 1])", "point", [3, 4]),
+    ("point", "(* X 2)", "point", [3, 4]),
+    ("point", "(/ X 2)", "point", [3, 4]),
+    ("real", "X.x", "point", [3, 4]),
+    ("real", "(sum X)", "list[real]", [3, 4]),
+    ("list[real]", "(reversed X)", "list[real]", [3, 4]),
+    ("list[real]", "(sorted X (fn ((real x)) x))", "list[real]", [4, 3]),
+    ("list[real]", "(joined X {1})", "list[real]", [3, 4]),
+    ("list[real]", "(repeated X 2)", "real", 3),
+    ("list[real]", "(map X (fn ((real x)) x))", "list[real]", [3, 4]),
+    ("list[real]", "(where X (fn ((real x)) true))", "list[real]", [3, 4]),
+    ("int", "(count X (fn ((real x)) true))", "list[real]", [3, 4]),
+    ("real", "(reduce X 0 +)", "list[real]", [3, 4]),
+    ("bool", "(has? X 3)", "list[real]", [3, 4]),
+    ("int", "X.length", "list[real]", [3, 4]),
+    ("color", "(mix X #'blue' 0.5)", "color", "#ff0000ff"),
+    ("bool", "(not X)", "bool", True),
+    ("real", "(f X)", "real", 3),
+    ("real", "((fn ((real x)) x) X)", "real", 3),
+]
+
+
+@rule("none-propagates")
+@rule("may-evaluate-to-none")
+class TestNoneInEachCall:
+    """A call evaluates to none while an argument is none, and its type includes none."""
+
+    @pytest.mark.parametrize(("type_", "call", "given", "value"), CALLS, ids=lambda x: str(x)[:40])
+    def test_an_argument_that_may_be_none(self, type_, call, given, value):
+        start = {"list[real]": "{}", "point": "[0 0]", "color": "#'red'", "bool": "false"}
+        src = f"(func f ((real x)) x) ({given}|none w {start.get(given, 0)})"
+        call = call.replace("X", "w")
+        page = live(f"{src} ({type_}|none v {call})")
+        page["w"] = None
+        assert page["v"] is None
+        page["w"] = value
+        assert page["v"] is not None
+        compile_error(f"{src} ({type_} v {call})")

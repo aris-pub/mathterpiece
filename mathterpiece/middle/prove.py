@@ -243,6 +243,10 @@ def _modular_ends(t: Type) -> tuple | None:
     t = without_none(t)
     while isinstance(t, (Refined, NoRange)):
         t = t.base
+    if isinstance(t, Union):
+        # Two values of one modular type with different ranges.
+        found = {_modular_ends(m) for m in t.members}
+        return found.pop() if len(found) == 1 else None
     return (t.lo, t.hi) if isinstance(t, Modular) else None
 
 
@@ -3284,10 +3288,22 @@ class _Prover:
                     self.fail(msg, x.items[1], rules=("select-options", "written-values"))
             for label in x.items[2:]:
                 self.option_part(label, STRING, "the label of an option")
-        if not options:
+        if not options or self.a_copy_has_no_options(body):
             self.fail(
                 f"a {kind} has one option or more, (opt V L)", node, rules=("jumper-signatures",)
             )
+
+    def a_copy_has_no_options(self, body: list) -> bool:
+        """Whether a select has no options in one of the copies of the foreach forms around it,
+        whose names the counts of its own foreach forms read."""
+        own = [f for x in body for f in _walk_nodes(x) if _label(f) == "foreach"]
+        around = [
+            f for f in self.loops_read([f.items[2] for f in own]) if all(f is not g for g in own)
+        ]
+        return bool(around) and any(
+            all(_label(x) != "opt" for x in self.option_copies(body, values))
+            for values in self.loop_copies(around, {})
+        )
 
     def option_copies(
         self, body: list, values: dict | None = None, copies: list | None = None
@@ -3658,6 +3674,9 @@ class _Prover:
             if isinstance(name, Def) and has_none(declared):
                 self.the_evaluator().results[name.decl] = without_none(declared)
                 self.the_evaluator().calls.clear()
+            if isinstance(name, Def) and (ends := _modular_ends(declared)) is not None:
+                self.the_evaluator().result_ends[name.decl] = ends
+                self.the_evaluator().calls.clear()
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 
@@ -3742,6 +3761,12 @@ class _Prover:
                     self.const_params.add(p.items[1].decl)
                 for d in p.items[2:]:
                     if d not in conditions:
+                        if isinstance(d, Form) and not d.items:
+                            self.fail(
+                                "() is an empty list of parameters or of bindings, and no value",
+                                d,
+                                rules=("form-template",),
+                            )
                         self.check(self.expr(d), t, d, "the default of a parameter")
                         if p.items[1].decl in self.const_params and _label(d) != "const":
                             self.known_argument(d, self.decls[p.items[1].decl].text)
@@ -3792,7 +3817,7 @@ class _Prover:
                     for x in _walk_nodes(node.items[2])
                 )
                 if (param or self.read_while_drawing(node.items[2])) and (
-                    r is None or r[1] >= num.REAL_LIMIT
+                    r is None or r[1] > RANGE_ITEMS
                 ):
                     # Rule foreach-bounded-length.
                     self.fail(
@@ -3801,7 +3826,8 @@ class _Prover:
                         if param
                         else "a foreach over a count known only while drawing needs an upper bound",
                         node.items[2],
-                        rules=("foreach-bounded-length", "check-bodies-once"),
+                        # A count above 1,000,000 has no range (Rule foreach-count).
+                        rules=("foreach-bounded-length", "foreach-count", "check-bodies-once"),
                     )
                 self.types[name.decl] = (
                     _ranged(INT, (0, max(r[1] - 1, 0))) if r is not None else NoRange(INT)
@@ -5956,7 +5982,18 @@ class _Prover:
             return BOOL
         if label == "as" and len(items) == 3:
             t = self.type_(items[1])
-            self.check(self.expr(items[2]), t, items[2], "the expression of an as")
+            given = self.expr(items[2])
+            if _modular_ends(t) is not None and _strip(without_none(given)) != _strip(
+                without_none(t)
+            ):
+                # A modular type has no other type as a subtype, and an as changes no value.
+                self.fail(
+                    f"the expression of an as is of type {_strip(given)}, where {_strip(t)} is"
+                    " expected",
+                    items[2],
+                    rules=("form-types", "modular-types"),
+                )
+            self.check(given, t, items[2], "the expression of an as")
             return t
         if label == "rec":
             return self.rec(node)
@@ -6276,14 +6313,6 @@ class _Prover:
         finally:
             self.close_scope()
         return Obj("record", key)
-
-    def bound_by(self, node: Node) -> bool:
-        """Whether a name in an expression makes a container that holds its value bound or const
-        (Rule variables): the name of a container, of a parameter or of a built-in constant."""
-        if not isinstance(node, Ref):
-            return False
-        kind = self.decls[node.decl].kind
-        return node.text in KNOWN_CONSTANTS if kind == "builtin" else kind not in TEMPLATES
 
     def dot(self, node: Form) -> Type:
         """The type of (. X K) (Rule form-types)."""
@@ -7484,6 +7513,7 @@ class _Prover:
                 )
             if ends is None:
                 return self.propagate(UNKNOWN, args)
+            t = next(iter(t.members)) if isinstance(t, Union) else t
             while isinstance(t, (Refined, NoRange)):
                 t = t.base
             base = _ranged(t.base, (ends[0], ends[1]))
@@ -7751,7 +7781,7 @@ class _Prover:
                     _number(t) is not None or isinstance(t, ListT) and (t.length or 0) > 0
                     for t in items
                 )
-            if known:
+            if known and not any(has_none(_strip(a)) for a in args):
                 return without_none(result)
         return result
 

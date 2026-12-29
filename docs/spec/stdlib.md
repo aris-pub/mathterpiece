@@ -332,9 +332,10 @@ The file `math` holds exactly these declarations:
 gives d. none when a is b.'
   (+ c (* (- d c) (/ (- x a) (- b a)))))
 
+; 200! is above the number limit, so every n from 200 on gives the limit itself.
 (func[(int (>= 1))] factorial (((int (>= 0)) n))
   doc@'n! = 1 · 2 · … · n, and 0! = 1.'
-  (max 1 (reduce (range 1 (+ n 1)) 1 (fn ((int p) (int k)) (* p k)))))
+  (max 1 (reduce (range 1 (+ (min n 200) 1)) 1 (fn ((int p) (int k)) (* p k)))))
 
 (func[int] binomial (((int (>= 0)) n) ((int (>= 0)) k))
   doc@'The number of ways to choose k things out of n, n! / (k! (n − k)!), and 0 when k is above n.'

@@ -1009,6 +1009,7 @@ class _Resolver:
         body = _Scope(scope, self)
         body.motif = head in ("motif", "variant")
         params = self.params(node.items[2], scope, body)
+        self.no_own_type(name, params.items)
         self.keep_arities(name, params)
         if head != "animation":
             # Only an animation stands for its parameter's argument, a seed: a parameter of a motif
@@ -1093,7 +1094,24 @@ class _Resolver:
             )
 
         body = _Scope(scope, self)
-        return Form((node.items[0], name, *(item(a, body) for a in node.items[2:])), node.pos)
+        items = tuple(item(a, body) for a in node.items[2:])
+        self.no_own_type(name, items)
+        return Form((node.items[0], name, *items), node.pos)
+
+    def no_own_type(self, name: Node, items: tuple) -> None:
+        """An interface, and the parameters of a motif, a variant or an animation, may not name the
+        type that they declare, which comes after them (Rule declare-before-use)."""
+        left = [x.items[0] for x in items if isinstance(x, Form) and x.items]
+        while left:
+            x = left.pop()
+            if isinstance(x, Form):
+                left += x.items
+            elif isinstance(x, Ref) and isinstance(name, Def) and x.decl == name.decl:
+                raise CompileError(
+                    f"no declaration of {x.text!r} comes before this use",
+                    x.pos,
+                    rules=("declare-before-use", "self-reference"),
+                )
 
     def record(self, node: Form, scope: _Scope) -> Form:
         rec = _head(node) == "rec"
@@ -1607,7 +1625,11 @@ class _Resolver:
         h = _head(node)
         if h == ".":
             # A type through a file, as lib.small.
-            return self.expr(node, scope)
+            found = self.expr(node, scope)
+            decl = self.decls.get(found.decl) if isinstance(found, Ref) else None
+            if decl is None or decl.kind not in TYPE_KINDS:
+                raise CompileError("expected a type", node.pos, rules=("type-notation",))
+            return found
         if h == "type-apply" and len(node.items) > 1 and _text(node.items[1]) in ("list", "func"):
             args = (self.type_(t, scope) for t in node.items[2:])
             return Form((*node.items[:2], *args), node.pos)

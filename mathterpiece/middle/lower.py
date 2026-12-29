@@ -1200,6 +1200,12 @@ class _Lowerer:
             f.body = self.checked(f.body, body, declared)
             self.evaluator.results[name.decl] = new.without_none(declared)
             self.evaluator.calls.clear()
+        ends = _modular_ends(declared) if declared is not None else None
+        if ends is not None:
+            self.evaluator.result_ends[name.decl] = ends
+            self.evaluator.calls.clear()
+            if self.prover.modular_ends(body) != ends:
+                f.body = self.wrapped(f.body, ends)
         return fid
 
     def font_value(self, node: Form, part_value) -> dict:
@@ -2328,17 +2334,21 @@ class _Lowerer:
                 # seed-parameters).
                 inner[key] = self.expr(args[k], env)
             elif k < len(args):
+                ends = self.modular_ends(key)
                 try:
                     v = self.known(args[k], env)
+                    v = wrap(v, *ends) if ends is not None and v is not None else v
                     if isinstance(v, tuple) and v[:1] == ("movement",):
                         # Its duration is known, and what it does is not a value.
                         self.given[key] = self.movement(args[k], env)
                     self.values[key] = v
                 except NotKnown:
-                    inner[key] = self.expr(args[k], env)
+                    inner[key] = self.received(self.expr(args[k], env), args[k], ends)
             elif isinstance(p, Form) and len(p.items) > 2:
                 try:
-                    self.values[key] = self.known(p.items[2])
+                    ends = self.modular_ends(key)
+                    v = self.known(p.items[2])
+                    self.values[key] = wrap(v, *ends) if ends is not None else v
                 except NotKnown:
                     # A shape, which the .mtpc refers to by its id.
                     inner[key] = self.expr(p.items[2], {})
@@ -2934,8 +2944,7 @@ class _Lowerer:
             if decl is not None and decl.kind == "builtin" and fn.text == "unwrap" and args:
                 # The prove step has shown that the value is never none, so the call does
                 # nothing while drawing.
-                inner = self.expr(args[0], env)
-                return dataclasses.replace(inner, type=t)
+                return Expr("unwrap", t, (self.expr(args[0], env),))
             if decl is not None and decl.kind == "builtin":
                 return self.builtin(fn.text, node, args, t, env)
             if fn.decl in self.fids or fn.decl in self.evaluator.functions:
@@ -2943,15 +2952,32 @@ class _Lowerer:
                 if fid is None:
                     raise Unwritten(node)
                 f = self.model.functions[fid]
+                keys = self.evaluator.functions.get(fn.decl, ((), None))[0]
                 parts = [
-                    self.argument(x, f.params[k].type if k < len(f.params) else None, env)
+                    self.received(
+                        self.argument(x, f.params[k].type if k < len(f.params) else None, env),
+                        x,
+                        self.modular_ends(keys[k]) if k < len(keys) else None,
+                    )
                     for k, x in enumerate(args)
                 ]
                 parts += self.defaults_of(fn.decl, f, len(parts))
                 return Expr("call", t, (fid, *parts))
         f = self.expr(fn, env)
-        parts = [self.expr(x, env) for x in args]
+        taken = getattr(new.without_none(self.prover.type_of_node(fn)), "params", None) or ()
+        parts = [
+            self.received(self.expr(x, env), x, _modular_ends(taken[k]) if k < len(taken) else None)
+            for k, x in enumerate(args)
+        ]
         return Expr("apply", t, (f, *parts))
+
+    def received(self, e: Expr, node: Node, ends: tuple | None) -> Expr:
+        """An argument as its parameter receives it: brought into the interval of the type of the
+        parameter when that is a modular type (Rule modular-types)."""
+        if ends is None or e.known and e.value is None:
+            return e
+        same = _modular_ends(self.prover.type_of_node(node)) == ends
+        return e if same else self.wrapped(e, ends)
 
     def argument(self, node: Node, t: old.Type | None, env: dict) -> Expr:
         """An argument of a call. A font written in place is a value (Rule font-parts)."""
