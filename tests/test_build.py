@@ -121,11 +121,11 @@ def test_the_opening_comment_becomes_paragraphs():
     assert about("(real k 1)") == []
 
 
-def test_the_page_loads_braiid_which_draws_the_controls(figure):
-    # BRAIID is RSM's design system; the controls read its tokens (web/src/controls-style.ts).
+def test_the_page_loads_nothing_but_the_font_of_the_controls(figure):
+    # The look of the controls is in the runtime (web/src/controls-style.ts).
     main(["build", str(figure)])
     page = (figure.parent / "build_dot" / "index.html").read_text()
-    assert (
-        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/aris-pub/rsm@main/braiid/braiid.css">'
-        in page
-    )
+    head = page.split("</head>")[0]
+    assert re.findall(r'(?:href|src)="([^"]*)"', head) == [
+        "https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&amp;display=swap"
+    ]

@@ -596,14 +596,14 @@ The author, 2026-11-13. These terms are used wherever this reference speaks of p
 
 ### The controls' look
 
-The controls are drawn with BRAIID, the design system of RSM documents, and read its CSS tokens, so a page that shows controls loads `braiid.css`; their accent is BRAIID's `--primary-700` (`--primary-600` for a toggle's box). A control has two states: at rest, and in use, while the reader presses it, drags it, or has given it the keyboard's focus, and for a play, while it plays. A page may give each state its own color with two CSS custom properties, set anywhere above the controls, such as on `:root`:
+The runtime holds the default look of the controls, so a page needs no stylesheet for them. A control has two states: at rest, and in use, while the reader presses it, drags it, or has given it the keyboard's focus, and for a play, while it plays. A page may give each state its own color with two CSS custom properties, set anywhere above the controls, such as on `:root`:
 
 | Property | What it colors | When the page sets none |
 |---|---|---|
 | `--mtp-control-rest` | a control at rest: a button's text, a slider's knob and the track up to it, a toggle's box, a play's filled bars, a stepper's dots | `--primary-700` (`--primary-600` for a toggle) |
 | `--mtp-control-active` | the same, while in use; and a play's and a stepper's round buttons, always, since they are what the reader presses first and a gray there would look turned off | the same as the rest color |
 
-The hand and the cross of a view with a quiet mode take the same two colors: the rest color, and the in-use color under the pointer, while pressed and while focused. So a page that sets neither looks as BRAIID draws it. A page that wants its controls gray at rest and ink while used sets, for example, `--mtp-control-rest: #8a8f98; --mtp-control-active: #1f2a44`. The track a play's bars lie on is the page's text color, faint, in both states.
+The hand and the cross of a view with a quiet mode take the same two colors: the rest color, and the in-use color under the pointer, while pressed and while focused. A page that sets neither has the default look. A page that wants its controls gray at rest and ink while used sets, for example, `--mtp-control-rest: #8a8f98; --mtp-control-active: #1f2a44`. The track a play's bars lie on is the page's text color, faint, in both states.
 
 ### Recording mode
 

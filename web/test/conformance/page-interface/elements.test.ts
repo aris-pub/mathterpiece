@@ -260,17 +260,20 @@ describe("rules control-stylesheet and page-custom-properties", () => {
   it("one stylesheet for the controls, which reads the properties of the page", () => {
     open(TURN, "mtp-slider s", "mtp-slider s");
     expect(css().length).toBe(1);
-    const names = "surface-page surface-hover border-primary border-action radius-lg text-body text-subtle text-error primary-200 primary-300 primary-600 primary-700 gray-100 ring ring-color".split(" ");
-    expect(names.filter((n) => !css()[0]!.includes(`var(--${n}`))).toEqual([]);
-    const read = new Set([...css()[0]!.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]!).filter((n) => !n.startsWith("mtp-") && n.length > 1));
-    expect([...read].filter((n) => !names.includes(n))).toEqual([]);
+    const names = "rest active ink soft paper line hover-line hover press highlight focus error font size corner line-width".split(" ");
+    const read = new Set([...css()[0]!.matchAll(/var\(--mtp-control-([a-z-]+), /g)].map((m) => m[1]!));
+    expect([...read].sort()).toEqual([...names].sort());
+    // Every other name that the stylesheet reads is one that the runtime sets itself.
+    const others = [...css()[0]!.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]!).filter((n) => n.length > 1);
+    expect(others.filter((n) => !n.startsWith("mtp-"))).toEqual([]);
   });
 
   it("the colors of the controls, with the defaults of the rule", () => {
     open(TURN, "mtp-slider s");
-    expect(css()[0]).toMatch(/var\(--mtp-control-rest, *var\(--primary-700/);
-    expect(css()[0]).toMatch(/var\(--mtp-control-active, *var\(--primary-700/);
-    expect(css()[0]).toMatch(/var\(--mtp-control-rest, *var\(--primary-600/);
+    for (const state of ["rest", "active"]) {
+      expect(css()[0]).toContain(`var(--mtp-control-${state}, light-dark(#0361a1, #2ba1ea))`);
+      expect(css()[0]).toContain(`var(--mtp-control-${state}, light-dark(#027ac7, #1a8cd4))`);
+    }
   });
 
   it("a font takes the family, the style and the weight that the page sets", () => {

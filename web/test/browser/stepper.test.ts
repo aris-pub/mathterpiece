@@ -80,8 +80,7 @@ describe("a stepper", () => {
   });
 
   it("rings the current step's dot, and draws passed ones solid and later ones pale", async () => {
-    // The page has no BRAIID tokens, so it sets the controls' colors itself.
-    await open(`<mtp-stepper model="m" name="hints" style="--mtp-control-rest: #234; --mtp-control-active: #234"></mtp-stepper>`);
+    await open(`<mtp-stepper model="m" name="hints"></mtp-stepper>`);
     dots()[1]!.click();
     await frames();
     const [done, now, later] = dots().map((d) => getComputedStyle(d));

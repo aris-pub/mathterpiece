@@ -1,7 +1,32 @@
-// How mtp's controls look. They are drawn with BRAIID, the design system of RSM documents, and
-// read its tokens, so a figure in an RSM document takes the document's accent, surfaces and dark
-// mode. A page that shows controls must load braiid.css. Their font is the interface's, as in
-// Studio, not the document's, so they look the same whatever typeface the reader picks.
+// How mtp's controls look: the default look that the author chose on 2026-11-22 (mtp-9e62). It is
+// one set of named values, and a page restyles every control by setting --mtp-control-NAME, as in
+// :root { --mtp-control-line: silver }. The values are written here, so the controls are drawn the
+// same on every page, and no page has to load a stylesheet for them. The second value of each color
+// is for a page whose color-scheme is dark.
+export const LOOK = {
+  rest: "light-dark(#0361a1, #2ba1ea)",
+  active: "light-dark(#0361a1, #2ba1ea)",
+  ink: "light-dark(#3c4952, #ced6dc)",
+  soft: "light-dark(#6e787f, #788188)",
+  paper: "light-dark(#ffffff, #13181b)",
+  line: "light-dark(#dae1e5, #475662)",
+  "hover-line": "light-dark(#7dcdfc, #0f5586)",
+  hover: "light-dark(#f5f7f8, #2a3740)",
+  press: "light-dark(#edf0f2, #2a3740)",
+  highlight: "light-dark(#bae3fd, #0d446d)",
+  focus: "light-dark(#0e9ae9, #1577ba)",
+  error: "light-dark(#ef4444, #b61c1c)",
+  font: '"Source Sans 3", system-ui, sans-serif',
+  size: "0.875rem",
+  corner: "0.5rem",
+  "line-width": "1px",
+} as const;
+
+/** A toggle is drawn a little lighter than the other controls, unless the page sets its color. */
+const TOGGLE = "light-dark(#027ac7, #1a8cd4)";
+
+/** The value of a name of the look: what the page sets, or else the default. */
+const look = (name: keyof typeof LOOK, value: string = LOOK[name]) => `var(--mtp-control-${name}, ${value})`;
 
 // The jumpers (docs/spec/controls.md) are listed apart, since they share parts that the other controls do not have.
 const JUMPERS = "mtp-slider, mtp-range-slider, mtp-dial, mtp-number-field, mtp-text-field, mtp-select, mtp-multi-select";
@@ -12,21 +37,20 @@ const marks = (tail: string) => `mtp-toggle label${tail}, :is(mtp-select, mtp-mu
 
 export const CONTROLS_CSS = `
 ${ALL} {
-  font-family: "Source Sans 3", sans-serif;
-  color: var(--text-body);
+  font-family: ${look("font")};
+  color: ${look("ink")};
 }
 
 /* A control is drawn in one color at rest and another while the reader uses it: pressing,
-   dragging, focused from the keyboard, or a play playing. A page sets them with
-   --mtp-control-rest and --mtp-control-active; where it sets neither, both are BRAIID's accent,
-   as before there were two. --mtp-c is the one a control draws with now. */
+   dragging, focused from the keyboard, or a play playing: rest and active in the look. --mtp-c is
+   the one a control draws with now. */
 ${JUMPERS}, mtp-button, mtp-play, mtp-stepper {
-  --mtp-rest: var(--mtp-control-rest, var(--primary-700));
-  --mtp-active: var(--mtp-control-active, var(--primary-700));
+  --mtp-rest: ${look("rest")};
+  --mtp-active: ${look("active")};
 }
 mtp-toggle {
-  --mtp-rest: var(--mtp-control-rest, var(--primary-600));
-  --mtp-active: var(--mtp-control-active, var(--primary-600));
+  --mtp-rest: ${look("rest", TOGGLE)};
+  --mtp-active: ${look("active", TOGGLE)};
 }
 mtp-slider input, mtp-button button { --mtp-c: var(--mtp-rest); }
 mtp-slider input:active, mtp-slider input:focus-visible,
@@ -35,7 +59,7 @@ mtp-button button:active, mtp-button button:focus-visible { --mtp-c: var(--mtp-a
 mtp-slider { display: inline-block; min-width: 12rem; }
 mtp-slider label {
   display: flex; flex-direction: column; gap: 0.25rem;
-  font-size: 0.875rem; font-weight: 600; color: var(--text-subtle);
+  font-size: ${look("size")}; font-weight: 600; color: ${look("soft")};
   font-variant-numeric: tabular-nums;
 }
 mtp-slider input[type="range"] {
@@ -48,27 +72,27 @@ mtp-slider input[type="range"]::-webkit-slider-runnable-track {
   height: 4px; border-radius: 999px;
   background: linear-gradient(to right,
     var(--mtp-c) calc(8px + var(--u) * (100% - 16px)),
-    var(--border-primary) calc(8px + var(--u) * (100% - 16px)));
+    ${look("line")} calc(8px + var(--u) * (100% - 16px)));
 }
 mtp-slider input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
   width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
-  background: var(--mtp-c); border: 2px solid var(--surface-page);
-  box-shadow: 0 0 0 1px var(--border-primary);
+  background: var(--mtp-c); border: 2px solid ${look("paper")};
+  box-shadow: 0 0 0 1px ${look("line")};
 }
 mtp-slider input[type="range"]::-moz-range-track {
-  height: 4px; border-radius: 999px; background: var(--border-primary);
+  height: 4px; border-radius: 999px; background: ${look("line")};
 }
 mtp-slider input[type="range"]::-moz-range-progress {
   height: 4px; border-radius: 999px; background: var(--mtp-c);
 }
 mtp-slider input[type="range"]::-moz-range-thumb {
   width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box;
-  background: var(--mtp-c); border: 2px solid var(--surface-page);
-  box-shadow: 0 0 0 1px var(--border-primary);
+  background: var(--mtp-c); border: 2px solid ${look("paper")};
+  box-shadow: 0 0 0 1px ${look("line")};
 }
 mtp-slider input[type="range"]:focus-visible {
-  outline: 2px solid var(--border-action); outline-offset: 2px; border-radius: 4px;
+  outline: 2px solid ${look("focus")}; outline-offset: 2px; border-radius: 4px;
 }
 mtp-slider input[type="range"]:disabled { cursor: not-allowed; opacity: 0.5; }
 
@@ -76,7 +100,7 @@ mtp-slider input[type="range"]:disabled { cursor: not-allowed; opacity: 0.5; }
    knob's center runs from half a knob in from each end. */
 mtp-slider .mtp-ticks {
   position: relative; height: 1.25rem; margin-top: -0.25rem;
-  font-size: 0.75rem; font-weight: 400; color: var(--text-subtle);
+  font-size: 0.75rem; font-weight: 400; color: ${look("soft")};
 }
 mtp-slider .mtp-ticks [data-value] {
   position: absolute; top: 0; left: calc(8px + var(--u) * (100% - 16px));
@@ -90,10 +114,10 @@ mtp-slider .mtp-ticks [data-value]::after {
 
 mtp-button button {
   position: relative;
-  font: 600 0.875rem/1.2 "Source Sans 3", sans-serif;
+  font: 600 ${look("size")}/1.2 ${look("font")};
   padding: 0.375rem 0.75rem;
-  border: 1px solid var(--border-primary); border-radius: var(--radius-lg);
-  background: var(--surface-page); color: var(--mtp-c);
+  border: ${look("line-width")} solid ${look("line")}; border-radius: ${look("corner")};
+  background: ${look("paper")}; color: var(--mtp-c);
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
@@ -102,12 +126,12 @@ mtp-button button::after, mtp-play .mtp-play-button::after, mtp-stepper .mtp-ste
   content: ""; position: absolute; inset: -6px;
 }
 mtp-button button:hover {
-  background: var(--surface-hover); border-color: var(--primary-300);
+  background: ${look("hover")}; border-color: ${look("hover-line")};
 }
-mtp-button button:active { background: var(--gray-100); }
+mtp-button button:active { background: ${look("press")}; }
 mtp-button button:focus-visible, mtp-play .mtp-play-button:focus-visible,
 mtp-play .mtp-bars:focus-visible, mtp-stepper button:focus-visible {
-  outline: 2px solid var(--border-action, Highlight); outline-offset: 2px;
+  outline: 2px solid ${look("focus")}; outline-offset: 2px;
 }
 mtp-button button:disabled, mtp-play .mtp-play-button:disabled,
 mtp-stepper .mtp-step-button:disabled, mtp-stepper .mtp-dot:disabled { cursor: not-allowed; opacity: 0.5; }
@@ -120,7 +144,7 @@ mtp-stepper .mtp-step-button:disabled, mtp-stepper .mtp-dot:disabled { cursor: n
    dimmed, the knob is an empty ring at the left end, and a pill reading Exploring sits on them. */
 mtp-play {
   display: flex; align-items: center; gap: 0.75rem; min-width: 16rem;
-  --mtp-bar-track: color-mix(in srgb, var(--text-body, currentColor) 20%, transparent);
+  --mtp-bar-track: color-mix(in srgb, ${look("ink")} 20%, transparent);
   --mtp-bar-fill: var(--mtp-rest);
 }
 mtp-play[data-mtp-playing], mtp-play:has(:focus-visible), mtp-play .mtp-bars.mtp-dragging {
@@ -130,7 +154,7 @@ mtp-play .mtp-play-button {
   position: relative; flex: none;
   display: grid; place-items: center;
   width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: 50%;
-  background: var(--mtp-active); color: var(--surface-page, white);
+  background: var(--mtp-active); color: ${look("paper")};
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
@@ -139,7 +163,7 @@ mtp-play .mtp-play-button.mtp-replay svg {
   fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
 }
 mtp-play .mtp-play-button:hover {
-  background: color-mix(in srgb, var(--mtp-active) 85%, var(--text-body, black));
+  background: color-mix(in srgb, var(--mtp-active) 85%, ${look("ink")});
 }
 mtp-play .mtp-indicator { flex: 1; min-width: 0; }
 /* The bars are thin, but the area that takes a press is 2rem tall, and reaches a little above
@@ -162,20 +186,20 @@ mtp-play[data-mtp-exploring] .mtp-bar { opacity: 0.45; }
 mtp-play .mtp-knob {
   position: absolute; top: 50%; left: calc(var(--u) * 100%); z-index: 1;
   width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%;
-  background: var(--mtp-bar-fill); border: 2px solid var(--surface-page, white);
-  box-shadow: 0 0 0 1px var(--border-primary);
+  background: var(--mtp-bar-fill); border: 2px solid ${look("paper")};
+  box-shadow: 0 0 0 1px ${look("line")};
   transform: translate(-50%, -50%); pointer-events: none;
 }
 mtp-play .mtp-knob.mtp-end { transform: translate(-100%, -50%); }
 mtp-play .mtp-knob.mtp-empty {
   left: 0; transform: translate(0, -50%);
-  background: var(--surface-page, white); border-color: var(--mtp-bar-fill); box-shadow: none;
+  background: ${look("paper")}; border-color: var(--mtp-bar-fill); box-shadow: none;
 }
 mtp-play .mtp-exploring {
   position: absolute; left: 50%; top: 50%; z-index: 1; transform: translate(-50%, -50%);
   font-size: 0.8125rem; font-weight: 700; line-height: 1.2; white-space: nowrap;
   padding: 0.2rem 0.65rem; border-radius: 999px;
-  background: var(--mtp-active); color: var(--surface-page, white);
+  background: var(--mtp-active); color: ${look("paper")};
   pointer-events: none;
 }
 mtp-play .mtp-exploring[hidden] { display: none; }
@@ -183,7 +207,7 @@ mtp-play .mtp-exploring[hidden] { display: none; }
    the others hidden, so the room is as wide as the longest. */
 mtp-play .mtp-after {
   flex: none; display: grid; align-items: center; min-width: 2.5rem;
-  font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--text-subtle); white-space: nowrap;
+  font-size: ${look("size")}; font-variant-numeric: tabular-nums; color: ${look("soft")}; white-space: nowrap;
 }
 mtp-play .mtp-after > * { grid-area: 1 / 1; }
 mtp-play .mtp-count-room { visibility: hidden; }
@@ -200,7 +224,7 @@ mtp-stepper .mtp-step-button {
   position: relative; flex: none;
   display: grid; place-items: center;
   width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: 50%;
-  background: var(--mtp-active); color: var(--surface-page, white);
+  background: var(--mtp-active); color: ${look("paper")};
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
@@ -210,10 +234,10 @@ mtp-stepper .mtp-step-button svg {
 }
 mtp-stepper .mtp-count {
   flex: none; min-width: 2.5rem; text-align: right;
-  font-size: 0.8125rem; color: var(--text-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;
+  font-size: 0.8125rem; color: ${look("soft")}; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 mtp-stepper .mtp-step-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--mtp-active) 85%, var(--text-body, black));
+  background: color-mix(in srgb, var(--mtp-active) 85%, ${look("ink")});
 }
 /* The dots and the pill reading Exploring share one grid cell, so the dots are never narrower
    than the pill: few dots spread to its width. The pill keeps its room while hidden, so the
@@ -226,28 +250,28 @@ mtp-stepper .mtp-exploring {
   grid-area: 1 / 1; justify-self: center; z-index: 1;
   font-size: 0.8125rem; font-weight: 700; line-height: 1.2; white-space: nowrap;
   padding: 0.2rem 0.65rem; border-radius: 999px;
-  background: var(--mtp-active); color: var(--surface-page, white);
+  background: var(--mtp-active); color: ${look("paper")};
   pointer-events: none;
 }
 mtp-stepper .mtp-exploring[hidden] { display: block; visibility: hidden; }
 mtp-stepper .mtp-dot {
   position: relative; flex: none;
   width: 10px; height: 10px; padding: 0; border: 0; border-radius: 50%;
-  background: color-mix(in srgb, var(--mtp-dot) 22%, var(--surface-page, white));
+  background: color-mix(in srgb, var(--mtp-dot) 22%, ${look("paper")});
   cursor: pointer;
 }
 /* The dot takes a press 24px across, which reaches a little past the gap to the next. */
 mtp-stepper .mtp-dot::after { content: ""; position: absolute; inset: -7px; }
 mtp-stepper .mtp-dot.mtp-passed, mtp-stepper .mtp-dot[aria-current="step"] { background: var(--mtp-dot); }
 mtp-stepper .mtp-dot[aria-current="step"] {
-  box-shadow: 0 0 0 2px var(--surface-page, white), 0 0 0 3.5px var(--mtp-dot);
+  box-shadow: 0 0 0 2px ${look("paper")}, 0 0 0 3.5px var(--mtp-dot);
 }
 /* In explore mode the dots are dimmed, as a play's bars are, and the count reads – / N. */
 mtp-stepper[data-mtp-exploring] .mtp-dot { opacity: 0.45; }
 
-mtp-toggle { --mtp-hilite: var(--primary-200, #bae3fd); }
+mtp-toggle { --mtp-hilite: ${look("highlight")}; }
 mtp-toggle label {
-  display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 0.5rem; font-size: ${look("size")}; cursor: pointer;
 }
 
 /* The checkbox of a toggle and of a multi-select of kind 'checkbox', and the radio button of a
@@ -265,15 +289,15 @@ ${marks(" input")} {
 ${marks("")} { position: relative; }
 ${marks("::before")} {
   content: ""; flex: none; box-sizing: border-box; width: 16px; height: 16px; border-radius: 3px;
-  border: 1px solid var(--border-primary); background: var(--surface-page);
+  border: ${look("line-width")} solid ${look("line")}; background: ${look("paper")};
 }
 mtp-select .mtp-mark::before { border-radius: 50%; }
-${marks(":where(:hover)::before")} { border-color: var(--primary-300); }
+${marks(":where(:hover)::before")} { border-color: ${look("hover-line")}; }
 ${marks(":where(:has(input:checked, input:indeterminate))::before")} {
   background: var(--mtp-hilite); border-color: var(--mtp-active);
 }
 ${marks(":where(:has(input:focus-visible))::before")} {
-  outline: 2px solid var(--border-action, Highlight); outline-offset: 2px;
+  outline: 2px solid ${look("focus")}; outline-offset: 2px;
 }
 /* The check mark is two sides of a small box, turned 45 degrees, so that it does not hang on a
    font. */
@@ -292,7 +316,7 @@ mtp-select .mtp-mark:where(:has(input:checked))::after {
 ${marks(":where(:has(input:disabled))")} { cursor: not-allowed; opacity: 0.5; }
 
 /* The jumpers (docs/spec/controls.md), drawn from the parts that the author chose on 2026-11-22
-   (the Near BRAIID look, option A for every part): a label in the text color, a track of a 1px
+   (option A for every part): a label in the text color, a track of a 1px
    line with a 2px fill, a raised thumb with a dot in its middle that grows while it is held, short
    ticks with their values, boxes and buttons outlined as a button is, and the chosen option in the
    highlight color. Each draws in its rest color, and in its active color while the reader holds
@@ -301,13 +325,13 @@ ${marks(":where(:has(input:disabled))")} { cursor: not-allowed; opacity: 0.5; }
   --mtp-c: var(--mtp-rest);
   --mtp-thumb: light-dark(#ffffff, #38454f);
   --mtp-thumb-shadow: light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.6));
-  --mtp-hilite: var(--primary-200, #bae3fd);
-  --mtp-error: var(--text-error, #d92d20);
+  --mtp-hilite: ${look("highlight")};
+  --mtp-error: ${look("error")};
 }
 :is(${JUMPERS}):is([data-mtp-held], :has(:focus-visible)) { --mtp-c: var(--mtp-active); }
 :is(${JUMPERS}) .mtp-jumper { display: flex; flex-direction: column; gap: 0.25rem; }
 :is(${JUMPERS}) .mtp-label {
-  font-size: 0.875rem; font-weight: 600; color: var(--text-body);
+  font-size: ${look("size")}; font-weight: 600; color: ${look("ink")};
 }
 mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width: 12rem; }
 
@@ -319,7 +343,7 @@ mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width:
 }
 :is(${JUMPERS}) .mtp-track::before {
   content: ""; position: absolute; left: 8px; right: 8px; top: 50%;
-  height: 1px; transform: translateY(-50%); background: var(--border-primary);
+  height: 1px; transform: translateY(-50%); background: ${look("line")};
 }
 :is(${JUMPERS}) .mtp-fill {
   position: absolute; top: 50%; height: 2px; transform: translateY(-50%); border-radius: 1px;
@@ -331,7 +355,7 @@ mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width:
   width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%;
   transform: translate(-50%, -50%);
   background: var(--mtp-thumb);
-  box-shadow: 0 1px 3px var(--mtp-thumb-shadow), 0 0 0 1px var(--border-primary);
+  box-shadow: 0 1px 3px var(--mtp-thumb-shadow), 0 0 0 1px ${look("line")};
   cursor: grab; touch-action: none;
 }
 /* A larger area than the thumb draws, for 44px touch targets. */
@@ -344,7 +368,7 @@ mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width:
 }
 :is(${JUMPERS})[data-mtp-held] .mtp-thumb:focus::after, :is(${JUMPERS}) .mtp-thumb:active::after { width: 10px; height: 10px; }
 :is(${JUMPERS})[data-mtp-held] .mtp-thumb:focus { cursor: grabbing; }
-:is(${JUMPERS}) .mtp-thumb:focus-visible { outline: 2px solid var(--border-action, Highlight); outline-offset: 2px; }
+:is(${JUMPERS}) .mtp-thumb:focus-visible { outline: 2px solid ${look("focus")}; outline-offset: 2px; }
 /* A thumb whose target's containers hold different values is not drawn. It keeps its focus
    outline, so that a reader who uses the keyboard can still find it. */
 :is(${JUMPERS}) .mtp-thumb[data-mtp-mixed] { background: none; box-shadow: none; }
@@ -356,7 +380,7 @@ mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width:
    under it. */
 :is(${JUMPERS}) div.mtp-ticks {
   position: relative; height: 1.25rem; margin-top: -0.25rem;
-  font-size: 0.75rem; color: var(--text-subtle); font-variant-numeric: tabular-nums;
+  font-size: 0.75rem; color: ${look("soft")}; font-variant-numeric: tabular-nums;
 }
 :is(${JUMPERS}) div.mtp-ticks:empty { display: none; }
 :is(${JUMPERS}) div.mtp-ticks [data-value] {
@@ -373,16 +397,16 @@ mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width:
 mtp-dial { display: inline-block; }
 mtp-dial .mtp-dial-face { position: relative; width: 7rem; height: 7rem; touch-action: none; }
 mtp-dial svg { display: block; width: 100%; height: 100%; overflow: visible; }
-mtp-dial .mtp-ring { fill: none; stroke: var(--border-primary); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+mtp-dial .mtp-ring { fill: none; stroke: ${look("line")}; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 mtp-dial .mtp-arc {
   fill: none; stroke: var(--mtp-c); stroke-width: 2px; stroke-linecap: round; vector-effect: non-scaling-stroke;
 }
-mtp-dial .mtp-tick { stroke: var(--text-subtle); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+mtp-dial .mtp-tick { stroke: ${look("soft")}; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 mtp-dial .mtp-ring-hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
 mtp-dial [data-disabled] .mtp-ring-hit { cursor: not-allowed; }
 mtp-dial .mtp-dial-value {
   position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
-  font-size: 0.875rem; font-weight: 600; color: var(--mtp-rest); font-variant-numeric: tabular-nums;
+  font-size: ${look("size")}; font-weight: 600; color: var(--mtp-rest); font-variant-numeric: tabular-nums;
 }
 
 /* A number field and a text field: the label above a box outlined as a button is. A number
@@ -391,27 +415,27 @@ mtp-dial .mtp-dial-value {
 :is(mtp-number-field, mtp-text-field) .mtp-box {
   display: inline-flex; align-items: center; align-self: flex-start;
   min-height: 2rem; box-sizing: border-box;
-  border: 1px solid var(--border-primary); border-radius: var(--radius-lg, 0.5rem);
-  background: var(--surface-page);
+  border: ${look("line-width")} solid ${look("line")}; border-radius: ${look("corner")};
+  background: ${look("paper")};
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 :is(mtp-number-field, mtp-text-field) .mtp-box:has(:focus-visible) {
-  outline: 2px solid var(--border-action, Highlight); outline-offset: 2px;
+  outline: 2px solid ${look("focus")}; outline-offset: 2px;
 }
 :is(mtp-number-field, mtp-text-field) .mtp-box.mtp-refused {
   border-color: var(--mtp-error); box-shadow: 0 0 0 1px var(--mtp-error);
 }
 :is(mtp-number-field, mtp-text-field) .mtp-box input {
-  font: 600 0.875rem/1.2 "Source Sans 3", sans-serif; font-variant-numeric: tabular-nums;
-  width: 5rem; padding: 0.375rem 0.5rem; margin: 0; border: 0; outline: none;
+  font: 600 ${look("size")}/1.2 ${look("font")}; font-variant-numeric: tabular-nums;
+  box-sizing: border-box; width: 5rem; padding: 0.375rem 0.5rem; margin: 0; border: 0; outline: none;
   background: transparent; color: var(--mtp-rest); text-align: center;
 }
 mtp-text-field { min-width: 14rem; }
 mtp-text-field .mtp-box { display: flex; align-self: stretch; }
-mtp-text-field .mtp-box input { flex: 1; width: auto; min-width: 0; font-weight: 400; color: var(--text-body); text-align: left; }
+mtp-text-field .mtp-box input { flex: 1; width: auto; min-width: 0; font-weight: 400; color: ${look("ink")}; text-align: left; }
 mtp-number-field .mtp-value {
   padding: 0.375rem 0.5rem; min-width: 2.5rem; text-align: center;
-  font: 600 0.875rem/1.2 "Source Sans 3", sans-serif; font-variant-numeric: tabular-nums; color: var(--mtp-rest);
+  font: 600 ${look("size")}/1.2 ${look("font")}; font-variant-numeric: tabular-nums; color: var(--mtp-rest);
 }
 mtp-number-field .mtp-value:focus-visible { outline: none; }
 mtp-number-field .mtp-box:not(:has(button)):has(.mtp-scrub) { border-color: transparent; background: none; }
@@ -419,12 +443,12 @@ mtp-number-field .mtp-scrub { text-decoration: underline dotted; text-underline-
 mtp-number-field .mtp-scrubber { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
 mtp-number-field .mtp-field-button {
   position: relative; flex: none; display: grid; place-items: center;
-  width: 2rem; height: 2rem; padding: 0; margin: -1px; border: 0; border-radius: var(--radius-lg, 0.5rem);
+  width: 2rem; height: 2rem; padding: 0; margin: -1px; border: 0; border-radius: ${look("corner")};
   background: transparent; color: var(--mtp-c);
-  font: 600 1rem/1 "Source Sans 3", sans-serif; cursor: pointer;
+  font: 600 1rem/1 ${look("font")}; cursor: pointer;
   transition: background-color 0.12s ease;
 }
-mtp-number-field .mtp-field-button:hover:not(:disabled) { background: var(--surface-hover); }
+mtp-number-field .mtp-field-button:hover:not(:disabled) { background: ${look("hover")}; }
 mtp-number-field .mtp-field-button:active:not(:disabled) { background: var(--mtp-hilite); }
 /* What a screen reader is told of a refused commit, unseen. */
 :is(${JUMPERS}) .mtp-live {
@@ -434,13 +458,15 @@ mtp-number-field .mtp-field-button:active:not(:disabled) { background: var(--mtp
 /* A select and a multi-select: a menu button that opens a list, a row of connected buttons, or one
    radio button or checkbox per line. */
 :is(mtp-select, mtp-multi-select) { display: inline-block; }
+/* An option that is not shown. Its own display would win over the browser's rule for hidden. */
+:is(mtp-select, mtp-multi-select) :is(.mtp-option, .mtp-segment, .mtp-mark)[hidden] { display: none; }
 :is(mtp-select, mtp-multi-select) .mtp-menu { position: relative; align-self: flex-start; }
 :is(mtp-select, mtp-multi-select) .mtp-menu-button, :is(mtp-select, mtp-multi-select) .mtp-segment {
   position: relative;
-  font: 600 0.875rem/1.2 "Source Sans 3", sans-serif;
+  font: 600 ${look("size")}/1.2 ${look("font")};
   padding: 0.375rem 0.75rem; margin: 0;
-  border: 1px solid var(--border-primary); border-radius: var(--radius-lg, 0.5rem);
-  background: var(--surface-page); color: var(--mtp-c);
+  border: ${look("line-width")} solid ${look("line")}; border-radius: ${look("corner")};
+  background: ${look("paper")}; color: var(--mtp-c);
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
@@ -454,29 +480,29 @@ mtp-number-field .mtp-field-button:active:not(:disabled) { background: var(--mtp
 }
 /* With nothing chosen, the button shows the label in a quieter color, so that the label does not
    look like a chosen option. */
-:is(mtp-select, mtp-multi-select) .mtp-placeholder { color: var(--text-subtle); }
+:is(mtp-select, mtp-multi-select) .mtp-placeholder { color: ${look("soft")}; }
 :is(mtp-select, mtp-multi-select) :is(.mtp-menu-button, .mtp-segment):hover:not(:disabled) {
-  background: var(--surface-hover); border-color: var(--primary-300);
+  background: ${look("hover")}; border-color: ${look("hover-line")};
 }
 :is(mtp-select, mtp-multi-select) :is(.mtp-menu-button, .mtp-segment, .mtp-listbox):focus-visible {
-  outline: 2px solid var(--border-action, Highlight); outline-offset: 2px; z-index: 2;
+  outline: 2px solid ${look("focus")}; outline-offset: 2px; z-index: 2;
 }
 :is(mtp-select, mtp-multi-select) .mtp-listbox {
   position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 100%; box-sizing: border-box;
-  padding: 0.25rem; border: 1px solid var(--border-primary); border-radius: var(--radius-lg, 0.5rem);
-  background: var(--surface-page); box-shadow: 0 4px 12px var(--mtp-thumb-shadow);
+  padding: 0.25rem; border: ${look("line-width")} solid ${look("line")}; border-radius: ${look("corner")};
+  background: ${look("paper")}; box-shadow: 0 4px 12px var(--mtp-thumb-shadow);
 }
 :is(mtp-select, mtp-multi-select) .mtp-listbox[hidden] { display: none; }
 :is(mtp-select, mtp-multi-select) .mtp-option {
   display: flex; align-items: center; gap: 0.5rem;
-  padding: 0.375rem 0.625rem; border-radius: calc(var(--radius-lg, 0.5rem) - 2px);
-  font-size: 0.875rem; white-space: nowrap; cursor: pointer;
+  padding: 0.375rem 0.625rem; border-radius: calc(${look("corner")} - 2px);
+  font-size: ${look("size")}; white-space: nowrap; cursor: pointer;
 }
-:is(mtp-select, mtp-multi-select) .mtp-option:is(:hover, .mtp-active) { background: var(--surface-hover); }
+:is(mtp-select, mtp-multi-select) .mtp-option:is(:hover, .mtp-active) { background: ${look("hover")}; }
 :is(mtp-select, mtp-multi-select) .mtp-option[aria-selected="true"] { color: var(--mtp-rest); font-weight: 600; }
 mtp-multi-select .mtp-option::before {
   content: ""; flex: none; width: 1rem; height: 1rem; box-sizing: border-box;
-  border: 1px solid var(--border-primary); border-radius: 3px;
+  border: ${look("line-width")} solid ${look("line")}; border-radius: 3px;
 }
 mtp-multi-select .mtp-option[aria-selected="true"]::before {
   content: "\\2713"; display: grid; place-items: center; font-size: 0.75rem; line-height: 1;
@@ -485,26 +511,26 @@ mtp-multi-select .mtp-option[aria-selected="true"]::before {
 :is(mtp-select, mtp-multi-select) .mtp-segments { display: inline-flex; align-self: flex-start; }
 :is(mtp-select, mtp-multi-select) .mtp-segment { border-radius: 0; margin-left: -1px; }
 :is(mtp-select, mtp-multi-select) .mtp-segment:first-child {
-  margin-left: 0; border-radius: var(--radius-lg, 0.5rem) 0 0 var(--radius-lg, 0.5rem);
+  margin-left: 0; border-radius: ${look("corner")} 0 0 ${look("corner")};
 }
 :is(mtp-select, mtp-multi-select) .mtp-segment:last-child {
-  border-radius: 0 var(--radius-lg, 0.5rem) var(--radius-lg, 0.5rem) 0;
+  border-radius: 0 ${look("corner")} ${look("corner")} 0;
 }
-:is(mtp-select, mtp-multi-select) .mtp-segment:only-child { border-radius: var(--radius-lg, 0.5rem); }
+:is(mtp-select, mtp-multi-select) .mtp-segment:only-child { border-radius: ${look("corner")}; }
 :is(mtp-select, mtp-multi-select) .mtp-segment:is([aria-checked="true"], [aria-pressed="true"]) {
   z-index: 1; background: var(--mtp-hilite); border-color: var(--mtp-rest);
 }
 :is(mtp-select, mtp-multi-select) .mtp-marks { display: flex; flex-direction: column; gap: 0.375rem; }
-:is(mtp-select, mtp-multi-select) .mtp-mark { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; cursor: pointer; }
+:is(mtp-select, mtp-multi-select) .mtp-mark { display: inline-flex; align-items: center; gap: 0.5rem; font-size: ${look("size")}; cursor: pointer; }
 
 /* A shape a tap selected, which the next tap moves (the tap alternative to a drag). Chromium
    draws no outline on the shapes inside an SVG, so the ring is a shadow, sized in the view box's
    units (--mtp-unit is one pixel's worth). */
 mtp-canvas .mtp-selected {
-  --ring: calc(2px * var(--mtp-unit, 1));
-  --ring-color: var(--border-action, Highlight);
-  filter: drop-shadow(0 0 var(--ring) var(--ring-color)) drop-shadow(0 0 var(--ring) var(--ring-color))
-    drop-shadow(0 0 var(--ring) var(--ring-color));
+  --mtp-ring: calc(2px * var(--mtp-unit, 1));
+  --mtp-ring-color: ${look("focus")};
+  filter: drop-shadow(0 0 var(--mtp-ring) var(--mtp-ring-color)) drop-shadow(0 0 var(--mtp-ring) var(--mtp-ring-color))
+    drop-shadow(0 0 var(--mtp-ring) var(--mtp-ring-color));
 }
 
 /* Quiet mode (mtp-16z). A control tied only to quiet views is folded away; while it folds or
@@ -523,9 +549,9 @@ mtp-canvas .mtp-selected {
   position: absolute; top: 0.375rem; right: 0.375rem; z-index: 1;
   display: grid; place-items: center;
   width: 2rem; height: 2rem; padding: 0; margin: 0;
-  border: 1px solid var(--border-primary, currentColor); border-radius: 50%;
-  background: var(--surface-page, white);
-  color: var(--mtp-control-rest, var(--primary-700));
+  border: ${look("line-width")} solid ${look("line")}; border-radius: 50%;
+  background: ${look("paper")};
+  color: ${look("rest")};
   cursor: pointer;
   transition: color 0.12s ease, border-color 0.12s ease;
 }
@@ -534,10 +560,10 @@ mtp-canvas .mtp-selected {
   width: 44px; height: 44px; transform: translate(-50%, -50%);
 }
 .mtp-switch:hover, .mtp-switch:active, .mtp-switch:focus-visible {
-  color: var(--mtp-control-active, var(--primary-700));
+  color: ${look("active")};
   border-color: currentColor;
 }
-.mtp-switch:focus-visible { outline: 2px solid var(--border-action, Highlight); outline-offset: 2px; }
+.mtp-switch:focus-visible { outline: 2px solid ${look("focus")}; outline-offset: 2px; }
 .mtp-switch svg {
   width: 1.125rem; height: 1.125rem;
   fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;

@@ -7,7 +7,7 @@
 ; Coordinates are the original SVG's, with y pointing down, negated.
 
 (import house ink soft red green blue)
-; Behind a term under the pointer: BRAIID's gray-100.
+; Behind a term under the pointer: gray-100.
 (color wash (light-dark #'#edf0f2' #'#2a3740'))
 (font tick (size 13))
 (font name-font (style 'italic') (size 15))

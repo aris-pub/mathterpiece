@@ -15,7 +15,7 @@
 (color purple const@(light-dark #'#8b3be2' #'#a37cff'))
 (color pink const@(light-dark #'#e54393' #'#c16291'))
 
-; The grays, BRAIID's scale, by distance from the paper: gray-0 is the paper itself, and
+; The grays, by distance from the paper: gray-0 is the paper itself, and
 ; gray-1000 is the farthest from it, black on a light page and near-white on a dark one.
 (color gray-0 const@(light-dark #'#ffffff' #'#13181b'))
 (color gray-50 const@(light-dark #'#fcfefe' #'#1c242a'))

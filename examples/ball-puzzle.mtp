@@ -23,7 +23,7 @@
            {[1 0] [0 1] [1 1] [2 1] [1 2]}
            {[0 0] [1 0] [2 0] [3 0] [1 1]}}
     )
-; The pieces' colors are BRAIID's: twelve shades of its hues and gray, chosen to be easy to tell
+; The pieces' colors are twelve shades of the default hues and gray, chosen to be easy to tell
 ; apart. The darkest blue would sink into a dark board, so on a dark page it is a light one.
 (list[color] paints
     const@{#'#db2728' #'#f5862b' #'#ffd31b' #'#37cab6' #'#157067' #'#0e9ae9' #'#7629c7' #'#bb89f7' #'#f472b6'

@@ -10,7 +10,7 @@
 
 (import house paper ink soft green)
 
-; BRAIID's grays: the tracks under the charts are gray-300, the grid lines gray-100, and one
+; The default grays: the tracks under the charts are gray-300, the grid lines gray-100, and one
 ; density gray-700 (gray-500's light value in dark, as bright as the green beside it).
 (color rule (light-dark #'#c2ccd3' #'#475662'))
 (color grid (light-dark #'#edf0f2' #'#2a3740'))

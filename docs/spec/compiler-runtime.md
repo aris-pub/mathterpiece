@@ -207,9 +207,8 @@ When the reader opens the page, the browser and the runtime do the following, in
 
 1. The browser reads the page. The `<script>` element loads the runtime script, which defines
    the page elements `<mtp-model>`, `<mtp-canvas>`, `<mtp-slider>`, `<mtp-readout>` and the
-   others ({numref}`runtime-serves-components`). The `<link>` element loads the stylesheet that
-   draws the controls, and the `<style>` element holds the author's own CSS, which sets the width
-   of the canvas.
+   others ({numref}`runtime-serves-components`). The `<style>` element holds the author's own CSS,
+   which gives the page a dark version and sets the width of the canvas.
 2. For the `<mtp-model>` element, the runtime fetches the file that its `src` attribute names,
    dial.mtpc, and checks it ({numref}`runtime-loads-mtpc`). The `src` attribute may instead name a
    block `<script type="application/json">` of the page that holds the .mtpc, as in

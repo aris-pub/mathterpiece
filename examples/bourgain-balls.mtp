@@ -14,7 +14,7 @@
 
 (import house paper ink soft red green)
 
-; The bar's track, and its segments, one per j: BRAIID's gray-100, and shade 700 of its blue,
+; The bar's track, and its segments, one per j: gray-100, and shade 700 of the default blue,
 ; yellow, purple, pink and gray, with the light value of shade 300 in dark (as house.mtp pairs
 ; shade 600 with 400), so the segment names in paper read on them.
 (color env (light-dark #'#edf0f2' #'#2a3740'))

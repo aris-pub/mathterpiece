@@ -83,8 +83,8 @@ def about(src: str) -> list[str]:
     return [" ".join(p) for p in paragraphs if p]
 
 
-# BRAIID, the design system of RSM documents, which draws the controls (web/src/controls-style.ts).
-BRAIID = "https://cdn.jsdelivr.net/gh/aris-pub/rsm@main/braiid/braiid.css"
+# The font of the controls (web/src/controls-style.ts). Without it they take the system's font.
+FONT = "https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap"
 
 
 def page(
@@ -104,7 +104,7 @@ def page(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{model}</title>
-<link rel="stylesheet" href="{BRAIID}">
+<link rel="stylesheet" href="{html.escape(FONT)}">
 <style>
   body {{ font: 16px/1.55 system-ui, sans-serif; margin: 2rem auto; max-width: 880px;
          padding: 0 1.25rem; }}

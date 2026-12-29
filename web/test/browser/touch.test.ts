@@ -179,14 +179,14 @@ describe("a tap alternative to every drag", () => {
     expect(selected(rt, "knob")).toBe(false);
   });
 
-  it("shows the selection with a ring in BRAIID's colour for what the reader acts on", async () => {
+  it("shows the selection with a ring in the color of the focus", async () => {
     const { rt, svg } = await open("touch");
-    document.body.style.setProperty("--border-action", "rgb(1, 2, 3)");
+    document.body.style.setProperty("--mtp-control-focus", "rgb(1, 2, 3)");
     const el = () => document.querySelector(`[data-mtp-id="${rt.id("knob")}"]`)!;
     expect(getComputedStyle(el()).filter).toBe("none");
     await tap(client(svg, 0, 4));
     expect(getComputedStyle(el()).filter).toContain("drop-shadow(rgb(1, 2, 3)");
-    document.body.style.removeProperty("--border-action");
+    document.body.style.removeProperty("--mtp-control-focus");
   });
 });
 
