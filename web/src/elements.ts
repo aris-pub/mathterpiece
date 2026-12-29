@@ -816,10 +816,15 @@ export class MtpCanvas extends MtpPart {
       pressed = touch ? targetOf(event) : hitOf(event);
       held = touch && pressed !== null && reaches(pressed);
       if (held && event.target !== svg) (event.target as Element).addEventListener("touchstart", hold, { passive: false, once: true });
-      // A press is no motion, so it triggers no on-pointermove (Rule listener-triggers).
-      play(event, pointer.onto(pressed));
-      // A press of the mouse is not a tap, so it ends the selection (Rule drag-by-taps).
-      if (!touch) deselect();
+      if (touch) {
+        // A finger comes onto the shape with its press.
+        follow(event, pressed);
+      } else {
+        // A press of the mouse is no motion, so it triggers no on-pointermove (Rule
+        // listener-triggers), and it is not a tap, so it ends the selection (Rule drag-by-taps).
+        play(event, pointer.onto(pressed));
+        deselect();
+      }
       if (touch && event.isPrimary) {
         press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: toScene(event), moved: false };
       }
