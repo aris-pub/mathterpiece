@@ -17,7 +17,7 @@ from fractions import Fraction
 from mathterpiece import colors
 from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
-from mathterpiece.middle.format import format_real
+from mathterpiece.middle.format import format_complex, format_real, takes_precision
 from mathterpiece.middle.resolve import Def, Ref
 from mathterpiece.middle.types import ListT, Refined, Type, held
 from mathterpiece.nodes import (
@@ -938,23 +938,29 @@ def _equal(a, b) -> bool:
 def fmt(x, spec: str | None = None) -> str:
     """The text of a value (Rule string-functions): as an mtp literal, or by a format spec as
     Python 3.12 formats it, with each number first rounded by Rule rounding."""
-    if spec is None:
+    if spec is None or not spec and isinstance(x, Fraction):
         return _literal(x)
     if isinstance(x, str):
         return format(x, spec)
+    if isinstance(x, int) and spec[-1:] not in tuple("eEfFgG%") and not takes_precision(spec):
+        # A precision with no type is refused for an int, and a ratio that is whole takes it.
+        return format(x, spec)
     if isinstance(x, complex):
-        return format(x, spec)
-    if isinstance(x, int) and (not spec or spec[-1] not in "eEfFgG%") and "." not in spec:
-        return format(x, spec)
-    if isinstance(x, (float, Fraction)) and "." not in spec and spec[-1:] not in tuple("eEfFgG%"):
-        # With neither a type nor a precision, Python gives every digit of a real.
-        return format(float(x), spec)
-    # The shortest decimal that converts back to the real, which is what a real is rounded by.
-    d = Decimal(x) if isinstance(x, int) else Decimal(repr(float(x)))
-    if isinstance(x, Fraction) and spec[-1:] in ("f", "F", "%"):
+        # An error where Python has one.
+        format(x, spec)
+        return format_complex(Decimal(repr(x.real)), Decimal(repr(x.imag)), spec)
+    if not isinstance(x, int):
+        format(float(x), spec)
+        if "." not in spec and spec[-1:] not in tuple("eEfFgGn%"):
+            # With neither a type nor a precision, Python gives every digit of a real.
+            return format(float(x), spec)
+    if isinstance(x, Fraction) and spec[-1:] in tuple("eEfFgG%"):
         with localcontext() as exact:
-            exact.prec = 500
+            exact.prec = 1500
             d = Decimal(x.numerator) / Decimal(x.denominator)
+    else:
+        # The shortest decimal that converts back to the real, which is what a real is rounded by.
+        d = Decimal(x) if isinstance(x, int) else Decimal(repr(float(x)))
     return format_real(d, spec)
 
 

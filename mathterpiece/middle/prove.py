@@ -324,6 +324,19 @@ def _of_both(a: Type, b: Type) -> Type:
     return union(out, NONE) if has_none(a) or has_none(b) else out
 
 
+def _has_text(t: Type) -> bool:
+    """Whether fmt takes the values of a type, and those of the items of a list (Rule
+    string-functions)."""
+    for m in t.members if isinstance(t, Union) else (t,):
+        m = _strip(m)
+        if isinstance(m, ListT):
+            if not _has_text(m.item):
+                return False
+        elif m not in (UNKNOWN, BOOL, STRING, POINT, COMPLEX) and _number(m) is None:
+            return False
+    return True
+
+
 def _term_form(x: Node) -> bool:
     """Whether an item of the body of a formula is the form of a term or its exists-when."""
     return (
@@ -7704,7 +7717,13 @@ class _Prover:
             example = (1, Fraction(1, 2), 0.5, 1 + 1j)[rank]
         else:
             return
+        value = self.known(x)
+        if isinstance(value, (int, float, Fraction, complex)):
+            # A known int may have no text by a spec that others have, such as c.
+            example = Fraction(value) if rank == 1 else value
         try:
+            if rank == 0 and s[-1:] not in tuple("eEfFgG%"):
+                format(example, s)
             fmt(example, s)
         except (ValueError, OverflowError, ArithmeticError):
             self.fail(f"{s!r} is no format spec for {t}", spec, rules=("string-functions",))
@@ -7712,6 +7731,15 @@ class _Prover:
     def builtin_call(self, text: str, node: Form) -> Type:
         positional = [x for x in node.items[1:] if not self.named_arg(x)]
         arity = ARITY.get(text)
+        if text == "fmt" and positional:
+            t = without_none(self.expr(positional[0]))
+            if isinstance(_strip(t), ListT) and not _has_text(t):
+                self.fail(
+                    "fmt takes a list whose items are numbers, bools, strings, points or lists of"
+                    f" these, and not a {t}",
+                    positional[0],
+                    rules=("string-functions",),
+                )
         if text == "fmt" and len(positional) == 2:
             self.format_spec(positional[0], positional[1])
         if arity is not None and not arity[0] <= len(positional) <= arity[1]:

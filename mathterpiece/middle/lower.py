@@ -3382,6 +3382,10 @@ class _Lowerer:
             return self.format(parts, t)
         if name == "fmt":
             spec = parts[1].value if len(parts) > 1 and parts[1].known else None
+            if spec == "" and parts[0].type == old.COMPLEX:
+                # The .mtpc writes no format spec as an empty text, and Python formats a complex
+                # with an empty one in another way. An alignment alone is the same as an empty one.
+                spec = ">"
             return Expr("format", old.STRING, ((parts[0], spec or ""),))
         if name == "range":
             # The runtime takes range as LO, HI, how the list is spaced, and by how much: (gap G)

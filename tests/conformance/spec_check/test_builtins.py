@@ -5,7 +5,7 @@ import pytest
 
 from ..live import live
 from ..support import compile_error
-from ._values import both, drawn, known, number
+from ._values import both, drawn, known, lit, number
 
 rule = pytest.mark.rule
 
@@ -19,32 +19,29 @@ class TestFormatOnThePage:
     """fmt with a format spec: the text that Python 3.12 writes, with a number rounded half away
     from 0."""
 
-    COMPLEX = "a complex with a format spec stops the page with an error"
-
-    @fault(20, COMPLEX)
     @pytest.mark.parametrize(
-        "spec, text", [(".2f", "1.50-2.25j"), (".1e", "1.5e+00-2.3e+00j"), ("+.0f", "+2-2j")]
+        "spec, text",
+        [
+            (".2f", "1.50-2.25j"),
+            (".1e", "1.5e+00-2.3e+00j"),
+            ("+.0f", "+2-2j"),
+            ("", "(1.5-2.25j)"),
+            ("*>13", "**(1.5-2.25j)"),
+        ],
     )
     def test_a_complex(self, spec, text):
         assert drawn(f"(fmt z '{spec}')", "string", z=("complex", "1.5-2.25i")) == text
 
     @rule("rounding")
-    @fault(21, "a folded complex is rounded half to even")
     def test_a_known_complex_is_rounded_away_from_0(self):
         assert known("(fmt z '.0f')", "string", z=("complex", "0.5-2.5i")) == "1-3j"
 
-    PRECISION = "a precision with no type is accepted for an int, and the page stops with an error"
-
-    @fault(22, PRECISION)
     @pytest.mark.parametrize("spec", [".3", "10.3", "+.1"])
     @pytest.mark.parametrize("form", ["", "const@"])
     def test_a_precision_with_no_type_is_no_format_of_an_int(self, spec, form):
         # Python: Precision not allowed in integer format specifier.
         compile_error(f"(int n {form}5) (string v f'{{n:{spec}}}')")
 
-    BIG = "the page converts an int or a ratio to a real before it formats it"
-
-    @fault(23, BIG)
     @pytest.mark.parametrize(
         "x, spec, text",
         [
@@ -52,6 +49,8 @@ class TestFormatOnThePage:
             (2**70, ",.1f", "1,180,591,620,717,411,303,424.0"),
             (2**53 + 1, ".2f", "9007199254740993.00"),
             (Fraction(1, 3), ".20f", "0.33333333333333333333"),
+            (Fraction(1, 3), ".20e", "3.33333333333333333333e-01"),
+            (Fraction(-7, 2), ".0f", "-4"),
             (2**70, ".0%", "118059162071741130342400%"),
         ],
     )
@@ -59,7 +58,6 @@ class TestFormatOnThePage:
         assert drawn(f"(fmt x '{spec}')", "string", x=number(x)) == text
 
     @rule("rounding")
-    @fault(24, "the page rounds an int half to even with the types e and g")
     @pytest.mark.parametrize("x, spec, text", [(65, ".0e", "7e+01"), (25, ".1g", "3e+01")])
     def test_an_int_halfway(self, x, spec, text):
         assert drawn(f"(fmt x '{spec}')", "string", x=number(x)) == text
@@ -74,20 +72,16 @@ class TestFormatOnThePage:
         text = "-" * (x < 0) + str(whole) + (f".{part:0{places}d}" if places else "")
         assert known(f"(fmt x '.{places}f')", "string", x=number(x)) == text
 
-    @fault(25, "the format type n is accepted for a real, and the page stops with an error")
     @pytest.mark.parametrize("x, text", [(0.5, "0.5"), (1234567.0, "1.23457e+06")])
     def test_n_of_a_real(self, x, text):
         assert drawn("(fmt x 'n')", "string", x=number(x)) == text
 
-    @fault(26, "a 0 before the width of a string stops the page with an error")
     def test_a_string_padded_with_0(self):
         assert drawn("(fmt s '05')", "string", s=("string", "'abc'")) == "abc00"
 
-    @fault(27, "the page counts a character outside the first plane as two")
     def test_a_string_cut_after_an_emoji(self):
         assert drawn("(fmt s '.2')", "string", s=("string", "'é😀x'")) == "é😀"
 
-    @fault(28, "the page puts no comma among the 0s that pad a number, and leaves out the 0s")
     @pytest.mark.parametrize(
         "x, spec, text",
         [(5, "010,", "00,000,005"), (5, "09_b", "0000_0101"), (5, "<04", "5000")],
@@ -96,28 +90,37 @@ class TestFormatOnThePage:
         assert known(f"(fmt x '{spec}')", "string", x=number(x)) == text
         assert drawn(f"(fmt x '{spec}')", "string", x=number(x)) == text
 
-    @fault(28, "no comma stands among the 0s that pad a number with the type f")
     @pytest.mark.parametrize("work_out", [known, drawn])
     def test_padding_with_0_and_places(self, work_out):
         assert work_out("(fmt x '012,.2f')", "string", x=number(5.0)) == "0,000,005.00"
 
-    @fault(29, "a # with .0e writes no point")
     @pytest.mark.parametrize("work_out", [known, drawn])
     def test_the_alternate_form(self, work_out):
         assert work_out("(fmt x '#.0e')", "string", x=number(5.0)) == "5.e+00"
 
-    @fault(30, "the compiler stops with an error of its own at the type c of a large int")
     def test_a_character_that_is_none(self):
         compile_error("(string v f'{1234567:c}')")
 
     @rule("same-value-at-both-times")
-    @fault(31, "a known ratio with an empty format spec becomes a decimal")
+    @pytest.mark.parametrize("x", [Fraction(1, 3), Fraction(4), 2.0])
+    @pytest.mark.parametrize("spec", [">8", ".3", "n", "08"])
+    def test_a_spec_without_a_type_of_a_real(self, x, spec):
+        given = ("ratio", lit(x)) if isinstance(x, Fraction) else number(x)
+        folded, page = both(f"(fmt x '{spec}')", "string", x=given)
+        assert folded == page
+
+    def test_the_sign_of_a_number_that_is_rounded_to_0(self):
+        assert both("(fmt x '.1f')", "string", x=number(-0.04)) == ("-0.0", "-0.0")
+
     def test_a_ratio_with_an_empty_spec(self):
         assert both("(fmt x '')", "string", x=number(Fraction(1, 3))) == ("1/3", "1/3")
 
-    @fault(32, "fmt accepts a list with none among its items")
     def test_none_in_a_list_is_no_type_of_fmt(self):
         compile_error("(string v (fmt {1 none}))")
+        compile_error("(string v (fmt {{1 none} {2}}))")
+
+    def test_a_color_in_a_list_is_no_type_of_fmt(self):
+        compile_error("(string v (fmt {#'red'}))")
 
 
 @rule("list-functions", "same-value-at-both-times")

@@ -2462,7 +2462,7 @@ export function show(v: unknown, t: Type, spec: string): string {
   const kind = typeof t === "string" ? t : "real";
   // A ratio, and an int beyond 2^53, is shown with every digit, as the compiler shows it, unless a
   // format spec rounds it.
-  if (spec) return format(typeof v === "bigint" && kind === "int" ? v : toReal(v), spec, kind === "string" || typeof v === "string" ? "str" : kind);
+  if (spec) return format(v, spec, kind === "string" || typeof v === "string" ? "str" : kind);
   if (isBig(v) || (kind === "ratio" && typeof v === "number")) return exact.text(v as Exact);
   if (typeof v === "number") return kind === "int" ? String(Math.round(v)) : pyStr(v);
   if (typeof v === "boolean") return v ? "True" : "False";
