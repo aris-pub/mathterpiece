@@ -6184,10 +6184,18 @@ class _Prover:
                 self.use_writes(template, given, node)
                 return Obj("movement")
             if template is not None and _label(template) in ("motif", "variant"):
-                # A declaration has the type of what it declares (Rule form-types).
-                for x in items[1:]:
-                    self.expr(x)
-                return Obj(_label(template), fn.decl)
+                self.fail(
+                    f"a shape of {fn.text} is declared in a body, and used by its name in an"
+                    " expression",
+                    node,
+                    rules=("contexts", "form-types"),
+                )
+            if decl is not None and decl.kind in ("interface", "type"):
+                self.fail(
+                    f"{fn.text} is a type, where a value is expected",
+                    node,
+                    rules=("where-types-are-written", "form-types"),
+                )
             t = self.types.get(fn.decl, UNKNOWN)
             takes = (t.params or ()) if isinstance(t, FuncT) else ()
             for x, want in zip(items[1:], takes, strict=False):
@@ -7479,6 +7487,10 @@ class _Prover:
                             v,
                             rules=("keys-without-none",),
                         )
+                if text not in SIGNATURES:
+                    self.fail(
+                        f"({text} …) takes no ({_label(x)} …)", x, rules=("built-ins", "contexts")
+                    )
                 named_types[_label(x)] = values
         if text in ("sum", "count", "min", "max", "any", "all", "reduce", "sorted") and args:
             first = without_none(args[0])

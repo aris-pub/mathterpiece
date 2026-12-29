@@ -205,12 +205,27 @@ def union(*types: Type) -> Type:
         flat.extend(t.members if isinstance(t, Union) else [t])
     if any(isinstance(t, Unknown) for t in flat):
         return UNKNOWN
+    flat = _with_known_items(flat)
     kept: list[Type] = []
     for t in flat:
         if any(t is not k and subtype(t, k) for k in kept):
             continue
         kept = [k for k in kept if not subtype(k, t)] + [t]
     return kept[0] if len(kept) == 1 else Union(frozenset(kept))
+
+
+def _with_known_items(types: list[Type]) -> list[Type]:
+    """The types without the type of {}, whose items have no type of their own, when another of them
+    is a list: {} is a list of that type too."""
+    empty = [t for t in types if isinstance(t, ListT) and isinstance(t.item, Unknown)]
+    others = [t for t in types if isinstance(t, ListT) and not isinstance(t.item, Unknown)]
+    if not empty or not others:
+        return types
+    lengths = {t.length for t in empty}
+    out = [t for t in types if all(t is not e for e in empty)]
+    return [
+        ListT(t.item, None) if isinstance(t, ListT) and {t.length} != lengths else t for t in out
+    ]
 
 
 def held(v, t: Type):
