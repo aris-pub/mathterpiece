@@ -122,6 +122,7 @@ class TestTwoListenersWithOneSource:
     @pytest.mark.parametrize("other", ["g[0]", "g.c"])
     @pytest.mark.xfail(
         strict=True,
+        raises=pytest.fail.Exception,
         reason="FAULT page-10: two listeners of one kind on one shape are accepted when the shape "
         "is written in two ways",
     )
