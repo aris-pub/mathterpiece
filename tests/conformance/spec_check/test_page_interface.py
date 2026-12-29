@@ -54,6 +54,12 @@ class TestTheItemsOfACanvas:
     def test_a_let_or_a_foreach(self, items, shapes):
         assert drawn(f"(canvas v {items})") == shapes
 
+    @pytest.mark.parametrize(
+        "item", ["(foreach i 2 i)", "(let ((q 2)) q)", "(foreach q {a} (foreach i 2 'x'))"]
+    )
+    def test_a_let_or_a_foreach_that_holds_no_shape(self, item):
+        compile_error(f"{SCENE} (canvas v s {item})")
+
     def test_a_foreach_with_a_count_known_only_while_drawing(self):
         page = live(
             f"(int n 1 (>= 0) (<= 2)) (int k 9) {SCENE} (list[circle] xs {{a c b}})"

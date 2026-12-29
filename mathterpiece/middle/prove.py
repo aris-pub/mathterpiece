@@ -2749,6 +2749,8 @@ class _Prover:
             self.object_items(node, kind, nullable, sig_start=start)
             if kind in ("canvas", "display"):
                 self.one_of_each(node)
+            if kind == "canvas":
+                self.shown_items([x for x in node.items[2:] if _label(x) in ("let", "foreach")])
         finally:
             if kind == "scene":
                 self.scene_names |= set(self.name_scopes[0]) - before
@@ -3249,7 +3251,7 @@ class _Prover:
                         # The listeners in the type of ITEMS are heads, not types, so the
                         # expressions of the body are checked against the types alone (Rule
                         # canvas-signature).
-                        expected = signature_type("(shape|scene|list[shape]|none)")
+                        expected = signature_type(DRAWN_BY_A_CANVAS)
                     if nullable:
                         # The shape is none while an argument of it is (Rule
                         # none-only-where-allowed).
@@ -7034,6 +7036,17 @@ class _Prover:
             self.fail(f"{what} is a movement, not {_strip(t)}", x, rules=("movement-arguments",))
         return t
 
+    def shown_items(self, items: list) -> None:
+        """An item that a let or a foreach of the body of a canvas holds is a listener, or evaluates
+        to what a canvas draws, as an item of the canvas itself (Rule canvas-signature)."""
+        for x in items:
+            label = _label(x)
+            if label in ("let", "foreach"):
+                self.shown_items(x.items[2 if label == "let" else 3 :])
+            elif label not in LISTENER_HEADS and label != "doc":
+                expected = signature_type(DRAWN_BY_A_CANVAS)
+                self.check(self.type_of_node(x), expected, x, "an item of a canvas")
+
     def one_of_each(self, node: Form) -> None:
         """A view has one listener of a kind for each source (Rules listener-signatures and
         one-show-and-hide-per-shape) and one on-view (Rule one-on-view), counted with each copy
@@ -8641,6 +8654,8 @@ TEMPLATE_KINDS = frozenset(
 )
 MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "wait"})
 # The listeners that take a movement (Rule listener-signatures).
+# The types of the items of a canvas that are no listeners (Rule canvas-signature).
+DRAWN_BY_A_CANVAS = "(shape|scene|list[shape]|none)"
 MOVING_LISTENERS = frozenset(
     "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
 )

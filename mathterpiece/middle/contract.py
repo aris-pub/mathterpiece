@@ -12,7 +12,16 @@ from mathterpiece import types as old
 from mathterpiece.middle import shown
 from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.signatures import SIGNATURES
-from mathterpiece.model import Attribute, BuiltinRef, Expr, Model, MovementRef, Obj, ObjRef
+from mathterpiece.model import (
+    Attribute,
+    BuiltinRef,
+    Expr,
+    Model,
+    MovementRef,
+    Obj,
+    ObjRef,
+    SpreadExpr,
+)
 
 SPEC_VERSION = 1
 FRAME = ("shift-x", "shift-y", "rotate", "scale-x", "scale-y")
@@ -140,7 +149,9 @@ class Contract:
 
     def type(self, t: old.Type):
         """A type as Rule mtpc-types writes it."""
-        members = _members(t)
+        members = self.members(t)
+        if len(members) == 1 and members != [t]:
+            return self.type(members[0])
         if len(members) > 1:
             return ["union", *(self.t(m) for m in members)]
         if members == [old.NONE]:
@@ -170,6 +181,14 @@ class Contract:
             return ["where", self.intern(base), conditions] if conditions else base
         raise TypeError(f"no .mtpc form for the type {t}")
 
+    def members(self, t: old.Type) -> list:
+        """The members of a union, each written type once: two records are of one type in the file,
+        whatever their attributes are (Rule mtpc-types)."""
+        members = _members(t)
+        if len(members) < 2:
+            return members
+        return list({self.t(m): m for m in members}.values())
+
     def condition(self, c: tuple, base: old.Type) -> list:
         op, x = c[0], c[1]
         if op == "length":
@@ -187,7 +206,7 @@ class Contract:
         """A value as Rule mtpc-values writes it, by its type."""
         if v is None:
             return None
-        members = _members(t)
+        members = self.members(t)
         others = [m for m in members if m != old.NONE]
         if len(others) > 1:
             i = _member_of(others, v)
@@ -294,6 +313,14 @@ class Contract:
             return self.typed("local", t, self.pointer if a[0] == "pointer" else a[0])
         if op == "list" and _core(t) == old.POINT:
             return self.point(t, a)
+        if isinstance(e, SpreadExpr):
+            i, label = e.spread_of
+            return self.typed(
+                "spread", t, ["object", self.t(self.object_type(i)), self.place[i][0]], label
+            )
+        if op == "list" and a and all(x.known or x.op == "obj" for x in a):
+            # A list of objects that the source names is known when compiling (Rule mtpc-folded).
+            return self.literal(t, [x.value if x.known else ObjRef(x.args[0]) for x in a])
         if op == "list":
             return self.typed("list", t, *self.exprs(a))
         if op == "format":
@@ -456,6 +483,12 @@ class Contract:
             key = key.value
         if isinstance(key, str) and written[0] == "object":
             return self.typed("read", t, written[2], key)
+        if whole.op == "obj" and isinstance(key, Expr) and type(key.value) is int:
+            members = self.model.objects[whole.args[0]].members
+            if key.known and -len(members) <= key.value < len(members):
+                # A member at a known index is an object named by the source (Rule mtpc-folded).
+                i = members[key.value]
+                return self.expr(Expr("obj", self.object_type(i), (i,)))
         return self.typed("part", t, written, key if isinstance(key, str) else self.expr(key))
 
     # Functions

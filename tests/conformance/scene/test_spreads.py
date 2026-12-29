@@ -1,5 +1,6 @@
 """Conformance tests of the rule spreads (docs/spec/scene.md)."""
 
+from ..live import live
 from ._shared import accepted, compile_error, mtpc, obj, pytest, rule, scene, value, writes
 
 TWO = scene("(group g (circle a (r 1)) (circle b (r 2)))")
@@ -101,9 +102,9 @@ class TestSpreadsOverCopies:
     def test_the_type_of_each_read(self):
         src = DIE + scene("(group g (foreach k 2 (die @'d-{k}')))") + " (list[int] v g.face)"
         d = mtpc(src)
-        ids = [d["names"]["d-0"], d["names"]["d-1"]]
-        reads = [["read", "int", i, "face"] for i in ids]
-        assert obj(d, "v")["value"]["bound"] == ["list", {"list": "int"}, *reads]
+        # The .mtpc holds the spread, and not a list of reads (Rule mtpc-expressions).
+        group = ["object", {"object": "group"}, d["names"]["g"]]
+        assert obj(d, "v")["value"]["bound"] == ["spread", {"list": "int"}, group, "face"]
 
 
 ONLY_GROUPS = [
@@ -132,16 +133,13 @@ class TestGroupsInGroups:
     def test_the_read_in_the_mtpc(self):
         d = mtpc(NESTED + " (list[real|list[real]] v h.r)")
         bound = obj(d, "v")["value"]["bound"]
-        a, b = d["names"]["a"], d["names"]["b"]
-        assert bound[0] == "list"
-        assert bound[2][0] == "read" and bound[2][2:4] == [a, "r"]
-        assert bound[3][0] == "list"
-        assert bound[3][2][0] == "read" and bound[3][2][2:4] == [b, "r"]
+        assert (bound[0], bound[2][2], bound[3]) == ("spread", d["names"]["h"], "r")
+        assert live(NESTED + " (list[real|list[real]] v h.r)")["v"] == [1, [2]]
 
     def test_a_group_with_no_such_shape_gives_none_in_the_mtpc(self):
         src = scene("(group h (circle a (r 1)) (group k (rect b)))")
-        bound = obj(mtpc(src + " (list v h.r)"), "v")["value"]["bound"]
-        assert bound[3][0] == "value" and bound[3][2] is None
+        assert obj(mtpc(src + " (list v h.r)"), "v")["value"]["bound"][0] == "spread"
+        assert live(src + " (list v h.r)")["v"] == [1, None]
 
     @pytest.mark.parametrize("group", ONLY_GROUPS)
     def test_a_group_with_the_attribute_only_in_its_groups(self, group):
@@ -220,6 +218,6 @@ class TestLength:
         src = "(motif m ((real length 2)) (circle a (r 1))) " + scene("(group g (m x) (m y))")
         accepted(src + " (list[real] n g.length)")
         d = mtpc(src + " (list[real] n g.length)")
-        ids = [d["names"]["x"], d["names"]["y"]]
-        reads = [["read", "real", i, "length"] for i in ids]
-        assert obj(d, "n")["value"]["bound"][2:] == reads
+        bound = obj(d, "n")["value"]["bound"]
+        assert (bound[0], bound[2][2], bound[3]) == ("spread", d["names"]["g"], "length")
+        assert live(src + " (list[real] n g.length)")["n"] == [2, 2]

@@ -39,7 +39,8 @@ class _Shown:
         seen: set = set()
         whole: set = set()
         called: set = set()
-        todo = [canvas["items"], canvas["attrs"]]
+        # The frame and the box of the canvas are no shape and no item (Rule controls-before-ready).
+        todo = [canvas["items"]]
         while todo:
             for kind, x in self.parts(todo.pop()):
                 if kind == "function" and x not in called:
@@ -91,6 +92,8 @@ class _Shown:
         elif x[0] == "value" and len(x) == 3 and isinstance(x[1], int):
             if self.holds_entries(x[1]):
                 yield from (("entry", i) for i in _ids(x[2]))
+        elif x[0] == "spread" and x[2][0] == "object":
+            yield from (("read", ref) for ref in self.spread(x[2][2], x[3]))
         elif x[0] == "random" and len(x) == 6:
             # The seed, and then the arguments.
             yield "read", tuple(x[4])
@@ -101,6 +104,15 @@ class _Shown:
         else:
             for v in x:
                 yield from self.parts(v)
+
+    def spread(self, i: int, label: str) -> Iterator[tuple]:
+        """The containers that a spread over an entry reads (Rule spreads)."""
+        for m in self.entries[i]["members"]:
+            inner = self.entries[m]
+            if label not in inner["attrs"] and "members" in inner:
+                yield from self.spread(m, label)
+            else:
+                yield m, label
 
     def holds_entries(self, t: int) -> bool:
         """Whether a value of a type is an entry, or holds one."""

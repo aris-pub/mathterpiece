@@ -50,11 +50,6 @@ class TestValues:
 
 @rule("mtpc-types")
 class TestTypes:
-    @pytest.mark.xfail(
-        strict=True,
-        raises=AssertionError,
-        reason="FAULT page-16: a union of two records is written as a union of one type twice",
-    )
     @pytest.mark.parametrize(
         "src",
         [
@@ -70,12 +65,6 @@ class TestTypes:
 
 @rule("mtpc-expressions", "mtpc-folded")
 class TestExpressions:
-    @pytest.mark.xfail(
-        strict=True,
-        raises=AssertionError,
-        reason="FAULT page-17: a built-in function that is a value is written as an fn that calls "
-        "it, and not as its name",
-    )
     @pytest.mark.parametrize(
         ("value", "name"),
         [("(map {k} sqrt)", "sqrt"), ("(sorted {k 1} -)", "-"), ("(map {k} abs)", "abs")],
@@ -84,28 +73,22 @@ class TestExpressions:
         e = last("(real k 1) (list[real|none] v " + value + ")")["value"]["bound"]
         assert [f[2] for f in inside(e, "function")] == [name]
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=AssertionError,
-        reason="FAULT page-18: a read of a spread is written as a list of reads, and the compiler "
-        "writes no spread form",
-    )
     def test_a_spread(self):
         e = last("(scene s (group g (circle a) (circle b))) (list[real] v g.r)")["value"]["bound"]
         assert (e[0], e[3]) == ("spread", "r")
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=AssertionError,
-        reason="FAULT page-19: a list of shapes named by the source, which is known when "
-        "compiling, is written as a list form when it is an argument of a call",
-    )
     def test_a_list_of_shapes(self):
         e = last(
             "(real k 1) (scene s (circle a) (circle b))"
             "(real v (sum (map {a b} (fn ((circle c)) (* k c.r)))))"
         )["value"]["bound"]
         assert inside(e, "list") == []
+
+    @pytest.mark.parametrize("item", ["g[1]", "g[-1]", "g.members[1]", "(. g 'b')"])
+    def test_a_member_at_a_known_index(self, item):
+        doc = raw_mtpc(f"(scene s (group g (circle a) (circle b))) (canvas v {item})")
+        (e,) = doc["objects"][-1]["items"]
+        assert (e[0], doc["objects"][e[2]]["name"]) == ("object", "b")
 
     def test_a_variable_in_a_canvas(self):
         items = last("(scene s (circle a)) (list[circle] xs {a}) (canvas v xs)")["items"]
@@ -127,7 +110,10 @@ class TestCalls:
 
 @rule("mtpc-controls")
 class TestCanvasesOfAControl:
-    SHAPES = "(bool f false) (real k 1) (real d (* 2 k)) (scene s (circle a (x d)) (circle b))"
+    SHAPES = (
+        "(bool f false) (real k 1) (real d (* 2 k)) "
+        "(scene s (circle a (x d)) (circle b) (group g (circle c)))"
+    )
 
     @pytest.mark.parametrize(
         ("canvases", "control", "shown_by"),
@@ -140,17 +126,9 @@ class TestCanvasesOfAControl:
                 "(button t (at-once (jump k 1) (jump b.r 2)))",
                 ["v", "w"],
             ),
-            pytest.param(
-                "(canvas v (rotate k) b)",
-                "(slider t k (from 0) (to 1))",
-                [],
-                marks=pytest.mark.xfail(
-                    strict=True,
-                    raises=AssertionError,
-                    reason="FAULT page-20: a canvas counts as one that shows a container when only "
-                    "the frame of the canvas, and no shape and no item, reads the container",
-                ),
-            ),
+            ("(canvas v (rotate k) b)", "(slider t k (from 0) (to 1))", []),
+            ("(canvas v (if (> (. g.r 0) 1) b none))", "(slider t c.r (from 0) (to 1))", ["v"]),
+            ("(canvas v (if (> (. g.r 0) 1) b none))", "(slider t c.x (from 0) (to 1))", []),
         ],
     )
     def test_the_canvases_that_show_what_it_writes(self, canvases, control, shown_by):

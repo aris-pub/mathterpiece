@@ -62,6 +62,7 @@ from mathterpiece.model import (
     Obj,
     ObjRef,
     Param,
+    SpreadExpr,
     VariantDef,
 )
 from mathterpiece.nodes import NOPOS, ColorLit, Form, IntLit, Name, Node, NoneLit, RealLit, StrLit
@@ -3393,7 +3394,20 @@ class _Lowerer:
             if isinstance(params_node, Def)
             else [_param_key(p) for p in params_node.items]
         )
-        return self.function_of(keys, node.items[2], t, env, node)
+        body = node.items[2]
+        written = self.function_of(keys, body, t, env, node)
+        head = body.items[0] if isinstance(body, Form) and body.items else None
+        if isinstance(head, Ref) and head.pos == node.pos:
+            # The rewrite step wrote the name of a built-in function as an fn that calls it, so
+            # that the prove step finds its type. The .mtpc names the function (Rule
+            # mtpc-expressions).
+            f = self.model.functions[-1]
+            called = f.body
+            args = tuple(x.args[0] if x.op == "local" else None for x in called.args)
+            if args == tuple(p.name for p in f.params):
+                self.model.functions.pop()
+                return Expr("builtinfunc", t, (called.op,))
+        return written
 
     def function_of(self, keys: list, body_node: Node, t: old.Type, env: dict, node: Node) -> Expr:
         inner = dict(env)
@@ -3476,7 +3490,7 @@ class _Lowerer:
                 # A shape holds its position as x and y.
                 xy = [Expr("read", old.REAL, (m, c)) for c in ("x", "y")]
                 parts.append(Expr("list", old.POINT, tuple(xy)))
-        return Expr("list", t, tuple(parts))
+        return SpreadExpr("list", t, tuple(parts), spread_of=(i, label))
 
     def shift(self, i: int) -> Expr:
         """The shift of a shape, the point of its shift-x and its shift-y
