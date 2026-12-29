@@ -2,7 +2,7 @@
 // and holds the value of every variable and attribute. A write changes a free one and forgets only
 // what depends on it, and a bound one is computed again the next time that it is read
 // (docs/spec/reactivity.md). The compiler has proved every type, so nothing here checks one.
-import { BUILTINS, Complex, LIMIT, RANGE_LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
+import { BUILTINS, Complex, FontParts, LIMIT, RANGE_LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
 import { type Step, arg, hypot, moved, partsOf, powerOfFractions } from "./correct.ts";
 import { type Geometry, type Bounds, boundsOf, cutTo, union } from "./bounds.ts";
 import { channels, colorFrom, dark, light, lightDark, readColor } from "./colors.ts";
@@ -1267,6 +1267,25 @@ export class Runtime {
     return "list" in c ? this.holdsNumber(c.list, kind) : "tagged" in c && c.tagged.some((m) => this.holdsNumber(m, kind));
   }
 
+  /** Whether a type holds objects, or lists of them or functions that evaluate to one, at any depth. */
+  private holdsObject(t: Type): boolean {
+    if (typeof t !== "object") return false;
+    if ("union" in t) return t.union.some((m) => this.holdsObject(m));
+    if ("tagged" in t) return t.tagged.some((m) => this.holdsObject(m));
+    if ("refine" in t) return this.holdsObject(t.refine);
+    if ("func" in t) return this.holdsObject(t.result);
+    return "list" in t ? this.holdsObject(t.list) : "object" in t;
+  }
+
+  /** A value with each font in it read as its parts. */
+  private fontsRead(v: unknown): unknown {
+    if (Array.isArray(v)) return v.map((x) => this.fontsRead(x));
+    const parts = ["family", "style", "weight", "size"];
+    if (v instanceof Ref && this.objects[v.id]!.kind === "font") return new FontParts(parts.map((p) => this.value(v.id, p)));
+    if (v instanceof Rec && v.classes.includes("font")) return new FontParts(parts.map((p) => v.read[p]!()));
+    return v;
+  }
+
   /** Whether the values of a type are ints or ratios, or lists of them. */
   private allExact(t: Type): boolean {
     return this.isExact(t) || this.isExactList(t);
@@ -1741,8 +1760,15 @@ export class Runtime {
     const special = this.compileExactCall(name, t, exprs);
     if (special) return special;
     const args = this.compileArgs(name, t, exprs);
+    // Fonts are compared by their parts, which the runtime reads.
+    const objects = exprs.some((x) => this.holdsObject(x[1]));
+    const same = objects ? (a: unknown, b: unknown) => equal(this.fontsRead(a), this.fontsRead(b)) : equal;
+    if (objects && (name === "=" || name === "!=")) {
+      const [fa, fb] = args as [Compiled, Compiled];
+      return (ctx) => same(fa(ctx), fb(ctx)) === (name === "=");
+    }
     if (COLLECTIONS.has(name) || name === "somes" || LISTS.has(name)) {
-      const f = LISTS.has(name) ? this.compileList(name, args) : this.compileCollection(name, args);
+      const f = LISTS.has(name) ? this.compileList(name, args, same) : this.compileCollection(name, args, same);
       // A list of reals joined with one of ints, say, has items of both, each held as a real.
       const mixed = this.holdsReals(t) && exprs.some((p) => this.isExactList(p[1]));
       // The sum of no complex numbers is a complex too.
@@ -1887,7 +1913,7 @@ export class Runtime {
   }
 
   /** The list functions of docs/spec/builtins.md whose arguments are not all functions. */
-  private compileList(name: string, args: Compiled[]): Compiled {
+  private compileList(name: string, args: Compiled[], same: typeof equal): Compiled {
     return (ctx) => {
       const vs = args.map((f) => f(ctx));
       // Rule none-propagates (docs/spec/evaluation.md).
@@ -1898,11 +1924,11 @@ export class Runtime {
           return this.items(vs[0]).find((x) => f([x], ctx.frame)) ?? null;
         }
         case "index": {
-          const k = this.items(vs[0]).findIndex((x) => equal(x, vs[1]));
+          const k = this.items(vs[0]).findIndex((x) => same(x, vs[1]));
           return k < 0 ? null : k;
         }
         case "has?":
-          return this.items(vs[0]).some((x) => equal(x, vs[1]));
+          return this.items(vs[0]).some((x) => same(x, vs[1]));
         case "joined":
           return vs.flatMap((xs) => this.items(xs));
         case "flattened":
@@ -1921,7 +1947,7 @@ export class Runtime {
     };
   }
 
-  private compileCollection(name: string, args: Compiled[]): Compiled {
+  private compileCollection(name: string, args: Compiled[], same: typeof equal): Compiled {
     return (ctx) => {
       const vs = args.map((f) => f(ctx));
       if (vs[0] === null) return null;
@@ -1971,7 +1997,7 @@ export class Runtime {
           const out: unknown[] = [];
           for (const x of items) {
             const k = vs.length === 1 ? x : call(x);
-            if (keys.some((y) => equal(y, k))) continue;
+            if (keys.some((y) => same(y, k))) continue;
             keys.push(k);
             out.push(x);
           }

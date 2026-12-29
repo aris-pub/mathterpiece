@@ -182,7 +182,6 @@ def record(name: str, a: int) -> str:
 
 @rule("equality-by-content", "identity")
 class TestEqualityOfObjects:
-    @fault(10, "= is true for any two records")
     @pytest.mark.parametrize(
         "src",
         [
@@ -197,18 +196,59 @@ class TestEqualityOfObjects:
     def test_a_record_equals_itself(self):
         assert live(f"{record('f', 3)} (bool v (= f f))")["v"] is True
 
-    @fault(10, "two results of rec are equal when folded")
     def test_two_evaluations_of_rec_are_two_objects(self):
         src = "(func make ((real x)) (rec (real a x))) (bool v (= (make 1) (make 1)))"
         assert live(src)["v"] is False
 
-    @fault(11, "two fonts with the same family, style, weight and size are not equal")
     @pytest.mark.parametrize(
         "expr", ["(= f g)", "(= (if on f g) g)", "(has? {f} g)", "(= (index {f} g) 0)"]
     )
     def test_two_fonts_with_the_same_parts_are_equal(self, expr):
         src = f"(bool on true) (font f (size 3)) (font g (size 3)) (bool v {expr})"
         assert live(src)["v"] is True
+
+    def test_a_font_whose_size_changes(self):
+        page = live(
+            "(real k 4 (>= 1)) (font f (size k)) (font g (size 3))"
+            "(bool v (= f g)) (bool w (= (font_ (size k)) (font_ (size 3))))"
+        )
+        assert page.values("v", "w") == [False, False]
+        page["k"] = 3
+        assert page.values("v", "w") == [True, True]
+
+    OBJECTS = (
+        "(real k 0) (bool on true) (movement m k (to 1)) (movement n k (to 1))"
+        "(animation go () (jump k 1)) (record f (real a 1)) (record g (real a 1))"
+    )
+
+    @pytest.mark.parametrize(
+        "x, y, same",
+        [
+            ("(rec (real a const@1))", "(rec (real a const@1))", False),
+            ("(rec (real a k))", "(rec (real a k))", False),
+            ("m", "n", False),
+            ("m", "m", True),
+            ("(if on m n)", "m", True),
+            ("(if on m n)", "n", False),
+            ("(move k (to 1))", "(move k (to 1))", False),
+            ("(go)", "(go)", False),
+            ("(if on f g)", "f", True),
+            ("(if on f g)", "g", False),
+        ],
+    )
+    def test_an_object_is_equal_to_itself_alone(self, x, y, same):
+        page = live(f"{self.OBJECTS} (bool v (= {x} {y})) (bool w (!= {x} {y}))")
+        assert page.values("v", "w") == [same, not same]
+
+    @pytest.mark.parametrize("made", ["(move k (to 1) (duration 2))", "(rec (real a k))"])
+    def test_an_object_that_a_let_names_is_one_object(self, made):
+        assert live(f"{self.OBJECTS} (bool v (let ((q {made})) (= q q)))")["v"] is True
+
+    def test_the_items_of_a_list_of_records(self):
+        page = live(
+            f"{self.OBJECTS} (list[record] l {{f g}}) (bool v (= l[0] l[1])) (bool w (= l[0] f))"
+        )
+        assert page.values("v", "w") == [False, True]
 
     def test_two_fonts_of_different_sizes_are_not_equal(self):
         assert live("(font f (size 3)) (font g (size 4)) (bool v (= f g))")["v"] is False

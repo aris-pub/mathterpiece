@@ -31,6 +31,12 @@ export class Ref {
   constructor(readonly id: number) {}
 }
 
+/** The family, the style, the weight and the size of a font, by which two fonts are equal
+ * (docs/spec/evaluation.md, rule equality-by-content). */
+export class FontParts {
+  constructor(readonly parts: unknown[]) {}
+}
+
 export type Point = number[];
 export type Transform = number[];
 
@@ -220,7 +226,8 @@ export function equal(a: unknown, b: unknown): boolean {
     return x.re === y.re && x.im === y.im;
   }
   if (a instanceof Ref && b instanceof Ref) return a.id === b.id;
-  if (typeof a === "object" && typeof b === "object") return JSON.stringify(a) === JSON.stringify(b);
+  if (a instanceof FontParts && b instanceof FontParts) return equal(a.parts, b.parts);
+  // Every other object is equal to itself alone (docs/spec/data-model.md, rule identity).
   return a === b;
 }
 

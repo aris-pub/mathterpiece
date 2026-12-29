@@ -111,6 +111,10 @@ class Closure:
     origin: dict | None = None
 
 
+class Font(dict):
+    """A font known when compiling, by its parts."""
+
+
 @dataclass(frozen=True)
 class ObjectValue:
     """An object, by the key of its declaration, as a value known when compiling."""
@@ -542,7 +546,8 @@ class Evaluator:
         before, self.deepest = self.deepest, self.depth
         try:
             v = self.applied(fn, args, named)
-            self.calls[key] = (v, self.deepest - self.depth)
+            if not _is_one_object(v):
+                self.calls[key] = (v, self.deepest - self.depth)
         finally:
             self.deepest = max(self.deepest, before)
         return v
@@ -926,13 +931,28 @@ def _equal(a, b) -> bool:
         return Fraction(a) == Fraction(b)
     if isinstance(a, str) and isinstance(b, str):
         return colors.same(a, b)
+    if any(isinstance(x, tuple) and x[:1] == ("movement",) for x in (a, b)):
+        # The value of a movement is its duration alone, which does not tell one from another.
+        raise NotKnown
     if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
         return len(a) == len(b) and all(_equal(x, y) for x, y in zip(a, b, strict=True))
     if isinstance(a, Closure) and isinstance(b, Closure) and a.decl is not None:
         return a.decl == b.decl and a.origin is b.origin
     if isinstance(a, Closure) or isinstance(b, Closure):
         return a is b
+    if isinstance(a, dict) and isinstance(b, dict):
+        # Two fonts are equal by their parts, and a record is equal to itself alone.
+        fonts = isinstance(a, Font) and isinstance(b, Font)
+        return a is b or fonts and all(_equal(a[part], b[part]) for part in a)
     return a == b
+
+
+def _is_one_object(v) -> bool:
+    """Whether a value holds an object that its evaluation made, which no other evaluation makes
+    again (Rule identity)."""
+    if isinstance(v, list):
+        return any(map(_is_one_object, v))
+    return isinstance(v, (Closure, dict)) or isinstance(v, tuple) and v[:1] == ("movement",)
 
 
 def fmt(x, spec: str | None = None) -> str:

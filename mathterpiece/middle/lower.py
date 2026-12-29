@@ -22,6 +22,7 @@ from mathterpiece.middle.evaluate import (
     BadColor,
     Closure,
     Evaluator,
+    Font,
     NotKnown,
     TooDeep,
     holds_object,
@@ -1087,7 +1088,7 @@ class _Lowerer:
                 value = value.items[1]
             try:
                 v = self.known(value)
-                if isinstance(v, dict) and new.without_none(declared) != new.Obj("font"):
+                if _holds_record(v) and new.without_none(declared) != new.Obj("font"):
                     # A record is an object, and the variable holds that object.
                     raise NotKnown
                 attr.value = new.held(v, declared)
@@ -1235,12 +1236,14 @@ class _Lowerer:
         """The value of (font_ …): each part given, or its default (Rule font-parts)."""
         named = _merged("font")["named"]
         given = {_label(x): x for x in node.items[2:] if _label(x)}
-        return {
-            part: part_value(given[part].items[1])
-            if part in given
-            else self.default(named[part], "font", part)
-            for part in FONT_PARTS
-        }
+        return Font(
+            {
+                part: part_value(given[part].items[1])
+                if part in given
+                else self.default(named[part], "font", part)
+                for part in FONT_PARTS
+            }
+        )
 
     def font_part(self, part: str, x: Node | None, env: dict) -> Expr:
         """A part of a font as an expression, held in a check where it may break the conditions
@@ -1669,7 +1672,7 @@ class _Lowerer:
             core = t
             while isinstance(core, (old.Maybe, old.Refine)):
                 core = core.inner if isinstance(core, old.Maybe) else core.base
-            if isinstance(v, dict) and core != old.FONT:
+            if _holds_record(v) and core != old.FONT:
                 # A record stays the namespace object whose fields it reads. A font is a value.
                 raise NotKnown
             folded = self.reads(node) or self.reads_const(node)
@@ -2898,7 +2901,7 @@ class _Lowerer:
         try:
             v = self.known(node, env)
             # A record is not folded: it stays the namespace object whose fields it reads.
-            if not _has_closure(v) and not isinstance(v, dict):
+            if not _has_closure(v) and not _holds_record(v):
                 if v is None and not _holds_none(t):
                     # A value is written with a type that holds it (Rule mtpc-values).
                     t = old.NONE
@@ -2985,9 +2988,13 @@ class _Lowerer:
                 key = pair.items[0].decl
                 local = f"{pair.items[0].text}#{key}"
                 value = self.safe_known(pair.items[1])
-                if isinstance(value, tuple) and value[:1] == ("movement",):
-                    # The page has no movement as a value. The body reads only its duration, which
-                    # is known when compiling (Rule movement-duration).
+                if (
+                    isinstance(value, tuple)
+                    and value[:1] == ("movement",)
+                    and not _read_whole(items[2], key)
+                ):
+                    # The body reads only the duration of the movement, which is known when
+                    # compiling (Rule movement-duration).
                     self.values[key] = value
                     continue
                 e = self.expr(pair.items[1], inner)
@@ -3594,6 +3601,23 @@ def _holds_movement(v) -> bool:
     if isinstance(v, list):
         return any(map(_holds_movement, v))
     return isinstance(v, tuple) and v[:1] == ("movement",)
+
+
+def _read_whole(node: Node, key: int) -> bool:
+    """Whether an expression reads a name as a whole, and not only an attribute of it."""
+    if isinstance(node, Ref):
+        return node.decl == key
+    if _label(node) == "." and isinstance(node.items[1], Ref) and isinstance(node.items[2], StrLit):
+        return False
+    return isinstance(node, Form) and any(_read_whole(x, key) for x in node.items)
+
+
+def _holds_record(v) -> bool:
+    """Whether a value is a dict, which holds a record or a font, or a list that holds a record. The
+    .mtpc writes a font as a value, and refers to a record."""
+    if isinstance(v, list):
+        return any(_holds_record(x) and not isinstance(x, Font) for x in v)
+    return isinstance(v, dict)
 
 
 def _has_closure(v) -> bool:
