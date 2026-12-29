@@ -12,9 +12,10 @@
       (let ((m (lerp t[0] t[1] 0.5)))
         ; what the figure looks like
         (polygon_ (points {t[0] g m}) (fill #'cornflowerblue'))
-        (polygon_ (points {t[1] g m}) (fill #'slateblue')))))
+        (polygon_ (points {t[1] g m}) (fill #'mediumslateblue')))))
   (foreach k 3
-    (circle @'dot-{k}' (r 0.08) (pos {a b c}[k]) (fill #'slateblue'))))
+    (circle @'dot-{k}' (r 0.08) (pos {a b c}[k])
+            (fill #'mediumslateblue'))))
 
 ; what it does: drag a corner, or tap it, then tap a spot
 (func keep ((point p)) [(clamped p.x -1.1 1.1) (clamped p.y -1 1)])

@@ -9,12 +9,12 @@
   (line_ (from [0 15]) (to [60 15]) (stroke #'gray') (dash {4 4}))
   (line_ (from [n 0]) (to [n 30]) (stroke #'gray'))
   ; what the figure looks like
-  (polyline_ (stroke #'slateblue') (stroke-width 3)
+  (polyline_ (stroke #'mediumslateblue') (stroke-width 3)
     (points (map (range 0 61) (fn ((int m)) [m (* 30 (pair m))]))))
-  (polyline_ (stroke #'crimson') (stroke-width 3)
+  (polyline_ (stroke #'e8304f') (stroke-width 3)
     (points (map (range 0 61) (fn ((int m)) [m (* 30 (yours m))]))))
-  (circle_ (r 1) (pos [n (* 30 (pair n))]) (fill #'slateblue'))
-  (circle_ (r 1) (pos [n (* 30 (yours n))]) (fill #'crimson')))
+  (circle_ (r 1) (pos [n (* 30 (pair n))]) (fill #'mediumslateblue'))
+  (circle_ (r 1) (pos [n (* 30 (yours n))]) (fill #'e8304f')))
 
 ; what it does: the slider and the numbers sit in the sentence
 (canvas v (x -2) (y -2) (width 64) (height 34) chance)
