@@ -3364,9 +3364,16 @@ class _Lowerer:
         obj = self.model.objects[i]
         if label in obj.attrs:
             return True
+        if obj.kind == "text" and label == "face":
+            return True
+        if obj.kind == "instance" and self.member_named(i, label) is not None:
+            # A shape or a variable of the body (Rule motif-shapes).
+            return True
         if obj.kind in COLLECTION_ATTRIBUTES or obj.kind == "instance" and label in ANY_DEFAULT:
             return any(self.has(m, label) for m in obj.members)
-        return label == "pos" and "x" in obj.attrs and "y" in obj.attrs
+        # Every other shape has a position, worked out from its points when it holds no x and no y
+        # (Rule positions).
+        return label in ("x", "y", "pos") and obj.kind in (*SHAPE_ATTRIBUTES, "instance")
 
     def spread(self, i: int, label: str, t: old.Type) -> Expr:
         """The attribute of each member, or none for a member that has no such attribute. That of
@@ -3387,7 +3394,17 @@ class _Lowerer:
                 parts.append(Expr("read", one, (m, label)))
             elif not self.has(m, label):
                 parts.append(_lit(old.NONE if hasattr(old, "NONE") else t, None))
-            elif self.model.objects[m].members:
+            elif label == "face" or label in ("x", "y"):
+                one = old.FONT if label == "face" else old.REAL
+                parts.append(Expr("read", one, (m, label)))
+            elif (
+                self.model.objects[m].kind == "instance"
+                and (part := self.member_named(m, label)) is not None
+            ):
+                parts.append(Expr("obj", self.model.objects[part].type, (part,)))
+            elif self.model.objects[m].members and not (
+                label == "pos" and self.model.objects[m].kind == "instance"
+            ):
                 parts.append(self.spread(m, label, nested))
             else:
                 # A shape holds its position as x and y.

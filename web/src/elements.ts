@@ -561,7 +561,7 @@ function makeSwitch(view: HTMLElement, press: () => void): HTMLButtonElement {
 /** How a writer was set off, by the reader or not (on-view), and the priority it gives, if any
  * (docs/concurrency-model.md). */
 function howOf(writer: Obj, reader: boolean): How {
-  return { reader, priority: writer.priority ?? undefined };
+  return { reader, writer, priority: writer.priority ?? undefined };
 }
 
 function playerFor(rt: Runtime, writer: Obj, names: Record<string, unknown> = {}): Player {
