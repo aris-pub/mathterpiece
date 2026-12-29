@@ -718,9 +718,10 @@ class TestTargetsChosenByAForeachName:
         assert written_to(d) == [[d["names"]["a"], "r"], [d["names"]["e"], "r"]]
 
     def test_a_listener_in_each_copy(self):
-        d = mtpc(NAMED + "(canvas v2 s " + each_of(XY, "(on-click a (move (. c k) (to 1)))") + ")")
-        c = d["names"]["c"]
-        assert written_to(d) == [[c, "x"], [c, "y"]]
+        # One view holds one on-click for each source (Rule listener-signatures).
+        listener = "(on-click (. g k) (move (. (. g k) 'x') (to 1)))"
+        d = mtpc(NAMED + "(canvas v2 s " + each_of("'a' 'e'", listener) + ")")
+        assert written_to(d) == [[d["names"]["a"], "x"], [d["names"]["e"], "x"]]
 
     @pytest.mark.parametrize("src", ["(button b {})", "(animation an () {}) (button b (an))"])
     def test_a_movement_group_with_a_foreach(self, src):

@@ -19,14 +19,14 @@
                   {})
     (group_ (fixed-size true) (shift-x v) (defaults (stroke (or? stroke ink)) (stroke-width 1))
       (line_ (from [0 -4]) (to [0 4]))
-      (text|none_ (when numbers (fmt v)) (pos [0 -8]) (fill (or? stroke ink)) (stroke none)
+      (text|none_ (when numbers (fmt v 'g')) (pos [0 -8]) (fill (or? stroke ink)) (stroke none)
           (halign 'middle') (valign 'top'))))
   (foreach v (or? (where (range (* ticks (ceil (/ bottom ticks))) (+ top (/ ticks 2)) (gap ticks))
                          (fn ((real v)) (!= v 0)))
                   {})
     (group_ (fixed-size true) (shift-y v) (defaults (stroke (or? stroke ink)) (stroke-width 1))
       (line_ (from [-4 0]) (to [4 0]))
-      (text|none_ (when numbers (fmt v)) (pos [-8 0]) (fill (or? stroke ink)) (stroke none)
+      (text|none_ (when numbers (fmt v 'g')) (pos [-8 0]) (fill (or? stroke ink)) (stroke none)
           (halign 'end') (valign 'middle')))))
 
 ; A foreach makes one line per count, so the bounds and the step are known when compiling.

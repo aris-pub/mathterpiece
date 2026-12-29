@@ -314,8 +314,9 @@ class Evaluator:
                 # A movement chosen while drawing has a known duration when both of its
                 # branches last the same time (Rule known-durations).
                 a, b = self.evaluate(items[2], env), self.evaluate(items[3], env)
-                if isinstance(a, tuple) and a[:1] == ("movement",) and a == b:
-                    return a
+                movements = isinstance(a, tuple) and isinstance(b, tuple)
+                if movements and a[:1] == b[:1] == ("movement",) and a[1] == b[1]:
+                    return (*a[:2], a[2] if a[2] == b[2] else None, a[3] and b[3])
                 raise
             if test is None:
                 return None
@@ -333,7 +334,13 @@ class Evaluator:
                     inner.pop(pair.items[0].decl, None)
             return self.evaluate(items[2], inner)
         if label in ("move", "with-lag"):
-            return ("movement", self.movement_duration(node, env, {}))
+            # A movement is its duration, its own lag or None, and whether its duration is its own.
+            # A move with none takes that of the group in which it is a member (Rule
+            # movement-defaults).
+            named = {_label(x): x for x in items[1:] if _label(x) in ("duration", "lag")}
+            lag = self.evaluate(named["lag"].items[1], env) if "lag" in named else None
+            given = label == "with-lag" or "duration" in named
+            return ("movement", self.movement_duration(node, env, {}), lag, given)
         if label == "list-of":
             return [self.evaluate(x, env) for x in items[1:]]
         if label == "point-of":
@@ -454,18 +461,29 @@ class Evaluator:
     def member_time(self, x: Node, env: dict, defaults: dict) -> tuple:
         """A member of a movement group: its duration, and its lag, its own or the default of
         the group, 0.5 otherwise."""
-        lag_node = None
-        if isinstance(x, Form) and _label(x) in ("move", "with-lag"):
-            lag_node = next((y for y in x.items[1:] if _label(y) == "lag"), None)
-            d = self.movement_duration(x, env, defaults if _label(x) == "move" else {})
-        else:
-            v = self.evaluate(x, env)
-            if not (isinstance(v, tuple) and v[:1] == ("movement",)):
-                raise NotKnown
-            d = v[1]
-        lag_node = lag_node or defaults.get("lag")
-        lag = self.evaluate(lag_node.items[1], env) if lag_node is not None else 0.5
-        return d, lag
+        if _label(x) == "if" and len(x.items) == 4:
+            try:
+                test = self.evaluate(x.items[1], env)
+            except NotKnown:
+                a, b = (self.member_time(y, env, defaults) for y in x.items[2:])
+                if a[0] != b[0]:
+                    raise
+                return a if a == b else (a[0], self.given_time("lag", defaults, env))
+            if isinstance(test, bool):
+                return self.member_time(x.items[2 if test else 3], env, defaults)
+        v = self.evaluate(x, env)
+        if not (isinstance(v, tuple) and v[:1] == ("movement",)):
+            raise NotKnown
+        _, d, lag, given = v
+        d = d if given else self.given_time("duration", defaults, env)
+        return d, self.given_time("lag", defaults, env) if lag is None else lag
+
+    def given_time(self, label: str, defaults: dict, env: dict):
+        """The duration or the lag that the defaults of a movement group give to a member that has
+        none of its own (Rule movement-defaults)."""
+        if label in defaults:
+            return self.evaluate(defaults[label].items[1], env)
+        return 0 if label == "duration" else 0.5
 
     def may_vanish(self, v) -> bool:
         """Whether a value is an object that is none while it does not exist (Rule exists-when)."""

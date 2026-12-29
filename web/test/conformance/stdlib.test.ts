@@ -55,6 +55,13 @@ describe("rule marks-shapes", () => {
     expect(all("mtp-canvas svg [data-mtp-fixed-size]").length).toBe(6);
   });
 
+  it("axes: a number is written with no .0 and with no digits of its rounding", () => {
+    const whole = mark("axes", "(axes_ (left 0) (right 5) (bottom 0) (top 1) (ticks 2))");
+    expect(whole.texts).toEqual(["2", "4"]);
+    const tenths = mark("axes", "(axes_ (left 0) (right 0.5) (bottom 0) (top 0.05) (ticks 0.1))");
+    expect(tenths.texts).toEqual(["0.1", "0.2", "0.3", "0.4", "0.5"]);
+  });
+
   it("axes: no numbers when numbers is false, and heads when arrows is true", () => {
     const { lines, texts } = mark("axes", "(axes_ (ticks 5) (numbers false) (arrows true))");
     expect([lines.length >= 2 + 8, texts]).toEqual([true, []]);

@@ -220,10 +220,32 @@ function withPart(whole: unknown, k: string, v: number): unknown {
   return whole instanceof Complex ? new Complex(re, im) : [re, im];
 }
 
+/** A point or each point of a list after some steps, and any other value as it is. */
+function movedBy<T>(parts: Parts, v: T): T {
+  if (v instanceof Tagged) return new Tagged(v.kind, movedBy(parts, v.value)) as T;
+  if (isPoint(v)) return withinLimit(moved(parts, v as unknown as [number, number])) as T;
+  return Array.isArray(v) ? (v.map((x) => movedBy(parts, x)) as T) : v;
+}
+
 /** A condition of a type, with the values in it. */
 type Condition = [string, ...unknown[]];
 
 type Parts = ReturnType<typeof partsOf>;
+
+/** How a writer reads and writes a container that places something: in the coordinates in which an
+ * expression outside the scene reads it, with the frames around the container as they were when this
+ * was made (docs/spec/evaluation.md, rule point-writes). */
+export interface Placing {
+  /** What holds the point or the points: the attribute itself, or for a coordinate, that of its point. */
+  whole: string | null;
+  /** The coordinate that the container is, or null for a whole point or a list of points. */
+  axis: 0 | 1 | null;
+  /** Whether a frame turns, so that each coordinate outside depends on both inside. */
+  turned: boolean;
+  out: Parts;
+  /** null when a frame with a scale of 0 cannot be undone. */
+  back: Parts | null;
+}
 
 /** What was worked out since the last write, with the containers that it read. */
 interface Known<T> {
@@ -591,6 +613,12 @@ export class Runtime {
   /** The x and the y of a shape declared with a motif, which place the origin of its body. */
   private origin(id: number): number[] {
     return [1, 0, 0, 1, (this.value(id, "x") as number | null) ?? 0, (this.value(id, "y") as number | null) ?? 0];
+  }
+
+  /** Whether a shape is in a fixed-size group, at any depth. */
+  inPixels(id: number): boolean {
+    for (let j = this.parent(id); j !== null; j = this.parent(j)) if (this.isFixedSize(j)) return true;
+    return false;
   }
 
   isFixedSize(id: number): boolean {
@@ -2156,8 +2184,88 @@ export class Runtime {
     return id;
   }
 
-  /** The frames around a place, from the nearest out, each with a name of its own. */
-  private steps(at: Place): [string, () => Step[]][] {
+  /** The point, or the list of points, that a container is or is a coordinate of. */
+  pointOf(id: number, attr: string | null): { whole: string | null; axis: 0 | 1 | null } | null {
+    const { kind } = this.objects[id]!;
+    if (kind === "canvas" || attr === "shift" || (attr !== null && FRAME.has(attr))) return null;
+    if (attr === "pos") return { whole: "pos", axis: null };
+    if (attr === "x" || attr === "y") return this.takes(id, "pos") && !GROUPS.has(kind) ? { whole: "pos", axis: attr === "x" ? 0 : 1 } : null;
+    const item = itemOf(attr);
+    const t = this.typeOf(id, attr);
+    if (t !== undefined && this.isPlaced(t)) return { whole: attr, axis: null };
+    if (item === null) return null;
+    const [held, keys] = item;
+    const last = keys.at(-1);
+    const whole = withIndices(held, keys.slice(0, -1));
+    const point = this.typeOf(id, whole);
+    if (typeof last !== "number" || point === undefined || this.core(point) !== "point") return null;
+    return { whole, axis: ((last + 2) % 2) as 0 | 1 };
+  }
+
+  /** How a writer writes a container, or null when it writes the value as it is. */
+  placing(id: number, attr: string | null): Placing | null {
+    const point = this.pointOf(id, attr);
+    if (point === null) return null;
+    const steps = this.steps(this.placeOf(id, itemOf(point.whole)?.[0] ?? point.whole), false);
+    // One pixel has no size outside a fixed-size group, so a write there is in the units of the group.
+    if (steps.some(([name]) => name.startsWith("pixels"))) return null;
+    const around = steps.flatMap(([, step]) => step());
+    const out = partsOf(around);
+    if (out.length === 0) return null;
+    const lost = around.some((s) => s.scale[0] === 0 || s.scale[1] === 0);
+    const back = lost ? null : partsOf(around.reverse().map((s) => ({ ...s, undone: true })));
+    return { ...point, turned: out.some((p) => p.by === "turn"), out, back };
+  }
+
+  /** The value of a container as a writer reads it. */
+  outside(id: number, attr: string | null, p = this.placing(id, attr)): unknown {
+    if (p === null) return this.value(id, attr);
+    if (p.axis === null) return movedBy(p.out, this.value(id, attr));
+    const point = untag(this.value(id, p.whole));
+    return isPoint(point) ? movedBy(p.out, point as unknown as number[])[p.axis]! : null;
+  }
+
+  /** What a write of a value by a writer stores: each target with the value for it. Nothing when a
+   * frame with a scale of 0 cannot be undone. */
+  inside(id: number, attr: string | null, v: unknown, p = this.placing(id, attr)): [Target, unknown][] {
+    if (p === null || v === null) return [[[id, attr], v]];
+    if (p.back === null) return [];
+    if (p.axis === null) return [[[id, attr], movedBy(p.back, v)]];
+    const at = toReal(v as Exact);
+    if (typeof at !== "number") return [[[id, attr], v]];
+    if (!p.turned) return [[[id, attr], movedBy(p.back, p.axis === 0 ? [at, 0] : [0, at])[p.axis]!]];
+    // The other coordinate, as the writer reads it, stays as it is.
+    const now = untag(this.value(id, p.whole));
+    if (!isPoint(now)) return [];
+    const next = movedBy(p.out, now as unknown as number[]);
+    next[p.axis] = at;
+    return [[[id, p.whole], movedBy(p.back, next)]];
+  }
+
+  /** A write by a writer, of a value in the coordinates in which the writer reads the container. */
+  writeOutside(id: number, attr: string | null, v: unknown, p?: Placing | null): void {
+    for (const h of p === undefined ? this.holders(id, attr) : [id]) {
+      for (const [target, w] of this.inside(h, attr, v, p)) this.write(...target, w);
+    }
+  }
+
+  /** The runtime with other values in some containers, by "id:attr", to work out what a writer would
+   * store if they held them. */
+  holding(values: Map<string, unknown>): Runtime {
+    const seen = Object.create(this) as Runtime;
+    seen.moves = new Map();
+    seen.boxes = new Map();
+    seen.places = new Map();
+    seen.value = (id: number, attr: string | null = null) => {
+      const k = `${id}:${attr ?? ""}`;
+      return values.has(k) ? values.get(k) : Runtime.prototype.value.call(seen, id, attr);
+    };
+    return seen;
+  }
+
+  /** The frames around a place, from the nearest out, each with a name of its own. inRows is whether
+   * the place that a row or a column gives a member counts. */
+  private steps(at: Place, inRows = true): [string, () => Step[]][] {
     const out: [string, () => Step[]][] = [];
     const moved = (shift: number[]): Step[] => [{ scale: [1, 1], turn: 0, shift: shift as [number, number], undone: false }];
     let inside = at !== null && at < 0;
@@ -2168,7 +2276,7 @@ export class Runtime {
       if (inside && kind === "motif") out.push([`origin ${id}`, () => moved(this.origin(id).slice(4))]);
       // From outside a fixed-size group, each of its members is at its shift.
       if (inside && this.isFixedSize(id)) out.push([`pixels ${id}`, () => [{ scale: [0, 0], turn: 0, shift: [0, 0], undone: false }]]);
-      out.push([`frame ${id}`, () => [this.frameStep(id), ...moved(this.placeInRow(id))]]);
+      out.push([`frame ${id}`, () => [this.frameStep(id), ...(inRows ? moved(this.placeInRow(id)) : [])]]);
     }
     return out;
   }

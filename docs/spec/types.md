@@ -119,7 +119,7 @@ written there. A type written anywhere else, or a value written where a type is 
 {term}`compile error`. These are the places where a type is expected:
 
 - the head of a declaration, and the `TYPE` of `(var NAME TYPE DEFAULT)`
-- the type of a parameter, `(T N DEFAULT?)`, and of an interface item, `(T A C…)`
+- the type of a parameter, `(T N DEFAULT? C…)`, and of an interface item, `(T A C…)`
 - the `T` of `(type N T C…)`, the `R` of `(func[R] …)`, and the `T` of `(is X T)` and `(as T X)`
 - every item of the three type forms, the `T` of `(modular T lo hi)`, and the `T` of `(T C…)`
 ```
@@ -162,7 +162,9 @@ This rule exists to fix the conditions that a type may have, so that the prover 
 
 ```{rule} constraints
 A condition is a clause that limits the values of the type in the form around it: `(T C…)` holds the
-values of T that meet every condition C. A condition has no meaning outside that form. A condition is one of these forms, each on the
+values of T that meet every condition C. A condition has no meaning outside that form. A variable
+`(T N V C…)` and a parameter `(T N DEFAULT? C…)` have the type `(T C…)`, so their conditions may be
+written inside T or at the end, with the same meaning. A condition is one of these forms, each on the
 types of its row only, and its values are known when compiling. Any other form in the place of a
 condition, and a condition on a type outside its row, is a compile error. A type of objects may not
 have a condition: an intersection with an interface limits it instead.
@@ -401,8 +403,8 @@ function.
 This rule exists so that the type of every parameter and the value of every default are known before the compiler checks a body.
 
 ```{rule} parameters
-A parameter `(T N DEFAULT?)` of a function, a motif, a variant or an animation has the type T, written
-with its conditions. Its default, if any, is of type T and known when compiling. A parameter left out
+A parameter `(T N DEFAULT? C…)` of a function, a motif, a variant or an animation has the type
+`(T C…)`. Its default, if any, is of that type and known when compiling. A parameter left out
 holds its default, or the default value of T ({numref}`type-values`). A parameter whose default is
 written `const@D` is const ({numref}`const-value`). A call of a `func` may leave out only
 its last arguments, and a call of a function value passes all of them. A parameter

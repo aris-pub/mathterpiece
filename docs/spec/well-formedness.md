@@ -312,11 +312,16 @@ A branch of an `if` is checked only for the values for which it runs. In `(if (O
 N is a name whose range the prover works out, c is a number known in the prove step, and OP is one
 of `=`, `!=`, `<`, `<=`, `>` and `>=`, the range of N in A is the part of its range for which the
 comparison holds, and in B the part for which it fails. `(OP c N)` narrows as the comparison with N
-first that holds for the same values. `cond`,
-`when`, `and` and `or` narrow through their {term}`rewrites <rewrite>` into `if`
-({numref}`sugar-rewrites`). `(is X T)` narrows the range of X to the part of it in T in A, and to the
-part outside T in B ({numref}`membership`). No other condition narrows a range. With lo and hi the ends
-of the range of N:
+first that holds for the same values. `(is X T)` narrows the range of X to the part of it in T in A,
+and to the part outside T in B ({numref}`membership`). These conditions narrow through their own
+conditions C and D:
+
+- `(and C D)` narrows A by C and by D, which both hold there, and does not narrow B.
+- `(or C D)` narrows B by C and by D, which both fail there, and does not narrow A.
+- `(not C)` narrows A as C narrows B, and B as C narrows A.
+
+`cond` and `when` narrow through their {term}`rewrites <rewrite>` into `if` ({numref}`sugar-rewrites`).
+No other condition narrows a range. With lo and hi the ends of the range of N:
 
 - For an int N, the part in A is from the smallest to the largest of the ints from lo to hi for
   which the comparison holds, and the part in B is the same for the ints for which it fails.
@@ -364,6 +369,7 @@ With `(int k 1 (>= 0) (<= 5))`, `(if (< k 3) A B)` sets the range of `k` to 0 to
 5 in B, and `(if (> k 7) A B)` never runs A. With `(real x 1)`, `(if (> x 0) (sqrt x) 0)` is a
 `real`, since `x` in the first branch is from the smallest binary64 number above 0 to `1e150`. In
 `(if (> x 0) (/ 1 x) 0)`, `x` in the first branch has the same range, which does not hold 0, so
-`(/ 1 x)` is a `real` there. In `(if (and (> k 0) (< k 3)) A B)`, the condition is the `if` of the
-rewrite of `and`, which is not a comparison, so the range of `k` in A is not narrowed.
+`(/ 1 x)` is a `real` there. In `(if (and (> k 0) (< k 3)) A B)`, `k` is from 1 to 2 in A and from 0
+to 5 in B, since B runs for 0 and for 3 to 5. In `(if (or (< k 1) (> k 3)) A B)`, `k` is from 1 to 3
+in B.
 

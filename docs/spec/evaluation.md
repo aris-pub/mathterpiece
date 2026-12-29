@@ -12,7 +12,7 @@ The {term}`compiler` computes each expression that is known when compiling
 again each time a value that it reads changes ({doc}`reactivity`). Every rule on this page applies
 when folding and while drawing, unless the rule is stated for one of them.
 
-## Reads of points
+## Reads and writes of points
 
 This rule exists to fix the coordinates in which a read of a point evaluates.
 
@@ -33,6 +33,35 @@ So with `(group g (shift-x 5) (circle p (x 1)))`, `p.x` is 6 when read at the to
 read in the body of `g`. With `(circle o (x 1))` in the scene, `o.x` is -4 when read in the body of
 `g`, so `(circle q (pos o.pos))` in `g` is drawn where `o` is, and so is `(circle q (shift-x 3) (pos
 o.pos))`. The radius `p.r` is the same everywhere.
+
+This rule exists so that a value that is written to a position is the value that is read back.
+
+```{rule} point-writes
+A {term}`writer` writes to a container that holds a point, a list of points or a coordinate of a point
+in the coordinates in which an expression of the writer reads it ({numref}`point-reads`). The runtime
+stores the value for which that read evaluates to the value written: it undoes the frames of the
+container that are not frames of the writer, from the outermost in. The `to` of a movement, the points
+of its `path`, the ends of a control and the limit of a guard are in the same coordinates. These also
+hold:
+
+- A write to one coordinate leaves the other one, read by the writer, as it was. With a `rotate`
+  among the frames, the runtime changes both of the numbers that the shape holds.
+- The frames are those at the moment when the movement starts, or when the control writes. For a
+  state of a play or a stepper ({numref}`step-states`), they are those at the moment when the movement
+  that gives the value starts.
+- The place that a row or a column gives to a member is not undone.
+- A write to a container in a group with `(fixed-size true)` is not converted: it is in the pixels of
+  the group ({numref}`fixed-size-positions`).
+- A write through a frame whose `scale-x` or `scale-y` is 0 changes nothing.
+
+No other write is converted, and neither is a write to `shift`, `shift-x`, `shift-y`, `rotate`, `scale-x` or
+`scale-y`.
+```
+
+So with `(group g (shift [5 0]) (circle c))` and `(circle d (x 1))`, both in the scene, a button with
+`(jump c.pos d.pos)` puts `c` where `d` is: `c` holds the x -4, and `c.x`, read in a view, is 1. A
+slider on `c.x` from 0 to 5 moves `c` between the x 0 and the x 5 of the scene, and its thumb stands
+at 1.
 
 ## Evaluation changes nothing
 

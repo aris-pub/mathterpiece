@@ -244,7 +244,8 @@ An expression is written in the entry that holds it, and in each entry reached f
 `parent` ({numref}`mtpc-entries`). A container that is an attribute is written in the same entries. The
 frames of the expression and of the container ({numref}`point-reads`) are the frames of the scene, the
 groups and the shapes of kind `motif` among those entries, and the frame of a shape that holds the
-expression or the container itself.
+expression or the container itself. The value of a target ({numref}`mtpc-targets`) is written in the
+file as the source has it, and the runtime converts it ({numref}`point-writes`).
 ```
 
 So the file holds no matrix and no frame beside the attributes `shift-x`, `shift-y`, `rotate`,
