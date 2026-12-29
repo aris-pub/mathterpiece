@@ -1820,8 +1820,11 @@ class _Lowerer:
         box = {}
         frame: dict = {}
         listeners = []
+        # The value of a readout and of a display is their first argument, whatever its head: a let
+        # there is an expression, and a let after it holds listeners.
+        value = node.items[2] if kind != "canvas" and len(node.items) > 2 else None
         for x in node.items[2:]:
-            label = _label(x)
+            label = None if x is value else _label(x)
             if label in WRITER_KINDS:
                 listeners.append(x)
             elif label in ("foreach", "let"):
