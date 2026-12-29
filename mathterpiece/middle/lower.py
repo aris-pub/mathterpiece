@@ -433,7 +433,7 @@ class _Lowerer:
                         },
                         **_param_defaults(f.items[2].items),
                     }
-        self.evaluator = Evaluator(resolved.decls, functions, type_name=self.type_name)
+        self.evaluator = Evaluator(resolved.decls, functions, type_name=self.prover.type_name)
         self.evaluator.defaults = defaults
         self.evaluator.modular = self.modular_ends
         self.evaluator.refuses_none = self.prover.refuses_none
@@ -524,14 +524,6 @@ class _Lowerer:
             and isinstance(f.items[1], Def)
             and (_label(f) == "func" or _label(f.items[0]) == "type-apply" and _is_func_head(f))
         )
-
-    def type_name(self, node: Node) -> str:
-        """The name of the type of an expression, without its conditions, as type-of writes it."""
-        t = _strip(self.prover.type_of_node(node))
-        if isinstance(t, new.Union):
-            rest = sorted(str(m) for m in t.members if m != new.NONE)
-            return "|".join(rest + (["none"] if new.NONE in t.members else []))
-        return str(t)
 
     def run(self) -> Model:
         stems = self.resolved.stems or ("",) * len(self.resolved.imported)
@@ -3245,7 +3237,7 @@ class _Lowerer:
             return Expr("movement", t, (self.movement(node, env),))
         if label == "type-of":
             # Known in the body of a function too, whatever its parameters hold.
-            return _lit(t, self.type_name(items[1]))
+            return _lit(t, self.prover.type_name(items[1]))
         fn = items[0]
         args = [x for x in items[1:] if not _named(x)]
         if isinstance(fn, Ref) and fn.decl in self.rand_names:

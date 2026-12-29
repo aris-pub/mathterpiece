@@ -74,6 +74,8 @@ def _check(node: Node, decls: dict, arity: dict, params: bool = False) -> None:
         built = len(node.items) > 1 and _label(node.items[1]) == "name"
         if label == "movement" and (_declares(node) or built) and len(node.items) < 3:
             _fail("a movement takes a target", node)
+        if label == "term" and len(node.items) < 2:
+            _fail("a term takes the name of a term of the formula", node)
         if label == "fn" and len(node.items) != 3:
             _fail("a fn is written (fn PARAMS BODY)", node)
         if label == "or?" and len(node.items) < 3:

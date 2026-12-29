@@ -462,6 +462,22 @@ class TestSourcesFoundByChangingOthers:
             (("contexts",), "(scene s (foreach i 2 (circle @'c-{i}' (r (defaults i 1)))))"),
             (("contexts",), "(foreach j 2 (real|none @'x-{j}' ((rounds {}) j)))"),
             (("import-form",), "(let ((q 1)) (import math) (real x q))"),
+            (
+                ("where-types-are-written",),
+                "(scene s (circle c)) (canvas v s (foreach i 2 (real @'a{i}' 1)))",
+            ),
+            (("contexts",), "(scene s (circle c)) (canvas v s (foreach i 2 (circle @'a{i}')))"),
+            (("form-types",), "(string|none x (type-of 1) (one-of '0' '1'))"),
+            (
+                ("form-types",),
+                "(foreach i 3 (string|none @'x-{i}' (type-of i) (one-of '0' '1')))",
+            ),
+            (("function-types",), "(interface long (int length)) (var p long {fmt [3 4]})"),
+            (("function-types",), "(interface long (int length)) (var p long {'a' {1 sin}})"),
+            (("form-types",), "(import rand rand) (real v (()))"),
+            (("form-types",), "(import rand rand) (real v (() 1))"),
+            (("form-template",), "(formula f $'\\term{a}{x}' (term))"),
+            (("form-template",), "(formula f $'\\term{a}{x}' (let ((q 1)) (term)))"),
             (("modular-types",), "((modular int 0 12) h 3) ((modular int 0 12) v (+ h 1.5))"),
             (
                 ("modular-types",),

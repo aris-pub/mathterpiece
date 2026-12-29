@@ -189,7 +189,7 @@ def _nested(forms):
 def _body(node: Form, bodies: dict):
     """The body that a form (M …) or (A …) is read with, and None for any other form."""
     head = node.items[0]
-    if isinstance(head, Form) and _text(head.items[0]) == "type-union":
+    if isinstance(head, Form) and head.items and _text(head.items[0]) == "type-union":
         head = next((x for x in head.items[1:] if getattr(x, "decl", None) in bodies), head)
     return bodies.get(getattr(head, "decl", None))
 

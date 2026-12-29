@@ -317,8 +317,9 @@ N is a name whose range the prover works out, c is a number known in the prove s
 of `=`, `!=`, `<`, `<=`, `>` and `>=`, the range of N in A is the part of its range for which the
 comparison holds, and in B the part for which it fails. `(OP c N)` narrows as the comparison with N
 first that holds for the same values. `(is X T)` narrows the range of X to the part of it in T in A,
-and to the part outside T in B ({numref}`membership`). These conditions narrow through their own
-conditions C and D:
+and to the part outside T in B ({numref}`membership`). `(none? X)` and `(= X none)` narrow as
+`(is X none)`, and `(some? X)` and `(!= X none)` narrow A as `(is X none)` narrows B, and B as it
+narrows A. These conditions narrow through their own conditions C and D:
 
 - `(and C D)` narrows A by C and by D, which both hold there, and does not narrow B.
 - `(or C D)` narrows B by C and by D, which both fail there, and does not narrow A.
@@ -368,6 +369,9 @@ and `@'dot-{(- k 1)}'` refers to one of the copies `dot-0` to `dot-58` ({numref}
     (circle @'dot-{k}' (r 0.1)
       (pos (if (= k 0) [3 0] (* 0.9 @'dot-{(- k 1)}'.pos))))))
 ```
+
+With `(real|none v 2)`, `(if (some? v) (* v 2) 0)` is a `real`, since `v` is not `none` in the first
+branch.
 
 With `(int k 1 (>= 0) (<= 5))`, `(if (< k 3) A B)` sets the range of `k` to 0 to 2 in A and to 3 to
 5 in B, and `(if (> k 7) A B)` never runs A. With `(real x 1)`, `(if (> x 0) (sqrt x) 0)` is a

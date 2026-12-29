@@ -292,3 +292,55 @@ class TestAndOrAndNot:
     def test_the_other_branch_is_not_part_left(self):
         compile_error("(real k 1) (real v (if (and (> k 0) (< k 1)) 0 (/ 1 k)))")
         compile_error("(real k 1) (real v (if (or (> k 0) (< k -1)) (/ 1 k) 0))")
+
+
+@rule("if-narrowing")
+class TestATestForNone:
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "(if (some? v) (* v 2) 0)",
+            "(if (none? v) 0 (* v 2))",
+            "(if (!= v none) (* v 2) 0)",
+            "(if (!= none v) (* v 2) 0)",
+            "(if (= v none) 0 (* v 2))",
+            "(if (not (none? v)) (* v 2) 0)",
+            "(cond ((none? v) 0) (else (* v 2)))",
+            "(if (and (some? v) (< v 9)) (* v 2) 0)",
+            "(if (or (none? v) (> v 9)) 0 (* v 2))",
+            "(let ((w v)) (if (some? w) (* w 2) 0))",
+        ],
+    )
+    @pytest.mark.parametrize("value", ["2", "const@2"])
+    def test_the_other_branch_holds_a_value(self, source, value):
+        page = live(f"(real|none v {value}) (real w {source})")
+        assert page["w"] == 4
+        if value == "2":
+            page["v"] = None
+            assert page["w"] == 0
+            page["v"] = 3
+            assert page["w"] == 6
+
+    def test_a_parameter_of_a_function(self):
+        page = live(
+            "(real|none k 3) (func twice ((real|none x)) (if (some? x) (* 2 x) -1))"
+            " (real w (twice k))"
+        )
+        assert page["w"] == 6
+        page["k"] = None
+        assert page["w"] == -1
+
+    def test_the_range_of_the_value_stays(self):
+        range_is("(func f (((real|none (>= 1) (<= 4)) n)) (if (some? n) (probe n) none))", 1, 4)
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "(if (none? v) (* v 2) 0)",
+            "(if (some? v) 0 (* v 2))",
+            "(if (some? k) (* v 2) 0)",
+            "(if (or (some? v) (some? k)) (* v 2) 0)",
+        ],
+    )
+    def test_a_branch_where_it_may_be_none(self, source):
+        compile_error(f"(real|none k 1) (real|none v 2) (real w {source})")

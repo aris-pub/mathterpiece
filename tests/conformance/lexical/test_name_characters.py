@@ -79,9 +79,13 @@ class TestNameCharacters:
     @examples(300)
     @given(NAME_PARTS, st.sampled_from(NOT_IN_A_NAME), st.data())
     def test_a_name_with_another_ascii_character(self, part, c, data):
+        # f' opens an interpolated string, which then has no end (Rule string-literals).
         i = data.draw(st.integers(1, len(part)))
         assume(not (c == "?" and i == len(part) and not part.endswith("?")))
         syntax_error(f"(f {part[:i]}{c}{part[i:]})")
+
+    def test_a_quote_after_the_name_f(self):
+        syntax_error("(f f'abc)")
 
     @examples(300)
     @given(NAME_PARTS, st.characters(min_codepoint=0x80), st.data())
