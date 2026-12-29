@@ -94,7 +94,7 @@ class Contract:
         """Whether a variable is an attribute of the object whose body declares it."""
         if obj.kind != "variable" or obj.parent is None or obj.name is None:
             return False
-        if "copy-exists" in obj.data or _core(obj.value.type) == old.FONT:
+        if "copy-exists" in obj.data or "font" in obj.data:
             return False
         return self.model.objects[obj.parent].kind in ("scene", "formula", "namespace")
 
@@ -385,6 +385,8 @@ class Contract:
 
     def object_type(self, i: int) -> old.Type:
         obj = self.model.objects[i]
+        if "font" in obj.data:
+            return old.FONT
         t = _without_none(obj.type)
         if obj.kind == "group" and "layout" in obj.data:
             return old.ShapeT("group")
@@ -392,7 +394,9 @@ class Contract:
 
     def read(self, t: old.Type, i: int, attr: str | None) -> list:
         obj = self.model.objects[i]
-        if obj.kind == "variable" and _core(obj.value.type) == old.FONT:
+        if "font" in obj.data and attr is not None:
+            return self.typed("read", t, self.place[i][0], attr)
+        if "font" in obj.data:
             return ["object", self.t(old.FONT), self.place[i][0]]
         if obj.kind == "group" and attr == "pos":
             attr = "shift"
@@ -522,7 +526,7 @@ class Contract:
 
     @staticmethod
     def kind_of(o: Obj) -> str:
-        if o.kind == "variable" and _core(o.value.type) == old.FONT:
+        if "font" in o.data:
             return "font"
         if o.kind == "group" and "layout" in o.data:
             return o.data["layout"]["axis"]

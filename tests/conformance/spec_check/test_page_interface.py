@@ -177,19 +177,27 @@ class TestWritesToAttributesThatAreNotFree:
 
 @rule("readout-signature")
 class TestTheFontOfAReadout:
-    @pytest.mark.xfail(
-        strict=True,
-        raises=(AttributeError, ValueError),
-        reason="FAULT page-21: the compiler stops with an error of Python when the font "
-        "of a readout is a variable that holds a font",
+    @pytest.mark.parametrize(
+        "value, form", [("p", "free"), ("(if f p q)", "bound"), ("(font_ (size 12))", "free")]
     )
-    @pytest.mark.parametrize("value", ["p", "(if f p q)"])
-    def test_a_variable_that_holds_a_font(self, value):
-        page = live(
-            "(bool f true) (font p (family 'x')) (font q (family 'y'))"
-            f"(var z font {value}) (readout r 'a' (font z))"
+    def test_a_variable_that_holds_a_font(self, value, form):
+        src = (
+            "(bool f true) (font p (size 12)) (font q (size 20))"
+            f"(var z font {value}) (readout r 'a' (font z)) (real|none size z.size)"
         )
-        assert page.text("r") == "a"
+        page = live(src)
+        assert (page.text("r"), page["size"]) == ("a", 12)
+        assert [set(o["value"]) for o in raw_mtpc(src)["objects"] if o["name"] == "z"] == [
+            {"type", form}
+        ]
+
+    def test_a_write_to_such_a_variable(self):
+        page = live(
+            "(font p (size 12)) (font q (size 20)) (var z font p) (real|none size z.size)"
+            "(scene s (text t 'a' (face z))) (canvas v s) (button b (jump z q))"
+        )
+        page.press("b")
+        assert page["size"] == 20
 
 
 @rule("variables", "mtpc-values", "mtpc-containers")

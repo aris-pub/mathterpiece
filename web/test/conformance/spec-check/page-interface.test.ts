@@ -154,6 +154,17 @@ describe("Rule mtpc-exists: an on-show that a copy of a foreach makes", () => {
   });
 });
 
+describe("Rule readout-signature: the font of a readout", () => {
+  it("follows a variable that holds a font", () => {
+    open("(font p (family 'x')) (font q (family 'y')) (var z font p) (readout r 'a' (font z)) (button b (jump z q))", "mtp-readout r", "mtp-button b");
+    const family = () => el("mtp-readout").style.fontFamily;
+    expect(family()).toBe("var(--mtp-p-family, x)");
+    input("mtp-button", "button").click();
+    pass(0.1);
+    expect(family()).toBe("var(--mtp-q-family, y)");
+  });
+});
+
 describe("Rule control-folding", () => {
   it("a control of two views is folded only while both are quiet", () => {
     open(

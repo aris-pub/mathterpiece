@@ -1314,6 +1314,8 @@ class _Lowerer:
         if any(a.expr is not None or a.start is not None for a in parts.values()):
             attr = self.font_attribute(node, given, parts, value, parent)
         obj = Obj("variable", node.items[1].text, attr.type, attrs={"value": attr})
+        # Any other variable of the type font holds a font, and is none.
+        obj.data["font"] = True
         if links:
             obj.data["links"] = links
         obj.parent = parent
@@ -3204,6 +3206,8 @@ class _Lowerer:
                 return Expr("builtinfunc", t, (RUNTIME_NAMES.get(v[1], v[1]),))
             raise Unwritten(node)
         obj = self.model.objects[i]
+        if "font" in obj.data:
+            return Expr("obj", old.FONT, (i,))
         if obj.kind == "variable":
             if _seed_core(obj.value.type):
                 t = obj.value.type
