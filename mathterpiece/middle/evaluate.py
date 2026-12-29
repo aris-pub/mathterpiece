@@ -19,7 +19,7 @@ from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.format import format_complex, format_real
 from mathterpiece.middle.resolve import Def, Ref
-from mathterpiece.middle.types import ListT, Refined, Type, held, is_ratio
+from mathterpiece.middle.types import ListT, Refined, Type, Union, held, is_ratio
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -79,6 +79,10 @@ def _meets(v, t: Type) -> bool:
     """Whether a value meets the conditions of a type (Rule constraints)."""
     if isinstance(t, ListT):
         return t.length is None or not isinstance(v, list) or len(v) == t.length
+    if isinstance(t, Union):
+        from mathterpiece.middle.prove import _value_decides
+
+        return _value_decides(v, t, False) is not False
     if not isinstance(t, Refined):
         return True
     if t.length is not None and isinstance(v, str) and len(v) != t.length:

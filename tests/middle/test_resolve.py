@@ -246,7 +246,8 @@ class TestImports:
         with pytest.raises(CompileError, match="has no name"):
             self.files(tmp_path, files, "(import house colors)")
 
-    @pytest.mark.parametrize("held", ["(scene s (circle c (r 1)))", "(real k 1)"])
+    # The prove step refuses a free variable (tests/conformance/imports/test_import_file_holds.py).
+    @pytest.mark.parametrize("held", ["(scene s (circle c (r 1)))", "(slider s k)"])
     def test_what_a_file_to_import_may_not_hold(self, tmp_path, held):
         with pytest.raises(CompileError, match="may not hold"):
             self.files(tmp_path, {"lib.mtp": held}, "(import lib)")

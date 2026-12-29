@@ -1,6 +1,8 @@
 """The number of parts that each form takes (Rules form-template, named-arguments-once and
 constraints), checked on the resolved source before its types are."""
 
+import itertools
+
 from mathterpiece.errors import CompileError
 from mathterpiece.middle.resolve import LISTENER_HEADS, Def, Ref, _merged
 from mathterpiece.middle.signatures import SIGNATURES
@@ -107,6 +109,11 @@ def _check(node: Node, decls: dict, arity: dict, params: bool = False) -> None:
         if listed:
             for y in x.items:
                 _check(y, decls, arity, params=True)
+        elif k == 1 and _label(node) == "is" and _label(x) == "fn" and isinstance(x.items[1], Form):
+            # A built-in function in (is F T) is written as an fn that calls it with the arguments
+            # of T. It is not in T when it takes others, and that is no error.
+            if not all(isinstance(p, Def) for p in x.items[1].items):
+                _check(x, decls, arity)
         else:
             _check(x, decls, arity)
 
@@ -131,6 +138,13 @@ def _call(node: Form, decl, arity: dict) -> None:
     sig = _merged(text) if text in SIGNATURES else {"named": {}, "positional": []}
     given = [x for x in node.items[1:] if _label(x) not in sig["named"]]
     _named(node, sig["named"])
+    for x, y in itertools.pairwise(node.items[1:]):
+        if _label(x) in sig["named"] and _label(y) not in sig["named"]:
+            raise CompileError(
+                "the positional arguments come before the named arguments",
+                getattr(y, "pos", node.pos),
+                rules=("named-arguments-first",),
+            )
     least, most = arity.get(text, (None, None))
     if least is None and decl.kind == "builtin" and text in SIGNATURES:
         # A function with several signatures takes the arguments of any of them.

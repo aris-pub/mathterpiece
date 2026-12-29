@@ -121,7 +121,7 @@ class TestFmt:
             "(string v (fmt [1 2] '.2f'))",
             "(string v (fmt {1 2} '.2f'))",
             "(string v (fmt #'red'))",
-            "(string v (fmt (fn x x)))",
+            "(string v (fmt (fn ((real x)) x)))",
             "(string v (fmt 1 2))",
             "(real k 1) (string v (fmt k 'zz'))",
             "(real k 1) (string v f'{k:q}')",

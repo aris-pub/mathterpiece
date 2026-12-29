@@ -7,6 +7,7 @@ is never rejected for a form that the prover does not check."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -75,6 +76,9 @@ class Obj(Type):
 # Whether each value of a type has the attributes that an interface lists. The prove step sets it
 # to a function that knows the interfaces of the source.
 HOLDS: list = [lambda t, key: False]
+# The type of the shape in the body of a variant, of which the variant is a subtype (Rule
+# motif-and-variant-types), and any other type as it is. The prove step sets it in the same way.
+BASE: list = [lambda t: t]
 
 
 @dataclass(frozen=True)
@@ -154,6 +158,9 @@ class NoRange(Type):
 UNKNOWN = Unknown()
 INT, RATIO, REAL, COMPLEX = (Prim(n) for n in NUMBERS)
 BOOL, STRING, COLOR, POINT, NONE = (Prim(n) for n in ("bool", "string", "color", "point", "none"))
+# The type func, every function (Rule the-types). The type of a built-in function named as a value
+# has params None too, but the result Unknown, since its calls are checked by its signature.
+FUNC = FuncT(None, Prim("value"))
 UNIT = Refined(REAL, Fraction(0), Fraction(1))
 NONNEG = Refined(REAL, Fraction(0))
 ANGLE = Modular(REAL, Fraction(0), Fraction(360))
@@ -318,6 +325,33 @@ def has_length(a: Type, n: int) -> bool:
     return a.one_of is not None and all(isinstance(v, str) and len(v) == n for v in a.one_of)
 
 
+def _choices(t: Type) -> tuple | None:
+    """The values of a type with a (one-of …), of bool, and of a short range of ints, and None for
+    any other type."""
+    if t == BOOL:
+        return (False, True)
+    if not isinstance(t, Refined):
+        return None
+    if t.one_of is not None:
+        return t.one_of
+    if t.base == INT and None not in (t.lo, t.hi) and t.hi - t.lo <= 1000:
+        return tuple(k for k in range(math.ceil(t.lo), math.floor(t.hi) + 1) if _meets(k, t))
+    return None
+
+
+def _meets(v, t: Refined) -> bool:
+    """Whether a value of the base of a type meets its conditions."""
+    from mathterpiece.middle.evaluate import _equal
+
+    if t.length is not None and (not isinstance(v, str) or len(v) != t.length):
+        return False
+    if t.one_of is not None and not any(_equal(v, c) for c in t.one_of):
+        return False
+    if t.lo is not None and (v < t.lo or v == t.lo and t.lo_open):
+        return False
+    return t.hi is None or v < t.hi or v == t.hi and not t.hi_open
+
+
 def subtype(a: Type, b: Type) -> bool:
     """Whether every value of a is a value of b (Rule subtypes)."""
     if isinstance(a, Unknown) or isinstance(b, Unknown) or a == b:
@@ -333,13 +367,13 @@ def subtype(a: Type, b: Type) -> bool:
     if isinstance(b, Refined):
         if not subtype(base(a), b.base):
             return False
+        choices = _choices(a)
+        if choices is not None:
+            # A type with a known set of values is a subset when each of them meets b.
+            return all(_meets(v, b) for v in choices)
         if b.length is not None and not has_length(a, b.length):
             return False
-        if b.one_of is not None:
-            return (
-                isinstance(a, Refined) and a.one_of is not None and set(a.one_of) <= set(b.one_of)
-            )
-        return _within(a, b)
+        return b.one_of is None and _within(a, b)
     if isinstance(a, Refined):
         if a.one_of is not None and _number_rank(b) is not None:
             return subtype(a.base, b)
@@ -354,11 +388,13 @@ def subtype(a: Type, b: Type) -> bool:
         length_ok = b.length is None or a.length == b.length
         return length_ok and subtype(a.item, b.item)
     if isinstance(a, FuncT) and isinstance(b, FuncT):
-        if b.params is None or a.params is None:
-            # A function whose signature is not written out, as a built-in one named as a
-            # value, fits where any function does.
+        if b.params is None:
             return True
-        if a.params is None or len(a.params) != len(b.params):
+        if a.params is None:
+            # A built-in function named as a value is checked by its signature. A value of the
+            # type func may be any function.
+            return isinstance(a.result, Unknown)
+        if len(a.params) != len(b.params):
             return False
         # A function on more values is also a function on fewer: parameters go the other way.
         return all(subtype(q, p) for p, q in zip(a.params, b.params, strict=True)) and subtype(
@@ -372,6 +408,8 @@ def subtype(a: Type, b: Type) -> bool:
     if isinstance(a, Obj) and a.also:
         return subtype(Obj(a.kind, a.key), b)
     if isinstance(a, Obj) and isinstance(b, Obj):
+        if a.kind == "variant" and (below := BASE[0](a)) != a and subtype(below, b):
+            return True
         if a.key is not None:
             return a == b or b.key is None and _obj_above(a.kind, b.kind)
         return b.key is None and _obj_above(a.kind, b.kind)

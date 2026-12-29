@@ -81,9 +81,16 @@ class TestRangesHoldEveryValue:
 
     @pytest.mark.parametrize(
         ("divisor", "low", "high"),
-        [((-1, 3), -6, 6), ((0, 3), 2, 6), ((-3, 0), -6, -2), ((-3, 3), -6, 6), ((2, 3), 2, 3)],
+        [
+            # When the range of the divisor holds 0, the whole number limit (Rule range-rules).
+            ((-1, 3), -1e150, 1e150),
+            ((0, 3), -1e150, 1e150),
+            ((-3, 0), -1e150, 1e150),
+            ((2, 3), 2, 3),
+            ((-3, -2), -3, -2),
+        ],
     )
-    def test_of_a_division_by_an_int_that_may_be_0(self, divisor, low, high):
+    def test_of_a_division_by_an_int(self, divisor, low, high):
         src = (
             "(func probe (((real CONDITIONS) x)) x)"
             f" (int n {divisor[1] or -1} (>= {divisor[0]}) (<= {divisor[1]}))"
@@ -167,10 +174,10 @@ class TestTheEndsOfAZoom:
 class TestOneNameInEachCopy:
     @pytest.mark.parametrize("count", [0, 1])
     def test_one_copy_or_none(self, count):
-        accepted(f"(real j const@3) (foreach i {count} (real @'v-{{j}}' i))")
+        accepted(f"(int j const@3) (foreach i {count} (real @'v-{{j}}' i))")
 
     def test_two_copies_that_declare_one_name(self):
-        compile_error("(real j const@3) (foreach i 2 (real @'v-{j}' i))")
+        compile_error("(int j const@3) (foreach i 2 (real @'v-{j}' i))")
 
 
 @rule("mtpc-defaults")
@@ -388,7 +395,8 @@ class TestEveryPlaceThatReceivesAnAngle:
 class TestAnEmptyListOfItems:
     def test_from_a_function(self):
         page = live(
-            "(bool on true) (func items ((bool b)) (if b {} none)) (scene s (circle c))"
+            "(bool on true) (func[list[shape]|none] items ((bool b)) (if b {} none))"
+            " (scene s (circle c))"
             " (func both () s.members) (canvas v (items true) (items on) (both))"
         )
         assert page.drawn("c")

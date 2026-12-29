@@ -95,16 +95,6 @@ def div(a: Range, b: Range) -> tuple[Range, bool]:
     """The range of A / B, and whether the call may evaluate to none, which it does where B is 0."""
     if holds(b, 0):
         k = max(num.kind(a[0]), num.kind(b[0]), 1)
-        if num.kind(b[0]) == 0 and num.kind(b[1]) == 0:
-            # An int divisor that may be 0: where it is not 0 it is at least 1 or at most -1,
-            # and where it is 0 the call is none (Rule range-rules).
-            sides = [s for s in ((b[0], -1), (1, b[1])) if s[0] <= s[1]]
-            if not sides:
-                return whole(k), True
-            values = [num.div(x, y) for x in a for lo, hi in sides for y in (lo, hi)]
-            if len(sides) == 2:
-                values += [num.div(x, y) for x in a for y in (-1, 1)]
-            return (min(values, key=Fraction), max(values, key=Fraction)), True
         return whole(k), True
     values = [num.div(x, y) for x in a for y in b]
     return (min(values, key=Fraction), max(values, key=Fraction)), False
@@ -132,29 +122,28 @@ def absolute(a: Range) -> Range:
 def power(a: Range, b: Range, b_known: int | None) -> tuple[Range, bool]:
     """The range of A to the power B, and whether it may evaluate to none (Rule range-rules, the
     row for (^ A B))."""
-    k = max(num.kind(a[0]), num.kind(b[0]))
+    exact = num.kind(a[0]) == num.kind(a[1]) == 0
     if b_known is not None:
         n = b_known
         if holds(a, 0) and n < 0:
-            return whole(max(k, 1)), True
+            return whole(1 if exact else 2), True
         values = [num.power(a[0], n), num.power(a[1], n)]
         if holds(a, 0) and n > 0:
             values.append(0)
         values = [v for v in values if v is not None]
         return (min(values, key=Fraction), max(values, key=Fraction)), False
     lo_a = Fraction(a[0])
-    if k <= 1 and num.kind(b[0]) == 0 and Fraction(b[0]) >= 0 and lo_a < 0:
-        # A negative int or ratio to an int power that is never negative: the sign may go either
-        # way, and the size is at most the largest base to the largest exponent.
-        top = max(num.absolute(a[0]), num.absolute(a[1]), key=Fraction)
-        m = num.power(top, b[1]) if Fraction(top) >= 1 else 1
-        return (num.neg(m), m), False
     if lo_a > 0 or lo_a == 0 and Fraction(b[0]) >= 0:
         values = [num.power(x, y) for x in a for y in b]
         values = [v for v in values if v is not None]
         none = lo_a == 0 and Fraction(b[0]) < 0
         return (min(values, key=Fraction), max(values, key=Fraction)), none
-    return whole(max(k, 2)), True
+    ints = num.kind(b[0]) == num.kind(b[1]) == 0
+    # The result is none for 0 to a power below 0, and for a base below 0 to a power that is not an
+    # int. It is an int for an int to an int power never below 0, a ratio for an int to any other
+    # int power, and otherwise a real (Rule number-result-types).
+    none = holds(a, 0) and Fraction(b[0]) < 0 or lo_a < 0 and not ints
+    return whole(2 if not exact or not ints else 1 if Fraction(b[0]) < 0 else 0), none
 
 
 FLIPPED = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "=": "=", "!=": "!="}

@@ -12,10 +12,6 @@ rule = pytest.mark.rule
 LIMIT = 10**150
 
 
-def fault(number: int, what: str):
-    return pytest.mark.xfail(strict=True, reason=f"FAULT values-{number}: {what}")
-
-
 @rule("number-types", "operators", "same-value-at-both-times")
 class TestExactDivision:
     @pytest.mark.parametrize(
@@ -587,7 +583,6 @@ class TestDepthThroughBuiltInFunctions:
 
 
 @rule("range-rules", "form-types")
-@fault(48, "the range of a power is narrower than the rule states")
 def test_the_range_of_a_power_of_an_int_that_may_be_negative():
     # The lower end of k is below 0 and j is not known, so the range is the whole number limit.
     compile_error(

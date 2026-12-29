@@ -35,6 +35,7 @@ from mathterpiece.middle.prove import (
     NOT_KNOWN,
     RANGE_ITEMS,
     SHAPE_ATTRIBUTES,
+    _interfaces_of,
     _is_condition,
     _is_movement_type,
     _label,
@@ -138,7 +139,12 @@ def old_type(t: new.Type) -> old.Type:
             return tagged
         # The older .mtpc writes one member for such a union. The new one writes them all.
         ordered = sorted(t.members, key=str)
-        first = copy.copy(old_type(ordered[0]))
+        # The condition const goes around the whole union, so the type that stands for it is one
+        # with no conditions of its own.
+        first = old_type(ordered[0])
+        while isinstance(first, old.Refine):
+            first = first.base
+        first = copy.copy(first)
         object.__setattr__(first, "union", tuple(old_type(m) for m in ordered))
         return first
     if isinstance(t, new.Modular):
@@ -147,9 +153,14 @@ def old_type(t: new.Type) -> old.Type:
         if t.kind == "record":
             # A record is held as a namespace object.
             return old.Prim("namespace")
-        if t.kind == "interface":
-            name = t.key if isinstance(t.key, str) else TYPE_NAMES.get(t.key, "shape")
-            return old.Interface(name)
+        if t.kind == "interface" and not t.also:
+            return old.Interface(_interface_name(t.key))
+        if t.also:
+            # The class of an intersection is the classes of its types, joined by &.
+            whole = _interface_name(t.key) if t.kind == "interface" else old_type(_alone(t)).name
+            return old.Interface("&".join(sorted({whole, *map(_interface_name, t.also)})))
+        if t.kind == "animation":
+            return old.ComponentT(TYPE_NAMES.get(t.key, "animation"))
         if t.kind in ("motif", "variant") and t.key in TYPE_NAMES:
             # A shape declared with a motif or a variant has the type that the motif names.
             return old.ShapeT(TYPE_NAMES[t.key])
@@ -157,6 +168,15 @@ def old_type(t: new.Type) -> old.Type:
             return old.ShapeT("shape" if t.kind in ("motif", "variant") else t.kind)
         return old.ComponentT(t.kind) if t.kind in COMPONENTS else old.Prim(t.kind)
     return old.REAL
+
+
+def _interface_name(key) -> str:
+    return key if isinstance(key, str) else TYPE_NAMES.get(key, "shape")
+
+
+def _alone(t: new.Obj) -> new.Obj:
+    """The type of objects of an intersection, without its interfaces."""
+    return new.Obj(t.kind, t.key)
 
 
 def _tagged(t: new.Union) -> old.Type | None:
@@ -299,6 +319,11 @@ def _list_test(items: new.Type, wanted: new.Type, point: bool) -> object:
     if outside is None:
         return "list"
     return {"list": [] if inside is None else _tests(items, wanted, outside)}
+
+
+def _own_name(obj: Obj) -> str | None:
+    """The name of an object, with no file, formula or record before it (Rule objects)."""
+    return None if obj.name is None else obj.name.rsplit(".", 1)[-1]
 
 
 def _const_type(t: old.Type) -> old.Type:
@@ -483,6 +508,14 @@ class _Lowerer:
         TYPE_NAMES.clear()
         TYPE_NAMES.update({key: f.items[1].text for key, f in self.motifs.items()})
         TYPE_NAMES.update({k: d.text for k, d in resolved.decls.items() if d.kind == "interface"})
+        for k in prover.interfaces:
+            # An interface that a copy of a foreach declares has no name here.
+            if not isinstance(k, str) and k not in TYPE_NAMES:
+                TYPE_NAMES[k] = f"interface {k}"
+        for k, d in resolved.decls.items():
+            if d.kind == "animation":
+                stem = self.file_of.get(k)
+                TYPE_NAMES[k] = f"{stem}.{d.text}" if stem else d.text
 
     def is_function(self, f: Node) -> bool:
         return (
@@ -911,6 +944,9 @@ class _Lowerer:
         outside T, and otherwise a test of the value while drawing (Rule membership). The test
         lists the kinds of value that are in T, among those that X may hold, each with its type
         in T when that has conditions."""
+        found = self.prover.membership(node)
+        if found is not NOT_KNOWN:
+            return _lit(old.BOOL, found)
         t = self.prover.type_of_node(node.items[1])
         wanted = self.prover.type_(node.items[2])
         e = self.expr(node.items[1], env)
@@ -921,6 +957,10 @@ class _Lowerer:
         if told is not None:
             return _lit(old.BOOL, told)
         tests = _tests(t, wanted, outside)
+        if any(_interfaces_of(w) for w in _members(wanted)):
+            # A point, a color, a string or a list has no classes. So the test is of the part of
+            # the type of X in T, which names those that have the attributes.
+            wanted = inside
         return Expr("is", old.BOOL, (e, tuple(tests), old_type(wanted)))
 
     def none_with_its_attributes(self, node: Form, obj: Obj, given: dict) -> None:
@@ -1066,6 +1106,8 @@ class _Lowerer:
         proved = self.prover.built_keys.get(id(form))
         if proved is not None:
             self.prover.types[key] = self.prover.types.get(proved[1], new.UNKNOWN)
+            if proved[1] in self.prover.named_types:
+                self.prover.named_types[key] = self.prover.named_types[proved[1]]
         return Def(text, key, form.pos)
 
     def variable(self, node: Form, parent: int | None) -> None:
@@ -1184,10 +1226,13 @@ class _Lowerer:
         includes none, held in a check that makes it none where it breaks them (Rule
         unproved-conditions)."""
         target = new.without_none(declared)
-        if not new.has_none(declared) or not isinstance(target, (new.Refined, new.ListT)):
+        kinds = (new.Refined, new.ListT, new.Union)
+        if not new.has_none(declared) or not isinstance(target, kinds):
             return e
         if self.prover.meets(self.prover.type_of_node(node), target):
             return e
+        if isinstance(target, new.Union):
+            return Expr("check", old_type(declared), (e, ()))
         kept = old_type(target)
         constraints = kept.constraints if isinstance(kept, old.Refine) else ()
         if not constraints:
@@ -1196,10 +1241,14 @@ class _Lowerer:
         return Expr("check", t, (e, tuple(constraints)))
 
     def declared_type(self, node: Form) -> new.Type:
-        t = self.prover.type_(node.items[0])
         conditions = [x for x in node.items[2:] if _is_condition(x) and _label(x) != "doc"]
         conditions = self.prover.body_copies(conditions)
-        return self.prover.refined(t, conditions) if conditions else t
+        saved, self.prover.copy_env = self.prover.copy_env, self.values
+        try:
+            t = self.prover.type_(node.items[0])
+            return self.prover.refined(t, conditions) if conditions else t
+        finally:
+            self.prover.copy_env = saved
 
     def function(self, node: Form) -> int:
         name: Def = node.items[1]
@@ -2193,7 +2242,7 @@ class _Lowerer:
 
     def target(self, node: Node, env: dict | None = None) -> tuple:
         """A written container as [id, attr]: a variable is [id, null]."""
-        node = self.relink(self.with_known_keys(node, env))
+        node = self.prover.through_const(self.relink(self.with_known_keys(node, env)))
         if _label(node) == "name" and len(node.items) == 2:
             text = self.known_or_not(node.items[1])
             if isinstance(text, str):
@@ -2303,6 +2352,8 @@ class _Lowerer:
         label = _label(node)
         if label == "let" and len(node.items) == 3:
             return self.movement(_let_body(node), env, of)
+        if label in ("move", "with-lag") and self.takes_no_time(node):
+            of = (*of, "zero-duration")
         if label == "move":
             return ("move", {**self.move_parts(node, env), "of": of})
         if label == "with-lag":
@@ -2351,6 +2402,12 @@ class _Lowerer:
         if e.op == "movement":
             return e.args[0]
         return ("none",) if e.known and e.value is None else ("expr", e)
+
+    def takes_no_time(self, node: Form) -> bool:
+        """Whether a movement is known to last 0 seconds, as the interface zero-duration lists
+        (Rule interfaces)."""
+        v = self.known_or_not(node)
+        return isinstance(v, tuple) and v[:1] == ("movement",) and v[1] == 0
 
     def only_branch(self, node: Form) -> Node | None:
         """The branch of an if that runs, when the prove step found that the other never does. It
@@ -2790,6 +2847,13 @@ class _Lowerer:
             given = [x for x in node.items[2:] if _label(x) and _label(x) not in params]
             labels = {_label(x) for x in given}
             merged = [x for x in body.items[2:] if _label(x) not in labels] + given
+            own = [x for x in body.items[2:] if _label(x) == "defaults"]
+            if own and "defaults" in labels:
+                # A default of the variant wins over one of the declaration, and those of both
+                # hold (Rule motif-and-variant-types).
+                theirs = next(x for x in given if _label(x) == "defaults")
+                both = Form((*theirs.items, *own[0].items[1:]), theirs.pos)
+                merged = [both if x is theirs else x for x in merged]
             # The shape takes the place of the object that instance() made for the variant.
             self.model.objects.pop(i)
             if parent is not None:
@@ -2849,11 +2913,39 @@ class _Lowerer:
         if values and any(_label(c) == "const" for c in node.items[2:]):
             values[0] = Form((Name(("const",), node.pos), values[0]), node.pos)
         attr = self.attribute(values[0], t) if values else Attribute(t, _default_value(declared))
+        if values:
+            self.hold_in_type(attr, values[0], declared)
         attr.doc = _doc(node)
         obj = self.model.objects[instance]
         obj.attrs[name.text] = attr
         read = Expr("read", t, (instance, name.text))
         self.base_env[name.decl] = read
+
+    def hold_in_type(self, attr: Attribute, value: Node, declared: new.Type) -> None:
+        """Brings the value of a variable of a motif's body into its declared type: into the
+        interval of a modular type (Rule modular-types), and to none where it breaks the conditions
+        of a type that includes none (Rule unproved-conditions)."""
+        if _label(value) in ("const", "free"):
+            value = value.items[1]
+        target = new.without_none(declared)
+        if attr.expr is not None:
+            attr.expr = self.checked(attr.expr, value, declared)
+        elif attr.start is not None:
+            attr.start = self.checked(attr.start, value, declared)
+        elif attr.value is not None and new.has_none(declared):
+            given = self.prover.type_of_node(value)
+            attr.value = attr.value if self.prover.meets(given, target, attr.value) else None
+        ends = _modular_ends(declared)
+        if ends is None:
+            return
+        if attr.value is not None:
+            attr.value = wrap(attr.value, *ends)
+        elif self.prover.modular_ends(value) == ends:
+            return
+        elif attr.expr is not None:
+            attr.expr = self.wrapped(attr.expr, ends)
+        elif attr.start is not None:
+            attr.start = self.wrapped(attr.start, ends)
 
     def member_named(self, i: int, label: str) -> int | None:
         """The member of a group or of a shape declared with a motif that has a name."""
@@ -2982,7 +3074,31 @@ class _Lowerer:
         """An expression of the model, folded to its value when it is known when compiling, with
         the range that the prover gives it."""
         node = self.relink(node)
-        return self._expr(node, env)
+        return self._expr(self.of_all_members(node, env), env)
+
+    def of_all_members(self, node: Node, env: dict) -> Node:
+        """g.members.length and g.members[K] in the form of g itself, where only the members before
+        the read are written yet: the number of all the members, and the member that K chooses
+        among all of them, counted from the first (Rule self-reference)."""
+        if _label(node) != "." or len(node.items) != 3:
+            return node
+        listed, key = node.items[1], node.items[2]
+        if _label(listed) != "." or listed.items[2] != StrLit("members"):
+            return node
+        t = new.without_none(self.prover.type_of_node(listed))
+        n = t.length if isinstance(t, new.ListT) else None
+        i = self.object_id(listed.items[1], env)
+        if n is None or i is None or len(self.model.objects[i].members) >= n:
+            return node
+        if key == StrLit("length"):
+            return IntLit(n, node.pos)
+        k = self.known_or_not(key) if not isinstance(key, StrLit) else None
+        if not isinstance(k, int) or isinstance(k, bool):
+            return node
+        k = k + n if k < 0 else k
+        if k >= len(self.model.objects[i].members):
+            self.model.early.append((f"member {k}", node.pos))
+        return Form((node.items[0], listed, IntLit(k, node.pos)), node.pos)
 
     def prover_range(self, node: Node):
         """The range that the prover gives an expression, or None when it gives none."""
@@ -3116,8 +3232,15 @@ class _Lowerer:
         if label == "is" and len(items) == 3:
             return self.membership(node, env)
         if label == "or?":
-            parts = [self.expr(x, env) for x in items[1:]]
-            return Expr("or?", t, tuple(parts))
+            types = [self.prover.type_of_node(x) for x in items[1:]]
+            whole = new.union(_strip(self.prover.type_of_node(node)), new.NONE)
+            # A default that is never used may be of another type (Rule form-types), and is not
+            # written then.
+            used = [
+                x for x, u in zip(items[1:], types, strict=True) if new.subtype(_strip(u), whole)
+            ]
+            parts = [self.expr(x, env) for x in used or items[1:2]]
+            return parts[0] if len(parts) == 1 else Expr("or?", t, tuple(parts))
         if self.makes_movement(node):
             return Expr("movement", t, (self.movement(node, env),))
         if label == "type-of":
@@ -3345,7 +3468,7 @@ class _Lowerer:
             if obj.kind != "variable":
                 label = key.value
                 if label == "name":
-                    return _lit(t, obj.name)
+                    return _lit(t, _own_name(obj))
                 if label == "doc":
                     # The docstring of a shape or of the scene, known when compiling.
                     return _lit(t, obj.data.get("doc") or "")
@@ -3397,7 +3520,7 @@ class _Lowerer:
         whole = self.expr(whole_node, env)
         if isinstance(key, StrLit):
             if key.value == "name" and whole.op == "obj":
-                return _lit(t, self.model.objects[whole.args[0]].name)
+                return _lit(t, _own_name(self.model.objects[whole.args[0]]))
             if key.value == "doc" and whole.op == "obj":
                 return _lit(t, self.model.objects[whole.args[0]].data.get("doc") or "")
             if whole.op == "obj" and key.value not in ("name",):

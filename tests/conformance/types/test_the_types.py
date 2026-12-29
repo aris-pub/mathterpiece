@@ -47,7 +47,7 @@ class TestTheTypes:
     def test_a_slider_is_not_a_listener_of_a_kind(self):
         compile_error(
             "(scene s (circle c (r 1))) (slider sl c.r (from 0) (to 3))"
-            " (func f ((on-click l)) 1) (real v (f sl))"
+            " (func f ((on-click l)) 1) (readout v f'{(f sl)}')"
         )
 
     @pytest.mark.parametrize(

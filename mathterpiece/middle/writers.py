@@ -896,24 +896,19 @@ class _Writers:
 
     def group_reads(self, node: Form, key: int) -> None:
         """Rule self-reference, items 3 and 4: inside a group, nothing reads the whole group: an
-        attribute of all the members, or a member chosen by an index known only while drawing."""
+        attribute of all the members, or a member chosen by an index known only while drawing. A
+        read of the number of members, and of a member chosen by its name or by a known index, is
+        none."""
         members = set()
         for x in node.items[2:]:
             if isinstance(x, Form) and len(x.items) > 1 and isinstance(x.items[1], Def):
                 members.add(x.items[1].text)
         for x in node.items[2:]:
             label = _label(x)
-            if label in ("clip", "defaults") and isinstance(x, Form):
-                for n in _walk(x):
-                    if isinstance(n, Ref) and n.decl == key:
-                        # Rule self-reference: the clip and the defaults never read the collection.
-                        self.fail(
-                            f"the {label} of a collection may not read the collection",
-                            n,
-                            rules=("self-reference",),
-                        )
-            if label in GROUP_OWN or not isinstance(x, Form):
+            if label in GROUP_OWN - {"clip", "defaults"} or not isinstance(x, Form):
                 continue
+            part_of_group = label in ("clip", "defaults")
+            whole = f"the {label} of a collection" if part_of_group else "a member of a group"
             # g.members.length, the number of the members, is known when compiling, except in
             # the count or the list of a foreach, which makes the members.
             making = {
@@ -922,36 +917,40 @@ class _Writers:
                 if _label(f) == "foreach" and len(f.items) > 2
                 for m in _walk(f.items[2])
             }
-            counted = {
-                id(n.items[1])
-                for n in _walk(x)
-                if _label(n) == "."
-                and len(n.items) == 3
-                and isinstance(n.items[2], StrLit)
-                and n.items[2].value == "length"
-                and id(n) not in making
-            }
+            allowed = set()
             for n in _walk(x):
-                if id(n) in counted:
+                if _label(n) != "." or len(n.items) != 3:
                     continue
+                part = n.items[2]
+                if isinstance(part, StrLit):
+                    if part.value == "length" and id(n) not in making:
+                        allowed.add(id(n.items[1]))
+                elif _known(part) is not None or self.known_after_expand(part):
+                    allowed.add(id(n.items[1]))
+            inside = set()
+            for n in _walk(x):
                 if _label(n) != "." or len(n.items) != 3 or not isinstance(n.items[1], Ref):
                     continue
                 if n.items[1].decl != key:
                     continue
+                inside.add(id(n.items[1]))
                 part = n.items[2]
                 if isinstance(part, StrLit):
-                    if part.value not in members and part.value not in GROUP_ATTRIBUTES:
+                    counted = part.value == "members" and id(n) in allowed
+                    named = part.value in members or part.value in GROUP_ATTRIBUTES
+                    if not counted and not named:
                         self.fail(
-                            "a member of a group may not read the whole group",
-                            n,
-                            rules=("self-reference",),
+                            f"{whole} may not read the whole group", n, rules=("self-reference",)
                         )
-                elif _known(part) is None and not self.known_after_expand(part):
+                elif id(n.items[1]) not in allowed:
                     self.fail(
-                        "a member of a group may not read a member chosen while drawing",
+                        f"{whole} may not read a member chosen while drawing",
                         n,
                         rules=("self-reference",),
                     )
+            for n in _walk(x) if part_of_group else ():
+                if isinstance(n, Ref) and n.decl == key and id(n) not in inside:
+                    self.fail(f"{whole} may not read the collection", n, rules=("self-reference",))
 
     def index_known(self, node: Node) -> bool:
         """Whether an index is known when compiling, in each copy and for each argument of an
@@ -2276,6 +2275,8 @@ class _Writers:
         if copies != [node]:
             return [c for x in copies for c in self.target(x, at, stand_in, args)]
         node = self.part_of_pos(node, args)
+        if self.prover is not None:
+            node = self.prover.through_const(node)
         for key in self.keys_read(node):
             if self.decls[key].kind == "variable":
                 self.free(("v", key), "this variable", node, stand_in)
@@ -2308,7 +2309,8 @@ class _Writers:
                 )
             if isinstance(part, StrLit):
                 self.no_const_part(args.get(getattr(whole, "decl", None), whole), part)
-            if self.drawn_whole(whole):
+            held = self.prover is not None and self.prover.variable_object(whole)
+            if held or self.drawn_whole(whole):
                 self.fail(
                     "an object whose attribute is written to must be known when compiling",
                     whole,
@@ -2849,6 +2851,10 @@ class _Writers:
         out = {(c, None) for c in self.copy_containers(node)}
         if isinstance(node, Ref):
             out |= {(c, None) for c in self.containers_read(node)}
+            value = self.prover.let_values.get(node.decl) if self.prover is not None else None
+            if value is not None:
+                # The name of a let reads what its value reads.
+                out |= self.read_by(value, bound, calls)
         for x in node.items if isinstance(node, Form) else ():
             out |= self.read_by(x, bound, calls)
         return out

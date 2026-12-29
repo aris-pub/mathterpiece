@@ -8,12 +8,6 @@ rule = pytest.mark.rule
 near = pytest.approx
 
 
-def fault(reason: str):
-    """A test of a claim that the code breaks today. It may fail at its assertion only."""
-    raises = (AssertionError, pytest.fail.Exception)
-    return pytest.mark.xfail(strict=True, raises=raises, reason=f"FAULT {reason}")
-
-
 def move(target: str, to: str, duration: float = 1) -> str:
     return f"(move {target} (to {to}) (duration {duration}))"
 

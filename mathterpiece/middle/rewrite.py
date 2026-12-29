@@ -57,8 +57,9 @@ RANDOM_FUNCTIONS = frozenset({"rand", "rand-int", "choice", "shuffled"})
 DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "shift-y": "y"}
 
 
-def rewrite(forms: tuple[Node, ...]) -> tuple[Node, ...]:
-    """The core forms that the forms of a source mean."""
+def rewrite(forms: tuple[Node, ...], built=()) -> tuple[Node, ...]:
+    """The core forms that the forms of a source mean. built has the names that the prove step found
+    for declarations by a string, any of which may be a type."""
     docs = [f for f in forms if _head(f) == "doc"]
     if len(docs) > 1:
         raise CompileError(
@@ -74,7 +75,7 @@ def rewrite(forms: tuple[Node, ...]) -> tuple[Node, ...]:
         )
     # The .mtpc holds the docstrings of declarations only (Rule mtpc-entries).
     forms = tuple(f for f in forms if _head(f) != "doc")
-    r = _Rewriter(forms)
+    r = _Rewriter(forms, built)
     for form in forms:
         for node in _walk(form):
             if _head(node) == "const" and len(node.items) == 1:
@@ -134,8 +135,10 @@ def _walk(node: Node) -> Iterator[Node]:
 
 
 class _Rewriter:
-    def __init__(self, forms: tuple[Node, ...]):
-        self.types = set(BUILTIN_TYPES)
+    def __init__(self, forms: tuple[Node, ...], built=()):
+        self.types = {*BUILTIN_TYPES, *built}
+        # Whether a type takes its name from a string, which only the prove step finds.
+        self.builds_types = False
         self.used: set[str] = set()
         for form in forms:
             for node in _walk(form):
@@ -143,6 +146,8 @@ class _Rewriter:
                     declared = _plain(node.items[1])
                     if declared:
                         self.types.add(declared)
+                    elif _head(node) == "type" and _head(node.items[1]) == "name":
+                        self.builds_types = True
                 if isinstance(node, Name):
                     self.used.update(p for p in node.parts if isinstance(p, str))
 
@@ -152,7 +157,8 @@ class _Rewriter:
         if not isinstance(node, Form):
             return node
         items = tuple(self.const_variables(x) for x in node.items)
-        k = 2
+        # (var N T X) has its type after its name.
+        k = 3 if _head(node) == "var" else 2
         while k < len(items) and self.is_condition(items[k]):
             k += 1
         if (
@@ -160,7 +166,7 @@ class _Rewriter:
             and _head(items[k]) == "const"
             and len(items[k].items) == 2
             and (isinstance(items[1], Name) or _head(items[1]) == "name")
-            and self.is_type(items[0])
+            and (k == 3 and _head(node) == "var" or self.is_type(items[0]))
         ):
             mark = Form((_name("const", items[k].pos),), items[k].pos)
             items = (*items[:k], items[k].items[1], *items[k + 1 :], mark)
@@ -176,7 +182,8 @@ class _Rewriter:
             return True
         if isinstance(head, Name) and isinstance(head.parts[0], str):
             text = head.parts[0]
-            return text in VALUE_TYPES or text in self.types - BUILTIN_TYPES
+            built = self.builds_types and text not in BUILTIN_TYPES
+            return text in VALUE_TYPES or text in self.types - BUILTIN_TYPES or built
         return False
 
     def unused_name(self, pos: Pos) -> Name:
