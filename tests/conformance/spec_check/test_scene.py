@@ -7,8 +7,8 @@ import pytest
 from mathterpiece.errors import CompileError
 
 from ..live import live
-from ..support import compile_error
-from ._shared import fault, near, rule
+from ..support import accepted, compile_error
+from ._shared import near, rule
 
 RED, BLUE, GREEN = "#ff0000ff", "#0000ffff", "#00ff00ff"
 HALF = sqrt(0.5)
@@ -152,26 +152,18 @@ class TestExistsWhen:
         assert page["there"] is True
 
 
-@rule("spreads", "positions")
+@rule("spreads", "positions", "movements-at-once", "self-reference")
 class TestSpreads:
     def test_a_member_that_does_not_exist_and_one_without_the_attribute(self):
         page = live("""(bool t false) (scene s (group g (circle|none a) (exists-when a t)
           (rect_) (group h (circle_ (r 2)) (line_)))) (list[real|none|list[real|none]] v g.r)""")
         assert page["v"] == [None, None, [2, None]]
 
-    @fault(
-        "figures-17: the x and the pos of a line are none in a spread over the line and a circle, "
-        "in a list whose type has no none"
-    )
     def test_positions_with_the_frame_of_the_group(self):
         page = live("""(scene s (group g (shift [10 0]) (circle a (x 1)) (line l (to [4 0]))))
         (list[point] v g.pos) (list[real] w g.x)""")
         assert page.values("v", "w") == [[[11, 0], [12, 0]], [11, 12]]
 
-    @fault(
-        "figures-13: a movement to the x, the y or the pos of a group is refused, since a list is "
-        "expected in place of one value"
-    )
     @pytest.mark.parametrize(
         "members, target, value",
         [
@@ -186,10 +178,6 @@ class TestSpreads:
         page.press("go")
         assert page.values("a.x", "b.x") == [3, 3]
 
-    @fault(
-        "figures-14: a spread is refused, as an unknown name, when the attribute is the x or the "
-        "pos of shapes that have only points, or the value or the face of a text"
-    )
     @pytest.mark.parametrize(
         "members, attribute, type_, value",
         [
@@ -198,11 +186,31 @@ class TestSpreads:
             ("(triangle a) (polygon b)", "y", "real", [near(1 / 3), 0]),
             ("(text a 'one') (text b 'two')", "value", "string", ["one", "two"]),
             ("(text a 'one' (face f))", "face", "font", ["f"]),
+            ("(m a (x 3)) (line b)", "pos", "point", [[3, 0], [0.5, 0]]),
+            ("(group h (line a)) (circle b (x 1))", "x", "real|list[real]", [[0.5], 1]),
+            ("(text a 'one') (circle b)", "value", "string|none", ["one", None]),
         ],
     )
     def test_an_attribute_that_members_have(self, members, attribute, type_, value):
-        page = runs(f"(font f) (scene s (group g {members})) (list[{type_}] v g.{attribute})")
+        before = "(motif m () (circle p (x 1))) (font f)"
+        page = runs(f"{before} (scene s (group g {members})) (list[{type_}] v g.{attribute})")
         assert page["v"] == value
+
+    def test_the_containers_of_a_position(self):
+        group = "(scene s (group g (circle a) (line l (from [0 0])))) "
+        two = "(button go (at-once (jump g.{} {}) (jump {} 1)))"
+        for first, value, second in (
+            ("x", "2", "a.x"),
+            ("x", "2", "l.from.x"),
+            ("pos", "[2 2]", "l.y"),
+            ("pos", "[2 2]", "a.y"),
+        ):
+            compile_error(group + two.format(first, value, second))
+        for second in ("a.y", "l.from.y", "a.shift-x"):
+            accepted(group + two.format("x", "2", second))
+
+    def test_a_member_does_not_read_the_position_of_each_member(self):
+        compile_error("(scene s (group g (circle a) (circle b (r (abs g.x[0])))))")
 
 
 @rule("collection-defaults", "default-attributes")
@@ -274,7 +282,7 @@ class TestABoundDefault:
         assert page["o.q.opacity"] == 0
 
 
-@rule("motif-shapes", "dot-name-part")
+@rule("motif-shapes", "dot-name-part", "writable-targets", "movements-at-once")
 class TestMotifShapes:
     MOTIF = """(motif m ((nonneg size 1)) (circle p (r size)) (real twice (* 2 size))
       (group mg (rect u (width 3)))) (scene s (group g (m d) (m e (size 4)))) """
@@ -283,15 +291,12 @@ class TestMotifShapes:
         page = live(self.MOTIF + "(list[real] v g.size) (list[real] w g.twice)")
         assert page.values("v", "w") == [[1, 4], [2, 8]]
 
-    @fault(
-        "figures-15: a group in the body of a motif has none of its members and spreads when it "
-        "is read or written from outside the motif"
-    )
     @pytest.mark.parametrize(
         "src",
         [
             "(real v d.mg.u.width) (button go (jump d.mg.u.width 5))",
             "(real v d.mg.width[0]) (button go (jump d.mg.width 5))",
+            "(real v d.mg[0].width) (button go (jump d.mg.width 5))",
         ],
     )
     def test_a_member_of_a_group_of_the_body(self, src):
@@ -299,9 +304,16 @@ class TestMotifShapes:
         page.press("go")
         assert page["v"] == 5
 
-    @fault(
-        "figures-14: a spread is refused, as an unknown name, when the attribute is a shape of "
-        "the body of the motif of each member"
-    )
+    def test_a_group_in_a_group_of_a_motif_in_a_motif(self):
+        src = """(motif m ((nonneg size 1)) (group h (group k (circle c (r size)))) (circle p))
+        (motif n () (m i (size 5)) (m j)) (scene s (n q)) """
+        reads = "(real v q.i.h.k.c.r) (list[list[real]] w q.i.h.r) (point at q.j.h.k.c.pos)"
+        page = live(src + reads + "(button go (at-once (jump q.j.h.x 3) (jump q.i.opacity 0)))")
+        page.press("go")
+        assert page.values("v", "w", "at") == [5, [[5]], [3, 0]]
+        compile_error(src + "(button go (jump q.i.h.k.c.r 3))")
+        compile_error(src + "(button go (at-once (jump q.i.h.opacity 0) (jump q.i.opacity 1)))")
+        accepted(src + "(button go (at-once (jump q.i.h.opacity 0) (jump q.j.h.opacity 1)))")
+
     def test_a_spread_over_a_shape_of_the_body(self):
         assert runs(self.MOTIF + "(real v g.p[1].r)")["v"] == 4

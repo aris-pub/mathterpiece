@@ -2016,6 +2016,15 @@ class _Prover:
                         here = m.name == v
                     if here and _group_kind(m.form) in GROUP_KINDS:
                         out.append((m.form, m.env))
+            body = None
+            if not out and isinstance(v, str):
+                # A group of the body of a motif is an attribute of each shape declared with the
+                # motif (Rule motif-shapes).
+                whole = _strip(without_none(self.type_of_node(node.items[1])))
+                body = self.motif_members(whole)
+            for m in body[0] if body is not None else ():
+                if m.name == v and _group_kind(m.form) in GROUP_KINDS:
+                    out.append((m.form, m.env))
             return out
         return []
 
@@ -2202,7 +2211,8 @@ class _Prover:
             # A write to a spread writes to each member (Rule spreads).
             names = {m.name for form, env in found for m in self.members(form, env)[0]}
             own = {a for form, env in found for a in SHAPE_ATTRIBUTES[_group_kind(form)]}
-            return label not in names and label not in own
+            # A group has no position of its own: its x, y and pos are those of its members.
+            return label not in names and (label in SPREAD or label not in own)
         return (
             isinstance(whole, Obj)
             and whole.kind == "motif"
@@ -5289,7 +5299,7 @@ class _Prover:
         that a spread holds none for it (Rule spreads)."""
         kind = self.kind_of.get(owner)
         collection = kind in COLLECTION_ATTRIBUTES
-        return kind in SHAPE_ATTRIBUTES and not collection and label not in _merged(kind)["named"]
+        return kind in SHAPE_ATTRIBUTES and not collection and label not in SHAPE_ATTRIBUTES[kind]
 
     def owner_known(self, owner, label: str, local: frozenset) -> bool:
         members = self.spread_over(owner, label)
@@ -8929,6 +8939,9 @@ def _shape_attributes() -> dict[str, dict[str, Type]]:
             lengths, offset = (signature_type(a["type"]) for a in named["dash"]["args"])
             attrs.update({"dash": lengths, "dash-offset": offset})
         attrs.update({"x": REAL, "y": REAL, "pos": POINT, "name": STRING})
+        if kind == "text":
+            # The VALUE of a text is its attribute value (Rule shape-signatures).
+            attrs["value"] = STRING
         out[kind] = {k: v for k, v in attrs.items() if not _has_letter(v)}
     return out
 

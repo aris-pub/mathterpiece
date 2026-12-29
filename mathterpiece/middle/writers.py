@@ -47,8 +47,7 @@ from mathterpiece.nodes import (
 
 # The attributes of a group itself, which its members may read, and its own named arguments.
 GROUP_ATTRIBUTES = frozenset(
-    """shift shift-x shift-y rotate scale-x scale-y x y pos name length gap align
-    fixed-size""".split()
+    """shift shift-x shift-y rotate scale-x scale-y name length gap align fixed-size""".split()
 )
 # The attributes that stand for two containers each (Rule target-containers): a pos is an x and a
 # y, and a shift a shift-x and a shift-y (docs/spec/data-model.md, the part "Objects").
@@ -83,6 +82,8 @@ SHAPES = frozenset(
 )
 # The shapes whose x, y and pos are worked out from their points (Rule writable-targets).
 POINT_SHAPES = frozenset({"line", "triangle", "polyline", "polygon", "bezier"})
+# The attributes of the shapes of POINT_SHAPES that hold their points.
+POINT_LABELS = ("points", "from", "to", "a", "b", "c", "controls")
 # The attribute of a shape of POINT_SHAPES that holds some of its points as a list.
 LIST_OF_POINTS = {"polyline": "points", "polygon": "points", "bezier": "controls"}
 WRITERS = frozenset(
@@ -2423,9 +2424,6 @@ class _Writers:
                 node,
                 rules=("writable-targets",),
             )
-        labels = _parts(label)
-        if kind in POINT_SHAPES and label in ("x", "y", "pos"):
-            labels = ("points", "from", "to", "a", "b", "c", "controls")
         owners = [(owner, env)]
         if kind in ("group", "row", "column") and label not in GROUP_ATTRIBUTES:
             # A write to a spread writes to that attribute of each shape in the group, which must
@@ -2436,7 +2434,8 @@ class _Writers:
             self.body_targets(one, values, label, node, stand_in)
             out += self.body_containers(one, values, label)
         for one, values in owners:
-            for each in labels:
+            of_points = self.kinds[one] in POINT_SHAPES and label in ("x", "y", "pos")
+            for each in POINT_LABELS if of_points else _parts(label):
                 container = ("a", one, each)
                 name = isinstance(self.nodes[one].items[1], Def) and self.nodes[one].items[1].text
                 what = f"the {each} of {name!r}" if name else f"the {each} of this shape"
