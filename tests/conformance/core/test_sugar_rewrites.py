@@ -298,7 +298,7 @@ class TestADragOfAShapeNamedByAString:
     def test_the_target_of_an_on_pointermove(self, target):
         long = "(on-pointermove (as p) (move @'c-{k}'.pos (to p) (duration 0)))"
         short, written = (
-            mtpc(THREE + f"(canvas v s (foreach k 3 {x}))")
+            mtpc(THREE + f"(foreach k 3 (canvas @'v-{{k}}' s {x}))")
             for x in (f"(on-pointermove {target})", long)
         )
         found = [o for o in short["objects"] if o["kind"] == "on-pointermove"]

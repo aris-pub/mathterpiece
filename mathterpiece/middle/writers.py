@@ -796,6 +796,8 @@ class _Writers:
                     and len(x.items) == 2
                     and isinstance(x.items[0], Name)
                     and label not in ("let", "foreach", "exists-when", "defaults", "like")
+                    # A shape with no arguments, such as (circle c), is a member.
+                    and label not in SHAPES
                 ):
                     if label == "clip":
                         # The shape of a clip has containers of its own, and is no member that takes
@@ -1520,6 +1522,30 @@ class _Writers:
         self.written = written
         return out
 
+    def same_item(self, a: Node, b: Node) -> bool:
+        """Whether two nodes name one item of a list, or one part of an item."""
+        if self.in_list_item(a) != self.in_list_item(b):
+            return False
+        if not self.in_list_item(a):
+            held = self.stands_for(a)
+            return bool(held) and held == self.stands_for(b)
+        key = self.item_key(a)
+        return (
+            key is not None and key == self.item_key(b) and self.same_item(a.items[1], b.items[1])
+        )
+
+    def item_key(self, node: Form) -> int | str | None:
+        """The index by which a node chooses an item of a list or a coordinate of a point, counted
+        from the start when the length of the list is known."""
+        whole, part = node.items[1], node.items[2]
+        key = part.value if isinstance(part, StrLit) else self.prover.known(part)
+        if self.held_kind(whole) == "point":
+            return {"x": 0, "y": 1, 0: 0, 1: 1, -2: 0, -1: 1}.get(key)
+        t = without_none(self.prover.type_of_node(whole))
+        if isinstance(key, int) and key < 0 and isinstance(t, ListT) and t.length is not None:
+            return key + t.length
+        return key if isinstance(key, (int, str)) else None
+
     def in_list_item(self, node: Node) -> bool:
         """Whether a node names an item of a list, or a part of one, such as l[0] or ps[0].x."""
         while _label(node) == "." and len(node.items) == 3:
@@ -2220,7 +2246,8 @@ class _Writers:
                 # The x or the y of a field is a part of the field, as for a variable (Rule
                 # target-containers).
                 return self.target(whole, at, stand_in, args)
-            for form, name in self.terms_of(whole, args):
+            terms = self.terms_of(whole, args)
+            for form, name in terms:
                 given = self.term_value(form, name, part.value)
                 status = self.status_of(given, ()) if given is not None else "free"
                 if status != "free":
@@ -2230,6 +2257,8 @@ class _Writers:
                         node,
                         rules=("writable-targets",),
                     )
+            if terms:
+                return [("term", form.pos, name, part.value) for form, name in terms]
             out = []
             owners = self.owners(whole, args)
             for owner, env in owners:
@@ -2383,7 +2412,13 @@ class _Writers:
         if kind in ("group", "row", "column") and label not in GROUP_ATTRIBUTES:
             # A write to a spread writes to that attribute of each shape in the group, which must
             # be free (Rules spreads and writable-targets).
-            owners += self.shapes_in(self.nodes[owner], env)
+            owners += [
+                (k, e)
+                for k, e in self.shapes_in(self.nodes[owner], env)
+                if self.prover is None
+                or label in ("x", "y", "pos")
+                or not self.prover.member_lacks(k, label)
+            ]
         for one, values in owners:
             self.body_targets(one, values, label, node, stand_in)
         out = []
@@ -2534,13 +2569,21 @@ class _Writers:
                 self.prover.expr(a)
             self.prover.no_drawn_name(a, "the container that a guard limits")
         # An item of a list, and the x or the y of an item, is not a container (Rule
-        # target-containers).
+        # target-containers), so a guard may limit it only when it is the target itself.
         if self.in_list_item(a):
-            self.fail(
-                "a guard compares a container that the writer writes to with a limit",
-                g,
-                rules=("writer-guards",),
-            )
+            if not any(self.same_item(a, t) for t, _ in written):
+                self.fail(
+                    "a guard compares a container that the writer writes to with a limit",
+                    g,
+                    rules=("writer-guards",),
+                )
+            if _same_container({(c, None) for c in self.target(a, a, True)}, self.limit_depends(b)):
+                self.fail(
+                    "the limit of a guard may not depend on the container that it limits",
+                    b,
+                    rules=("writer-guards",),
+                )
+            return
         limited = self.stands_for(a)
         if self.of_points(a):
             # The x and the y of a shape with points are not containers (Rule target-containers),

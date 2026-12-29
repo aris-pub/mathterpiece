@@ -2747,6 +2747,8 @@ class _Prover:
             self.before_scene = before
         try:
             self.object_items(node, kind, nullable, sig_start=start)
+            if kind in ("canvas", "display"):
+                self.one_of_each(node)
         finally:
             if kind == "scene":
                 self.scene_names |= set(self.name_scopes[0]) - before
@@ -7032,44 +7034,44 @@ class _Prover:
             self.fail(f"{what} is a movement, not {_strip(t)}", x, rules=("movement-arguments",))
         return t
 
-    def canvas_listeners(self, node: Form) -> None:
-        """The listeners of a canvas: one on-view (Rule one-on-view), one on-show and one
-        on-hide for each source (Rule one-show-and-hide-per-shape), an on-view and an on-ready
-        each with a movement (Rule view-listener-signatures), and an on-view that ends (Rule
-        on-view-movement)."""
+    def one_of_each(self, node: Form) -> None:
+        """A view has one listener of a kind for each source (Rules listener-signatures and
+        one-show-and-hide-per-shape) and one on-view (Rule one-on-view), counted with each copy
+        of a foreach of its body."""
         seen: set = set()
-        for x in _all_forms(node.items[2:]):
+        body = [x for x in node.items[2:] if _label(x) in ("let", "foreach", *LISTENER_HEADS)]
+        for x in self.body_copies(body):
             kind = _label(x)
-            if kind in MOVING_LISTENERS:
+            if kind in MOVING_LISTENERS or kind in ("on-show", "on-hide"):
                 source = x.items[1] if len(x.items) > 1 else None
                 if source is not None and self.is_movement_node(source):
                     source = None
                 key = (kind, self.source_key(source))
-                if key in seen:
-                    self.fail(
-                        f"the body of one view holds two {kind} listeners with one source",
-                        x,
-                        rules=("listener-signatures",),
-                    )
-                seen.add(key)
-            if kind == "on-view":
-                if "on-view" in seen:
-                    self.fail(
-                        "a canvas has one on-view",
-                        x,
-                        rules=("one-on-view",),
-                    )
-                seen.add("on-view")
-            if kind in ("on-show", "on-hide") and len(x.items) > 1:
-                source = x.items[1]
-                key = (kind, source.decl if isinstance(source, Ref) else id(source))
-                if key in seen:
-                    self.fail(
-                        f"a canvas has one {kind} for each shape",
-                        x,
-                        rules=("one-show-and-hide-per-shape",),
-                    )
-                seen.add(key)
+            elif kind == "on-view":
+                key = (kind, None)
+            else:
+                continue
+            if key in seen and kind == "on-view":
+                self.fail("a canvas has one on-view", x, rules=("one-on-view",))
+            if key in seen and kind in MOVING_LISTENERS:
+                self.fail(
+                    f"the body of one view holds two {kind} listeners with one source",
+                    x,
+                    rules=("listener-signatures",),
+                )
+            if key in seen:
+                self.fail(
+                    f"a canvas has one {kind} for each shape",
+                    x,
+                    rules=("one-show-and-hide-per-shape",),
+                )
+            seen.add(key)
+
+    def canvas_listeners(self, node: Form) -> None:
+        """The listeners of a canvas: an on-view and an on-ready each with a movement (Rule
+        view-listener-signatures), and an on-view that ends (Rule on-view-movement)."""
+        for x in _all_forms(node.items[2:]):
+            kind = _label(x)
             if kind in ("on-view", "on-ready", "on-live", "on-quiet"):
                 movements = [y for y in x.items[1:] if self.is_movement_node(y)]
                 self.no_animation_name(movements)
@@ -7149,16 +7151,42 @@ class _Prover:
                 )
 
     def source_key(self, source: Node | None):
-        """What tells the source of one listener from that of another."""
-        if source is None:
-            return None
+        """What tells the source of one listener from that of another, however each is written: the
+        key of its declaration, after those of the shapes declared with a motif that hold it."""
         while isinstance(source, Ref) and source.decl in self.let_values:
             source = self.let_values[source.decl]
+        if source is None:
+            return None
         if isinstance(source, Ref):
-            return source.decl
-        if _label(source) == "." and isinstance(source.items[2], StrLit):
-            return (self.source_key(source.items[1]), source.items[2].value)
-        return id(source)
+            return ((), source.decl)
+        if isinstance(source, Name) or _label(source) == "name":
+            # The copy of a foreach that is made here is a new node, and the prove step notes the
+            # declaration and the text that a built name spells by the node itself.
+            self.expr(source)
+            spelled = tuple(self.copies_read.get(id(source), (source, ()))[1])
+            return ((), spelled[0] if len(spelled) == 1 else id(source))
+        if _label(source) != "." or len(source.items) != 3:
+            return ((), id(source))
+        whole, k = self.source_key(source.items[1]), self.known(source.items[2])
+        found = self.collections_of(source.items[1])
+        members, exact = self.members(*found[0]) if len(found) == 1 else ([], False)
+        if isinstance(k, str):
+            members = [m for m in members if m.name == k]
+        elif exact and isinstance(k, int) and -len(members) <= k < len(members):
+            members = [members[k]]
+        if len(members) == 1:
+            (m,) = members
+            name = m.form.items[1]
+            if isinstance(name, Def):
+                return (whole[0], name.decl)
+            built = self.built_keys.get(id(m.form))
+            key = (built[1], m.name) if built is not None else (m.form.pos, repr(m.env))
+            return (whole[0], key)
+        read = self.object_read(source)
+        if read is None or len(read[0]) != 1:
+            return (whole, self.known(source.items[2]))
+        around, owner = whole
+        return ((*around, owner) if self.template_of.get(owner) else around, read[0][0])
 
     def is_movement_node(self, x: Node) -> bool:
         if _label(x) in MOVEMENT_HEADS:

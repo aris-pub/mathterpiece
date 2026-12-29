@@ -3,9 +3,10 @@
 import pytest
 
 from mathterpiece.errors import CompileError
+from mathterpiece.middle.compile import compile_source
 
 from ..live import live
-from ..support import compile_error
+from ..support import accepted, compile_error
 
 rule = pytest.mark.rule
 
@@ -121,18 +122,13 @@ class TestGuardLimits:
 
 @rule("writer-guards", "guard-limits")
 class TestTheContainerOfAGuard:
-    @pytest.mark.xfail(
-        strict=True,
-        raises=CompileError,
-        reason="FAULT page-25: a guard on the target of its writer is refused when the target is "
-        "an attribute of a term, or a shape written in another way than in the guard",
-    )
     @pytest.mark.parametrize(
         ("target", "guarded", "read"),
         [
             ("f.t.opacity", "f.t.opacity", "f.t.opacity"),
             ("g[0].opacity", "c.opacity", "c.opacity"),
             ("c.opacity", "g.c.opacity", "c.opacity"),
+            ("g[-1].opacity", "g.c.opacity", "c.opacity"),
         ],
     )
     def test_the_target_of_the_writer(self, target, guarded, read):
@@ -143,17 +139,12 @@ class TestTheContainerOfAGuard:
         page.press("b")
         assert page[read] == 0.5
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=CompileError,
-        reason="FAULT page-26: a guard on the target of its writer is refused when the target is "
-        "an item of a list, or a part of one",
-    )
     @pytest.mark.parametrize(
         ("declared", "target", "held"),
         [
             ("(list[real] v {1 2} (length 2))", "v[0]", [5, 2]),
             ("(list[point] v {[1 2]} (length 1))", "v[0].x", [[5, 2]]),
+            ("(list[real] v {1 2})", "v[-1]", [1, 5]),
         ],
     )
     def test_an_item_of_a_list(self, declared, target, held):
@@ -161,21 +152,86 @@ class TestTheContainerOfAGuard:
         page.press("b")
         assert page["v"] == held
 
-
-@rule("listener-signatures")
-class TestTwoListenersWithOneSource:
-    @pytest.mark.parametrize("other", ["g[0]", "g.c"])
-    @pytest.mark.xfail(
-        strict=True,
-        raises=pytest.fail.Exception,
-        reason="FAULT page-10: two listeners of one kind on one shape are accepted when the shape "
-        "is written in two ways",
+    @pytest.mark.parametrize(
+        ("target", "guard"),
+        [
+            ("v[1]", "(<= v[0] 5)"),
+            ("w[0]", "(<= w[0].x 5)"),
+            ("v[0]", "(<= v[0] (or? v[1] 0))"),
+            ("f.t.opacity", "(<= f.u.opacity 0.5)"),
+            ("f.t.opacity", "(<= f.t.opacity (* 2 f.t.opacity))"),
+            ("g[1].opacity", "(<= c.opacity 0.5)"),
+        ],
     )
-    def test_the_shape_written_in_another_way(self, other):
+    def test_another_container(self, target, guard):
         compile_error(
-            "(real k 0) (scene s (group g (circle c)))"
-            f"(canvas v s (on-click c (jump k 1)) (on-click {other} (jump k 2)))"
+            "(list[real] v {1 2} (length 2)) (list[point] w {[1 2]} (length 1))"
+            r"(formula f $'\term{t}{x} \term{u}{x}') (scene s (group g (circle c) (circle d)))"
+            "(real far 1) (point there [1 1])"
+            f"(button b (jump {target} {'there' if target == 'w[0]' else 'far'}) {guard})"
         )
+
+    def test_two_movements_to_one_attribute_of_a_term(self):
+        with pytest.raises(CompileError) as e:
+            compile_source(
+                r"(formula f $'\term{t}{x}')"
+                "(button b (at-once (jump f.t.opacity 1) (jump f.t.opacity 0)))"
+            )
+        assert "movements-at-once" in e.value.rules
+
+
+@rule("spreads", "none-ends")
+class TestASpreadOverAShapeThatLacksTheAttribute:
+    @pytest.mark.parametrize("rect", ["(rect a)", "(rect a (width 2))"])
+    def test_a_movement_of_the_other_shapes(self, rect):
+        page = live(
+            f"(scene s (group h {rect} (circle c (r 2)))) (button b (move h.r (to 3) (duration 1)))"
+        )
+        page.press("b")
+        page.wait(0.5)
+        assert page["c.r"] == pytest.approx(2.5)
+
+
+@rule("listener-signatures", "one-show-and-hide-per-shape", "one-on-view")
+class TestTwoListenersWithOneSource:
+    SHAPES = (
+        r"(real k 0) (formula f $'\term{t}{x} \term{u}{x}') (motif m () (circle a) (circle b))"
+        "(scene s (group g (circle c) (circle d)) (m m1) (m m2) (foreach i 2 (circle @'e-{i}')))"
+        "(animation show ((shape who))"
+        " (at-once (move who.drawn (to 1)) (move who.opacity (to 1))))"
+    )
+
+    @pytest.mark.parametrize(
+        "view",
+        [
+            "(canvas v s (on-click c (jump k 1)) (on-click g[0] (jump k 2)))",
+            "(canvas v s (on-click c (jump k 1)) (on-click g.c (jump k 2)))",
+            "(canvas v s (on-click c (jump k 1)) (on-click s[0][-2] (jump k 2)))",
+            "(canvas v s (on-click c (jump k 1)) (let ((x c)) (on-click x (jump k 2))))",
+            "(canvas v s (on-click d (jump k 1)) (foreach i 2 (on-click g[i] (jump k 2))))",
+            "(canvas v s (on-click d (jump k 1)) (foreach x g.members (on-click x (jump k 2))))",
+            "(canvas v s (on-click e-1 (jump k 1)) (foreach i 2 (on-click @'e-{i}' (jump k 2))))",
+            "(canvas v s (foreach i 2 (on-click c (jump k i))))",
+            "(canvas v s (foreach i 2 (on-view (jump k i))))",
+            "(canvas v s (on-show c (show c)) (on-show g[0] (show c)))",
+            "(display v f (on-click f.t (jump k 1)) (on-click f.t (jump k 2)))",
+        ],
+    )
+    def test_the_source_written_in_another_way(self, view):
+        compile_error(f"{self.SHAPES} {view}")
+
+    @pytest.mark.parametrize(
+        "view",
+        [
+            "(canvas v s (on-click c (jump k 1)) (on-click g[1] (jump k 2)))",
+            "(canvas v s (on-click c (jump k 1)) (on-release g[0] (jump k 2)))",
+            "(canvas v s (foreach i 2 (on-click g[i] (jump k i)) (on-click @'e-{i}' (jump k i))))",
+            "(canvas v s (on-click m1.a (jump k 1)) (on-click m2.a (jump k 2)))",
+            "(display v f (on-click f.t (jump k 1)) (on-click f.u (jump k 2)))",
+        ],
+    )
+    def test_two_sources(self, view):
+        accepted(f"{self.SHAPES} {view}")
 
 
 @rule("dependencies", "stale-containers", "recompute-on-read")

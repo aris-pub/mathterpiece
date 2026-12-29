@@ -89,10 +89,10 @@ class TestTheCopiesOfAForeachThatMayNotExist:
         page.click("b")
         assert page["k"] == 1
 
-    @pytest.mark.parametrize("kind", ["on-ready", "on-live", "on-click a"])
+    @pytest.mark.parametrize("kind", ["on-ready", "on-live", "on-click s[i]"])
     def test_the_entry_of_a_listener_has_an_exists(self, kind):
         doc = raw_mtpc(
-            "(int n 1 (>= 0) (<= 2)) (int k 0) (scene s (circle a))"
+            "(int n 1 (>= 0) (<= 2)) (int k 0) (scene s (circle a) (circle b))"
             f"(canvas v s (foreach i n ({kind} (jump k i))))"
         )
         made = [o for o in doc["objects"] if o["kind"] == kind.split()[0]]

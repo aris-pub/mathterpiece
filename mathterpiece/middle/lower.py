@@ -2233,6 +2233,10 @@ class _Lowerer:
             if axis is not None and len(inner) == 2 and inner[1] == "shift":
                 # The x of the shift is shift-x, and its y is shift-y.
                 return (inner[0], f"shift-{axis}")
+            held = new.without_none(self.prover.type_of_node(node.items[1]))
+            if isinstance(key, int) and key < 0 and getattr(held, "length", None) is not None:
+                # A guard and the target that it limits name an item by one index.
+                key += held.length
             item = self.item_target(inner, key)
             if item is not None:
                 return item

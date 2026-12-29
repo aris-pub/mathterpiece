@@ -64,9 +64,9 @@ class TestListenersInViews:
 
     def test_a_listener_in_a_let_or_a_foreach_of_the_body_of_a_view(self):
         accepted(
-            "(scene s (circle c (r 1)))"
+            "(scene s (circle c (r 1)) (circle d (r 1)))"
             " (canvas v s (let ((i 2)) (on-click c (move c.r (to i)))))"
-            " (canvas w s (foreach i 2 (on-click c (move c.r (to i)))))"
+            " (canvas w s (foreach i 2 (on-click s[i] (move c.r (to i)))))"
         )
 
     @pytest.mark.parametrize(
