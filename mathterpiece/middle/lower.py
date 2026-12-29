@@ -50,6 +50,7 @@ from mathterpiece.middle.prove import (
 )
 from mathterpiece.middle.resolve import NO_NAME, Decl, Def, Ref, Resolved, _before, _merged
 from mathterpiece.middle.signatures import SIGNATURES
+from mathterpiece.middle.sites import Sites
 from mathterpiece.middle.writers import SELECTS, holds_guards, holds_options
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
 from mathterpiece.model import (
@@ -430,7 +431,7 @@ class _Lowerer:
             for f in _nested(forms):
                 if isinstance(f, Form) and len(f.items) > 1 and isinstance(f.items[1], Def):
                     self.file_of[f.items[1].decl] = stem
-        self.sites = 0
+        self.sites = Sites()
         self.exists_conditions: dict[int, Node] = {}
         self.later_exists: set = set()
         for forms in (*resolved.imported, resolved.forms):
@@ -525,6 +526,7 @@ class _Lowerer:
         self.prefix = ""
         for f in self.resolved.forms:
             self.item(f, None)
+        self.sites.settle(self.resolved)
         self.mark_folded()
         self.mark_unused()
         for key, attrs in self.prover.interfaces.items():
@@ -797,12 +799,11 @@ class _Lowerer:
             ):
                 # A list of objects known when compiling, as the members of a group: one copy for
                 # each object, which names it (Rule foreach-copies).
-                for item in listed.args:
+                for k, item in enumerate(listed.args):
                     saved = self.base_env
                     self.base_env = {**saved, name.decl: item}
                     try:
-                        for x in node.items[3:]:
-                            self.item(self.instantiate(x), parent, defaults)
+                        self.copy_items(node, k, parent, defaults)
                     finally:
                         self.base_env = saved
                 return
@@ -817,8 +818,7 @@ class _Lowerer:
                     saved = self.base_env
                     self.base_env = {**saved, name.decl: self.expr(item, {})}
                     try:
-                        for x in node.items[3:]:
-                            self.item(self.instantiate(x), parent, defaults)
+                        self.copy_items(node, k, parent, defaults)
                     finally:
                         self.base_env = saved
                 return
@@ -837,11 +837,16 @@ class _Lowerer:
         for k, v in enumerate(items):
             self.values[name.decl] = v
             first = len(self.model.objects)
-            for x in node.items[3:]:
-                self.item(self.instantiate(x), parent, defaults)
+            self.copy_items(node, k, parent, defaults)
             if bound is not None:
                 self.exists_below(first, k, bound, parent)
         self.values.pop(name.decl, None)
+
+    def copy_items(self, node: Form, k: int, parent: int | None, defaults: dict | None) -> None:
+        """The items of copy k of a foreach."""
+        with self.sites.copy(node, k):
+            for x in node.items[3:]:
+                self.item(self.instantiate(x), parent, defaults)
 
     def bounded_list(self, node: Form, parent: int | None, defaults: dict | None) -> None:
         """A foreach over a list whose length is known only while drawing: as many copies as the
@@ -864,8 +869,7 @@ class _Lowerer:
                 item = Form((Name((".",), node.pos), listed, IntLit(k, node.pos)), node.pos)
                 self.base_env = {**saved, name.decl: self.expr(item, {})}
             try:
-                for x in node.items[3:]:
-                    self.item(self.instantiate(x), parent, defaults)
+                self.copy_items(node, k, parent, defaults)
             finally:
                 self.base_env = saved
             self.exists_below(first, k, count, parent)
@@ -1841,15 +1845,16 @@ class _Lowerer:
             if listed.op != "list":
                 return
             copies = [("expr", e) for e in listed.args]
-        for how, v in copies:
+        for k, (how, v) in enumerate(copies):
             saved = (self.base_env, dict(self.values))
             if how == "value":
                 self.values[name.decl] = v
             else:
                 self.base_env = {**self.base_env, name.decl: v}
             try:
-                for y in x.items[3:]:
-                    self.view_item(self.instantiate(y), view)
+                with self.sites.copy(x, k):
+                    for y in x.items[3:]:
+                        self.view_item(self.instantiate(y), view)
             finally:
                 self.base_env, self.values = saved
 
@@ -2238,7 +2243,8 @@ class _Lowerer:
         ):
             body, inner = self.animation_body(node, env)
             name = self.qualified(node.items[0])
-            return self.movement(body, inner, (*of, name)) if body is not None else ("none",)
+            with self.sites.copy(node):
+                return self.movement(body, inner, (*of, name)) if body is not None else ("none",)
         if self.gives_movement(node):
             # A call of a function is its body with each parameter replaced by its argument, as a
             # use of an animation, but the movement has no class of its own.
@@ -2328,7 +2334,7 @@ class _Lowerer:
                 return []
             copies = [("expr", e) for e in listed.args]
         out = []
-        for how, v in copies:
+        for k, (how, v) in enumerate(copies):
             inner = dict(env)
             saved = dict(self.values)
             if how == "value":
@@ -2336,11 +2342,12 @@ class _Lowerer:
             else:
                 inner[name.decl] = v
             try:
-                for x in node.items[3:]:
-                    if _label(x) == "foreach":
-                        out += self.movement_copies(self.instantiate(x), inner, make)
-                    elif _label(x) != "doc":
-                        out.append(make(self.instantiate(x), inner))
+                with self.sites.copy(node, k):
+                    for x in node.items[3:]:
+                        if _label(x) == "foreach":
+                            out += self.movement_copies(self.instantiate(x), inner, make)
+                        elif _label(x) != "doc":
+                            out.append(make(self.instantiate(x), inner))
             finally:
                 self.values = saved
         return out
@@ -2674,18 +2681,19 @@ class _Lowerer:
         self.prefix = f"{saved[0]}{obj.name}." if obj.name else saved[0]
         self.base_env = {**saved[1], **env}
         try:
-            for x in motif.items[3:]:
-                if _label(x) in ("as", "doc"):
-                    continue
-                if (
-                    isinstance(x, Form)
-                    and len(x.items) > 1
-                    and isinstance(x.items[1], Def)
-                    and self.resolved.decls[x.items[1].decl].kind == "variable"
-                ):
-                    self.body_variable(x, i)
-                    continue
-                self.item(x, i, defaults)
+            with self.sites.copy(node):
+                for x in motif.items[3:]:
+                    if _label(x) in ("as", "doc"):
+                        continue
+                    if (
+                        isinstance(x, Form)
+                        and len(x.items) > 1
+                        and isinstance(x.items[1], Def)
+                        and self.resolved.decls[x.items[1].decl].kind == "variable"
+                    ):
+                        self.body_variable(x, i)
+                        continue
+                    self.item(x, i, defaults)
         finally:
             self.prefix, self.base_env = saved
             self.values = saved_values
@@ -2810,7 +2818,8 @@ class _Lowerer:
         form, prefix = self.lazy.pop(key)
         saved, self.prefix = self.prefix, prefix
         try:
-            self.item(form, None)
+            with self.sites.outside():
+                self.item(form, None)
         finally:
             self.prefix = saved
         if key in self.ids:
@@ -2842,7 +2851,7 @@ class _Lowerer:
         if name == "next-seed":
             s = self.expr(args[0], env)
             return Expr("next-seed", RAND_SEED, (s,))
-        site, self.sites = self.sites, self.sites + 1
+        site = self.sites.of(node)
         parts = [self.expr(x, env) for x in args]
         op = {"rand": "rand", "rand-int": "rand-int", "choice": "pick", "shuffled": "shuffle"}[name]
         return Expr(op, t, (site, seed, *parts))

@@ -8,6 +8,7 @@ from mathterpiece.middle.prove import prover
 from mathterpiece.middle.reads import check_reads
 from mathterpiece.middle.resolve import resolve
 from mathterpiece.middle.rewrite import rewrite
+from mathterpiece.middle.sites import number_places
 from mathterpiece.middle.writers import check as check_writers
 from mathterpiece.model import Model
 from mathterpiece.parse import parse
@@ -21,6 +22,7 @@ def prove_forms(forms: tuple, path: Path | None = None) -> tuple:
     """The rewrite and prove steps, which reject a source or pass it on (Rule
     step-rejects-or-passes)."""
     resolved = resolve(rewrite(forms), path=path)
+    number_places(resolved)
     p = prover(resolved)
     written = check_writers(resolved, p)
     return resolved, p, written

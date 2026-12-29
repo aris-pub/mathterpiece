@@ -51,8 +51,8 @@
   (group mark (fixed-size true) (defaults (stroke (or? stroke ink)) (stroke-width 1.5) (fill none))
     ; The arc is counterclockwise, so its end is ahead of its start, as at 370 for 350 to 10.
     (arc|none turn (r r) (from from)
-        (to (let ((turn (- to from))) (+ from (if (<= 0 turn) (if (<= turn 360) turn (mod turn 360))
-                                                (mod turn 360))))))
+        (to (let ((ahead (- to from))) (+ from (if (<= 0 ahead) (if (<= ahead 360) ahead (mod ahead 360))
+                                                 (mod ahead 360))))))
     (exists-when turn (!= (mod (- to from) 360) 90))
     (polyline|none corner
         (points {(polar (* 0.7 r) from) (+ (polar (* 0.7 r) from) (polar (* 0.7 r) to))

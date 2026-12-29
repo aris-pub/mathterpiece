@@ -436,7 +436,6 @@ class TestSites:
     def test_the_site_after_other_calls(self, first, site):
         assert site_of(f"{first} (real v (rand))", "v") == site
 
-    @fault(18, "a random call in a part that is known not to run has no site")
     @pytest.mark.parametrize(
         "first",
         [
@@ -451,12 +450,50 @@ class TestSites:
     def test_a_call_that_is_not_evaluated_has_a_site(self, first):
         assert site_of(f"{first} (real v (rand))", "v") == 1
 
-    @fault(18, "a random call in a copy of a foreach that is known not to run has no site")
     def test_each_copy_of_a_foreach_has_the_site(self):
         src = "(foreach i 2 (real @'w-{i}' (if (= i 0) (rand) 5))) (real v (rand))"
         assert site_of(src, "v") == 2
 
-    @fault(19, "the calls in a pos have sites after those of the attributes that follow it")
+    @pytest.mark.parametrize(
+        "src, names",
+        [
+            ("(scene s (circle a (x (rand)) (r (rand))))", ["a.x", "a.r"]),
+            (
+                "(scene s (circle a (r (rand))) (circle b (like a) (x (rand))))",
+                ["a.r", "b.x", "b.r"],
+            ),
+            (
+                r"(formula f $'\term{a}{x}' (real w (rand)) (term a (opacity (rand))))",
+                ["f.w", "f.a.opacity"],
+            ),
+            (
+                "(motif m ((real k 1)) (foreach i 2 (circle @'c-{i}' (r (rand)))))"
+                "(scene s (foreach j 2 (m @'a-{j}' (k (rand)))))",
+                ["a-0.k", "a-0.c-0.r", "a-0.c-1.r", "a-1.k", "a-1.c-0.r", "a-1.c-1.r"],
+            ),
+        ],
+    )
+    def test_the_order_of_the_source(self, src, names):
+        assert [site_of(src, name) for name in names] == list(range(len(names)))
+
+    def test_the_condition_of_an_exists_when_is_in_its_place(self):
+        src = (
+            "(scene s (circle|none a (r (rand))) (circle b (r (rand)))"
+            " (exists-when a (> (rand) 0.0))) (real v (rand))"
+        )
+        assert [site_of(src, name) for name in ("a.r", "b.r", "v")] == [0, 1, 3]
+
+    def test_the_calls_of_an_imported_file_are_in_the_place_of_the_import(self, tmp_path):
+        text = "(import rand rand) (real p const@(rand)) (motif m () (circle c (r (rand))))"
+        (tmp_path / "file.mtp").write_text(text)
+        page = live(
+            "(import rand rand) (rand-seed s 1) (real a (rand)) (import file) (real b (rand))"
+            "(scene d (file.m k))",
+            tmp_path / "main.mtp",
+        )
+        # The calls of the file use the seed of the file rand, which starts at 0.
+        assert page.values("a", "b", "k.c.r") == [float(u(1, 0)), float(u(1, 2)), float(u(0, 3))]
+
     def test_a_pos_before_a_radius(self):
         src = "(scene s (circle a (pos [(rand) (rand)]) (r (rand))))"
         assert [site_of(src, name) for name in ("a.x", "a.y", "a.r")] == [0, 1, 2]
