@@ -282,7 +282,8 @@ class TestConditionsTogether:
             ("(foreach i 3 (real @'k-{i}' 5 (>= i)))", "k-1", 5),
             ("(foreach i 3 (list[int] @'k-{i}' (range 0 i) (length i)))", "k-2", [0, 1]),
             (
-                "(motif m ((int n const@2 (>= 1))) (circle c) (real q const@1 (<= n))) (scene s (m a))",
+                "(motif m ((int n const@2 (>= 1))) (circle c) (real q const@1 (<= n)))"
+                " (scene s (m a))",
                 "a.q",
                 1,
             ),

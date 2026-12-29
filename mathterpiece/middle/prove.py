@@ -2755,7 +2755,7 @@ class _Prover:
         ):
             return "func"
         if len(node.items) > 1 and isinstance(node.items[1], Def):
-            if self.is_type_node(head):
+            if self.is_type_node(head) or isinstance(head, Ref) and head.decl in self.interfaces:
                 return "variable"
             return "shape"
         return None
