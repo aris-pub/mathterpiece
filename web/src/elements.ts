@@ -20,13 +20,15 @@ import {
   parseNumber,
   pressedThumb,
   snap,
+  standing,
   stepFrom,
+  sumOf,
   tickValues,
   tidy,
   toggledList,
   valueAt,
 } from "./jumpers.ts";
-import { toReal } from "./exact.ts";
+import { type Exact, isBig, toReal } from "./exact.ts";
 import { Runtime, cssVariable, literal, show } from "./runtime.ts";
 import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
@@ -648,7 +650,7 @@ export class MtpCanvas extends MtpPart {
       if (svg.style.touchAction !== action) svg.style.touchAction = action;
       const shownBy = (k: number) => toggles.shownBy(k);
       if (fitting && !sized) {
-        fitted ??= fitBox(rt, canvas);
+        fitted = fitBox(rt, canvas);
         const width = svg.getBoundingClientRect?.().width ?? 0;
         if (width > 0) {
           // Drawn first with each text at its position, so that the texts are on the page to
@@ -814,7 +816,15 @@ export class MtpCanvas extends MtpPart {
       pressed = touch ? targetOf(event) : hitOf(event);
       held = touch && pressed !== null && reaches(pressed);
       if (held && event.target !== svg) (event.target as Element).addEventListener("touchstart", hold, { passive: false, once: true });
-      follow(event, pressed);
+      if (touch) {
+        // A finger comes onto the shape with its press.
+        follow(event, pressed);
+      } else {
+        // A press of the mouse is no motion, so it triggers no on-pointermove (Rule
+        // listener-triggers), and it is not a tap, so it ends the selection (Rule drag-by-taps).
+        play(event, pointer.onto(pressed));
+        deselect();
+      }
       if (touch && event.isPrimary) {
         press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: toScene(event), moved: false };
       }
@@ -1842,19 +1852,17 @@ function valuesOf(rt: Runtime, target: Target[]): unknown[] {
 }
 
 /** The numbers held by the containers of a target. */
-function numbersOf(rt: Runtime, target: Target[]): number[] {
-  return valuesOf(rt, target)
-    .map(toReal)
-    .filter((v): v is number => typeof v === "number");
+function numbersOf(rt: Runtime, target: Target[]): Exact[] {
+  return valuesOf(rt, target).filter((v): v is Exact => typeof v === "number" || isBig(v));
 }
 
 /** The number that every container of a target holds, or null while they hold different numbers
  * (docs/spec/controls.md, rules slider-and-dial and number-field). Gives the fallback when no
  * container holds a number. */
-function sharedNumber(rt: Runtime, target: Target[], fallback: number): number | null {
+function sharedNumber(rt: Runtime, target: Target[], fallback: number): Exact | null {
   const values = numbersOf(rt, target);
   if (values.length === 0) return fallback;
-  return values.every((v) => v === values[0]) ? values[0]! : null;
+  return values.every((v) => equal(v, values[0])) ? values[0]! : null;
 }
 
 /** Stands for the value of a target whose containers hold different values. */
@@ -1931,6 +1939,9 @@ function refuse(box: HTMLElement, live: HTMLElement, message: string): void {
   live.textContent = message;
 }
 
+/** A number as aria-valuenow holds it, which is a decimal number. */
+const nowText = (v: Exact): string => String(typeof v === "bigint" ? v : toReal(v));
+
 /** What a number is shown as, by its target's type, as a readout shows it with no format. */
 function shownNumber(rt: Runtime, type: Type, v: unknown): string {
   return show(v, rt.core(type), "");
@@ -1958,12 +1969,12 @@ function makeThumb(input: string): HTMLSpanElement {
 /** Sets a thumb's value for a screen reader. A null value is a target whose containers hold
  * different values: the thumb is then not drawn and has no value (docs/spec/accessibility.md, rule
  * jumper-roles), but it keeps the focus and the keys. */
-function setThumb(thumb: HTMLElement, v: number | null, min: number, max: number, text: string, on: boolean): void {
+function setThumb(thumb: HTMLElement, v: Exact | null, min: number, max: number, text: string, on: boolean): void {
   if (v === null) {
     thumb.removeAttribute("aria-valuenow");
     thumb.removeAttribute("aria-valuetext");
   } else {
-    thumb.setAttribute("aria-valuenow", String(v));
+    thumb.setAttribute("aria-valuenow", nowText(v));
     thumb.setAttribute("aria-valuetext", text);
   }
   thumb.toggleAttribute("data-mtp-mixed", v === null);
@@ -2029,9 +2040,9 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     return { lo: rt.value(id, "from") as number, hi: rt.value(id, "to") as number, step, int, wrap: false };
   };
   // The value of a target, or null while its containers hold different values.
-  const valueOfTarget = (k: number): number | null => sharedNumber(rt, targets[k]!, scale().lo);
+  const valueOfTarget = (k: number): Exact | null => sharedNumber(rt, targets[k]!, scale().lo);
   const valuesOfTarget = (k: number): number[] => {
-    const values = numbersOf(rt, targets[k]!);
+    const values = numbersOf(rt, targets[k]!).map((v) => toReal(v) as number);
     return values.length ? values : [scale().lo];
   };
   let held = false;
@@ -2040,7 +2051,7 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     const on = usable(rt, id);
     const name = labelOf(rt, id);
     const values = targets.map((_, k) => valueOfTarget(k));
-    const u = values.map((v) => fractionOf(s, v ?? s.lo));
+    const u = values.map((v) => fractionOf(s, toReal(v ?? s.lo) as number));
     thumbs.forEach((thumb, k) => {
       const v = values[k] ?? null;
       const text = v === null ? "" : shownNumber(rt, targetType(rt, targets[k]!), v);
@@ -2060,14 +2071,17 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
   // A range slider's low thumb stops at the high one, and the high one at the low one. When the
   // containers of the other target hold different values, the thumb stops at the nearest of them,
   // so that LOW is never above HIGH in any container.
-  const kept = (k: number, v: number): number => {
+  const kept = (k: number, v: Exact): Exact => {
     if (!ranged) return v;
-    return k === 0 ? Math.min(v, ...valuesOfTarget(1)) : Math.max(v, ...valuesOfTarget(0));
+    const x = toReal(v) as number;
+    const at = k === 0 ? Math.min(x, ...valuesOfTarget(1)) : Math.max(x, ...valuesOfTarget(0));
+    return at === x ? v : at;
   };
-  const write = (k: number, v: number) => {
+  const write = (k: number, v: Exact) => {
     // A held thumb becomes a writer at its first change of value (the author, 2026-11-12), so a
     // press where the thumb stands writes nothing.
-    if (kept(k, v) !== valueOfTarget(k)) jumpTo(rt, scheduler, part, obj, targets[k]!, kept(k, v));
+    const now = valueOfTarget(k);
+    if (now === null || !equal(kept(k, v), standing(scale(), now))) jumpTo(rt, scheduler, part, obj, targets[k]!, kept(k, v));
     refresh();
   };
   const along = (e: PointerEvent): number => {
@@ -2100,7 +2114,8 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
   thumbs.forEach((thumb, k) =>
     thumb.addEventListener("keydown", (e) => {
       const move = thumbKey(e.key);
-      if (move === null || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Alt, Control and Meta keep only the arrow keys from a thumb (Rule control-keys).
+      if (move === null || (typeof move === "number" && (e.altKey || e.ctrlKey || e.metaKey))) return;
       e.preventDefault();
       if (!usable(rt, id)) return;
       const s = scale();
@@ -2186,15 +2201,15 @@ export class MtpDial extends MtpPart {
     this.replaceChildren(wrap);
 
     // The target's value, or null while its containers hold different values.
-    const shown = (): number | null => sharedNumber(rt, target, lo);
+    const shown = (): Exact | null => sharedNumber(rt, target, lo);
     // A dial that shows no value steps from the start of the ring, as a slider does.
-    const now = (): number => shown() ?? lo;
+    const now = (): Exact => shown() ?? lo;
     let held = false;
     let ticksShown = "";
     this.refresh = () => {
       const s = scale();
       const v = shown();
-      const f = fractionOf(s, v ?? lo);
+      const f = fractionOf(s, toReal(v ?? lo) as number);
       const [x, y] = onRing(f);
       thumb.style.left = `${50 + x}%`;
       thumb.style.top = `${50 + y}%`;
@@ -2218,8 +2233,10 @@ export class MtpDial extends MtpPart {
       label.follow();
       this.pageState({ inactive: !activeOf(rt, id), held });
     };
-    const write = (v: number) => {
-      jumpTo(rt, scheduler, this, obj, target, v);
+    const write = (v: Exact) => {
+      // As on a slider, a move that leaves the thumb where it stands writes nothing.
+      const now = shown();
+      if (now === null || !equal(v, now)) jumpTo(rt, scheduler, this, obj, target, v);
       this.refresh();
     };
     const turned = (e: PointerEvent): number => {
@@ -2326,9 +2343,9 @@ export class MtpNumberField extends MtpPart {
     this.replaceChildren(wrap);
 
     // The target's value, or null while its containers hold different values.
-    const shown = (): number | null => sharedNumber(rt, target, 0);
+    const shown = (): Exact | null => sharedNumber(rt, target, 0);
     // A field that shows no value steps from 0.
-    const now = (): number => shown() ?? 0;
+    const now = (): Exact => shown() ?? 0;
     const step = () => rt.value(id, "step") as number;
     // Whether the box holds text typed and not yet committed: it then shows that text.
     let dirty = false;
@@ -2371,7 +2388,7 @@ export class MtpNumberField extends MtpPart {
         field.removeAttribute("aria-valuenow");
         field.removeAttribute("aria-valuetext");
       } else {
-        field.setAttribute("aria-valuenow", String(v));
+        field.setAttribute("aria-valuenow", nowText(v));
         field.setAttribute("aria-valuetext", text);
       }
       const on = usable(rt, id);
@@ -2385,21 +2402,22 @@ export class MtpNumberField extends MtpPart {
       label.follow();
       this.pageState({ inactive: !activeOf(rt, id), held });
     };
-    const write = (v: number) => {
+    const write = (v: Exact) => {
       jumpTo(rt, scheduler, this, obj, target, v);
       this.refresh();
     };
+    // A value with n steps added to it.
+    const added = (v: Exact, n: number): Exact => sumOf(v, tidy(n * step(), step()), rt.core(type) === "int");
     const stepBy = (n: number) => {
       if (!usable(rt, id)) return;
       dirty = false;
-      const v = now();
-      write(tidy(v + n * step(), v, step()));
+      write(added(now(), n));
     };
     const commit = () => {
       if (!(field instanceof HTMLInputElement) || !dirty) return;
       const typed = field.value;
       dirty = false;
-      const v = parseNumber(typed);
+      const v = parseNumber(typed, rt.core(type) === "int");
       if (v !== null && usable(rt, id)) jumpTo(rt, scheduler, this, obj, target, v);
       this.refresh();
       const after = shown();
@@ -2437,6 +2455,7 @@ export class MtpNumberField extends MtpPart {
       const v0 = now();
       let last = 0;
       held = true;
+      this.refresh();
       hold(
         this,
         scheduler,
@@ -2446,7 +2465,7 @@ export class MtpNumberField extends MtpPart {
           const n = Math.trunc((m.clientX - x0) / SCRUB_PX) * (m.shiftKey ? 10 : 1);
           if (n === last) return;
           last = n;
-          write(tidy(v0 + n * step(), v0, step()));
+          write(added(v0, n));
         },
         () => {
           held = false;
@@ -2589,8 +2608,7 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
     const values = choices.map((c) => c.value());
     if (many) return chosenIn(list(), values).map((c, i) => c && shown[i]!);
     const now = sharedValue(rt, target);
-    const at = now === MIXED ? -1 : values.findIndex((v, i) => shown[i] && equal(v, now));
-    return values.map((_, i) => i === at);
+    return values.map((v, i) => now !== MIXED && shown[i]! && equal(v, now));
   };
   // A multi-select counts only the options that are shown, so the value of an option that is
   // not shown stays in the list after the chosen ones, as any value that is no option does.
@@ -2825,6 +2843,9 @@ function choiceParts(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: n
     paint = (on, picked) => {
       marks.forEach((m, i) => {
         m.disabled = !on;
+        // Of the radio buttons with one name only one is checked, so when several options have the
+        // value of the target, each of them has a name of its own.
+        if (!many) m.name = picked[i] && picked.indexOf(true) !== i ? `${name}-${i}` : name;
         m.checked = picked[i]!;
       });
     };

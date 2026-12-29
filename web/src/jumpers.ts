@@ -3,6 +3,7 @@
 // key moves it by, where its ticks are, how a typed number is read, and what list a multi-select
 // writes. The elements that draw them are in elements.ts.
 import { equal, roundHalfAway, wrapInto } from "./builtins.ts";
+import { type Exact, add, compare, isBig, readInt, toReal } from "./exact.ts";
 
 /**
  * The numbers that a thumb runs over: from lo to hi along a slider's track (lo may be the larger),
@@ -16,25 +17,37 @@ export interface Scale {
   wrap: boolean;
 }
 
-// More decimals than this are float noise, not what an author wrote.
-const MAX_DECIMALS = 12;
+// A number with more digits than this, such as 1 / 3, is no decimal that an author wrote.
+const MAX_DIGITS = 12;
 
-/** How many decimals a number is written with, up to MAX_DECIMALS. */
-function decimals(x: number): number {
+/** How many decimals a number is written with, or null when it has more digits than an author
+ * writes. */
+function decimals(x: number): number | null {
   if (!Number.isFinite(x) || Number.isInteger(x)) return 0;
-  const text = String(Math.abs(x));
-  if (text.includes("e")) return MAX_DECIMALS;
-  return Math.min(text.length - text.indexOf(".") - 1, MAX_DECIMALS);
+  const [digits, power] = Math.abs(x).toExponential().split("e") as [string, string];
+  const after = digits.length === 1 ? 0 : digits.length - 2;
+  return after < MAX_DIGITS ? Math.max(after - Number(power), 0) : null;
 }
 
 /**
  * x without the noise that adding binary fractions leaves: rounded to the decimals of the numbers
- * it was made from, so 0.1 + 0.2 gives 0.3. With none given, to MAX_DECIMALS.
+ * it was made from, so 0.1 + 0.2 gives 0.3. x itself when one of them has no short decimal. With
+ * none given, to MAX_DIGITS decimals.
  */
 export function tidy(x: number, ...from: number[]): number {
-  const d = from.length ? Math.max(...from.map(decimals)) : MAX_DECIMALS;
-  const v = Number(x.toFixed(d));
+  const all = from.length ? from.map(decimals) : [MAX_DIGITS];
+  const d = Math.max(...all.map((n) => n ?? 0));
+  const v = all.includes(null) || d > 100 ? x : Number(x.toFixed(d));
   return v === 0 ? 0 : v;
+}
+
+/** v + by, exactly when v is an int or a ratio and by a whole number, so that a field adds 1 to an int
+ * above 2^53 and to 1/3. */
+export function sumOf(v: Exact, by: number, whole = false): Exact {
+  const exact = Number.isSafeInteger(by) && (isBig(v) || (whole && Number.isInteger(v)));
+  if (exact) return add([v, by]);
+  const x = toReal(v) as number;
+  return tidy(x + by, x, by);
 }
 
 const stepOf = (s: Scale): number | null => (s.step !== null && s.step > 0 && Number.isFinite(s.step) ? s.step : null);
@@ -44,7 +57,13 @@ export function snap(s: Scale, v: number): number {
   const step = stepOf(s);
   if (s.wrap) {
     const w = wrapInto(v, s.lo, s.hi);
-    if (step !== null) return tidy(wrapInto(s.lo + Math.round((w - s.lo) / step) * step, s.lo, s.hi), s.lo, step);
+    if (step !== null) {
+      // Past the last stop below the end of the turn, the nearest one is that stop or the start.
+      const last = Math.ceil((s.hi - s.lo) / step - 1e-9) - 1;
+      const past = w > s.lo + last * step;
+      const k = past ? (s.hi - w <= w - s.lo - last * step ? 0 : last) : Math.round((w - s.lo) / step);
+      return tidy(s.lo + k * step, s.lo, step);
+    }
     return s.int ? wrapInto(roundHalfAway(w), s.lo, s.hi) : w;
   }
   const [min, max] = s.lo <= s.hi ? [s.lo, s.hi] : [s.hi, s.lo];
@@ -75,12 +94,20 @@ export function keyAmount(s: Scale): number {
   return stepOf(s) ?? (s.int ? 1 : Math.abs(s.hi - s.lo) / 100);
 }
 
-/** The value n arrow presses from v, toward hi for n > 0. A slider stops at its ends, and a dial
- * comes round. */
-export function stepFrom(s: Scale, v: number, n: number): number {
-  const dir = s.hi >= s.lo ? 1 : -1;
-  const amount = keyAmount(s);
-  return snap(s, tidy(v + n * amount * dir, v, amount));
+/** The value n arrow presses from the thumb of the value v, which stands at an end of the track when
+ * v is outside it. A slider stops at its ends, and a dial comes round. */
+export function stepFrom(s: Scale, v: Exact, n: number): Exact {
+  const to = sumOf(standing(s, v), n * keyAmount(s), s.int);
+  // A thumb with no step stops at every int, also at those beyond the exact range of a real.
+  return typeof to === "bigint" && stepOf(s) === null ? standing(s, to) : snap(s, toReal(to) as number);
+}
+
+/** Where the thumb of a value stands: at the value, or at the nearer end of the track while the value
+ * is outside it (Rule slider-and-dial). */
+export function standing(s: Scale, v: Exact): Exact {
+  if (s.wrap) return v;
+  const [min, max] = s.lo <= s.hi ? [s.lo, s.hi] : [s.hi, s.lo];
+  return compare(v, min) < 0 ? min : compare(v, max) > 0 ? max : v;
 }
 
 /** The thumb of a range slider that a press at the value v moves: the low one (0) when v is at
@@ -111,10 +138,11 @@ export function tickValues(s: Scale, ticks: number | null): number[] {
 }
 
 /** A typed number, or null when the text is not one. Both the hyphen and the minus sign are
- * read as minus. */
-export function parseNumber(text: string): number | null {
+ * read as minus. A text of digits alone is read exactly, for an int above 2^53. */
+export function parseNumber(text: string, whole = false): Exact | null {
   const t = text.trim().replace(/−/g, "-");
   if (t === "") return null;
+  if (whole && /^[-+]?\d+$/.test(t)) return readInt(t.replace("+", ""));
   const v = Number(t);
   return Number.isFinite(v) ? v : null;
 }

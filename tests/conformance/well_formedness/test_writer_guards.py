@@ -322,12 +322,13 @@ class TestParts:
         "writer",
         [
             "(int n 0 (>= 0) (<= 1)) (button b (move l (to {2 2})) (<= l[n] 3))",
-            "(select se l[0] (opt 1) (opt 2) (<= l[0] 3))",
+            "(select se l[1] (opt 1) (opt 2) (<= l[0] 3))",
             "(button b (move l (to {2 2})) (<= l[0] 3))",
         ],
     )
     def test_an_item_of_a_list(self, declared, writer):
-        # An item of a list is not a container, whether or not the length of the list can change.
+        # An item of a list is not a container, whether or not the length of the list can change,
+        # so a guard may limit it only when it is the target of the writer.
         with pytest.raises(CompileError) as e:
             accepted(f"{declared} {writer}")
         assert e.value.rules == ("writer-guards",)

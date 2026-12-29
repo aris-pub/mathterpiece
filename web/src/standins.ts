@@ -77,7 +77,7 @@ function minus(a: unknown, b: unknown): number | number[] {
 export class Showings implements Showing {
   /** What the canvas draws from: the scene, with each stand-in in place of its shape. */
   readonly rt: Runtime;
-  private listeners = new Map<number, { show: Obj | null; hide: Obj | null }>();
+  private listeners = new Map<number, { show: Obj[]; hide: Obj[] }>();
   // Each shape with an on-show or on-hide, and every container around one.
   private holding = new Set<number>();
   private states = new Map<number, State>();
@@ -110,14 +110,14 @@ export class Showings implements Showing {
     scene.objects.forEach((o, i) => {
       if (scene.holdsShapes(i) || clips.has(i) || !("drawn" in o.attrs)) return;
       // The most specific wins: a shape's own listener, then its nearest container's.
-      let show: Obj | null = null;
-      let hide: Obj | null = null;
+      const show: Obj[] = [];
+      const hide: Obj[] = [];
       for (let j: number | null = i; j !== null; j = scene.parent(j)) {
         const e = own.get(j);
-        show ??= e?.show ?? null;
-        hide ??= e?.hide ?? null;
+        if (e?.show) show.push(e.show);
+        if (e?.hide) hide.push(e.hide);
       }
-      if (!show && !hide) return;
+      if (!show.length && !hide.length) return;
       this.listeners.set(i, { show, hide });
       this.states.set(i, { phase: "hidden", standIn: null, play: null });
       for (let j: number | null = i; j !== null; j = scene.parent(j)) this.holding.add(j);
@@ -207,19 +207,27 @@ export class Showings implements Showing {
       if (atOnce) {
         if (state.play || wanted !== drawn) this.settle(leaf, wanted ? "shown" : "hidden");
       } else if (wanted && !drawn) {
-        if (l.show) add(l.show, leaf);
+        const show = this.first(l.show);
+        if (show) add(show, leaf);
         else this.settle(leaf, "shown");
       } else if (!wanted && drawn) {
-        if (l.hide) add(l.hide, leaf);
+        const hide = this.first(l.hide);
+        if (hide) add(hide, leaf);
         else this.settle(leaf, "hidden");
       }
     }
     for (const [listener, leaves] of starting) this.start(listener, leaves);
     for (const [leaf, l] of this.listeners) {
       const phase = this.states.get(leaf)!.phase;
-      if (!l.hide || (phase !== "shown" && phase !== "showing") || !this.scene.mayVanish(leaf)) continue;
+      if (!l.hide.length || (phase !== "shown" && phase !== "showing") || !this.scene.mayVanish(leaf)) continue;
       if (this.scene.exists(leaf)) this.last.set(leaf, this.snapshot(leaf));
     }
+  }
+
+  // A listener that a copy of a foreach makes triggers nothing while the copy does not exist (Rule
+  // mtpc-exists).
+  private first(listeners: Obj[]): Obj | undefined {
+    return listeners.find((l) => this.scene.exists(this.scene.idOf(l)));
   }
 
   private given(leaf: number, given: Set<number>): boolean {

@@ -818,6 +818,8 @@ class _Prover:
         self.some_run: dict[int, Node] = {}
         # The keys of the names that an (as N) of a listener binds.
         self.pointers: set[int] = set()
+        # The keys of the canvases that draw their fitted box (Rule canvas-fit).
+        self.fitted: set[int] = set()
         # The attributes whose range is being worked out from their expressions.
         self.ranging: set[tuple] = set()
         # The declared type of each such attribute, by the read, which is that of its stand-in too.
@@ -2814,6 +2816,8 @@ class _Prover:
             self.object_items(node, kind, nullable, sig_start=start)
             if kind == "formula" and len(node.items) > 2:
                 self.term_forms(node)
+            if kind == "canvas":
+                self.shown_items([x for x in node.items[2:] if _label(x) in ("let", "foreach")])
         finally:
             if kind == "scene":
                 self.scene_names |= set(self.name_scopes[0]) - before
@@ -2945,6 +2949,9 @@ class _Prover:
                 node,
                 rules=("canvas-view-box",),
             )
+        if not given:
+            name = node.items[1]
+            self.fitted.add(name.decl if isinstance(name, Def) else self.built_key(node))
         for x in node.items[2:]:
             if _label(x) == "list-of" and len(x.items) == 1:
                 self.fail("a canvas draws no list with no items", x, rules=("contexts",))
@@ -3360,7 +3367,7 @@ class _Prover:
                         # The listeners in the type of ITEMS are heads, not types, so the
                         # expressions of the body are checked against the types alone (Rule
                         # canvas-signature).
-                        expected = signature_type("(shape|scene|list[shape]|none)")
+                        expected = signature_type(DRAWN_BY_A_CANVAS)
                     if nullable:
                         # The shape is none while an argument of it is (Rule
                         # none-only-where-allowed).
@@ -6845,6 +6852,12 @@ class _Prover:
                 rules=("what-reads-what",),
             )
         if isinstance(whole, Obj) and whole.kind in PAGE_KINDS and label is not None:
+            if label in ("x", "y", "width", "height") and self.names_of_use(use) & self.fitted:
+                self.fail(
+                    f"a canvas with none of x, y, width and height has no attribute {label!r}",
+                    key,
+                    rules=("canvas-view-box",),
+                )
             return self.page_attribute(whole.kind, label, key)
         t = UNKNOWN
         if whole == COLOR and label in PRIMITIVE_PARTS[COLOR]:
@@ -7067,6 +7080,15 @@ class _Prover:
             t = signature_type(named[label]["value"])
         return t
 
+    def names_of_use(self, node: Node) -> set:
+        """The keys of the declarations that a name may stand for."""
+        if isinstance(node, Ref) and node.decl in self.let_values:
+            return self.names_of_use(self.let_values[node.decl])
+        if isinstance(node, Ref):
+            return {node.decl}
+        seen = self.keys_read.get(id(node))
+        return set() if seen is None or seen[0] is not node else set(seen[1])
+
     def page_attribute(self, kind: str, label: str, at: Node) -> Type:
         """The type of an attribute of a view or of a control: its arguments that hold a value, and
         the step and the playing of a play or a stepper (Rule step-read)."""
@@ -7176,6 +7198,17 @@ class _Prover:
         if t != UNKNOWN and kind not in ("movement", "movement-group"):
             self.fail(f"{what} is a movement, not {_strip(t)}", x, rules=("movement-arguments",))
         return t
+
+    def shown_items(self, items: list) -> None:
+        """An item that a let or a foreach of the body of a canvas holds is a listener, or evaluates
+        to what a canvas draws, as an item of the canvas itself (Rule canvas-signature)."""
+        for x in items:
+            label = _label(x)
+            if label in ("let", "foreach"):
+                self.shown_items(x.items[2 if label == "let" else 3 :])
+            elif label not in LISTENER_HEADS and label != "doc":
+                expected = signature_type(DRAWN_BY_A_CANVAS)
+                self.check(self.type_of_node(x), expected, x, "an item of a canvas")
 
     def canvas_listeners(self, node: Form) -> None:
         """The listeners of a canvas: an on-view and an on-ready each with a movement (Rule
@@ -8796,6 +8829,8 @@ TEMPLATE_KINDS = frozenset(
 )
 MOVEMENT_HEADS = frozenset({"move", "with-lag", "in-order", "at-once", "jump", "wait"})
 # The listeners that take a movement (Rule listener-signatures).
+# The types of the items of a canvas that are no listeners (Rule canvas-signature).
+DRAWN_BY_A_CANVAS = "(shape|scene|list[shape]|none)"
 MOVING_LISTENERS = frozenset(
     "on-drag on-pointermove on-click on-release on-dragstart on-dragend on-enter on-leave".split()
 )

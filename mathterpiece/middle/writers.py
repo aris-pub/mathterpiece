@@ -20,6 +20,7 @@ from mathterpiece.middle.types import (
     COMPLEX,
     NONE,
     POINT,
+    STRING,
     UNKNOWN,
     ListT,
     NoRange,
@@ -49,6 +50,9 @@ from mathterpiece.nodes import (
 GROUP_ATTRIBUTES = frozenset(
     """shift shift-x shift-y rotate scale-x scale-y name length gap align fixed-size""".split()
 )
+# The arguments of a view or a control that must be known when compiling (Rules play-rest,
+# mover-signatures and display-signature).
+KNOWN_PARTS = frozenset({("play", "rest"), ("play", "buttons"), ("display", "kind")})
 # The attributes that stand for two containers each (Rule target-containers): a pos is an x and a
 # y, and a shift a shift-x and a shift-y (docs/spec/data-model.md, the part "Objects").
 JOINT = {"pos": ("x", "y"), "shift": ("shift-x", "shift-y")}
@@ -1359,7 +1363,7 @@ class _Writers:
                             x,
                             rules=("writer-guards",),
                         )
-            elif label in ("move", "with-lag", "if"):
+            elif label in ("move", "with-lag", "if") or label == "let" and self.is_movement(x):
                 self.timeline(x, {}, stand_in)
             elif kind in JUMPERS and (
                 isinstance(x, (Ref, *LITERALS)) or label == "." or self.keys_read(x)
@@ -1605,6 +1609,30 @@ class _Writers:
         self.written = written
         return out
 
+    def same_item(self, a: Node, b: Node) -> bool:
+        """Whether two nodes name one item of a list, or one part of an item."""
+        if self.in_list_item(a) != self.in_list_item(b):
+            return False
+        if not self.in_list_item(a):
+            held = self.stands_for(a)
+            return bool(held) and held == self.stands_for(b)
+        key = self.item_key(a)
+        return (
+            key is not None and key == self.item_key(b) and self.same_item(a.items[1], b.items[1])
+        )
+
+    def item_key(self, node: Form) -> int | str | None:
+        """The index by which a node chooses an item of a list or a coordinate of a point, counted
+        from the start when the length of the list is known."""
+        whole, part = node.items[1], node.items[2]
+        key = part.value if isinstance(part, StrLit) else self.prover.known(part)
+        if self.held_kind(whole) == "point":
+            return {"x": 0, "y": 1, 0: 0, 1: 1, -2: 0, -1: 1}.get(key)
+        t = without_none(self.prover.type_of_node(whole))
+        if isinstance(key, int) and key < 0 and isinstance(t, ListT) and t.length is not None:
+            return key + t.length
+        return key if isinstance(key, (int, str)) else None
+
     def in_list_item(self, node: Node) -> bool:
         """Whether a node names an item of a list, or a part of one, such as l[0] or ps[0].x."""
         while _label(node) == "." and len(node.items) == 3:
@@ -1682,6 +1710,9 @@ class _Writers:
                 key = (id(node), tuple(sorted((k, id(v)) for k, v in args.items())))
                 self.ends[key] = (node, writes, args, self.after_jump.get(id(node)))
             return ([(Fraction(0), d, writes, node)] if writes else []), d
+        if _label(node) == "let" and len(node.items) == 3:
+            # What a name of the let stands for is found through its expression.
+            return self.timeline(node.items[2], defaults, stand_in, args)
         if _label(node) == "if" and len(node.items) == 4:
             taken = self.branch_taken(node, args)
             if taken is not None:
@@ -2275,6 +2306,8 @@ class _Writers:
                     whole,
                     rules=("writable-targets",),
                 )
+            if isinstance(part, StrLit):
+                self.no_const_part(args.get(getattr(whole, "decl", None), whole), part)
             if self.drawn_whole(whole):
                 self.fail(
                     "an object whose attribute is written to must be known when compiling",
@@ -2323,7 +2356,8 @@ class _Writers:
                 # The x or the y of a field is a part of the field, as for a variable (Rule
                 # target-containers).
                 return self.target(whole, at, stand_in, args)
-            for form, name in self.terms_of(whole, args):
+            terms = self.terms_of(whole, args)
+            for form, name in terms:
                 given = self.term_value(form, name, part.value)
                 status = self.status_of(given, ()) if given is not None else "free"
                 if status != "free":
@@ -2333,6 +2367,8 @@ class _Writers:
                         node,
                         rules=("writable-targets",),
                     )
+            if terms:
+                return [("term", form.pos, name, part.value) for form, name in terms]
             out = []
             owners = self.owners(whole, args)
             for owner, env in owners:
@@ -2705,13 +2741,21 @@ class _Writers:
                 self.prover.expr(a)
             self.prover.no_drawn_name(a, "the container that a guard limits")
         # An item of a list, and the x or the y of an item, is not a container (Rule
-        # target-containers).
+        # target-containers), so a guard may limit it only when it is the target itself.
         if self.in_list_item(a):
-            self.fail(
-                "a guard compares a container that the writer writes to with a limit",
-                g,
-                rules=("writer-guards",),
-            )
+            if not any(self.same_item(a, t) for t, _ in written):
+                self.fail(
+                    "a guard compares a container that the writer writes to with a limit",
+                    g,
+                    rules=("writer-guards",),
+                )
+            if _same_container({(c, None) for c in self.target(a, a, True)}, self.limit_depends(b)):
+                self.fail(
+                    "the limit of a guard may not depend on the container that it limits",
+                    b,
+                    rules=("writer-guards",),
+                )
+            return
         limited = self.stands_for(a)
         if self.of_points(a):
             # The x and the y of a shape with points are not containers (Rule target-containers),
@@ -2901,6 +2945,35 @@ class _Writers:
                 node,
                 rules=("records",),
             )
+
+    def no_const_part(self, whole: Node, part: StrLit) -> None:
+        """An attribute that no writer may write to, whatever its object is: one that is const, one
+        that the runtime works out, and one that the .mtpc holds no container for (Rules objects,
+        writable-targets and mtpc-attributes)."""
+        label = part.value
+        if self.prover is None:
+            return
+        t = without_none(self.prover.type_of_node(whole))
+        why = None
+        for each in t.members if isinstance(t, Union) else (t,):
+            each = base(each)
+            kind = each.kind if isinstance(each, Obj) else None
+            if label in ("name", "doc"):
+                why = f"the {label} of an object is const"
+            elif kind in ("movement", "movement-group"):
+                self.fail(
+                    "the duration of a movement is const, so no writer writes to it",
+                    part,
+                    rules=("writable-targets", "movement-duration"),
+                )
+            elif label == "length" and (isinstance(each, ListT) or each == STRING):
+                why = "the length of a list or of a string is the number of its items"
+            elif kind in ("play", "stepper") and label in ("step", "playing"):
+                why = f"the runtime works out the {label} of a {kind}"
+            elif kind in WRITERS and label == "priority" or (kind, label) in KNOWN_PARTS:
+                why = f"the {label} of a {kind} is known when compiling"
+        if why is not None:
+            self.fail(f"{why}, so no writer writes to it", part, rules=("writable-targets",))
 
     def time(self, node: Node, args: dict):
         """The number of seconds of a duration or a lag, or None when it is not known. While a

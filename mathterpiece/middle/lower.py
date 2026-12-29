@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import math
+from contextlib import contextmanager
 from fractions import Fraction
 
 from mathterpiece import types as old
@@ -59,9 +60,11 @@ from mathterpiece.model import (
     FuncDef,
     Model,
     MotifDef,
+    MovementRef,
     Obj,
     ObjRef,
     Param,
+    SpreadExpr,
     VariantDef,
 )
 from mathterpiece.nodes import NOPOS, ColorLit, Form, IntLit, Name, Node, NoneLit, RealLit, StrLit
@@ -1095,6 +1098,9 @@ class _Lowerer:
                 if _holds_record(v) and new.without_none(declared) != new.Obj("font"):
                     # A record is an object, and the variable holds that object.
                     raise NotKnown
+                if _holds_movement(v):
+                    # Only the duration of a movement is known, which is not its value.
+                    raise NotKnown
                 attr.value = new.held(v, declared)
                 # A free variable holds its value until a writer writes another, so only a const
                 # variable, and a bound one whose inputs are all known, has a known value (Rule
@@ -1115,6 +1121,8 @@ class _Lowerer:
                     if e.known:
                         attr.value = new.held(attr.value, declared)
                         self.values[name.decl] = attr.value
+                elif e.op == "movement" and not self.reads(value):
+                    attr.start = e
                 elif e.op in ("rec", "let") and not _reads_any(e):
                     # A record made of values, which a writer may replace (Rule variables).
                     attr.start = e
@@ -1320,6 +1328,8 @@ class _Lowerer:
         if any(a.expr is not None or a.start is not None for a in parts.values()):
             attr = self.font_attribute(node, given, parts, value, parent)
         obj = Obj("variable", node.items[1].text, attr.type, attrs={"value": attr})
+        # Any other variable of the type font holds a font, and is none.
+        obj.data["font"] = True
         if links:
             obj.data["links"] = links
         obj.parent = parent
@@ -1687,6 +1697,8 @@ class _Lowerer:
             if _holds_record(v) and core != old.FONT:
                 # A record stays the namespace object whose fields it reads. A font is a value.
                 raise NotKnown
+            if _holds_movement(v):
+                raise NotKnown
             folded = self.reads(node) or self.reads_const(node)
             if _holds_tags(t):
                 v = _kinded(v, old_type(self.prover.type_of_node(node)), t)
@@ -1772,8 +1784,10 @@ class _Lowerer:
             if label in WRITER_KINDS:
                 listeners.append(x)
             elif label in ("foreach", "let"):
-                # Listeners written in a foreach or a let of the body, made once all is declared.
+                # The listeners of a foreach or a let of the body are made once all is declared.
                 listeners.append(x)
+                if kind == "canvas":
+                    self.shown_copies(x, shows)
             elif label in ("x", "y", "width", "height") and kind == "canvas":
                 box[label] = self.attribute(x.items[1], old.REAL)
             elif label in FRAME and kind == "canvas":
@@ -1795,8 +1809,6 @@ class _Lowerer:
                 given = next((y for y in node.items[2:] if _label(y) == "kind"), None)
                 obj.data["as"] = self.known(given.items[1]) if given is not None else "block"
                 obj.data["shown"] = self.expr(x, {})
-            elif isinstance(x, Ref) and x.decl in self.ids:
-                shows.append(self.ids[x.decl])
             elif kind == "canvas":
                 shows.append(self.attribute(x, old.Maybe(old.ShapeT("shape"))))
         if kind == "canvas":
@@ -1836,27 +1848,101 @@ class _Lowerer:
             return
         if label != "foreach":
             return
-        name = x.items[1]
-        try:
-            over = self.known(x.items[2])
-            copies = [("value", v) for v in (range(over) if isinstance(over, int) else over)]
-        except NotKnown:
-            listed = self.expr(x.items[2], {})
-            if listed.op != "list":
-                return
-            copies = [("expr", e) for e in listed.args]
-        for k, (how, v) in enumerate(copies):
-            saved = (self.base_env, dict(self.values))
-            if how == "value":
-                self.values[name.decl] = v
-            else:
-                self.base_env = {**self.base_env, name.decl: v}
-            try:
-                with self.sites.copy(x, k):
+        for k, (values, bound, around) in enumerate(self.copies(x, {})):
+            first = len(self.model.objects)
+            with self.copy(values, bound), self.sites.copy(x, k):
+                for y in x.items[3:]:
+                    self.view_item(self.instantiate(y), view)
+            for obj in self.model.objects[first:]:
+                here = {"copy-exists": obj.attrs.get("exists")}
+                self.copy_exists(here, around)
+                if here["copy-exists"] is not None:
+                    obj.attrs["exists"] = here["copy-exists"]
+
+    def shown_copies(self, x: Form, shows: list, around: tuple = ()) -> None:
+        """Adds the items that a canvas draws and that a foreach or a let of its body holds, each
+        copy with the values of its names (Rule body-let-foreach)."""
+        label = _label(x)
+        if label in WRITER_KINDS or label == "doc":
+            return
+        if label == "let":
+            values, bound = {}, {}
+            for pair in x.items[1].items:
+                with self.copy(values, bound):
+                    try:
+                        values[pair.items[0].decl] = self.known(pair.items[1])
+                    except NotKnown:
+                        bound[pair.items[0].decl] = self.expr(pair.items[1], {})
+            with self.copy(values, bound):
+                for y in x.items[2:]:
+                    self.shown_copies(y, shows, around)
+        elif label == "foreach":
+            for k, (values, bound, here) in enumerate(self.copies(x, {})):
+                with self.copy(values, bound), self.sites.copy(x, k):
                     for y in x.items[3:]:
-                        self.view_item(self.instantiate(y), view)
-            finally:
-                self.base_env, self.values = saved
+                        self.shown_copies(self.instantiate(y), shows, (*around, *here))
+        else:
+            item = self.attribute(x, old.Maybe(old.ShapeT("shape")))
+            for k, count in around:
+                e = item.expr if item.expr is not None else self.expr(x, {})
+                t = old.Maybe(e.type) if not isinstance(e.type, old.Maybe) else e.type
+                either = Expr("if", t, (self.copy_test(k, count, {}), e, _lit(old.NONE, None)))
+                item = Attribute(item.type, None, either)
+            shows.append(item)
+
+    @contextmanager
+    def copy(self, values: dict, bound: dict):
+        """The names of one copy of a foreach, or of a let, around what is lowered inside."""
+        saved = (self.base_env, dict(self.values))
+        self.values.update(values)
+        self.base_env = {**self.base_env, **bound}
+        try:
+            yield
+        finally:
+            self.base_env, self.values = saved
+
+    def copies(self, node: Form, env: dict) -> list[tuple[dict, dict, tuple]]:
+        """The copies of a foreach whose body holds expressions or listeners: for each, the value of
+        its name when it is known, the expression of its name otherwise, and the pairs of
+        copy_exists (Rules foreach-copies and foreach-bounded-length)."""
+        name, listed = node.items[1].decl, node.items[2]
+        try:
+            over = self.known(listed, env)
+            each = range(over) if isinstance(over, int) else over or ()
+            return [({name: v}, {}, ()) for v in each]
+        except NotKnown:
+            pass
+        e = self.expr(listed, env)
+        if e.op == "list":
+            return [({}, {name: item}, ()) for item in e.args]
+
+        def item(k: int) -> Expr:
+            return self.expr(
+                Form((Name((".",), node.pos), listed, IntLit(k, node.pos)), node.pos), env
+            )
+
+        whole = new.without_none(self.prover.type_of_node(listed))
+        if not isinstance(whole, new.ListT):
+            r = self.prover_range(listed)
+            most = 0 if r is None else min(int(r[1]), RANGE_ITEMS)
+            return [({name: k}, {}, ((k, listed),)) for k in range(most)]
+        if whole.length is not None:
+            return [({}, {name: item(k)}, ()) for k in range(whole.length)]
+        most, start, gap = self.prover.list_bound(listed, self.known_or_not)
+        count = Form((Name((".",), listed.pos), listed, StrLit("length", listed.pos)), listed.pos)
+        return [
+            (
+                {} if start is None else {name: num.add(start, num.mul(gap, k))},
+                {name: item(k)} if start is None else {},
+                ((k, count),),
+            )
+            for k in range(most or 0)
+        ]
+
+    def copy_test(self, k: int, count: Node, env: dict) -> Expr:
+        """Whether copy k of a foreach exists: while k is below the count."""
+        test = Form((self.builtin_ref("<"), IntLit(k, count.pos), count), count.pos)
+        return self.expr(test, env)
 
     # Writers and movements.
 
@@ -2169,6 +2255,10 @@ class _Lowerer:
             if axis is not None and len(inner) == 2 and inner[1] == "shift":
                 # The x of the shift is shift-x, and its y is shift-y.
                 return (inner[0], f"shift-{axis}")
+            held = new.without_none(self.prover.type_of_node(node.items[1]))
+            if isinstance(key, int) and key < 0 and getattr(held, "length", None) is not None:
+                # A guard and the target that it limits name an item by one index.
+                key += held.length
             item = self.item_target(inner, key)
             if item is not None:
                 return item
@@ -2324,32 +2414,22 @@ class _Lowerer:
     def movement_copies(self, node: Form, env: dict, make) -> list:
         """What make returns for each member of each copy of a foreach in a movement group, in the
         order of the copies, each lowered with its own value (Rule with-lag-signature)."""
-        name = node.items[1]
-        try:
-            over = self.known(node.items[2], env)
-            copies = [("value", v) for v in (range(over) if isinstance(over, int) else over)]
-        except NotKnown:
-            listed = self.expr(node.items[2], env)
-            if listed.op != "list":
-                return []
-            copies = [("expr", e) for e in listed.args]
         out = []
-        for k, (how, v) in enumerate(copies):
-            inner = dict(env)
-            saved = dict(self.values)
-            if how == "value":
-                self.values[name.decl] = v
-            else:
-                inner[name.decl] = v
-            try:
-                with self.sites.copy(node, k):
-                    for x in node.items[3:]:
-                        if _label(x) == "foreach":
-                            out += self.movement_copies(self.instantiate(x), inner, make)
-                        elif _label(x) != "doc":
-                            out.append(make(self.instantiate(x), inner))
-            finally:
-                self.values = saved
+        for i, (values, bound, around) in enumerate(self.copies(node, env)):
+            tests = [self.copy_test(k, count, env) for k, count in around]
+            inner = {**env, **bound}
+            with self.copy(values, {}), self.sites.copy(node, i):
+                for x in node.items[3:]:
+                    if _label(x) == "foreach":
+                        made = self.movement_copies(self.instantiate(x), inner, make)
+                    elif _label(x) != "doc":
+                        made = [make(self.instantiate(x), inner)]
+                    else:
+                        made = []
+                    for test in tests:
+                        # Rule mtpc-movements: the member is none while the copy does not exist.
+                        made = [("if", test, m, ("none",)) for m in made]
+                    out += made
         return out
 
     def makes_movement(self, node: Node) -> bool:
@@ -3197,6 +3277,8 @@ class _Lowerer:
                 return Expr("builtinfunc", t, (RUNTIME_NAMES.get(v[1], v[1]),))
             raise Unwritten(node)
         obj = self.model.objects[i]
+        if "font" in obj.data:
+            return Expr("obj", old.FONT, (i,))
         if obj.kind == "variable":
             if _seed_core(obj.value.type):
                 t = obj.value.type
@@ -3378,7 +3460,20 @@ class _Lowerer:
             if isinstance(params_node, Def)
             else [_param_key(p) for p in params_node.items]
         )
-        return self.function_of(keys, node.items[2], t, env, node)
+        body = node.items[2]
+        written = self.function_of(keys, body, t, env, node)
+        head = body.items[0] if isinstance(body, Form) and body.items else None
+        if isinstance(head, Ref) and head.pos == node.pos:
+            # The rewrite step wrote the name of a built-in function as an fn that calls it, so
+            # that the prove step finds its type. The .mtpc names the function (Rule
+            # mtpc-expressions).
+            f = self.model.functions[-1]
+            called = f.body
+            args = tuple(x.args[0] if x.op == "local" else None for x in called.args)
+            if args == tuple(p.name for p in f.params):
+                self.model.functions.pop()
+                return Expr("builtinfunc", t, (called.op,))
+        return written
 
     def function_of(self, keys: list, body_node: Node, t: old.Type, env: dict, node: Node) -> Expr:
         inner = dict(env)
@@ -3482,7 +3577,7 @@ class _Lowerer:
                 # A shape holds its position as x and y.
                 xy = [Expr("read", old.REAL, (m, c)) for c in ("x", "y")]
                 parts.append(Expr("list", old.POINT, tuple(xy)))
-        return Expr("list", t, tuple(parts))
+        return SpreadExpr("list", t, tuple(parts), spread_of=(i, label))
 
     def shift(self, i: int) -> Expr:
         """The shift of a shape, the point of its shift-x and its shift-y
@@ -3957,6 +4052,8 @@ def _object_value(e: Expr):
         return e.value
     if e.op == "obj":
         return ObjRef(e.args[0])
+    if e.op == "movement" and e.args[0][0] == "named":
+        return MovementRef(e.args[0][1])
     if e.op == "list":
         return [_object_value(x) for x in e.args]
     if e.op == "if" and e.args[0].known and isinstance(e.args[0].value, bool):

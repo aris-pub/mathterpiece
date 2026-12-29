@@ -56,7 +56,8 @@ describe("a slider's scale", () => {
     expect(valueAt(s, 0)).toBe(10);
     expect(valueAt(s, 1)).toBe(0);
     expect(fractionOf(s, 4)).toBeCloseTo(0.6);
-    expect(stepFrom(s, 4, 1)).toBe(2);
+    // The right and up arrows add one key step, whichever end is the larger (Rule control-keys).
+    expect(stepFrom(s, 4, 1)).toBe(6);
   });
 
   it("moves an arrow key one step, never past an end", () => {
