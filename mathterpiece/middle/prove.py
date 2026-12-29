@@ -7187,6 +7187,8 @@ class _Prover:
             members = [m for m in members if m.name == k]
         elif exact and isinstance(k, int) and -len(members) <= k < len(members):
             members = [members[k]]
+        else:
+            members = []
         if len(members) == 1:
             (m,) = members
             name = m.form.items[1]
