@@ -20,11 +20,27 @@ describe("rule marks-shapes: the arc of an angle-mark is counterclockwise from f
     expect(turned(10, 70)).toBe(60);
   });
 
-  it.fails("FAULT values-40: past 0 degrees, the arc goes clockwise the long way round", () => {
+  it("past 0 degrees", () => {
     expect(turned(350, 10)).toBe(20);
   });
 
-  it.fails("FAULT values-40: down to a smaller angle, the arc goes clockwise", () => {
+  it("from a negative angle, and more than a turn ahead", () => {
+    expect(turned(-30, 45)).toBe(75);
+    expect(turned(0, 400)).toBe(40);
+  });
+
+  it("follows a variable that goes past 0 degrees", () => {
+    const { model } = open(
+      "(import marks angle-mark) (real k 10) (scene s (angle-mark_ (from 0) (to k))) (canvas v (x -10) (y -10) (width 20) (height 20) s)",
+      "mtp-canvas v",
+    );
+    const rt = runtimeOf(model as MtpModel)!;
+    const arc = rt.objects.findIndex((o) => o.kind === "arc");
+    rt.write(rt.id("k"), null, -10);
+    expect(rt.value(arc, "to")).toBe(350);
+  });
+
+  it("down to a smaller angle", () => {
     expect(turned(90, 0)).toBe(270);
   });
 });
