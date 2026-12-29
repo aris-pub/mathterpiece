@@ -116,6 +116,38 @@ describe("rule pointer-binding", () => {
     expect(p.v("m")).toBe(107);
   });
 
+  // Each press is at an offset of [0.6 -0.3] from the center of the shape, whose radius is 1.
+  it.each([
+    ["a shape in a shifted group, by its pos", "(on-drag c c.pos)", "c", [2.6, 0.3], ["c", "x", "y"], [0, 0]],
+    ["a shape with a shift, by its pos", "(on-drag d d.pos)", "d", [5.6, -4.7], ["d", "x", "y"], [0, 0]],
+    ["a shape with a shift, by its shift", "(on-drag d d.shift)", "d", [5.6, -4.7], ["d", "shift-x", "shift-y"], [5, 5]],
+    ["a group, by its shift", "(on-drag g g.shift)", "c", [2.6, 0.3], ["g", "shift-x", "shift-y"], [2, 0]],
+  ] as const)("a drag keeps the offset between the pointer and %s", (_, listener, pressed, [x, y], [name, a, b], start) => {
+    const p = page(source(listener));
+    const held = () => [p.at(name, a), p.at(name, b)] as [number, number];
+    p.send(pressed, "pointerdown", x, y);
+    pass(0.1);
+    // A press alone moves nothing.
+    expect(held()).toEqual(start);
+    // y is down on the page and up in the scene.
+    for (const [dx, dy] of [[1, 0], [3, -2], [0, 0], [-4, 5]] as const) {
+      p.send(null, "pointermove", x + dx, y + dy);
+      pass(0.1);
+      expect(held()[0]).toBeCloseTo(start[0] + dx, 12);
+      expect(held()[1]).toBeCloseTo(start[1] - dy, 12);
+    }
+  });
+
+  it("the name in an on-drag is the position of the source at the press plus the motion since", () => {
+    const p = page(source("(on-drag d (as at) (move q (to at) (duration 0)))"));
+    p.send("d", "pointerdown", 5.6, -4.7);
+    p.send(null, "pointermove", 6.6, -6.7);
+    pass(0.1);
+    // d stays at [0 0], since the drag writes to q.
+    expect((p.v("q") as number[]).map((v) => Math.round(v * 1e9) / 1e9)).toEqual([1, 2]);
+    expect([p.at("d", "x"), p.at("d", "y")]).toEqual([0, 0]);
+  });
+
   it("the name is the point at which the pointer comes onto the source or goes off it", () => {
     const p = page(source("(on-enter c (as at) (move k (to at.x))) (on-leave c (as at) (move m (to at.x)))"));
     p.send("c", "pointermove", 3, 0);
