@@ -249,24 +249,29 @@ class TestABoundDefault:
         for target in ("p.opacity", "h.opacity", "h.p.opacity"):
             compile_error(OP + scene + f"(button go (jump {target} 1))")
 
-    @fault(
-        "figures-4: the bound default of a member written with its name alone, (circle p), is "
-        "not seen, and the page drops each write to it"
-    )
     def test_a_shape_with_no_arguments(self):
         scene = "(scene s (group g (defaults (opacity op)) (circle p))) "
         compile_error(OP + scene + "(button go (jump p.opacity 1))")
 
-    @fault(
-        "figures-16: a bound default is not seen on a shape of the body of a motif, and the page "
-        "drops each write to it"
-    )
     @pytest.mark.parametrize(
         "body", ["(group g (defaults (opacity op)) (own o))", "(own o (defaults (opacity op)))"]
     )
     def test_a_shape_of_the_body_of_a_motif(self, body):
         src = f"{OP} (motif own () (circle p (r 1)) (rect u)) (scene s {body}) "
         compile_error(src + "(button go (jump o.p.opacity 1))")
+
+    def test_the_nearest_default_of_a_shape_of_the_body(self):
+        motif = "(motif own () (circle p) (circle q (opacity 1))) "
+        src = f"{OP}{motif}(scene s (group g (defaults (opacity op)) (own o {{}}))) "
+        jump = "(button go (jump o.{}.opacity 0))"
+        for shape in "pq":
+            page = live(src.format("(defaults (opacity 1))") + jump.format(shape))
+            page.press("go")
+            assert page[f"o.{shape}.opacity"] == 0
+        compile_error(src.format("") + jump.format("p"))
+        page = live(src.format("") + jump.format("q"))
+        page.press("go")
+        assert page["o.q.opacity"] == 0
 
 
 @rule("motif-shapes", "dot-name-part")

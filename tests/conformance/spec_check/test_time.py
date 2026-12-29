@@ -155,17 +155,9 @@ class TestNoneEnds:
         compile_error(GROUP + RED + "(button x (jump e.fill none))")
         accepted(GROUP + RED + "(button x (jump z.fill none))")
 
-    @fault(
-        "figures-4: a member written with its name alone, (circle a), is not counted "
-        "among the shapes that a spread writes to, so the movement starts at none"
-    )
     def test_a_member_with_no_arguments_that_another_writer_makes_none(self):
         compile_error(GROUP + RED + "(button x (jump a.fill none))")
 
-    @fault(
-        "figures-18: a movement of g.r is refused when a member with an argument has no r, such as "
-        "a rect, since the none of that member in a read counts as a value to start at"
-    )
     @pytest.mark.parametrize("other", ["(rect q (x 1))", "(line q (to [1 1]))", "(text q 'x')"])
     def test_a_member_that_has_no_such_attribute(self, other):
         src = f"(scene s (group g {other} (circle a (r 1)) (circle e (r 2)))) "
@@ -176,6 +168,15 @@ class TestNoneEnds:
         page.press("go")
         page.wait(0.5, 0.25)
         assert page.values("a.r", "e.r") == near([2, 2])
+
+    def test_a_default_around_a_shape_declared_with_a_motif(self):
+        # The stroke of a circle is none by default, and the defaults set it here.
+        src = "(motif m () (circle p) (rect u (stroke none))) (scene s (group g {} (m d))) "
+        src += "(button go (move d.p.stroke (to #'blue') (duration 1)))"
+        accepted(src.format("(defaults (stroke #'red'))"))
+        compile_error(src.format("(defaults (stroke none))"))
+        compile_error(src.format("(defaults (opacity 1))"))
+        compile_error(src.format("(defaults (stroke #'red'))").replace("move d.p", "move d.u"))
 
     def test_a_spread_that_another_writer_makes_none(self):
         src = GROUP + "(button go (move e.fill (to #'red') (duration 1))) "
@@ -282,10 +283,6 @@ class TestMovementsAtOnce:
         two = f"(at-once (jump g.{attribute} {value}) (jump e.{attribute} {value}))"
         compile_error(f"{GROUP} (button go {two})")
 
-    @fault(
-        "figures-4: a member written with its name alone, (circle a), is not counted "
-        "among the shapes that a spread writes to"
-    )
     @pytest.mark.parametrize(
         "members",
         ["(circle a)", "(circle a) (circle e (r 1))", "(group h (circle a))", "(rect q) (rect a)"],
@@ -294,10 +291,6 @@ class TestMovementsAtOnce:
         src = f"(scene s (group g {members})) "
         compile_error(src + "(button go (at-once (jump g.opacity 0) (jump a.opacity 1)))")
 
-    @fault(
-        "figures-5: an attribute of a shape declared with a motif is not counted as "
-        "that attribute of the shapes of its body"
-    )
     @pytest.mark.parametrize("group", ["{}", "(group g {})"])
     def test_a_shape_declared_with_a_motif_and_a_shape_of_its_body(self, group):
         src = "(motif m () (circle p (r 1)) (rect u (width 1))) (scene s "
@@ -305,6 +298,14 @@ class TestMovementsAtOnce:
         whole = "g" if "g" in group else "q"
         two = f"(at-once (jump {whole}.opacity 0) (jump q.p.opacity 1))"
         compile_error(src + f"(button go {two})")
+
+    def test_a_motif_in_a_motif_and_two_shapes_of_one_motif(self):
+        src = "(motif m () (circle p) (group h (rect u))) (motif n () (m i) (m j)) "
+        src += "(scene s (n q) (n w)) (button go (at-once (jump {} 0) (jump {} 1)))"
+        for first, second in (("q", "q.i"), ("q", "q.j.p"), ("q.i", "q.i.p"), ("q.i.p", "q.i.p")):
+            compile_error(src.format(f"{first}.opacity", f"{second}.opacity"))
+        for first, second in (("q.i", "q.j"), ("q.i.p", "q.j.p"), ("q", "w.i.p"), ("q.i", "w.i")):
+            accepted(src.format(f"{first}.opacity", f"{second}.opacity"))
 
 
 @rule("known-durations")

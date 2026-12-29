@@ -301,6 +301,21 @@ def _of_copy(container: tuple, env: dict) -> tuple:
     return (*container, repr(sorted(env.items(), key=repr))) if env else container
 
 
+def _named_as(owner, env: dict) -> tuple:
+    """A shape declared with a motif, as a container of a shape of its body holds it."""
+    return owner, repr(sorted(env.items(), key=repr))
+
+
+def _around(container: tuple, around: tuple) -> tuple:
+    """A container of a shape of the body of a motif, with the shapes declared with a motif that
+    hold it, from the outermost in. The shapes of a body have one key for every such shape."""
+    if not around:
+        return container
+    if isinstance(container[-1], tuple):
+        return (*container[:-1], around + container[-1])
+    return (*container, around)
+
+
 def _same_container(first: set, second: set) -> bool:
     """Whether two sets of writes share a container. The x and the y of a point are two
     containers (Rule target-containers)."""
@@ -791,6 +806,9 @@ class _Writers:
                     label
                     and len(x.items) == 2
                     and isinstance(x.items[0], Name)
+                    # (circle a) declares a, and is no argument circle.
+                    and not isinstance(x.items[1], Def)
+                    and not (isinstance(x.items[1], NoneLit) and _head_kind(x) is not None)
                     and label not in ("let", "foreach", "exists-when", "defaults", "like")
                 ):
                     if label == "clip":
@@ -1738,6 +1756,9 @@ class _Writers:
             return _holds_none(self.prover.types.get(c[1], UNKNOWN))
         if c[0] != "a":
             return True
+        given = self.outer_default(c)
+        if given is not None:
+            return self.none_end(given, {})
         key, label = c[1], c[2]
         kind = self.kinds.get(key)
         if kind in ("group", "row", "column") and label not in GROUP_ATTRIBUTES:
@@ -2230,7 +2251,9 @@ class _Writers:
             if len(owners) == 1:
                 # A member of a group, a shape of the body of a motif or a name of a let.
                 around = self.motifs_around(whole, args)
-                return [(*c, around) for c in out] if around else out
+                out = [_around(c, around) for c in out]
+                self.free_of_defaults(out, node, stand_in)
+                return out
             if (self.is_variable(whole) or self.keys_read(whole)) and in_value:
                 # The x or the y of a point variable is a part of that variable, written with the
                 # coordinate that coordinate() gives (Rule target-containers).
@@ -2306,17 +2329,50 @@ class _Writers:
                     return first
         return given
 
-    def motifs_around(self, node: Node, args: dict) -> str:
-        """The shapes declared with a motif through which an expression names a shape. The shapes
-        of a body have one key for every shape that is declared with that motif."""
+    def motifs_around(self, node: Node, args: dict) -> tuple:
+        """The shapes declared with a motif through which an expression names a shape, from the
+        outermost in. The shapes of a body have one key for every shape that is declared with that
+        motif."""
         if isinstance(node, Ref) and self.prover is not None:
             bound = args.get(node.decl, self.prover.let_values.get(node.decl))
-            return self.motifs_around(bound, {}) if bound is not None else ""
+            return self.motifs_around(bound, {}) if bound is not None else ()
         if _label(node) != "." or len(node.items) != 3:
-            return ""
+            return ()
         whole = node.items[1]
-        here = [x for x in self.owners(whole, args) if x[0] in self.template_of]
-        return self.motifs_around(whole, args) + (repr(here) if here else "")
+        here = tuple(_named_as(*x) for x in self.owners(whole, args) if x[0] in self.template_of)
+        return self.motifs_around(whole, args) + here
+
+    def outer_default(self, container: tuple) -> Node | None:
+        """The value that the defaults on or around a shape declared with a motif give to an
+        attribute of a shape of its body, the nearest winning (Rule collection-defaults), or None
+        when none does or when the body sets the attribute itself."""
+        from mathterpiece.middle.lower import default_attributes
+
+        if container[0] != "a" or not isinstance(container[-1], tuple):
+            return None
+        _, key, label = container[:3]
+        if ("a", key, label) in self.expressions or label in self.inherited.get(key, {}):
+            return None
+        if self.kinds.get(key) not in SHAPES or label not in default_attributes(self.kinds[key]):
+            return None
+        for owner, _ in reversed(container[-1]):
+            if label in self.body_defaults.get(owner, {}):
+                return self.body_defaults[owner][label]
+        return None
+
+    def free_of_defaults(self, containers: list, node: Node, stand_in: bool) -> None:
+        """Rule writable-targets for an attribute of a shape of the body of a motif that a
+        (defaults …) sets on or around the shape declared with the motif."""
+        for c in containers:
+            given = self.outer_default(c)
+            status = self.status_of(given, ()) if given is not None else "free"
+            if status == "const" or status == "bound" and not stand_in:
+                self.fail(
+                    f"the defaults around the shape make its {c[2]} {status}, and only a free"
+                    " container may be written to",
+                    node,
+                    rules=("writable-targets",),
+                )
 
     def part_of_pos(self, node: Node, args: dict) -> Node:
         """c.pos.x and c.pos[0] of a shape c are c.x, and c.pos.y and c.pos[1] are c.y (Rule
@@ -2374,10 +2430,11 @@ class _Writers:
         if kind in ("group", "row", "column") and label not in GROUP_ATTRIBUTES:
             # A write to a spread writes to that attribute of each shape in the group, which must
             # be free (Rules spreads and writable-targets).
-            owners += self.shapes_in(self.nodes[owner], env)
+            owners += self.shapes_with(self.nodes[owner], env, label)
+        out = []
         for one, values in owners:
             self.body_targets(one, values, label, node, stand_in)
-        out = []
+            out += self.body_containers(one, values, label)
         for one, values in owners:
             for each in labels:
                 container = ("a", one, each)
@@ -2428,22 +2485,55 @@ class _Writers:
                             rules=("writable-targets",),
                         )
 
-    def shapes_in(self, form: Form, env: dict) -> list:
-        """The shapes in a group, at any depth, that are not collections."""
+    def body_containers(self, owner, env: dict, label: str, around: tuple = ()) -> list:
+        """The containers of the shapes of the body of a motif to which a write to an attribute of
+        a shape declared with it writes, each with the shapes around it as motifs_around gives them
+        (Rule motif-shapes)."""
+        from mathterpiece.middle.lower import ANY_DEFAULT
+        from mathterpiece.middle.prove import SHAPE_ATTRIBUTES
+
+        template = self.templates.get(self.template_of.get(owner))
+        if self.prover is None or label not in ANY_DEFAULT:
+            return []
+        if template is None or _label(template) != "motif":
+            return []
+        if any(self.decls[_param(prm)].text == label for prm in template.items[2].items):
+            return []
+        around = (*around, _named_as(owner, env))
+        body: list = []
+        self.prover.add_members(template.items[3:], {}, False, body)
+        out, todo = [], [(self.key_of(m.form), m.env) for m in body]
+        for key, values in todo:
+            kind = self.kinds.get(key)
+            if kind in ("group", "row", "column"):
+                todo += self.members(self.nodes[key], values)
+            elif kind == "instance":
+                out += self.body_containers(key, values, label, around)
+            elif label in SHAPE_ATTRIBUTES.get(kind, ()):
+                out.append((*_of_copy(("a", key, label), values), around))
+        return out
+
+    def shapes_with(self, form: Form, env: dict, label: str) -> list:
+        """The shapes in a group, at any depth, that are not collections and that have an
+        attribute. The others hold no container to which a write to a spread writes."""
         out = []
-        for key, values in self.members(form, env):
+        for key, values in self.members(form, env, label):
             if self.kinds[key] in ("group", "row", "column"):
-                out += self.shapes_in(self.nodes[key], values)
+                out += self.shapes_with(self.nodes[key], values, label)
             else:
                 out.append((key, values))
         return out
 
-    def members(self, form: Form, env: dict) -> list:
+    def members(self, form: Form, env: dict, label: str | None = None) -> list:
         """The key of each member of a collection, in order, with the values of the foreach names
-        of its copy."""
+        of its copy. With a label, only the members to which a write to that spread writes (Rule
+        spreads)."""
         if self.prover is None:
             return [(k, {}) for k in self.children.get(self.key_of(form), ())]
-        members = [(self.key_of(m.form), m.env) for m in self.prover.members(form, env)[0]]
+        found = self.prover.members(form, env)[0]
+        if label is not None:
+            found = [m for m in found if self.prover.written_types([m], label)]
+        members = [(self.key_of(m.form), m.env) for m in found]
         return [(k, e) for k, e in members if k in self.kinds]
 
     def owners(self, node: Node, args: dict) -> list:
