@@ -14,4 +14,5 @@ The compiler is on PyPI: `uv tool install mathterpiece`. See the
 [quickstart](https://docs.mtp-lang.org/quickstart.html) and the
 [specification](https://spec.mtp-lang.org).
 
-MIT license.
+MIT license. The font Source Sans 3 by Adobe, which the runtime holds, is under the SIL Open Font
+License 1.1.

@@ -3,7 +3,7 @@ name = "mathterpiece"
 version = "0.2.0"
 description = "A language for math you can touch: interactive, accessible, typesafe math figures for the web."
 readme = "README.md"
-license = "MIT"
+license = "MIT AND OFL-1.1"
 license-files = ["LICENSE"]
 authors = [
     { name = "Leo Torres", email = "leo@leotrs.com" }

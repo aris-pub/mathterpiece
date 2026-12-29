@@ -171,7 +171,8 @@ This rule exists so that one stylesheet of a page sets the look of every control
 
 ```{rule} control-stylesheet
 The runtime adds one stylesheet for the controls to the page, once. That stylesheet holds the default
-look of every control, and needs no other stylesheet. It reads these CSS custom properties, and uses
+look of every control, and needs no other stylesheet and no file. It declares the font `mtp controls`,
+which has the Latin letters of Source Sans 3 in the weights from 400 to 700. It reads these CSS custom properties, and uses
 the default of each one that the page does not set:
 
 | Property | What it sets | Default on a light page | Default on a dark page |
@@ -188,7 +189,7 @@ the default of each one that the page does not set:
 | `--mtp-control-highlight` | the inside of what is chosen | `#bae3fd` | `#0d446d` |
 | `--mtp-control-focus` | the ring around what has the focus | `#0e9ae9` | `#1577ba` |
 | `--mtp-control-error` | the outline of a field whose text is refused | `#ef4444` | `#b61c1c` |
-| `--mtp-control-font` | the font | `"Source Sans 3", system-ui, sans-serif` | the same |
+| `--mtp-control-font` | the font | `"mtp controls", "Source Sans 3", system-ui, sans-serif` | the same |
 | `--mtp-control-size` | the size of the text | `0.875rem` | the same |
 | `--mtp-control-corner` | the radius of the corners of buttons and boxes | `0.5rem` | the same |
 | `--mtp-control-line-width` | the width of outlines | `1px` | the same |

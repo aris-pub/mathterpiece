@@ -1,7 +1,9 @@
+import { CONTROL_FONT_CSS } from "./control-font.ts";
+
 // How mtp's controls look: the default look that the author chose on 2026-11-22 (mtp-9e62). It is
 // one set of named values, and a page restyles every control by setting --mtp-control-NAME, as in
 // :root { --mtp-control-line: silver }. The values are written here, so the controls are drawn the
-// same on every page, and no page has to load a stylesheet for them. The second value of each color
+// same on every page, and no page has to load a stylesheet or a font for them. The second value of each color
 // is for a page whose color-scheme is dark.
 export const LOOK = {
   rest: "light-dark(#0361a1, #2ba1ea)",
@@ -16,7 +18,8 @@ export const LOOK = {
   highlight: "light-dark(#bae3fd, #0d446d)",
   focus: "light-dark(#0e9ae9, #1577ba)",
   error: "light-dark(#ef4444, #b61c1c)",
-  font: '"Source Sans 3", system-ui, sans-serif',
+  // The runtime holds the Latin letters of Source Sans 3 under the name "mtp controls".
+  font: '"mtp controls", "Source Sans 3", system-ui, sans-serif',
   size: "0.875rem",
   corner: "0.5rem",
   "line-width": "1px",
@@ -35,7 +38,7 @@ const ALL = `${JUMPERS}, mtp-button, mtp-play, mtp-stepper, mtp-toggle`;
 /** The labels on which the runtime draws a checkbox or a radio button, each followed by tail. */
 const marks = (tail: string) => `mtp-toggle label${tail}, :is(mtp-select, mtp-multi-select) .mtp-mark${tail}`;
 
-export const CONTROLS_CSS = `
+export const CONTROLS_CSS = `${CONTROL_FONT_CSS}
 ${ALL} {
   font-family: ${look("font")};
   color: ${look("ink")};

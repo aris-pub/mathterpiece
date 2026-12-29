@@ -90,6 +90,21 @@ describe("the default look of the controls", () => {
     expect(getComputedStyle(option).display).toBe("none");
   });
 
+  it("draws the controls in the font that the runtime holds", async () => {
+    await open("light");
+    const label = document.querySelector("mtp-slider .mtp-label") as HTMLElement;
+    const faces = await document.fonts.load('600 14px "mtp controls"', "slider");
+    expect(faces.map((f) => [f.family.replaceAll('"', ""), f.status])).toEqual([["mtp controls", "loaded"]]);
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    const width = () => text.getBoundingClientRect().width;
+    const drawn = width();
+    label.style.fontFamily = '"mtp controls"';
+    expect(width()).toBe(drawn);
+    label.style.fontFamily = "system-ui, sans-serif";
+    expect(width()).not.toBe(drawn);
+  });
+
   it("takes the font, the size, the corners and the width of the lines that the page sets", async () => {
     await open("light", "--mtp-control-font: Georgia; --mtp-control-size: 20px; --mtp-control-corner: 3px; --mtp-control-line-width: 4px");
     const button = getComputedStyle(document.querySelector("mtp-button button")!);

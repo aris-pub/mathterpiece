@@ -132,4 +132,5 @@ just check       # lint, type checks and both test suites
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The runtime holds the font Source Sans 3 by Adobe, which is under the
+SIL Open Font License 1.1.
