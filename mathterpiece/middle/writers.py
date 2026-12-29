@@ -1638,15 +1638,15 @@ class _Writers:
                     result = self.timeline(
                         m, inner if _label(m) != "with-lag" else {}, stand_in, args
                     )
-                    found[here] = self.in_each_copy(result, names)
+                    own = _named(m.items[1:], "lag") if isinstance(m, Form) else None
+                    own = own or inner.get("lag")
+                    lag = Fraction(1, 2) if own is None else self.time(own.items[1], args)
+                    found[here] = (self.in_each_copy(result, names), lag)
                 finally:
                     self.copy = outside
-            result = found[here]
+            result, lag = found[here]
             if names is None:
                 continue
-            own = _named(m.items[1:], "lag") if isinstance(m, Form) else None
-            own = own or inner.get("lag")
-            lag = Fraction(1, 2) if own is None else self.time(own.items[1], args)
             if result is None or lag is None:
                 known = False
             if not known or not starts:
@@ -1696,7 +1696,7 @@ class _Writers:
             return None
         given = _named(previous.items[2:], "duration") or inner.get("duration")
         to = _named(previous.items[2:], "to")
-        if to is None or given is not None and _known(given.items[1]) != 0:
+        if to is None or given is not None and self.time(given.items[1], {}) != 0:
             return None
         return m, to.items[1]
 
@@ -2767,12 +2767,17 @@ class _Writers:
 
         node = _replaced(node, args)
         known = _known(node)
-        if known is not None or not self.symbolic:
+        if known is not None or self.prover is None:
             return known
         v = self.prover.known(node)
+        if v is NOT_KNOWN and self.copy:
+            # It reads the name of a foreach around the member, which has a value in this copy.
+            v = self.prover.evaluate_in(node, self.prover.with_lets(node, self.copy))
         if v is not NOT_KNOWN:
             plain = isinstance(v, (int, Fraction, float)) and not isinstance(v, bool)
             return Fraction(v) if plain else None
+        if not self.symbolic:
+            return None
         try:
             r = _rng(self.prover.type_of_node(node))
         except CompileError:

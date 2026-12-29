@@ -419,3 +419,39 @@ class TestTheBodyOfAnAnimation:
         )
         accepted(src % "1")
         compile_error(src % "3")
+
+
+@rule("movements-at-once")
+class TestTimesThatAreComputed:
+    """A duration and a lag count by their values, however the source writes them."""
+
+    @pytest.mark.parametrize(
+        ("one", "half", "zero"),
+        [
+            ("1", "0.5", "0"),
+            ("(+ 0.5 0.5)", "(/ 1 2)", "(- 1 1)"),
+            ("d", "(/ d 2)", "(- d d)"),
+            ("(f 1)", "(f 0.5)", "(f 0)"),
+            ("(if (> d 0) 1 9)", "(let ((h 0.5)) h)", "{0 1}[0]"),
+        ],
+    )
+    def test_the_same_verdict_for_the_same_value(self, one, half, zero):
+        src = "(real x 0) (real d const@1) (func f ((nonneg q)) q) "
+
+        def b(a: str, c: str) -> str:
+            return f"{src}(button b (with-lag (move x (to 1) {a}) (move x (to 2) {c})))"
+
+        compile_error(b(f"(duration {one})", f"(duration {one}) (lag {half})"))
+        compile_error(b(f"(duration {one})", f"(duration {one}) (lag {zero})"))
+        compile_error(b(f"(duration {zero})", f"(duration {one}) (lag {zero})"))
+        accepted(b(f"(duration {one})", f"(duration {one}) (lag {one})"))
+        accepted(b(f"(duration {half})", f"(duration {one}) (lag {one})"))
+
+    def test_in_each_copy_of_a_foreach(self):
+        copies = (
+            "(real x 0) (button b (with-lag (defaults (lag L)) (foreach i 2 (move x (to i) D))))"
+        )
+        compile_error(copies.replace("L", "0").replace("D", "(duration (+ i 1))"))
+        compile_error(copies.replace("L", "1").replace("D", "(duration 1) (lag (/ i 2))"))
+        accepted(copies.replace("L", "1").replace("D", "(duration (+ i 1))"))
+        accepted(copies.replace("L", "0").replace("D", "(duration 1) (lag (* 2 i))"))

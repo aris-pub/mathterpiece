@@ -621,23 +621,31 @@ def _owner(node: Form):
     return ("no name", id(node)) if isinstance(name, NoneLit) else None
 
 
-def _reads_container(node: Node, decls) -> bool:
-    """Whether an expression reads a variable, an attribute or a shape (Rule variables)."""
+def _reads_container(node: Node, decls, bound: frozenset = frozenset()) -> bool:
+    """Whether an expression reads a variable, an attribute or a shape (Rule variables). bound
+    holds the names that a let or an fn inside the expression binds: such a name reads what its
+    value reads, which is a part of the expression too."""
     if isinstance(node, Ref):
         d = decls.get(node.decl)
-        return d is None or d.kind not in (
-            "builtin",
-            "func",
-            "colormap",
-            "type",
-            "motif",
-            "variant",
-            "animation",
-            "interface",
-            "file",
+        return node.decl not in bound and (
+            d is None
+            or d.kind
+            not in (
+                "builtin",
+                "func",
+                "colormap",
+                "type",
+                "motif",
+                "variant",
+                "animation",
+                "interface",
+                "file",
+            )
         )
     if isinstance(node, Form) and node.items:
-        return any(_reads_container(x, decls) for x in node.items)
+        if _label(node) in ("let", "fn") and len(node.items) > 2:
+            bound |= {x.decl for x in _walk_nodes(node.items[1]) if isinstance(x, Def)}
+        return any(_reads_container(x, decls, bound) for x in node.items)
     return False
 
 
@@ -731,6 +739,10 @@ class _Prover:
         self.view: Form | None = None
         # Each attribute that a declaration sets, by the key of the object and the label.
         self.attributes_set: dict[tuple, Node] = {}
+        # The attributes whose range is being worked out from their expressions.
+        self.ranging: set[tuple] = set()
+        # The declared type of each such attribute, by the read, which is that of its stand-in too.
+        self.declared_reads: dict[int, tuple] = {}
         # The members of each collection, and the shapes of the body of each motif, as pairs of a
         # name, or None, and a key.
         self.parts_of: dict = {}
@@ -1517,7 +1529,7 @@ class _Prover:
                     )
                 seen_named = True
                 phase = 1
-            elif self.body_item(x, kind):
+            elif self.body_item(x, kind) and not (label == "let" and given < slots):
                 phase = 2
             elif phase >= 1 and given < slots:
                 self.fail(
@@ -2898,6 +2910,9 @@ class _Prover:
                     self.not_a_guard(x)
                 # A let in the place of the effect is an expression, whose value is the effect.
                 effect = label == "let" and slot is not None and slot["name"] == "EFFECT"
+            elif label == "let" and kind not in WRITERS and k < len(slots):
+                # And so is one in the place of any other argument, as the VALUE of a readout.
+                effect = slots[k]["mult"] not in ("*", "+") and "movement" not in slots[k]["type"]
             if label in ("let", "foreach") and kind in WRITERS and holds_guards(x):
                 # Each guard of a let or a foreach is proved as a guard written by hand, so that
                 # the writer step finds what each name in it names (Rule body-let-foreach).
@@ -3322,6 +3337,7 @@ class _Prover:
         of it, so a shape or a copy that may be none does not put none in its type (Rule
         what-a-name-means)."""
         t = self.expr(x)
+        t = self.declared_reads.get(id(x), (x, t))[1]
         if not has_none(t):
             return t
         seen = self.keys_read.get(id(x))
@@ -3447,7 +3463,7 @@ class _Prover:
             free = (
                 literal
                 or _label(values[0]) == "free"
-                or not _reads_container(values[0], self.decls)
+                or not self.reads_container(values[0])
                 or self.only_names_objects(values[0])
             )
             const = any(_label(c) == "const" for c in conditions)
@@ -3519,10 +3535,13 @@ class _Prover:
                     declared = union(ranged, NONE) if has_none(declared) else ranged
         self.types[name.decl] = declared
 
-    def reads_container(self, node: Node, seen: frozenset = frozenset()) -> bool:
+    def reads_container(
+        self, node: Node, seen: frozenset = frozenset(), params: bool = False
+    ) -> bool:
         """Whether an expression reads a container or a built-in constant, also through the body
         of a function, a let name or the name of a foreach, so that a variable with it is bound or
-        const (Rule variables)."""
+        const (Rule variables). With params, a parameter counts as a container too, as it does in a
+        rec that a function makes."""
         for x in _walk_nodes(node):
             if not isinstance(x, Ref) or x.decl in seen:
                 continue
@@ -3540,11 +3559,11 @@ class _Prover:
                 over = self.foreach_of[x.decl].items[2]
                 inner = None if _number(self.type_of_node(over)) == 0 else over
             elif d is not None and d.kind == "binding":
-                if x.decl in self.motif_params:
+                if params or x.decl in self.motif_params:
                     return True
             elif _reads_container(x, self.decls):
                 return True
-            if inner is not None and self.reads_container(inner, seen | {x.decl}):
+            if inner is not None and self.reads_container(inner, seen | {x.decl}, params):
                 return True
         return False
 
@@ -5014,14 +5033,7 @@ class _Prover:
             return None
         if _label(value) == "const" and len(value.items) == 2:
             return value.items[1]
-        constant = any(
-            isinstance(x, Ref)
-            and x.text in KNOWN_CONSTANTS
-            and x.decl in self.decls
-            and self.decls[x.decl].kind == "builtin"
-            for x in _walk_nodes(value)
-        )
-        return value if constant or _reads_container(value, self.decls) else None
+        return value if self.reads_container(value) else None
 
     def holds_what_is_read(self, t: Type, label: str) -> bool:
         """Whether a read of an attribute evaluates to what the attribute holds. A read of a
@@ -5046,6 +5058,43 @@ class _Prover:
             return bool(owners) and all(self.owner_known(o, label, local) for o in owners)
         finally:
             self.let_values = saved
+
+    def with_value_range(self, node: Form, t: Type) -> Type:
+        """The type of a read of an attribute, with the range of its expression where the attribute
+        is bound or const (Rule ranges)."""
+        core = without_none(t)
+        listed = isinstance(core, ListT)
+        r = _rng(core.item if listed else core)
+        if r is None or isinstance(core, Modular):
+            return t
+        label, read = self.known(node.items[2]), self.object_read(node.items[1])
+        if read is None or not read[0] or not isinstance(label, str):
+            return t
+        if not self.holds_what_is_read(without_none(self.type_of_node(node.items[1])), label):
+            return t
+        found = []
+        for owner in read[0]:
+            value = self.const_attribute(owner, label)
+            if value is None or (owner, label) in self.ranging:
+                return t
+            # An attribute that reads itself is an error of its own (Rule no-dependency-cycles).
+            self.ranging.add((owner, label))
+            try:
+                v = without_none(self.type_of_node(value))
+            finally:
+                self.ranging.discard((owner, label))
+            if listed != isinstance(v, ListT):
+                return t
+            found.append(_rng(v.item if listed else v))
+        if None in found:
+            return t
+        inner = rg.meet(r, rg.hull(*found))
+        if inner is None or Fraction(inner[0]) > Fraction(inner[1]):
+            return t
+        base = _ranged(_strip(core.item if listed else core), inner)
+        out = ListT(base, core.length) if listed else base
+        self.declared_reads[id(node)] = (node, t)
+        return union(out, NONE) if has_none(t) else out
 
     def spread_over(self, owner, label: str) -> list | None:
         """The keys of the members of a collection whose spread a read of this label is (Rule
@@ -5898,7 +5947,7 @@ class _Prover:
                     self.expr(x)
             if label == ".":
                 self.has_items(self.expr(items[1]), items[1])
-                return self.dot(node)
+                return self.with_value_range(node, self.dot(node))
             if label == "type-of":
                 return STRING
             if label == "color-of" and len(items) == 2:
@@ -6180,7 +6229,7 @@ class _Prover:
                 self.note_fields(x, {}, fields, keys)
                 values = [v for v in x.items[2:] if not _is_condition(v)]
                 const = any(_label(v) == "const" for v in x.items[2:])
-                reads = any(self.bound_by(n) for v in values[:1] for n in _walk_nodes(v))
+                reads = any(self.reads_container(v, params=True) for v in values[:1])
                 free = not reads or _label(values[0]) == "free"
                 if kind == "variable" and not const and free:
                     self.fail(
@@ -7486,9 +7535,7 @@ class _Prover:
         )
         if known:
             try:
-                from mathterpiece.middle.evaluate import Evaluator
-
-                items = Evaluator(self.decls, {}).evaluate(node, self.values)
+                items = self.known(node)
             except Exception:
                 items = None
             if isinstance(items, list):
@@ -7813,7 +7860,8 @@ class _Prover:
             r, may_be_none = rg.mod(*rs)
         elif text == "^" and len(rs) == 2:
             exponent = node.items[2] if len(node.items) > 2 else None
-            n = exponent.value if isinstance(exponent, IntLit) else None
+            n = self.known(exponent) if exponent is not None else None
+            n = n if isinstance(n, int) and not isinstance(n, bool) else None
             r, may_be_none = rg.power(rs[0], rs[1], n)
         else:
             return self.propagate(result, args)
