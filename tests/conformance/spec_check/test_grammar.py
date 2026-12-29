@@ -126,28 +126,32 @@ class TestExistsWhenOutsideItsBodies:
             "(scene s (circle|none c)) (exists-when c true)",
             "(real x 1) (exists-when x true)",
             "(record r (real x 1) (exists-when x true))",
+            "(scene s (circle|none c)) (let ((q true)) (exists-when c q))",
         ],
     )
-    @fault(36, "an exists-when is accepted at the top level and in a record")
     def test_it_is_refused(self, src):
         compile_error(src)
+
+
+@rule("contexts")
+class TestAShapeOfAMotifOutsideTheScene:
+    @pytest.mark.parametrize("item", ["(m a)", "(m|none a)", "(let ((q 1)) (m a))"])
+    def test_it_is_refused(self, item):
+        compile_error(f"(motif m () (circle c)) {item}")
 
 
 @rule("form-template")
 class TestPositionalArgumentsOfAMotif:
     @pytest.mark.parametrize("item", ["3", "'x'", "none", "1 2", "(q 1) 3"])
-    @fault(24, "a value that is no argument of a motif is accepted and has no effect")
     def test_a_value_that_the_motif_does_not_take(self, item):
         compile_error(f"(motif m ((real q 1)) (circle c)) (scene s (m a {item}))")
 
-    @fault(24, "a value that is no argument of a variant is accepted and has no effect")
     def test_a_value_that_the_variant_does_not_take(self):
         compile_error("(variant v ((real q)) (circle_ (x q))) (scene s (v a 3))")
 
 
 @rule("named-arguments-once")
 class TestAParameterGivenTwice:
-    @fault(24, "a parameter of a motif may be given twice, and the last value is used")
     def test_a_parameter_of_a_motif(self):
         compile_error("(motif m ((real q 1)) (circle c)) (scene s (m a (q 1) (q 2)))")
 
@@ -164,7 +168,6 @@ class TestNamedArgumentsOfACall:
             "(import rand rand) (rand-seed q 1) (real a (rand (seed q) 0 1))",
         ],
     )
-    @fault(26, "a named argument before a positional argument of a built-in function is accepted")
     def test_a_named_argument_before_a_positional_one(self, src):
         compile_error(src)
 
@@ -178,11 +181,9 @@ class TestDocstrings:
             "(interface i doc@'d' (real x)) (real k 1)",
         ],
     )
-    @fault(27, "a docstring before the body of a type or an interface is refused")
     def test_a_docstring_before_the_body(self, src):
         assert live(src)["k"] == 1
 
-    @fault(27, "a docstring after the conditions of a type is accepted")
     def test_a_docstring_after_the_body(self):
         rejected("(type t real (>= 0) doc@'d')")
 

@@ -486,9 +486,10 @@ class TestTypesOfExpressions:
             "(string s (type-of {}))",
             "(func f () {})",
             "(bool b (= {none} {none}))",
+            "(func f ((bool b)) (if b {} {}))",
+            "(let ((q {{} {}})) (real a 1))",
         ],
     )
-    @fault(34, "a list with no items is accepted where no list type is expected")
     def test_an_empty_list_needs_an_expected_type(self, src):
         compile_error(src)
 

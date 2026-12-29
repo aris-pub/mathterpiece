@@ -741,6 +741,30 @@ def _owner(node: Form):
     return ("no name", id(node)) if isinstance(name, NoneLit) else None
 
 
+def _empty_list(node: Node) -> Node | None:
+    """The list with no items, or only none items, that an expression may evaluate to."""
+    label = _label(node)
+    if label == "list-of":
+        items = node.items[1:]
+        if all(isinstance(x, NoneLit) for x in items):
+            return node
+    elif label == "if" and len(node.items) == 4:
+        items = node.items[2:]
+    elif label in ("let", "or?"):
+        items = node.items[2 if label == "let" else 1 :]
+    else:
+        return None
+    return next((e for x in items if (e := _empty_list(x)) is not None), None)
+
+
+def _lacks_items(t: Type) -> bool:
+    """Whether a type holds a list whose items have no type."""
+    t = without_none(t)
+    if isinstance(t, Union):
+        return any(_lacks_items(m) for m in t.members)
+    return isinstance(t, ListT) and (t.item in (UNKNOWN, NONE) or _lacks_items(t.item))
+
+
 def _reads_container(node: Node, decls, bound: frozenset = frozenset()) -> bool:
     """Whether an expression reads a variable, an attribute or a shape (Rule variables). bound
     holds the names that a let or an fn inside the expression binds: such a name reads what its
@@ -1574,7 +1598,7 @@ class _Prover:
             key = node.items[1].decl
             attrs = {}
             for x in self.body_copies(node.items[2:]):
-                if isinstance(x, Form) and len(x.items) >= 2:
+                if isinstance(x, Form) and len(x.items) >= 2 and _label(x) != "doc":
                     label = x.items[1]
                     if _label(label) == "name":
                         text = self.known(label.items[1])
@@ -1602,6 +1626,7 @@ class _Prover:
                     isinstance(y, Form)
                     and (
                         self.declaration_kind(y) not in (None, "variable", "record")
+                        or _label(y) == "exists-when"
                         or y.items
                         and _nullable_shape(y.items[0]) is not None
                     )
@@ -2502,19 +2527,28 @@ class _Prover:
         if not isinstance(node, Form) or not node.items:
             return
         label = _label(node)
+        if label in ("let", "foreach"):
+            for x in node.items[2 if label == "let" else 3 :]:
+                self.top_level(x)
+            return
         if label in TOP_LEVEL_HEADS:
             return
         head = node.items[0]
-        if self.declaration_kind(node) in ("variable", "func"):
+        kind = self.declaration_kind(node)
+        heads = head.items[1:] if _label(head) == "type-union" else ()
+        if any(isinstance(t, Ref) and t.decl in self.template_attrs for t in heads):
+            kind = "shape"
+        if kind in ("variable", "func"):
             return
         if (
-            label in SHAPE_ATTRIBUTES
+            kind == "shape"
+            or label in SHAPE_ATTRIBUTES
             or label in LISTENER_HEADS
-            or label == "term"
+            or label in ("term", "exists-when")
             or _nullable_shape(head)
         ):
             self.fail(
-                f"the top level of a source does not hold a {label or 'shape'}",
+                f"the top level of a source does not hold a {label or 'shape of a motif'}",
                 node,
                 rules=("contexts",),
             )
@@ -2643,9 +2677,10 @@ class _Prover:
         """Whether an item of a declaration of a kind belongs to its body, and not to its
         arguments."""
         label = _label(x)
-        if kind == "variable":
-            return _is_condition(x) and label != "doc"
-        if kind == "func":
+        if kind in ("variable", "type"):
+            holds = label in ("let", "foreach") and kind == "type"
+            return (_is_condition(x) or holds) and label != "doc"
+        if kind in ("func", "interface"):
             return True
         if kind in ("motif", "variant", "animation"):
             return label != "as"
@@ -3934,6 +3969,8 @@ class _Prover:
         )
         try:
             result = self.expr(body[0]) if body else UNKNOWN
+            if body and declared is None:
+                self.has_items(result, body[0])
         finally:
             self.in_body -= 1
             self.in_recursive = False
@@ -4085,10 +4122,11 @@ class _Prover:
     def has_items(self, t: Type, node: Node) -> None:
         """A list with no items, or only none items, has a type only where list[T] is expected
         (Rule form-types)."""
-        if _label(node) == "list-of" and isinstance(t, ListT) and t.item in (UNKNOWN, NONE):
+        found = _empty_list(node)
+        if found is not None and _lacks_items(t):
             self.fail(
                 "a list with no items needs its type: write (as list[T] {})",
-                node,
+                found,
                 rules=("form-types",),
             )
 
@@ -5268,7 +5306,7 @@ class _Prover:
     def no_page_read(self, node: Node) -> None:
         """A read of a view or of a control is written in a view, a control or a listener (Rule
         what-reads-what)."""
-        if not self.in_page:
+        if not self.in_page and not self.finished:
             self.fail(
                 "only a view, a control or a listener reads a view, a control or a listener",
                 node,
@@ -6502,6 +6540,7 @@ class _Prover:
                 self.has_items(self.expr(items[1]), items[1])
                 return self.with_value_range(node, self.dot(node))
             if label == "type-of":
+                self.has_items(self.expr(items[1]), items[1])
                 return STRING
             if label == "color-of" and len(items) == 2:
                 # A color when S is known when compiling, and color|none otherwise (Rule
@@ -7967,6 +8006,17 @@ class _Prover:
         except (ValueError, OverflowError, ArithmeticError):
             self.fail(f"{s!r} is no format spec for {t}", spec, rules=("string-functions",))
 
+    def known_items(self, x: Node, item: Type) -> Type:
+        """The type of the items of a list, from the smallest to the largest of them when the list
+        is known in the prove step (Rule list-function-parameter-ranges)."""
+        v = self.known(x) if _number(without_none(item)) in (0, 1, 2) else NOT_KNOWN
+        numbers = [y for y in v if y is not None] if isinstance(v, list) else []
+        if not numbers or not all(map(_is_plain_number, numbers)):
+            return item
+        ends = (min(numbers, key=Fraction), max(numbers, key=Fraction))
+        ranged = _ranged(_strip(without_none(item)), ends)
+        return union(ranged, NONE) if has_none(item) else ranged
+
     def builtin_call(self, text: str, node: Form) -> Type:
         positional = [x for x in node.items[1:] if not self.named_arg(x)]
         arity = ARITY.get(text)
@@ -8006,7 +8056,7 @@ class _Prover:
                     self.depth_proof(x, [*first, items_type][: 2 if first else 1], (), x)
                 args.append(t)
                 if items_type is None and isinstance(without_none(t), ListT):
-                    items_type = without_none(t).item
+                    items_type = self.known_items(x, without_none(t).item)
         for k, (x, t) in enumerate(zip(positional, args, strict=True)):
             self.takes_arguments(x, t, FUNCTION_ARGUMENTS.get((text, k)))
             if text in FN_OVER_ITEMS and k > 0:
@@ -8101,6 +8151,10 @@ class _Prover:
                         rules=("operators",),
                     )
             return self.propagate(BOOL, args)
+        if text in ("=", "!=", "none?", "some?") and all(_lacks_items(a) for a in args):
+            # The arguments of these have no expected type (Rule expected-types).
+            for x, a in zip(positional, args, strict=True):
+                self.has_items(a, x)
         if text in ("=", "!="):
             a, b = (_strip(without_none(t)) for t in args[:2])
             if (

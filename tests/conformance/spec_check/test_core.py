@@ -94,7 +94,6 @@ class TestLike:
         page.wait(1)
         assert page["j"] == pytest.approx(1.5)
 
-    @fault(25, "a shape of a motif copies the items of a shape of another motif")
     def test_a_shape_of_another_motif(self):
         compile_error(
             "(motif m ((real q 1)) (circle c)) (motif n ((real q 2)) (circle c))"
@@ -104,7 +103,6 @@ class TestLike:
 
 @rule("named-arguments-once")
 class TestLikeTwice:
-    @fault(25, "a second (like …) is accepted and has no effect")
     def test_a_second_like(self):
         compile_error("(scene s (circle a (r 2)) (circle d (r 3)) (circle b (like a) (like d)))")
 

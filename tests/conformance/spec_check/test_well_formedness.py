@@ -97,7 +97,6 @@ class TestRanges:
             "(collect ((x i xs)) (+ x (* 0 i)))",
         ],
     )
-    @fault(39, "the items of a known (range 0 4) have the range 0 to 4, and not 0 to 3")
     def test_the_items_of_a_known_range(self, x):
         assert live(f"(list[real] xs const@{{5 6 7 8}}) (list[real] v {x})")["v"] == [5, 6, 7, 8]
 
@@ -156,7 +155,6 @@ class TestSelfReference:
     def test_a_member_reads_another_one_by_a_known_index(self, x):
         assert live(f"(scene s (group g (circle a (r 1)) (circle b (r {x}))))")["b.r"] == 3
 
-    @fault(30, "a member chosen from g.members by a known index counts as the whole group")
     def test_a_member_chosen_from_the_members(self):
         src = "(scene s (group g (circle a (r 1)) (circle b (r (* 3 g.members[0].r)))))"
         assert live(src)["b.r"] == 3
@@ -165,7 +163,6 @@ class TestSelfReference:
         "argument",
         ["(defaults (stroke-width g.members.length))", "(clip (rect_ (width g.members.length)))"],
     )
-    @fault(30, "the defaults and the clip of a group may not read g.members.length")
     def test_the_defaults_and_the_clip_read_the_number_of_members(self, argument):
         assert live(f"(scene s (group g {argument} (circle a (r 3)) (circle b)))")["a.r"] == 3
 
@@ -177,7 +174,6 @@ class TestSelfReference:
             ("(variant v ((nonneg p 1)) (rect_ (width p))) (scene s (v q (p 4) (x q.p)))", "q.x"),
         ],
     )
-    @fault(31, "a shape of a motif or a variant may not read its own attributes by its name")
     def test_a_shape_of_a_motif_reads_its_own_attribute(self, src, name):
         assert live(src)[name] == 4
 
@@ -235,9 +231,25 @@ class TestTargets:
 
 @rule("writer-guards")
 class TestGuards:
-    @fault(42, "a limit that depends on the target through a let name is accepted")
     def test_a_limit_that_reads_the_target_through_a_let(self):
         compile_error("(real k 1) (let ((q k)) (button b (jump k 9) (<= k (* 2 q))))")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(let ((q k)) (let ((r (+ q 1))) (button b (jump k 9) (<= k r))))",
+            "(real n k) (let ((q n)) (button b (jump k 9) (<= k q)))",
+            "(scene s (circle c)) (let ((q c)) (button b (jump c.r 9) (<= c.r q.r)))",
+        ],
+    )
+    def test_a_limit_that_reads_it_through_two_names(self, src):
+        compile_error("(real k 1) " + src)
+
+    def test_a_limit_that_reads_another_container_through_a_let(self):
+        src = "(real k 1) (real m 5) (let ((q m)) (button b (jump k 9) (<= k q)))"
+        page = live(src)
+        page.press("b")
+        assert page["k"] == 5
 
     def test_a_limit_that_reads_the_target_through_a_function(self):
         compile_error("(real k 1) (func f () k) (button b (jump k 9) (<= k (f)))")
@@ -297,3 +309,41 @@ class TestABoundVariableThatBreaksItsConditions:
     def test_a_known_value_in_a_copy_of_the_body(self):
         src = "(motif m ((real p 0)) (nonneg|none q (- p 5)) (circle c (r 1))) (scene s (m b))"
         assert live(src)["b.q"] is None
+
+
+@rule("self-reference")
+class TestReadsOfTheMembers:
+    def test_the_first_member_reads_the_number_of_all_of_them(self):
+        src = "(scene s (group g (circle a (r (* 2 g.members.length))) (circle b) (circle c)))"
+        assert live(src)["a.r"] == 6
+
+    def test_an_index_counts_back_from_the_last_member(self):
+        src = "(scene s (group g (circle a (r 5)) (circle b (r g.members[-3].r)) (circle c)))"
+        assert live(src)["b.r"] == 5
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "(circle a (r g.members[1].r)) (circle b)",
+            "(circle a) (circle b (r g.members[1].r))",
+            "(circle a) (circle b (r g.members[i].r))",
+            "(defaults (stroke-width (count g.members (fn m true)))) (circle a)",
+            "(defaults (stroke-width g[i].r)) (circle a) (circle b)",
+        ],
+    )
+    def test_a_member_that_comes_later_or_the_whole_group(self, body):
+        compile_error(f"(int i 0 (>= 0) (<= 1)) (scene s (group g {body}))")
+
+
+@rule("self-reference", "no-dependency-cycles")
+class TestReadsOfItselfByAShapeOfAMotif:
+    MOTIF = "(motif d ((nonneg z 1) (nonneg w 2)) (circle c (r w))) "
+
+    def test_a_shape_of_the_body(self):
+        assert live(self.MOTIF + "(scene s (d q (x q.c.r)))")["q.x"] == 2
+
+    @pytest.mark.parametrize(
+        "arguments", ["(z q.z)", "(z q.w) (w q.z)", "(w q.c.r)", "(x q.x)", "(x q.y) (y q.x)"]
+    )
+    def test_a_cycle(self, arguments):
+        compile_error(f"{self.MOTIF} (scene s (d q {arguments}))")

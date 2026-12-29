@@ -2926,7 +2926,31 @@ class _Lowerer:
         """An expression of the model, folded to its value when it is known when compiling, with
         the range that the prover gives it."""
         node = self.relink(node)
-        return self._expr(node, env)
+        return self._expr(self.of_all_members(node, env), env)
+
+    def of_all_members(self, node: Node, env: dict) -> Node:
+        """g.members.length and g.members[K] in the form of g itself, where only the members before
+        the read are written yet: the number of all the members, and the member that K chooses
+        among all of them, counted from the first (Rule self-reference)."""
+        if _label(node) != "." or len(node.items) != 3:
+            return node
+        listed, key = node.items[1], node.items[2]
+        if _label(listed) != "." or listed.items[2] != StrLit("members"):
+            return node
+        t = new.without_none(self.prover.type_of_node(listed))
+        n = t.length if isinstance(t, new.ListT) else None
+        i = self.object_id(listed.items[1], env)
+        if n is None or i is None or len(self.model.objects[i].members) >= n:
+            return node
+        if key == StrLit("length"):
+            return IntLit(n, node.pos)
+        k = self.known_or_not(key) if not isinstance(key, StrLit) else None
+        if not isinstance(k, int) or isinstance(k, bool):
+            return node
+        k = k + n if k < 0 else k
+        if k >= len(self.model.objects[i].members):
+            self.model.early.append((f"member {k}", node.pos))
+        return Form((node.items[0], listed, IntLit(k, node.pos)), node.pos)
 
     def prover_range(self, node: Node):
         """The range that the prover gives an expression, or None when it gives none."""
@@ -3057,8 +3081,13 @@ class _Lowerer:
             return self.membership(node, env)
         if label == "or?":
             types = [self.prover.type_of_node(x) for x in items[1:]]
-            used = next((k for k, u in enumerate(types) if not new.has_none(u)), len(types)) + 1
-            parts = [self.expr(x, env) for x in items[1 : used + 1]]
+            whole = new.union(_strip(self.prover.type_of_node(node)), new.NONE)
+            # A default that is never used may be of another type (Rule form-types), and is not
+            # written then.
+            used = [
+                x for x, u in zip(items[1:], types, strict=True) if new.subtype(_strip(u), whole)
+            ]
+            parts = [self.expr(x, env) for x in used or items[1:2]]
             return parts[0] if len(parts) == 1 else Expr("or?", t, tuple(parts))
         if self.makes_movement(node):
             return Expr("movement", t, (self.movement(node, env),))

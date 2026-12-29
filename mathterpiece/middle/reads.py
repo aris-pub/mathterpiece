@@ -24,8 +24,20 @@ def check_cycles(model: Model) -> None:
             if e is not None:
                 exprs[(i, None if obj.kind == "variable" else label)] = e
 
+    # The shapes in the body of a shape declared with a motif, which are attributes of it, and
+    # which an argument of that shape reads before they are written out.
+    inner = {
+        (obj.parent, obj.name.rsplit(".", 1)[-1]): i
+        for i, obj in enumerate(model.objects)
+        if obj.parent is not None and obj.name is not None and obj.kind != "variable"
+    }
+
     def reads(x, called: frozenset):
         if isinstance(x, Expr):
+            if x.op == "part" and isinstance(x.args[0], Expr) and x.args[0].op == "read":
+                member = inner.get(tuple(x.args[0].args[:2]))
+                if member is not None and isinstance(x.args[1], str):
+                    yield (member, x.args[1])
             if x.op == "read":
                 yield tuple(x.args[:2])
                 if (x.args[0], "exists") in exprs:

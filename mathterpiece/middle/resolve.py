@@ -339,6 +339,7 @@ class _Scope:
                 if key in self.r.open and self.r.decls[key].kind not in (
                     "func",
                     *SHAPE_HEADS,
+                    "instance",
                     "motif",
                     "scene",
                 ):
@@ -1083,6 +1084,8 @@ class _Resolver:
                 return self.let(a, scope, item)
             if _head(a) == "foreach":
                 return self.foreach(a, scope, item)
+            if _head(a) == "doc":
+                return a
             if not (isinstance(a, Form) and len(a.items) >= 2):
                 raise CompileError(
                     "each item of an interface is (TYPE ATTRIBUTE CONDITION…)",
@@ -1090,6 +1093,13 @@ class _Resolver:
                     rules=("interfaces",),
                 )
             label = a.items[1]
+            doc = next((c for c in a.items[2:] if _head(c) == "doc"), None)
+            if doc is not None:
+                raise CompileError(
+                    "an item of an interface is no declaration, and has no docstring",
+                    doc.pos,
+                    rules=("docstrings",),
+                )
             if _text(label) is None and _head(label) != "name":
                 raise CompileError(
                     "each item of an interface is (TYPE ATTRIBUTE CONDITION…)",
@@ -1353,7 +1363,14 @@ class _Resolver:
                 arities = dict(self.param_arities.get(motif, ()))
                 out.append(self.named_argument(x, scope, arities.get(_head(x))))
             else:
-                out.append(self.expr(x, scope))
+                raise CompileError(
+                    "a shape declared with a motif or a variant takes named arguments only,"
+                    " written (P X)",
+                    getattr(x, "pos", node.pos),
+                    rules=("form-template",),
+                )
+        self.given_once(out)
+        self.one_like(likes)
         for x in likes:
             out.extend(self.copies(x, scope, "instance", motif, out, None))
         if isinstance(name, Def):
@@ -1362,6 +1379,29 @@ class _Resolver:
         if isinstance(name, Def):
             self.declared[name.decl] = result
         return result
+
+    @staticmethod
+    def given_once(items: list) -> None:
+        """No named argument is given twice (Rule named-arguments-once)."""
+        seen = set()
+        for x in items:
+            label = _head_label(x)
+            if label in seen and label is not None and label not in ("let", "foreach"):
+                raise CompileError(
+                    f"the named argument ({label} …) is given twice",
+                    x.pos,
+                    rules=("named-arguments-once",),
+                )
+            seen.add(label)
+
+    @staticmethod
+    def one_like(likes: list) -> None:
+        if len(likes) > 1:
+            raise CompileError(
+                "the named argument (like …) is given twice",
+                likes[1].pos,
+                rules=("named-arguments-once",),
+            )
 
     def motif_key(self, head: Node) -> int | None:
         """The key of the motif or variant that the head of an instance names."""
@@ -1408,7 +1448,7 @@ class _Resolver:
             return copied
         same = (
             kind == head
-            and head not in ("group", "row", "column")
+            and head not in ("group", "row", "column", "instance")
             or head == "instance"
             and kind == "instance"
             and self.instance_of.get(ref.decl) == motif
@@ -1573,6 +1613,7 @@ class _Resolver:
                     value = x
                 body = slot["name"] in ("CONDITIONS", "OPTIONS")
                 out.append(self.body_expr(x, scope) if body else self.expr(x, scope))
+        self.one_like(likes)
         for x in likes:
             for item in self.copies(x, scope, head, None, out, value):
                 if _head_label(item) is None:
