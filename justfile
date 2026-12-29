@@ -127,3 +127,33 @@ package: build-web
     uv build
     cp LICENSE web/LICENSE
     cd web && npm pack
+
+# publish the packages that just package built: the runtime to npm, then the compiler to PyPI (just publish check stops before the upload). Sign in once before, in a terminal: npm login, and uv auth login https://upload.pypi.org/legacy/ with the username __token__ and a PyPI token
+publish mode="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    stop() { echo "not published: $1" >&2; exit 1; }
+    version=$(uv version --short)
+    npm_version=$(node -p "require('./web/package.json').version")
+    wheel=dist/mathterpiece-$version-py3-none-any.whl
+    source=dist/mathterpiece-$version.tar.gz
+    runtime=web/mathterpiece-$version.tgz
+    [ "$version" = "$npm_version" ] || stop "pyproject.toml has version $version, and web/package.json has $npm_version"
+    [ -z "$(git status --porcelain)" ] || stop "there are changes that are not committed"
+    # The packages are published as they were tested, so they are not built again here.
+    changed=$(git log -1 --format=%ct -- mathterpiece web/src web/package.json docs/spec/mtpc.schema.json pyproject.toml README.md web/README.md LICENSE)
+    for file in "$runtime" "$wheel" "$source"; do
+      [ -f "$file" ] || stop "$file is missing: run just package, and test the packages"
+      [ "$(stat -f %m "$file" 2>/dev/null || stat -c %Y "$file")" -ge "$changed" ] || stop "$file is older than the last commit: run just package, and test the packages"
+    done
+    npm whoami >/dev/null 2>&1 || stop "npm is not signed in: run npm login"
+    uv auth token https://upload.pypi.org/legacy/ --username __token__ >/dev/null 2>&1 || stop "PyPI is not signed in: run uv auth login https://upload.pypi.org/legacy/ (the username is __token__)"
+    shasum -a 256 "$runtime" "$wheel" "$source"
+    if [ "{{mode}}" = check ]; then echo "version $version is ready to publish"; exit 0; fi
+    # When a first try stopped halfway, the part that is already published is skipped.
+    if [ "$(npm view "mathterpiece@$version" version 2>/dev/null || true)" = "$version" ]; then
+      echo "npm already has version $version"
+    else
+      npm publish "./$runtime"
+    fi
+    uv publish --check-url https://pypi.org/simple/ "$wheel" "$source"
