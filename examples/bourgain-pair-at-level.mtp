@@ -136,7 +136,7 @@
   (if (or (none? p) (= p mine)) 1 0.35))
 
 (formula bounds
-  $'\term{gap}{\Big(1-\frac1b\Big)^2} P_h(p)
+    $'\term{gap}{\Big(1-\frac1b\Big)^2} P_h(p)
       \mathrel{\term{lo}{\le}} \frac{\mathbb E\,\big(d(x,A)-d(y,A)\big)^2}{d(x,y)^2}
       \mathrel{\term{hi}{\le}} P_h(p) + \term{b2}{\frac1{b^2}}'
     (defaults (padding 3) (rounding 4))

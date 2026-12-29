@@ -48,7 +48,7 @@
 ; middle of the ease): a small change of angle turns the outer seeds a long way, so faster than
 ; that the flower blurs.
 (animation turn-to ((real spin 0) (stop label 'a quarter turn') ((real (>= 0)) seconds 8)
-                 (color|none glow none) (func[(real (>= 0) (<= 1)) real] easing cubic-in-out))
+                    (color|none glow none) (func[(real (>= 0) (<= 1)) real] easing cubic-in-out))
   doc@'One stop of the tour: turn to spin, show its label, and light the halo or not.'
   (at-once (defaults (duration seconds) (ease easing))
     (move sunflower.spin (to spin))
@@ -61,8 +61,8 @@
 
 ; Each stop but the last rests a moment before the next.
 (play tour (in-order (quarter) (third) (two-fifths) (golden))
-  (label 'tour') (buttons true) (rest 2.5)
-  (labels 'A quarter turn' 'A third of a turn' 'Two fifths of a turn' 'The golden angle')
+    (label 'tour') (buttons true) (rest 2.5)
+    (labels 'A quarter turn' 'A third of a turn' 'Two fifths of a turn' 'The golden angle')
   doc@'Plays the tour: a quarter turn, a third, two fifths, then the golden angle.')
 
 (canvas figure (pan true) (zoom 1 10) doc@'The sunflower and the name of its angle.' garden

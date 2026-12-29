@@ -5,7 +5,6 @@
 (import house paper ink soft red green yellow blue number code)
 (import eases cubic-in-out)
 
-
 ; The count of ticks decides how many lines are made, so it must be known when compiling.
 (motif gauge ((real value 0) (real lo 0) (real hi 1) (color accent) (real sweep 270)
               ((real (>= 0)) weight 6) ((int (>= 1)) ticks const@10))

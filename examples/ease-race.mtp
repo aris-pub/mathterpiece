@@ -51,12 +51,12 @@
   track
   (on-ready
       (in-order (rounds none) (at-once (defaults (duration 1.6))
-          (move ball-0.x (to finish) (ease linear))
-          (move ball-1.x (to finish) (ease cubic-in))
-          (move ball-2.x (to finish) (ease cubic-out))
-          (move ball-3.x (to finish) (ease cubic-in-out))
-          (move ball-4.x (to finish) (ease (steps 5 (at 0))))
-          (move ball-5.x (to finish) (ease bounce)))
+                                (move ball-0.x (to finish) (ease linear))
+                                (move ball-1.x (to finish) (ease cubic-in))
+                                (move ball-2.x (to finish) (ease cubic-out))
+                                (move ball-3.x (to finish) (ease cubic-in-out))
+                                (move ball-4.x (to finish) (ease (steps 5 (at 0))))
+                                (move ball-5.x (to finish) (ease bounce)))
         (wait 0.8)
         (in-order (defaults (duration 0.8))
           (move ball-0.x (to start) (ease linear))

@@ -73,7 +73,7 @@
   (on-drag vertex (as pointer) (move b (to (* -2 a pointer.x))) doc@'Slides the vertex along its path, changing b.'))
 
 (formula machine
-  $'f(x) = \term{a-term}{} x^2 \term{b-term}{} x \term{c-term}{}'
+    $'f(x) = \term{a-term}{} x^2 \term{b-term}{} x \term{c-term}{}'
     (defaults (padding 3) (rounding 4))
   doc@'f(x) = ax² + bx + c, with the coefficients\' values.'
   (term a-term f'{a:.1f}' (fill red))

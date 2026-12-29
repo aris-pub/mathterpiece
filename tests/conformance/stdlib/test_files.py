@@ -12,7 +12,7 @@ from mathterpiece.parse import parse
 from ..support import ROOT, SPEC, accepted, compile_error, mtpc, obj, value
 
 rule = pytest.mark.rule
-LIBRARY = ROOT / "stdlib-next"
+LIBRARY = ROOT / "mathterpiece" / "stdlib"
 FILES = ["style", "colors", "eases", "marks", "math", "geometry", "strings", "animations"]
 
 

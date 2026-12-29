@@ -15,7 +15,7 @@ class TestImportSameFile:
 
     def test_a_symbolic_link_to_the_same_file(self, tmp_path):
         # The file geometry of the standard library imports the file math of the standard library.
-        (tmp_path / "math.mtp").symlink_to(ROOT / "stdlib-next" / "math.mtp")
+        (tmp_path / "math.mtp").symlink_to(ROOT / "mathterpiece" / "stdlib" / "math.mtp")
         in_folder(tmp_path, {}, "(import math)\n(import geometry)\n")
 
     def test_two_different_files_of_the_same_name(self, tmp_path):

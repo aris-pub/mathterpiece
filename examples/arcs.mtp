@@ -6,7 +6,6 @@
 (import house paper ink soft red green yellow blue variable code)
 (import eases cubic-out)
 
-
 ; The angle of p in degrees, taken within half a turn of near: a drag carried past a full turn
 ; goes on turning instead of jumping back.
 (func[real] toward ((point p) (real near))

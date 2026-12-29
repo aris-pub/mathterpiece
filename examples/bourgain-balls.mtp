@@ -170,7 +170,7 @@
   doc@'Sets r, the radius of both balls.')
 
 (play grow (move share (from 0) (to 1) (duration 3.6) (ease linear)) (in the-space)
-  (label 'grow')
+    (label 'grow')
   doc@'Grows the balls from radius 0 to δ/2.')
 
 (readout note
