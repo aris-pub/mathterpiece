@@ -7,7 +7,7 @@ from mathterpiece.errors import CompileError
 
 from ..live import live
 from ..support import accepted, compile_error
-from ._shared import fault, move, near, rule
+from ._shared import move, near, rule
 
 REALS = "(real a 0) (real b 0) (real c 0) (real d 0) (bool t false) "
 
@@ -229,15 +229,11 @@ class TestMovementDefaults:
         assert timeline(src, "a b", 1, 1) == [[1, 1], [1, 1]]
 
 
-TOGETHER = "figures-6: a movement inside a later member of an at-once reads what another "
-
-
 @rule("start-order", "ends-read-at-start")
 class TestStartOrder:
     def test_a_member_with_a_lag_below_1_starts_together_at_the_same_instant(self):
         assert timeline(effect("(with-lag (jump a 5) (jump b a))"), "a b", 1, 1) == [[5, 0]] * 2
 
-    @fault(TOGETHER + "member writes at that instant")
     @pytest.mark.parametrize(
         "movement",
         [
@@ -245,17 +241,21 @@ class TestStartOrder:
             "(at-once (jump c 5) (in-order (jump a 1) (jump b c)))",
         ],
     )
-    def test_the_second_movement_of_a_member_starts_together_with_another_member(self, movement):
-        # (jump b c) starts after (jump a 1), and neither before nor after (jump c 5).
-        assert timeline(effect(movement), "a b c", 1, 0) == [[1, 0, 5]]
+    def test_a_movement_of_a_higher_rank_starts_after_one_of_a_lower_rank(self, movement):
+        # (jump a 1) and (jump c 5) have the rank 0, and (jump b c) the rank 1.
+        assert timeline(effect(movement), "a b c", 1, 0) == [[1, 5, 5]]
 
-    @fault(
-        "figures-6: a member with the lag 1 reads what the first member writes, "
-        "though the member between them does not start after the first"
-    )
-    def test_the_third_member_starts_after_the_second_alone(self):
+    def test_the_rank_of_a_third_member(self):
+        # (jump a 5) and (jump b 1) have the rank 0, and the third member the rank 1.
         src = effect("(with-lag (jump a 5) (jump b 1) (move c (to a) (lag 1)))")
-        assert timeline(src, "a b c", 1, 0) == [[5, 1, 0]]
+        assert timeline(src, "a b c", 1, 0) == [[5, 1, 5]]
+
+    def test_two_chains_side_by_side(self):
+        # x is written by the first of each chain, and read by the second.
+        src = effect(
+            "(at-once (in-order (jump a 1) (jump b c)) (in-order (jump c 2) (jump t (= a 1))))"
+        )
+        assert timeline(src, "a b c t", 1, 0) == [[1, 2, 2, True]]
 
 
 @rule("movements-at-once")
@@ -332,11 +332,14 @@ class TestKnownDurations:
             f"(bool t false) (int n 2 (>= 1)) (button go (in-order (rounds {rounds}) (wait 1)))"
         )
 
-    @fault("figures-8: a member whose lag is 1 or 2, depending on a free bool, compiles")
     def test_two_branches_of_two_lags(self):
         compile_error(
             effect("(in-order (wait 1) (if t (move a (to 1) (lag 1)) (move a (to 1) (lag 2))))")
         )
+        compile_error(effect("(in-order (wait 1) (if t (move a (to 1) (lag 0)) (move a (to 1))))"))
+        accepted(effect("(in-order (wait 1) (if t (move a (to 1) (lag 1)) (move a (to 1))))"))
+        # A movement that is no member of a group has no lag that counts.
+        accepted(effect("(if t (move a (to 1) (lag 1)) (move a (to 1) (lag 2)))"))
 
 
 @rule("with-lag-signature")

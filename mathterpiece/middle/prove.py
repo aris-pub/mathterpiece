@@ -800,6 +800,8 @@ class _Prover:
         self.in_page = 0
         # The duration that the movement group around an expression gives to a move with none.
         self.group_duration = 0
+        # The same for the lag, and None outside every movement group, where a lag has no effect.
+        self.group_lag = None
         # The view whose body is being proved.
         self.view: Form | None = None
         # Each attribute that a declaration sets, by the key of the object and the label.
@@ -5506,7 +5508,7 @@ class _Prover:
     def same_durations(self, then: Node, other: Node) -> None:
         """The two branches of an if whose test is known only while drawing, when both are
         movements: the duration of the if must be known when compiling, so both branches last
-        the same time (Rule known-durations)."""
+        the same time, and have the same lag in a movement group (Rule known-durations)."""
         a, b = self.known(then), self.known(other)
         if not (isinstance(a, tuple) and isinstance(b, tuple)):
             return
@@ -5519,6 +5521,14 @@ class _Prover:
             self.fail(
                 "the two branches of an if whose test is known only while drawing last the same"
                 f" time, not {_seconds(first)} and {_seconds(second)} seconds",
+                then,
+                rules=("known-durations",),
+            )
+        first, second = (self.group_lag if v[2] is None else v[2] for v in (a, b))
+        if self.group_lag is not None and first != second:
+            self.fail(
+                "the two branches of an if whose test is known only while drawing have the same"
+                f" lag, not {first} and {second}",
                 then,
                 rules=("known-durations",),
             )
@@ -6042,13 +6052,14 @@ class _Prover:
     # Expressions.
 
     def expr(self, node: Node) -> Type:
-        around = self.group_duration
+        around = self.group_duration, self.group_lag
         if _label(node) == "with-lag":
-            self.group_duration = self.given_duration(node)
+            self.group_duration = self.given_default(node, "duration", 0)
+            self.group_lag = self.given_default(node, "lag", 0.5)
         try:
             t = self._expr(node)
         finally:
-            self.group_duration = around
+            self.group_duration, self.group_lag = around
         if (
             isinstance(node, Form)
             and node.items
@@ -6066,13 +6077,13 @@ class _Prover:
         self.node_types[id(node)] = (node, t)
         return t
 
-    def given_duration(self, group: Form):
-        """The duration that the defaults of a movement group give to a member with none of its own
-        (Rule movement-defaults)."""
+    def given_default(self, group: Form, label: str, usual: float):
+        """The duration or the lag that the defaults of a movement group give to a member with none
+        of its own (Rule movement-defaults)."""
         given = next((x for x in group.items[1:] if _label(x) == "defaults"), Form(()))
-        own = next((d for d in given.items[1:] if _label(d) == "duration"), None)
-        known = self.known(own.items[1]) if own is not None and len(own.items) == 2 else 0
-        return 0 if known is NOT_KNOWN else known
+        own = next((d for d in given.items[1:] if _label(d) == label), None)
+        known = self.known(own.items[1]) if own is not None and len(own.items) == 2 else usual
+        return usual if known is NOT_KNOWN else known
 
     def with_known_value(self, node: Node, t: Type) -> Type:
         """The type of an item, a let or a call of an fn with the range of its value when that is

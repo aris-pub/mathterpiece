@@ -254,7 +254,7 @@ This rule exists to define the box of a shape.
 ```{rule} shape-box
 The box of a shape is the smallest rectangle, with sides parallel to the axes, around its geometry
 after its own frame, in the frame of the group or the scene that holds it, with strokes and heads
-left out.
+left out. The box of a group with a `clip` is the part of it inside the clip.
 ```
 
 This rule exists to fix the position of each shape that has no position of its own, and what a write
@@ -472,7 +472,8 @@ since where the runtime draws them in the units of the scene depends on the zoom
 The frames of a fixed-size group and of the groups that it is in apply to its members as to the
 members of any group. In an expression written outside the declaration of a fixed-size group, the
 position of each member of the group is the `shift` of the group. The box of a fixed-size group has
-no width and no height: it is the single point at the `shift` of the group.
+no width and no height: it is the single point at the `shift` of the group. An expression in the declaration of a
+fixed-size group reads a point from outside it as if one unit of the group were one unit of the scene.
 ```
 
 So in an expression written outside the declaration of `grip`, such as `(line l (to grip.c.pos))`,

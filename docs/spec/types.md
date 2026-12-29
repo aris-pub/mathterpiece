@@ -38,7 +38,8 @@ This rule exists to specify when `(is X T)` is worked out by the compiler and wh
 compiling where X is known when compiling, and where the type of X lies wholly inside or wholly outside
 T, and is otherwise worked out while drawing. A real that is a whole number is in `int`. In the branch
 of an `if` that runs when it is true, X has the type T as well as its own, and in the other, X is known
-not to be in T.
+not to be in T. A complex number is not in `real`, also when its
+imaginary part is 0.
 ```
 
 So in `(func size ((point|circle p)) (if (is p circle) p.r 0))`, `p.r` is read only when `p` is a
@@ -74,7 +75,8 @@ from these, as {numref}`what-a-type-is` lists:
 | `V`, for a variant `V` | every `V` | {numref}`motif-and-variant-types` |
 | `scene` | the scene | |
 | `formula`, `term` | the formulas, and the terms | |
-| `record`, `font` | the records, and the fonts | a font is a record with a family, a style, a weight and a size |
+| `record`, `font` | the records, and the fonts | a font is a record with a family, a style, a weight and a size. Of a value whose type is `record`, no attribute is known: an {term}`interface` that lists the attribute allows a read of it |
+| `list` | the lists | only the head of a type, `list[T]` ({numref}`type-forms`) |
 | `movement` | every movement | the movements made by `move`, the movement groups and every `A` |
 | `movement-group` | the movement groups | the movements made by `with-lag`, `in-order` and `at-once` |
 | `A`, for an animation `A` | every `A` | {doc}`time` |
@@ -188,7 +190,8 @@ This rule exists so that a number that wraps around, such as an angle, never has
 hi, hi left out, with no order. A number v that a container, a parameter or a function result of the
 type receives is never refused but replaced by lo + ((v - lo) `mod` (hi - lo)). Adding or subtracting a
 number evaluates to a value of the type, and comparing with `<`, `>`, `<=` or `>=` is not allowed. `(unwrap X)`
-is the number of X as an ordinary T.
+is the number of X as an ordinary T. An item of a list is not brought into
+the interval, so a `list[int]` is not accepted where a `list[angle]` is expected.
 ```
 
 So `((modular real 0 360) theta 400)` holds 40, `(+ theta 330)` is 10, and `(< theta 90)` is a compile

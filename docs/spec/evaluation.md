@@ -21,12 +21,15 @@ The frames of a container are the frame of the scene, the frame of each group an
 declared with a motif that holds the container, and, for an attribute of a shape, the frame of that
 shape ({numref}`frames`). The frames of an expression are the frame of the scene, the frame of each
 group and of each shape declared with a motif that holds the expression, and, for an expression in
-an argument of a shape, the frame of that shape. An expression in the body of a function has the
-frames of the expression that calls the function. A read of a container that holds a point, a list
+an argument of a shape, the frame of that shape. An expression in the `shift`, `shift-x`, `shift-y`,
+`rotate`, `scale-x` or `scale-y` of a shape does not count the frame of that shape. For what the body of a
+motif holds, the `x` and the `y` of the shape declared with the motif count as one more shift, inside its
+frame, and the parameters of the motif are in the coordinates of its body. An expression in the body of a
+function has the frames of the expression that calls the function. A read of a container that holds a point, a list
 of points or a coordinate of a point evaluates to the value that it holds, with each frame of the
 container that is not a frame of the expression applied, from the nearest out, and then each frame
 of the expression that is not a frame of the container undone, from the outermost in. No other read
-is converted.
+is converted, and a `shift`, a `shift-x` and a `shift-y` are no coordinates of a point.
 ```
 
 So with `(group g (shift-x 5) (circle p (x 1)))`, `p.x` is 6 when read at the top level and 1 when
@@ -188,7 +191,8 @@ that holds `none` as that item. The first sentence does not apply to these forms
   when X is `none` and true otherwise
 - `(= A B)` and `(!= A B)`, which are never `none`
 - a call that passes `none` to a parameter whose type includes `none`, which evaluates the body of
-  the function with `none` for that parameter
+  the function with `none` for that parameter. A built-in function has no body, so a call of one, such as
+  `(has? xs none)`, is `none`
 ```
 
 So with `(func f ((real x)) (/ 1 x))`, `(+ (f 0) 1)` and `[1 (f 0)]` are `none`, and `(or? (f 0) 5)`
@@ -304,7 +308,8 @@ A value of each of the four types of number ({numref}`the-types`) is held as the
 | `int` | an exact whole number |
 | `ratio` | an exact fraction |
 | `real` | an IEEE 754 binary64 number that is finite: not an infinity and not NaN |
-| `complex` | two binary64 numbers |
+| `complex` | two binary64 numbers | A value that goes into a container, a parameter or a function result of type `real` is held as a real.
+No number is -0.0: a result that would be -0.0 is 0.0.
 ```
 
 ```{mtp-example}

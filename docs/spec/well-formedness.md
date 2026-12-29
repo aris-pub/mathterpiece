@@ -113,7 +113,8 @@ This rule exists because the runtime clamps each write to the guards of its writ
 Each guard of a control or a listener ({numref}`bodies-table`) is a comparison `(OP A B)`, with OP one
 of `<`, `<=`, `>` and `>=`. A is the target of the writer, or a container that the target stands for
 ({numref}`target-containers`). B is the limit, which must not depend on A, directly or through bound
-containers. Any other guard is a compile error.
+containers. Any other guard is a compile error. An attribute of a group that
+stands for the attributes of its members is a list, so no guard limits it.
 ```
 
 What a guard does to a write is defined in {doc}`reactivity`. A writer that writes to the `pos` of a
@@ -297,6 +298,9 @@ compiler does the following:
 | the body of a function declared with a result type R | when R includes `none`, a call evaluates to `none` where the value of the body breaks C, and the .mtpc holds a `check` for it. Otherwise a compile error |
 | an item of a list `{X…}`, where the expected type is a list type and C is a condition of its item type | a compile error |
 | a value that a writer writes, and that is known only while drawing | nothing: each write enforces C while drawing ({numref}`written-values`) |
+
+The starting value of a free container is brought into its conditions as a value that a writer writes
+({numref}`writes-to-conditions`).
 ```
 
 So `(real k 5 (<= 3))` is a compile error. With `(real a 1)` and

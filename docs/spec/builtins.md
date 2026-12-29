@@ -81,7 +81,8 @@ A color has two sets of the channels `r`, `g`, `b` and `a`: its light value and 
 runtime draws a color as CSS `light-dark(L, D)`, with L its light value and D its dark value, so the
 browser shows the light value where the used color scheme of the element is light, and the dark
 value where it is dark. A built-in function on colors computes the light value of its result from
-the light values of its arguments, and its dark value from their dark values.
+the light values of its arguments, and its dark value from their dark values. A write to one channel of a
+color writes the channel of its light value and that of its dark value.
 ```
 
 So `(color k const@(light-dark #'red' #'blue')) (real v const@k.r)` is a compile error, since `k.r`
@@ -530,8 +531,8 @@ the same text for each value.
 | Call | Its value |
 |---|---|
 | `(concat PARTS…)` | the strings of PARTS, joined in order, and `''` when there are none |
-| `(fmt X)` | the text of X: an int in decimal digits, a ratio with numerator N and denominator D in lowest terms as `N/D`, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex with real part A and imaginary part B as `A+Bi`, or as `A-Ci` when B is -C below 0, a bool as `true` or `false`, a string as itself, a point with coordinates x and y as `[x y]`, and a list as `{…}` with its items written in the same way. The parts of a complex and the coordinates of a point are each written as a real. T is one of the types of X |
-| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT as Python 3.12 formats it, except that a number is rounded by {numref}`rounding` |
+| `(fmt X)` | the text of X: an int in decimal digits, a ratio with numerator N and denominator D in lowest terms as `N/D`, or as `N` when D is 1, a real as the shortest decimal that converts back to it, in the form of Python's `repr` of a float, a complex with real part A and imaginary part B as `A+Bi`, or as `A-Ci` when B is -C below 0, a bool as `true` or `false`, a string as itself, a point with coordinates x and y as `[x y]`, and a list as `{…}` with its items written in the same way. The parts of a complex and the coordinates of a point are each written as a real. T is one of the types of X |
+| `(fmt X FORMAT)` | X formatted by the {term}`format spec` FORMAT, which is known when compiling, as Python 3.12 formats it, except that a number is rounded by {numref}`rounding`, and that a ratio is formatted from its exact value as a real is |
 ````
 
 So `f'x = {x:.2f}!'`, which is `(concat 'x = ' (fmt x '.2f') '!')` ({numref}`parser-sugar`), is
