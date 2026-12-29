@@ -29,6 +29,7 @@ from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.resolve import (
     FUNCTION_ARGUMENTS,
     FUNCTION_LABELS,
+    KEYWORDS,
     LISTENER_HEADS,
     NO_NAME,
     SHAPE_HEADS,
@@ -1183,16 +1184,25 @@ class _Prover:
             return Refined(union(of, NONE), lo, hi, lo_open, hi_open, one_of, length)
         return union(out, NONE)
 
+    def within_the_limit(self, node: Node) -> None:
+        """A literal beyond the number limit is an error, and so is a part of a complex (Rule
+        number-limit)."""
+        v = node.value
+        kind = {IntLit: "an int", RatioLit: "a ratio", RealLit: "a real", ComplexLit: "a complex"}
+        parts = (v.real, v.imag) if isinstance(v, complex) else (v,)
+        limit = num.REAL_LIMIT if isinstance(node, (RealLit, ComplexLit)) else num.LIMIT
+        if any(abs(p) > limit for p in parts):
+            self.fail(
+                f"{kind[type(node)]} literal beyond the number limit, 10^150",
+                node,
+                rules=("number-limit",),
+            )
+
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
             return Fraction(node.value)
-        if isinstance(node, RatioLit):
-            return node.value
-        if isinstance(node, RealLit):
-            if abs(node.value) > num.REAL_LIMIT:
-                self.fail(
-                    "a real literal beyond the number limit, 10^150", node, rules=("number-limit",)
-                )
+        if isinstance(node, (RatioLit, RealLit)):
+            self.within_the_limit(node)
             return node.value
         if _label(node) == "-" and len(node.items) == 2:
             v = self.known_number(node.items[1])
@@ -1317,21 +1327,23 @@ class _Prover:
             self.check(self.expr(colors), ListT(COLOR), colors, "the colors of a colormap")
             given = next((x for x in node.items[2:] if _label(x) == "positions"), None)
             if given is not None and len(given.items) == 2:
-                self.check(self.expr(given.items[1]), ListT(REAL), given.items[1], "the positions")
-                cs = self.known(colors)
+                expected = union(ListT(REAL), NONE)
+                self.check(self.expr(given.items[1]), expected, given.items[1], "the positions")
                 steps = self.place_of(given.items[1])
                 chain = tuple(x for x, _ in steps if x is not None) if steps is not None else ()
                 lists = [
                     self.evaluate_in(given.items[1], self.with_lets(given.items[1], values))
                     for _, values in self.copies(chain, {}, {})
                 ]
+                # The colors of a colormap whose positions are none are evenly apart.
+                lists = [ps for ps in lists if ps is not None]
                 if not all(isinstance(ps, list) for ps in lists):
                     self.fail(
                         "the positions of a colormap are known when compiling",
                         given,
                         rules=("colormaps",),
                     )
-                if any(isinstance(cs, list) and len(ps) != len(cs) for ps in lists):
+                if any(len(ps) != held.length for ps in lists):
                     # Rule colormaps.
                     self.fail(
                         "a colormap has one position for each color", given, rules=("colormaps",)
@@ -2569,13 +2581,12 @@ class _Prover:
         if label in ("let", "foreach", "exists-when", "term"):
             # In a readout, a control or a listener, a let is an expression, its value.
             return kind != "readout" and kind not in WRITER_HEADS
-        if (
-            label != "as"
-            and isinstance(x, Form)
-            and len(x.items) > 1
-            and isinstance(x.items[1], (Def, NoneLit))
-        ):
-            return True
+        if label != "as" and isinstance(x, Form) and len(x.items) > 1:
+            # A declaration with no name has none in its place. So has an argument such as (fill
+            # none), whose head is no keyword (Rule keywords).
+            declares = not isinstance(x.items[0], Name) or label in KEYWORDS | WRITER_HEADS
+            if isinstance(x.items[1], Def) or isinstance(x.items[1], NoneLit) and declares:
+                return True
         if isinstance(x, Form) and isinstance(x.items[0], Ref) and x.items[0].text in COMPARISONS:
             return kind in WRITER_HEADS
         if isinstance(x, Form) and label in LISTENER_HEADS:
@@ -6071,21 +6082,14 @@ class _Prover:
                 node,
                 rules=("where-types-are-written",),
             )
+        if isinstance(node, (IntLit, RatioLit, RealLit, ComplexLit)):
+            self.within_the_limit(node)
         if isinstance(node, IntLit):
-            if abs(node.value) > num.LIMIT:
-                # Rule number-limit: a literal beyond the limit is an error.
-                self.fail(
-                    "an int literal beyond the number limit, 10^150", node, rules=("number-limit",)
-                )
             return _ranged(INT, (num.clamp(node.value), num.clamp(node.value)))
         if isinstance(node, RatioLit):
             v = num.clamp(num.ratio(node.value))
             return _ranged(RATIO, (v, v))
         if isinstance(node, RealLit):
-            if abs(node.value) > num.REAL_LIMIT:
-                self.fail(
-                    "a real literal beyond the number limit, 10^150", node, rules=("number-limit",)
-                )
             v = num.clamp(node.value)
             return _ranged(REAL, (v, v))
         if isinstance(node, ComplexLit):

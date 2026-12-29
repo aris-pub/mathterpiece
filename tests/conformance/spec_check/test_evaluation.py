@@ -578,7 +578,6 @@ def test_a_color_of_a_colormap_that_a_writer_changes():
 
 @rule("colormaps")
 class TestTheArgumentsOfAColormap:
-    @fault(49, "the compiler stops with an error of its own at a call of such a colormap")
     @pytest.mark.parametrize(
         "colors",
         [
@@ -589,7 +588,15 @@ class TestTheArgumentsOfAColormap:
     def test_colors_of_a_known_length_that_are_not_known(self, colors):
         assert live(f"{colors} (colormap m c) (color v (m 0))")["v"] == "#ff0000ff"
 
-    @fault(50, "positions written as none, the default, is refused")
     def test_positions_of_none(self):
         page = live("(colormap m {#'red' #'blue'} (positions none)) (color v (m 1))")
+        assert page["v"] == "#0000ffff"
+        page = live("(colormap m {#'red'} (positions none) (doc 'one color')) (color v (m 1))")
+        assert page["v"] == "#ff0000ff"
+
+    def test_one_position_for_each_color_that_is_not_known(self):
+        colors = "(color k #'red') (list[color] c {k #'blue'})"
+        compile_error(f"{colors} (colormap m c (positions {{0}}))")
+        page = live(f"{colors} (colormap m c (positions {{0 4}})) (color v (m 3))")
+        page["k"] = "#0000ffff"
         assert page["v"] == "#0000ffff"

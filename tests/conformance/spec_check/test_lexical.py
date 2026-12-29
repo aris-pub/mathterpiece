@@ -3,18 +3,13 @@ import pytest
 from mathterpiece.parse import parse
 
 from ..live import live
-from ..support import compile_error, rejected
+from ..support import compile_error, mtpc, obj, rejected
 
 rule = pytest.mark.rule
 
 
-def fault(number: int, what: str):
-    return pytest.mark.xfail(strict=True, reason=f"FAULT values-{number}: {what}")
-
-
 @rule("interpolated-strings", "string-functions")
 class TestFormatSpecs:
-    @fault(45, "a format spec that holds a [ is accepted")
     @pytest.mark.parametrize("spec", ["[<5d", "[^7"])
     def test_a_format_spec_holds_no_bracket(self, spec):
         rejected(f"(string v f'{{5:{spec}}}')")
@@ -29,20 +24,21 @@ class TestFormatSpecs:
 
 @rule("prefix-forms")
 class TestOperatorsBeforeAnAt:
-    @fault(46, "not and mod, which are operators, are accepted before an @")
-    @pytest.mark.parametrize("src", ["(bool v not@true)", "(bool b true) (bool v not@b)"])
+    @pytest.mark.parametrize(
+        "src", ["(bool v not@true)", "(bool b true) (bool v not@b)", "(int v mod@1)"]
+    )
     def test_a_word_that_is_an_operator(self, src):
         rejected(src)
 
 
 @rule("number-limit", "number-literals")
 class TestLiteralsBeyondTheLimit:
-    @fault(47, "a complex or a ratio literal beyond the number limit is clamped")
     @pytest.mark.parametrize(
         "src",
         [
             "(complex v 1e200i)",
             "(complex v 1+1e200i)",
+            "(complex v 1e200-1i)",
             f"(ratio v {10**151}/3)",
         ],
     )
@@ -107,3 +103,20 @@ class TestNamesThatAreNoKeywords:
     @pytest.mark.parametrize("word", "dial select number-field opt var modular key pos".split())
     def test_a_head_that_is_not_in_the_table(self, word):
         assert live(f"(real {word} 1) (real v (+ {word} 1))")["v"] == 2
+
+
+@rule("docstrings")
+class TestADocstringAfterAnArgumentThatIsNone:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(scene s (circle c (fill none) doc@'a ring'))",
+            "(scene s (group c (clip none) doc@'a group' (circle_)))",
+            "(motif m ((color|none f none)) (circle_)) (scene s (m c (f none) doc@'an m'))",
+        ],
+    )
+    def test_it_is_read(self, src):
+        assert obj(mtpc(src), "c")["doc"].startswith("a")
+
+    def test_a_shape_with_no_name_is_no_argument(self):
+        compile_error("(scene s (group c (circle_) doc@'late'))")

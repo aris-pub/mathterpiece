@@ -1392,8 +1392,16 @@ class _Lowerer:
             try:
                 colors = [ColorLit(c, node.pos) for c in self.known(listed)]
             except NotKnown:
-                return
+                # Each color of a list that is known only while drawing, whose length is known (Rule
+                # colormaps).
+                length = new.without_none(self.prover.type_of_node(listed)).length
+                colors = [
+                    Form((Name((".",), node.pos), listed, IntLit(k, node.pos)), node.pos)
+                    for k in range(length)
+                ]
         given = next((x for x in node.items[2:] if _label(x) == "positions"), None)
+        if given is not None and self.safe_known(given.items[1]) is None:
+            given = None
         n = len(colors)
         try:
             positions = (
