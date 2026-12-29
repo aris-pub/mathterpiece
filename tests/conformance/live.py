@@ -188,7 +188,8 @@ class _Types:
             return any(self.holds(v, m) for m in rest)
         if head == "object":
             # A record that a (rec …) makes is no entry of the file.
-            made = isinstance(v, dict) and "other" in v
+            # A value of an interface may also be a point, a color, a string or a list.
+            made = isinstance(v, (list, str)) or isinstance(v, dict) and "other" in v
             entry = isinstance(v, dict) and "object" in v
             return made or entry and rest[0] in self.objects[v["object"]]["classes"]
         return isinstance(v, dict) and "function" in v

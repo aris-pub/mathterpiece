@@ -1784,8 +1784,8 @@ class _Writers:
         try:
             for node in self.bodies:
                 if _label(node) == "animation":
-                    body = node.items[3:]
-                    stand_in = node.items[1].decl in self.in_stand_ins
+                    body, name = node.items[3:], node.items[1]
+                    stand_in = isinstance(name, Def) and name.decl in self.in_stand_ins
                 else:
                     body = _function_body(node)
                     name = node.items[1]
@@ -2177,6 +2177,7 @@ class _Writers:
                         part,
                         rules=("writable-targets",),
                     )
+                self.coordinate_index(whole, part)
                 if isinstance(whole, Ref) or self.keys_read(whole):
                     return self.target(whole, at, stand_in)
                 self.free_field(whole, stand_in)
@@ -2253,6 +2254,17 @@ class _Writers:
                 rules=("writable-targets",),
             )
         return []
+
+    def coordinate_index(self, whole: Node, index: Node) -> None:
+        """A point has the indexes -2 to 1, so a target with another one names no container."""
+        if self.prover is None:
+            return
+        i = self.prover.known(index)
+        t = base(without_none(self.prover.type_of_node(whole)))
+        if t == POINT and isinstance(i, int) and not -2 <= i <= 1:
+            self.fail(
+                f"a point has no coordinate at the index {i}", index, rules=("writable-targets",)
+            )
 
     def terms_of(self, node: Node, args: dict) -> list:
         """The terms that an expression may name, each as its formula and its name."""
