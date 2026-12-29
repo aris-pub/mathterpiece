@@ -269,9 +269,13 @@ class TestMovementsAtOnce:
             src = src.replace("{1}", "(move a (to 1) (duration 1))")
             assert timeline(src, "a", 0.5, 3) == [[0], [0.5], [0], [0]]
 
-    @fault("figures-7: the first and the third member start together, and both write a")
     def test_the_first_and_the_third_member_start_together(self):
         compile_error(effect("(with-lag (jump a 5) (jump b 1) (move a (to 7) (lag 1)))"))
+        compile_error(effect("(in-order (jump a 5) (move b (to 1) (lag 0)) (jump a 7))"))
+        accepted(effect("(in-order (jump a 5) (jump b 1) (jump a 7))"))
+        accepted(effect("(in-order (move a (to 5) (lag 0)) (jump b 1) (jump a 7))"))
+        # The second member lasts, so the third one starts at a later instant.
+        accepted(effect("(in-order (jump a 5) (move b (to 1) (duration 1) (lag 0)) (jump a 7))"))
 
     def test_rounds_that_meet_a_movement_of_another_member(self):
         src = "(at-once (in-order (rounds 3) (move a (to 1) (duration 1)) (wait 1)) {})"

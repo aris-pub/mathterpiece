@@ -2993,8 +2993,9 @@ class _Writers:
                 si, first, _, _ = placed[i]
                 sj, second, _, _ = placed[j]
                 # A member with a lag of 1 or more starts after the member before it, and so
-                # does every movement inside it (Rule start-order).
-                after = any(self.lowest(placed[m][2]) >= 1 for m in range(i + 1, j + 1))
+                # does every movement inside it. It starts after an earlier member only when the
+                # member before it does (Rule start-order).
+                after = all(self.lowest(placed[m][2]) >= 1 for m in range(i + 1, j + 1))
                 for a0, a1, aw, _ in first:
                     for b0, b1, bw, move in second:
                         x0, y0 = si + a0, sj + b0
