@@ -523,10 +523,15 @@ A press of the `button` of a play does the first of these that applies, with k t
   executes the effect from the start of step k + 1 of its first round.
 - The press triggers the play with k equal to N: the runtime sets state 0 and executes the effect
   from its start.
+
+The copies of a play on a page are one play: each shows the same step and the same time, and a press or
+a drag on any of them acts on it. The same holds for the copies of a stepper.
 ```
 
 So a press of the button of a play that has ended plays it again from state 0, and a press after
 the reader has brought the containers to state 1 by other controls plays from step 2.
+When a play stands beside the text and again below it, a press on the second button pauses the play that
+the first one started, and both show it as paused.
 
 This rule exists so that the reader can start a play at the step of their choice.
 

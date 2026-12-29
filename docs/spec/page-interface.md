@@ -151,8 +151,7 @@ match the attributes of the element.
 ```{rule} step-before-state
 The attributes `step` and `playing` of a play or a stepper in the live model ({numref}`step-read`)
 already hold the values of `data-mtp-step` and `data-mtp-playing` of a copy when the runtime fires
-`mtp-state` on that copy. These attributes of a control with several copies hold the values of the
-copy that the reader used last, or the values that every copy has before the reader has used one.
+`mtp-state` on that copy. All copies of one play or stepper have the same values ({numref}`play-button`).
 The runtime fires this `mtp-state` before the `mtp-change` of the same change.
 ```
 

@@ -74,18 +74,16 @@ describe("rule cancelled-writers: a writer with two copies that is triggered aga
     expect(near(o.value("k"))).toBe(0.5);
   });
 
-  it("a play and a stepper start a new effect, and the first copy no longer plays", () => {
-    for (const head of ["play", "stepper"]) {
-      const o = open(`(real k 0) (${head} p (in-order ${LATER} (wait 1)))`, `mtp-${head} p`, `mtp-${head} p`);
-      const name = head === "play" ? "button" : "dot-1";
-      const [first, second] = all(`mtp-${head} [data-mtp-input="${name}"]`);
-      const playing = () => all(`mtp-${head}`).map((e) => e.hasAttribute("data-mtp-playing"));
-      first!.click();
-      pass(1.5);
-      expect(playing()).toEqual([true, false]);
-      second!.click();
-      pass(0.5);
-      expect([near(o.value("k")), playing()]).toEqual([0.5, [false, true]]);
-    }
+  it("a stepper starts a new effect, which both copies show", () => {
+    // A press on the second copy of a play pauses it instead (rule play-button).
+    const o = open(`(real k 0) (stepper p (in-order ${LATER} (wait 1)))`, "mtp-stepper p", "mtp-stepper p");
+    const [first, second] = all('mtp-stepper [data-mtp-input="dot-1"]');
+    const playing = () => all("mtp-stepper").map((e) => e.hasAttribute("data-mtp-playing"));
+    first!.click();
+    pass(1.5);
+    expect(playing()).toEqual([true, true]);
+    second!.click();
+    pass(0.5);
+    expect([near(o.value("k")), playing()]).toEqual([0.5, [true, true]]);
   });
 });

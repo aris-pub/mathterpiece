@@ -1204,28 +1204,6 @@ function textPart(text: () => string): { node: Node; follow: () => void } {
   };
 }
 
-/** The copy of each play or stepper that moved it last. Two copies of one control on a page, such
- * as a block pinned beside the text, are two writers, decided between as any two are
- * (docs/reference.md, "Concurrency"), so only the one moved last writes the control's own step
- * and playing. */
-const movers = new WeakMap<Runtime, Map<number, Element>>();
-
-function moves(rt: Runtime, id: number, el: Element): void {
-  let byId = movers.get(rt);
-  if (!byId) movers.set(rt, (byId = new Map()));
-  byId.set(id, el);
-}
-
-function movedLastBy(rt: Runtime, id: number, el: Element): boolean {
-  return movers.get(rt)?.get(id) === el;
-}
-
-// Whether the reader has moved no copy of a control yet: each copy then shows state 0, and
-// writes the same.
-function unmoved(rt: Runtime, id: number): boolean {
-  return !movers.get(rt)?.has(id);
-}
-
 // The canvases with a copy on the page, by runtime. A control waits only for those: a canvas
 // not on the page never comes into view, so it would never be ready.
 const placed = new WeakMap<Runtime, Set<number>>();
@@ -1333,6 +1311,35 @@ function stepStarts() {
   };
 }
 
+/** What the copies of a play or a stepper on a page share. They are one writer, so each shows the same
+ * step and the same time, and the reader acts on the same effect with any of them (rule
+ * play-button). It is the source of the effect for the scheduler. */
+class Playing {
+  /** The player of the effect while it runs, is paused or is dragged. */
+  player: Player | null = null;
+  dragging = false;
+  readonly starts = stepStarts();
+  readonly copies = new Map<Element, () => void>();
+
+  /** layout works out the steps, and the step that the containers are in. */
+  constructor(readonly layout: Player) {}
+
+  /** Shows a change on every copy. */
+  tell(): void {
+    for (const refresh of [...this.copies.values()]) refresh();
+  }
+}
+
+const playings = new WeakMap<Runtime, Map<number, Playing>>();
+
+function playingOf(rt: Runtime, id: number): Playing {
+  let byId = playings.get(rt);
+  if (!byId) playings.set(rt, (byId = new Map()));
+  let one = byId.get(id);
+  if (!one) byId.set(id, (one = new Playing(playerFor(rt, rt.objects[id]!))));
+  return one;
+}
+
 /** Whether a paused time is partway through a step, so the step is the one paused in rather than
  * one read from the scene: past the start, and not at the end of a step. */
 function partway(spans: Span[], t: number): boolean {
@@ -1350,55 +1357,50 @@ function partway(spans: Span[], t: number): boolean {
 export class MtpPlay extends MtpPart {
   private refresh: () => void = () => {};
   private onPage: ((event: KeyboardEvent) => void) | null = null;
-  private unwatch: () => void = () => {};
+  private leave: () => void = () => {};
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     if (this.onPage) document.removeEventListener("keydown", this.onPage);
     this.onPage = null;
-    this.unwatch();
+    this.leave();
   }
 
   protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "play");
     const obj = rt.objects[id]!;
-    const layout = playerFor(rt, obj);
+    const one = playingOf(rt, id);
+    const { layout, starts } = one;
     const split = Boolean(rt.value(id, "buttons"));
     const all = layout.spans;
     const n = all.length;
     const spans = split ? all : [{ start: all[0]!.start, end: all.at(-1)!.end }];
     const labels = obj.labels ?? [];
     const how = howOf(obj, true);
-    // The player of this copy's effect while it runs, is paused or is dragged.
-    let player: Player | null = null;
-    let dragging = false;
-    const starts = stepStarts();
 
     const paused = () => {
-      const p = scheduler.pausedOf(this);
+      const p = scheduler.pausedOf(one);
       return p !== null && !p.done && partway(all, p.position);
     };
-    const moving = () => scheduler.running(this) || dragging || paused();
-    const stepNow = () => (moving() && player ? player.stepNow + 1 : layout.stepNowIn());
+    const moving = () => scheduler.running(one) || one.dragging || paused();
+    const stepNow = () => (moving() && one.player ? one.player.stepNow + 1 : layout.stepNowIn());
     // Set state j, then play steps j + 1 to N.
     const go = (j: number) => {
       if (!usable(rt, id)) return;
-      moves(rt, id, this);
-      player = layout.follow(playerFor(rt, obj));
+      one.player = layout.follow(playerFor(rt, obj));
       starts.started(j + 1);
-      scheduler.start(player, this, how, j, () => layout.setState(j));
-      this.refresh();
+      scheduler.start(one.player, one, how, j, () => layout.setState(j));
+      one.tell();
     };
     const press = () => {
       if (!usable(rt, id)) return;
-      moves(rt, id, this);
-      if (scheduler.running(this)) scheduler.pause(this);
-      else if (paused()) scheduler.resume(this, how);
+      if (scheduler.running(one)) scheduler.pause(one);
+      else if (paused()) scheduler.resume(one, how);
       else {
         const k = stepNow();
         go(k < n ? k : 0);
       }
-      this.refresh();
+      one.tell();
     };
 
     const play = document.createElement("button");
@@ -1518,8 +1520,8 @@ export class MtpPlay extends MtpPart {
     const taps = (h: { x: number; mouse: boolean }, x: number) => (h.mouse ? Math.abs(x - h.x) <= MOUSE_SLOP : Math.abs(x - h.x) < TOUCH_SLOP);
     track.addEventListener("pointerdown", (event) => {
       if (!usable(rt, id) || event.button !== 0) return;
-      const was = scheduler.running(this);
-      if (was) scheduler.pause(this);
+      const was = scheduler.running(one);
+      if (was) scheduler.pause(one);
       held = { x: event.clientX, mouse: event.pointerType === "mouse", was, moved: false, cut: false };
       track.setPointerCapture?.(event.pointerId);
       track.classList.add("mtp-dragging");
@@ -1531,17 +1533,16 @@ export class MtpPlay extends MtpPart {
       if (!h.moved && taps(h, event.clientX)) return;
       if (!h.moved) {
         h.moved = true;
-        dragging = true;
-        moves(rt, id, this);
-        player = layout.follow(playerFor(rt, obj));
-        scheduler.scrub(player, this, how, () => {
+        one.dragging = true;
+        one.player = layout.follow(playerFor(rt, obj));
+        scheduler.scrub(one.player, one, how, () => {
           h.cut = true;
-          dragging = false;
+          one.dragging = false;
         });
       }
       const t = timeAt(event.clientX);
-      rt.jump(() => scheduler.scrubTo(this, t));
-      this.refresh();
+      rt.jump(() => scheduler.scrubTo(one, t));
+      one.tell();
     });
     const release = (event: PointerEvent, tap: boolean) => {
       const h = held;
@@ -1549,26 +1550,30 @@ export class MtpPlay extends MtpPart {
       held = null;
       track.classList.remove("mtp-dragging");
       if (h.moved) {
-        dragging = false;
-        if (!h.cut) scheduler.pause(this);
+        one.dragging = false;
+        if (!h.cut) scheduler.pause(one);
       } else if (tap) go(split ? nearest(event.clientX) : 0);
-      else if (h.was) scheduler.resume(this, how);
-      this.refresh();
+      else if (h.was) scheduler.resume(one, how);
+      one.tell();
     };
     track.addEventListener("pointerup", (event) => release(event, true));
     track.addEventListener("pointercancel", (event) => release(event, false));
 
     // A pause ends when another writer writes what the play moves (the author, 2026-11-12;
     // which writes end it is not decided yet).
-    scheduler.watch(this, layout.targets, () => {
-      if (!scheduler.running(this) && !dragging && scheduler.pausedOf(this)) scheduler.letGo(this);
+    scheduler.watch(one, layout.targets, () => {
+      if (!scheduler.running(one) && !one.dragging && scheduler.pausedOf(one)) scheduler.letGo(one);
     });
-    this.unwatch = () => scheduler.unwatch(this);
+    one.copies.set(this, () => this.refresh());
+    this.leave = () => {
+      one.copies.delete(this);
+      if (one.copies.size === 0) scheduler.unwatch(one);
+    };
 
     this.refresh = () => {
-      const running = scheduler.running(this);
+      const running = scheduler.running(one);
       const active = usable(rt, id);
-      const shown = moving() ? player : null;
+      const shown = moving() ? one.player : null;
       const k = stepNow();
       if (running) starts.playing(k);
       const exploring = k === 0 && !shown;
@@ -1604,10 +1609,8 @@ export class MtpPlay extends MtpPart {
       // playing values that the attributes show. together holds back the change until after
       // mtp-state, so mtp-state still fires before mtp-change (mtp-gvrf.12).
       rt.together(() => {
-        if (movedLastBy(rt, id, this) || unmoved(rt, id)) {
-          if (rt.value(id, "playing") !== running) rt.write(id, "playing", running);
-          if (rt.value(id, "step") !== k) rt.write(id, "step", k);
-        }
+        if (rt.value(id, "playing") !== running) rt.write(id, "playing", running);
+        if (rt.value(id, "step") !== k) rt.write(id, "step", k);
         this.pageState({ inactive: !activeOf(rt, id), step: String(k), playing: running, exploring });
       });
     };
@@ -1637,33 +1640,33 @@ const NEXT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6
 export class MtpStepper extends MtpPart {
   private refresh: () => void = () => {};
   private onPage: ((event: KeyboardEvent) => void) | null = null;
+  private leave: () => void = () => {};
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     if (this.onPage) document.removeEventListener("keydown", this.onPage);
     this.onPage = null;
+    this.leave();
   }
 
   protected setup(_model: Loaded, rt: Runtime, scheduler: Scheduler): void {
     const id = this.find(rt, "stepper");
     const obj = rt.objects[id]!;
-    const layout = playerFor(rt, obj);
+    const one = playingOf(rt, id);
+    const { layout, starts } = one;
     const all = layout.spans;
     const n = all.length;
     const how = howOf(obj, true);
-    let player: Player | null = null;
-    const starts = stepStarts();
 
-    const stepNow = () => (scheduler.running(this) && player ? player.stepNow + 1 : layout.stepNowIn());
+    const stepNow = () => (scheduler.running(one) && one.player ? one.player.stepNow + 1 : layout.stepNowIn());
     // Dot i: set state i - 1, then play step i and stop at its end.
     const go = (i: number) => {
       if (!usable(rt, id) || i < 1 || i > n) return;
-      moves(rt, id, this);
-      player = layout.follow(playerFor(rt, obj));
-      player.holdFrom(i);
+      one.player = layout.follow(playerFor(rt, obj));
+      one.player.holdFrom(i);
       starts.started(i);
-      scheduler.start(player, this, how, i - 1, () => layout.setState(i - 1), all[i - 1]!.end);
-      this.refresh();
+      scheduler.start(one.player, one, how, i - 1, () => layout.setState(i - 1), all[i - 1]!.end);
+      one.tell();
     };
     const forward = () => go(stepNow() + 1);
     const backward = () => {
@@ -1728,7 +1731,7 @@ export class MtpStepper extends MtpPart {
     document.addEventListener("keydown", this.onPage);
 
     this.refresh = () => {
-      const running = scheduler.running(this);
+      const running = scheduler.running(one);
       const active = usable(rt, id);
       const k = stepNow();
       const exploring = k === 0 && !running;
@@ -1746,13 +1749,13 @@ export class MtpStepper extends MtpPart {
       group.setAttribute("aria-label", k ? `${label}: step ${k} of ${n}` : `${label}: ${n} ${n === 1 ? "step" : "steps"}`);
       // The writes come before mtp-state for the reason given in a play's refresh (mtp-gvrf.12).
       rt.together(() => {
-        if (movedLastBy(rt, id, this) || unmoved(rt, id)) {
-          if (rt.value(id, "playing") !== running) rt.write(id, "playing", running);
-          if (rt.value(id, "step") !== k) rt.write(id, "step", k);
-        }
+        if (rt.value(id, "playing") !== running) rt.write(id, "playing", running);
+        if (rt.value(id, "step") !== k) rt.write(id, "step", k);
         this.pageState({ inactive: !activeOf(rt, id), step: String(k), playing: running, exploring });
       });
     };
+    one.copies.set(this, () => this.refresh());
+    this.leave = () => one.copies.delete(this);
     this.replaceChildren(back, area, next, count);
     this.refresh();
   }
