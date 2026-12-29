@@ -337,6 +337,20 @@ def _has_text(t: Type) -> bool:
     return True
 
 
+def _lerp_type(t: Type) -> Type | None:
+    """The type of a lerp of two values of a type, which is a type that lerp takes, or None for any
+    other type (Rule number-functions)."""
+    core = _strip(without_none(t))
+    if isinstance(core, ListT):
+        item = _lerp_type(core.item)
+        out = None if item is None else ListT(item, core.length)
+    elif _number(core) in (0, 1, 2):
+        out = REAL
+    else:
+        out = core if core in (POINT, COLOR, UNKNOWN) else None
+    return union(out, NONE) if out is not None and has_none(t) else out
+
+
 def _term_form(x: Node) -> bool:
     """Whether an item of the body of a formula is the form of a term or its exists-when."""
     return (
@@ -6791,6 +6805,10 @@ class _Prover:
         elif whole in (POINT, COMPLEX) and label == "arg":
             # An angle in degrees, none for [0 0] and 0 (Rule expressions-that-evaluate-to-none).
             t = union(ANGLE, NONE)
+            if self.known(node.items[1]) is not None and self.known(node) is None:
+                self.fail(
+                    "the arg of 0 evaluates to none", node, rules=("none-for-known-arguments",)
+                )
         elif whole == COMPLEX and label in ("re", "im"):
             t = REAL
         elif whole in (STRING, COLOR, COMPLEX, BOOL) and label is None:
@@ -7729,6 +7747,30 @@ class _Prover:
             self.fail(f"{s!r} is no format spec for {t}", spec, rules=("string-functions",))
 
     def builtin_call(self, text: str, node: Form) -> Type:
+        t = self.typed_builtin(text, node)
+        if text in NONE_FOR_SOME:
+            self.none_for_known(text, node)
+        return t
+
+    def none_for_known(self, text: str, node: Form) -> None:
+        """A call of a function that evaluates to none for some arguments is an error for those that
+        are known when compiling. An argument that is none itself is no error (Rule
+        none-for-known-arguments)."""
+        given = [v for x in node.items[1:] for v in (x.items[1:] if self.named_arg(x) else [x])]
+        values = [self.known(v) for v in given]
+        if any(v is NOT_KNOWN or v is None for v in values):
+            return
+        if text == "^" and any(isinstance(v, complex) and v.imag for v in values[1:]):
+            # The rule lists 0 to a negative power, and not 0 to a power that is no real.
+            return
+        if self.known(node) is None:
+            self.fail(
+                f"({text} …) evaluates to none for these arguments",
+                node,
+                rules=("none-for-known-arguments",),
+            )
+
+    def typed_builtin(self, text: str, node: Form) -> Type:
         positional = [x for x in node.items[1:] if not self.named_arg(x)]
         arity = ARITY.get(text)
         if text == "fmt" and positional:
@@ -7808,7 +7850,10 @@ class _Prover:
                 named_types[_label(x)] = values
         if text in ("sum", "count", "min", "max", "any", "all", "reduce", "sorted") and args:
             first = without_none(args[0])
-            if isinstance(first, ListT) and has_none(first.item):
+            f = args[1] if text == "sorted" and len(args) > 1 else None
+            # A function that takes none gives an item that is none its place.
+            takes_none = isinstance(f, FuncT) and bool(f.params) and has_none(f.params[0])
+            if isinstance(first, ListT) and has_none(first.item) and not takes_none:
                 self.fail(
                     f"the items of the list passed to {text} may be none",
                     node,
@@ -7906,6 +7951,16 @@ class _Prover:
             result = self.signed_call(text, node, args, named_types)
             if text == "range":
                 result = self.range_type(node, args, result)
+            if text == "lerp" and isinstance(without_none(result), ListT):
+                item = _lerp_type(without_none(result))
+                if item is None:
+                    self.fail(
+                        "lerp takes lists of ints, ratios, reals, points, colors or lists of these,"
+                        f" and not a {_strip(without_none(result))}",
+                        node,
+                        rules=("number-functions",),
+                    )
+                result = union(item, NONE) if has_none(result) else item
             result = self.with_item_ranges(text, result, args)
             result = self.with_known_length(text, result, args, node)
             return self.with_builtin_range(text, result, args, node)
@@ -7990,10 +8045,14 @@ class _Prover:
                 out = ListT(_ranged(_strip(core.item), rg.hull(*ends)), core.length)
                 return union(out, NONE) if has_none(result) else out
             return result
+        core = without_none(result)
+        if text in ITEM_KEEPERS and isinstance(core, ListT):
+            item = self.kept_item(text, args, core.item)
+            out = ListT(core.item if item is None else item, core.length)
+            return union(out, NONE) if has_none(result) else out
         xs = without_none(args[0]) if args else None
         if not isinstance(xs, ListT):
             return result
-        core = without_none(result)
         if text == "map" and len(args) > 1 and isinstance(args[1], FuncT):
             item = args[1].result
             taken = args[1].params[0] if args[1].params else UNKNOWN
@@ -8004,12 +8063,31 @@ class _Prover:
                 out = ListT(item, core.length)
                 return union(out, NONE) if has_none(result) else out
             return result
-        if text in ITEM_KEEPERS and isinstance(core, ListT) and _rng(xs.item) is not None:
-            out = ListT(xs.item, core.length)
-            return union(out, NONE) if has_none(result) else out
         if text in ITEM_PICKERS and _rng(xs.item) is not None and _number(_strip(core)) is not None:
             return union(xs.item, NONE) if has_none(result) else xs.item
         return result
+
+    def kept_item(self, text: str, args: list[Type], plain: Type) -> Type | None:
+        """The T of a call of a list function that gives back items of its arguments: the narrowest
+        type that holds each of them, with its conditions, or None when plain, the type without
+        conditions, is that type (Rule signature-letters)."""
+        items = [without_none(a) for a in (args if text == "joined" else args[:1])]
+        if text != "repeated":
+            items = [t.item if isinstance(t, ListT) else UNKNOWN for t in items]
+        if text == "flattened":
+            items = [without_none(t) for t in items]
+            items = [t.item if isinstance(t, ListT) else UNKNOWN for t in items]
+        if text == "somes":
+            items = [without_none(t) for t in items]
+        # The items of an empty list are of any type.
+        items = [t for t in items if t != UNKNOWN]
+        for t in items:
+            if all(other == t or subtype(other, t) for other in items):
+                return t
+        ranges = [_rng(t) for t in items]
+        if items and None not in ranges and _number(_strip(plain)) in (0, 1, 2):
+            return _ranged(_strip(plain), rg.hull(*ranges))
+        return None
 
     def with_builtin_range(self, text: str, result: Type, args: list[Type], node: Form) -> Type:
         """The result of a call of a built-in function, with the range that Built-in functions
@@ -8805,7 +8883,14 @@ ARITY = {
     "max": (1, 99),
     "joined": (1, 99),
 }
-ITEM_KEEPERS = frozenset("where sorted reversed distinct shuffled slice".split())
+# The functions of the table of Rule expressions-that-evaluate-to-none.
+NONE_FOR_SOME = frozenset(
+    """/ mod ^ sqrt log min max tand secd cscd cotd csc cot asin acos asind acosd asec acsc asecd
+    acscd first index lerp range""".split()
+)
+ITEM_KEEPERS = frozenset(
+    """where sorted reversed distinct shuffled slice somes joined flattened repeated""".split()
+)
 ITEM_PICKERS = frozenset("first choice".split())
 FN_OVER_ITEMS = frozenset("map where first sorted reduce count any all distinct min max".split())
 WHOLE_RANGE = frozenset(

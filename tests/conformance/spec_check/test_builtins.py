@@ -134,18 +134,15 @@ class TestSortedByLargeKeys:
 class TestLerpOfLists:
     INTS = "lerp of two lists of ints has the type list[int]"
 
-    @fault(34, INTS)
     def test_the_items_are_reals(self):
         # (lerp A:real B:real T:real) is a real, so no list of ints is the result.
         compile_error("(list[int] v (lerp {0 1} {1 3} 0.5))")
 
-    @fault(34, INTS + ", so the page holds 1/2 as an int")
     def test_the_text_of_the_items(self):
         lists = {"a": ("list[int]", "{0 1}"), "b": ("list[int]", "{1 3}")}
         text = drawn("(or? (fmt (lerp a b 0.5)) '')", "string", **lists)
         assert text == "{0.5 2.0}"
 
-    @fault(35, "lerp accepts lists of strings, bools and complexes")
     @pytest.mark.parametrize("a, b", [("'a'", "'b'"), ("true", "false"), ("1i", "2i")])
     def test_the_items_are_of_a_type_that_lerp_takes(self, a, b):
         compile_error(f"(list[string|bool|complex|color] v (lerp {{{a}}} {{{b}}} 0.5))")
@@ -198,13 +195,22 @@ class TestMixedChannels:
 class TestTheNarrowestTypeOfTheItems:
     """The type of k is (real (>= 1) (<= 3)), so T is that type, and so is the type of an item."""
 
-    @fault(37, "joined, flattened and repeated drop the conditions of the items")
     @pytest.mark.parametrize(
         "expr", ["(joined {k 1} {k 2})", "(flattened {{k 1} {k 2}})", "(repeated k 3)"]
     )
     def test_the_conditions_of_the_items_are_kept(self, expr):
         page = live(f"(real k 2 (>= 1) (<= 3)) (list[(real (>= 1) (<= 3))] v {expr})")
         assert page["v"][0] == 2
+
+    @pytest.mark.parametrize(
+        "expr", ["(reversed xs)", "(where xs (fn x true))", "(joined xs xs)", "(repeated xs[0] 1)"]
+    )
+    def test_the_choices_of_the_items_are_kept(self, expr):
+        page = live(
+            "(type side string (one-of 'l' 'r')) (list[side] xs {'l' 'r'} (length 2))"
+            f"(list[side] v {expr})"
+        )
+        assert set(page["v"]) <= {"l", "r"}
 
 
 BOX = {

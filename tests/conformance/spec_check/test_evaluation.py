@@ -293,7 +293,6 @@ class TestOrder:
 
 @rule("none-for-known-arguments")
 class TestKnownArgumentsForNone:
-    @fault(14, "a call that is none for known arguments is not refused")
     @pytest.mark.parametrize(
         "src",
         [
@@ -303,6 +302,9 @@ class TestKnownArgumentsForNone:
             "(point|none v (/ [1 2] 0))",
             "(complex|none v (/ 1i 0))",
             "(complex|none v (^ 0i -1))",
+            "(real|none v (/ 1 0))",
+            "(list[real]|none v (lerp {0 1} {1} 0.5))",
+            "(int|none v (first (as list[int] {}) (fn x true)))",
             "(real|none v (min (as list[real] {})))",
             "(angle|none v (let ((p [0 0])) p.arg))",
         ],
@@ -310,10 +312,20 @@ class TestKnownArgumentsForNone:
     def test_is_refused(self, src):
         compile_error(src)
 
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(list[int] xs {1 2}) (int|none v (index xs 3))",
+            "(func f ((real x)) (/ 1 x)) (list[real|none] v (map {(f 0)} (fn x x)))",
+            "(func f ((int x)) (or? (index {1 2} x) 7)) (int v (f 3))",
+        ],
+    )
+    def test_is_accepted_where_an_argument_is_not_known(self, src):
+        assert live(src)["v"] in (None, [None], 7)
+
 
 @rule("no-none-in-combined-lists")
 class TestSortedWithNone:
-    @fault(15, "sorted refuses a list with none also when the parameter of F takes none")
     @pytest.mark.parametrize("xs", ["xs", "{1 none -2}"])
     def test_a_function_that_takes_none(self, xs):
         listed = "(list[real|none] xs {1 none -2})"
