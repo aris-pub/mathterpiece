@@ -1,14 +1,17 @@
 # mathterpiece docs
 
-mathterpiece (mtp) is a small language for math figures that readers can drag, slide and play.
-You write a figure in a `.mtp` file, the compiler checks it and writes a `.mtpc` file, and a
-JavaScript runtime draws it on any web page.
+mathterpiece (mtp) is a small language for math figures that readers can drag, slide and play. You
+write a figure in a `.mtp` file. The `mtp` compiler checks the file and writes a `.mtpc` file, and
+a JavaScript runtime draws it on any web page.
 
-Start with the quickstart, which takes you from nothing to a live figure on a page. The exact
-rules of the language are in the [specification](https://spec.mtp-lang.org).
+- The [quickstart](quickstart.md) has every step from installing mtp to a figure on your own page.
+- The [examples](examples.md) are ten short figures, each with its source, to copy and change.
+- The [specification](https://spec.mtp-lang.org) has every form and every rule of the language.
 
 ```{toctree}
 :maxdepth: 1
+:hidden:
 
 quickstart
+examples
 ```

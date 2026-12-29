@@ -37,6 +37,7 @@ FONTS = (
     "&family=Source+Code+Pro:wght@400;500&family=Source+Sans+3:wght@300;400;600&display=swap"
 )
 html_css_files = [FONTS, "mtp.css"]
+html_context = {"default_mode": "auto"}
 html_theme_options = {
     "logo": {
         "image_light": "_static/mtp-logo-light.svg",
@@ -45,6 +46,7 @@ html_theme_options = {
     },
     # 0 makes each part of the sidebar a group that opens and closes.
     "show_nav_level": 0,
+    "external_links": [{"name": "Docs", "url": "https://docs.mtp-lang.org"}, {"name": "mtp-lang.org", "url": "https://mtp-lang.org"}],
 }
 # Netlify reads _redirects, which sends the root of spec.mtp-lang.org to the spec.
 html_extra_path = ["_root"]

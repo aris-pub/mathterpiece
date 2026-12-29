@@ -584,7 +584,7 @@ class MtpcOf(SphinxDirective):
         return [para, code]
 
 
-PLACED_CONTROLS = ("slider", "button", "play", "stepper", "toggle")
+PLACED_CONTROLS = ("slider", "dial", "range-slider", "number-field", "text-field", "select", "multi-select", "button", "play", "stepper", "toggle")
 
 GRAMMAR = Path(__file__).parent.parent / "spec" / "mtp.lark"
 # A string in quotes, a regular expression between slashes, or a name of a rule or a token.
