@@ -173,10 +173,11 @@ def prove(resolved: Resolved) -> dict[int, Type]:
     return prover(resolved).types
 
 
-class HidesBuiltIn(Exception):
-    """A string spells the name of a built-in function or constant for a declaration, from which on
-    the name refers to what it declares (Rule declaration-names). The rewrite step cannot know it,
-    so the names are resolved again."""
+class NameFound(Exception):
+    """A string spells a name for a declaration that changes how the forms after it are read: the
+    name of a built-in function or constant, which from there on refers to what is declared (Rule
+    declaration-names), or the name of a type, which is the head of variables. The rewrite step
+    cannot know it, so the names are resolved again."""
 
     def __init__(self, text: str, pos: Pos):
         super().__init__(text)
@@ -185,7 +186,7 @@ class HidesBuiltIn(Exception):
 
 def prover(resolved: Resolved, hidden: frozenset = frozenset()) -> _Prover:
     """The prover after it has checked the source, for the steps after it to read the types. hidden
-    has the names of HidesBuiltIn that are resolved already."""
+    has the names of NameFound that are resolved already."""
     for forms in (*resolved.imported, resolved.forms):
         check_counts(forms, resolved.decls, ARITY)
     p = _Prover(resolved.decls)
@@ -935,6 +936,8 @@ class _Prover:
         self.foreach_of: dict[int, Form] = {}
         self.built_keys: dict[int, tuple] = {}
         self.left_ids: set[int] = set()
+        # The type that each name of left_ids in the place of a type stands for, by its id.
+        self.left_types: dict[int, Type] = {}
         # The expression of each const variable that names an object, by the key of its name.
         self.const_objects: dict[int, Node] = {}
         self.hidden: frozenset = frozenset()
@@ -1008,6 +1011,9 @@ class _Prover:
                 # The movements whose duration is 0 (Rule interfaces).
                 return Obj("movement", None, ("zero-duration",))
             if id(node) in self.left_ids:
+                # The expand step asks for the type again, after the scopes are closed.
+                if id(node) in self.left_types:
+                    return self.left_types[id(node)]
                 keys = self.keys_named(text)
                 if not keys:
                     self.fail(
@@ -1015,7 +1021,8 @@ class _Prover:
                         node,
                         rules=("declare-before-use",),
                     )
-                return self.named_types.get(keys[0], UNKNOWN)
+                t = self.left_types[id(node)] = self.named_types.get(keys[0], UNKNOWN)
+                return t
             return UNKNOWN
         if isinstance(node, Ref):
             return self.named_types.get(node.decl, UNKNOWN)
@@ -1322,7 +1329,9 @@ class _Prover:
         if key is None:
             return False
         head, name = node.items[:2]
-        kind = "instance" if key in self.templates else "variable"
+        if key not in self.templates:
+            raise NameFound(head.parts[0], self.decls[key].pos)
+        kind = "instance"
         text = name.parts[0]
         if text in self.name_scopes[-1]:
             self.fail(
@@ -1336,7 +1345,11 @@ class _Prover:
         return True
 
     def left_template_key(self, node: Node) -> int | None:
-        if not (isinstance(node, Form) and self.left_pair(node)):
+        if not isinstance(node, Form) or len(node.items) < 2:
+            return None
+        head = node.items[0]
+        built = isinstance(head, Name) and id(head) in self.left_ids
+        if not self.left_pair(node) and not (built and _label(node.items[1]) == "name"):
             return None
         keys = self.keys_named(node.items[0].parts[0])
         kept = (k for k in keys if k in self.templates or self.decls[k].kind == "type")
@@ -2686,6 +2699,11 @@ class _Prover:
 
     def is_type_node(self, node: Node) -> bool:
         if isinstance(node, Name):
+            if id(node) in self.left_ids:
+                return any(
+                    self.decls[k].kind in ("type", "interface")
+                    for k in self.keys_named(node.parts[0])
+                )
             return len(node.parts) == 1 and node.parts[0] in BUILTIN_TYPE_NAMES
         if isinstance(node, Ref):
             return node.decl in self.named_types and self.decls[node.decl].kind == "type"
@@ -4394,7 +4412,7 @@ class _Prover:
             )
         if text in BUILTIN_FUNCTIONS | CONSTANTS.keys() and text not in self.hidden:
             if len(self.name_scopes) == 1:
-                raise HidesBuiltIn(text, at.pos)
+                raise NameFound(text, at.pos)
         self.hides_nothing(text, at)
         kind = self.collection_of.get(id(at), (None, None))[1]
         if kind is not None and text in COLLECTION_ATTRIBUTES[kind]:
@@ -5247,6 +5265,16 @@ class _Prover:
             rules=("names-from-values",),
         )
 
+    def no_page_read(self, node: Node) -> None:
+        """A read of a view or of a control is written in a view, a control or a listener (Rule
+        what-reads-what)."""
+        if not self.in_page:
+            self.fail(
+                "only a view, a control or a listener reads a view, a control or a listener",
+                node,
+                rules=("what-reads-what",),
+            )
+
     def left_name(self, node: Name) -> Type:
         """A name that the rewrite step left in a file that builds names from values: one of
         them, declared before it (docs/spec/scope.md)."""
@@ -5265,6 +5293,8 @@ class _Prover:
                 node,
                 rules=("where-types-are-written",),
             )
+        if kinds & PAGE_KINDS:
+            self.no_page_read(node)
         types = [
             self.named(text, node, index, {}, left=True)
             for index, values in self.copies(chain, {}, {})
@@ -6137,21 +6167,10 @@ class _Prover:
                 from mathterpiece.middle.evaluate import _equal
 
                 return any(_equal(value, c) for c in target.one_of)
-            if have == NONE:
-                return True
-            if isinstance(have, Refined) and have.one_of is not None:
-                return set(have.one_of) <= set(target.one_of)
-            if isinstance(have, Union) and all(
-                isinstance(m, Refined) and m.one_of is not None for m in have.members
-            ):
-                return all(set(m.one_of) <= set(target.one_of) for m in have.members)
-            r = _rng(have)
-            if r is not None and _number(have) == 0 and r[1] - r[0] <= 1000:
-                # An int whose range holds only choices.
-                return all(k in target.one_of for k in range(int(r[0]), int(r[1]) + 1))
             # A value of a wider type, as a free string, is not proved to be a choice (Rule
             # constraint-proof).
-            return have == UNKNOWN
+            choices = Refined(target.base, one_of=target.one_of)
+            return have == NONE or all(subtype(m, choices) for m in _members(have))
         if not isinstance(target, Refined) or (target.lo is None and target.hi is None):
             return True
         if isinstance(without_none(actual), NoRange) and not _is_plain_number(value):
@@ -6325,6 +6344,8 @@ class _Prover:
                     node,
                     rules=("where-types-are-written",),
                 )
+            if decl is not None and decl.kind in PAGE_KINDS:
+                self.no_page_read(node)
             return self.types.get(node.decl, UNKNOWN)
         if not isinstance(node, Form) or not node.items:
             return UNKNOWN
@@ -6504,6 +6525,8 @@ class _Prover:
                 # The first of its arguments that is not none: each argument without none, and
                 # the last as it is (Rule range-rules).
                 ts = [self.expr(x) for x in items[1:]]
+                # The arguments after one that is never none are not used (Rule form-types).
+                ts = ts[: next((k for k, t in enumerate(ts) if not has_none(t)), len(ts)) + 1]
                 parts = [without_none(t) for t in ts[:-1] if t != NONE] + [ts[-1]]
                 if UNKNOWN in parts:
                     return UNKNOWN
@@ -6976,13 +6999,8 @@ class _Prover:
                 d = v[1]
                 return NONE if d is None else _ranged(REAL, (d, d))
             return union(NONNEG, NONE)
-        if isinstance(whole, Obj) and whole.kind in PAGE_KINDS and not self.in_page:
-            # Rule what-reads-what.
-            self.fail(
-                "only a view, a control or a listener reads a view, a control or a listener",
-                node,
-                rules=("what-reads-what",),
-            )
+        if isinstance(whole, Obj) and whole.kind in PAGE_KINDS:
+            self.no_page_read(node)
         if isinstance(whole, Obj) and whole.kind in PAGE_KINDS and label is not None:
             return self.page_attribute(whole.kind, label, key)
         t = UNKNOWN

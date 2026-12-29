@@ -500,6 +500,10 @@ class _Lowerer:
         TYPE_NAMES.clear()
         TYPE_NAMES.update({key: f.items[1].text for key, f in self.motifs.items()})
         TYPE_NAMES.update({k: d.text for k, d in resolved.decls.items() if d.kind == "interface"})
+        for k in prover.interfaces:
+            # An interface that a copy of a foreach declares has no name here.
+            if not isinstance(k, str) and k not in TYPE_NAMES:
+                TYPE_NAMES[k] = f"interface {k}"
         for k, d in resolved.decls.items():
             if d.kind == "animation":
                 stem = self.file_of.get(k)
@@ -1088,6 +1092,8 @@ class _Lowerer:
         proved = self.prover.built_keys.get(id(form))
         if proved is not None:
             self.prover.types[key] = self.prover.types.get(proved[1], new.UNKNOWN)
+            if proved[1] in self.prover.named_types:
+                self.prover.named_types[key] = self.prover.named_types[proved[1]]
         return Def(text, key, form.pos)
 
     def variable(self, node: Form, parent: int | None) -> None:
@@ -3050,8 +3056,10 @@ class _Lowerer:
         if label == "is" and len(items) == 3:
             return self.membership(node, env)
         if label == "or?":
-            parts = [self.expr(x, env) for x in items[1:]]
-            return Expr("or?", t, tuple(parts))
+            types = [self.prover.type_of_node(x) for x in items[1:]]
+            used = next((k for k, u in enumerate(types) if not new.has_none(u)), len(types)) + 1
+            parts = [self.expr(x, env) for x in items[1 : used + 1]]
+            return parts[0] if len(parts) == 1 else Expr("or?", t, tuple(parts))
         if self.makes_movement(node):
             return Expr("movement", t, (self.movement(node, env),))
         if label == "type-of":

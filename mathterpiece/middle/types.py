@@ -7,6 +7,7 @@ is never rejected for a form that the prover does not check."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -314,6 +315,33 @@ def has_length(a: Type, n: int) -> bool:
     return a.one_of is not None and all(isinstance(v, str) and len(v) == n for v in a.one_of)
 
 
+def _choices(t: Type) -> tuple | None:
+    """The values of a type with a (one-of …), of bool, and of a short range of ints, and None for
+    any other type."""
+    if t == BOOL:
+        return (False, True)
+    if not isinstance(t, Refined):
+        return None
+    if t.one_of is not None:
+        return t.one_of
+    if t.base == INT and None not in (t.lo, t.hi) and t.hi - t.lo <= 1000:
+        return tuple(k for k in range(math.ceil(t.lo), math.floor(t.hi) + 1) if _meets(k, t))
+    return None
+
+
+def _meets(v, t: Refined) -> bool:
+    """Whether a value of the base of a type meets its conditions."""
+    from mathterpiece.middle.evaluate import _equal
+
+    if t.length is not None and (not isinstance(v, str) or len(v) != t.length):
+        return False
+    if t.one_of is not None and not any(_equal(v, c) for c in t.one_of):
+        return False
+    if t.lo is not None and (v < t.lo or v == t.lo and t.lo_open):
+        return False
+    return t.hi is None or v < t.hi or v == t.hi and not t.hi_open
+
+
 def subtype(a: Type, b: Type) -> bool:
     """Whether every value of a is a value of b (Rule subtypes)."""
     if isinstance(a, Unknown) or isinstance(b, Unknown) or a == b:
@@ -329,13 +357,13 @@ def subtype(a: Type, b: Type) -> bool:
     if isinstance(b, Refined):
         if not subtype(base(a), b.base):
             return False
+        choices = _choices(a)
+        if choices is not None:
+            # A type with a known set of values is a subset when each of them meets b.
+            return all(_meets(v, b) for v in choices)
         if b.length is not None and not has_length(a, b.length):
             return False
-        if b.one_of is not None:
-            return (
-                isinstance(a, Refined) and a.one_of is not None and set(a.one_of) <= set(b.one_of)
-            )
-        return _within(a, b)
+        return b.one_of is None and _within(a, b)
     if isinstance(a, Refined):
         if a.one_of is not None and _number_rank(b) is not None:
             return subtype(a.base, b)

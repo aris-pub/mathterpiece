@@ -204,9 +204,12 @@ class TestSubtypes:
             ("(real k 2 (one-of 0.5 2)) (real j k (> 0))", 2),
             ("(int k 2 (one-of 2 4)) (func f (((int (>= 1)) x)) x) (int j (f k))", 2),
             ("(bool k true) (bool j k (one-of true false))", True),
+            (
+                "(color k #'red' (one-of #'red' #'blue')) (color j k (one-of #'ff0000' #'blue'))",
+                "#ff0000ff",
+            ),
         ],
     )
-    @fault(20, "a type with (one-of …) is no subtype of a comparison that all its choices meet")
     def test_choices_that_all_meet_a_condition_meet_it(self, src, held):
         assert live(src)["j"] == held
 
@@ -263,6 +266,8 @@ class TestConditionsTogether:
         [
             "(int o 3 (one-of 3 5)) (int j o (one-of 3 5 7) (<= 4))",
             "(list[(int (one-of 3 5) (<= 4))] i const@{5})",
+            "(list[(int (one-of 3 5))] o {3}) (list[(int (one-of 3 5) (<= 4))] j o)",
+            "(bool b true) (bool c b (one-of true))",
             "(string o 'ab' (one-of 'ab' 'c')) (string s o (one-of 'ab' 'c') (length 1))",
             "(func f ((string s 'a' (one-of 'a' 'b'))) s) (string a (f 'zz'))",
             "(func f ((list[int] l {1 2} (length 2))) l[1]) (int a (f {1}))",
@@ -470,7 +475,6 @@ class TestTypesOfExpressions:
             ("(real a (or? 1 'x'))", 1),
         ],
     )
-    @fault(19, "(or? X D) has the type of D too when X is never none")
     def test_or_with_an_x_that_is_never_none_has_the_type_of_x(self, src, held):
         assert live(src)["a"] == held
 
@@ -622,3 +626,10 @@ class TestFunctionsThatABuiltInFunctionCalls:
     def test_items_inside_it(self, x, held):
         src = "(real k 1) (real j 1 (>= 0)) (func g ((nonneg x)) (sqrt x))"
         assert live(f"{src} (list[real] v {x})")["v"] == held
+
+
+@rule("form-types")
+class TestAnOrThatMayUseItsDefault:
+    @pytest.mark.parametrize("d", ["2.5", "none", "'x'"])
+    def test_the_type_holds_the_type_of_the_default(self, d):
+        compile_error(f"(int|none k 1) (int a (or? k {d}))")

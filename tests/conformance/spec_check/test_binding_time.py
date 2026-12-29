@@ -101,6 +101,5 @@ class TestReadsOfThePage:
     @pytest.mark.parametrize(
         "src", ["(var q canvas v)", "(list[control] q {sz})", "(bool q (= v v))"]
     )
-    @fault(23, "a variable at the top level may read a view or a control itself")
     def test_a_view_or_a_control_itself(self, src):
         compile_error(self.PAGE + src)

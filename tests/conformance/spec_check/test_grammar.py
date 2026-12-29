@@ -2,6 +2,8 @@
 
 import pytest
 
+from mathterpiece.errors import CompileError
+
 from ..live import live
 from ..support import compile_error, rejected
 
@@ -79,18 +81,41 @@ class TestTypesOfAForeach:
         src = self.TYPES + "(func f ((t-1 x)) (+ x (as t-1 3))) (real j (f 1))"
         assert live(src)["j"] == 4
 
-    @fault(41, "a variable of a type that a foreach declares is left out of the .mtpc")
     def test_a_variable_of_such_a_type(self):
         assert live(self.TYPES + "(t-1 k 2)")["k"] == 2
 
-    @fault(41, "a read of a variable of a type that a foreach declares stops the compiler")
     def test_a_read_of_a_variable_of_such_a_type(self):
         assert live(self.TYPES + "(t-1 k 2) (real j k)")["j"] == 2
 
-    @fault(41, "an attribute read through an interface that a foreach declares is none")
     def test_an_interface_of_a_foreach(self):
         src = "(foreach i 2 (interface @'g-{i}' (real x))) (record r (real x 4))"
         assert live(src + "(var v g-1 r) (real j v.x)")["j"] == 4
+
+
+@rule("body-let-foreach", "type-notation")
+class TestWhereATypeOfAForeachIsUsed:
+    TYPES = "(foreach w {'a' 'b'} (type @'{w}' (modular int 0 5))) "
+
+    @pytest.mark.parametrize(
+        "src, name, held",
+        [
+            ("(a k 7)", "k", 2),
+            ("(a k const@7) (int j (unwrap k))", "j", 2),
+            ("(record r (b q 7))", "r.q", 2),
+            ("(a|none k)", "k", None),
+            ("(foreach i 2 (a @'k-{i}' (+ i 5)))", "k-1", 1),
+            ("(motif m ((a p 7)) (circle c)) (scene s (m x))", "x.p", 2),
+        ],
+    )
+    def test_a_declaration(self, src, name, held):
+        assert live(self.TYPES + src)[name] == held
+
+    @pytest.mark.parametrize(
+        "src", ["(a k 'x')", "(c k 1)", "(a k 1) (a k 2)", "(real j a)", "(a k 1.5)"]
+    )
+    def test_a_source_that_breaks_another_rule(self, src):
+        with pytest.raises(CompileError):
+            live(self.TYPES + src)
 
 
 @rule("contexts")

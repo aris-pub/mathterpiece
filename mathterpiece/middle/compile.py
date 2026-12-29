@@ -4,7 +4,7 @@ them: parse, rewrite, prove, then expand, fold and write the model."""
 from pathlib import Path
 
 from mathterpiece.middle.lower import lower
-from mathterpiece.middle.prove import HidesBuiltIn, prover
+from mathterpiece.middle.prove import NameFound, prover
 from mathterpiece.middle.reads import check_reads
 from mathterpiece.middle.resolve import resolve
 from mathterpiece.middle.rewrite import rewrite
@@ -20,14 +20,14 @@ def compile_source(src: str, path: Path | None = None) -> Model:
 def prove_forms(forms: tuple, path: Path | None = None) -> tuple:
     """The rewrite and prove steps, which reject a source or pass it on (Rule
     step-rejects-or-passes)."""
-    core, hides = rewrite(forms), {}
+    hides: dict = {}
     while True:
-        resolved = resolve(core, path=path, hides=hides)
+        resolved = resolve(rewrite(forms, hides), path=path, hides=hides)
         try:
             p = prover(resolved, frozenset(hides))
             break
-        except HidesBuiltIn as e:
-            # The names after it that the text of a built-in one refer to the declaration.
+        except NameFound as e:
+            # The uses of the name after the declaration refer to it.
             hides = {**hides, e.text: e.pos}
     written = check_writers(resolved, p)
     return resolved, p, written

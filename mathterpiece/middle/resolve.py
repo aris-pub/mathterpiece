@@ -591,7 +591,7 @@ class _Resolver:
             raise CompileError(f"{path.name}: {e.msg}", e.pos, rules=("import-files",)) from e
         from mathterpiece.middle.rewrite import rewrite
 
-        forms = rewrite(forms)
+        forms = rewrite(forms, self.hides)
         for f in forms:
             if not self.importable(f):
                 raise CompileError(
@@ -743,7 +743,10 @@ class _Resolver:
             return self.instance(node, scope, self.kind_of(first, scope))
         if head in SIGNATURES or head in SHAPE_HEADS:
             return self.signed(node, scope, head)
-        if self.is_type(first, scope):
+        # Only a variable written with const@X ends with (const), also one whose type takes its
+        # name from a string.
+        marked = any(_head(x) == "const" and len(x.items) == 1 for x in node.items[2:])
+        if self.is_type(first, scope) or marked:
             return self.variable_or_shape(node, scope)
         kind = self.kind_of(first, scope)
         if kind in ("motif", "variant"):
@@ -1251,7 +1254,12 @@ class _Resolver:
             return True
         text = _text(node)
         if text is not None:
-            return text in BUILTIN_TYPES or self.kind_of(node, scope) in ("type", "interface")
+            kind = self.kind_of(node, scope)
+            built = self.hides.get(text) if kind is None and text not in BUILTIN_FUNCTIONS else None
+            if built is not None and _before(built, node.pos):
+                # A type whose name is built from a string.
+                return True
+            return text in BUILTIN_TYPES or kind in ("type", "interface")
         h = _head(node)
         if h in ("type-apply", "type-union", "type-intersect", "modular", "var-type"):
             return True
