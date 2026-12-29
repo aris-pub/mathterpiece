@@ -592,7 +592,7 @@ def power(a: float, b: float) -> float | None:
 def complex_power(a: complex, b: complex) -> complex | None:
     """a^b for complex numbers, by its principal value."""
     if a == 0:
-        return None if b.real <= 0 else 0j
+        return 0j if b.real > 0 else 1 + 0j if b == 0 else None
     if b.imag == 0 and b.real == math.floor(b.real) and abs(b.real) <= 200:
         return _whole_power(a, int(b.real))
     ar, ai, br, bi = (_exact(v) for v in (a.real, a.imag, b.real, b.imag))

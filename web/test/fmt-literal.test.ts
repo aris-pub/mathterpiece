@@ -19,7 +19,6 @@ describe("fmt with no format", () => {
       ["h", "fh", "1.5e+20"],
       ["i", "fi", "{true false}"],
       ["j", "fj", "{ab cd}"],
-      ["l", "fl", "{1.5 none}"],
       ["m", "fm", "1.5 and true"],
     ];
     for (const [drawn, folded, text] of cases) {

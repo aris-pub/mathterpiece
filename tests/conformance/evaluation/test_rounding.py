@@ -64,7 +64,8 @@ class TestRounding:
     def test_a_format_spec_with_more_places_than_the_shortest_decimal_form(self, x, places):
         assume(places > decimal_places(x))
         got = value(f"(string v f'{{{x!r}:.{places}f}}')", "v")
-        assert got == str(rounded(x, places))
+        # No value is -0.0, since 0 and -0 are the same number (Rule equality-by-content).
+        assert got == str(rounded(x + 0.0, places))
 
     def test_round_gives_none_at_no_input(self):
         assert value("(real v (round 1e28))", "v") == 1e28

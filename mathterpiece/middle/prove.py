@@ -29,6 +29,7 @@ from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.resolve import (
     FUNCTION_ARGUMENTS,
     FUNCTION_LABELS,
+    KEYWORDS,
     LISTENER_HEADS,
     NO_NAME,
     SHAPE_HEADS,
@@ -89,7 +90,7 @@ from mathterpiece.nodes import (
     RealLit,
     StrLit,
 )
-from mathterpiece.parse import parse
+from mathterpiece.parse import parse, valid_name_part
 
 BUILTIN_TYPE_NAMES: dict[str, Type] = {
     "int": INT,
@@ -322,6 +323,40 @@ def _of_both(a: Type, b: Type) -> Type:
     if out is None:
         return union(a, b)
     return union(out, NONE) if has_none(a) or has_none(b) else out
+
+
+def _has_text(t: Type) -> bool:
+    """Whether fmt takes the values of a type, and those of the items of a list (Rule
+    string-functions)."""
+    for m in t.members if isinstance(t, Union) else (t,):
+        m = _strip(m)
+        if isinstance(m, ListT):
+            if not _has_text(m.item):
+                return False
+        elif m not in (UNKNOWN, BOOL, STRING, POINT, COMPLEX) and _number(m) is None:
+            return False
+    return True
+
+
+def _lerp_type(t: Type) -> Type | None:
+    """The type of a lerp of two values of a type, which is a type that lerp takes, or None for any
+    other type (Rule number-functions)."""
+    core = _strip(without_none(t))
+    if isinstance(core, ListT):
+        item = _lerp_type(core.item)
+        out = None if item is None else ListT(item, core.length)
+    elif _number(core) in (0, 1, 2):
+        out = REAL
+    else:
+        out = core if core in (POINT, COLOR, UNKNOWN) else None
+    return union(out, NONE) if out is not None and has_none(t) else out
+
+
+def _term_form(x: Node) -> bool:
+    """Whether an item of the body of a formula is the form of a term or its exists-when."""
+    return (
+        _label(x) == "term" and len(x.items) > 1 or _label(x) == "exists-when" and len(x.items) == 3
+    )
 
 
 def _all_forms(items):
@@ -1153,16 +1188,25 @@ class _Prover:
             return Refined(union(of, NONE), lo, hi, lo_open, hi_open, one_of, length)
         return union(out, NONE)
 
+    def within_the_limit(self, node: Node) -> None:
+        """A literal beyond the number limit is an error, and so is a part of a complex (Rule
+        number-limit)."""
+        v = node.value
+        kind = {IntLit: "an int", RatioLit: "a ratio", RealLit: "a real", ComplexLit: "a complex"}
+        parts = (v.real, v.imag) if isinstance(v, complex) else (v,)
+        limit = num.REAL_LIMIT if isinstance(node, (RealLit, ComplexLit)) else num.LIMIT
+        if any(abs(p) > limit for p in parts):
+            self.fail(
+                f"{kind[type(node)]} literal beyond the number limit, 10^150",
+                node,
+                rules=("number-limit",),
+            )
+
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
             return Fraction(node.value)
-        if isinstance(node, RatioLit):
-            return node.value
-        if isinstance(node, RealLit):
-            if abs(node.value) > num.REAL_LIMIT:
-                self.fail(
-                    "a real literal beyond the number limit, 10^150", node, rules=("number-limit",)
-                )
+        if isinstance(node, (RatioLit, RealLit)):
+            self.within_the_limit(node)
             return node.value
         if _label(node) == "-" and len(node.items) == 2:
             v = self.known_number(node.items[1])
@@ -1287,21 +1331,23 @@ class _Prover:
             self.check(self.expr(colors), ListT(COLOR), colors, "the colors of a colormap")
             given = next((x for x in node.items[2:] if _label(x) == "positions"), None)
             if given is not None and len(given.items) == 2:
-                self.check(self.expr(given.items[1]), ListT(REAL), given.items[1], "the positions")
-                cs = self.known(colors)
+                expected = union(ListT(REAL), NONE)
+                self.check(self.expr(given.items[1]), expected, given.items[1], "the positions")
                 steps = self.place_of(given.items[1])
                 chain = tuple(x for x, _ in steps if x is not None) if steps is not None else ()
                 lists = [
                     self.evaluate_in(given.items[1], self.with_lets(given.items[1], values))
                     for _, values in self.copies(chain, {}, {})
                 ]
+                # The colors of a colormap whose positions are none are evenly apart.
+                lists = [ps for ps in lists if ps is not None]
                 if not all(isinstance(ps, list) for ps in lists):
                     self.fail(
                         "the positions of a colormap are known when compiling",
                         given,
                         rules=("colormaps",),
                     )
-                if any(isinstance(cs, list) and len(ps) != len(cs) for ps in lists):
+                if any(len(ps) != held.length for ps in lists):
                     # Rule colormaps.
                     self.fail(
                         "a colormap has one position for each color", given, rules=("colormaps",)
@@ -2549,13 +2595,12 @@ class _Prover:
         if label in ("let", "foreach", "exists-when", "term"):
             # In a readout, a control or a listener, a let is an expression, its value.
             return kind != "readout" and kind not in WRITER_HEADS
-        if (
-            label != "as"
-            and isinstance(x, Form)
-            and len(x.items) > 1
-            and isinstance(x.items[1], (Def, NoneLit))
-        ):
-            return True
+        if label != "as" and isinstance(x, Form) and len(x.items) > 1:
+            # A declaration with no name has none in its place. So has an argument such as (fill
+            # none), whose head is no keyword (Rule keywords).
+            declares = not isinstance(x.items[0], Name) or label in KEYWORDS | WRITER_HEADS
+            if isinstance(x.items[1], Def) or isinstance(x.items[1], NoneLit) and declares:
+                return True
         if isinstance(x, Form) and isinstance(x.items[0], Ref) and x.items[0].text in COMPARISONS:
             return kind in WRITER_HEADS
         if isinstance(x, Form) and label in LISTENER_HEADS:
@@ -2730,9 +2775,16 @@ class _Prover:
                         node.items[2],
                         rules=("formula-terms",),
                     )
+                wrong = next((m for m in marks if not valid_name_part(m)), None)
+                if wrong is not None:
+                    self.fail(
+                        f"{wrong!r} is not a name, so no term has it: a name is a letter, then"
+                        " letters, digits and hyphens, and is not true, false or none",
+                        node.items[2],
+                        rules=("formula-terms", "name-characters"),
+                    )
                 self.can_be_typeset(tex, node.items[2])
                 self.formula_marks[node.items[1].decl] = set(marks)
-                self.term_forms(node, tex)
         if kind == "scene":
             if self.scenes:
                 self.fail("a source has one scene (Rule the-scene)", node, rules=("the-scene",))
@@ -2752,13 +2804,16 @@ class _Prover:
             self.view = node
         if kind == "formula":
             self.open_scope()
-            if len(node.items) > 2 and not isinstance(node.items[2], StrLit):
+            if len(node.items) > 2:
                 self.formula_terms(node.items[2])
+                self.terms_that_may_be_absent(node)
         before = set(self.name_scopes[0])
         if kind == "scene":
             self.before_scene = before
         try:
             self.object_items(node, kind, nullable, sig_start=start)
+            if kind == "formula" and len(node.items) > 2:
+                self.term_forms(node)
         finally:
             if kind == "scene":
                 self.scene_names |= set(self.name_scopes[0]) - before
@@ -2777,27 +2832,70 @@ class _Prover:
         if problem is not None:
             self.fail(f"this LaTeX cannot be typeset: {problem}", node, rules=("formula-latex",))
 
-    def term_forms(self, node: Form, tex: str) -> None:
+    def term_named(self, node: Node) -> str | None:
+        """The name of the term in a (term N …) or an (exists-when N C), written as a name or as a
+        name string whose text is known in the copy at hand."""
+        if _label(node) == "name" and len(node.items) == 2:
+            s = node.items[1]
+            text = self.evaluate_in(s, self.with_lets(s, {}))
+            return text if isinstance(text, str) else None
+        if isinstance(node, Name) and len(node.parts) == 1:
+            # A name that the resolve step left, since the prove step declares the terms.
+            return node.parts[0]
+        return getattr(node, "text", None)
+
+    def marked_terms(self, node: Form) -> dict:
+        """The terms that the string of a formula marks, by their names."""
+        tex = self.known(node.items[2])
+        return {m.name: m for m in marks_of(tex if isinstance(tex, str) else "")}
+
+    def term_form_fails(self, msg: str, label: str, node: Node) -> None:
+        if label == "term":
+            self.fail(msg, node, rules=("terms",))
+        self.fail(msg, node, rules=("term-exists", "exists-when"))
+
+    def term_copies(self, node: Form):
+        """The (term N …) and the (exists-when N C) of the body of a formula, each with the name N,
+        with each let and foreach replaced by its items (Rule body-let-foreach)."""
+        body = [x for x in node.items[3:] if any(map(_term_form, _all_forms([x])))]
+        for x in filter(_term_form, self.body_copies(body)):
+            yield x, self.term_named(x.items[1])
+
+    def terms_that_may_be_absent(self, node: Form) -> None:
+        """The type of a term that has an exists-when, and of each term that it holds, includes none
+        (Rule term-exists)."""
+        marks = self.marked_terms(node)
+        absent = self.absent_terms.setdefault(getattr(node.items[1], "decl", None), set())
+        todo = [marks.get(n) for x, n in self.term_copies(node) if _label(x) == "exists-when"]
+        while todo:
+            mark = todo.pop()
+            if mark is not None:
+                absent.add(mark.name)
+                todo += mark.holds
+        for name in absent:
+            for key, _, _ in self.name_scopes[-1].get(name, ()):
+                self.types[key] = union(Obj("term"), NONE)
+
+    def term_forms(self, node: Form) -> None:
         """A formula has at most one form for each term, and a term that holds other terms takes no
-        string (Rules terms and term-text)."""
-        marks = {m.name: m for m in marks_of(tex)}
+        string (Rules terms and term-text). The forms in each copy of a foreach count too."""
+        # A foreach may count with a variable of the body, whose type is known only now.
+        self.terms_that_may_be_absent(node)
+        marks = self.marked_terms(node)
         seen: set = set()
-        absent: set = set()
-        for x in _all_forms(node.items[3:]):
-            if _label(x) == "exists-when" and len(x.items) == 3:
-                # The term, and the terms that it holds, may not exist (Rule term-exists).
-                todo = [marks.get(getattr(x.items[1], "text", None))]
-                while todo:
-                    mark = todo.pop()
-                    if mark is not None:
-                        absent.add(mark.name)
-                        todo += mark.holds
-            if _label(x) != "term" or len(x.items) < 2:
+        for x, name in self.term_copies(node):
+            label = _label(x)
+            if name not in marks:
+                self.term_form_fails(
+                    f"a {label} in a formula names a term that the string of the formula marks",
+                    label,
+                    x.items[1],
+                )
+            if (label, name) in seen:
+                self.term_form_fails(f"the term {name} has two {label} forms", label, x)
+            seen.add((label, name))
+            if label == "exists-when":
                 continue
-            name = getattr(x.items[1], "text", None)
-            if name in seen:
-                self.fail(f"the term {name} has two forms", x, rules=("terms",))
-            seen.add(name)
             named = _merged("term")["named"]
             text = next((y for y in x.items[2:] if _label(y) not in named), None)
             shown = self.known(text) if text is not None else None
@@ -2809,7 +2907,6 @@ class _Prover:
                     text,
                     rules=("term-text",),
                 )
-        self.absent_terms[node.items[1].decl] = absent
 
     def source_in_view(self, node: Form) -> None:
         """Rule listeners-in-views: a listener on a shape is in a canvas, and one on a term is in a
@@ -2925,8 +3022,15 @@ class _Prover:
             )
 
     def formula_terms(self, string: Node) -> None:
-        """The terms of a formula whose string is not written as a literal, which the rewrite
-        step left to the prove step (Rule formula-terms)."""
+        """The terms of a formula, for the names built from strings. The resolve step declares
+        those of a string literal, and leaves those of any other string to the prove step (Rule
+        formula-terms)."""
+        if isinstance(string, StrLit):
+            for d in list(self.decls.values()):
+                if d.kind == "term" and d.pos == string.pos:
+                    self.types.setdefault(d.key, Obj("term"))
+                    self.name_scopes[-1][d.text] = [(d.key, {}, None)]
+            return
         tex = self.known(string)
         for text in re.findall(r"\\term\{([^}]*)\}", tex if isinstance(tex, str) else ""):
             # The kind is not term: the expand step finds the terms of a literal by that kind.
@@ -3261,9 +3365,16 @@ class _Prover:
                         # The shape is none while an argument of it is (Rule
                         # none-only-where-allowed).
                         expected = union(expected, NONE)
-                    if not _has_letter(expected) and not (
-                        isinstance(expected, Obj)
-                        and expected.kind in ("movement", "movement-group")
+                    # The N of a term names a term that may not exist, and does not read it (Rule
+                    # term-exists).
+                    names = kind == "term" and slot["name"] == "N"
+                    if (
+                        not names
+                        and not _has_letter(expected)
+                        and not (
+                            isinstance(expected, Obj)
+                            and expected.kind in ("movement", "movement-group")
+                        )
                     ):
                         self.check(t, expected, x, f"the argument {slot['name']}")
                 if slot is not None and slot["mult"] not in ("*", "+"):
@@ -6025,21 +6136,14 @@ class _Prover:
                 node,
                 rules=("where-types-are-written",),
             )
+        if isinstance(node, (IntLit, RatioLit, RealLit, ComplexLit)):
+            self.within_the_limit(node)
         if isinstance(node, IntLit):
-            if abs(node.value) > num.LIMIT:
-                # Rule number-limit: a literal beyond the limit is an error.
-                self.fail(
-                    "an int literal beyond the number limit, 10^150", node, rules=("number-limit",)
-                )
             return _ranged(INT, (num.clamp(node.value), num.clamp(node.value)))
         if isinstance(node, RatioLit):
             v = num.clamp(num.ratio(node.value))
             return _ranged(RATIO, (v, v))
         if isinstance(node, RealLit):
-            if abs(node.value) > num.REAL_LIMIT:
-                self.fail(
-                    "a real literal beyond the number limit, 10^150", node, rules=("number-limit",)
-                )
             v = num.clamp(node.value)
             return _ranged(REAL, (v, v))
         if isinstance(node, ComplexLit):
@@ -6759,6 +6863,10 @@ class _Prover:
         elif whole in (POINT, COMPLEX) and label == "arg":
             # An angle in degrees, none for [0 0] and 0 (Rule expressions-that-evaluate-to-none).
             t = union(ANGLE, NONE)
+            if self.known(node.items[1]) is not None and self.known(node) is None:
+                self.fail(
+                    "the arg of 0 evaluates to none", node, rules=("none-for-known-arguments",)
+                )
         elif whole == COMPLEX and label in ("re", "im"):
             t = REAL
         elif whole in (STRING, COLOR, COMPLEX, BOOL) and label is None:
@@ -6945,7 +7053,9 @@ class _Prover:
         elif isinstance(whole, Obj) and whole.kind in SHAPE_ATTRIBUTES and label is not None:
             self.shape_attribute(whole.kind, label, key)
             t = SHAPE_ATTRIBUTES[whole.kind].get(label, POINT if label == "shift" else UNKNOWN)
-        elif isinstance(whole, Obj) and whole.kind == "term" and label not in (None, "tex", "name"):
+        elif isinstance(whole, Obj) and whole.kind == "term" and label in ("tex", "name"):
+            t = STRING
+        elif isinstance(whole, Obj) and whole.kind == "term" and label is not None:
             self.shape_attribute("term", label, key)
             t = signature_type(_merged("term")["named"][label]["value"])
         elif whole == Obj("font") and label is not None:
@@ -7648,14 +7758,51 @@ class _Prover:
             example = (1, Fraction(1, 2), 0.5, 1 + 1j)[rank]
         else:
             return
+        value = self.known(x)
+        if isinstance(value, (int, float, Fraction, complex)):
+            # A known int may have no text by a spec that others have, such as c.
+            example = Fraction(value) if rank == 1 else value
         try:
             fmt(example, s)
         except (ValueError, OverflowError, ArithmeticError):
             self.fail(f"{s!r} is no format spec for {t}", spec, rules=("string-functions",))
 
     def builtin_call(self, text: str, node: Form) -> Type:
+        t = self.typed_builtin(text, node)
+        if text in NONE_FOR_SOME:
+            self.none_for_known(text, node)
+        return t
+
+    def none_for_known(self, text: str, node: Form) -> None:
+        """A call of a function that evaluates to none for some arguments is an error for those that
+        are known when compiling. An argument that is none itself is no error (Rule
+        none-for-known-arguments)."""
+        given = [v for x in node.items[1:] for v in (x.items[1:] if self.named_arg(x) else [x])]
+        values = [self.known(v) for v in given]
+        if any(v is NOT_KNOWN or v is None for v in values):
+            return
+        if text == "^" and any(isinstance(v, complex) and v.imag for v in values[1:]):
+            # The rule lists 0 to a negative power, and not 0 to a power that is no real.
+            return
+        if self.known(node) is None:
+            self.fail(
+                f"({text} …) evaluates to none for these arguments",
+                node,
+                rules=("none-for-known-arguments",),
+            )
+
+    def typed_builtin(self, text: str, node: Form) -> Type:
         positional = [x for x in node.items[1:] if not self.named_arg(x)]
         arity = ARITY.get(text)
+        if text == "fmt" and positional:
+            t = without_none(self.expr(positional[0]))
+            if isinstance(_strip(t), ListT) and not _has_text(t):
+                self.fail(
+                    "fmt takes a list whose items are numbers, bools, strings, points or lists of"
+                    f" these, and not a {t}",
+                    positional[0],
+                    rules=("string-functions",),
+                )
         if text == "fmt" and len(positional) == 2:
             self.format_spec(positional[0], positional[1])
         if arity is not None and not arity[0] <= len(positional) <= arity[1]:
@@ -7724,7 +7871,10 @@ class _Prover:
                 named_types[_label(x)] = values
         if text in ("sum", "count", "min", "max", "any", "all", "reduce", "sorted") and args:
             first = without_none(args[0])
-            if isinstance(first, ListT) and has_none(first.item):
+            f = args[1] if text == "sorted" and len(args) > 1 else None
+            # A function that takes none gives an item that is none its place.
+            takes_none = isinstance(f, FuncT) and bool(f.params) and has_none(f.params[0])
+            if isinstance(first, ListT) and has_none(first.item) and not takes_none:
                 self.fail(
                     f"the items of the list passed to {text} may be none",
                     node,
@@ -7822,6 +7972,16 @@ class _Prover:
             result = self.signed_call(text, node, args, named_types)
             if text == "range":
                 result = self.range_type(node, args, result)
+            if text == "lerp" and isinstance(without_none(result), ListT):
+                item = _lerp_type(without_none(result))
+                if item is None:
+                    self.fail(
+                        "lerp takes lists of ints, ratios, reals, points, colors or lists of these,"
+                        f" and not a {_strip(without_none(result))}",
+                        node,
+                        rules=("number-functions",),
+                    )
+                result = union(item, NONE) if has_none(result) else item
             result = self.with_item_ranges(text, result, args)
             result = self.with_known_length(text, result, args, node)
             return self.with_builtin_range(text, result, args, node)
@@ -7906,10 +8066,14 @@ class _Prover:
                 out = ListT(_ranged(_strip(core.item), rg.hull(*ends)), core.length)
                 return union(out, NONE) if has_none(result) else out
             return result
+        core = without_none(result)
+        if text in ITEM_KEEPERS and isinstance(core, ListT):
+            item = self.kept_item(text, args, core.item)
+            out = ListT(core.item if item is None else item, core.length)
+            return union(out, NONE) if has_none(result) else out
         xs = without_none(args[0]) if args else None
         if not isinstance(xs, ListT):
             return result
-        core = without_none(result)
         if text == "map" and len(args) > 1 and isinstance(args[1], FuncT):
             item = args[1].result
             taken = args[1].params[0] if args[1].params else UNKNOWN
@@ -7920,12 +8084,31 @@ class _Prover:
                 out = ListT(item, core.length)
                 return union(out, NONE) if has_none(result) else out
             return result
-        if text in ITEM_KEEPERS and isinstance(core, ListT) and _rng(xs.item) is not None:
-            out = ListT(xs.item, core.length)
-            return union(out, NONE) if has_none(result) else out
         if text in ITEM_PICKERS and _rng(xs.item) is not None and _number(_strip(core)) is not None:
             return union(xs.item, NONE) if has_none(result) else xs.item
         return result
+
+    def kept_item(self, text: str, args: list[Type], plain: Type) -> Type | None:
+        """The T of a call of a list function that gives back items of its arguments: the narrowest
+        type that holds each of them, with its conditions, or None when plain, the type without
+        conditions, is that type (Rule signature-letters)."""
+        items = [without_none(a) for a in (args if text == "joined" else args[:1])]
+        if text != "repeated":
+            items = [t.item if isinstance(t, ListT) else UNKNOWN for t in items]
+        if text == "flattened":
+            items = [without_none(t) for t in items]
+            items = [t.item if isinstance(t, ListT) else UNKNOWN for t in items]
+        if text == "somes":
+            items = [without_none(t) for t in items]
+        # The items of an empty list are of any type.
+        items = [t for t in items if t != UNKNOWN]
+        for t in items:
+            if all(other == t or subtype(other, t) for other in items):
+                return t
+        ranges = [_rng(t) for t in items]
+        if items and None not in ranges and _number(_strip(plain)) in (0, 1, 2):
+            return _ranged(_strip(plain), rg.hull(*ranges))
+        return None
 
     def with_builtin_range(self, text: str, result: Type, args: list[Type], node: Form) -> Type:
         """The result of a call of a built-in function, with the range that Built-in functions
@@ -8721,7 +8904,14 @@ ARITY = {
     "max": (1, 99),
     "joined": (1, 99),
 }
-ITEM_KEEPERS = frozenset("where sorted reversed distinct shuffled slice".split())
+# The functions of the table of Rule expressions-that-evaluate-to-none.
+NONE_FOR_SOME = frozenset(
+    """/ mod ^ sqrt log min max tand secd cscd cotd csc cot asin acos asind acosd asec acsc asecd
+    acscd first index lerp range""".split()
+)
+ITEM_KEEPERS = frozenset(
+    """where sorted reversed distinct shuffled slice somes joined flattened repeated""".split()
+)
 ITEM_PICKERS = frozenset("first choice".split())
 FN_OVER_ITEMS = frozenset("map where first sorted reduce count any all distinct min max".split())
 WHOLE_RANGE = frozenset(

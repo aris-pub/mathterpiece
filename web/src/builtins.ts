@@ -5,7 +5,7 @@
 // past the largest binary64 number is not none.
 import { colorOf } from "./color-names.ts";
 import { colorFrom, lightDark, mix } from "./colors.ts";
-import { compare, exactOf, isBig, nearest, type Exact } from "./exact.ts";
+import { compare, exactOf, isBig, nearest, toReal, wrap, type Exact } from "./exact.ts";
 import * as correct from "./correct.ts";
 import { nextSeed } from "./random.ts";
 
@@ -31,6 +31,12 @@ export class Ref {
   constructor(readonly id: number) {}
 }
 
+/** The family, the style, the weight and the size of a font, by which two fonts are equal
+ * (docs/spec/evaluation.md, rule equality-by-content). */
+export class FontParts {
+  constructor(readonly parts: unknown[]) {}
+}
+
 export type Point = number[];
 export type Transform = number[];
 
@@ -44,10 +50,11 @@ function check(ok: boolean): void {
   if (!ok) throw new Undefined();
 }
 
-/** x clamped to the number limit. A NaN has no exact value to clamp, so it is undefined. */
+/** x clamped to the number limit. A NaN has no exact value to clamp, so it is undefined. No number is
+ * -0, which 0 + turns into 0. */
 export function limit(x: number): number {
   check(!Number.isNaN(x));
-  return x > LIMIT ? LIMIT : x < -LIMIT ? -LIMIT : x;
+  return x > LIMIT ? LIMIT : x < -LIMIT ? -LIMIT : 0 + x;
 }
 
 /** Each number of a value clamped: a number, each part of a complex, each number of a list. */
@@ -59,7 +66,7 @@ export function clamp(v: unknown): unknown {
 }
 
 function complex(x: unknown): Complex {
-  return x instanceof Complex ? x : new Complex(x as number, 0);
+  return x instanceof Complex ? x : new Complex(toReal(x) as number, 0);
 }
 
 function isComplex(a: unknown, b: unknown): boolean {
@@ -117,8 +124,8 @@ export function exactly(name: "+" | "-" | "*", xs: number[]): number {
 
 function negate(a: unknown): unknown {
   if (Array.isArray(a)) return a.map(negate);
-  if (a instanceof Complex) return new Complex(-a.re, -a.im);
-  return -(a as number);
+  if (a instanceof Complex) return new Complex(0 - a.re, 0 - a.im);
+  return 0 - (a as number);
 }
 
 function add(xs: unknown[]): unknown {
@@ -219,7 +226,8 @@ export function equal(a: unknown, b: unknown): boolean {
     return x.re === y.re && x.im === y.im;
   }
   if (a instanceof Ref && b instanceof Ref) return a.id === b.id;
-  if (typeof a === "object" && typeof b === "object") return JSON.stringify(a) === JSON.stringify(b);
+  if (a instanceof FontParts && b instanceof FontParts) return equal(a.parts, b.parts);
+  // Every other object is equal to itself alone (docs/spec/data-model.md, rule identity).
   return a === b;
 }
 
@@ -229,27 +237,40 @@ export function roundHalfAway(x: number, decimals = 0): number {
   const digits = mantissa.replace(".", "");
   // digits stand for 0.digits * 10^(e + 1); keep the ones before position e + 1 + decimals.
   const keep = Number(exp) + 1 + decimals;
-  if (keep < 0) return x < 0 ? -0 : 0;
+  if (keep < 0) return 0;
   if (keep >= digits.length) return x;
   const head = digits.slice(0, keep).padEnd(keep, "0");
   const up = (digits.charCodeAt(keep) || 48) - 48 >= 5;
   const n = BigInt(head || "0") + (up ? 1n : 0n);
   const value = Number(`${n}e${-decimals}`);
-  return x < 0 ? -value : value;
+  return x < 0 ? 0 - value : value;
 }
 
-/** v brought into [lo, hi), for a value whose type wraps (docs/type-system.md, 5.b). */
+/** The nearest int, halves away from 0. From 2^53 on it is the shortest decimal of x, and not its exact
+ * binary value (docs/spec/evaluation.md, rule rounding). */
+function roundToInt(x: number): number | bigint {
+  const y = limit(roundHalfAway(x));
+  if (Number.isSafeInteger(y)) return y;
+  const [mantissa = "0", power] = y.toExponential().split("e");
+  const [whole = "0", rest = ""] = mantissa.split(".");
+  return BigInt(whole + rest.padEnd(Number(power), "0"));
+}
+
+/** v brought into the interval from lo up to hi: lo + ((v - lo) mod (hi - lo)), worked out exactly and
+ * rounded once (docs/spec/types.md, rule modular-types). */
 export function wrapInto(v: number, lo: number, hi: number): number {
-  const w = hi - lo;
-  const r = (((v - lo) % w) + w) % w;
-  // A value just below lo can round up to the whole width.
-  return lo + (r >= w ? 0 : r);
+  if (v >= lo && v < hi) return v;
+  const w = toReal(wrap(v, lo, hi)) as number;
+  // A value just below lo can round up to hi, which is not in the interval.
+  return w >= hi ? lo : w;
 }
 
 function lerp(a: unknown, b: unknown, t: number): unknown {
   // An item of a list that is none (docs/spec/evaluation.md, none-propagates).
   if (a === null || b === null) return null;
-  if (typeof a === "string") return mix(a, b as string, Math.min(Math.max(t, 0), 1));
+  // Below 0 and above 1 it is one of the two colors itself, whose channels a mix does not keep when the
+  // color is clear.
+  if (typeof a === "string") return t < 0 ? a : t > 1 ? b : mix(a, b as string, t);
   if (Array.isArray(a)) {
     const bs = b as unknown[];
     // lerp of two lists of different lengths is none (docs/spec/evaluation.md).
@@ -312,7 +333,7 @@ const n = (f: (x: number) => number): Impl => (x) => limit(f(x as number));
 
 /** Each built-in by its name in the reference. Collections are handled by the runtime. */
 // More items than this is undefined: a figure has no use for them, and a page would hang.
-const RANGE_LIMIT = 1_000_000;
+export const RANGE_LIMIT = 1_000_000;
 
 /**
  * (range start stop (gap g)), stop left out, or (range start stop (num n)), both ends included
@@ -368,7 +389,7 @@ export const BUILTINS: Record<string, Impl> = {
     check((x as number) >= 0);
     return Math.sqrt(x as number);
   },
-  round: (x) => limit(roundHalfAway(x as number)),
+  round: (x) => roundToInt(x as number),
   places: (x, k) => limit(roundHalfAway(x as number, k as number)),
   floor: n(Math.floor),
   ceil: n(Math.ceil),

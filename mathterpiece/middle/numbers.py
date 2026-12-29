@@ -55,7 +55,8 @@ def clamp(x: Number) -> Number:
     if k == 2:
         if math.isnan(x):
             return x
-        return max(-REAL_LIMIT, min(REAL_LIMIT, x))
+        # No number is -0.0, which 0.0 + turns into 0.0.
+        return 0.0 + max(-REAL_LIMIT, min(REAL_LIMIT, x))
     if x > LIMIT:
         return LIMIT
     if x < -LIMIT:

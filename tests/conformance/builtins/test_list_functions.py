@@ -1,5 +1,6 @@
 """Conformance tests of the rule list-functions (docs/spec/builtins.md)."""
 
+from ..live import live
 from ._shared import (
     XS,
     K,
@@ -54,7 +55,9 @@ class TestWhereAndFirst:
 
     def test_first(self):
         assert value("(int|none v (first {1 4 9} (fn ((int k)) (> k 3))))", "v") == 4
-        assert value("(int|none v (first {1 4 9} (fn ((int k)) (> k 10))))", "v") is None
+        # With a list known when compiling, it is an error (Rule none-for-known-arguments).
+        found = "(int|none v (first xs (fn ((int k)) (> k 10))))"
+        assert live(f"(list[int] xs {{1 4 9}}) {found}")["v"] is None
 
     def test_the_type_of_first_includes_none(self):
         has_type(K, f"(first {XS} (fn x (> x 0)))", "real|none")

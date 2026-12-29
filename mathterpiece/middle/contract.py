@@ -360,7 +360,7 @@ class Contract:
         if op in ("rand", "rand-int", "pick", "shuffle"):
             seed = self.container_ref((a[1].args[0], a[1].args[1]))
             name = SPEC_NAMES.get(op, op)
-            return self.typed("random", t, name, a[0], seed, self.exprs(a[2:]))
+            return self.typed("random", t, name, a[0].n, seed, self.exprs(a[2:]))
         named = {}
         if op == "range":
             named = {a[2].value: self.expr(a[3])}

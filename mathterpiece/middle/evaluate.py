@@ -17,9 +17,9 @@ from fractions import Fraction
 from mathterpiece import colors
 from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
-from mathterpiece.middle.format import format_real
+from mathterpiece.middle.format import format_complex, format_real
 from mathterpiece.middle.resolve import Def, Ref
-from mathterpiece.middle.types import ListT, Refined, Type, held
+from mathterpiece.middle.types import ListT, Refined, Type, held, is_ratio
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -111,6 +111,10 @@ class Closure:
     origin: dict | None = None
 
 
+class Font(dict):
+    """A font known when compiling, by its parts."""
+
+
 @dataclass(frozen=True)
 class ObjectValue:
     """An object, by the key of its declaration, as a value known when compiling."""
@@ -193,14 +197,13 @@ def wrap(v, lo, hi):
     """v brought into the interval from lo up to hi, hi left out (Rule modular-types)."""
     if v is None or isinstance(v, bool) or not isinstance(v, (int, float, Fraction)):
         return v
-    out = (
-        lo + (Fraction(v) - lo) % (hi - lo)
-        if not isinstance(v, float)
-        else (float(lo) + (v - float(lo)) % float(hi - lo))
-    )
-    if isinstance(v, int) and isinstance(out, Fraction) and out.denominator == 1:
-        return int(out)
-    return out
+    start, end = Fraction(lo), Fraction(hi)
+    out = start + (Fraction(v) - start) % (end - start)
+    if isinstance(v, float):
+        # Rounded once. A value just below lo can round up to hi, which is not in the interval.
+        near = float(out)
+        return near if near < end else float(lo)
+    return int(out) if isinstance(v, int) and out.denominator == 1 else out
 
 
 class Evaluator:
@@ -414,6 +417,12 @@ class Evaluator:
                 named[_label(x)] = [self.evaluate(v, env) for v in x.items[1:]]
             else:
                 args.append(self.evaluate(x, env))
+        if fn == ("builtin", "fmt") and len(args) == 2 and type(args[0]) is int and self.type_at:
+            t = self.type_at(items[1])
+            if t is not None and is_ratio(t):
+                # A ratio that is whole is formatted as a real is, and not as an int (Rule
+                # string-functions).
+                args[0] = Fraction(args[0])
         v = self.apply(fn, args, named)
         head = getattr(items[0], "text", None)
         if self.modular is None or head not in ("+", "-"):
@@ -561,7 +570,8 @@ class Evaluator:
         before, self.deepest = self.deepest, self.depth
         try:
             v = self.applied(fn, args, named)
-            self.calls[key] = (v, self.deepest - self.depth)
+            if not _is_one_object(v):
+                self.calls[key] = (v, self.deepest - self.depth)
         finally:
             self.deepest = max(self.deepest, before)
         return v
@@ -648,7 +658,8 @@ class Evaluator:
             # The number of the N times (k + P) / N at t or before it, divided by N (Rule
             # steps-ease), counted exactly.
             _, n, at = fn
-            count = math.floor(Fraction(args[0]) * n - Fraction(at)) + 1
+            # Its parameter is a unit, which holds a real.
+            count = math.floor(Fraction(_real(args[0])) * n - Fraction(at)) + 1
             return min(n, max(0, count)) / n
         raise NotKnown
 
@@ -668,11 +679,8 @@ class Evaluator:
             return self.arith(name, args)
         if name == "/":
             if len(args) == 2 and isinstance(args[0], tuple):
-                return (
-                    None
-                    if args[1] == 0
-                    else (args[0][0] / _real(args[1]), args[0][1] / _real(args[1]))
-                )
+                x, y = (num.div(c, _real(args[1])) for c in args[0])
+                return None if x is None else (x, y)
             return num.div(*args)
         if name == "mod":
             return num.mod(*args)
@@ -704,16 +712,16 @@ class Evaluator:
             v = REAL_FUNCTIONS[name](_real(args[0]))
             return None if v is None else num.clamp(v)
         if name in ("round", "floor", "ceil"):
+            if name != "round":
+                # The largest int at most X and the smallest at least X, by its exact value.
+                x = Fraction(args[0])
+                return num.clamp(math.floor(x) if name == "floor" else math.ceil(x))
             # A real is rounded on its shortest decimal form (Rule rounding).
             x = (
                 Fraction(Decimal(repr(args[0])))
                 if isinstance(args[0], float)
                 else Fraction(args[0])
             )
-            if name == "floor":
-                return math.floor(x)
-            if name == "ceil":
-                return math.ceil(x)
             return math.floor(x + Fraction(1, 2)) if x >= 0 else -math.floor(-x + Fraction(1, 2))
         if name == "places":
             # On the decimal with the fewest digits that converts back to the real, halves away
@@ -787,7 +795,7 @@ class Evaluator:
                     raise NotKnown
                 return (num.clamp(p[0] * _real(r)), num.clamp(p[1] * _real(r)))
             if name == "-" and len(args) == 1:
-                return (-args[0][0], -args[0][1])
+                return (num.neg(args[0][0]), num.neg(args[0][1]))
             xs = [a[0] for a in args]
             ys = [a[1] for a in args]
             f = num.add if name == "+" else num.sub
@@ -802,7 +810,7 @@ class Evaluator:
         if isinstance(a, str):
             # A color stops at its ends, and a number or a point goes past them (Rule
             # number-functions).
-            return colors.mix(a, b, min(max(t, 0.0), 1.0))
+            return a if t < 0 else b if t > 1 else colors.mix(a, b, t)
         if isinstance(a, list):
             if len(a) != len(b):
                 return None
@@ -821,7 +829,7 @@ class Evaluator:
                     return None
                 if n == 1:
                     return [lo]
-                if isinstance(lo, float) or isinstance(hi, float):
+                if any(isinstance(x, (float, Fraction)) for x in (lo, hi)):
                     # Each item worked out exactly and rounded once (Rule range-function).
                     a, b = Fraction(_real(lo)), Fraction(_real(hi))
                     items = (a + (b - a) * k / (n - 1) for k in range(n))
@@ -831,7 +839,8 @@ class Evaluator:
             gap = named.get("gap", [1])[0]
             if gap == 0:
                 return None
-            real = any(isinstance(x, float) for x in (lo, hi, gap))
+            # The numbers of a range are ints or reals.
+            real = any(isinstance(x, (float, Fraction)) for x in (lo, hi, gap))
             start, end, step = (Fraction(_real(x)) if real else x for x in (lo, hi, gap))
 
             def item(k: int):
@@ -945,36 +954,57 @@ def _equal(a, b) -> bool:
             return _real(a) == _real(b)
         return Fraction(a) == Fraction(b)
     if isinstance(a, str) and isinstance(b, str):
-        return colors.same(a, b)
+        # A color has one text (mathterpiece/colors.py), and a string is equal by its characters.
+        return a == b
+    if any(isinstance(x, tuple) and x[:1] == ("movement",) for x in (a, b)):
+        # The value of a movement is its duration alone, which does not tell one from another.
+        raise NotKnown
     if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
         return len(a) == len(b) and all(_equal(x, y) for x, y in zip(a, b, strict=True))
     if isinstance(a, Closure) and isinstance(b, Closure) and a.decl is not None:
         return a.decl == b.decl and a.origin is b.origin
     if isinstance(a, Closure) or isinstance(b, Closure):
         return a is b
+    if isinstance(a, dict) and isinstance(b, dict):
+        # Two fonts are equal by their parts, and a record is equal to itself alone.
+        fonts = isinstance(a, Font) and isinstance(b, Font)
+        return a is b or fonts and all(_equal(a[part], b[part]) for part in a)
     return a == b
+
+
+def _is_one_object(v) -> bool:
+    """Whether a value holds an object that its evaluation made, which no other evaluation makes
+    again (Rule identity)."""
+    if isinstance(v, list):
+        return any(map(_is_one_object, v))
+    return isinstance(v, (Closure, dict)) or isinstance(v, tuple) and v[:1] == ("movement",)
 
 
 def fmt(x, spec: str | None = None) -> str:
     """The text of a value (Rule string-functions): as an mtp literal, or by a format spec as
     Python 3.12 formats it, with each number first rounded by Rule rounding."""
-    if spec is None:
+    if spec is None or not spec and isinstance(x, Fraction):
         return _literal(x)
     if isinstance(x, str):
         return format(x, spec)
+    if isinstance(x, int) and spec[-1:] not in tuple("eEfFgG%"):
+        return format(x, spec)
     if isinstance(x, complex):
-        return format(x, spec)
-    if isinstance(x, int) and (not spec or spec[-1] not in "eEfFgG%") and "." not in spec:
-        return format(x, spec)
-    if isinstance(x, (float, Fraction)) and "." not in spec and spec[-1:] not in tuple("eEfFgG%"):
-        # With neither a type nor a precision, Python gives every digit of a real.
-        return format(float(x), spec)
-    # The shortest decimal that converts back to the real, which is what a real is rounded by.
-    d = Decimal(x) if isinstance(x, int) else Decimal(repr(float(x)))
-    if isinstance(x, Fraction) and spec[-1:] in ("f", "F", "%"):
+        # An error where Python has one.
+        format(x, spec)
+        return format_complex(Decimal(repr(x.real)), Decimal(repr(x.imag)), spec)
+    if not isinstance(x, int):
+        format(float(x), spec)
+        if "." not in spec and spec[-1:] not in tuple("eEfFgGn%"):
+            # With neither a type nor a precision, Python gives every digit of a real.
+            return format(float(x), spec)
+    if isinstance(x, Fraction):
         with localcontext() as exact:
-            exact.prec = 500
+            exact.prec = 1500
             d = Decimal(x.numerator) / Decimal(x.denominator)
+    else:
+        # The shortest decimal that converts back to the real, which is what a real is rounded by.
+        d = Decimal(x) if isinstance(x, int) else Decimal(repr(float(x)))
     return format_real(d, spec)
 
 
@@ -984,7 +1014,7 @@ def _literal(x) -> str:
     if isinstance(x, int):
         return str(x)
     if isinstance(x, Fraction):
-        return f"{x.numerator}/{x.denominator}"
+        return str(x)
     if isinstance(x, float):
         return repr(x)
     if isinstance(x, complex):
