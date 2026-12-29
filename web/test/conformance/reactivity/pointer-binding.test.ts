@@ -1,6 +1,6 @@
 // Conformance tests of the rule pointer-binding (docs/spec/reactivity.md): the name of an (as N) in a
-// listener is the position of the pointer when the movement starts, measured as the position
-// of the source is.
+// listener is the position of the pointer when the movement starts, in the coordinates in which the
+// listener writes the position of the source: those of the scene, but for a fixed-size group.
 import { beforeEach, describe, expect, it } from "vitest";
 import { corruptProblem } from "../../../src/corrupt.ts";
 import type { Doc, Obj } from "../../../src/doc.ts";
@@ -71,13 +71,12 @@ describe("rule pointer-binding", () => {
     },
   );
 
-  it("the name is the point of a click, measured as the position of the source is", () => {
+  it("the name is the point of a click in the scene, whatever frames the source is in", () => {
     const p = page(source("(on-click c (as at) (move q (to at))) (on-click d (as at) (move k (to at.x)))"));
     click(p, "c", 3, -1);
-    expect(p.v("q")).toEqual([1, 1]);
-    // The shift of d is undone too.
+    expect(p.v("q")).toEqual([3, 1]);
     click(p, "d", 3, -1);
-    expect(p.v("k")).toBe(-2);
+    expect(p.v("k")).toBe(3);
   });
 
   it("a source whose position is set to the name is drawn under the pointer", () => {
@@ -86,14 +85,14 @@ describe("rule pointer-binding", () => {
     expect([p.at("d", "x"), p.at("d", "y")]).toEqual([-2, -4]);
   });
 
-  it("a shape in a motif is measured inside the motif, and the motif itself by its own position", () => {
+  it("the point is the same for a shape in a motif and for the shape declared with the motif", () => {
     const motif = "(motif dot () (circle c (r 1))) ";
     const p = page(`${DECLARED}${motif}(scene s (dot e (x 10))) (canvas v s (on-click e.c (as at) (move k (to at.x))))`);
     click(p, "e.c", 3, 0);
-    expect(p.v("k")).toBe(-7);
+    expect(p.v("k")).toBe(3);
     const q = page(`${DECLARED}${motif}(scene s (dot e (x 10) (shift [2 0]))) (canvas v s (on-click e (as at) (move k (to at.x))))`);
     click(q, "e.c", 3, 0);
-    expect(q.v("k")).toBe(1);
+    expect(q.v("k")).toBe(3);
   });
 
   it("the name is the point of the release, of the first motion and of the end of a drag", () => {
@@ -107,23 +106,55 @@ describe("rule pointer-binding", () => {
     p.send("d", "pointerdown", 5, -5);
     p.send(null, "pointermove", 6, -5);
     pass(0.1);
-    expect(p.v("k")).toBe(1);
+    expect(p.v("k")).toBe(6);
     p.send(null, "pointerup", 8, -4);
     pass(0.1);
-    expect(p.v("q")).toEqual([3, -1]);
+    expect(p.v("q")).toEqual([8, 4]);
     p.send("c", "pointerup", 9, 0);
     pass(0.1);
-    expect(p.v("m")).toBe(107);
+    expect(p.v("m")).toBe(109);
+  });
+
+  // Each press is at an offset of [0.6 -0.3] from the center of the shape, whose radius is 1.
+  it.each([
+    ["a shape in a shifted group, by its pos", "(on-drag c c.pos)", "c", [2.6, 0.3], ["c", "x", "y"], [0, 0]],
+    ["a shape with a shift, by its pos", "(on-drag d d.pos)", "d", [5.6, -4.7], ["d", "x", "y"], [0, 0]],
+    ["a shape with a shift, by its shift", "(on-drag d d.shift)", "d", [5.6, -4.7], ["d", "shift-x", "shift-y"], [5, 5]],
+    ["a group, by its shift", "(on-drag g g.shift)", "c", [2.6, 0.3], ["g", "shift-x", "shift-y"], [2, 0]],
+  ] as const)("a drag keeps the offset between the pointer and %s", (_, listener, pressed, [x, y], [name, a, b], start) => {
+    const p = page(source(listener));
+    const held = () => [p.at(name, a), p.at(name, b)] as [number, number];
+    p.send(pressed, "pointerdown", x, y);
+    pass(0.1);
+    // A press alone moves nothing.
+    expect(held()).toEqual(start);
+    // y is down on the page and up in the scene.
+    for (const [dx, dy] of [[1, 0], [3, -2], [0, 0], [-4, 5]] as const) {
+      p.send(null, "pointermove", x + dx, y + dy);
+      pass(0.1);
+      expect(held()[0]).toBeCloseTo(start[0] + dx, 12);
+      expect(held()[1]).toBeCloseTo(start[1] - dy, 12);
+    }
+  });
+
+  it("the name in an on-drag is the position of the source at the press plus the motion since", () => {
+    const p = page(source("(on-drag d (as at) (move q (to at) (duration 0)))"));
+    p.send("d", "pointerdown", 5.6, -4.7);
+    p.send(null, "pointermove", 6.6, -6.7);
+    pass(0.1);
+    // d stays at [5 5] in the scene, since the drag writes to q.
+    expect((p.v("q") as number[]).map((v) => Math.round(v * 1e9) / 1e9)).toEqual([6, 7]);
+    expect([p.at("d", "x"), p.at("d", "y")]).toEqual([0, 0]);
   });
 
   it("the name is the point at which the pointer comes onto the source or goes off it", () => {
     const p = page(source("(on-enter c (as at) (move k (to at.x))) (on-leave c (as at) (move m (to at.x)))"));
     p.send("c", "pointermove", 3, 0);
     pass(0.1);
-    expect([p.v("k"), p.v("m")]).toEqual([1, 0]);
+    expect([p.v("k"), p.v("m")]).toEqual([3, 0]);
     p.send(null, "pointermove", 7, 0);
     pass(0.1);
-    expect([p.v("k"), p.v("m")]).toEqual([1, 5]);
+    expect([p.v("k"), p.v("m")]).toEqual([3, 7]);
   });
 
   it("an on-pointermove writes the to of its movement", () => {
@@ -134,24 +165,25 @@ describe("rule pointer-binding", () => {
       ),
     );
     p.send("c", "pointermove", 3, -1);
-    expect([p.v("k"), p.v("m")]).toEqual([2, 0]);
+    expect([p.v("k"), p.v("m")]).toEqual([6, 0]);
     p.send("d", "pointermove", 9, -1);
-    expect([p.v("k"), p.v("m")]).toEqual([2, 7]);
+    expect([p.v("k"), p.v("m")]).toEqual([6, 7]);
   });
 
-  it("the point of an on-pointermove is measured as the position of its source is", () => {
+  it("the point of an on-pointermove with a source is in the scene", () => {
     const p = page(source("(on-pointermove c (as at) (move q (to at) (duration 0)))"));
     p.send("c", "pointermove", 3, -1);
-    expect(p.v("q")).toEqual([1, 1]);
+    expect(p.v("q")).toEqual([3, 1]);
   });
 
   it("the point of an on-pointermove without a source is in the frame of the scene", () => {
     const p = page(source("(on-pointermove (as at) (move c.pos (to [(+ at.x 1) at.y]) (duration 0)))"));
     p.send(null, "pointermove", 3, -1);
-    expect([p.at("c", "x"), p.at("c", "y")]).toEqual([4, 1]);
+    // c is in a group whose shift is [2 0].
+    expect([p.at("c", "x"), p.at("c", "y")]).toEqual([2, 1]);
     const q = page(source("(on-pointermove c.pos (<= c.x 2))"));
     q.send(null, "pointermove", 3, -1);
-    expect([q.at("c", "x"), q.at("c", "y")]).toEqual([2, 1]);
+    expect([q.at("c", "x"), q.at("c", "y")]).toEqual([0, 1]);
   });
 
   it("the guards of an on-pointermove limit the number that it writes", () => {
@@ -172,7 +204,7 @@ describe("rule pointer-binding", () => {
     click(p, "c", 3, 0);
     p.send("c", "pointermove", 9, 0);
     pass(2.5);
-    expect([p.v("k"), p.v("m")]).toEqual([1, 1]);
+    expect([p.v("k"), p.v("m")]).toEqual([3, 3]);
   });
 
   it("the name is read in an animation that it is given to, in an ease and in a path", () => {
@@ -180,11 +212,11 @@ describe("rule pointer-binding", () => {
     const p = page(source("(on-click c (as at) (put at))", animation));
     click(p, "c", 3, -1);
     pass(1.5);
-    expect(p.v("q")).toEqual([1, 1]);
+    expect(p.v("q")).toEqual([3, 1]);
     const path = page(source("(on-click c (as at) (move k (to 1) (duration 1) (path (fn (a b t) (* t at.x)))))"));
     click(path, "c", 6, 0);
     pass(1.5);
-    expect(path.v("k")).toBe(4);
+    expect(path.v("k")).toBe(6);
   });
 
   it("the name is in pixels from the group when the source is in a fixed-size group", () => {

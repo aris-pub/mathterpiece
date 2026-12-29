@@ -137,7 +137,7 @@ scenes is an error.
 
 | Head | Kind | What it is | Defined in |
 |---|---|---|---|
-| a parameter `(T N DEFAULT?)` | core | a clause | {doc}`types` |
+| a parameter `(T N DEFAULT? C…)` | core | a clause | {doc}`types` |
 | a shape or a bound or const variable in a motif's body | core | a declaration |
 | `foreach` or `let` in a motif's body | core | a `let` or `foreach` in a body | {doc}`scene` |
 | `exists-when` in a motif's body | core | a clause | {doc}`scene` |

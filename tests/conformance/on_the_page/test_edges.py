@@ -578,7 +578,7 @@ class TestValuesOfAnInterface:
             ("(interface red (real r)) (var p red #'red')", "p.r", 1),
             ("(interface long (int length)) (var p long 'abc')", "p.length", 3),
             ("(interface long (int length)) (var p long {[1 2] [3 4]})", "p.length", 2),
-            ("(interface long (int length)) (var p long {'a' {1 2.5} 1/2})", "p.length", 3),
+            ("(interface long (int length)) (var p long {'a' {1 2.5} true})", "p.length", 3),
             ("(interface im (real re)) (var p im 3+4i)", "p.re", 3),
             ("(motif m ((positioned p [1 2])) (circle_ (x p.x))) (scene s (m a))", "a.p.x", 1),
         ],
