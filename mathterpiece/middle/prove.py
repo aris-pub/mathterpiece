@@ -5399,9 +5399,41 @@ class _Prover:
         return id(branch) in self.never_run and id(branch) not in self.some_run
 
     def branches(self, test: Node, then: Node, other: Node):
-        """The types of the two branches of an if, each checked with the range of the name of its
+        """The types of the two branches of an if, each checked with the range of each name of its
         test narrowed to the values for which it runs, and None for a branch that never runs
         (Rule if-narrowing and Rule narrowed-reads)."""
+        out = []
+        for holds, branch in ((True, then), (False, other)):
+
+            def prove(branch=branch) -> Type:
+                self.some_run[id(branch)] = branch
+                return self.expr(branch)
+
+            out.append(self.where(test, holds, prove))
+            if out[-1] is None:
+                self.never_run[id(branch)] = branch
+        return out[0], out[1]
+
+    def where(self, test: Node, holds: bool, then):
+        """What then returns with each name of a test narrowed to the values for which the test
+        holds, or fails when holds is false, and None when it has no such values."""
+        if _label(test) == "if" and len(test.items) == 4:
+            # (and A B) is (if A B false), and (or A B) is (if A true B). Only one of its branches
+            # may give a value that is not written there, and then both tests are known.
+            ways = [
+                (known, x)
+                for known, x in ((True, test.items[2]), (False, test.items[3]))
+                if self.known(x) is not (not holds)
+            ]
+            if len(ways) != 1:
+                return then()
+            known, x = ways[0]
+            return self.where(test.items[1], known, lambda: self.where(x, holds, then))
+        head = test.items[0] if isinstance(test, Form) and test.items else None
+        if isinstance(head, Ref) and head.text == "not" and len(test.items) == 2:
+            decl = self.decls.get(head.decl)
+            if decl is not None and decl.kind == "builtin":
+                return self.where(test.items[1], not holds, then)
         if (
             _label(test) == "is"
             and len(test.items) == 3
@@ -5411,48 +5443,27 @@ class _Prover:
             # In the branch taken when (is X T) is true, X has the type T as well as its own,
             # and in the other, X is known not to be in T (Rule membership).
             key = test.items[1].decl
-            saved = self.types[key]
-            out = []
-            for part, branch in zip(
-                _split(saved, self.type_(test.items[2])), (then, other), strict=True
-            ):
-                if part is None:
-                    self.never_run[id(branch)] = branch
-                    out.append(None)
-                    continue
-                self.some_run[id(branch)] = branch
-                added = key not in self.before_narrowing
-                self.before_narrowing.setdefault(key, saved)
-                self.types[key] = part
-                try:
-                    out.append(self.expr(branch))
-                finally:
-                    self.types[key] = saved
-                    if added:
-                        del self.before_narrowing[key]
-            return out[0], out[1]
-        found = self.narrowing(test)
-        if found is None:
-            return self.expr(then), self.expr(other)
-        key, (part_a, part_b) = found
+            part = _split(self.types[key], self.type_(test.items[2]))[0 if holds else 1]
+        else:
+            found = self.narrowing(test)
+            if found is None:
+                return then()
+            key, parts = found
+            part = parts[0 if holds else 1]
+            if part is not None:
+                part = _ranged(_strip(without_none(self.types[key])), part)
+        if part is None:
+            return None
         saved = self.types[key]
-        out = []
-        for part, branch in ((part_a, then), (part_b, other)):
-            if part is None:
-                self.never_run[id(branch)] = branch
-                out.append(None)
-                continue
-            self.some_run[id(branch)] = branch
-            added = key not in self.before_narrowing
-            self.before_narrowing.setdefault(key, saved)
-            self.types[key] = _ranged(_strip(without_none(saved)), part)
-            try:
-                out.append(self.expr(branch))
-            finally:
-                self.types[key] = saved
-                if added:
-                    del self.before_narrowing[key]
-        return out[0], out[1]
+        added = key not in self.before_narrowing
+        self.before_narrowing.setdefault(key, saved)
+        self.types[key] = part
+        try:
+            return then()
+        finally:
+            self.types[key] = saved
+            if added:
+                del self.before_narrowing[key]
 
     def membership(self, node: Form):
         """(is X T): true when the type of X lies wholly inside T, false when wholly outside it,
