@@ -125,6 +125,10 @@ class Check {
         return m !== undefined && !none(m) && this.holds(v[1], m as number);
       }
       case "object":
+        if (Array.isArray(v)) {
+          const own = this.file.types[v[0] as number];
+          return v.length === 2 && own !== undefined && own !== "none" && !(Array.isArray(own) && own[0] === "object") && this.holds(v[1]!, v[0] as number);
+        }
         return Number.isInteger(v) && (this.file.objects[v as number]?.classes.includes(rest[0] as string) ?? false);
       default:
         return false;

@@ -17,6 +17,27 @@ describe("the runtime's checks of a corrupt .mtpc", () => {
   });
 });
 
+describe("a value of an interface that is no object", () => {
+  const point = () => compile("(var p positioned [0 7]) (real y p.y)");
+  const written = (value: unknown) => {
+    const doc = point();
+    (doc.objects[0] as unknown as { value: { free: unknown } }).value.free = value;
+    return corruptProblem(doc);
+  };
+  it("is written with the index of its own type", () => {
+    const doc = point();
+    const at = doc.types.indexOf("point");
+    expect((doc.objects[0] as unknown as { value: { free: unknown } }).value.free).toEqual([at, [0, 7]]);
+    expect(corruptProblem(doc)).toBe(null);
+  });
+  it("is refused with no type, with a type that it is no value of, and with an object type", () => {
+    const { types } = point();
+    const other = types.indexOf("real");
+    const own = types.findIndex((t: unknown) => Array.isArray(t) && t[0] === "object");
+    for (const value of [[0, 7.5], [other, [0, 7]], [own, 0], [99, [0, 7]], [], null]) expect(written(value), JSON.stringify(value)).toContain("is not a value of its type");
+  });
+});
+
 const SOURCE = `(real k 1 (>= 0) (<= 10))
 (real m (* 2 k))
 (bool shown true)

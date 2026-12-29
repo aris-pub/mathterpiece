@@ -196,6 +196,10 @@ class Contract:
             return self.value(others[0], v)
         if isinstance(v, ObjRef):
             return self.place[v.id][0]
+        if isinstance(_core(t), old.Interface):
+            # A value of an interface that is no object is written with its own type.
+            own = _type_of(v)
+            return [self.t(own), self.value(own, v)]
         if isinstance(v, old.KindedValue):
             v = v.value
         t = _core(t)
@@ -982,6 +986,28 @@ def _member_of(members: list, v) -> int:
         return not isinstance(core, (old.Prim, old.ListT))
 
     return next((i for i, m in enumerate(members) if fits(m)), 0)
+
+
+def _type_of(v) -> old.Type:
+    """The type of a value known when compiling that is no object."""
+    if isinstance(v, old.KindedValue) and v.kind in ("string", "color", "point"):
+        return old.Prim(v.kind)
+    v = v.value if isinstance(v, old.KindedValue) else v
+    if isinstance(v, list):
+        items = list(dict.fromkeys(_type_of(x) for x in v))
+        numbers = [t for t in old.NUMBERS if t in items]
+        if len(items) == len(numbers) and numbers:
+            return old.ListT(numbers[-1])
+        return old.ListT(items[0] if len(items) == 1 else old.Tagged(tuple(items)))
+    if isinstance(v, tuple):
+        return old.POINT
+    if isinstance(v, str):
+        return old.COLOR if colors.is_color(v) else old.STRING
+    if isinstance(v, bool):
+        return old.BOOL
+    if isinstance(v, Fraction):
+        return old.RATIO
+    return {int: old.INT, float: old.REAL, complex: old.COMPLEX}.get(type(v), old.NONE)
 
 
 def _core(t: old.Type) -> old.Type:
