@@ -7,16 +7,7 @@ from mathterpiece.errors import CompileError
 
 from ..live import live
 from ..support import accepted, compile_error
-
-rule = pytest.mark.rule
-near = pytest.approx
-
-
-def fault(reason: str):
-    """A test of a claim that the code breaks today. It may fail at its assertion only."""
-    raises = (AssertionError, pytest.fail.Exception)
-    return pytest.mark.xfail(strict=True, raises=raises, reason=f"FAULT {reason}")
-
+from ._shared import fault, move, near, rule
 
 REALS = "(real a 0) (real b 0) (real c 0) (real d 0) (bool t false) "
 
@@ -381,10 +372,6 @@ class TestSeedParameters:
 def play(*steps: str, more: str = "", head: str = "play") -> str:
     scene = "(scene s (circle o)) (point q [0 0])"
     return f"{REALS}{scene} ({head} p (in-order {' '.join(steps)}) {more})"
-
-
-def move(target: str, to: str, duration: float = 1) -> str:
-    return f"(move {target} (to {to}) (duration {duration}))"
 
 
 @rule("step-states", "step-read")
