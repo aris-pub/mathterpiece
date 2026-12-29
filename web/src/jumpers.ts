@@ -3,7 +3,7 @@
 // key moves it by, where its ticks are, how a typed number is read, and what list a multi-select
 // writes. The elements that draw them are in elements.ts.
 import { equal, roundHalfAway, wrapInto } from "./builtins.ts";
-import { type Exact, add, compare, isBig, readInt, toReal } from "./exact.ts";
+import { type Exact, add, compare, isBig, make, readInt, toReal } from "./exact.ts";
 
 /**
  * The numbers that a thumb runs over: from lo to hi along a slider's track (lo may be the larger),
@@ -138,11 +138,13 @@ export function tickValues(s: Scale, ticks: number | null): number[] {
 }
 
 /** A typed number, or null when the text is not one. Both the hyphen and the minus sign are
- * read as minus. A text of digits alone is read exactly, for an int above 2^53. */
+ * read as minus. A text of digits alone is read exactly, for an int above 2^53, and so is a ratio. */
 export function parseNumber(text: string, whole = false): Exact | null {
   const t = text.trim().replace(/−/g, "-");
   if (t === "") return null;
   if (whole && /^[-+]?\d+$/.test(t)) return readInt(t.replace("+", ""));
+  const ratio = /^([-+]?\d+)\/(\d+)$/.exec(t);
+  if (ratio) return BigInt(ratio[2]!) === 0n ? null : make(BigInt(ratio[1]!.replace("+", "")), BigInt(ratio[2]!));
   const v = Number(t);
   return Number.isFinite(v) ? v : null;
 }

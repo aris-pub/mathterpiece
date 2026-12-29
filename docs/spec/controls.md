@@ -163,8 +163,8 @@ field or a text field.
 ```{rule} typed-commits
 The reader commits the text typed into the `box` of a number field or a text field
 ({numref}`input-names`) with Enter, or by moving the focus out of the `box`. A number field then
-writes the number that the text reads as, and writes nothing for a text that is no number. A text
-field writes the text. The `box` then shows the value of the target
+writes the number that the text reads as, a ratio such as `1/3` included, and writes nothing for a text
+that is no number. A text field writes the text. The `box` then shows the value of the target
 ({numref}`writes-to-conditions`), and has a red outline for 1500 milliseconds after a commit that
 leaves the target with a value other than the committed number or text.
 

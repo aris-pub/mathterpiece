@@ -228,7 +228,8 @@ A canvas shows a container when the container is an attribute of a shape that is
 ({numref}`shapes-in-a-canvas`) in some state ({numref}`start-states`), or when such an attribute or
 an item of the body of the canvas depends on the container ({numref}`dependencies`). The reader
 cannot use a control that writes to a container shown by a canvas that has a copy on the page and
-is not ready.
+is not ready. An attribute of the frame of a group counts
+as an attribute of each shape in the group.
 ```
 
 So the reader cannot move a slider that writes to the `r` of a circle while the `on-view` of a

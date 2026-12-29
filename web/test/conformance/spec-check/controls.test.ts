@@ -531,6 +531,21 @@ describe("Rule number-field and Rule thumb-moves: exact numbers", () => {
     expect(text).toBe("1/3");
   });
 
+  it.each([
+    ["ratio", "2/3", "2/3"],
+    ["ratio", " −4/6 ", "-2/3"],
+    ["ratio", "0.25", "1/4"],
+    ["real", "1/4", "0.25"],
+    ["ratio", "1/0", "1/3"],
+    ["ratio", "1/", "1/3"],
+    ["ratio", "a/2", "1/3"],
+  ])("a %s, with %s typed, becomes %s", (type, typed, text) => {
+    const p = open(`(${type} n 1/3) (string t (fmt n)) (number-field f n)`, "mtp-number-field f");
+    typeInto(box("mtp-number-field"), typed);
+    key(box("mtp-number-field"), "Enter");
+    expect(p.value("t")).toBe(text);
+  });
+
   it("plus adds a whole step to a ratio exactly", () => {
     const p = open("(ratio n (/ 1 3)) (string t (fmt n)) (number-field f n)", "mtp-number-field f");
     input("mtp-number-field", "plus").click();

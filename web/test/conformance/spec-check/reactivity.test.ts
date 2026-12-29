@@ -190,12 +190,17 @@ describe("Rule touch-events, Rule touch-enter-leave and Rule drag-by-taps", () =
     expect(p.value("n")).toBe(0);
   });
 
-  it.fails("FAULT page-11: a tap up to 22 pixels away from a shape happens on that shape, which is not under the pointer", () => {
+  it.each<[string, number, string]>([
+    ["touch", 20, "click-a"],
+    ["touch", 40, ""],
+    ["mouse", 20, ""],
+  ])("a press of a %s %i pixels from the center of a circle with a radius of 5", (pointerType, x, log) => {
+    // A finger may miss a shape by 22 pixels, and a mouse by none (rule shape-hit).
     const p = figure(`(scene s (circle a (r 5))) (canvas v ${BOX} s (on-click a ${says("click-a")}))`);
     place(p.id("a"), -5, -5, 10, 10);
-    p.at("canvas", "down", 20, 0, T);
-    p.at("canvas", "up", 20, 0, T);
-    expect(p.log()).toBe("");
+    p.at("canvas", "down", x, 0, { ...T, pointerType });
+    p.at("canvas", "up", x, 0, { ...T, pointerType });
+    expect(p.log().trim()).toBe(log);
   });
 
   it("a press of a finger enters, and the next press elsewhere leaves", () => {
