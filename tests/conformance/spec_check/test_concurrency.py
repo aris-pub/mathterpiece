@@ -4,7 +4,7 @@ docs/spec/concurrency.md."""
 import pytest
 
 from ..live import live
-from ._shared import act, at_once, button, fault, in_order, move, near, rule
+from ._shared import act, at_once, button, in_order, move, near, rule
 
 REALS = "(real k 0) (real j 0) (point q [0 0]) (list[real] xs {0 0}) (bool t false) "
 SCENE = """(motif m () (circle p) (rect u)) (scene s (circle c) (circle|none n) (exists-when n t)
