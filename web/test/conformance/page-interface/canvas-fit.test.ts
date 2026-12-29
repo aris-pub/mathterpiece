@@ -1,6 +1,6 @@
 // Conformance tests of the rules canvas-fit, canvas-fit-shapes, canvas-fit-texts and
 // canvas-fit-empty (docs/spec/page-interface.md). test/browser/fit.test.ts measures texts.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { all, open } from "../accessibility/shared.ts";
 
 /** The box that a canvas with the items given draws: its left, its bottom, its width, its height. */
@@ -16,11 +16,13 @@ describe("rule canvas-fit", () => {
     expect(box(`(scene s ${DISK} (rect r (pos [18 1]) (width 20) (height 2) (stroke none)))`)).toEqual([-3.5, -5.5, 33, 13]);
   });
 
-  it("is kept when the shapes change", () => {
+  it("is kept when the shapes change, in a copy that has a size", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 200, height: 200 } as DOMRect);
     const { write } = open(`(real k 1) (scene s (circle c (x k) (r 1) (stroke none))) (canvas v s)`, "mtp-canvas v");
     const before = all("mtp-canvas svg")[0]!.getAttribute("viewBox");
     write("k", 50);
     expect(all("mtp-canvas svg")[0]!.getAttribute("viewBox")).toBe(before);
+    vi.restoreAllMocks();
   });
 });
 

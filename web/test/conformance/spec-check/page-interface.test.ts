@@ -23,7 +23,7 @@ describe("Rule canvas-fit and Rule canvas-fit-empty", () => {
     near(box(), want);
   });
 
-  it.fails("FAULT page-22: a copy that has no size on screen keeps its first fitted box, and does not draw the fitted box of each moment", () => {
+  it("a copy that has no size on screen draws the fitted box of each moment", () => {
     const p = open("(real k 1 (>= 0)) (scene s (circle c (r k))) (canvas v s)", "mtp-canvas v");
     near(box(), [-1.1, -1.1, 2.2, 2.2]);
     p.write("k", 10);
@@ -136,7 +136,7 @@ describe("Rule page-state-attributes: held", () => {
   it.each([["mtp-slider", "track"], ["mtp-slider", "thumb"], ["mtp-dial", "ring"], ["mtp-dial", "thumb"]])("%s, from a press on its %s to the release", (tag, part) => {
     expect(held(tag, part)).toEqual([false, true, false]);
   });
-  it.fails.each(["scrub", "value"])("FAULT page-23: a number field is not held from a press on its %s, but only from the first step of the drag", (part) => {
+  it.each(["scrub", "value"])("a number field, from a press on its %s to the release", (part) => {
     expect(held("mtp-number-field", part)).toEqual([false, true, false]);
   });
 });

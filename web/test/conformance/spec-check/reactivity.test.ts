@@ -77,7 +77,7 @@ describe("Rule listener-triggers, Rule listener-order and Rule event-propagation
 });
 
 describe("Rule listener-triggers: a press is no motion", () => {
-  it.fails("FAULT page-8: a press of the mouse with no motion triggers an on-pointermove", () => {
+  it("a press of the mouse with no motion triggers no on-pointermove", () => {
     const p = figure(`(real n 0) (scene s (circle a (r 5))) (canvas v ${BOX} s (on-pointermove a (jump n (+ n 1))))`);
     p.at("a", "move", 0, 0);
     expect(p.value("n")).toBe(1);
@@ -181,7 +181,7 @@ describe("Rule touch-events, Rule touch-enter-leave and Rule drag-by-taps", () =
     expect(p.value("n")).toBe(0);
   });
 
-  it.fails("FAULT page-9: a press of the mouse, which is not a tap, does not end the selection", () => {
+  it("a press of the mouse, which is not a tap, ends the selection", () => {
     const p = figure(SRC);
     tap(p, "a", 0, 0);
     p.at("canvas", "down", 20, 20);

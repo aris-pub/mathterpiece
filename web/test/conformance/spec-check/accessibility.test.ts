@@ -73,8 +73,10 @@ describe("Rule refused-commit-message", () => {
 });
 
 describe("Rule control-keys", () => {
-  it.fails("FAULT page-24: End and Home do nothing on a thumb while Alt, Control or Meta is held, which the rule states of the arrow keys only", () => {
+  it("Alt, Control and Meta keep the arrow keys from a thumb, and not Home and End", () => {
     const p = open("(real k 0.5) (slider s k (from 0) (to 1))", "mtp-slider s");
+    key(input("mtp-slider", "thumb"), "ArrowRight", { ctrlKey: true });
+    expect(p.value("k")).toBe(0.5);
     key(input("mtp-slider", "thumb"), "End", { ctrlKey: true });
     expect(p.value("k")).toBe(1);
   });

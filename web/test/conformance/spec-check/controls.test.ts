@@ -39,10 +39,12 @@ describe("Rule slider-and-dial and Rule thumb-moves: sliders", () => {
     expect(ticksOf("mtp-slider")).toEqual([10, 7, 4, 1]);
   });
 
-  it.fails("FAULT page-1: with from above to, the right and up arrows subtract a key step and the left and down arrows add one", () => {
+  it("the right and up arrows add a key step and the left and down arrows subtract one, also with from above to", () => {
     const p = open("(real k 5) (slider s k (from 10) (to 0) (step 1))", "mtp-slider s");
-    key(input("mtp-slider", "thumb"), "ArrowRight");
-    near(p.value("k"), 6);
+    for (const [k, v] of [["ArrowRight", 6], ["ArrowUp", 7], ["ArrowLeft", 6], ["ArrowDown", 5]] as const) {
+      key(input("mtp-slider", "thumb"), k);
+      near(p.value("k"), v);
+    }
   });
 
   it("the thumb stops at the last step before to", () => {
@@ -72,12 +74,14 @@ describe("Rule slider-and-dial and Rule thumb-moves: sliders", () => {
     expect(ticksOf("mtp-slider")).toEqual([]);
   });
 
-  it.fails.each(["press", "ArrowRight", "End"])("FAULT page-2: with the target outside the track, a %s that leaves the thumb at its end writes the end", (act) => {
+  it.each(["press", "ArrowRight", "End"])("with the target outside the track, a %s that leaves the thumb at its end writes nothing", (act) => {
     const p = open("(real k 5) (slider s k (from 0) (to 1))", "mtp-slider s");
     const x = track("mtp-slider");
     if (act === "press") press(input("mtp-slider", "track"), x(1));
     else key(input("mtp-slider", "thumb"), act);
     expect(p.value("k")).toBe(5);
+    key(input("mtp-slider", "thumb"), "ArrowLeft");
+    near(p.value("k"), 0.99);
   });
 
   it("the ends of the track and the step may be read from the model", () => {
@@ -153,10 +157,29 @@ describe("Rule slider-and-dial and Rule thumb-moves: dials", () => {
     expect(ticksOf("mtp-dial")).toEqual([-180, -90, 0, 90]);
   });
 
-  it.fails("FAULT page-3: with a step that does not divide the turn, the thumb goes to a value at which it does not stop", () => {
+  it("with a step that does not divide the turn, a press goes to the nearest stop", () => {
     const p = open("(angle a 200) (dial d a (step 100))", "mtp-dial d");
-    press(input("mtp-dial", "ring"), ...ring("mtp-dial")(355 / 360));
-    expect([0, 100, 200, 300]).toContain(p.value("a"));
+    const at = ring("mtp-dial");
+    for (const [angle, v] of [[355, 0], [335, 0], [325, 300], [260, 300], [240, 200], [2, 0]] as const) {
+      press(input("mtp-dial", "ring"), ...at(angle / 360));
+      near(p.value("a"), v);
+    }
+    key(input("mtp-dial", "thumb"), "ArrowLeft");
+    near(p.value("a"), 300);
+    key(input("mtp-dial", "thumb"), "ArrowRight");
+    near(p.value("a"), 0);
+  });
+
+  it("a press where the thumb stands writes nothing, so it cancels no movement", () => {
+    const p = open(
+      "(angle a 90) (dial d a) (button b (in-order (move a (from 90) (to 90) (duration 1)) (move a (to 180) (duration 1))))",
+      "mtp-dial d", "mtp-button b",
+    );
+    input("mtp-button", "button").click();
+    pass(0.5);
+    press(input("mtp-dial", "ring"), ...ring("mtp-dial")(0.25));
+    pass(2);
+    near(p.value("a"), 180);
   });
 });
 
@@ -482,36 +505,50 @@ describe("Rule jumpers-and-movers: targets that are a part of a value", () => {
 });
 
 describe("Rule number-field and Rule thumb-moves: exact numbers", () => {
-  it.fails("FAULT page-4: a number field on an int above 2^53 shows another int", () => {
-    open("(int n 9007199254740993) (number-field f n)", "mtp-number-field f");
+  it("a number field on an int above 2^53 shows it, and adds to it", () => {
+    const p = open("(int n 9007199254740993) (string t (fmt n)) (number-field f n) (slider s n (from 0) (to 1e17))", "mtp-number-field f", "mtp-slider s");
     expect(box("mtp-number-field").value).toBe("9007199254740993");
+    expect(input("mtp-slider", "thumb").getAttribute("aria-valuetext")).toBe("9007199254740993");
+    input("mtp-number-field", "plus").click();
+    expect(p.value("t")).toBe("9007199254740994");
+    key(input("mtp-slider", "thumb"), "ArrowRight");
+    expect(p.value("t")).toBe("9007199254740995");
+    p.write("n", 9007199254740991);
+    key(box("mtp-number-field"), "ArrowUp", { shiftKey: true });
+    expect(p.value("t")).toBe("9007199254741001");
   });
 
-  it.fails("FAULT page-4: an int above 2^53 that the reader types is written as another int", () => {
+  it("an int above 2^53 that the reader types is written exactly", () => {
     const p = open("(int n 1) (string t (fmt n)) (number-field f n)", "mtp-number-field f");
     typeInto(box("mtp-number-field"), "9007199254740993");
     key(box("mtp-number-field"), "Enter");
     expect(p.value("t")).toBe("9007199254740993");
   });
 
-  it.fails.each(["number-field", "slider"])("FAULT page-5: a %s on a ratio of 1/3 shows 6004799503160661/18014398509481984", (kind) => {
+  it.each(["number-field", "slider"])("a %s on a ratio of 1/3 shows 1/3", (kind) => {
     open("(ratio n (/ 1 3)) (number-field f n) (slider s n (from 0) (to 1))", "mtp-number-field f", "mtp-slider s");
     const text = kind === "slider" ? input("mtp-slider", "thumb").getAttribute("aria-valuetext") : box("mtp-number-field").value;
     expect(text).toBe("1/3");
   });
 
-  it.fails.each([
+  it("plus adds a whole step to a ratio exactly", () => {
+    const p = open("(ratio n (/ 1 3)) (string t (fmt n)) (number-field f n)", "mtp-number-field f");
+    input("mtp-number-field", "plus").click();
+    expect(p.value("t")).toBe("4/3");
+  });
+
+  it.each([
     ["the plus of a number field", "(number-field f n (step 1e-15))", "number-field", 2e-15],
     ["an arrow key of a slider with a step", "(slider f n (from 0) (to 1e-14) (step 1e-15))", "slider", 2e-15],
     ["an arrow key of a slider with no step", "(slider f n (from 0) (to 1e-14))", "slider", 1.1e-15],
-  ] as const)("FAULT page-6: %s writes 0 when the step is far below 1e-12", (_, control, kind, value) => {
+  ] as const)("%s adds a step far below 1e-12", (_, control, kind, value) => {
     const p = open(`(real n 1e-15) ${control}`, `mtp-${kind} f`);
     if (kind === "slider") key(input("mtp-slider", "thumb"), "ArrowRight");
     else input("mtp-number-field", "plus").click();
     expect((p.value("n") as number) * 1e15).toBeCloseTo(value * 1e15, 6);
   });
 
-  it.fails("FAULT page-6: a slider with a step of 1/3 stops at 0.333333333333, which is not the step", () => {
+  it("a slider with a step of 1/3 stops at the thirds", () => {
     const p = open("(real n 0) (bool b (= n (/ 1.0 3))) (slider s n (from 0) (to 1) (step (/ 1.0 3)))", "mtp-slider s");
     key(input("mtp-slider", "thumb"), "ArrowRight");
     expect(p.value("b")).toBe(true);
@@ -519,10 +556,18 @@ describe("Rule number-field and Rule thumb-moves: exact numbers", () => {
 });
 
 describe("Rule select-choice: options with one value", () => {
-  it.fails.each(["menu", "buttons"])("FAULT page-7: only the first of two options with the value of the target is shown as chosen, kind %s", (kind) => {
+  it.each(["menu", "buttons"])("both of two options with the value of the target are shown as chosen, kind %s", (kind) => {
     open(`(int m 1) (int a 1) (select pick m (kind '${kind}') (opt 1 'one') (opt a 'a'))`, "mtp-select pick");
     const at = kind === "menu" ? "aria-selected" : "aria-checked";
     expect([1, 2].map((i) => input("mtp-select", `option-${i}`).getAttribute(at))).toEqual(["true", "true"]);
+  });
+
+  it("radio buttons", () => {
+    const p = open("(int m 1) (int a 1) (select pick m (kind 'radio') (opt 1 'one') (opt a 'a') (opt 3))", "mtp-select pick");
+    const checked = () => [1, 2, 3].map((i) => (input("mtp-select", `option-${i}`) as HTMLInputElement).checked);
+    expect(checked()).toEqual([true, true, false]);
+    input("mtp-select", "option-3").click();
+    expect([p.value("m"), checked()]).toEqual([3, [false, false, true]]);
   });
 });
 
