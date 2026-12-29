@@ -225,6 +225,24 @@ class TestTargets:
         assert after(decls, movement)[name] == held
 
 
+@rule("writer-guards")
+class TestGuards:
+    @fault(42, "a limit that depends on the target through a let name is accepted")
+    def test_a_limit_that_reads_the_target_through_a_let(self):
+        compile_error("(real k 1) (let ((q k)) (button b (jump k 9) (<= k (* 2 q))))")
+
+    def test_a_limit_that_reads_the_target_through_a_function(self):
+        compile_error("(real k 1) (func f () k) (button b (jump k 9) (<= k (f)))")
+
+    def test_the_x_and_the_y_of_the_position_that_is_dragged(self):
+        page = live(
+            "(scene s (circle c)) (canvas v s (on-drag c c.pos (<= c.pos.x 5) (>= c.pos[1] -1)))"
+        )
+        page.pointer("c", "down", 0, 0)
+        page.pointer("c", "move", 9, 9)
+        assert page.values("c.x", "c.y") == [5, -1]
+
+
 @rule("written-values")
 class TestWrittenValues:
     @pytest.mark.parametrize(
