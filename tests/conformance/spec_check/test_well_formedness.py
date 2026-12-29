@@ -122,7 +122,6 @@ class TestAnIndexThatMayBeNone:
             GROUP + "(string|none k 'a' (one-of 'a' 'b')) (let ((w g[k])) (real v w.r))",
         ],
     )
-    @fault(6, "the type of xs[k] leaves out none although k may be none")
     def test_the_type_includes_none(self, src):
         compile_error(src)
 
@@ -139,11 +138,9 @@ class TestCycles:
             "(exists-when a (none? b)) (exists-when b (some? a))",
         ],
     )
-    @fault(9, "two shapes that exist when the other does compile, and the page overflows the stack")
     def test_two_shapes_that_exist_when_the_other_does(self, whens):
         compile_error(f"(scene s (circle|none a) (circle|none b) {whens})")
 
-    @fault(9, "(some? c) in an exists-when is not counted as a read of the shape c")
     def test_a_shape_whose_existence_reads_an_attribute_of_the_other(self):
         compile_error(
             "(scene s (circle|none c) (rect|none w)"
@@ -282,12 +279,10 @@ class TestABoundVariableThatBreaksItsConditions:
             ("(motif m ((real p)) (nonneg|none q p) (circle c (r (or? q 3))))", "(m b (p a))"),
         ],
     )
-    @fault(4, MOTIF)
     def test_it_is_none_in_the_body_of_a_motif(self, motif, use):
         page = after(f"(real a 1) {motif} (scene s {use})", "(jump a -1)")
         assert page.values("b.q", "b.c.r") == [None, 3]
 
-    @fault(4, MOTIF + ", and the page does not load the .mtpc")
     def test_a_known_value_in_a_copy_of_the_body(self):
         src = "(motif m ((real p 0)) (nonneg|none q (- p 5)) (circle c (r 1))) (scene s (m b))"
         assert live(src)["b.q"] is None

@@ -298,7 +298,8 @@ class Contract:
             parts = [p if isinstance(p, str) else [self.expr(p[0]), p[1]] for p in a]
             return self.typed("text", t, parts)
         if op == "check":
-            return self.typed("check", old.Maybe(_refined(t, a[1])), self.expr(a[0]))
+            held = old.Maybe(_refined(t, a[1])) if a[1] else t
+            return self.typed("check", held, self.expr(a[0]))
         if op == "wrap":
             modular = _refined(t, (("wrap", a[1], a[2]),))
             return self.typed("wrap", _like(t, modular), self.expr(a[0]))
@@ -841,11 +842,11 @@ class Contract:
             x = stack.pop()
             if isinstance(x, dict):
                 if "classes" in x and "kind" not in x:
-                    x["classes"] = [c for c in x["classes"] if c in named]
+                    x["classes"] = _named_classes(x["classes"], named)
                 stack.extend(x.values())
             elif isinstance(x, list):
                 if len(x) == 4 and x[0] == "rec":
-                    x[2] = [c for c in x[2] if c in named]
+                    x[2] = _named_classes(x[2], named)
                 stack.extend(x)
 
     def classes(self, e: dict, of: tuple, named: set) -> list[str]:
@@ -860,7 +861,7 @@ class Contract:
             placed = {"x", "y"} <= e["attrs"].keys()
             if placed or kind in ("line", "triangle", "polyline", "polygon", "bezier"):
                 mine.add("positioned")
-        return sorted(c for c in mine if c in named)
+        return _named_classes(mine, named)
 
     def shared(self) -> dict:
         """The containers that most entries of a kind have, taken out of those entries (Rule
@@ -887,6 +888,12 @@ class Contract:
             if table:
                 out[kind] = table
         return out
+
+
+def _named_classes(mine, named: set) -> list[str]:
+    """Those of the types named that hold an object with the classes mine. An intersection holds
+    it when each of its types does."""
+    return sorted(c for c in named if all(part in mine for part in c.split("&")))
 
 
 def _entry(kind, name, full, parent, attrs, own, of) -> dict:

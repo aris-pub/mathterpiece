@@ -19,7 +19,7 @@ from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.format import format_real
 from mathterpiece.middle.resolve import Def, Ref
-from mathterpiece.middle.types import ListT, Refined, Type, held
+from mathterpiece.middle.types import ListT, Refined, Type, Union, held
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -79,6 +79,10 @@ def _meets(v, t: Type) -> bool:
     """Whether a value meets the conditions of a type (Rule constraints)."""
     if isinstance(t, ListT):
         return t.length is None or not isinstance(v, list) or len(v) == t.length
+    if isinstance(t, Union):
+        from mathterpiece.middle.prove import _value_decides
+
+        return _value_decides(v, t, False) is not False
     if not isinstance(t, Refined):
         return True
     if t.length is not None and isinstance(v, str) and len(v) != t.length:
@@ -198,6 +202,9 @@ def wrap(v, lo, hi):
         if not isinstance(v, float)
         else (float(lo) + (v - float(lo)) % float(hi - lo))
     )
+    if out >= hi:
+        # A real just below lo can round up to hi, which the interval leaves out.
+        out = float(lo)
     if isinstance(v, int) and isinstance(out, Fraction) and out.denominator == 1:
         return int(out)
     return out

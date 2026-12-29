@@ -24,7 +24,7 @@ def after(src: str, movement: str):
 UNION = "the conditions of a type inside a union are never checked"
 
 
-@rule("what-a-type-is", "constraint-proof")
+@rule("what-a-type-is", "constraint-proof", "written-values")
 class TestConditionsInsideAUnion:
     @pytest.mark.parametrize(
         "src",
@@ -41,7 +41,6 @@ class TestConditionsInsideAUnion:
             "(nonneg|string v 1) (button b (jump v -1))",
         ],
     )
-    @fault(3, UNION)
     def test_a_value_that_breaks_the_condition_of_its_member_is_refused(self, src):
         compile_error(src)
 
@@ -86,11 +85,9 @@ class TestMembership:
             ("(record r (real a 1)) (var v record r)", "v", "(real a)"),
         ],
     )
-    @fault(12, "(is X I) is false for a value that has every attribute of the interface I")
     def test_a_value_with_the_attributes_is_in_the_interface(self, decls, x, t):
         assert live(f"(interface has {t}) {decls} (bool b (is {x} has))")["b"] is True
 
-    @fault(12, "(is p positioned) is false while p holds a point")
     def test_the_branch_that_needs_an_interface_runs(self):
         src = "(point|none p [1 2]) (real b (if (is p positioned) p.x 9))"
         assert live(src)["b"] == 1
@@ -108,7 +105,6 @@ class TestMembership:
             ("(in-order (go 1))", "movement-group"),
         ],
     )
-    @fault(11, "(is X T) is false for every movement X and every type T of movements")
     def test_a_movement_is_in_its_types(self, x, t):
         assert live(f"{self.MOVES} (bool b (is {x} {t}))")["b"] is True
 
@@ -119,7 +115,6 @@ class TestMembership:
     def test_a_movement_is_not_in_the_other_types(self, x, t):
         assert live(f"{self.MOVES} (bool b (is {x} {t}))")["b"] is False
 
-    @fault(12, "(is F func[real real]) is false for a built-in function F")
     def test_a_built_in_function_is_in_its_function_type(self):
         assert live("(bool b (is sind func[real real]))")["b"] is True
 
@@ -184,7 +179,6 @@ class TestIntersections:
             " (scene s (circle c)) (real k (g c))",
         ],
     )
-    @fault(2, "only the first interface of an intersection of two interfaces is checked")
     def test_a_value_in_the_first_alone_is_refused(self, src):
         compile_error(self.TWO + src)
 
@@ -234,7 +228,6 @@ class TestSubtypes:
         src = self.F + "(func h ((real|none x)) (round (or? x 3))) (real a (f h))"
         assert live(src)["a"] == 1
 
-    @fault(38, "a function of the type func is accepted where func[real real] is expected")
     def test_func_is_no_subtype_of_a_function_type(self):
         compile_error(self.F + "(func g ((func h)) (f h)) (func t ((string x)) x) (real a (g t))")
 
@@ -249,7 +242,6 @@ class TestSubtypes:
             "(real r (reduce {-1 1} 0 (fn ((nonneg a) (real b)) (+ a b))))",
         ],
     )
-    @fault(5, REFINED)
     def test_a_function_on_part_of_the_items_is_refused(self, src):
         compile_error(src)
 
@@ -259,7 +251,6 @@ class TestSubtypes:
     )
 
     @pytest.mark.parametrize("items", ["{b r}", "{r b}", "{b b}"])
-    @fault(21, "a list that holds a shape of a variant of rect is refused as a list[rect]")
     def test_a_list_of_a_subtype(self, items):
         src = self.BARS + f"(func f ((list[rect] q)) q.length) (int n (f {items}))"
         assert live(src)["n"] == 2
@@ -334,13 +325,11 @@ class TestModularTypes:
             "(func[hour] f ((real x)) x)",
         ],
     )
-    @fault(7, "a real goes into a (modular int …), which then holds 1.5 while drawing")
     def test_a_real_is_no_value_of_a_modular_int(self, src):
         compile_error(HOUR + src)
 
     # The nearest binary64 number to -1e-20 mod 360 is 360 itself, which the type leaves out.
     @pytest.mark.parametrize("x", ["-1e-20", "(* -1 1e-20)"])
-    @fault(8, "a number just below lo is folded to hi, and the page does not load the .mtpc")
     def test_hi_is_left_out_when_folded(self, x):
         assert live(f"(angle a {x})")["a"] == 0
 
@@ -421,11 +410,9 @@ SQUARES = """(variant sq ((nonneg side 1)) (rect_ (width side) (height side)))
 
 @rule("motif-and-variant-types")
 class TestVariants:
-    @fault(13, "a variant of a motif or of a variant is not a subtype of that type")
     def test_a_variant_of_a_motif_is_of_the_type_of_the_motif(self):
         assert live(VARIANTS + "(bool m (is b dot))")["m"] is True
 
-    @fault(13, "a variant of a variant is refused where the other variant is expected")
     def test_a_variant_of_a_variant_goes_where_the_other_does(self):
         src = SQUARES + "(scene s (red r)) (func f ((sq t)) t.width) (real a (f r))"
         assert live(src)["a"] == 2
@@ -433,26 +420,22 @@ class TestVariants:
     def test_a_motif_is_not_of_the_type_of_its_variant(self):
         compile_error(VARIANTS + "(func f ((big q)) q.size) (real a (f e))")
 
-    @fault(13, "a shape sets a parameter of the variant below it, which that variant sets")
     def test_an_attribute_that_the_shape_sets_is_not_set_again(self):
         compile_error(SQUARES + "(scene s (red r (side 3)))")
 
     SET = "(variant red ((nonneg k 2)) (dot_ (size k) (defaults (fill #'red') (stroke-width k)))) "
     DOT = "(motif dot ((nonneg size 1)) (circle c (r size))) "
 
-    @fault(14, "the (defaults …) of a shape of a variant replaces the defaults of the variant")
     def test_the_defaults_of_the_variant_win(self):
         page = live(self.DOT + self.SET + "(scene s (red b (defaults (fill #'blue'))))")
         assert page["b.c.fill"] == "#ff0000ff"
 
-    @fault(14, "the (defaults …) of a shape of a variant drops the other defaults of the variant")
     def test_the_other_defaults_of_the_variant_stay(self):
         page = live(self.DOT + self.SET + "(scene s (red b (defaults (opacity 0.5))))")
         assert page.values("b.c.opacity", "b.c.stroke-width") == [0.5, 2]
 
     BAR = "(variant bar ((nonneg p 0)) (rect_ (width 0.8) (height (* 5 p)))) (scene s (bar b)) "
 
-    @fault(33, "an attribute that the variant sets to 0.8 is not known when compiling")
     def test_an_attribute_that_reads_no_parameter_is_const(self):
         assert live(self.BAR + "(real c (/ 1 b.width))")["c"] == 1.25
 
@@ -468,7 +451,6 @@ class TestParameters:
             "(string s (type-of (fn x 1)))",
         ],
     )
-    @fault(35, "a parameter of fn with no type is accepted where no function type is expected")
     def test_a_bare_parameter_needs_an_expected_function_type(self, src):
         compile_error(src)
 
@@ -510,3 +492,133 @@ class TestTypesOfExpressions:
         src = "(scene s (group g (circle c (x 2)) (rect d (x 3)))) (int i 1 (>= 0) (<= 1)) "
         assert live(src + "(let ((w g[i])) (real a w.x))")["a"] == 3
         compile_error(src + "(let ((w g[i])) (real a w.r))")
+
+
+@rule("unproved-conditions", "writes-to-conditions")
+class TestAUnionOnThePage:
+    @pytest.mark.parametrize(
+        "src, held",
+        [
+            ("(nonneg|string|none q a)", None),
+            ("(bool t true) (nonneg|string|none q (if t a 'x'))", None),
+            ("(func[nonneg|string|none] f ((real x)) x) (nonneg|string|none q (f a))", None),
+            (
+                "(motif m () (nonneg|string|none u a) (circle c)) (scene s (m b))"
+                " (nonneg|string|none q b.u)",
+                None,
+            ),
+        ],
+    )
+    def test_a_bound_value_that_breaks_the_condition_is_none(self, src, held):
+        assert after(f"(real a 1) {src}", "(jump a -1)")["q"] is held
+
+    def test_a_folded_result_that_breaks_the_condition_is_none(self):
+        src = "(func[nonneg|string|none] f ((real x)) x) (nonneg|string|none q (f -1))"
+        assert live(src)["q"] is None
+
+    def test_a_string_goes_where_a_number_was(self):
+        assert after("(nonneg|string v 5)", "(jump v 'x')")["v"] == "x"
+
+
+@rule("membership")
+class TestMembershipOfInterfacesWhileDrawing:
+    TYPES = "(interface has (real r)) (interface wide (real width)) (scene s (circle c) (ring g)) "
+
+    @pytest.mark.parametrize(
+        "first, then, t, held",
+        [
+            ("c", "g", "has&wide", [False, True]),
+            ("g", "c", "has&wide", [True, False]),
+            ("c", "g", "shape&wide", [False, True]),
+            ("c", "g", "circle&has", [True, False]),
+        ],
+    )
+    def test_a_variable_that_holds_a_shape(self, first, then, t, held):
+        page = live(
+            f"{self.TYPES} (var v shape {first}) (bool b (is v {t})) (button b1 (jump v {then}))"
+        )
+        found = [page["b"]]
+        page.press("b1")
+        assert [*found, page["b"]] == held
+
+    def test_the_branch_reads_the_attribute(self):
+        src = self.TYPES + "(point|string v [1 2]) (real b (if (is v positioned) v.x 9))"
+        assert live(src)["b"] == 1
+        assert after(src, "(jump v 'abc')")["b"] == 9
+
+    @pytest.mark.parametrize(
+        "f, t, held",
+        [
+            ("sind", "func[int real]", True),
+            ("sind", "func[real int]", False),
+            ("sind", "func[real real real]", False),
+            ("dist", "func[real real]", False),
+            ("sqrt", "func[real real]", False),
+            ("sqrt", "func[nonneg real]", True),
+            ("round", "func", True),
+        ],
+    )
+    def test_a_built_in_function(self, f, t, held):
+        assert live(f"(bool b (is {f} {t}))")["b"] is held
+
+
+@rule("modular-types")
+class TestTheSameModularValueWhileDrawing:
+    @pytest.mark.parametrize("x", ["0.1", "725.3", "-0.1", "359.99999999999994", "-1e-20"])
+    def test_a_folded_value_equals_the_value_while_drawing(self, x):
+        page = live(
+            f"(angle a {x}) (real k {x}) (angle b k) (func[angle] f ((real x)) x)"
+            " (angle c (f k)) (bool same (and (= a b) (= a c)))"
+        )
+        assert page["same"] is True
+
+    def test_a_variable_in_the_body_of_a_motif_wraps(self):
+        src = "(real k 1) (motif m () (angle a (* 400 k)) (circle c)) (scene s (m b))"
+        assert live(src)["b.a"] == 40
+        assert after(src, "(jump k -1)")["b.a"] == 320
+
+
+@rule("motif-and-variant-types")
+class TestAVariantOfAVariant:
+    @pytest.mark.parametrize("argument", ["(width 3)", "(height 3)", "(fill #'blue')"])
+    def test_no_attribute_that_one_of_the_two_sets_is_set_again(self, argument):
+        compile_error(SQUARES + f"(scene s (red r {argument}))")
+
+    def test_the_other_attributes_are_set(self):
+        page = live(SQUARES + "(scene s (red r (z 4) (x 3) (opacity 0.5) (rx 1)))")
+        assert page.values("r.width", "r.x", "r.opacity", "r.rx", "r.side") == [4, 3, 0.5, 1, 4]
+
+    @pytest.mark.parametrize("prm", ["side", "width", "z"])
+    def test_a_parameter_has_the_name_of_no_attribute_below(self, prm):
+        compile_error(SQUARES + f"(variant top ((nonneg {prm} 1)) (red_ (z {prm})))")
+
+    def test_a_const_attribute_counts_the_copies_of_a_foreach(self):
+        src = "(variant bar ((nonneg p 0)) (rect_ (width 3) (height p))) (scene s (bar b)) "
+        assert live(src + "(foreach i (round b.width) (real @'q-{i}' i))")["q-2"] == 2
+
+
+@rule("subtypes")
+class TestFunctionsThatABuiltInFunctionCalls:
+    @pytest.mark.parametrize(
+        "x",
+        [
+            "(sorted {k 1} g)",
+            "(distinct {k 1} (key g))",
+            "(map {1 2} (fn (((int (one-of 1 5)) x)) x))",
+            "(map {k} (fn ((nonneg x)) x))",
+        ],
+    )
+    def test_items_outside_the_type_of_the_parameter(self, x):
+        compile_error(f"(real k 1) (func g ((nonneg x)) (sqrt x)) (list[real] v {x})")
+
+    @pytest.mark.parametrize(
+        "x, held",
+        [
+            ("(map {j 4} g)", [1, 2]),
+            ("(map {1 5} (fn (((int (one-of 1 5)) x)) x))", [1, 5]),
+            ("(map (map {k} (fn x (abs x))) g)", [1]),
+        ],
+    )
+    def test_items_inside_it(self, x, held):
+        src = "(real k 1) (real j 1 (>= 0)) (func g ((nonneg x)) (sqrt x))"
+        assert live(f"{src} (list[real] v {x})")["v"] == held

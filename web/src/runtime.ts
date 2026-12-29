@@ -1430,9 +1430,13 @@ export class Runtime {
       }
       case "check": {
         const inner = this.compileFor(t, parts[0] as Expr);
+        const c = this.core(t);
+        // A value of a union meets the conditions of the member that it is in.
+        const union = typeof c === "object" && "tagged" in c;
+        const from = (parts[0] as Expr)[1];
         return (ctx) => {
           const v = inner(ctx);
-          return v === null || this.meetsConditions(t, v) ? v : null;
+          return v === null || (union ? this.isIn(v, from, t) : this.meetsConditions(t, v)) ? v : null;
         };
       }
       case "local": {

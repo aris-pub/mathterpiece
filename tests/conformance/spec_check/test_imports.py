@@ -36,7 +36,6 @@ class TestWhatAFileToImportHolds:
             "(angle a)",
         ],
     )
-    @fault(28, "a free list and a variable with no value are accepted in a file to import")
     def test_a_free_variable_is_refused(self, tmp_path, free):
         refused(tmp_path, {"lib.mtp": free}, "(import lib)")
 
@@ -46,7 +45,6 @@ class TestWhatAFileToImportHolds:
     def test_a_free_variable_of_another_type_is_refused(self, tmp_path, free):
         refused(tmp_path, {"lib.mtp": free}, "(import lib)")
 
-    @fault(28, "a const variable that reads pi is refused in a file to import")
     def test_a_variable_that_reads_a_constant_is_const(self, tmp_path):
         page = page_of(tmp_path, {"lib.mtp": "(real a (* 2 pi))"}, "(import lib) (real b lib.a)")
         assert page["b"] == 6.283185307179586
@@ -91,3 +89,33 @@ class TestOneFileOnce:
         page = page_of(tmp_path, files, main)
         page.press("z")
         assert page.values("p", "q") == [10, 15]
+
+
+@rule("import-file-holds", "contexts")
+class TestVariablesThatAFileMayHold:
+    @pytest.mark.parametrize(
+        "file, name, held",
+        [
+            ("(record r (real a 1)) (func f () (* 2 r.a)) (real b (f))", "b", 2),
+            ("(type side string (one-of 'a')) (side b const@'a')", "b", "a"),
+            ("(foreach w {'a' 'b'} (real @'{w}' const@5)) (real c (* 2 a))", "c", 10),
+        ],
+    )
+    def test_a_bound_or_a_const_variable(self, tmp_path, file, name, held):
+        main = f"(import lib) (bool same (= lib.{name} {held!r}))"
+        assert page_of(tmp_path, {"lib.mtp": file}, main)["same"] is True
+
+    @pytest.mark.parametrize(
+        "file",
+        [
+            "(foreach i 2 (real @'a-{i}' i))",
+            "(let ((q 2)) (real a q))",
+            "(func f () 2) (real a (f))",
+            "(record r (real a 1)) (var v record r)",
+            "(motif dot () (circle c)) (dot d)",
+            "(func f () 1) (f)",
+            "(type t real) (t a 1)",
+        ],
+    )
+    def test_any_other_form(self, tmp_path, file):
+        refused(tmp_path, {"lib.mtp": file}, "(import lib)")

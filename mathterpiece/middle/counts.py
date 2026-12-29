@@ -107,6 +107,11 @@ def _check(node: Node, decls: dict, arity: dict, params: bool = False) -> None:
         if listed:
             for y in x.items:
                 _check(y, decls, arity, params=True)
+        elif k == 1 and _label(node) == "is" and _label(x) == "fn" and isinstance(x.items[1], Form):
+            # A built-in function in (is F T) is written as an fn that calls it with the arguments
+            # of T. It is not in T when it takes others, and that is no error.
+            if not all(isinstance(p, Def) for p in x.items[1].items):
+                _check(x, decls, arity)
         else:
             _check(x, decls, arity)
 

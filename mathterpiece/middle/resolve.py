@@ -52,23 +52,6 @@ IMPORTABLE_HEADS = frozenset(
 )
 
 
-def _reads_names(node: Node, bound: frozenset) -> bool:
-    """Whether an expression names something other than a binding of the lets and foreaches
-    around it and a built-in constant: a name in the place of a function counts only when it is
-    an argument."""
-    if isinstance(node, Name):
-        return not (
-            len(node.parts) == 1 and (node.parts[0] in bound or node.parts[0] in CONSTANT_NAMES)
-        )
-    if isinstance(node, Form) and node.items:
-        rest = node.items[1:] if isinstance(node.items[0], Name) else node.items
-        return any(_reads_names(x, bound) for x in rest)
-    return False
-
-
-CONSTANT_NAMES = frozenset({"pi", "tau", "euler"})
-
-
 @dataclass(frozen=True, slots=True)
 class Ref:
     """A use of a name: decl is the key of what it refers to in the Resolved table."""
@@ -157,6 +140,21 @@ SHAPE_HEADS = frozenset(
 VIEW_HEADS = frozenset({"canvas", "readout", "display"})
 # The text of a declaration written with none in place of its name.
 NO_NAME = "(none)"
+NAME = re.compile(r"(?!(?:true|false|none)$)[A-Za-z][A-Za-z0-9-]*\??")
+
+
+def _is_taken(text: str) -> bool:
+    """Whether a name is one that no declaration takes (Rule declaration-names)."""
+    words = (KEYWORDS, BUILTIN_TYPES, OPERATORS, ("concat", "fmt"))
+    return any(text in w for w in words)
+
+
+def is_name(text: str) -> bool:
+    """Whether a declaration may take a text as its name (Rules name-characters and
+    declaration-names)."""
+    return NAME.fullmatch(text) is not None and not _is_taken(text)
+
+
 TEMPLATE_KINDS = frozenset("func colormap motif variant animation type interface".split())
 SCENE_ATTRIBUTES = frozenset(
     "background shift-x shift-y shift rotate scale-x scale-y doc name members".split()
@@ -172,10 +170,18 @@ EXTRA_LIKES = {"positioned": {"x": {"value": "real"}, "y": {"value": "real"}}}
 EXTRA_NAMED: dict = {}
 
 
-def resolve(forms: tuple[Node, ...], path: Path | None = None, library: Path = LIBRARY) -> Resolved:
+def resolve(
+    forms: tuple[Node, ...],
+    path: Path | None = None,
+    library: Path = LIBRARY,
+    hides: dict[str, Pos] | None = None,
+) -> Resolved:
     """Each name of the core forms of a source resolved, by Rule name-lookup. path is the source's
-    file, next to which its imports are looked for first (Rule compiler-reads-files)."""
+    file, next to which its imports are looked for first (Rule compiler-reads-files). hides has the
+    names of built-in functions and constants that a declaration takes by a string, each with the
+    place of the declaration, which the prove step found."""
     r = _Resolver(library)
+    r.hides = hides or {}
     out = r.file(forms, path)
     return Resolved(
         out,
@@ -298,12 +304,7 @@ class _Scope:
         self.file: _Scope = self if parent is None else parent.file
 
     def add(self, text: str, kind: str, pos: Pos) -> Def:
-        if (
-            text in KEYWORDS
-            or text in BUILTIN_TYPES
-            or text in OPERATORS
-            or text in ("concat", "fmt")
-        ):
+        if _is_taken(text):
             raise CompileError(
                 f"{text!r} is a keyword or a built-in type and names nothing else",
                 pos,
@@ -346,6 +347,11 @@ class _Scope:
                     return self.r.left_name(self.r.built_imports[key], pos)
                 return Ref(text, key, pos)
             scope = scope.parent
+        built = self.r.hides.get(text)
+        if built is not None and built.file == pos.file and _before(built, pos):
+            # A declaration whose name is built from a string hides a built-in function or
+            # constant from there on (Rule name-lookup).
+            return self.r.left_name(text, pos)
         if text in BUILTIN_FUNCTIONS or text in CONSTANTS or text in ("concat", "fmt"):
             return Ref(text, self.r.builtin(text), pos)
         if text in RAND_NAMES:
@@ -426,6 +432,7 @@ class _Resolver:
         # Whether a declaration so far takes its name from a string, by (name S) or as a term of a
         # formula whose string is not known before the fold step.
         self.built_names = False
+        self.hides: dict[str, Pos] = {}
         # The keys of the names that the scene declares, and whether its body is being resolved.
         self.in_scene: set[int] = set()
         self.before_scene: set[int] = set()
@@ -608,39 +615,24 @@ class _Resolver:
         self.left.append(left)
         return left
 
-    def importable(self, form: Node, bound: frozenset = frozenset()) -> bool:
+    def importable(self, form: Node) -> bool:
+        """Whether a file to import may hold a form, by its head (Rule import-file-holds)."""
         head = _head(form)
         if head in ("let", "foreach") and isinstance(form, Form) and len(form.items) > 2:
             # The items of a let or foreach in a file to import are held to the same rule.
-            if head == "let":
-                names = {
-                    _text(pair.items[0]) for pair in form.items[1].items if isinstance(pair, Form)
-                }
-                body = form.items[2:]
-            else:
-                names = {_text(form.items[1])}
-                body = form.items[3:]
-            inner = bound | {n for n in names if n is not None}
-            return all(self.importable(x, inner) for x in body)
-        if (
-            head in IMPORTABLE_HEADS
-            or isinstance(form, Form)
-            and _head(form.items[0]) == "type-apply"
-        ):
+            return all(self.importable(x) for x in form.items[2 if head == "let" else 3 :])
+        if head in IMPORTABLE_HEADS:
             return True
         if head in KEYWORDS or head in VIEW_HEADS or head in SIGNATURES:
             return False
-        if not isinstance(form, Form) or not form.items or not self.is_type(form.items[0], None):
+        # A variable or a function, whose type may be declared in the file. The prove step refuses
+        # every other form with such a head, and a variable that is free, since whether one is
+        # depends on what its value reads.
+        if not isinstance(form, Form) or not form.items:
             return False
-        # A variable: it may not be free, so its value is not a literal or a free@ form.
-        value = form.items[2] if len(form.items) > 2 else None
-        if _head(value) == "free":
-            return False
-        literal = value is not None and not isinstance(value, (Form, Name))
-        const = any(_head(c) == "const" for c in form.items[3:])
-        # A value that reads no container makes the variable free (Rule variables).
-        free = literal or value is not None and not _reads_names(value, bound)
-        return not free or const or _text(form.items[0]) == "rand-seed"
+        declared = head is not None and head not in BUILTIN_FUNCTIONS and head not in OPERATORS
+        through_file = _head(form.items[0]) == "."
+        return declared or through_file or self.is_type(form.items[0], None)
 
     def find(self, name: str, pos: Pos) -> Path | None:
         """The file name.mtp, next to the importing file and then in the standard library, found
@@ -1770,14 +1762,15 @@ class _Resolver:
         if head in ("type-apply", "type-union", "type-intersect", "modular"):
             return self.type_(node, scope)
         if head == "as" and len(items) == 3:
-            return Form(
-                (items[0], self.type_(items[1], scope), self.expr(items[2], scope)), node.pos
-            )
+            type_ = self.type_(items[1], scope)
+            value = self.as_function(self.expr(items[2], scope), self.arity(type_), scope)
+            return Form((items[0], type_, value), node.pos)
         if head == "is" and len(items) == 3 and scope.r.kind_of(items[0], scope) is None:
             # (is X T) takes a type as its second argument (Rule membership).
-            return Form(
-                (items[0], self.expr(items[1], scope), self.type_(items[2], scope)), node.pos
-            )
+            type_, value = self.type_(items[2], scope), self.expr(items[1], scope)
+            if isinstance(value, Ref):
+                value = self.as_function(value, self.arity(type_), scope)
+            return Form((items[0], value, type_), node.pos)
         if head == "rec":
             return self.record(node, scope)
         if head in ("move", "with-lag"):

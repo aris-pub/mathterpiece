@@ -241,9 +241,11 @@ export function roundHalfAway(x: number, decimals = 0): number {
 /** v brought into [lo, hi), for a value whose type wraps (docs/type-system.md, 5.b). */
 export function wrapInto(v: number, lo: number, hi: number): number {
   const w = hi - lo;
-  const r = (((v - lo) % w) + w) % w;
-  // A value just below lo can round up to the whole width.
-  return lo + (r >= w ? 0 : r);
+  // % is exact on two numbers, so only a number below lo is rounded, once.
+  let r = (v - lo) % w;
+  if (r < 0) r += w;
+  // A value just below lo can round up to hi, which the interval leaves out.
+  return lo + r >= hi ? lo : lo + r;
 }
 
 function lerp(a: unknown, b: unknown, t: number): unknown {

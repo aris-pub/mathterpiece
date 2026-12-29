@@ -112,12 +112,10 @@ class TestLikeTwice:
 @rule("names-from-values", "declared-names", "declaration-names", "name-characters")
 class TestNamesFromValues:
     @pytest.mark.parametrize("text", ["if", "circle", "list", "concat", "+", "true"])
-    @fault(15, "a string may spell a name that no declaration may take")
     def test_a_name_that_no_declaration_may_take(self, text):
         rejected(f"(foreach w {{'{text}' 'other'}} (real @'{{w}}' 1))")
 
     @pytest.mark.parametrize("text", ["a b", "a.b", "12", "a_", ""])
-    @fault(15, "a string that spells no name declares a variable")
     def test_a_string_that_spells_no_name(self, text):
         rejected(f"(foreach w {{'{text}' 'other'}} (real @'{{w}}' 1))")
 
@@ -127,7 +125,6 @@ class TestABuiltNameHidesABuiltIn:
     def test_a_written_name_hides_a_constant(self):
         assert live("(real pi 5) (real b pi)")["b"] == 5
 
-    @fault(16, "a variable named pi by a string does not hide the constant pi")
     def test_a_built_name_hides_a_constant(self):
         assert live("(foreach w {'pi' 'e'} (real @'{w}' 5)) (real b pi)")["b"] == 5
 
@@ -169,3 +166,25 @@ class TestAGroupInAGroup:
         # The inner group sets no duration, so the move of j lasts the default 0 seconds.
         page.wait(0.6)
         assert page["j"] == 1
+
+
+@rule("names-from-values", "declared-names", "declaration-names", "name-characters")
+class TestNamesFromValuesInOtherPlaces:
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(scene s (circle (name NAME)))",
+            "(scene s (foreach w {NAME 'other'} (circle @'{w}')))",
+            "(motif m () (foreach w {NAME 'other'} (circle @'{w}'))) (scene s (m a))",
+        ],
+    )
+    @pytest.mark.parametrize("text", ["if", "a b"])
+    def test_a_shape(self, src, text):
+        rejected(src.replace("NAME", f"'{text}'"))
+
+
+@rule("names-from-values", "name-lookup")
+class TestABuiltNameOfAFunction:
+    def test_it_hides_a_built_in_function(self):
+        src = "(real a (max 1 2)) (func @'m{'ax'}' ((real a) (real b)) 7) (real c (max 1 2))"
+        assert live(src).values("a", "c") == [2, 7]

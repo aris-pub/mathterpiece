@@ -32,6 +32,9 @@ def check_cycles(model: Model) -> None:
                     # A shape that does not exist has no attributes (Rule exists-when).
                     yield (x.args[0], "exists")
                 return
+            if x.op == "obj" and (x.args[0], "exists") in exprs:
+                # A read of a shape reads whether it exists (Rule no-dependency-cycles).
+                yield (x.args[0], "exists")
             if x.op in ("call", "func") and isinstance(x.args[0], int):
                 if x.args[0] not in called:
                     f = model.functions[x.args[0]]
