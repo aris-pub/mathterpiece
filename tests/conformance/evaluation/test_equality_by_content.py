@@ -1,5 +1,7 @@
 """Conformance tests of the rule equality-by-content (docs/spec/evaluation.md)."""
 
+import math
+
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
@@ -62,8 +64,8 @@ class TestEqualityByContent:
         assert value(f"(bool v (= {a} {b}))", "v") is result
         assert value(f"(bool v (!= {a} {b}))", "v") is (not result)
 
-    # The spec does not make clear whether an int or a ratio equals the real nearest to it, as
-    # (= 1/3 0.3333333333333333) would, so two numbers that differ only that way are left out.
+    # An int or a ratio equals the real nearest to it, which the test after this one checks, so two
+    # numbers that differ only that way are left out here.
     @examples(300)
     @given(st.data(), VALUES, VALUES)
     def test_numbers_are_equal_when_they_are_the_same_number(self, data, a, b):
@@ -74,6 +76,16 @@ class TestEqualityByContent:
         equal = a == b
         assert value(f"(bool v (= {x} {y}))", "v") is equal
         assert value(f"(bool v (!= {x} {y}))", "v") is (not equal)
+
+    @examples(300)
+    @given(st.fractions(max_denominator=50) | st.integers(-(10**20), 10**20), st.integers(-2, 2))
+    def test_an_int_or_a_ratio_equals_the_real_nearest_to_it(self, a, steps):
+        near = real = float(a)
+        for _ in range(abs(steps)):
+            real = math.nextafter(real, math.copysign(math.inf, steps))
+        exact = f"{a.numerator}/{a.denominator}" if isinstance(a, Fraction) else str(a)
+        assert value(f"(bool v (= {exact} {real!r}))", "v") is (real == near)
+        assert value(f"(bool v (= {real!r} {exact}))", "v") is (real == near)
 
     @examples(300)
     @given(st.lists(st.integers(-3, 3), max_size=4), st.lists(st.integers(-3, 3), max_size=4))
