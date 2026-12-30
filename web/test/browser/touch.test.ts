@@ -68,6 +68,9 @@ async function swipe(from: [number, number], to: [number, number], steps = 8): P
     await frames(1);
     await touch("touchMove", [from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps]);
   }
+  // A finger lifted while it moves leaves the page gliding, and the browser takes the next tap only to
+  // stop the glide, without a click. A finger that rests first leaves no glide.
+  await new Promise((r) => setTimeout(r, 150));
   await touch("touchEnd");
   await frames();
 }

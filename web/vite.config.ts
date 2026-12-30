@@ -101,6 +101,8 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: !inventory,
     },
     test: {
+      // GitHub's machines are several times slower, and a few tests go through every example.
+      testTimeout: process.env.CI ? 60_000 : 5_000,
       projects: [
         {
           extends: true,
