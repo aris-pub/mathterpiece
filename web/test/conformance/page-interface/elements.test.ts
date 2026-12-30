@@ -25,6 +25,13 @@ describe("rule model-element", () => {
     expect(text("mtp-readout")).toBe("2");
   });
 
+  it("reads the .mtpc of a script element when an element before it has the same id", async () => {
+    const data = `<script type="application/json" id="data">${JSON.stringify(compile(TURN)).replaceAll("</", "<\\/")}</script>`;
+    document.body.innerHTML = `<div id="data"></div>${data}<mtp-model id="m" src="#data"></mtp-model><mtp-readout model="m" name="r"></mtp-readout>`;
+    await settle();
+    expect(text("mtp-readout")).toBe("2");
+  });
+
   it("fetches the .mtpc from its address, once", async () => {
     const fetched = vi.fn(async (_: string) => new Response(JSON.stringify(compile(TURN))));
     vi.stubGlobal("fetch", fetched);
@@ -54,6 +61,18 @@ describe("rule component-elements", () => {
     document.body.append(p);
     write("k", 7);
     expect(all("mtp-readout").map((e) => e.textContent)).toEqual(["7", "7"]);
+  });
+
+  // A page made by another tool may give the id of a model to an element of its own, such as a heading.
+  it("a copy finds its model when an element before it has the same id", () => {
+    document.body.innerHTML = '<section id="m: 1"><mtp-model id="m: 1"></mtp-model><mtp-readout model="m: 1" name="r"></mtp-readout></section>';
+    const model = el("mtp-model") as MtpModel;
+    model.doc = compile(TURN);
+    const rt = runtimeOf(model)!;
+    expect(text("mtp-readout")).toBe("2");
+    rt.write(rt.id("k"), null, 5);
+    pass(0.1);
+    expect(text("mtp-readout")).toBe("5");
   });
 });
 

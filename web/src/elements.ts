@@ -5,6 +5,7 @@ import { CONTROLS_CSS } from "./controls-style.ts";
 import { placeTicks } from "./ticks.ts";
 import { type How, Scheduler } from "./animate.ts";
 import { type Ref, type Transform, apply, equal, invert } from "./builtins.ts";
+import { byId } from "./by-id.ts";
 import { Listeners, heardIn, holds, pointerNames } from "./click.ts";
 import { Lifecycle } from "./lifecycle.ts";
 import { SPEC_VERSION, type Obj, type Target, type Type, load } from "./doc.ts";
@@ -109,7 +110,7 @@ export class MtpModel extends HTMLElement {
    * page: Markdown converters keep such a block intact only where it stands on its own. */
   private inline(id: string): void {
     if (loaded.has(this) || this.error) return;
-    const block = document.getElementById(id);
+    const block = byId("script", id);
     if (!(block instanceof HTMLScriptElement)) {
       this.fail(`the page has no script with the id ${id} to read the compiled model from`);
       return;
@@ -319,7 +320,7 @@ abstract class MtpPart extends HTMLElement {
 
   protected model(): MtpModel | null {
     const id = this.getAttribute("model");
-    const el = id ? document.getElementById(id) : null;
+    const el = id ? byId("mtp-model", id) : null;
     return el instanceof MtpModel ? el : null;
   }
 
