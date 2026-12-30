@@ -105,12 +105,17 @@ docs-preview: docs-build
 docs-publish: docs-build
     npx -y --loglevel=silent netlify-cli@27.16.2 deploy --dir docs/_build/guide --site 9f784091-fca7-4dd6-bb50-b02944ec0963 --prod --json | uv run --no-project python -c "import json, sys; print(json.load(sys.stdin)['url'])"
 
-# build the landing page into site/: compile its figures and copy the runtime
+# build the landing page and the Examples pages into site/: compile their figures and copy the runtime
 site-build: build-web
     mkdir -p site/data
     for f in site/figures/hero.mtp site/figures/birthday.mtp site/figures/medians.mtp site/figures/schwarz.mtp site/figures/roots.mtp site/figures/dice.mtp site/figures/mini-focus.mtp site/figures/video.mtp; do uv run mtp compile "$f" -o "site/data/$(basename "$f" .mtp).mtpc"; done
     cp web/dist/mathterpiece.js site/
     uv run --group docs python site/highlight.py
+    uv run --group docs python site/examples.py
+
+# take the pictures of the gallery at /examples/ again, after one of its figures has changed
+site-pictures: site-build
+    node site/pictures.mjs
 
 # build the landing page and publish it to its fixed draft address, https://draft--mtp-lang.netlify.app
 site-preview: site-build

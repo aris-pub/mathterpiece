@@ -54,7 +54,7 @@
 (real gas-2 0.5)
 ; Whether the cars are racing. The race runs in the map's on-ready, which may read what it moves,
 ; and moves each car by nothing while this is false: a play's move may not read what it moves,
-; since a play's step is read from the scene (the author, 2026-11-13).
+; since a play's step is read from the scene.
 (bool racing false)
 
 (scene circuit (background grass)

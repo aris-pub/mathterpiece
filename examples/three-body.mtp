@@ -11,7 +11,7 @@
 ; trails take the new positions.
 ;
 ; The run is a button, not a play: a play's move may not read what it moves, since a play's step
-; is read from the scene (the author, 2026-11-13), and each step here works out the next values
+; is read from the scene, and each step here works out the next values
 ; from the ones before. A button may. So stop is a second button, which writes the velocities as
 ; they are: its writes take them over and cancel the run.
 

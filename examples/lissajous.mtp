@@ -13,7 +13,7 @@
   (int b 2 (>= 1) (<= 7))
   ; The phase is where the slider sets it plus how far the play has turned it, and goes round:
   ; 360 is 0 again. A play's move may not read what it moves, so the play moves its own turn
-  ; from 0 to 360 rather than the phase (the author, 2026-11-13).
+  ; from 0 to 360 rather than the phase.
   ((modular real 0 360) base 90)
   (real spun 0 (>= 0) (<= 360))
   ((modular real 0 360) phase (+ base spun))
