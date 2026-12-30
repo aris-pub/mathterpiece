@@ -20,7 +20,7 @@ from mathterpiece.nodes import NOPOS, Bar, Form, Name, Node, NoneLit, Pos, StrLi
 from mathterpiece.parse import ParseError, parse
 
 # The standard library of the spec (docs/spec/stdlib.md).
-LIBRARY = Path(__file__).resolve().parents[2] / "stdlib-next"
+LIBRARY = Path(__file__).resolve().parents[1] / "stdlib"
 # The names of the file rand, which has no .mtp file (Rule rand-module), and their kinds.
 RAND_FILE = {
     "rand": "func",

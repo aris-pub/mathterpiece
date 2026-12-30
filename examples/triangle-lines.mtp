@@ -123,11 +123,11 @@
 (animation appear ((shape s))
   doc@'s fades in.'
   (at-once (move s.drawn (to 1) (duration 0))
-           (move s.opacity (from 0) (duration 0.4) (ease cubic-in-out))))
+    (move s.opacity (from 0) (duration 0.4) (ease cubic-in-out))))
 (animation vanish ((shape s))
   doc@'s fades out.'
   (in-order (move s.opacity (to 0) (duration 0.4) (ease cubic-in-out))
-            (move s.drawn (to 0) (duration 0))))
+    (move s.drawn (to 0) (duration 0))))
 
 (canvas figure (x -8) (y -6) (width 16) (height 12.5)
   doc@'The triangle, and the families of lines switched on.'

@@ -9,7 +9,6 @@
 
 (import house paper ink red green)
 
-
 (color grass (light-dark #'#7fa66b' #'#4a6b40'))
 (color asphalt (light-dark #'#55585e' #'#3a3c41'))
 (color glass #'#cfe3ea')
@@ -79,8 +78,8 @@
   circuit
   (on-ready
       (in-order (rounds none) (at-once (defaults (duration 0.1))
-          (move run-1 (to (+ run-1 (if racing (* 8 gas-1) 0))))
-          (move run-2 (to (+ run-2 (if racing (* 8 gas-2) 0))))))
+                                (move run-1 (to (+ run-1 (if racing (* 8 gas-1) 0))))
+                                (move run-2 (to (+ run-2 (if racing (* 8 gas-2) 0))))))
     doc@'Drives both cars while racing, each as fast as its player sets.'))
 (canvas view-1 (x -4) (y -3) (width 8) (height 6)
     (rotate (- 90 (heading run-1))) (shift (centered run-1))

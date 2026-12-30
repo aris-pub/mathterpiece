@@ -43,7 +43,7 @@ from sphinx.domains.std import ProductionList
 from sphinx.util.docutils import SphinxDirective
 
 from mathterpiece import types
-from mathterpiece.build import BRAIID, BuildError, compiled, runtime
+from mathterpiece.build import BuildError, compiled, runtime
 from mathterpiece.middle.resolve import BUILTIN_FUNCTIONS, CONSTANTS, KEYWORDS
 from mathterpiece.middle.rewrite import BUILTIN_TYPES
 
@@ -584,7 +584,7 @@ class MtpcOf(SphinxDirective):
         return [para, code]
 
 
-PLACED_CONTROLS = ("slider", "button", "play", "stepper", "toggle")
+PLACED_CONTROLS = ("slider", "dial", "range-slider", "number-field", "text-field", "select", "multi-select", "button", "play", "stepper", "toggle")
 
 GRAMMAR = Path(__file__).parent.parent / "spec" / "mtp.lark"
 # A string in quotes, a regular expression between slashes, or a name of a rule or a token.
@@ -802,8 +802,6 @@ def setup(app: Sphinx):
     app.add_js_file("mathterpiece.js", type="module")
     app.add_js_file("mtp-terms.js", defer="defer")
     app.add_js_file("mtp-rules.js", defer="defer")
-    # The design system that draws the controls, as on the inventory page.
-    app.add_css_file(BRAIID)
     app.connect("builder-inited", copy_runtime)
     app.connect("builder-inited", write_pages)
     return {"version": "0.1", "parallel_read_safe": True}

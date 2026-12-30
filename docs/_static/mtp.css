@@ -135,7 +135,7 @@ pre.mtpc-whole {
   overflow: auto;
 }
 
-/* The look shared with mtp-lang.org: the Aris background, the Aris fonts and the BRAIID colors.
+/* The look shared with mtp-lang.org: the Aris background, the Aris fonts and the colors.
    The logo is a stand-in until the exported files replace it. */
 html[data-theme="light"] {
   --pst-color-background: #fafaf8;

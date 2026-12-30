@@ -8,7 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from mathterpiece import types
 from mathterpiece.fmt import INDENT, KEYWORDS, NAMED, NO_BODY, layout
+from mathterpiece.middle import resolve
+from mathterpiece.middle.rewrite import BUILTIN_TYPES
+from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.parse import parse
 
 ROOT = Path(__file__).parent.parent
@@ -16,7 +20,7 @@ FILES = sorted(
     [
         *ROOT.glob("examples/*.mtp"),
         *ROOT.glob("tests/shared/*.mtp"),
-        *ROOT.glob("stdlib-next/*.mtp"),
+        *ROOT.glob("mathterpiece/stdlib/*.mtp"),
     ]
 )
 
@@ -267,6 +271,28 @@ def test_the_table_is_the_emacs_modes():
     named = re.search(r"mtp-mode--named\s+'\((.*?)\)", el, re.S)
     assert named is not None
     assert set(re.findall(r'"([a-z-]+)"', named.group(1))) == NAMED
+
+
+def words(table):
+    """The words of one table of the Emacs mode, without its docstring."""
+    el = (ROOT / "editors/mtp-mode.el").read_text()
+    body = el.split(f"(defconst mtp-mode--{table}\n")[1].split("\n(def")[0]
+    return set(re.findall(r'"([a-z?0-9-]+)"', body.split('\n  "')[0]))
+
+
+def test_the_emacs_mode_has_every_head_and_named_argument_of_the_language():
+    named = {
+        name
+        for forms in SIGNATURES.values()
+        for form in forms
+        if form["page"] != "stdlib"
+        for name in form["named"]
+    }
+    heads, arguments = words("heads"), words("arguments")
+    # const, free and . have rules of their own in the mode.
+    assert set(resolve.KEYWORDS) - heads - arguments - {"const", "free", "."} == set()
+    assert named - heads - arguments == set()
+    assert {*types.SHAPES, *BUILTIN_TYPES} - heads - words("types") == set()
 
 
 def test_the_keyword_tables_are_the_emacs_modes(tmp_path):

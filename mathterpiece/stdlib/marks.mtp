@@ -42,7 +42,6 @@
       (line_ (from [left (* step (+ k (ceil (/ bottom step))))])
           (to [right (* step (+ k (ceil (/ bottom step))))])))))
 
-
 ; In screen pixels, so it keeps its size when the reader zooms, as a label does. A right angle is
 ; marked with a square, as geometry does.
 (motif angle-mark ((real from 0) (real to 90) ((real (>= 0)) r 22) (string label '')
@@ -60,7 +59,6 @@
     (exists-when corner (= (mod (- to from) 360) 90))
     (text_ label (pos (polar (+ r 12) (+ from (/ (mod (- to from) 360) 2)))) (fill (or? stroke ink))
         (stroke none) (halign 'middle') (valign 'middle'))))
-
 
 (motif measure ((point from [0 0]) (point to [1 0]) (string label '') (color|none stroke none))
   doc@'A length from one point to another, with a bar at each end and its label above.'

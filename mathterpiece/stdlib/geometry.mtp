@@ -68,7 +68,7 @@ none when an arm has no length or the two arms point in opposite directions.'
     (if (is w point)
         (rec (point from vertex)
              (point to (+ vertex (* (min u.mod v.mod) w))))
-        none)))
+      none)))
 
 (func circumcenter ((point p) (point q) (point r))
   doc@'The center of the circle through p, q and r, and none when the three lie on one line.'

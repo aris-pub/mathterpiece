@@ -25,6 +25,13 @@ describe("rule model-element", () => {
     expect(text("mtp-readout")).toBe("2");
   });
 
+  it("reads the .mtpc of a script element when an element before it has the same id", async () => {
+    const data = `<script type="application/json" id="data">${JSON.stringify(compile(TURN)).replaceAll("</", "<\\/")}</script>`;
+    document.body.innerHTML = `<div id="data"></div>${data}<mtp-model id="m" src="#data"></mtp-model><mtp-readout model="m" name="r"></mtp-readout>`;
+    await settle();
+    expect(text("mtp-readout")).toBe("2");
+  });
+
   it("fetches the .mtpc from its address, once", async () => {
     const fetched = vi.fn(async (_: string) => new Response(JSON.stringify(compile(TURN))));
     vi.stubGlobal("fetch", fetched);
@@ -54,6 +61,18 @@ describe("rule component-elements", () => {
     document.body.append(p);
     write("k", 7);
     expect(all("mtp-readout").map((e) => e.textContent)).toEqual(["7", "7"]);
+  });
+
+  // A page made by another tool may give the id of a model to an element of its own, such as a heading.
+  it("a copy finds its model when an element before it has the same id", () => {
+    document.body.innerHTML = '<section id="m: 1"><mtp-model id="m: 1"></mtp-model><mtp-readout model="m: 1" name="r"></mtp-readout></section>';
+    const model = el("mtp-model") as MtpModel;
+    model.doc = compile(TURN);
+    const rt = runtimeOf(model)!;
+    expect(text("mtp-readout")).toBe("2");
+    rt.write(rt.id("k"), null, 5);
+    pass(0.1);
+    expect(text("mtp-readout")).toBe("5");
   });
 });
 
@@ -260,17 +279,20 @@ describe("rules control-stylesheet and page-custom-properties", () => {
   it("one stylesheet for the controls, which reads the properties of the page", () => {
     open(TURN, "mtp-slider s", "mtp-slider s");
     expect(css().length).toBe(1);
-    const names = "surface-page surface-hover border-primary border-action radius-lg text-body text-subtle text-error primary-200 primary-300 primary-600 primary-700 gray-100 ring ring-color".split(" ");
-    expect(names.filter((n) => !css()[0]!.includes(`var(--${n}`))).toEqual([]);
-    const read = new Set([...css()[0]!.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]!).filter((n) => !n.startsWith("mtp-") && n.length > 1));
-    expect([...read].filter((n) => !names.includes(n))).toEqual([]);
+    const names = "rest active ink soft paper line hover-line hover press highlight focus error font size corner line-width".split(" ");
+    const read = new Set([...css()[0]!.matchAll(/var\(--mtp-control-([a-z-]+), /g)].map((m) => m[1]!));
+    expect([...read].sort()).toEqual([...names].sort());
+    // Every other name that the stylesheet reads is one that the runtime sets itself.
+    const others = [...css()[0]!.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]!).filter((n) => n.length > 1);
+    expect(others.filter((n) => !n.startsWith("mtp-"))).toEqual([]);
   });
 
   it("the colors of the controls, with the defaults of the rule", () => {
     open(TURN, "mtp-slider s");
-    expect(css()[0]).toMatch(/var\(--mtp-control-rest, *var\(--primary-700/);
-    expect(css()[0]).toMatch(/var\(--mtp-control-active, *var\(--primary-700/);
-    expect(css()[0]).toMatch(/var\(--mtp-control-rest, *var\(--primary-600/);
+    for (const state of ["rest", "active"]) {
+      expect(css()[0]).toContain(`var(--mtp-control-${state}, light-dark(#0361a1, #2ba1ea))`);
+      expect(css()[0]).toContain(`var(--mtp-control-${state}, light-dark(#027ac7, #1a8cd4))`);
+    }
   });
 
   it("a font takes the family, the style and the weight that the page sets", () => {

@@ -18,7 +18,7 @@
     "motif" "variant" "animation" "import" "let" "foreach" "exists-when" "name" "if" "when"
     "cond" "else" "and" "or" "or?" "fn" "rec" "type-of" "as" "is" "list-of"
     "color-of" "point-of" "collect" "modular" "move" "wait" "jump" "with-lag" "at-once"
-    "in-order" "int" "ratio" "real" "complex" "unit" "nonneg" "angle" "bool" "string" "color"
+    "in-order" "type-apply" "type-union" "type-intersect" "int" "ratio" "real" "complex" "unit" "nonneg" "angle" "bool" "string" "color"
     "point" "none" "list" "curve" "rand-seed" "var")
   "Heads of mtp's forms. Any of them may end in an underscore, as in (circle_ …).")
 

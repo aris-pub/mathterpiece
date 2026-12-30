@@ -110,6 +110,22 @@ describe("rule comes-into-view", () => {
   });
 });
 
+describe("rule before-ready", () => {
+  it("the mouse pointer shows that a shape can be dragged as soon as the canvas is ready, with no change after that", () => {
+    open(
+      "(real k 0) (scene s (circle c (x k)) (circle d (x 5))) (canvas v s (on-drag c (as p) (move k (to p.x))) (on-view (move k (to 1) (duration 1))))",
+      "mtp-canvas v",
+    );
+    const cursors = () => [...document.querySelectorAll<SVGElement>("mtp-canvas svg circle")].map((e) => e.style.cursor);
+    expect(cursors()).toEqual(["", ""]);
+    markSeen(el("mtp-canvas"));
+    pass(0.5);
+    expect(cursors()).toEqual(["", ""]);
+    pass(1);
+    expect([el("mtp-canvas").hasAttribute("data-mtp-ready"), ...cursors()]).toEqual([true, "pointer", ""]);
+  });
+});
+
 describe("rule page-ready", () => {
   it("while every view that has a copy on the page is ready", () => {
     open("(real k 0) (scene s (circle c (x k))) (canvas v s (on-view (move k (to 1) (duration 1)))) (readout r f'{k}') (canvas w s (on-view (jump k 2)))", "mtp-canvas v", "mtp-readout r");

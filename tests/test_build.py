@@ -3,6 +3,7 @@ compiling, writing the .mtpc, and writing the inventory page (mtp-4he1). The aut
 mtp build dial.mtp writes the folder build_dial/; the runtime is built with Node and pnpm. What
 the inventory shows is tested with the runtime (web/test/inventory.test.ts)."""
 
+import html
 import json
 import re
 import shutil
@@ -11,6 +12,7 @@ import urllib.request
 
 import pytest
 
+from mathterpiece.build import FONTS
 from mathterpiece.cli import main
 
 pytestmark = pytest.mark.skipif(shutil.which("pnpm") is None, reason="pnpm is not installed")
@@ -121,11 +123,9 @@ def test_the_opening_comment_becomes_paragraphs():
     assert about("(real k 1)") == []
 
 
-def test_the_page_loads_braiid_which_draws_the_controls(figure):
-    # BRAIID is RSM's design system; the controls read its tokens (web/src/controls-style.ts).
+def test_the_page_loads_nothing_but_the_default_fonts_of_figures(figure):
+    # The look of the controls is in the runtime (web/src/controls-style.ts).
     main(["build", str(figure)])
     page = (figure.parent / "build_dot" / "index.html").read_text()
-    assert (
-        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/aris-pub/rsm@main/braiid/braiid.css">'
-        in page
-    )
+    head = page.split("</head>")[0]
+    assert re.findall(r'(?:href|src)="([^"]*)"', head) == [html.escape(FONTS)]

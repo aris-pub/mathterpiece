@@ -38,10 +38,10 @@
 ; How each swatch's color is made, in the order the swatches are stacked.
 (list[string] left-mixes
     const@{'(mix yellow paper 0.7)' '(tint yellow 0.3)' '(mix blue paper 0.45)' '(mix green yellow 0.35)'}
-   )
+    )
 (list[string] right-mixes
     const@{'(shade green 0.25)' '(shade green 0.5)' '(tint red 0.45)' '(shade red 0.15)'}
-   )
+    )
 
 (scene view-scene (background paper)
   (real size 1.8 (>= 0.8) (<= 3))

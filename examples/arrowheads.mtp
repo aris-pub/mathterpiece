@@ -8,7 +8,6 @@
 (import house paper ink soft red green blue variable code)
 (import marks measure)
 
-
 ; The point at distance 1 in p's direction, or straight up for [0 0]: where a name sits past a tip.
 (func direction ((point p))
   (let ((n (dist [0 0] p)))

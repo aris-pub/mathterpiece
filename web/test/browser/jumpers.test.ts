@@ -23,7 +23,7 @@ async function open(tag: string, v: Entry, c: Entry): Promise<MtpModel> {
   return model;
 }
 
-// Tokens that BRAIID would set, so that the colors that a control is drawn in can be told apart.
+// Values for the look, so that the colors that a control is drawn in can be told apart.
 const ACTIVE = "rgb(0, 0, 200)";
 const SUBTLE = "rgb(100, 100, 100)";
 const HILITE = "rgb(186, 227, 253)";
@@ -31,8 +31,8 @@ function tokens(): void {
   const root = document.documentElement.style;
   root.setProperty("--mtp-control-rest", ACTIVE);
   root.setProperty("--mtp-control-active", ACTIVE);
-  root.setProperty("--text-subtle", SUBTLE);
-  root.setProperty("--primary-200", HILITE);
+  root.setProperty("--mtp-control-soft", SUBTLE);
+  root.setProperty("--mtp-control-highlight", HILITE);
 }
 
 const box = (el: Element) => el.getBoundingClientRect();

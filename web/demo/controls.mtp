@@ -20,11 +20,11 @@
   (text label f'{heading:.0f}°' (pos [0 -1]) (halign 'middle') (face label-font)))
 (slider turn heading (from 0) (to 360) (label 'angle'))
 (button grow
-  (in-order (move size (to 3) (duration 1) (ease cubic-in-out))
-    (move size (to 1) (duration 1)))
-  (label 'grow the square'))
+    (in-order (move size (to 3) (duration 1) (ease cubic-in-out))
+      (move size (to 1) (duration 1)))
+    (label 'grow the square'))
 (play spin (in-order (defaults (duration 2)) (move heading (to 360)) (move heading (to 0)))
-  (label 'spin') (buttons true))
+    (label 'spin') (buttons true))
 (toggle show show-angle (label 'show the angle'))
 (readout r f'angle = {heading:.1f}°')
 ; The label fades in and out over half a second.

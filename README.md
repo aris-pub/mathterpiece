@@ -21,7 +21,7 @@ as a circle with a negative radius, does not compile.
   screen readers, so you do not build them again for each figure.
 - Every figure uses the same sliders, buttons and gestures, so readers learn them once. A page
   can restyle them with CSS.
-- The source of a figure is a few dozen lines with the mathematics in them, short enough to
+- The source of a figure is a few dozen lines, short enough to
   review and to compare between versions.
 - A figure is saved as data (the `.mtpc` file), separate from the runtime that draws it. When the
   runtime improves, every published figure gets the improvement, and the file keeps working when
@@ -36,7 +36,7 @@ uv tool install mathterpiece     # the compiler, which gives you the mtp command
 A page loads the runtime from npm, through jsDelivr:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/mathterpiece@0.1.0/dist/mathterpiece.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/mathterpiece@0.2.0/dist/mathterpiece.js"></script>
 ```
 
 The [quickstart](https://docs.mtp-lang.org/quickstart.html) walks through a first figure.
@@ -73,8 +73,8 @@ uv run mtp fmt dial.mtp                # indents the file as the Emacs mode does
 ```
 
 `mtp build` also writes an inventory page that shows every component of the figure live, next to
-the line of HTML that places it on a page. `mtp build` and `mtp serve` need Node and pnpm, because
-they build the runtime too.
+the line of HTML that places it on a page. In the repository, `mtp build` and `mtp serve` need Node
+and pnpm, because they build the runtime too. The installed package has the runtime in it.
 
 ## Put a live figure on a page
 
@@ -108,7 +108,10 @@ just check       # lint, type checks and both test suites
 
 ## Layout
 
-- `mathterpiece/`: the compiler (`parse.py`, `compiler.py`, `mtpc.py`) and the `mtp` command.
+- `mathterpiece/`: the parser (`parse.py`), the compiler (`middle/`) and the `mtp` command
+  (`cli.py`).
+- `mathterpiece/stdlib/`: the standard library, eight `.mtp` files that a source can import, as in
+  `(import math)`.
 - `web/src/`: the runtime, which plays a `.mtpc` and defines the page's elements.
 - `docs/`: the language and the file format, and `docs/figure-guidelines.md`, the rules every
   figure here follows (phones and touch first).
@@ -129,4 +132,5 @@ just check       # lint, type checks and both test suites
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The runtime holds the font Source Sans 3 by Adobe, which is under the
+SIL Open Font License 1.1.

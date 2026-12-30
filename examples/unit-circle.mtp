@@ -8,7 +8,6 @@
 ; Math variables (variable) and the numbers that change (number) take the house fonts.
 (import house paper ink red green yellow blue variable number)
 
-
 ; Font sizes and stroke widths are in screen pixels.
 ; Headings: the page's font, heavier.
 (font heading (weight 600) (size 24))
@@ -129,11 +128,11 @@
 (animation appear ((shape s))
   doc@'s fades in.'
   (at-once (move s.drawn (to 1) (duration 0))
-           (move s.opacity (from 0) (duration 0.4) (ease cubic-in-out))))
+    (move s.opacity (from 0) (duration 0.4) (ease cubic-in-out))))
 (animation vanish ((shape s))
   doc@'s fades out.'
   (in-order (move s.opacity (to 0) (duration 0.4) (ease cubic-in-out))
-            (move s.drawn (to 0) (duration 0))))
+    (move s.drawn (to 0) (duration 0))))
 
 ; Drawn in this order: the point last, on top, so the pointer always reaches it.
 (canvas figure (pan true) (zoom 1 10) (x -2.1) (y -1.35) (width 3.6) (height 2.7)

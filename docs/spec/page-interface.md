@@ -170,11 +170,32 @@ them as attributes. No script of the page can read them or write to them
 This rule exists so that one stylesheet of a page sets the look of every control.
 
 ```{rule} control-stylesheet
-The runtime adds one stylesheet for the controls to the page, once. That stylesheet reads these CSS
-custom properties, which the page sets with a stylesheet of its own: `--surface-page`,
-`--surface-hover`, `--border-primary`, `--border-action`, `--radius-lg`, `--text-body`,
-`--text-subtle`, `--text-error`, `--primary-200`, `--primary-300`, `--primary-600`,
-`--primary-700`, `--gray-100`, `--ring` and `--ring-color`.
+The runtime adds one stylesheet for the controls to the page, once. That stylesheet holds the default
+look of every control, and needs no other stylesheet and no file. It declares the font `mtp controls`,
+which has the Latin letters of Source Sans 3 in the weights from 400 to 700. It reads these CSS custom properties, and uses
+the default of each one that the page does not set:
+
+| Property | What it sets | Default on a light page | Default on a dark page |
+|---|---|---|---|
+| `--mtp-control-rest` | the color of a control at rest | `#0361a1` | `#2ba1ea` |
+| `--mtp-control-active` | the color of a control in use | `#0361a1` | `#2ba1ea` |
+| `--mtp-control-ink` | text | `#3c4952` | `#ced6dc` |
+| `--mtp-control-soft` | ticks, counts and placeholders | `#6e787f` | `#788188` |
+| `--mtp-control-paper` | the inside of buttons and boxes | `#ffffff` | `#13181b` |
+| `--mtp-control-line` | tracks and outlines | `#dae1e5` | `#475662` |
+| `--mtp-control-hover-line` | outlines under the pointer | `#7dcdfc` | `#0f5586` |
+| `--mtp-control-hover` | the inside of a button under the pointer | `#f5f7f8` | `#2a3740` |
+| `--mtp-control-press` | the inside of a button while pressed | `#edf0f2` | `#2a3740` |
+| `--mtp-control-highlight` | the inside of what is chosen | `#bae3fd` | `#0d446d` |
+| `--mtp-control-focus` | the ring around what has the focus | `#0e9ae9` | `#1577ba` |
+| `--mtp-control-error` | the outline of a field whose text is refused | `#ef4444` | `#b61c1c` |
+| `--mtp-control-font` | the font | `"mtp controls", "Source Sans 3", system-ui, sans-serif` | the same |
+| `--mtp-control-size` | the size of the text | `0.875rem` | the same |
+| `--mtp-control-corner` | the radius of the corners of buttons and boxes | `0.5rem` | the same |
+| `--mtp-control-line-width` | the width of outlines | `1px` | the same |
+
+A dark page is one whose CSS `color-scheme` is dark where the control is. For a toggle, the default of
+the first two is `#027ac7` on a light page and `#1a8cd4` on a dark one.
 ```
 
 This rule exists to name the CSS custom properties through which a page sets the colors of the
@@ -186,8 +207,8 @@ the element inherits:
 
 - `--mtp-control-rest` and `--mtp-control-active`, two CSS colors: the color of every control at
   rest, and its color while the reader presses it, holds it or moves the focus to it from the
-  keyboard, or while a play or a stepper plays. Both are the color `--primary-700`, or
-  `--primary-600` for a toggle, on a page that sets neither.
+  keyboard, or while a play or a stepper plays. {numref}`control-stylesheet` lists their defaults and
+  the other properties of the controls.
 - `--mtp-N-family`, `--mtp-N-style` and `--mtp-N-weight`, for each font whose name is N. Each dot of
   a {term}`qualified name` is written `-` in N, and a name declared in another file has the name of
   that file first. The runtime draws with the declared value of each of the three that the page

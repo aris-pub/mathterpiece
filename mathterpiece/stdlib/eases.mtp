@@ -9,7 +9,6 @@
 ; half's progress stays from 0 to 1.) A move with no ease moves in a straight line; linear is
 ; here to say so where an ease around the move would give it another.
 
-
 (func linear ((unit t))
   doc@'Moves in a straight line: t itself.'
   t)

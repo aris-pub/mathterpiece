@@ -4,14 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>mathterpiece figures</title>
-    <!-- BRAIID, which draws the controls, in a layer of its own: its tokens reach the controls,
-         and this page's own rules still win over its look. Added by a script so that Vite does
-         not try to inline it. -->
-    <script>
-      document.head.prepend(Object.assign(document.createElement("style"), {
-        textContent: '@import url("https://cdn.jsdelivr.net/gh/aris-pub/rsm@main/braiid/braiid.css") layer(braiid);',
-      }));
-    </script>
+    <!-- The default fonts of figures (mathterpiece/stdlib/style.mtp). -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap" />
     <style>
       /* The page's own look, kept in tokens so the dark page can change them. A figure's look is
          its own, its dark colors included: only the token overrides further down restyle it. */
@@ -23,7 +17,6 @@
         --panel: #f3f1ec;
         --accent: #2f5d8a;
         color-scheme: light;
-        /* BRAIID sets the root size by the screen's width; this page keeps its own. */
         font-size: 16px;
       }
       * { box-sizing: border-box; }
@@ -174,12 +167,6 @@
       :root.dark {
         --page-bg: #14161c; --page-fg: #e8e4d8; --muted: #a3a9b5; --rule: #2c3039; --panel: #1b1e25;
         --accent: #8db7e0; color-scheme: dark;
-      }
-      :root {
-        /* The examples' fonts are the document's: BRAIID's content font, and its mono. */
-        --mtp-house-variable-family: var(--font-body);
-        --mtp-house-number-family: var(--font-mono);
-        --mtp-house-code-family: var(--font-mono);
       }
       /* A page restyling a figure's type tokens, also only with CSS. */
       :root.fonts {

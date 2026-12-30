@@ -82,11 +82,11 @@
 (animation appear ((shape s))
   doc@'s fades in.'
   (at-once (move s.drawn (to 1) (duration 0))
-           (move s.opacity (from 0) (duration 0.4) (ease cubic-in-out))))
+    (move s.opacity (from 0) (duration 0.4) (ease cubic-in-out))))
 (animation vanish ((shape s))
   doc@'s fades out.'
   (in-order (move s.opacity (to 0) (duration 0.4) (ease cubic-in-out))
-            (move s.drawn (to 0) (duration 0))))
+    (move s.drawn (to 0) (duration 0))))
 
 ; The view box shows the whole disc; panning and zooming are on by default.
 (canvas figure (pan true) (zoom 1 10) (x -86) (y -98) (width 172) (height 184)

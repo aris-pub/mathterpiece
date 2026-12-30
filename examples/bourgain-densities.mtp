@@ -10,7 +10,7 @@
 
 (import house paper ink soft green)
 
-; BRAIID's grays: the tracks under the charts are gray-300, the grid lines gray-100, and one
+; The default grays: the tracks under the charts are gray-300, the grid lines gray-100, and one
 ; density gray-700 (gray-500's light value in dark, as bright as the green beside it).
 (color rule (light-dark #'#c2ccd3' #'#475662'))
 (color grid (light-dark #'#edf0f2' #'#2a3740'))
@@ -264,7 +264,7 @@
 ; old number to the new one, with the density gliding to the new level's best (step 2) or set
 ; to it at once (step 3).
 (animation levels-glide (((int (>= 2) (<= 10)) to-L 10) ((int (>= 2) (<= 10)) from-L 10)
-                      (real t-from 1) (real t-to 1))
+                         (real t-from 1) (real t-to 1))
   doc@'Step 2 changes the levels: the bars blend to the new number while the density glides.'
   (at-once (defaults (duration 0)) (move L (to to-L)) (move Lp (to from-L)) (move g (to 0)))
   (at-once (defaults (duration 0.9625) (ease quad))
@@ -317,19 +317,19 @@
     (in-order (in-order (one-density) (wait 8))
       (in-order (floor-rises) (wait 8))
       (in-order (all-densities) (to-explore-from-all)))
-  (label 'tour') (buttons true) (labels 'One density' 'The floor rises with n' 'All densities')
+    (label 'tour') (buttons true) (labels 'One density' 'The floor rises with n' 'All densities')
   doc@'Plays the tour: one density, the floor rising with n, then all densities.')
 
 (button explore (to-explore) (label 'Explore')
   doc@'Skips to Explore, the end of the tour.')
 (button single-density
     (at-once (defaults (duration 0)) (move mix (to 0)) (move exploring (to true))
-                 (move floor (to false)) (move g (to 1)))
+      (move floor (to false)) (move g (to 1)))
     (label 'one')
   doc@'Shows one density.')
 (button all-of-them
     (at-once (defaults (duration 0)) (move mix (to 1)) (move exploring (to true))
-                 (move floor (to false)) (move g (to 1)))
+      (move floor (to false)) (move g (to 1)))
     (label 'all')
   doc@'Shows all densities together.')
 

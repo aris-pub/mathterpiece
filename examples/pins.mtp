@@ -6,7 +6,6 @@
 
 (import house paper ink soft red green blue number)
 
-
 ; The label grows away from the stem's end on whichever side that is.
 (motif pin ((string label '') (color tint) (real toward 90))
   doc@'A dot, and a stem and a label pointing out at the angle toward, all in pixels.'

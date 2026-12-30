@@ -19,6 +19,6 @@
   doc@'s grows to size and back, once, to draw the eye to it.'
   (in-order
     (at-once (move s.scale-x (to size) (duration (/ duration 2)))
-             (move s.scale-y (to size) (duration (/ duration 2))))
+      (move s.scale-y (to size) (duration (/ duration 2))))
     (at-once (move s.scale-x (to 1) (duration (/ duration 2)))
-             (move s.scale-y (to 1) (duration (/ duration 2))))))
+      (move s.scale-y (to 1) (duration (/ duration 2))))))

@@ -1,8 +1,8 @@
 {
   "name": "mathterpiece",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A language for math you can touch: the web runtime that draws Mathterpiece figures as SVG inside web components.",
-  "license": "MIT",
+  "license": "(MIT AND OFL-1.1)",
   "type": "module",
   "homepage": "https://mtp-lang.org",
   "repository": {

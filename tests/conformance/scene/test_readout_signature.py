@@ -4,6 +4,7 @@ from mathterpiece.errors import CompileError
 from mathterpiece.middle.compile import prove_forms
 from mathterpiece.parse import parse
 
+from ..live import live
 from ._shared import accepted, compile_error, mtpc, obj, pytest, rule
 
 
@@ -36,3 +37,13 @@ class TestReadoutSignature:
         e = refused("(readout r 'hi' (label 'the value'))")
         assert "readout-signature" in e.rules
         assert "no argument 'label'" in str(e)
+
+    def test_the_value_may_be_a_let(self):
+        # The let of the value is an expression, and a let after it holds listeners.
+        page = live(
+            "(int k 1) (button b (jump k 7))"
+            " (readout r (let ((a (* 2 k))) f'a is {a}') (let ((n 5)) (on-live (jump k n))))"
+        )
+        assert page.text("r") == "a is 2"
+        page.press("b")
+        assert page.text("r") == "a is 14"

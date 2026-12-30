@@ -1,0 +1,20 @@
+/* The figure goes below its source, so that no line of the source is cut off. */
+.mtp-example-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mtp-example .highlight {
+  height: auto;
+}
+.mtp-example div[class*="highlight-"],
+.mtp-example .highlight pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.mtp-live {
+  border-top: 1px solid var(--pst-color-border);
+}
+/* The examples of the docs have no numbers, so this strip is empty. */
+.mtp-example-head:empty {
+  display: none;
+}

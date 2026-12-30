@@ -117,6 +117,19 @@ the thumb of a dial wraps: it passes from the upper end of the interval to the l
 `(slider size k (from 0) (to 1) (step 0))` is a compile error, and so is `(step q)` for a variable
 declared `(real q 0.1)`, which a writer may set to 0.
 
+This rule exists so that the number in the middle of a dial fits inside its ring.
+
+```{rule} dial-value
+A dial shows the value of its target in the middle of its ring: an int in digits, and a real rounded
+to a number of decimals that depends on the length L of the interval of the modular type of the
+target ({numref}`modular-types`). There are 3 decimals while L is below 10, 2 from 10 on, 1 from 100
+on, and none from 1000 on. A value that rounds to the upper end of the interval is shown as the lower
+end. The target itself holds the value that is not rounded.
+```
+
+So a dial of an angle shows `102.7` while the angle is 102.6526, and `0.0` while it is 359.99. A dial
+of a `(modular real 0 1)` shows `0.283` while its target holds 0.28274.
+
 This rule exists to fix how the reader moves a thumb, and what the control then writes.
 
 ```{rule} thumb-moves

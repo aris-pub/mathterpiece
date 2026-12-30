@@ -10,8 +10,8 @@
   (foreach k n
     (line_ (from (spot k)) (to (spot (* m k)))
            ; what the figure looks like
-           (stroke (mix #'crimson' #'royalblue' (min 1 (/ k n))))
-           (stroke-opacity 0.5))))
+           (stroke (mix #'e8304f' #'dodgerblue' (min 1 (/ k n))))
+           (stroke-opacity 0.65))))
 
 ; what it does: the play moves m, and the reader moves n
 (canvas v chords)

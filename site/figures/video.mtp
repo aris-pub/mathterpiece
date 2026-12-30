@@ -8,7 +8,7 @@
   (circle rim (r 1) (fill none) (stroke #'gray'))
   (foreach k n
     (line_ (from (spot k)) (to (spot (* m k)))
-           (stroke (mix #'crimson' #'royalblue' (min 1 (/ k n))))
+           (stroke (mix #'e8304f' #'royalblue' (min 1 (/ k n))))
            (stroke-opacity 0.5))))
 (canvas v chords)
 (play film

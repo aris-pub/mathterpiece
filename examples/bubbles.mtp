@@ -75,9 +75,9 @@
 ; 0 and does not change.
 (button bring-back
     (at-once (defaults (duration 0.5) (ease cubic-out))
-        (foreach b bubbles.members
-          (move b.popped (to false) (duration 0))
-          (move b.burst (to 0))))
+      (foreach b bubbles.members
+        (move b.popped (to false) (duration 0))
+        (move b.burst (to 0))))
     (label 'bring the bubbles back'))
 
 (button new-bubbles (dice-roll) (label 'new bubbles')

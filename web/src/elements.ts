@@ -5,6 +5,7 @@ import { CONTROLS_CSS } from "./controls-style.ts";
 import { placeTicks } from "./ticks.ts";
 import { type How, Scheduler } from "./animate.ts";
 import { type Ref, type Transform, apply, equal, invert } from "./builtins.ts";
+import { byId } from "./by-id.ts";
 import { Listeners, heardIn, holds, pointerNames } from "./click.ts";
 import { Lifecycle } from "./lifecycle.ts";
 import { SPEC_VERSION, type Obj, type Target, type Type, load } from "./doc.ts";
@@ -109,7 +110,7 @@ export class MtpModel extends HTMLElement {
    * page: Markdown converters keep such a block intact only where it stands on its own. */
   private inline(id: string): void {
     if (loaded.has(this) || this.error) return;
-    const block = document.getElementById(id);
+    const block = byId("script", id);
     if (!(block instanceof HTMLScriptElement)) {
       this.fail(`the page has no script with the id ${id} to read the compiled model from`);
       return;
@@ -319,7 +320,7 @@ abstract class MtpPart extends HTMLElement {
 
   protected model(): MtpModel | null {
     const id = this.getAttribute("model");
-    const el = id ? document.getElementById(id) : null;
+    const el = id ? byId("mtp-model", id) : null;
     return el instanceof MtpModel ? el : null;
   }
 
@@ -629,6 +630,7 @@ export class MtpCanvas extends MtpPart {
     const [lo, hi] = rt.objects[canvas]!.zoom!;
     const allows = (attr: "pan" | "zoom") => hears() && (attr === "zoom" ? lo < hi : rt.value(canvas, "pan") === true);
     let wasQuiet = !this.awake;
+    let heard = hears();
     // A canvas with no view box of its own shows the box of its shapes as this copy first draws
     // them, and keeps it (the author, 2026-11-16). A text's size in the scene follows the copy's
     // width on screen, so the box is worked out again once, the first time the copy has a width:
@@ -642,9 +644,11 @@ export class MtpCanvas extends MtpPart {
       const quiet = !this.awake;
       // Back to quiet, the reader can no longer undo a pan or zoom, so the canvas drops it.
       if (quiet && !wasQuiet) Object.assign(look, { scale: 1, dx: 0, dy: 0 });
-      // Going live or back changes what its listeners hear, so what can be dragged or clicked.
-      const moded = quiet !== wasQuiet;
+      // Going live or back, and becoming ready, change what its listeners hear, so what can be
+      // dragged or clicked.
+      const moded = quiet !== wasQuiet || hears() !== heard;
       wasQuiet = quiet;
+      heard = hears();
       // Elsewhere a finger on the canvas scrolls the page.
       const action = allows("pan") || allows("zoom") || pointer.onCanvas ? "none" : "";
       if (svg.style.touchAction !== action) svg.style.touchAction = action;
@@ -2200,6 +2204,14 @@ export class MtpDial extends MtpPart {
     wrap.append(label.span, face);
     this.replaceChildren(wrap);
 
+    // Fewer decimals the longer the interval is, so that the number fits inside the ring (rule
+    // dial-value).
+    const decimals = 3 - [10, 100, 1000].filter((n) => hi - lo >= n).length;
+    const written = (v: Exact): string => {
+      if (int) return shownNumber(rt, type, v);
+      const text = show(v, "real", `.${decimals}f`);
+      return Number(text) >= hi ? show(lo, "real", `.${decimals}f`) : text;
+    };
     // The target's value, or null while its containers hold different values.
     const shown = (): Exact | null => sharedNumber(rt, target, lo);
     // A dial that shows no value steps from the start of the ring, as a slider does.
@@ -2214,7 +2226,7 @@ export class MtpDial extends MtpPart {
       thumb.style.left = `${50 + x}%`;
       thumb.style.top = `${50 + y}%`;
       arc.setAttribute("d", v !== null && f > 0 ? `M 0 ${-RING_R} A ${RING_R} ${RING_R} 0 ${f > 0.5 ? 1 : 0} 1 ${x} ${y}` : "");
-      const text = v === null ? "" : shownNumber(rt, type, v);
+      const text = v === null ? "" : written(v);
       value.textContent = text;
       const on = usable(rt, id);
       setThumb(thumb, v, lo, hi, text, on);

@@ -127,3 +127,20 @@ package: build-web
     uv build
     cp LICENSE web/LICENSE
     cd web && npm pack
+
+# publish the version in pyproject.toml to PyPI and npm: push its tag, and GitHub builds, tests and publishes both packages (.github/workflows/publish.yml). just publish check stops before the tag
+publish mode="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    stop() { echo "not published: $1" >&2; exit 1; }
+    version=$(uv version --short)
+    npm_version=$(node -p "require('./web/package.json').version")
+    [ "$version" = "$npm_version" ] || stop "pyproject.toml has version $version, and web/package.json has $npm_version"
+    [ -z "$(git status --porcelain)" ] || stop "there are changes that are not committed"
+    git fetch --quiet origin
+    git merge-base --is-ancestor HEAD origin/main || stop "this commit is not in main on GitHub yet"
+    [ -z "$(git ls-remote --tags origin "v$version")" ] || stop "version $version already has a tag on GitHub: give both packages a new version"
+    if [ "{{mode}}" = check ]; then echo "version $version is ready to publish"; exit 0; fi
+    git tag "v$version"
+    git push --quiet origin "v$version"
+    echo "GitHub publishes version $version now: https://github.com/aris-pub/mathterpiece/actions/workflows/publish.yml"
