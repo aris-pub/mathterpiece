@@ -455,6 +455,66 @@ describe("the width that sizes in screen pixels follow", () => {
   });
 });
 
+// The browser draws the whole view box inside the SVG, so one side of the SVG can be too long for it
+// (mtp-kwy2.2).
+describe("sizes in screen pixels in an SVG that the page gives another shape", () => {
+  // The canvas is 15 units high, so it has 5 pixels a unit when it is 75 pixels high.
+  const AT_75 = AT_300.map((n) => n * 2);
+
+  it.each([
+    ["height: 75px", AT_75],
+    ["max-height: 75px", AT_75],
+    ["height: 75px; border: 5px solid; padding: 10px", AT_75],
+    ["height: 75px; border: 5px solid; padding: 10px; box-sizing: border-box", AT_300.map((n) => (n * 150) / 45)],
+    ["height: 75px; transform: rotate(30deg) scale(2)", AT_75],
+    ["height: 75px; zoom: 2", AT_75],
+  ])("are right with %s", async (svgCss, want) => {
+    near(sizes((await sized("", "", svgCss)).svg), want);
+  });
+
+  it("draw a text at its size", async () => {
+    const plain = (await sized("")).svg.querySelector("text")!.getBoundingClientRect();
+    const text = (await sized("", "", "height: 75px")).svg.querySelector("text")!.getBoundingClientRect();
+    expect(text.width).toBeCloseTo(plain.width, 0);
+    expect(Math.abs(text.height - plain.height)).toBeLessThan(1);
+  });
+
+  it("follow the height when the page changes it", async () => {
+    const { svg } = await sized("");
+    svg.style.height = "75px";
+    await frames();
+    near(sizes(svg), AT_75);
+    svg.style.height = "";
+    await frames();
+    near(sizes(svg), AT_300);
+  });
+
+  it("follow the zoom of the reader", async () => {
+    const { svg } = await sized("", "", "height: 75px");
+    wheel(svg, 2);
+    near(sizes(svg), AT_300);
+  });
+
+  it("follow the view box when a write changes its shape", async () => {
+    const { model, svg } = await sized("", "", "height: 150px", "turned", "tall");
+    near(sizes(svg), AT_300);
+    const rt = runtimeOf(model)!;
+    rt.write(rt.id("h"), null, 30);
+    near(sizes(svg), AT_75);
+    rt.write(rt.id("h"), null, 5);
+    near(sizes(svg), AT_300);
+  });
+
+  it("put a shape in a group with a fixed size under the pointer", async () => {
+    const { svg } = await sized("", "", "height: 75px", "scaled");
+    const disk = () => svg.querySelector("[data-mtp-fixed-size] circle")!;
+    const [x, y] = center(disk());
+    press(disk(), [x + 3, y + 2], svg, [0, 0]);
+    await frames();
+    near(center(disk()), [x + 3, y + 2], 1);
+  });
+});
+
 describe("a write on a turned canvas", () => {
   it("draws without measuring the page", async () => {
     const { model, svg } = await sized("transform: rotate(30deg)");

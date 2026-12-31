@@ -61,14 +61,14 @@ const EMPTY = 20;
 /**
  * The box [x, y, width, height], in the scene's own coordinates, that a copy of a canvas with no
  * view box of its own shows: the box around the shapes that its items give now, with a margin.
- * svg is the copy drawn with the box drawnWith, and width its layoutWidth. A text's size on
+ * svg is the copy drawn with the box that this gives without svg. A text's size on
  * screen is fixed, so its size in the scene follows the box: the box is the smallest that holds
  * each text as the copy draws it with that box. Without svg, or when no box holds them, as when a
  * text is wider than the copy, each text counts by its position.
  */
-export function fitBox(rt: Runtime, canvas: number, svg?: SVGSVGElement, width = 0, drawnWith?: number[]): number[] {
+export function fitBox(rt: Runtime, canvas: number, svg?: SVGSVGElement): number[] {
   const ids = rt.objects[canvas]!.items!.flatMap((e) => shapesOf(rt.evaluate(e)));
-  const texts = svg && width > 0 && drawnWith ? drawnTexts(svg) : new Map<number, TextDrawn>();
+  const texts = svg ? drawnTexts(svg) : new Map<number, TextDrawn>();
   // The box with each text grown about its position by a share of its size as drawn.
   const grown = (by: number) =>
     framed(
@@ -78,19 +78,39 @@ export function fitBox(rt: Runtime, canvas: number, svg?: SVGSVGElement, width =
       }),
     );
   const positions = grown(0);
-  if (texts.size === 0) return positions;
-  // The scale of a box in units a pixel, as draw works it out, against the scale of the drawing.
-  const scaleOf = (box: number[]) => viewOf(rt, canvas, box).box[2]! / width;
-  const drawn = scaleOf(drawnWith!);
-  // Each round draws the texts at the scale of the last box, which can only grow the box, so the
-  // rounds climb to the smallest box that holds them, if there is one.
-  let by = 0;
-  let box = positions;
-  for (let round = 0; round < 200; round++) {
-    const next = scaleOf(box) / drawn;
-    if (Math.abs(next - by) <= 1e-9 * next) return box;
-    by = next;
-    box = grown(by);
+  if (!svg || texts.size === 0) return positions;
+  const viewBox = (box: number[]) => viewOf(rt, canvas, box).box;
+  const laidOut = (box: number[]): Size => {
+    svg.setAttribute("viewBox", viewBox(box).join(" "));
+    return layoutSize(svg);
+  };
+  const first = laidOut(positions);
+  const drawn = unitsIn(viewBox(positions), first);
+  // The smallest box that holds the texts in an SVG of a size, if there is one: each round draws the
+  // texts at the scale of the last box, which can only grow the box.
+  const holding = (size: Size): number[] | null => {
+    let by = 0;
+    let box = positions;
+    for (let round = 0; round < 200; round++) {
+      const next = unitsIn(viewBox(box), size) / drawn;
+      if (Math.abs(next - by) <= 1e-9 * next) return box;
+      by = next;
+      box = grown(by);
+    }
+    return null;
+  };
+  // The CSS of the page can make a side of the SVG follow the shape of the view box. A side that
+  // changes with another box is such a side, and does not limit the box.
+  const second = laidOut(grown(1));
+  const follows = first.map((n, k) => Math.abs(n - second[k]!) > 0.1);
+  let size = follows[0] && follows[1] ? second : (first.map((n, k) => (follows[k] ? Infinity : n)) as Size);
+  for (let round = 0; round < 4; round++) {
+    const box = holding(size);
+    if (!box) return positions;
+    // A side can follow the view box up to a limit, such as a max-height, so the box is tried.
+    const got = laidOut(box);
+    if (Math.abs(unitsIn(viewBox(box), got) / unitsIn(viewBox(box), size) - 1) < 1e-3) return box;
+    size = got;
   }
   return positions;
 }
@@ -193,9 +213,12 @@ function node(tag: string, attrs: Record<string, unknown> = {}): Drawn {
 export class DrawMemo {
   shapes = new Map<number, { at: number; drawn: Drawn[] }>();
   units = Number.NaN;
-  /** The SVG's width (layoutWidth), when its canvas follows it as it changes: asking the page for it
+  /** The SVG's size (layoutSize), when its canvas follows it as it changes: asking the page for it
    * while drawing would make the browser lay the page out first. */
-  width: number | null = null;
+  size: Size | null = null;
+  /** The width over the height of the canvas's box when the size was measured. A box of another shape
+   * can change the size. */
+  aspect = Number.NaN;
 }
 
 /**
@@ -262,7 +285,9 @@ export function draw(
   );
   background(rt, shapes.flatMap((ids) => ids.map(([id]) => id)), out);
   const top = node("g", { transform: matrix(toUser) });
-  const unitsPerPx = unitsPerPxOf(out, box, memo?.width ?? undefined);
+  const aspect = authors[2]! / authors[3]!;
+  if (memo?.size && memo.aspect !== aspect) Object.assign(memo, { size: layoutSize(out), aspect });
+  const unitsPerPx = unitsPerPxOf(out, box, memo?.size ?? undefined);
   if (memo && memo.units !== unitsPerPx) {
     memo.shapes.clear();
     memo.units = unitsPerPx;
@@ -294,29 +319,43 @@ export function shapesOf(v: unknown): number[] {
   return [];
 }
 
-// Until the SVG is on the page its width is 0; a canvas redraws once it has one.
+/** How many units of a view box one pixel is in an SVG of a size. The browser draws the whole view box
+ * inside the SVG, so the side with less room for it decides. Until the SVG is on the page it has no
+ * size; a canvas redraws once it has one. */
+export function unitsIn(box: number[], [width, height]: Size): number {
+  if (width === 0 || height === 0) return box[2]! / 640;
+  const across = box[2]! / width;
+  // A browser rounds a height that follows the width, to a 60th of a pixel or finer.
+  return box[3]! / (height + 1 / 32) > across ? box[3]! / height : across;
+}
+
 // A CSS length on a shape inside the SVG is in the view box's units, so a style sized in screen
 // pixels multiplies by --mtp-unit, the units a pixel.
-function unitsPerPxOf(svg: SVGSVGElement, box: number[], width?: number): number {
-  const units = box[2]! / ((width ?? layoutWidth(svg)) || 640);
+function unitsPerPxOf(svg: SVGSVGElement, box: number[], size?: Size): number {
+  const units = unitsIn(box, size ?? layoutSize(svg));
   if (svg.style.getPropertyValue("--mtp-unit") !== String(units)) svg.style.setProperty("--mtp-unit", String(units));
   return units;
 }
 
+/** A width and a height. */
+export type Size = [number, number];
+
 /**
- * The width of an SVG as the page lays it out: that of its content box, in CSS pixels before the
+ * The size of an SVG as the page lays it out: that of its content box, in CSS pixels before the
  * transforms and the zoom that the page puts on it, so that a page that scales a canvas scales
- * everything in it (docs/spec/scene.md, rule coordinates). 0 while the page does not show the SVG.
+ * everything in it (docs/spec/scene.md, rule coordinates). [0, 0] while the page does not show the SVG.
  */
-export function layoutWidth(svg: SVGSVGElement): number {
-  // The computed width of a hidden SVG is the one that its style asks for. The width of its client box
+export function layoutSize(svg: SVGSVGElement): Size {
+  // The computed size of a hidden SVG is the one that its style asks for. The width of its client box
   // is 0 then, but is otherwise rounded, and holds the padding.
-  if (!svg.clientWidth) return 0;
+  if (!svg.clientWidth) return [0, 0];
   const css = getComputedStyle(svg);
-  const width = Number.parseFloat(css.width);
-  if (css.boxSizing !== "border-box") return width;
-  const edges = [css.borderLeftWidth, css.borderRightWidth, css.paddingLeft, css.paddingRight];
-  return width - edges.reduce((sum, edge) => sum + Number.parseFloat(edge), 0);
+  const inner = (size: string, ...edges: string[]) =>
+    Number.parseFloat(size) - (css.boxSizing === "border-box" ? edges.reduce((sum, edge) => sum + Number.parseFloat(edge), 0) : 0);
+  return [
+    inner(css.width, css.borderLeftWidth, css.borderRightWidth, css.paddingLeft, css.paddingRight),
+    inner(css.height, css.borderTopWidth, css.borderBottomWidth, css.paddingTop, css.paddingBottom),
+  ];
 }
 
 // The page's SVG made to show what is wanted, keeping each element that is still wanted: an

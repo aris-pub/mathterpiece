@@ -43,10 +43,11 @@ import {
   fitBox,
   fits,
   fontCss,
-  layoutWidth,
+  layoutSize,
   lookBox,
   readoutSize,
   shapesOf,
+  unitsIn,
   viewOf,
   zoom,
 } from "./svg.ts";
@@ -670,12 +671,12 @@ export class MtpCanvas extends MtpPart {
       const shownBy = (k: number) => toggles.shownBy(k);
       if (fitting && !sized) {
         fitted = fitBox(rt, canvas);
-        const width = layoutWidth(svg);
-        if (width > 0) {
+        const [width, height] = layoutSize(svg);
+        if (width > 0 && height !== 0) {
           // Drawn first with each text at its position, so that the texts are on the page to
           // measure.
           draw(rt, canvas, svg, shownBy, look, memo, showings, fitted);
-          fitted = fitBox(rt, canvas, svg, width, fitted);
+          fitted = fitBox(rt, canvas, svg);
           sized = true;
         }
       }
@@ -694,13 +695,14 @@ export class MtpCanvas extends MtpPart {
     };
     this.present(svg);
     this.redraw();
-    // Font sizes are in screen pixels, so the drawing depends on the canvas's width.
-    let width = 0;
+    // Font sizes are in screen pixels, so the drawing depends on the canvas's size.
+    let size = [0, 0];
     new ResizeObserver(() => {
-      const now = layoutWidth(svg);
-      memo.width = now;
-      if (now !== width) {
-        width = now;
+      const now = layoutSize(svg);
+      const [, , w, h] = view().box as [number, number, number, number];
+      Object.assign(memo, { size: now, aspect: w / h });
+      if (now[0] !== size[0] || now[1] !== size[1]) {
+        size = now;
         this.redraw();
       }
     }).observe(svg);
@@ -779,8 +781,7 @@ export class MtpCanvas extends MtpPart {
     });
     // The pointers pressed where nothing is dragged, and where each is: one pans, two pinch.
     const touches = new Map<number, [number, number]>();
-    const unitsPerPx = () =>
-      lookBox(view().box, look)[2]! / (layoutWidth(svg) || 640);
+    const unitsPerPx = () => unitsIn(lookBox(view().box, look), layoutSize(svg));
     // A motion of the pointer in the SVG's own coordinates, since the page may have turned or scaled the
     // canvas.
     const motion = (dx: number, dy: number): [number, number] => {
