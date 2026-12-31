@@ -94,6 +94,7 @@ Every form of the language has a page with its signature, a plain example, its a
 | {doc}`func` | A function |
 | {doc}`type` | Gives a name to a type, mostly to one with conditions |
 | {doc}`record` | Several values under one name |
+| {doc}`like` | Copies the arguments of another declaration |
 | {doc}`font` | A font for texts and readouts |
 | {doc}`colormap` | A function from a number to a color, made from a list of colors |
 | {doc}`import` | Makes the names of another file usable |
@@ -184,6 +185,7 @@ foreach
 func
 type
 record
+like
 font
 colormap
 import

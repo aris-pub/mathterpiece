@@ -165,7 +165,8 @@ The low thumb stops at the value of the high target when the reader moves it pas
 the high thumb stops at the value of the low target when the reader moves it past that value. A
 press on the track away from both thumbs moves the thumb whose value is nearer to the pointer, and
 the low thumb when the pointer is midway between the two. When both thumbs are at
-one value, a press moves the low thumb when it is on the side of the `from`, and the high thumb otherwise.
+one value, a press on the side of the smaller values moves the low thumb, and one on the side of the
+larger values moves the high thumb.
 A press on the two thumbs themselves while they stand at one place moves neither of them. A drag from
 that press moves the low thumb when it goes towards the `from`, and the high thumb when it goes towards the
 `to`, or the other way round when the `from` is above the `to`. The direction counts once the pointer

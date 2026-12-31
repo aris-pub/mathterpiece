@@ -357,7 +357,7 @@ copy that has no size on screen.
 ```
 
 So the runtime may draw different boxes in two copies of one canvas that hold a text and have
-different widths on screen, since a text has the same size on screen in every copy. No box holds a
+different widths on screen, since a text has the same size in screen pixels in every copy. No box holds a
 text that is wider than the copy on screen, and such a text can reach past the edges of the canvas.
 
 This rule exists so that a canvas whose shapes take up no space, or that has no shape, still draws
