@@ -43,6 +43,12 @@ The top level of a source holds only forms whose heads are in these tables, with
 | `play` | core | {doc}`page-interface`, {doc}`time` |
 | `stepper` | core | {doc}`page-interface`, {doc}`time` |
 | `toggle` | core | {doc}`page-interface`, {doc}`reactivity` |
+| `range-slider` | core | {doc}`controls` |
+| `dial` | core | {doc}`controls` |
+| `number-field` | core | {doc}`controls` |
+| `text-field` | core | {doc}`controls` |
+| `select` | core | {doc}`controls` |
+| `multi-select` | core | {doc}`controls` |
 
 The listeners are declared in the body of a view, not at the top level ({numref}`listeners-in-views`).
 
@@ -232,7 +238,7 @@ These names are built-in functions and constants, except the random functions, w
 | `map`, `where`, `first`, `sorted`, `reversed`, `reduce`, `sum`, `count`, `any`, `all` | lists. `(first XS F)` is the first item of XS for which `(F item)` is true, and `none` when there is none |
 | `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` | points on a shape's box |
 | `pi`, `tau`, `euler` | constants |
-| the files `colors`, `eases`, `fonts`, `marks`, `math`, `rand` | the standard library: files written in mtp, and the file `rand`, which the compiler provides ({ref}`stdlib-rand`) |
+| the files `animations`, `colors`, `eases`, `geometry`, `marks`, `math`, `rand`, `strings`, `style` | the standard library: files written in mtp, and the file `rand`, which the compiler provides ({ref}`stdlib-rand`) |
 
 A call of `steps` evaluates to an ease, which is a function, so `steps` is a built-in function and not a
 keyword. By {numref}`declaration-names`, a declaration or a binding named `steps` takes the place
@@ -264,6 +270,7 @@ of the built-in function from that declaration or binding on.
 |---|---|---|---|
 | `canvas`, `readout`, `display` | core | a declaration | {doc}`page-interface`, {doc}`lifecycle` |
 | `slider`, `button`, `play`, `stepper`, `toggle` | core | a declaration | {doc}`page-interface`, {doc}`reactivity`, {doc}`concurrency` |
+| `range-slider`, `dial`, `number-field`, `text-field`, `select`, `multi-select` | core | a declaration | {doc}`controls` |
 | `on-drag`, `on-click`, `on-release`, `on-dragstart`, `on-dragend`, `on-enter`, `on-leave`, `on-pointermove` | core | a declaration | {doc}`reactivity`, {doc}`concurrency` |
 | `on-show`, `on-hide`, listeners that play while a canvas starts or stops drawing a shape | core | a declaration | {doc}`reactivity`, {doc}`lifecycle` |
 | `on-view`, `on-ready`, `on-live`, `on-quiet`, listeners on their own view | core | a declaration | {doc}`lifecycle` |
