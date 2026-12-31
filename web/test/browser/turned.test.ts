@@ -390,6 +390,60 @@ describe("a canvas that the page scales", () => {
   });
 });
 
+// No event comes to the canvas when the page moves it, so where it is must be measured again (mtp-kwy2.3).
+describe("a canvas that the page moves while the pointer is on it", () => {
+  const at = (svg: SVGSVGElement, type: string, [clientX, clientY]: [number, number], target: Element = svg) =>
+    target.dispatchEvent(new PointerEvent(type, { bubbles: type !== "pointerenter", clientX, clientY, pointerId: 1, pointerType: "mouse" }));
+  const spotOf = (svg: SVGSVGElement) => svg.querySelectorAll("circle")[1]!;
+  const move = (css: string) => ((document.querySelector("#inner") as HTMLElement).style.cssText = css);
+
+  for (const css of ["transform: scale(2)", "zoom: 2", "transform: rotate(40deg)", "margin-left: 50px"]) {
+    describe(`with ${css}`, () => {
+      const opened = async () => {
+        const { svg } = await sized("", "", "", "followed");
+        at(svg, "pointerenter", [400, 350]);
+        at(svg, "pointermove", [400, 350]);
+        return svg;
+      };
+
+      it("keeps the point under the pointer when the reader turns the wheel", async () => {
+        const svg = await opened();
+        move(css);
+        const from = center(dotOf(svg));
+        // Chromium gives a wheel event whole pixels only.
+        const [clientX, clientY] = from.map(Math.round) as [number, number];
+        svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, deltaY: -Math.log(2) / 0.002 }));
+        near(center(dotOf(svg)), [2 * from[0] - clientX, 2 * from[1] - clientY], 1);
+      });
+
+      it("gives an on-pointermove the point under the pointer", async () => {
+        const svg = await opened();
+        move(css);
+        at(svg, "pointermove", [420, 380]);
+        near(center(spotOf(svg)), [420, 380], 1);
+      });
+
+      it("keeps a dragged shape under the pointer", async () => {
+        const svg = await opened();
+        at(svg, "pointerdown", center(dotOf(svg)), dotOf(svg));
+        move(css);
+        at(svg, "pointermove", [420, 380]);
+        near(center(dotOf(svg)), [420, 380], 1);
+      });
+
+      // A pan needs only the motion of the pointer, so a canvas that the page has only shifted is no test.
+      it.skipIf(css.startsWith("margin"))("pans by the motion of the pointer", async () => {
+        const svg = await opened();
+        at(svg, "pointerdown", [400, 350]);
+        move(css);
+        const from = center(dotOf(svg));
+        at(svg, "pointermove", [410, 355]);
+        near(center(dotOf(svg)), [from[0] + 10, from[1] + 5], 1);
+      });
+    });
+  }
+});
+
 describe("the width that sizes in screen pixels follow", () => {
   it.each([
     ["a width that is no whole number", "width: 300.4px", 300.4],
@@ -398,6 +452,66 @@ describe("the width that sizes in screen pixels follow", () => {
   ])("is that of the drawing, with %s", async (_, svgCss, width) => {
     const at = AT_300.map((n) => (n * 300) / width);
     for (const css of ["", "zoom: 2", "transform: rotate(30deg) scale(2)"]) near(sizes((await sized("", css, svgCss)).svg), at);
+  });
+});
+
+// The browser draws the whole view box inside the SVG, so one side of the SVG can be too long for it
+// (mtp-kwy2.2).
+describe("sizes in screen pixels in an SVG that the page gives another shape", () => {
+  // The canvas is 15 units high, so it has 5 pixels a unit when it is 75 pixels high.
+  const AT_75 = AT_300.map((n) => n * 2);
+
+  it.each([
+    ["height: 75px", AT_75],
+    ["max-height: 75px", AT_75],
+    ["height: 75px; border: 5px solid; padding: 10px", AT_75],
+    ["height: 75px; border: 5px solid; padding: 10px; box-sizing: border-box", AT_300.map((n) => (n * 150) / 45)],
+    ["height: 75px; transform: rotate(30deg) scale(2)", AT_75],
+    ["height: 75px; zoom: 2", AT_75],
+  ])("are right with %s", async (svgCss, want) => {
+    near(sizes((await sized("", "", svgCss)).svg), want);
+  });
+
+  it("draw a text at its size", async () => {
+    const plain = (await sized("")).svg.querySelector("text")!.getBoundingClientRect();
+    const text = (await sized("", "", "height: 75px")).svg.querySelector("text")!.getBoundingClientRect();
+    expect(text.width).toBeCloseTo(plain.width, 0);
+    expect(Math.abs(text.height - plain.height)).toBeLessThan(1);
+  });
+
+  it("follow the height when the page changes it", async () => {
+    const { svg } = await sized("");
+    svg.style.height = "75px";
+    await frames();
+    near(sizes(svg), AT_75);
+    svg.style.height = "";
+    await frames();
+    near(sizes(svg), AT_300);
+  });
+
+  it("follow the zoom of the reader", async () => {
+    const { svg } = await sized("", "", "height: 75px");
+    wheel(svg, 2);
+    near(sizes(svg), AT_300);
+  });
+
+  it("follow the view box when a write changes its shape", async () => {
+    const { model, svg } = await sized("", "", "height: 150px", "turned", "tall");
+    near(sizes(svg), AT_300);
+    const rt = runtimeOf(model)!;
+    rt.write(rt.id("h"), null, 30);
+    near(sizes(svg), AT_75);
+    rt.write(rt.id("h"), null, 5);
+    near(sizes(svg), AT_300);
+  });
+
+  it("put a shape in a group with a fixed size under the pointer", async () => {
+    const { svg } = await sized("", "", "height: 75px", "scaled");
+    const disk = () => svg.querySelector("[data-mtp-fixed-size] circle")!;
+    const [x, y] = center(disk());
+    press(disk(), [x + 3, y + 2], svg, [0, 0]);
+    await frames();
+    near(center(disk()), [x + 3, y + 2], 1);
   });
 });
 

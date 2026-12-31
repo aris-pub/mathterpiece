@@ -136,6 +136,55 @@ describe("rule stand-in-values", () => {
   });
 });
 
+// The position of these shapes is worked out from their points, so it is no attribute that they hold.
+const FROM_POINTS: [string, string, string[]][] = [
+  ["line", "(from [0 0]) (to [2 1])", ["from", "to"]],
+  ["triangle", "(a [0 0]) (b [2 0]) (c [1 3])", ["a", "b", "c"]],
+  ["polyline", "(points {[0 0] [2 0] [1 3]})", ["points"]],
+  ["polygon", "(points {[0 0] [2 0] [1 3]})", ["points"]],
+  ["bezier", "(from [0 0]) (to [2 0]) (controls {[1 3]})", ["from", "to", "controls"]],
+];
+const GONE_MOVES = [
+  "(move T.pos (to [5 6]) (duration 1))",
+  "(move T.x (to 5) (duration 1))",
+  "(move T.y (from -3) (to 4) (duration 1))",
+  "(in-order (move T.x (to 5) (duration 0.5)) (move T.y (to 4) (duration 0.5)))",
+  "(jump T.pos [5 6])",
+];
+const GONE_FRAMES: [string, string][] = [
+  ["in the scene", "(group G S)"],
+  ["in a group that is turned", "(group G (shift [1 2]) (rotate 30) (scale-x 2) S)"],
+  ["with a frame of its own", "(group G S-FRAMED)"],
+];
+
+describe("rule stand-in-values: the on-hide of a shape made of points that has stopped existing", () => {
+  for (const [kind, args, held] of FROM_POINTS) {
+    for (const [where, frame] of GONE_FRAMES) {
+      it(`moves the position of a ${kind} ${where} as a button moves it`, () => {
+        const put = (name: string, type: string) =>
+          frame.replace("G", `g${name}`).replace(/S(-FRAMED)?/, (_, own) => `(${type} ${name} ${args}${own ? " (rotate 30) (shift [1 0])" : ""})`);
+        const f = figure(
+          `(bool on true) (scene s (circle z) ${GONE_MOVES.map((_, k) => `${put(`c${k}`, `${kind}|none`)} (exists-when c${k} on) ${put(`e${k}`, kind)}`).join(" ")})
+(canvas v (x -10) (y -10) (width 20) (height 20) s ${GONE_MOVES.map((m, k) => `(on-hide c${k} ${fade(`c${k}`, 1, 0, ` ${m.replace(/T/g, `c${k}`)}`)})`).join(" ")})
+(button b (at-once (wait 1) ${GONE_MOVES.map((m, k) => m.replace(/T/g, `e${k}`)).join(" ")}))`,
+        );
+        el("mtp-canvas").insertAdjacentHTML("afterend", '<mtp-button model="m" name="b"></mtp-button>');
+        const rt = runtimeOf(f.model as MtpModel)!;
+        rt.write(rt.id("on"), null, false);
+        input("mtp-button", "button").click();
+        const round = (v: unknown): unknown => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 + 0 : Array.isArray(v) ? v.map(round) : v);
+        for (const step of [0, 0.2, 0.3, 0.25, 0.2]) {
+          if (step > 0) pass(step);
+          GONE_MOVES.forEach((m, k) => {
+            const at = (name: string) => [m, ...held.map((attr) => round(f.drawn(name, attr)))];
+            expect(at(`c${k}`)).toEqual(at(`e${k}`));
+          });
+        }
+      });
+    }
+  }
+});
+
 describe("rule show-and-hide-reversed", () => {
   it("the on-hide starts from what the on-show had drawn", () => {
     const f = figure(

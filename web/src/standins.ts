@@ -271,7 +271,10 @@ export class Showings implements Showing {
       if (o.kind === "scene") break;
       // The clip of a container goes with it, and is read as none once the container does not exist.
       for (const id of typeof o.clip === "number" ? [j, o.clip] : [j]) {
-        out.set(id, new Map(Object.keys(this.scene.objects[id]!.attrs).map((attr) => [attr, this.scene.value(id, attr)])));
+        const held: Snapshot = new Map(Object.keys(this.scene.objects[id]!.attrs).map((attr) => [attr, this.scene.value(id, attr)]));
+        // The position of a line and the like is worked out from its points.
+        if (fromPoints(this.scene.objects[id]!.kind)) for (const attr of ["pos", "x", "y"]) held.set(attr, this.scene.value(id, attr));
+        out.set(id, held);
       }
     }
     return out;
@@ -554,7 +557,7 @@ export class Showings implements Showing {
     const { own } = this.states.get(leaf)!.standIn!;
     const whole = p.whole!;
     if ((typeof v === "number" || isPoint(v)) && itemOf(whole) === null) {
-      // A line that has stopped existing has no last position, only its last ends.
+      // There is no offset from a point that is none.
       if (start.base === null) return;
       const parts = whole === "pos" && !fromPoints(this.scene.objects[leaf]!.kind) ? ["x", "y"] : [whole];
       const offsets = parts.map((a) => own.get(a)).map((o) => (o?.kind === "offset" ? o.by : null));

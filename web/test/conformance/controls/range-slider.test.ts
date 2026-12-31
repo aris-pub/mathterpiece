@@ -99,6 +99,39 @@ describe("rule range-slider: a source that the compiler compiles", () => {
   });
 });
 
+describe("rule thumb-moves: a thumb of a range slider that stays where it stands writes nothing", () => {
+  const opened = (lo: number, hi: number, from: number, to: number) => {
+    const model = page(`<mtp-range-slider model="m" name="r"></mtp-range-slider>`, compile(`(real lo ${lo}) (real hi ${hi}) (range-slider r lo hi (from ${from}) (to ${to}))`));
+    place(document.querySelector("mtp-range-slider .mtp-track")!, 0, 0, 116, 24);
+    return { both: () => [valueOf(model, "lo"), valueOf(model, "hi")], low: input("mtp-range-slider", "low"), high: input("mtp-range-slider", "high") };
+  };
+
+  // Both targets are past one end of the track, and the keys move the thumb of the outer one.
+  it.each([
+    ["past the to", 12, 15, 0, 10, "high", ["End", "ArrowLeft", "Home", "ArrowRight"]],
+    ["below the from", -5, -2, 0, 10, "low", ["Home", "ArrowRight", "End", "ArrowLeft"]],
+    ["past the from of a track from 10 to 0", 12, 15, 10, 0, "high", ["Home", "End", "ArrowRight"]],
+  ] as const)("with both targets %s", (_, lo, hi, from, to, thumb, keys) => {
+    const f = opened(lo, hi, from, to);
+    for (const k of keys) {
+      key(f[thumb], k);
+      expect([k, ...f.both()]).toEqual([k, lo, hi]);
+    }
+  });
+
+  it("a thumb that can move still writes the value of the other target when it stops there", () => {
+    const f = opened(4, 15, 0, 10);
+    key(f.high, "Home");
+    expect(f.both()).toEqual([4, 4]);
+    // The low thumb stands at the to, and the high target is past it.
+    const g = opened(12, 15, 0, 10);
+    key(g.low, "End");
+    expect(g.both()).toEqual([12, 15]);
+    key(g.low, "Home");
+    expect(g.both()).toEqual([0, 15]);
+  });
+});
+
 describe("rule range-slider: a press on both thumbs while they are at one value", () => {
   function together(source: string) {
     const model = page(`<mtp-range-slider model="m" name="r"></mtp-range-slider>`, compile(source));
