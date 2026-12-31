@@ -30,3 +30,9 @@ class TestTheNameOfEachObject:
         )
         assert accepted("(record r (real a 1)) (string v r.name)").get("v").value.value == "r"
         compile_error("(record r (real a 1)) (real v r.name)")
+
+    def test_the_name_of_a_let_name_may_be_none(self):
+        src = "(real k 0) (movement grow k (to 2)) (string n (let ((m MADE)) m.name))"
+        accepted(src.replace("MADE", "grow"))
+        for made in ("(move k (to 1))", "(if (> k 0) grow (move k (to 1)))"):
+            compile_error(src.replace("MADE", made))

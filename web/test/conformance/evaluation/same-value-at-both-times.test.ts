@@ -45,6 +45,20 @@ describe("rule same-value-at-both-times: folded and drawn values are the same", 
     });
   }
 
+  it.each<[string, unknown]>([
+    ["(= a b)", false],
+    ["(!= a b)", true],
+    ["(is a string)", true],
+    ["(has? xs b)", false],
+    ["(. (distinct {a b}) 'length')", 2],
+  ])("a string with the text of a color: %s", (expr, value) => {
+    const held = (hold: (v: string) => string) => {
+      const text = `(string|color a ${hold("'#ff0000ff'")}) (string|color b ${hold("#'red'")}) (list[string|color] xs ${hold("{'#ff0000ff'}")})`;
+      return live(`${text} (bool|int v ${expr})`)[1]("v");
+    };
+    expect([held((v) => `const@${v}`), held((v) => v)]).toEqual([value, value]);
+  });
+
   // Each run compiles one source that holds every case of the run.
   it("a generated expression of +, -, *, /, sqrt, abs and round", () => {
     fc.assert(

@@ -82,7 +82,7 @@ def _meets(v, t: Type) -> bool:
     if isinstance(t, Union):
         from mathterpiece.middle.prove import _value_decides
 
-        return _value_decides(v, t, False) is not False
+        return _value_decides(v, t) is not False
     if not isinstance(t, Refined):
         return True
     if t.length is not None and isinstance(v, str) and len(v) != t.length:
@@ -964,7 +964,7 @@ def _equal(a, b) -> bool:
         return Fraction(a) == Fraction(b)
     if isinstance(a, str) and isinstance(b, str):
         # A color has one text (mathterpiece/colors.py), and a string is equal by its characters.
-        return a == b
+        return a == b and colors.is_color(a) == colors.is_color(b)
     if any(isinstance(x, tuple) and x[:1] == ("movement",) for x in (a, b)):
         # The value of a movement is its duration alone, which does not tell one from another.
         raise NotKnown

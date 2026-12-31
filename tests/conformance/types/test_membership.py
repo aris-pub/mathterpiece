@@ -121,9 +121,18 @@ VALUES = [
     ("(g 3)", True),
     ("(gr 3)", True),
     ("(gr 2.5)", False),
+    # A string may have the text of a color.
+    ("(is hex string)", True),
+    ("(is hex color)", False),
+    ("(is red string)", False),
+    ("(is red color)", True),
+    ("(is red (string|color (one-of '#ff0000ff')))", False),
+    ("(is (as list[string|color] {hex}) list[color])", False),
+    ("(is (as list[string|color] {hex}) list[string])", True),
 ]
 CONSTS = (
     "(real b const@2) (real h const@2.5) (real|none n const@none) (real|none m const@1)"
+    " (string|color hex const@'#ff0000ff') (string|color red const@#'red')"
     " (real|string t const@'a') (func g ((int x)) (is x int)) (func gr ((real x)) (is x int)) "
 )
 
