@@ -31,6 +31,7 @@ docs/_build/
 # Built by just site-build.
 site/data/
 site/mathterpiece.js
+site/examples/
 # Copied in by just package, for the PyPI package.
 mathterpiece/runtime/
 web/mathterpiece-*.tgz
