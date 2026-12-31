@@ -12,7 +12,7 @@ from __future__ import annotations
 import itertools
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from mathterpiece import colors
@@ -55,6 +55,7 @@ from mathterpiece.middle.types import (
     INT,
     LISTED,
     LISTENER_KINDS,
+    NAMES,
     NONE,
     NONNEG,
     NUMBERS,
@@ -81,6 +82,7 @@ from mathterpiece.middle.types import (
     union,
     without_none,
 )
+from mathterpiece.middle.types import shown as _shown
 from mathterpiece.middle.writers import JUMPERS, SELECTS, WRITERS, holds_guards, holds_options
 from mathterpiece.nodes import (
     BoolLit,
@@ -653,17 +655,11 @@ def _value_is(v, wanted: Type) -> bool | None:
     return _value_decides(v, wanted)
 
 
-def _shown(v) -> str:
-    """A value known when compiling, as it is written in a source."""
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if isinstance(v, str):
-        return "'" + v + "'"
-    if isinstance(v, list):
-        return "{" + " ".join(_shown(x) for x in v) + "}"
-    if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
-        return str(int(v))
-    return str(v)
+def _range_in_words(t: Type) -> str:
+    """The range of a type for an error, or nothing when it has no lower or no upper end."""
+    r = _rng(t)
+    known = r is not None and -num.REAL_LIMIT < r[0] and r[1] < num.REAL_LIMIT
+    return f" (its range is {_shown(r[0])} to {_shown(r[1])})" if known else ""
 
 
 def _limits(t: Refined) -> str:
@@ -947,6 +943,7 @@ class _Prover:
         HOLDS[0] = self.holds
         LISTED[0] = self.interfaces
         BASE[0] = self.variant_base
+        NAMES[0] = self.declared_name
         # Whether the body being proved holds expressions, as those of a canvas and of an
         # animation, and not declarations (Rule contexts).
         self.holds_values = False
@@ -1019,6 +1016,8 @@ class _Prover:
         self.scope_places: list[Pos | None] = [None]
         # The names of each imported file, by the name of the file.
         self.file_names: dict[str, dict[str, list]] = {}
+        # The names N that an (import F N) gives to names built from values, by F.N.
+        self.imported_names: dict[str, str] = {}
         # The names among those of the top level that the scene declares, and whether the body of
         # a motif or a variant is being proved.
         self.scene_names: set[str] = set()
@@ -1127,6 +1126,8 @@ class _Prover:
                     )
                 # The name of a type of a file is written F.N, and its declaration N.
                 t = self.named_type(keys[0], text.rpartition(".")[2])
+                if isinstance(t, Obj) and t.key == keys[0]:
+                    t = replace(t, name=self.imported_names.get(text, text))
                 self.left_types[id(node)] = t
                 return t
             return UNKNOWN
@@ -1489,6 +1490,21 @@ class _Prover:
         """The type that a name built from values stands for."""
         return self.copy_types.get((key, text), self.named_types.get(key, UNKNOWN))
 
+    def declared_name(self, key) -> str:
+        """The name of a declared type or a built-in interface by its key, as the source being
+        proved writes it."""
+        d = self.decls.get(key)
+        if d is None:
+            return str(key)
+        text = "|".join(t for k, t in self.copy_values_of if k == key) or d.text
+        if any(k == key for k, _, _ in self.name_scopes[0].get(text, ())):
+            return text
+        for stem, names in self.file_names.items():
+            if any(k == key for k, _, _ in names.get(text, ())):
+                full = f"{stem}.{text}"
+                return self.imported_names.get(full, full)
+        return text
+
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
             return Fraction(node.value)
@@ -1530,6 +1546,7 @@ class _Prover:
     def built_import(self, file: Node, name: Def) -> None:
         """Rule import-declares-names, for a name that the file may build from a value."""
         stem = file.parts[0] if isinstance(file, Name) else file.text
+        self.imported_names[f"{stem}.{name.text}"] = name.text
         if self.decls[name.decl].kind == "import" and not self.keys_named(f"{stem}.{name.text}"):
             self.fail(
                 f"{stem}.mtp has no name {name.text!r}", name, rules=("import-declares-names",)
@@ -1956,7 +1973,9 @@ class _Prover:
         template = self.templates[key]
         kind = _label(template)
         self.note_attributes(node, kind, template)
-        t = Obj(kind, key)
+        built = key < 0 and isinstance(node.items[0], Ref)
+        text = node.items[0].text if built else None
+        t = Obj(kind, key, name=self.imported_names.get(text, text))
         if isinstance(node.items[1], Def):
             self.types[node.items[1].decl] = union(t, NONE) if nullable else t
         attrs = self.template_attrs[key]
@@ -3110,8 +3129,8 @@ class _Prover:
                 wrong = next((m for m in marks if not valid_name_part(m)), None)
                 if wrong is not None:
                     self.fail(
-                        f"{wrong!r} is not a name, so no term has it: a name is a letter, then"
-                        " letters, digits and hyphens, and is not true, false or none",
+                        f"{_shown(wrong)} is not a name, so no term has it: a name is a letter,"
+                        " then letters, digits and hyphens, and is not true, false or none",
                         node.items[2],
                         rules=("formula-terms", "name-characters"),
                     )
@@ -3838,10 +3857,9 @@ class _Prover:
         above = signature_type("(real (> 0))")
         if self.meets(t, above, self.known(node)) or self.meets_in_each_copy(above, node):
             return
-        r = _rng(without_none(t))
         self.fail(
             f"the {label} of a {kind} must be above 0, and the compiler cannot prove that it is"
-            + ("" if r is None else f" (its range is {r})")
+            + _range_in_words(t)
             + ": give the variables in it conditions such as (> 0)",
             node,
             rules=("slider-and-dial",),
@@ -4813,7 +4831,7 @@ class _Prover:
         (Rule dot-name-part)."""
         if not is_name(text):
             self.fail(
-                f"{text!r} is no name that a declaration may take",
+                f"{_shown(text)} is no name that a declaration may take",
                 at,
                 rules=("declared-names", "declaration-names", "name-characters"),
             )
@@ -6547,10 +6565,8 @@ class _Prover:
                     node,
                     rules=("form-types",),
                 )
-            r = _rng(actual)
             self.fail(
-                f"{what} may break the conditions of {expected}"
-                + ("" if r is None else f" (its range is {r})"),
+                f"{what} may break the conditions of {expected}{_range_in_words(actual)}",
                 node,
                 rules=("form-types",),
             )
@@ -6621,13 +6637,10 @@ class _Prover:
                 f"{which} of {name} may break the conditions of {expected}: give what it reads"
                 " such conditions too"
             )
-        r = _rng(actual)
         either = ", or " if t.lo_open or t.hi_open else " or "
-        known = r is not None and -num.REAL_LIMIT < r[0] and r[1] < num.REAL_LIMIT
-        its_range = f" (its range is {_shown(r[0])} to {_shown(r[1])})" if known else ""
         return (
-            f"{which} of {name} may be {either.join(past)}{its_range}, and {name} needs it {words}:"
-            f" give what it reads conditions such as {_limits(t)}"
+            f"{which} of {name} may be {either.join(past)}{_range_in_words(actual)}, and"
+            f" {name} needs it {words}: give what it reads conditions such as {_limits(t)}"
         )
 
     def breaking_value(self, node: Node, actual: Type, expected: Type) -> str | None:
@@ -6666,8 +6679,6 @@ class _Prover:
 
         if isinstance(v, ObjectValue):
             return self.decls[v.decl].text
-        if isinstance(v, tuple):
-            return "[" + " ".join(map(_shown, v)) + "]"
         return _shown(v)
 
     def has_duration(self, node: Node, actual: Type, expected: Type) -> bool:
@@ -8590,7 +8601,7 @@ class _Prover:
         try:
             fmt(example, s)
         except (ValueError, OverflowError, ArithmeticError):
-            self.fail(f"{s!r} is no format spec for {t}", spec, rules=("string-functions",))
+            self.fail(f"{_shown(s)} is no format spec for {t}", spec, rules=("string-functions",))
 
     def known_items(self, x: Node, item: Type) -> Type:
         """The type of the items of a list, from the smallest to the largest of them when the list

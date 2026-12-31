@@ -1,5 +1,9 @@
 """Conformance tests of the rule form-types (docs/spec/types.md)."""
 
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.compile import compile_source
+
+from ..support import because, value
 from ._shared import accepted, compile_error, pytest, rule
 
 
@@ -201,3 +205,124 @@ class TestTheHeadOfACall:
     @pytest.mark.parametrize("head", ["3", "2.5", "'a'", "true", "((steps 3) 0.5)"])
     def test_a_value_that_is_not_a_function(self, head):
         compile_error(f"(real v ({head} 4))")
+
+
+def refusal(src: str, path=None) -> str:
+    """The text of the error for a source that the rules of the test refuse, without its place."""
+    with pytest.raises(CompileError) as e:
+        compile_source(src, path=path)
+    because(e.value)
+    return e.value.msg
+
+
+TYPES = (
+    "(motif m () (circle c)) (motif n () (circle c)) (variant v () (circle none))"
+    " (interface i (real x)) (type both m&i) (scene s (m a) (n b) (v d)) (record r (real y 1)) "
+)
+LIB = (
+    "(motif t () (circle c)) (interface i (real x))"
+    " (foreach k 2 (variant @'v-{k}' () (circle none)) (interface @'i-{k}' (real x))) "
+)
+
+
+@rule("form-types", "type-values", "type-forms", "variables", "operators", "motif-shapes")
+class TestADeclaredTypeInAnError:
+    """An error gives the name of a declared type as the source writes it."""
+
+    @pytest.mark.parametrize(
+        ("src", "message"),
+        [
+            ("(var x m s.b)", "is of type n, where m is expected"),
+            ("(var x rect s.d)", "is of type v, where rect is expected"),
+            ("(list[real] x {s.a})", "is of type list[m], where list[real] is expected"),
+            ("(func f ((list[m|n] x)) 1) (int k (f 1))", "is of type int, where list[m|n] is"),
+            ("(real x (+ 1 s.a))", "+ takes numbers, not m"),
+            ("(i p)", "the type i has no default value"),
+            ("(positioned p)", "the type positioned has no default value"),
+            ("(type u i&int)", "no value is of both types i and int"),
+            ("(interface j (i q)) (var x j r)", "has no attribute q of type i"),
+            ("(var x i|int 1)", "a var holds an object: write (i|int x …)"),
+            (
+                "(interface j (int z)) (type w shape&j) (w p)",
+                "the type shape&j has no default value",
+            ),
+        ],
+    )
+    def test_the_name_of_its_declaration(self, src, message):
+        assert message in refusal(TYPES + src)
+
+    @pytest.mark.parametrize(
+        ("src", "message"),
+        [
+            (
+                "(foreach k 2 (variant @'v-{k}' () (circle none))) (scene s (v-1 b))"
+                " (var a rect s.b)",
+                "is of type v-1, where rect is expected",
+            ),
+            (
+                "(let ((k 2)) (motif (name 'm') () (circle c (r k)))) (scene s (m b))"
+                " (var a rect s.b)",
+                "is of type m, where rect is expected",
+            ),
+            (
+                "(foreach k 2 (interface @'i-{k}' (real x))) (func f ((i-1|int p)) 1)"
+                " (int q (f 'a'))",
+                "is of type string, where i-1|int is expected",
+            ),
+        ],
+    )
+    def test_a_name_that_a_string_builds(self, src, message):
+        assert message in refusal(src)
+
+    @pytest.mark.parametrize(
+        ("src", "message"),
+        [
+            ("(import lib) (scene s (lib.t b)) (var a rect s.b)", "is of type lib.t, where"),
+            ("(import lib t) (scene s (t b)) (var a rect s.b)", "is of type t, where"),
+            ("(import lib) (lib.i p)", "the type lib.i has no default value"),
+            ("(import lib i) (i p)", "the type i has no default value"),
+            ("(import lib) (lib.i-1 p)", "the type lib.i-1 has no default value"),
+            ("(import lib i-1) (i-1 p)", "the type i-1 has no default value"),
+            ("(import more) (more.w p)", "the type more.w has no default value"),
+        ],
+    )
+    def test_a_type_of_another_file(self, tmp_path, src, message):
+        (tmp_path / "lib.mtp").write_text(LIB, encoding="utf-8")
+        (tmp_path / "more.mtp").write_text(LIB.replace(" i ", " w "), encoding="utf-8")
+        assert message in refusal(src, tmp_path / "main.mtp")
+
+    def test_a_type_in_an_error_of_the_imported_file(self, tmp_path):
+        (tmp_path / "lib.mtp").write_text(LIB + "(i p)", encoding="utf-8")
+        found = refusal("(import lib)", tmp_path / "main.mtp")
+        assert "the type i has no default value" in found
+
+    def test_type_of(self):
+        assert value(TYPES + "(string k (type-of s.a))", "k") == "m"
+        assert value(TYPES + "(string k (type-of (if true s.a s.b)))", "k") == "m"
+
+
+@rule("form-types", "string-functions")
+class TestAValueInAnError:
+    """An error gives a value as the source writes it."""
+
+    @pytest.mark.parametrize(
+        ("src", "choices"),
+        [
+            ("(real k 1/2 (one-of 1 1/3))", "(real (one-of 1 1/3))"),
+            ("(bool k true (one-of false))", "(bool (one-of false))"),
+            ("(point k [1 1/2] (one-of [1 1/3]))", "(point (one-of [1 1/3]))"),
+            ("(complex k 1+2i (one-of 1.0+3i -2.5i))", "(complex (one-of 1+3i 0-2.5i))"),
+            ("(color k #'red' (one-of #'blue'))", "(color (one-of #'0000ffff'))"),
+            ("(string k 'a' (one-of 'b' 'it\\'s'))", "(string (one-of 'b' 'it\\'s'))"),
+        ],
+    )
+    def test_a_choice(self, src, choices):
+        assert f"may break the conditions of {choices}" in refusal(src)
+
+    def test_a_text_with_a_quote(self):
+        assert refusal("(string v (fmt 1 'it\\'s'))") == "'it\\'s' is no format spec for int"
+
+    def test_a_range(self):
+        assert "(its range is 1/2 to 1/2)" in refusal("(real k 1/2 (one-of 1 1/3))")
+        assert "range" not in refusal("(real k 0.5) (unit u (* 2 k))")
+        assert "(its range is 0 to 2)" in refusal("(unit k 0.5) (unit u (* 2 k))")
