@@ -6742,7 +6742,10 @@ class _Prover:
         if not loops:
             return False
         t = self.type_of_node(node)
+        direct, indirect = self.names_read(node)
         for values in self.loop_copies(loops, {}):
+            if not self.reached(tuple(loops), values, direct, indirect):
+                continue
             v = self.evaluate_in(node, self.with_lets(node, values))
             if v is NOT_KNOWN or not self.meets(t, expected, v):
                 return False
@@ -9366,6 +9369,11 @@ class _Prover:
                 )
             if not isinstance(expected, FuncT) and not self.meets(a, expected):
                 which, x = self.argument_of(node, k)
+                known = self.known(x)
+                if known is not NOT_KNOWN and self.meets(a, expected, known):
+                    continue
+                if self.meets_in_each_copy(expected, x):
+                    continue
                 self.fail(
                     self.broken_argument(which, node.items[0].text, x, a, expected),
                     node,

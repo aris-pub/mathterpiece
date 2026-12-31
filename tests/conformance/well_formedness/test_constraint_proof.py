@@ -13,6 +13,7 @@ from ._shared import (
     pytest,
     rule,
     st,
+    value,
 )
 
 OPS = {
@@ -416,3 +417,68 @@ class TestTheErrorForAnArgumentOfAForm:
         with pytest.raises(CompileError) as e:
             compile_source("(import lib) (scene s (lib.m a (u 2)))", path=tmp_path / "main.mtp")
         assert e.value.msg == "the argument u of lib.m is 2, and lib.m needs it in 0 to 1"
+
+
+@rule("constraint-proof", "unproved-conditions", "form-types")
+class TestAnArgumentThatIsKnownAndMeetsTheConditions:
+    """The range alone does not prove these values, and the prove step knows each of them."""
+
+    AWAY = "(/ (* (- k 5) (- k 5)) 25)"
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            "(sum {0.5 0.25})",
+            "(sin 1)",
+            "(reduce {0.5 0.25} 0 (fn (a b) (+ a b)))",
+            "(* (- 0.5 1) (- 0 1))",
+        ],
+    )
+    def test_a_built_in_function_and_one_of_the_source(self, call):
+        accepted(f"(color c (mix #'red' #'blue' {call}))")
+        accepted(f"(func f ((unit x)) x) (real c (f {call}))")
+
+    @pytest.mark.parametrize(
+        "call", ["(sum {0.5 0.75})", "(sin -1)", "(reduce {0.5 2} 0 (fn (a b) (+ a b)))"]
+    )
+    def test_a_value_that_breaks_the_condition(self, call):
+        compile_error(f"(color c (mix #'red' #'blue' {call}))")
+        compile_error(f"(func f ((unit x)) x) (real c (f {call}))")
+
+    @pytest.mark.parametrize(
+        "item",
+        [
+            "(circle_ (fill (mix #'red' #'blue' AWAY)))",
+            "(circle_ (fill (tint #'red' AWAY)))",
+            "(circle_ (fill (rgb 1 1 1 AWAY)))",
+            "(circle_ (x ((steps 2 (at AWAY)) 0.5)))",
+            "(circle_ (x (sum (repeated 1 (- (* k k) k)))))",
+            "(circle_ (x (f AWAY)))",
+            "(circle_ (opacity AWAY))",
+            "(let ((q (- k 5))) (circle_ (fill (mix #'red' #'blue' (/ (* q q) 25)))))",
+        ],
+    )
+    def test_each_copy_of_a_foreach(self, item):
+        src = "(func f ((unit x)) x) (scene s (foreach k COUNT ITEM))"
+        src = src.replace("ITEM", item).replace("AWAY", self.AWAY)
+        accepted(src.replace("COUNT", "11"))
+        if "repeated" not in item:
+            compile_error(src.replace("COUNT", "12"))
+
+    def test_the_value_of_each_copy(self):
+        src = "(foreach k 11 (color @'c-{k}' (mix #'red' #'blue' AWAY)))".replace("AWAY", self.AWAY)
+        assert value(src, "c-0") == value(src, "c-10") == "#0000ffff"
+        assert value(src, "c-5") == "#ff0000ff"
+
+    @pytest.mark.parametrize("call", ["(mix #'red' #'blue' AWAY)", "(rgb (f AWAY) 0 0)"])
+    def test_only_the_copies_for_which_a_branch_runs(self, call):
+        src = (
+            "(func f ((unit x)) x) (scene s (foreach k 20 (circle_ (fill (if TEST CALL #'red')))))"
+        )
+        src = src.replace("CALL", call.replace("AWAY", self.AWAY))
+        accepted(src.replace("TEST", "(< k 11)"))
+        compile_error(src.replace("TEST", "(< k 12)"))
+
+    def test_a_value_known_only_while_drawing(self):
+        color = "(circle_ (fill (mix #'red' #'blue' (* t (- k k)))))"
+        compile_error(f"(real t 1) (scene s (foreach k 3 {color}))")
