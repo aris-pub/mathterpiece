@@ -292,6 +292,37 @@ def _unwrapped(item: Node, let: Form) -> list[Node]:
     return [Form((item.items[0], value), item.pos)]
 
 
+def _with_defaults(group: Form) -> Form:
+    """A movement group in which each member written (move V (from F) ...) has the duration and the
+    ease of the (defaults ...) of the group, when it has none of its own (Rule movement-defaults).
+    The rewrite step made such a member a group of a jump and a move, which the defaults do not
+    reach. They are put in once names are resolved, so that a name in them means the same."""
+    given = [
+        d
+        for x in group.items[1:]
+        if _head(x) == "defaults"
+        for d in x.items[1:]
+        if _head(d) in ("duration", "ease")
+    ]
+
+    def member(x: Node) -> Node:
+        first = {"if": 2, "let": 2, "foreach": 3}.get(_head(x) or "")
+        if first is not None:
+            return Form((*x.items[:first], *(member(y) for y in x.items[first:])), x.pos)
+        moves = [y for y in x.items[1:] if _head(y) == "move"] if _head(x) == "with-lag" else []
+        # The two movements of a from have the place of the form that the rewrite step took apart.
+        if len(moves) != 2 or any(y.pos != x.pos for y in moves):
+            return x
+        own = {_head(a) for a in moves[1].items[1:]}
+        put = [d for d in given if _head(d) not in own]
+        moved = Form((*moves[1].items, *put), moves[1].pos)
+        return Form(tuple(moved if y is moves[1] else y for y in x.items), x.pos)
+
+    if not given:
+        return group
+    return Form((group.items[0], *(member(x) for x in group.items[1:])), group.pos)
+
+
 class _Scope:
     """A scope of Rule scopes. A let or foreach scope holds only its own bindings: the declarations
     in its items go to the body scope around it."""
@@ -1837,7 +1868,9 @@ class _Resolver:
             return Form((items[0], value, type_), node.pos)
         if head == "rec":
             return self.record(node, scope)
-        if head in ("move", "with-lag"):
+        if head == "with-lag":
+            return _with_defaults(self.signed(node, scope, head))
+        if head == "move":
             return self.signed(node, scope, head)
         if head in ("free", "const"):
             raise CompileError(

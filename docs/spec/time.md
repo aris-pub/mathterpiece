@@ -206,9 +206,10 @@ This rule exists so that every movement has a duration, an ease and a lag, even 
 ```{rule} movement-defaults
 A member of a movement group that has no `lag` of its own has the `lag` in the `(defaults …)` of
 the group. A member made by `(movement …)` or `(move …)` that has no `duration` or no `ease` of its
-own has the one in that `(defaults …)`. A movement with no `duration`, `ease` or `lag` of its own,
-and none from a `(defaults …)`, has the default of its signature ({numref}`movement-arguments`,
-{numref}`with-lag-signature`).
+own has the one in that `(defaults …)`. A member written `(move V (from F) ARGS…)` stands for a jump
+and a `(move V ARGS…)` ({numref}`sugar-rewrites`), and this `(move V ARGS…)` has them in the same way. A
+movement with no `duration`, `ease` or `lag` of its own, and none from a `(defaults …)`, has the default
+of its signature ({numref}`movement-arguments`, {numref}`with-lag-signature`).
 ```
 
 So `(button b (move k (to 1)))` writes 1 to `k` at once, since the default duration is 0. The first
@@ -216,7 +217,8 @@ movement of `(in-order (defaults (duration 0.5)) (move a (to 1)) (move b (to 1) 
 lasts 0.5 seconds, and the second 2 seconds. The movement of `c` lasts 0 seconds in
 `(in-order (defaults (duration 3)) (move a (to 1)) (at-once (move c (to 1))))`, since the
 `(defaults …)` of the `in-order` does not apply inside the `at-once` ({numref}`animation-step`). The
-`at-once` starts when the movement of `a` ends, since it has the lag 1 of the `in-order`.
+`at-once` starts when the movement of `a` ends, since it has the lag 1 of the `in-order`. In
+`(at-once (defaults (duration 1)) (move c (from 0) (to 1)))`, `c` moves from 0 to 1 in 1 second.
 
 This rule exists so that the compiler can compute the start of every member of a movement group,
 relative to the start of the group.
