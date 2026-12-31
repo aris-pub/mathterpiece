@@ -1096,6 +1096,9 @@ class _Prover:
         # The value of each variable that is not free, and the keys of the fields of each record.
         self.variable_values: dict[int, Node] = {}
         self.const_variables: set[int] = set()
+        # The argument of each parameter of an fn that is called where it is written, and so only
+        # there.
+        self.arguments_of_fns: dict[int, Node] = {}
         # The declared type of each name that the test of an if around the node being checked
         # narrows. A write checks its value against the declared conditions of its target.
         self.before_narrowing: dict[int, Type] = {}
@@ -7471,6 +7474,9 @@ class _Prover:
                     fn,
                     rules=("parameters",),
                 )
+            if _label(fn) == "fn" and isinstance(fn.items[1], Form):
+                pairs = zip(fn.items[1].items, items[1:], strict=False)
+                self.arguments_of_fns |= {_param_key(p): x for p, x in pairs}
             t = self.expr(fn)
             args = [self.expr(x) for x in items[1:]]
             if isinstance(t, FuncT) and t.params is not None:
@@ -7705,8 +7711,9 @@ class _Prover:
         attribute name is then a string and never none (Rule objects)."""
         label = _label(node)
         if isinstance(node, Ref):
-            if node.decl in self.let_values:
-                return self.has_name(self.let_values[node.decl])
+            given = self.let_values.get(node.decl) or self.arguments_of_fns.get(node.decl)
+            if given is not None:
+                return self.has_name(given)
             if node.decl in self.foreach_of:
                 return self.items_have_names(self.foreach_of[node.decl].items[2])
             moves = _is_movement_type(without_none(self.type_of_node(node)))
@@ -7714,13 +7721,8 @@ class _Prover:
                 # A variable that holds a movement may be free with any value.
                 return self.has_name(self.variable_values[node.decl])
             d = self.decls.get(node.decl)
-            if d is not None and d.kind == "binding":
-                # The name of a parameter that is a shape still has the type string, though the
-                # argument may be a shape with no name (mtp-ydd4.33).
-                kinds = _members(_strip(without_none(self.type_of_node(node))))
-                others = (*MOVEMENT_KINDS, "record", "interface")
-                return all(isinstance(t, Obj) and t.kind not in others for t in kinds)
-            return d is not None and d.kind != "variable"
+            named = d is not None and d.kind not in ("variable", "binding")
+            return named or node.decl in self.selves
         if isinstance(node, Name) or label == "name":
             keys = self.keys_read.get(id(node), (node, ()))[1]
             return all(self.has_name(Ref("", k, node.pos)) for k in keys)

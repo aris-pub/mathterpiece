@@ -149,8 +149,14 @@ class TestPartsThatAValueDoesNotHave:
 
     def test_a_shape_of_any_kind(self):
         src = "(func f ((shape p)) p.A) (scene s (rect w)) (T v (f w))"
-        for label, t in (("x", "real"), ("opacity", "real"), ("name", "string"), ("pos", "point")):
+        for label, t in (
+            ("x", "real"),
+            ("opacity", "real"),
+            ("name", "string|none"),
+            ("pos", "point"),
+        ):
             accepted(src.replace("A", label).replace("T", t))
+        compile_error(src.replace("A", "name").replace("T", "string"))
         for label in ("r", "width", "qq"):
             compile_error(src.replace("A", label).replace("T", "real"))
         compile_error("(animation an ((shape p)) (move p.r (to 2)))")
