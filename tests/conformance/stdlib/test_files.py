@@ -3,12 +3,14 @@ math-file, geometry-file, strings-file and animations-file (docs/spec/stdlib.md)
 
 import math
 import re
+from random import Random
 
 import pytest
 
 from mathterpiece.nodes import Form, Name
 from mathterpiece.parse import parse
 
+from ..live import live
 from ..support import ROOT, SPEC, accepted, compile_error, mtpc, obj, value
 
 rule = pytest.mark.rule
@@ -304,3 +306,55 @@ class TestSnapping:
             " (canvas v s (on-drag a (as q) (jump a.pos (snapped q {b.pos c.pos} 0.2))))"
         )
         accepted(src)
+
+
+def meets(a, b, lo, hi) -> list:
+    p, q, lo, hi = (f"[{x!r} {y!r}]" for x, y in (a, b, lo, hi))
+    src = (
+        f"(import geometry segment-box-meet) (scene s (line a (from {p}) (to {q})))"
+        f" (list[point] v (segment-box-meet a {lo} {hi}))"
+    )
+    return [tuple(map(float, point)) for point in live(src)["v"]]
+
+
+@rule("geometry-file")
+class TestSegmentBoxMeet:
+    @pytest.mark.parametrize(
+        ("a", "b", "expected"),
+        [
+            # From the inside out, through, inside, and past the box.
+            ((0, 0), (4, 0), [(2, 0)]),
+            ((4, 0), (0, 0), [(2, 0)]),
+            ((-4, 0), (4, 0), [(-2, 0), (2, 0)]),
+            ((4, 0), (-4, 0), [(2, 0), (-2, 0)]),
+            ((0, 0), (1, 0.5), []),
+            ((5, 5), (6, 7), []),
+            ((-4, 0), (-3, 0), []),
+            # Parallel to two sides, inside, outside and along a side.
+            ((0, -5), (0, 5), [(0, -1), (0, 1)]),
+            ((3, -5), (3, 5), []),
+            ((-4, 1), (4, 1), [(-2, 1), (2, 1)]),
+            # Through a corner, and touching one.
+            ((0, 0), (4, 2), [(2, 1)]),
+            ((1, 2), (3, 0), [(2, 1), (2, 1)]),
+            # An end on the edge, and a segment with no length.
+            ((0, 0), (2, 0), [(2, 0)]),
+            ((1, 1), (1, 1), []),
+        ],
+    )
+    def test_the_points(self, a, b, expected):
+        assert meets(a, b, (-2, -1), (2, 1)) == [pytest.approx(point) for point in expected]
+
+    def test_each_point_is_on_the_edge_and_on_the_segment(self):
+        random = Random(1)
+        for _ in range(60):
+            a, b = ((random.uniform(-4, 4), random.uniform(-3, 3)) for _ in range(2))
+            inside = [abs(x) < 2 and abs(y) < 1 for x, y in (a, b)]
+            points = meets(a, b, (-2, -1), (2, 1))
+            if inside[0] != inside[1]:
+                assert len(points) == 1
+            else:
+                assert len(points) in ((0,) if inside[0] else (0, 2))
+            for x, y in points:
+                assert max(abs(x) / 2, abs(y)) == pytest.approx(1)
+                assert math.dist(a, (x, y)) + math.dist((x, y), b) == pytest.approx(math.dist(a, b))
