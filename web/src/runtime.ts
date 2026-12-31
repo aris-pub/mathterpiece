@@ -3,8 +3,8 @@
 // what depends on it, and a bound one is computed again the next time that it is read
 // (docs/spec/reactivity.md). The compiler has proved every type, so nothing here checks one.
 import { BUILTINS, Complex, FontParts, LIMIT, RANGE_LIMIT, Ref, Tagged, Undefined, apply, compose, equal, exactly, invert, mod, pointsMean, roundHalfAway, wrapInto } from "./builtins.ts";
-import { type Step, arg, hypot, moved, partsOf, powerOfFractions } from "./correct.ts";
-import { type Geometry, type Bounds, boundsOf, cutTo, union } from "./bounds.ts";
+import { type Frac, type Step, addFractions, arg, frac, hypot, moved, movedFrom, partsOf, powerOfFractions, subtractFractions } from "./correct.ts";
+import { type Geometry, type Bounds, type ExactBounds, boundsOf, cutTo, exactBoundsOf, exactCutTo, exactUnion, exactlyMoved, half, union } from "./bounds.ts";
 import { channels, colorFrom, dark, light, lightDark, readColor } from "./colors.ts";
 import type { Attribute, Doc, Expr, GroupParts, Guard, MoveParts, Obj, Param, Target, Type } from "./doc.ts";
 import { isFixed } from "./doc.ts";
@@ -32,6 +32,8 @@ const SPREAD = new Set([
   "drawn",
   "pointer-events",
 ]);
+// The shapes whose box needs a sine or a square root.
+const CURVED = new Set(["bezier", "arc", "ring"]);
 /** The kinds of group (docs/spec/scene.md, rule collection-signatures). */
 export const GROUPS = new Set(["group", "row", "column"]);
 const FRAME = new Set(["shift-x", "shift-y", "rotate", "scale-x", "scale-y"]);
@@ -292,6 +294,7 @@ export class Runtime {
   // worked out since the last write.
   private moves = new Map<string, Known<Parts | null>>();
   private boxes = new Map<number, Known<Bounds | null>>();
+  private exactBoxes = new Map<number, Known<ExactBounds | null>>();
   private places = new Map<number, Known<Map<number, number[]>>>();
   private made = new WeakMap<Expr, Compiled>();
   private madeExact = new WeakMap<Expr, Compiled>();
@@ -1016,6 +1019,7 @@ export class Runtime {
     this.places.clear();
     this.moves.clear();
     this.boxes.clear();
+    this.exactBoxes.clear();
     this.forget(k, changed);
   }
 
@@ -2385,6 +2389,7 @@ export class Runtime {
     const seen = Object.create(this) as Runtime;
     seen.moves = new Map();
     seen.boxes = new Map();
+    seen.exactBoxes = new Map();
     seen.places = new Map();
     seen.value = (id: number, attr: string | null = null) => {
       const k = `${id}:${attr ?? ""}`;
@@ -2526,6 +2531,30 @@ export class Runtime {
     return this.unplaced.size > 0 ? make() : this.keep(this.boxes, id, make);
   }
 
+  /** The box of a shape with exact sides, which only a call that reads a box needs. The sides of a
+   * curve, an arc, a ring and a shape turned by another angle than a multiple of 90 degrees are those of
+   * box, which are rounded. */
+  private exactBox(id: number): ExactBounds | null {
+    const make = (): ExactBounds | null => {
+      if (!this.exists(id)) return null;
+      const o = this.objects[id]!;
+      if (CURVED.has(o.kind) || (o.kind !== "scene" && this.frameStep(id).turn % 90 !== 0)) {
+        return (this.box(id)?.map((n) => frac(withinLimit(n) as number)) as ExactBounds | undefined) ?? null;
+      }
+      let own: ExactBounds | null;
+      if (this.isFixedSize(id)) own = [frac(0), frac(0), frac(0), frac(0)];
+      else if (this.holdsShapes(id)) {
+        own = exactUnion((o.members ?? []).map((m) => this.exactBox(m)));
+        const clip = typeof o.clip === "number" ? this.exactBox(o.clip) : null;
+        if (own !== null && clip !== null) own = exactCutTo(own, clip);
+      } else own = exactBoundsOf(this.geometry(id));
+      if (own === null) return null;
+      const steps = this.steps(-1 - id).filter(([name]) => name.endsWith(` ${id}`));
+      return exactlyMoved(own, partsOf(steps.flatMap(([, step]) => step())));
+    };
+    return this.unplaced.size > 0 ? make() : this.keep(this.exactBoxes, id, make);
+  }
+
   /** The bounds of a shape after its frame and then the transform m. text gives the box that the
    * letters of a text take up in the scene, when it is drawn. */
   private bounds(id: number, m: number[], text?: (id: number) => Bounds | null): Bounds | null {
@@ -2583,12 +2612,13 @@ export class Runtime {
     if (!this.exists(id)) return null;
     // A shape with no points and a group with no members have a box of no size at their place.
     const place = () => this.value(id, this.objects[id]!.kind === "group" ? "shift" : "pos") as number[];
-    const box = this.box(id) ?? [...place(), ...place()];
-    const [l, b, r, t] = box.map(withinLimit) as [number, number, number, number];
-    const x = side.includes("left") ? l - gap : side.includes("right") ? r + gap : (l + r) / 2;
-    const y = side.startsWith("top") ? t + gap : side.startsWith("bottom") ? b - gap : (b + t) / 2;
+    const [l, b, r, t] = this.exactBox(id) ?? ([...place(), ...place()].map(frac) as ExactBounds);
+    const by = frac(toReal(gap) as number);
+    const middle = (lo: Frac, hi: Frac) => half(addFractions(lo, hi));
+    const x = side.includes("left") ? subtractFractions(l, by) : side.includes("right") ? addFractions(r, by) : middle(l, r);
+    const y = side.startsWith("top") ? addFractions(t, by) : side.startsWith("bottom") ? subtractFractions(b, by) : middle(b, t);
     const parent = this.parent(id);
-    return this.converted([x, y], parent === null ? null : -1 - parent, to);
+    return withinLimit(movedFrom(this.between(parent === null ? null : -1 - parent, to) ?? [], [x, y]));
   }
 
   // Movements ---------------------------------------------------------------------------

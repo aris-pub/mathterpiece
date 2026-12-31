@@ -2,10 +2,13 @@
 // (docs/spec/scene.md, rule shape-box). The strokes and the heads are left out.
 import { inner, sweep } from "./arc.ts";
 import { apply } from "./builtins.ts";
+import { type Frac, type Part, addFractions, frac, lessFraction, movedRight, multiplyFractions, subtractFractions } from "./correct.ts";
 import { curveBox } from "./curve.ts";
 
 /** A box as [left, bottom, right, top]. */
 export type Bounds = [number, number, number, number];
+/** A box as Bounds, with exact sides. */
+export type ExactBounds = [Frac, Frac, Frac, Frac];
 
 /** What the geometry of a shape is made of: its points, or its sizes, each by its attribute. */
 export interface Geometry {
@@ -96,4 +99,41 @@ export function boundsOf(g: Geometry, m: number[]): Bounds | null {
       return [x, y, x, y];
     }
   }
+}
+
+const smaller = (a: Frac, b: Frac): Frac => (lessFraction(b, a) ? b : a);
+const larger = (a: Frac, b: Frac): Frac => (lessFraction(a, b) ? b : a);
+export const half = (a: Frac): Frac => multiplyFractions(a, [1n, 2n]);
+
+/** The exact box around the geometry of a shape before its frame, or null when it has none. A curve,
+ * an arc and a ring have no box of fractions. */
+export function exactBoundsOf(g: Geometry): ExactBounds | null {
+  // Each side is a coordinate of one of the points.
+  if (g.points) return (boundsOf(g, [1, 0, 0, 1, 0, 0])?.map(frac) as ExactBounds | undefined) ?? null;
+  const s = g.sizes as Record<string, number>;
+  if (Object.values(s).some((v) => v === null)) return null;
+  const [w, h] = g.kind === "rect" ? [half(frac(s.width!)), half(frac(s.height!))] : [frac(s.r ?? s.rx ?? 0), frac(s.r ?? s.ry ?? 0)];
+  const [x, y] = [frac(s.x!), frac(s.y!)];
+  return [subtractFractions(x, w), subtractFractions(y, h), addFractions(x, w), addFractions(y, h)];
+}
+
+/** As union does, for exact boxes. */
+export function exactUnion(boxes: (ExactBounds | null)[]): ExactBounds | null {
+  let out: ExactBounds | null = null;
+  for (const b of boxes) {
+    if (b === null) continue;
+    out = out === null ? b : [smaller(out[0], b[0]), smaller(out[1], b[1]), larger(out[2], b[2]), larger(out[3], b[3])];
+  }
+  return out;
+}
+
+/** As cutTo does, for exact boxes. */
+export function exactCutTo(box: ExactBounds, clip: ExactBounds): ExactBounds {
+  return box.map((n, k) => smaller(larger(n, clip[k % 2]!), clip[(k % 2) + 2]!)) as ExactBounds;
+}
+
+/** An exact box after some parts, each turn of which is by a multiple of 90 degrees. */
+export function exactlyMoved([l, b, r, t]: ExactBounds, parts: Part[]): ExactBounds {
+  const [[x, y], [u, v]] = [movedRight(parts, [l, b]), movedRight(parts, [r, t])];
+  return [smaller(x, u), smaller(y, v), larger(x, u), larger(y, v)];
 }
