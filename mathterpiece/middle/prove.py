@@ -95,6 +95,7 @@ from mathterpiece.nodes import (
     RatioLit,
     RealLit,
     StrLit,
+    plain_variant,
 )
 from mathterpiece.parse import parse, valid_name_part
 
@@ -1008,6 +1009,8 @@ class _Prover:
         self.decided: set[int] = set()
         self.template_attrs: dict[int, dict] = {}
         self.templates: dict[int, Form] = {}
+        # The variants whose shape, or the shape of the variant below, is declared H|none.
+        self.nullable_variants: set[int] = set()
         self.in_fn = False
         self.fn_hint = None
         # The names declared so far, for (name S) (Rule names-from-values). Each scope maps the
@@ -1662,13 +1665,17 @@ class _Prover:
             self.named_types_of(node)
             return
         if label in ("motif", "variant", "animation") and isinstance(node.items[1], Def):
-            self.templates[node.items[1].decl] = node
+            plain, may_be_none = plain_variant(node)
+            self.templates[node.items[1].decl] = plain
             body = [x for x in node.items[3:] if _label(x) not in ("as", "doc")]
             if label == "variant" and (
                 len(body) != 1 or _label(body[0]) in ("let", "foreach", "exists-when")
             ):
                 # Rule contexts: the body of a variant is one shape.
                 self.fail("the body of a variant is one shape", node, rules=("contexts",))
+            if label == "variant" and isinstance(body[0], Form) and body[0].items:
+                if may_be_none or _template_key(body[0].items[0]) in self.nullable_variants:
+                    self.nullable_variants.add(node.items[1].decl)
             if label == "motif":
                 for x in body:
                     if isinstance(x, Form) and self.declaration_kind(x) in TEMPLATE_KINDS:
@@ -1751,8 +1758,6 @@ class _Prover:
                             )
                         self.movement_member(x, "the body of an animation")
                     else:
-                        if label == "variant":
-                            self.always_there[id(x)] = x
                         self.item(x)
             finally:
                 self.animation_params = saved_params
@@ -1765,7 +1770,8 @@ class _Prover:
                 }
                 self.close_scope()
             if label == "variant" and body:
-                self.variant_params(node, body[0])
+                shape = next(x for x in plain.items[3:] if _label(x) not in ("as", "doc"))
+                self.variant_params(node, shape)
             if label in ("motif", "variant"):
                 # The attributes of a shape declared with the template: its parameters, and the
                 # variables and the shapes of a motif's body (Rule motif-shapes).
@@ -1956,9 +1962,10 @@ class _Prover:
         template = self.templates[key]
         kind = _label(template)
         self.note_attributes(node, kind, template)
-        t = Obj(kind, key)
+        nullable = nullable or key in self.nullable_variants
         if isinstance(node.items[1], Def):
-            self.types[node.items[1].decl] = union(t, NONE) if nullable else t
+            # The shapes inside a group declared H|none may be none too (Rule exists-when).
+            self.types[node.items[1].decl] = self.instance_type(key, nullable or self.absent > 0)
         attrs = self.template_attrs[key]
         given_labels = {_label(x) for x in node.items[2:]}
         for prm in template.items[2].items:
@@ -2019,7 +2026,9 @@ class _Prover:
                 if label == "dash" and len(values) > 1:
                     # (dash L O) also takes the offset.
                     offset = SHAPE_ATTRIBUTES[base]["dash-offset"]
-                    self.check(values[1], offset, x.items[2], "the argument dash")
+                    if nullable and _label(x.items[2]) != "free":
+                        offset = union(offset, NONE)
+                    self.check_argument(node, label, values[1], offset, x.items[2])
             elif label in below:
                 # A variant of a motif takes the parameters of the motif too.
                 expected = below[label]
@@ -2035,6 +2044,12 @@ class _Prover:
                 self.known_argument(x.items[1], label)
         given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) > 1}
         self.check_colors_of_instance(template, given)
+
+    def instance_type(self, key: int, nullable: bool) -> Type:
+        """The type of a shape declared with a motif or a variant, which includes none when the
+        head is written with |none, or when the shape of the variant is (Rule variant-shapes)."""
+        t = Obj(_label(self.templates[key]), key)
+        return union(t, NONE) if nullable or key in self.nullable_variants else t
 
     def const_param_labels(self, template: Form) -> set:
         """The labels of the const parameters of a motif, a variant or the motif that a variant
@@ -2453,8 +2468,7 @@ class _Prover:
             key = template.decl if isinstance(template, Ref) else None
         if key not in self.templates or _label(self.templates[key]) == "animation":
             return None
-        t = Obj(_label(self.templates[key]), key)
-        return t if template is head else union(t, NONE)
+        return self.instance_type(key, template is not head)
 
     def note_lets(self, node: Form) -> None:
         """Notes the values of the names of a let before its body is proved."""
@@ -2710,7 +2724,7 @@ class _Prover:
                 self.fail(f"the body of a {kind} does not hold a {what}", x, rules=("contexts",))
 
     def item_kind(self, x: Form) -> str | None:
-        if isinstance(x.items[0], Ref) and x.items[0].decl in self.template_attrs:
+        if _template_key(x.items[0]) in self.template_attrs:
             return "shape"
         label = _label(x)
         if label in ("let", "foreach", "exists-when", "term", "import", "doc"):
@@ -2875,6 +2889,8 @@ class _Prover:
         ):
             return "func"
         if len(node.items) > 1 and isinstance(node.items[1], Def):
+            if _template_key(head) in self.template_attrs:
+                return "shape"
             if self.is_type_node(head) or self.is_interface(head):
                 return "variable"
             return "shape"
@@ -4715,8 +4731,7 @@ class _Prover:
         label = _label(node)
         if isinstance(template, Ref) and template.decl in self.templates:
             kind = "instance"
-            t = Obj(_label(self.templates[template.decl]), template.decl)
-            t = union(t, NONE) if template is not head else t
+            t = self.instance_type(template.decl, template is not head)
         elif shape is not None:
             kind, t = shape, union(_object_type(shape), NONE)
         elif label in NAMING_HEADS:
@@ -5834,7 +5849,7 @@ class _Prover:
             if _label(x) == "foreach":
                 return None
             owner = _owner(x)
-            shape = isinstance(x.items[0], Ref) and x.items[0].decl in self.templates
+            shape = _template_key(x.items[0]) in self.templates
             if owner is None or not (
                 shape
                 or _label(x) in SHAPE_ATTRIBUTES
@@ -5844,7 +5859,7 @@ class _Prover:
                 continue
             if not isinstance(owner, int):
                 # A shape with no name is proved as an expression, so it is noted here.
-                template = self.templates[x.items[0].decl] if shape else None
+                template = self.templates[_template_key(x.items[0])] if shape else None
                 self.note_attributes(x, _label(template if shape else x) or "", template)
             out.append((getattr(x.items[1], "text", None), owner))
         return out
@@ -6586,10 +6601,13 @@ class _Prover:
         if id(form) in self.always_there:
             return None
         if isinstance(head, Ref):
-            # A motif written through its file, as lib.m, takes no |none. A shape of a variant takes
-            # it, but no value of the shape is then none on the page.
-            motif = _label(self.templates.get(head.decl)) == "motif"
-            return head.text if motif and head.decl in self.keys_named(head.text) else None
+            if head.decl not in self.template_attrs:
+                return None
+            if head.decl in self.keys_named(head.text):
+                return head.text
+            # A motif or a variant written through its file, as lib.m.
+            file = self.decls[head.decl].pos.file
+            return f"{file}.{head.text}" if file and self.keys_named(file) else None
         # A row and a column are of the type group, so row and column are no types (Rule
         # the-types).
         label = _label(form)
@@ -7386,10 +7404,9 @@ class _Prover:
         spec = _merged(kind)["named"].get(label, {}) if kind in SIGNATURES else {}
         if "value" in spec:
             return signature_type(spec["value"])
-        for t in getattr(node.items[0], "items", ()):
-            if isinstance(t, Ref):
-                return self.template_attrs.get(t.decl, {}).get(label, UNKNOWN)
-        return UNKNOWN
+        own = self.template_attrs.get(_template_key(node.items[0]), {})
+        placed = label in ("x", "y") or label in FRAME_LABELS
+        return own.get(label, REAL if placed else UNKNOWN)
 
     def rec(self, node: Form) -> Type:
         """A (rec …): a record whose attributes are all bound or const (Rule records)."""
@@ -8176,9 +8193,9 @@ class _Prover:
                     node.items[1],
                     rules=("movement-duration",),
                 )
-        if self.is_spread(node.items[1]) and isinstance(_strip(target), ListT):
+        if self.is_spread(node.items[1]) and isinstance(_strip(without_none(target)), ListT):
             # A write to a spread writes the value to each shape of the body (Rule spreads).
-            target = self.written_type(node.items[1], target)
+            target = self.written_type(node.items[1], without_none(target))
         to_none = isinstance(node.items[1], NoneLit)
         duration = next(
             (x.items[1] for x in node.items[2:] if _label(x) == "duration" and len(x.items) == 2),
@@ -8210,7 +8227,7 @@ class _Prover:
                 # A target means its container, whose type has no none from a copy or a shape
                 # that may be none (Rule what-a-name-means).
                 held = self.container_type(node.items[1]) if not to_none else target
-                if self.is_spread(node.items[1]) and isinstance(_strip(held), ListT):
+                if self.is_spread(node.items[1]) and isinstance(_strip(without_none(held)), ListT):
                     held = target
                 self.check(self.expr(value), _strip(held), value, "the value of a to")
                 msg = None if to_none else self.known_write(value, held, node.items[1])
@@ -9957,6 +9974,13 @@ def _nullable_shape(head: Node) -> str | None:
             if isinstance(t, Name) and len(t.parts) == 1 and t.parts[0] in SHAPE_ATTRIBUTES:
                 return t.parts[0]
     return None
+
+
+def _template_key(head: Node) -> int | None:
+    """The key of the motif or the variant M that a head M or M|none names, if it names one."""
+    if _label(head) == "type-union":
+        head = next((t for t in head.items[1:] if isinstance(t, Ref)), head)
+    return head.decl if isinstance(head, Ref) else None
 
 
 def _group_kind(form: Form) -> str | None:

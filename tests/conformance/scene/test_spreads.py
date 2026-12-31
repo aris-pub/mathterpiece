@@ -33,6 +33,11 @@ class TestSpreads:
     def test_a_write_to_the_shapes_in_a_group_in_the_group(self):
         accepted(NESTED + writes("h.r", "3", "h"))
 
+    def test_a_write_to_the_shapes_of_a_group_that_may_be_none(self):
+        accepted(TWO.replace("group", "group|none") + writes("g.r", "3", "g"))
+        motif = "(motif m () (circle c)) " + scene("(m|none g)")
+        accepted(motif + writes("g.opacity", "0", "g"))
+
     def test_an_attribute_that_the_group_has_is_not_a_spread(self):
         accepted(TWO + " (string v g.name)")
 
