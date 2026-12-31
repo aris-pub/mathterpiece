@@ -2,10 +2,6 @@
 ; decisions.
 ; math: functions on numbers.
 
-(func clamped ((real x) (real lo) (real hi))
-  doc@'x, kept between lo and hi.'
-  (min hi (max lo x)))
-
 (func smoothstep ((real a) (real b) (real x))
   doc@'0 up to a, 1 from b on, and a smooth S between, flat at both ends. none when a is b.'
   (let ((t (clamped (/ (- x a) (- b a)) 0 1)))

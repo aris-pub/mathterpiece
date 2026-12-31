@@ -9892,6 +9892,8 @@ def _builtin_range(text: str, args: list[Type]):
         return None
     if text == "abs":
         return rg.absolute(rs[0])
+    if text == "clamped" and len(rs) == 3:
+        return _min_max("min", [_min_max("max", rs[:2]), rs[2]])
     if text == "places" and len(rs) == 2:
         # Each end of X rounded to each int of the range of K, and the whole number limit when
         # that range holds more than 21 ints (Rule number-functions).

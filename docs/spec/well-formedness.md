@@ -219,7 +219,7 @@ in the row for `(+ A B …)` is worked out from several ends, so it is one call 
 once.
 
 With `(real k 1 (>= 0) (<= 10))`, the range of `(* 2 k)` is 0 to 20, and of `(- 5 k)`, -5 to 5. With
-`(func clamped ((real x) (real lo) (real hi)) (min hi (max lo x)))`, `(clamped x 0 1)` has the range 0
+`(func kept ((real x) (real lo) (real hi)) (min hi (max lo x)))`, `(kept x 0 1)` has the range 0
 to 1 whatever `x` is, by the row for a call.
 
 This rule exists so that the prover knows the range of the items of a list whose items are not all known while compiling.

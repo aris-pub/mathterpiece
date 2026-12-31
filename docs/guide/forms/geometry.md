@@ -31,6 +31,8 @@ Functions on points, segments and circles. The file is part of the standard libr
 | `(angle-bisector p vertex q)` | the segment that halves an angle |
 | `(circumcenter p q r)` | the center of the circle through three points |
 | `(has-point? ps p)` | whether p is one of the points of a list |
+| `(snapped p q distance)` | q when it is at most that far from p, and p otherwise. q can be a list of points: then the nearest one counts |
+| `(snapped-to-grid p step)`, `(snapped-to-grid p step distance)` | the nearest point of a grid, and with a distance only when it is that near |
 
 A line or a segment is any value with a `from` and a `to`, such as a {doc}`line`.
 
@@ -69,6 +71,24 @@ A line or a segment is any value with a `from` and a `to`, such as a {doc}`line`
 (canvas v (x -2.2) (y -1.6)
     (width 4.4) (height 3.2)
   s (on-drag a a.pos) (on-drag b b.pos))
+```
+
+```{mtp-example}
+:title: A corner that finds the right spots
+(import geometry snapped)
+(list[point] spots
+  const@{[0 0] [2 0] [1 1.732]})
+(scene s
+  (foreach q spots
+    (circle_ (pos q) (r 0.12) (fill none)
+        (stroke #'crimson')))
+  (circle c (pos [0.7 0.6]) (r 0.12)
+      (fill #'steelblue')))
+(canvas v (x -0.6) (y -0.5)
+    (width 3.2) (height 2.8)
+  s
+  (on-drag c (as q)
+    (jump c.pos (snapped q spots 0.3))))
 ```
 
 ## See also

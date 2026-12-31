@@ -1,5 +1,4 @@
 ; the medians meet at one point, cutting six equal areas
-(import math clamped)
 (point a [-0.9 -0.6])
 (point b [0.9 -0.5])
 (point c [0.1 0.85])
@@ -18,7 +17,7 @@
             (fill #'mediumslateblue'))))
 
 ; what it does: drag a corner, or tap it, then tap a spot
-(func keep ((point p)) [(clamped p.x -1.1 1.1) (clamped p.y -1 1)])
+(func keep ((point p)) (clamped p [-1.1 -1] [1.1 1]))
 (canvas v (x -1.2) (y -1.1) (width 2.4) (height 2.2) plane
   (on-drag dot-0 (as p) (move a (to (keep p))))
   (on-drag dot-1 (as p) (move b (to (keep p))))

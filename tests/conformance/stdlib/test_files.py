@@ -50,9 +50,9 @@ class TestLibraryFiles:
         compile_error("(import shapes)")
 
     def test_no_name_without_an_import(self):
-        compile_error("(real v (clamped 5 0 1))")
-        assert value("(import math clamped) (real v (clamped 5 0 1))", "v") == 1
-        assert value("(import math) (real v (math.clamped 5 0 1))", "v") == 1
+        compile_error("(real v (sigmoid 0))")
+        assert value("(import math sigmoid) (real v (sigmoid 0))", "v") == 0.5
+        assert value("(import math) (real v (math.sigmoid 0))", "v") == 0.5
 
 
 @pytest.mark.parametrize(
@@ -180,8 +180,6 @@ class TestEases:
 @pytest.mark.parametrize(
     ("expr", "expected"),
     [
-        ("(clamped -3 0 1)", 0),
-        ("(clamped 0.5 0 1)", 0.5),
         ("(smoothstep 2 4 1)", 0),
         ("(smoothstep 2 4 3)", 0.5),
         ("(smoothstep 2 4 9)", 1),
@@ -277,3 +275,32 @@ def test_each_of_the_eight_colors_has_a_contrast_of_3_to_1_with_paper():
         for page in (0, 1):
             a, b = sorted((luminance(pairs[name][page]), luminance(pairs["gray-0"][page])))
             assert (b + 0.05) / (a + 0.05) >= 3, (name, page)
+
+
+@rule("geometry-file")
+class TestSnapping:
+    @pytest.mark.parametrize(
+        ("call", "expected"),
+        [
+            ("(snapped [1 1] [1 1.05] 0.1)", (1, 1.05)),
+            ("(snapped [1 1] [1 1.25] 0.1)", (1, 1)),
+            # A point exactly at the distance counts.
+            ("(snapped [0 0] [3 4] 5)", (3, 4)),
+            ("(snapped [1 1] {[5 5] [1 1.05] [1 0.99]} 0.1)", (1, 0.99)),
+            ("(snapped [1 1] {[5 5]} 0.1)", (1, 1)),
+            ("(snapped [1 1] {} 0.1)", (1, 1)),
+            ("(snapped-to-grid [0.6 -1.3] 0.5)", (0.5, -1.5)),
+            ("(snapped-to-grid [0.6 -1.3] 0.5 0.1)", (0.6, -1.3)),
+            ("(snapped-to-grid [0.52 1.01] 0.5 0.1)", (0.5, 1)),
+        ],
+    )
+    def test_the_value(self, call, expected):
+        got = value(f"(import geometry snapped snapped-to-grid) (point v {call})", "v")
+        assert tuple(map(float, got)) == pytest.approx(expected)
+
+    def test_a_drag_that_snaps(self):
+        src = (
+            "(import geometry snapped) (scene s (circle a) (circle b (x 3)) (circle c (y 3)))"
+            " (canvas v s (on-drag a (as q) (jump a.pos (snapped q {b.pos c.pos} 0.2))))"
+        )
+        accepted(src)

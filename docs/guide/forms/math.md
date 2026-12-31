@@ -14,7 +14,6 @@ More functions on numbers. The file is part of the standard library.
 
 | Call | Value |
 |---|---|
-| `(clamped x lo hi)` | x, kept between lo and hi |
 | `(rescaled x a b c d)` | x moved from the interval a to b onto the interval c to d |
 | `(smoothstep a b x)` | 0 up to a, 1 from b on, and a smooth curve between |
 | `(sigmoid x)` | from 0 far left to 1 far right, and 1/2 at 0 |

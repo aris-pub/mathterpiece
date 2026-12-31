@@ -776,6 +776,8 @@ class Evaluator:
         if name == "dist":
             (ax, ay), (bx, by) = args
             return num.clamp(correct.dist(ax, ay, bx, by))
+        if name == "clamped":
+            return _clamped(*args)
         if name == "lerp":
             return self.lerp(*args)
         if name == "concat":
@@ -981,6 +983,12 @@ def _equal(a, b) -> bool:
         fonts = isinstance(a, Font) and isinstance(b, Font)
         return a is b or fonts and all(_equal(a[part], b[part]) for part in a)
     return a == b
+
+
+def _clamped(x, lo, hi):
+    if isinstance(x, tuple):
+        return tuple(map(_clamped, x, lo, hi))
+    return min(hi, max(lo, x, key=Fraction), key=Fraction)
 
 
 def _is_one_object(v) -> bool:
