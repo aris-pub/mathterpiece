@@ -19,7 +19,15 @@ from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle.format import format_complex, format_real
 from mathterpiece.middle.resolve import Def, Ref
-from mathterpiece.middle.types import ListT, Refined, Type, Union, held, is_ratio
+from mathterpiece.middle.types import (
+    ListT,
+    Refined,
+    Type,
+    Union,
+    has_none,
+    held,
+    is_ratio,
+)
 from mathterpiece.nodes import (
     BoolLit,
     ColorLit,
@@ -96,6 +104,10 @@ def _meets(v, t: Type) -> bool:
         if t.hi is not None and (x > t.hi or t.hi_open and x == t.hi):
             return False
     return True
+
+
+# Stands for an argument that is not known, in a call whose duration may be known without it.
+SKIPPED = object()
 
 
 @dataclass
@@ -240,6 +252,10 @@ class Evaluator:
         # while its body is proved, or a function that gives it for the node of a call and the
         # values of the names.
         self.lasting: dict = {}
+        # The values that the functions of lasting gave, by the function and what it read.
+        self.durations: dict = {}
+        # The declared functions that evaluate to a movement and do not call themselves.
+        self.moving: set[int] = set()
         # The value of (font_ …), given its node and a function that evaluates a part.
         self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
@@ -254,6 +270,8 @@ class Evaluator:
         self.attribute = None
         # The type of an expression, or None when it is not known.
         self.type_at = None
+        # The type of an expression, which the prove step finds now when it has not yet.
+        self.type_of = None
         # (is X T) for a value of X, or None when the value does not tell.
         self.value_is = None
 
@@ -405,9 +423,15 @@ class Evaluator:
             for k, prm in enumerate(template.items[2].items):
                 key = prm.decl if isinstance(prm, Def) else prm.items[1].decl
                 if k < len(given):
-                    inner[key] = self.evaluate(given[k], env)
+                    try:
+                        inner[key] = self.evaluate(given[k], env)
+                    except NotKnown:
+                        # The duration is known all the same when it does not read this argument.
+                        inner.pop(key, None)
                 elif isinstance(prm, Form) and len(prm.items) > 2:
                     inner[key] = self.evaluate(prm.items[2], env)
+                elif (d := self.defaults.get(head.decl, {}).get(key)) is not None:
+                    inner[key] = d[1]
             body = [x for x in template.items[3:] if _label(x) not in ("doc", "as")]
             if not body:
                 raise NotKnown
@@ -427,7 +451,12 @@ class Evaluator:
             ):
                 named[_label(x)] = [self.evaluate(v, env) for v in x.items[1:]]
             else:
-                args.append(self.evaluate(x, env))
+                try:
+                    args.append(self.evaluate(x, env))
+                except NotKnown:
+                    if not self.may_skip(fn, len(args), x):
+                        raise
+                    args.append(SKIPPED)
         if fn == ("builtin", "fmt") and len(args) == 2 and type(args[0]) is int and self.type_at:
             t = self.type_at(items[1])
             if t is not None and is_ratio(t):
@@ -440,6 +469,16 @@ class Evaluator:
             return v
         ends = self.modular(node)
         return wrap(v, *ends) if ends is not None else v
+
+    def may_skip(self, fn, k: int, x: Node) -> bool:
+        """Whether the duration of a call may be known though its argument k is not: the call
+        evaluates to a movement whatever that argument is."""
+        if not isinstance(fn, Closure) or fn.decl not in self.moving or k >= len(fn.params):
+            return False
+        if self.refuses_none is None or not self.refuses_none(fn.params[k]):
+            return True
+        # The call is none while the argument is none (Rule none-propagates).
+        return self.type_of is not None and not has_none(self.type_of(x))
 
     def movement_duration(self, node: Form, env: dict, defaults: dict):
         """The duration of a movement: its own or its group's default for a move, and for a
@@ -634,6 +673,9 @@ class Evaluator:
                 raise TooDeep
             env = dict(fn.env)
             for k, a in zip(fn.params, args, strict=False):
+                if a is SKIPPED:
+                    env.pop(k, None)
+                    continue
                 if a is None and self.refuses_none is not None and self.refuses_none(k):
                     # A call evaluates to none when an argument that its parameter does not
                     # allow is none (Rule none-propagates).
@@ -776,6 +818,8 @@ class Evaluator:
         if name == "dist":
             (ax, ay), (bx, by) = args
             return num.clamp(correct.dist(ax, ay, bx, by))
+        if name == "clamped":
+            return _clamped(*args)
         if name == "lerp":
             return self.lerp(*args)
         if name == "concat":
@@ -981,6 +1025,12 @@ def _equal(a, b) -> bool:
         fonts = isinstance(a, Font) and isinstance(b, Font)
         return a is b or fonts and all(_equal(a[part], b[part]) for part in a)
     return a == b
+
+
+def _clamped(x, lo, hi):
+    if isinstance(x, tuple):
+        return tuple(map(_clamped, x, lo, hi))
+    return min(hi, max(lo, x, key=Fraction), key=Fraction)
 
 
 def _is_one_object(v) -> bool:

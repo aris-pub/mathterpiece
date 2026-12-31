@@ -15,7 +15,7 @@ The standard library has the files `style`, `colors`, `eases`, `marks`, `math`,
 import ({numref}`import-puts-in`).
 ```
 
-So `(import math clamped)` makes the name `clamped` usable, and `(import eases)` makes
+So `(import math mean)` makes the name `mean` usable, and `(import eases)` makes
 `eases.cubic-in-out` and the other eases usable.
 
 (stdlib-style)=
@@ -310,10 +310,6 @@ This rule exists to list the functions on numbers that the standard library defi
 The file `math` holds exactly these declarations:
 
 ```mtp
-(func clamped ((real x) (real lo) (real hi))
-  doc@'x, kept between lo and hi.'
-  (min hi (max lo x)))
-
 (func smoothstep ((real a) (real b) (real x))
   doc@'0 up to a, 1 from b on, and a smooth S between, flat at both ends. none when a is b.'
   (let ((t (clamped (/ (- x a) (- b a)) 0 1)))
@@ -370,8 +366,6 @@ figures.
 The file `geometry` holds exactly these declarations:
 
 ```mtp
-(import math clamped)
-
 (interface segment (point from) (point to))
 (interface sized (real width) (real height))
 
@@ -458,6 +452,18 @@ between the two ends. none when a has no length.'
   doc@'Whether p is one of the points of ps, as on a grid: points are equal only when both of their
 numbers are.'
   (any (map ps (fn ((point q)) (= q p)))))
+
+(func snapped ((point p) (point|list[point] to) ((real (>= 0)) distance))
+  doc@'The point of to nearest to p when it is at most distance away from p, and p otherwise. to
+is a point or a list of points.'
+  (let ((points (if (is to point) {to} to))
+        (near (where points (fn ((point q)) (<= (dist p q) distance)))))
+    (or? (min near (key (fn ((point q)) (dist p q)))) p)))
+
+(func snapped-to-grid ((point p) ((real (> 0)) step) ((real (>= 0)) distance 1e150))
+  doc@'The point nearest to p whose x and y are multiples of step, when it is at most distance away
+from p, and p otherwise.'
+  (snapped p [(* step (round (/ p.x step))) (* step (round (/ p.y step)))] distance))
 ```
 ````
 

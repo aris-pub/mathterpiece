@@ -2,6 +2,7 @@
 
 from ._shared import (
     MOVE,
+    SCENE,
     VIEW_LISTENERS,
     accepted,
     appear,
@@ -61,3 +62,14 @@ class TestViewListenerSignatures:
     @pytest.mark.parametrize("kind", ["on-show", "on-hide"])
     def test_on_show_and_on_hide_need_a_movement(self, kind):
         rejected(shown(f"({kind} c)"))
+
+
+@rule("view-listener-signatures")
+class TestACallOfAFunctionThatEvaluatesToAMovement:
+    @pytest.mark.parametrize("kind", ["on-view", "on-ready", "on-live", "on-quiet"])
+    def test_a_call(self, kind):
+        live = f"(on-live {MOVE}) " if kind == "on-quiet" else ""
+        go = "(func[movement] go ((real x)) (move k (to x)))"
+        accepted(f"{SCENE}{go} (canvas v s {live}({kind} (go 1)))")
+        number = "(func number ((real x)) (+ x 1))"
+        compile_error(f"{SCENE}{number} (canvas v s {live}({kind} (number 1)))")

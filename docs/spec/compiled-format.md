@@ -425,8 +425,11 @@ a docstring. The body may call the function itself ({numref}`call-depth-proof`).
 
 When the movement of a function that calls itself writes to a shape given by a parameter, or has a
 duration, a lag or rounds given by a parameter, the function has one entry for each combination of
-shapes and of these times with which it is called. More than 1,000,000 entries for one function are a
-compile error.
+shapes and of these times with which it is called. When the function lasts a different time with
+another number of steps, it has one entry for each step instead. When a function written with `fn` is
+passed to a function that calls itself, and reads parameters of the functions around it, the entry
+has one more parameter for each of these, after its own. More than 1,000,000 entries for one function
+are a compile error.
 ```
 
 ## A complete example

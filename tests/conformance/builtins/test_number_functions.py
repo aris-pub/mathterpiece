@@ -8,6 +8,7 @@ from hypothesis import strategies as st
 
 from mathterpiece.colors import from_channels
 
+from ..live import live
 from ..support import examples
 from ._shared import (
     Fraction,
@@ -299,3 +300,46 @@ class TestLerp:
 
     def test_its_range_is_the_range_of_its_type(self):
         range_is(real("k", 0, 1), "(lerp 0 2 k)", None, None)
+
+
+@rule("number-functions")
+class TestClamped:
+    @pytest.mark.parametrize(
+        ("src", "expected"),
+        [
+            ("(real v (clamped 5 0 1))", 1),
+            ("(real v (clamped -3 0 1))", 0),
+            ("(real v (clamped 0.5 0 1))", 0.5),
+            ("(int v (clamped 7 0 5))", 5),
+            # With the ends the wrong way round, the last one counts.
+            ("(real v (clamped 5 3 1))", 1),
+            ("(point v (clamped [5 0.5] [0 0] [1 1]))", (1, 0.5)),
+            ("(point v (clamped [-5 7] [-1 -2] [1 2]))", (-1, 2)),
+        ],
+    )
+    def test_the_value(self, src, expected):
+        assert value(src, "v") == expected
+
+    def test_its_range_lets_a_prover_accept_an_opacity(self):
+        accepted("(real k 1) (scene s (circle c (opacity (clamped k 0 1))))")
+        compile_error("(real k 1) (scene s (circle c (opacity (clamped k 0 2))))")
+
+    @pytest.mark.parametrize("call", ["(clamped 1 0)", "(clamped [1 2] 0 1)", "(clamped 'a' 0 1)"])
+    def test_an_error(self, call):
+        compile_error(f"(real v {call})")
+
+    @pytest.mark.parametrize(
+        ("call", "expected"),
+        [
+            ("(clamped k 0 1)", 1),
+            ("(. (clamped p [0 0] [k 1]) 'x')", 5),
+            ("(. (clamped p [0 0] [k 1]) 'y')", 1),
+            ("(clamped n 0 1)", None),
+        ],
+    )
+    def test_on_the_page(self, call, expected):
+        src = f"(real k 5) (point p [7 3]) (real|none n none) (real|none v {call})"
+        assert live(src)["v"] == expected
+
+    def test_a_function_of_the_source_may_have_the_name(self):
+        assert value("(func clamped ((real x)) (* 2 x)) (real v (clamped 4))", "v") == 8
