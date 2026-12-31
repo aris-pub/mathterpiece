@@ -19,7 +19,9 @@ import pytest
 
 from mathterpiece.build import compiled
 from mathterpiece.errors import CompileError
-from mathterpiece.parse import ParseError
+from mathterpiece.middle.resolve import BUILTIN_FUNCTIONS, KEYWORDS, is_name
+from mathterpiece.middle.rewrite import BUILTIN_TYPES
+from mathterpiece.parse import LITERALS, ParseError
 
 SKILL = Path(__file__).parent.parent / "skills" / "mathterpiece"
 FORMS = SKILL / "reference" / "forms.md"
@@ -119,10 +121,22 @@ def test_the_skill_has_a_name_and_a_description_and_is_short_enough_to_load_whol
     text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     front = re.match(r"---\nname: mathterpiece\ndescription: (.+)\n---\n", text)
     assert front and len(front[1]) <= 1024
-    assert len(text.splitlines()) <= 300
+    assert len(text.splitlines()) <= 280
 
 
-def test_the_skill_names_only_files_that_it_has():
+def test_the_list_of_names_that_are_taken_is_that_of_the_compiler():
+    text = FORMS.read_text(encoding="utf-8")
+    listed = re.search(r"<!-- taken -->\n\n```text\n(.*?)```", text, re.DOTALL)[1].split()
+    words = KEYWORDS | BUILTIN_TYPES | BUILTIN_FUNCTIONS | LITERALS
+    assert listed == sorted(w for w in words if w[0].isalpha() and not is_name(w))
+
+
+def test_each_link_leads_to_a_file_and_a_heading_of_the_skill():
     for path in SKILL.rglob("*.md"):
-        for link in re.findall(r"\]\(([^)#:]+)\)", path.read_text(encoding="utf-8")):
-            assert (path.parent / link).is_file(), f"{path.name}: {link}"
+        links = re.findall(r"\]\(([^)#:]*)(?:#([^)]+))?\)", path.read_text(encoding="utf-8"))
+        for name, anchor in links:
+            target = path.parent / name if name else path
+            assert target.is_file(), f"{path.name}: {name}"
+            headings = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.MULTILINE)
+            slugs = {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-") for h in headings}
+            assert not anchor or anchor in slugs, f"{path.name}: {name}#{anchor}"

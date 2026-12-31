@@ -68,9 +68,9 @@ canvas.
 ## Look at the figure with a headless browser
 
 Open `build_wave/index.html` in the headless browser that you have. Wait until `<mtp-model>` has the
-attribute `data-mtp-ready`, and take a picture at a width of 390 pixels. This page is always light, so
-add the CSS `:root { color-scheme: dark }` to it and take a second picture. To try a control, press the
-part of it with the right `data-mtp-input`:
+attribute `data-mtp-ready`, and take a picture at a width of 390 pixels. This page may be wider than
+the window, and it is always light: the example below has the CSS that corrects both. To try a control,
+press the part of it with the right `data-mtp-input`:
 
 | Element | Its parts |
 |---|---|
@@ -86,13 +86,24 @@ With Playwright, for example:
 ```js
 await page.waitForSelector("mtp-model[data-mtp-ready]", { state: "attached" });
 await page.click('mtp-stepper [data-mtp-input="next"]');
-await page.locator("mtp-canvas").first().screenshot({ path: "light.png" });
+await page.addStyleTag({ content: ".mtp-inv, .mtp-inv-entry { grid-template-columns: minmax(0, 1fr) }" });
+await page.screenshot({ path: "light.png", fullPage: true });
 await page.addStyleTag({ content: ":root { color-scheme: dark }" });
-await page.locator("mtp-canvas").first().screenshot({ path: "dark.png" });
+await page.screenshot({ path: "dark.png", fullPage: true });
+
+// drag the shape at [1 0] to [2 1], in a canvas with (x -4) (y -3) (width 8) (height 6)
+const canvas = page.locator('mtp-canvas[name="v"]');
+await canvas.scrollIntoViewIfNeeded();
+const box = await canvas.boundingBox();
+const at = (x, y) => [box.x + ((x + 4) / 8) * box.width, box.y + (1 - (y + 3) / 6) * box.height];
+await page.mouse.move(...at(1, 0));
+await page.mouse.down();
+await page.mouse.move(...at(2, 1), { steps: 8 });
+await page.mouse.up();
 ```
 
 A click on a bar of a play needs `{ force: true }`, because the row of bars lies over each bar. A
-drag of a shape needs `page.mouse`, with the press exactly on the shape: only a finger may miss
-it, by up to 22 pixels.
+drag does nothing when the canvas is below the window, or when the press is not exactly on the shape:
+only a finger may miss it, by up to 22 pixels.
 
 If you have no browser, tell the author that you compiled the figure and did not see it.

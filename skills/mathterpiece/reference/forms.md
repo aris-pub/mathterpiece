@@ -28,13 +28,35 @@ named above the table. The examples use these names:
   (group g (circle_ (r 0.2)) (circle_ (x 1) (r 0.3))))
 ```
 
-Contents: [values](#values), [the top level](#the-top-level), [variables](#variables),
+Contents: [names that are taken](#names-that-are-taken), [values](#values), [the top level](#the-top-level), [variables](#variables),
 [types](#types), [shapes](#shapes), [arguments of every shape](#arguments-of-every-shape),
 [groups](#groups-and-what-else-holds-shapes), [views](#views), [controls](#controls),
 [listeners](#listeners), [movements](#movements), [conditions and none](#conditions-and-none),
 [functions](#functions), [numbers](#numbers), [angles](#angles), [points](#points),
 [colors](#colors), [lists](#lists), [strings](#strings),
 [the standard library](#the-standard-library).
+
+## Names that are taken
+
+No variable, shape, control, function, parameter or `let` name may have one of these names. Add a
+second word, as in `curve-1`, `gear-ratio` or `unit-length`. A name that you import is taken too, for
+each declaration at the top level.
+
+<!-- taken -->
+
+```text
+and angle animation arc as at-once bezier bool button canvas circle collect color color-of
+colormap column complex component concat cond const control curve display doc ease ellipse
+exists-when false fmt fn font foreach formula free func group if import in-order instant int
+interface jump jumper lag let line list list-of listener mod motif move movement movement-group
+mover name none nonneg not on-click on-drag on-dragend on-dragstart on-enter on-hide on-leave
+on-live on-pointermove on-quiet on-ready on-release on-show on-view or or? page-object palette
+parametric play point point-of polygon polyline positioned rand-seed ratio readout real rec record
+rect ring row scene shape slider stepper string term text toggle triangle true type type-of unit
+variant view wait when with-lag writer zero-duration
+```
+
+Argument names such as `x`, `r`, `size`, `step`, `from` and `label` are free.
 
 ## Values
 
@@ -202,7 +224,7 @@ On a text:
 | `foreach`, several names | each combination | `(foreach ((i 3) (j 4)) (circle_ (pos [i j]) (r 0.2)))` |
 | name made from a value | needed when copies have names | `(foreach k 3 (circle @'dot-{k}' (x k) (r 0.1)))` |
 | `let` | names for values, for the items inside | `(let ((h (* 2 a)) (q [h h])) (circle_ (pos q)))` |
-| variable in the scene | the same as one at the top level | `(real width-of-it (* 2 a))` |
+| variable in the scene | computed from shapes, such as points that the reader drags. A readout may read it too | `(real gap-between (dist c.pos d.pos))` |
 | `like` | the arguments of an earlier shape of the same kind | `(circle e (like c) (x 2))` |
 
 A shape that exists only while a condition is true has `|none` after its head:
@@ -215,6 +237,9 @@ A shape that exists only while a condition is true has `|none` after its head:
 (canvas v (x -2) (y -2) (width 4) (height 4) s)
 (toggle show on (label 'show the circle'))
 ```
+
+The `|none` alone hides nothing: the shape is drawn until its `exists-when` is false or one of its
+arguments is `none`.
 
 ## Views
 
@@ -268,7 +293,8 @@ In the body of a canvas, after the scene:
 |---|---|---|
 | `on-drag` its own position | a drag moves the shape | `(on-drag c c.pos)` `(on-drag c c.x)` `(on-drag g g.shift)` |
 | `on-drag` with a guard | the shape stays within limits | `(on-drag c c.pos (>= c.x 0) (<= c.x 4))` |
-| `on-drag` a variable | `(as q)` names the point of the pointer | `(on-drag c (as q) (jump a q.x))` |
+| `on-drag` a variable | `(as q)` names the place to which the drag brings the shape | `(on-drag c (as q) (jump a q.x))` |
+| `on-drag` around a center | drag a small shape on the circle, not the disk itself. Subtract a center that is not `[0 0]` | `(on-drag d (as q) (jump t (or? q.arg t)))` `(on-drag d (as q) (jump t (or? (. (- q [2 0]) 'arg') t)))` |
 | `on-dragstart`, `on-dragend` | when a drag starts, and when it ends | `(on-dragend c (move c.pos (to [0 0]) (duration 0.3)))` |
 | `on-click` | a click or a tap | `(on-click c (jump on (not on)))` |
 | `on-release` | the pointer is let go over the shape | `(on-release c (jump n 1))` |
@@ -333,7 +359,7 @@ In a button, a play, a stepper or a listener:
 | `and`, `or`, `not` | on bools | `(and on (> a 1))` `(or on (not on))` |
 | comparison | exactly two values | `(= n 3)` `(!= n 3)` `(<= a b)` |
 | `or?` | the first value, or the second when the first is `none` | `(or? (/ 1 a) 0)` |
-| `none?`, `some?` | whether a value is `none`, or is not | `(none? (/ 1 a))` `(some? (/ 1 a))` |
+| `none?`, `some?` | whether a value is `none`, or is not. As the test of an `if`, it helps the compiler only for a name, not for a part such as `p.arg` | `(none? (/ 1 a))` `(some? (/ 1 a))` |
 | `let` | names for values inside one expression | `(let ((h (* 2 a)) (k (+ h 1))) (* h k))` |
 
 ## Functions
@@ -385,7 +411,7 @@ An angle that is drawn is always in degrees.
 | `polar` | the point at a distance from `[0 0]`, in a direction in degrees | `(polar 1 t)` |
 | arithmetic | sums of points, and a point times a number | `(+ p [1 0])` `(* 2 p)` `(- p c.pos)` |
 | `dist` | the distance between two points | `(dist p [0 0])` |
-| `.mod`, `.arg` | the distance from `[0 0]`, and the direction, which is `none` for `[0 0]` | `p.mod` `(or? p.arg 0)` |
+| `.mod`, `.arg` | the distance from `[0 0]`, and the direction from 0 to 360, an `angle` that is `none` for `[0 0]`. As a number: `unwrap` first, then `or?` | `p.mod` `(or? (unwrap p.arg) 0)` `(or? p.arg t)` |
 | box of a shape | `top`, `bottom`, `left`, `right`, `top-left` and so on, with a gap | `(top c 0.1)` `(bottom-right c)` |
 
 ## Colors
@@ -444,4 +470,4 @@ drawn.
 | `math` | `clamped`, `rescaled`, `smoothstep`, `sigmoid`, `mean`, `factorial`, `binomial`, `gcd` | `(import math clamped) (real a 1) (real k (clamped a 0 1))` |
 | `geometry` | `midpoint`, `rotated`, `dot`, `cross`, `normalized`, `line-meet`, `line-circle-meet`, `circle-meet`, `projection`, `nearest-point-on-segment`, `angle-bisector`, `circumcenter`, `has-point?` | `(import geometry midpoint) (point m (midpoint [0 0] [2 2]))` `(import geometry rotated) (point m (rotated [1 0] 90))` |
 | `strings` | `superscript`, `subscript`, for plain text | `(import strings superscript) (readout r f'2{(superscript 10)}')` |
-| `rand` | `rand`, `rand-int`, `choice`, `shuffled`, and the movement `dice-roll`, which draws new random values | `(import rand rand-int dice-roll) (int n (rand-int 1 6)) (button roll (dice-roll) (label 'roll'))` |
+| `rand` | `rand`, `rand-int`, `choice`, `shuffled`, and the movement `dice-roll`, which draws every random value of the source again. A call is never in a `func` or a `fn`: see [patterns.md](patterns.md#many-random-values) | `(import rand rand-int dice-roll) (int n (rand-int 1 6)) (button roll (dice-roll) (label 'roll'))` |

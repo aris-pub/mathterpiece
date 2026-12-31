@@ -68,8 +68,8 @@ with their listeners, the controls and readouts. Every name is declared before i
   no commas and no double quotes. A comment starts with `;`.
 - `f'x = {x:.2f}'` puts a value in a string. The braces hold one expression: `{(* 2 x):.1f}`.
 - `c.r`, `c.pos`, `p.x`, `xs[0]` and `xs.length` read a part of a value.
-- Names have letters, digits and hyphens: `side-a`. The heads and the types of the language are not
-  free as names: no variable or slider is called `line`, `shape`, `text`, `point` or `angle`.
+- Names have letters, digits and hyphens: `side-a`. Many plain words are taken, such as `line`, `shape`,
+  `curve`, `ratio`, `unit` and `term`: see [the list](reference/forms.md#names-that-are-taken).
 
 ## Variables
 
@@ -92,9 +92,10 @@ to prove that no value is ever wrong, such as a radius below 0, an opacity above
 - `(/ 1 a)` may be `none` when `a` may be 0. Give another value with `(or? (/ 1 a) 0)`.
 - When the compiler reports that an argument may break its conditions, add conditions to the
   variables, or bring the value into the range with `(max 0 x)`, `(min 1 x)` or `(abs x)`.
-- A parameter of a function or a motif needs its range too, in its type:
-  `(func period (((real (> 0)) size)) …)`.
-- An `angle` is no `real`. `sind`, `cosd` and `polar` accept it. Elsewhere write `(unwrap theta)`.
+- A parameter needs its range too, in its type: `(func period (((real (> 0)) size)) …)`. One that counts
+  needs both ends: `(func total (((int (>= 1) (<= 99)) n)) …)`.
+- An `angle` is no `real`. `sind`, `cosd` and `polar` accept it. Elsewhere write `(unwrap theta)`, and
+  `(or? (unwrap p.arg) 0)` for the direction of a point.
 
 ## Scene and canvas
 
@@ -144,7 +145,8 @@ shape whose position is computed stands for a variable, and the drag changes tha
 (slider by-k k (from 0) (to 4) (label 'k'))
 ```
 
-`q` is the point where the pointer is. The conditions of `k` keep the circle on the line.
+`q` is the place to which the drag brings the center of the shape. The conditions of `k` keep the
+circle on the line.
 
 ## Functions, curves and copies
 
@@ -170,6 +172,8 @@ shape whose position is computed stands for a variable, and the drag changes tha
   need a different one each, as `@'dot-{k}'`.
 - A function that calls itself declares its result: `(func[int] fact ((int k)) …)`. Use one for a
   recursive figure: a motif cannot draw itself.
+- A random call such as `(rand 0 1)` is one value for each place in the source, and never in a function.
+  For a list of them, copy [the pattern](reference/patterns.md#many-random-values).
 - **Import what you use from the library.** Without the import of `axes`, no axes are drawn, and there
   is no error.
 

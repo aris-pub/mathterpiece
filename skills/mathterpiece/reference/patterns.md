@@ -8,6 +8,8 @@ Each block is a whole source that compiles. Copy the one nearest to your figure,
 4. [A motion that repeats](#a-motion-that-repeats)
 5. [Parts that the reader shows and hides](#parts-that-the-reader-shows-and-hides)
 6. [A formula whose colors match the figure](#a-formula-whose-colors-match-the-figure)
+7. [The angle at a point that the reader drags](#the-angle-at-a-point-that-the-reader-drags)
+8. [Many random values](#many-random-values)
 
 ## A graph with a point to drag
 
@@ -227,4 +229,75 @@ string, a value that changes. A term with no text of its own is written `\term{N
 (display shown square)
 (slider side-a a (from 0.5) (to 3) (label 'a'))
 (slider side-b b (from 0.5) (to 3) (label 'b'))
+```
+
+## The angle at a point that the reader drags
+
+The `.arg` of a difference of two points is a direction from 0 to 360, so the difference of two
+directions may be negative or above 180. `mod` and `min` correct that. Copy the motif `corner` with
+`heading`, and use it for each corner: it draws the arc and the label on the inner side, and
+`at-b.degrees` is the angle as a number.
+
+```mtp
+; The angle at a corner that the reader drags, with its arc and its size.
+(import marks angle-mark)
+(import style ink soft red)
+
+; the direction of a vector in degrees, from 0 to 360, and 0 for [0 0]
+(func heading ((point u)) (or? (unwrap u.arg) 0))
+
+; the angle at the point q between the directions to p and to r, always at most 180
+(motif corner ((point p) (point q) (point r) (color paint))
+  (real start (heading (- p q)))
+  (real turned (mod (- (heading (- r q)) start) 360))
+  (real degrees (min turned (- 360 turned)))
+  (angle-mark_ (pos q) (r 26) (stroke paint) (label f'{degrees:.0f}°')
+      (from (if (<= turned 180) start (- start degrees)))
+      (to (if (<= turned 180) (+ start degrees) start))))
+
+(scene plane
+  (circle A (pos [-3 -1.5]) (r 0.2) (fill ink))
+  (circle B (pos [0.5 1.5]) (r 0.2) (fill red))
+  (circle C (pos [3 -1]) (r 0.2) (fill ink))
+  (group_ (defaults (pointer-events false))
+    (polyline_ (points {A.pos B.pos C.pos}) (stroke ink) (stroke-width 2))
+    (corner at-b (p A.pos) (q B.pos) (r C.pos) (paint red))))
+(canvas v (x -4) (y -3) (width 8) (height 6)
+  doc@'Two segments that meet in a red corner, with the angle between them.'
+  plane
+  (foreach k {A B C} (on-drag k k.pos (>= k.x -3.6) (<= k.x 3.6) (>= k.y -2.6) (<= k.y 2.6))))
+(readout size f'The angle is {at-b.degrees:.0f}°.')
+```
+
+## Many random values
+
+Each copy of the `foreach` declares one variable with a random value of its own, and the list collects
+them. A random call in the function of a `map` is an error, and `(repeated (rand-int 1 6) 200)` is one
+value 200 times. `(dice-roll)` draws all of them again.
+
+```mtp
+; The mean of many rolls of a die settles near 3.5, however wild it is at the start.
+(import style ink soft accent red number)
+(import rand rand-int dice-roll)
+
+; 200 rolls: each copy draws a value of its own
+(foreach k 200 (int @'roll-{k}' (rand-int 1 6)))
+(list[int] rolls (map (range 0 200) (fn k @'roll-{k}')))
+(int shown 200 (>= 1) (<= 200))
+(func mean-of-first (((int (>= 1)) k)) (/ (sum (slice rolls 0 k)) k))
+
+; one unit across is 50 rolls
+(scene plane
+  (line_ (from [0 3.5]) (to [4 3.5]) (stroke soft) (dash {6 4}))
+  (polyline_ (points (map (range 1 (+ shown 1)) (fn k [(/ k 50) (mean-of-first k)])))
+      (stroke red) (stroke-width 2))
+  (group_ (defaults (face number) (fill ink) (valign 'middle') (halign 'end'))
+    (foreach v {1 3.5 6} (text_ f'{v:g}' (pos [-0.08 v])))))
+(canvas v (x -0.5) (y 0.6) (width 4.7) (height 5.8)
+  doc@'The mean of the first rolls of a die, from 1 roll to 200, beside a line at 3.5.'
+  plane)
+(button again (in-order (jump shown 1) (dice-roll) (move shown (to 200) (duration 4)))
+  (label 'roll again'))
+(slider count shown (from 1) (to 200) (label 'rolls'))
+(readout now f'The mean of {shown} rolls is {(mean-of-first shown):.2f}.')
 ```

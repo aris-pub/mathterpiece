@@ -74,7 +74,7 @@ listeners and movements.
 | `(+ 'n = ' n)` | `f'n = {n}'` | `+` is for numbers and points |
 | `(sum 1 2 3)` | `(+ 1 2 3)` | `sum` has one list |
 | `-a` | `(- a)` | |
-| `(atan2 p.y p.x)` | `(or? p.arg 0)` | `.arg` is the direction in degrees, and `none` for `[0 0]` |
+| `(atan2 p.y p.x)` | `(or? (unwrap p.arg) 0)` | `.arg` is the direction in degrees, and `none` for `[0 0]` |
 | `(random)` | `0.5` | random values need `(import rand rand)`, then `(rand 0 1)` |
 
 <!-- wrong: top -->
@@ -83,9 +83,10 @@ listeners and movements.
 |---|---|---|
 | `# a comment` | `; a comment` | |
 | `(real my_value 1)` | `(real my-value 1)` | hyphens in names, no underscores |
-| `(real line 2)` | `(real line-length 2)` | the head of a form or a type is no name for anything: not `line`, `shape`, `text`, `point`, `angle`, `term`, `name`, `play` or `row` |
+| `(real line 2)` | `(real line-length 2)` | many plain words are taken, `curve`, `ratio` and `term` too: see [the list](forms.md#names-that-are-taken) |
 | `(import math pi)` | `(real half-turn pi)` | `pi`, `sin` and `sqrt` need no import |
 | `(import eases) (button go (move a (to 1) (duration 1) (ease cubic-out)))` | `(import eases cubic-out) (button go (move a (to 1) (duration 1) (ease cubic-out)))` | with a file imported whole, write `eases.cubic-out` |
+| `(import rand rand-int) (list[int] ys (map (range 0 9) (fn k (rand-int 1 6))))` | `(import rand rand-int) (foreach k 9 (int @'roll-{k}' (rand-int 1 6))) (list[int] ys (map (range 0 9) (fn k @'roll-{k}')))` | no random call in a function: declare one variable for each value |
 | `(int half (/ n 2))` | `(int half (floor (/ n 2)))` | a quotient is no int |
 
 ## From JavaScript, D3, SVG and CSS
@@ -161,7 +162,7 @@ In a canvas:
 |---|---|---|
 | `(on-drag c a)` | `(on-drag c (as q) (jump a q.x))` | a bare target is only the `pos`, `x`, `y` or `shift` of the shape |
 | `(on-drag c (as q) (jump p q.pos))` | `(on-drag c (as q) (jump p q))` | `q` is the point itself |
-| `(on-drag c (as q) (jump t q.arg))` | `(on-drag c (as q) (jump t (or? q.arg t)))` | `.arg` may be `none` |
+| `(on-drag d (as q) (jump t q.arg))` | `(on-drag d (as q) (jump t (or? q.arg t)))` | `.arg` may be `none` |
 | `(on-click c (jump a 1) (jump b 1))` | `(on-click c (at-once (jump a 1) (jump b 1)))` | one movement |
 | `(on-hover c (jump on true))` | `(on-enter c (jump on true))` | |
 
@@ -213,8 +214,12 @@ At the top level:
 | `(int k 3) (scene s (foreach i k (circle_ (x i))))` | `(int k 3 (>= 0) (<= 9)) (scene s (foreach i k (circle_ (x i))))` | the number of copies needs a largest value |
 | `(list[real] ys {1 2}) (scene s (foreach y ys (circle_ (x y))))` | `(list[real] ys const@{1 2}) (scene s (foreach y ys (circle_ (x y))))` | a list that never changes is `const@` |
 | `(scene s (circle_ (rotate t)))` | `(scene s (circle_ (rotate (unwrap t))))` | an `angle` is not a `real` |
+| `(real k (- (or? p.arg 0) 30))` | `(real k (- (or? (unwrap p.arg) 0) 30))` | the same for the direction of a point: first `unwrap`, then `or?` |
+| `(real k (if (none? p.arg) 0 (unwrap p.arg)))` | `(real k (or? (unwrap p.arg) 0))` | the compiler uses the test of an `if` only for a name, not for a part such as `p.arg` |
 | `(motif dot ((real size 1)) (circle_ (r size)))` | `(motif dot ((nonneg size 1)) (circle_ (r size)))` | a parameter needs its range too |
 | `(func inverse ((real x)) (/ 1 x)) (scene s (circle_ (x (inverse (+ a 1)))))` | `(func inverse (((real (> 0)) x)) (/ 1 x)) (scene s (circle_ (x (inverse (+ a 1)))))` | the same for a function: its body is checked for every value that the type of the parameter allows, not only for the values that you pass |
+| `(func total ((int m)) (sum (range 0 m))) (real k (total n))` | `(func total (((int (>= 0) (<= 99)) m)) (sum (range 0 m))) (real k (total n))` | a `range` of more than a million numbers is `none`, so its end needs a largest value |
+| `(motif comb ((int m)) (foreach k m (circle_ (x k))))` | `(motif comb ((int m const@6)) (foreach k m (circle_ (x k))))` | the number of copies in a motif is `const@`, or has a largest value: `((int (<= 40)) m)` |
 | `(motif dot () (real k 1) (circle_ (x k)))` | `(motif dot () (real k const@1) (circle_ (x k)))` | no free variable in a motif |
 | `(motif dot () (circle_)) (scene s (dot_ (fill #'red')))` | `(motif dot () (circle_)) (scene s (dot_ (defaults (fill #'red'))))` | |
 | `(motif dot ((nonneg size 1)) (circle_ (r size))) (scene s (dot_ 2))` | `(motif dot ((nonneg size 1)) (circle_ (r size))) (scene s (dot_ (size 2)))` | the arguments of a shape are named |
@@ -237,6 +242,7 @@ recursive figure with a `func[…]` that calls itself, and draw them with one `p
 | no declaration of 'x' comes before this use, for a form such as `(x …)`, `(fill …)` or `(from …)` | the form around it has no such argument: a group has no `x` and no `fill`, a dial and a number field have no `from` |
 | circle takes no item like this one | the argument at that column has another name in mtp. Look it up in [forms.md](forms.md) |
 | a docstring comes before the body of a declaration | `doc@'…'` stands before an argument. Write it after all of them |
+| points is of a list type with `none` in it, where a list of points is expected | one y may be `none`. Look in the function: a division by a parameter without `(>= 1)`, or a `range` up to a parameter without `(<= …)` |
 | the head of a call is a function | `(0 0)` for a point, or `(1 2 3)` for a list |
 | the body of a button holds no declaration, for `(play go)` | `play` is a control. In a button, write the animation itself: `(go)` |
 
@@ -268,9 +274,16 @@ At the top level:
 |---|---|---|
 | `(scene s (axes_ (left -3) (right 3)))` | `(import marks axes) (scene s (axes_ (left -3) (right 3)))` | without the import, no axes are drawn and there is no error |
 | `(import marks axes) (scene s (axes_ (left 0) (right 3) (bottom 0) (top 1.8) (ticks 1)))` | `(import marks axes) (scene s (axes_ (left 0) (right 3) (bottom 0) (top 2) (ticks 1)))` | an axis may get a tick past its end. End each axis at a tick, or less than half a gap after one |
+| `(import rand rand-int) (list[int] ys (repeated (rand-int 1 6) 9))` | `(import rand rand-int) (foreach k 9 (int @'roll-{k}' (rand-int 1 6))) (list[int] ys (map (range 0 9) (fn k @'roll-{k}')))` | one call is one value, so the list has the same number nine times |
 | `(button go (move a (to 5)))` | `(button go (move a (to 5) (duration 1)))` | with no `duration`, the value jumps |
 | `(button go (move a (to 5) (duration 1000)))` | `(button go (move a (to 5) (duration 1)))` | seconds, not milliseconds |
 | `(slider by a (from 0) (to 50))` | `(slider by a (from 0) (to 5))` | `a` stops at its condition `(<= 5)`, and most of the track does nothing |
 | `(scene s (circle_)) (canvas v s)` | `(scene s (circle_)) (canvas v (x -2) (y -2) (width 4) (height 4) s)` | a canvas with no box fits the shapes once, at the start, so shapes that grow or move leave it |
 | `(readout r f'{(/ a 3)}')` | `(readout r f'{(/ a 3):.2f}')` | with no format, all the decimals |
 | `(stepper steps (in-order (jump n 2) (jump n 3)))` | `(stepper steps (in-order (jump n 1) (jump n 2) (jump n 3)))` | the first step is the state at the start, or the reader cannot come back to it |
+
+Two more, about shapes:
+
+- A drag on a large disk around `[0 0]` with `(jump t (or? q.arg t))` turns it to a wrong angle. `q` is
+  where the drag brings the center of the disk, not where the pointer is. Drag a small shape on the rim.
+- A shape declared with `|none` and no `exists-when` is always drawn.
