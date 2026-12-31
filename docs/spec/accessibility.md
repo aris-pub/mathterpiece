@@ -51,9 +51,9 @@ This rule exists to fix what a screen reader gets for each input of a mover.
 
 ```{rule} mover-roles
 Each input of a mover has the role, the name and the state of its row. k is the step of the play or
-the stepper ({numref}`step-read`), and N its number of steps ({numref}`movement-steps`). The count
-beside a play and a stepper ({numref}`play-labels`), and the word `Exploring`
-({numref}`explore-mode`), are hidden from a screen reader.
+the stepper ({numref}`step-read`), and N its number of steps ({numref}`movement-steps`). The label
+above a play and a stepper, the count beside them ({numref}`play-labels`), and the word `Exploring`
+({numref}`explore-mode`) are hidden from a screen reader, since the names below hold them.
 
 | Input | Role | Name, and state |
 |---|---|---|

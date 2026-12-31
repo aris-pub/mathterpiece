@@ -36,7 +36,7 @@ uv tool install mathterpiece     # the compiler, which gives you the mtp command
 A page loads the runtime from npm, through jsDelivr:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/mathterpiece@0.2.0/dist/mathterpiece.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/mathterpiece@0.3.0/dist/mathterpiece.js"></script>
 ```
 
 The [quickstart](https://docs.mtp-lang.org/quickstart.html) walks through a first figure.

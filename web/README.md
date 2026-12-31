@@ -5,7 +5,7 @@ a compiled figure (a `.mtpc` file, written by the `mtp` compiler) as SVG inside 
 figure works in any page or framework.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/mathterpiece@0.2.0/dist/mathterpiece.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/mathterpiece@0.3.0/dist/mathterpiece.js"></script>
 <mtp-model id="cs" src="schwarz.mtpc"></mtp-model>
 <mtp-canvas model="cs" name="c"></mtp-canvas>
 ```
