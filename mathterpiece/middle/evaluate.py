@@ -37,6 +37,9 @@ from mathterpiece.nodes import (
 # The call depth limit (Rule call-depth-limit).
 # max-call-depth (Rule call-depth-limit).
 CALL_DEPTH_LIMIT = 256
+# A function that calls itself once in each step makes at most so many calls, and gains nothing
+# from a kept value.
+CALLS_BEFORE_KEEPING = CALL_DEPTH_LIMIT
 # Each call of the evaluator takes a few frames of Python's stack.
 sys.setrecursionlimit(max(sys.getrecursionlimit(), 40_000))
 CONSTANTS = {"pi": math.pi, "tau": math.tau, "euler": math.e}
@@ -189,6 +192,36 @@ def _part_of_key(v):
     return None
 
 
+class _Given:
+    """The calls of functions that call themselves, while the outermost of them runs: the values of
+    those with an argument such as a list, which the evaluator does not keep longer, and the calls
+    whose value is not known, which may be known in a later evaluation."""
+
+    def __init__(self):
+        self.calls: dict = {}
+        self.not_known: dict = {}
+        # How many calls ran before the first with such an argument that is kept.
+        self.started = 0
+        # A number for each list, by its items, and for each function and record, by identity. Each
+        # is held with its number, so that no other value takes its id.
+        self.numbers: dict = {}
+
+    def part(self, v):
+        """An argument as a part of the key of a call. Two arguments that a function can tell apart
+        have different parts."""
+        part = _part_of_key(v)
+        if part is not None or v is None:
+            return part
+        if isinstance(v, complex):
+            return (complex, self.part(v.real), self.part(v.imag))
+        if isinstance(v, (list, tuple)):
+            items = (type(v), tuple(map(self.part, v)))
+            return self.numbers.setdefault(items, (len(self.numbers), None))[0:1]
+        if isinstance(v, Closure) and v.decl is not None:
+            return (Closure, v.decl, self.part(v.origin))
+        return self.numbers.setdefault(id(v), (len(self.numbers), v))[0:1]
+
+
 def _is_number(v) -> bool:
     return isinstance(v, (int, Fraction, float, complex)) and not isinstance(v, bool)
 
@@ -223,6 +256,8 @@ class Evaluator:
         # and the greatest depth reached since the call that is being evaluated began.
         self.calls: dict = {}
         self.reads: dict[int, tuple] = {}
+        self.recursive: dict[int, bool] = {}
+        self.given: _Given | None = None
         self.deepest = 0
         # For a function declared inside a foreach, the values of the names that its body reads
         # in that copy.
@@ -568,31 +603,58 @@ class Evaluator:
         raise NotKnown
 
     def apply(self, fn, args: list, named: dict | None = None):
-        key = self.call_key(fn, args)
+        """The value of a call, which is kept for the next call with the same arguments. Without
+        this, a function that calls itself twice would need a time that doubles with each step."""
+        if not isinstance(fn, Closure) or fn.decl is None:
+            return self.applied(fn, args, named)
+        if not self.calls_itself(fn.decl):
+            return self.apply_once(fn, args, named, None)
+        if self.given is not None:
+            return self.apply_once(fn, args, named, self.given)
+        self.given = _Given()
+        try:
+            return self.apply_once(fn, args, named, self.given)
+        finally:
+            self.given = None
+
+    def apply_once(self, fn: Closure, args: list, named: dict | None, given: _Given | None):
+        """The value of a call of a declared function. given is None for one that never calls
+        itself."""
+        key, calls = self.call_key(fn, args), self.calls
+        if key is None and given is not None:
+            given.started += 1
+            if given.started > CALLS_BEFORE_KEEPING:
+                read = [(k, fn.env[k]) for k in self.names_read(fn.decl) if k in fn.env]
+                key, calls = (fn.decl, given.part([args, read])), given.calls
         if key is None:
             return self.applied(fn, args, named)
-        found = self.calls.get(key)
+        found = calls.get(key)
+        if found is None and given is not None:
+            found = given.not_known.get(key)
         if found is not None:
             v, height = found
             if self.depth + height > CALL_DEPTH_LIMIT:
                 raise TooDeep
             self.deepest = max(self.deepest, self.depth + height)
+            if v is NotKnown:
+                raise NotKnown
             return v
         before, self.deepest = self.deepest, self.depth
         try:
             v = self.applied(fn, args, named)
             if not _is_one_object(v):
-                self.calls[key] = (v, self.deepest - self.depth)
+                calls[key] = (v, self.deepest - self.depth)
+        except NotKnown:
+            if given is not None:
+                given.not_known[key] = (NotKnown, self.deepest - self.depth)
+            raise
         finally:
             self.deepest = max(self.deepest, before)
         return v
 
-    def call_key(self, fn, args: list):
-        """What the value of a call of a declared function depends on, or None when the call is not
-        kept. A kept value is given to the next call with the same arguments. Without this, a
-        function that calls itself twice would need a time that doubles with each step."""
-        if not isinstance(fn, Closure) or fn.decl is None:
-            return None
+    def call_key(self, fn: Closure, args: list):
+        """What the value of a call of a declared function depends on, or None when the value is
+        kept no longer than the outermost call."""
         parts = tuple(map(_part_of_key, args))
         if None in parts:
             return None
@@ -603,6 +665,23 @@ class Evaluator:
                     return None
                 parts += ((k, part),)
         return (fn.decl, parts)
+
+    def calls_itself(self, decl: int) -> bool:
+        """Whether a declared function is named in its body, or in that of a function named there,
+        at any depth."""
+        found = self.recursive.get(decl)
+        if found is None:
+            seen: set = set()
+            left: list = [self.functions[decl][1]]
+            while left:
+                x = left.pop()
+                if isinstance(x, Form):
+                    left += x.items
+                elif isinstance(x, Ref) and x.decl in self.functions and x.decl not in seen:
+                    seen.add(x.decl)
+                    left.append(self.functions[x.decl][1])
+            found = self.recursive[decl] = decl in seen
+        return found
 
     def names_read(self, decl: int) -> tuple:
         """The names, by their keys, that the body of a declared function reads and does not bind,
