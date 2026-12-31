@@ -393,3 +393,25 @@ class TestStringKnownOnlyWhileDrawing:
     def test_a_function_whose_body_binds_a_name(self, body):
         d = mtpc(DRAWN + f"(list[real] v (map {{0 1}} (fn ((int i)) {body})))")
         assert obj(d, "v")["value"]["bound"][3][1][0] == "fn"
+
+
+@rule("names-from-values")
+class TestABuiltNameInAUseOfAnAnimation:
+    @pytest.mark.parametrize(
+        "use", ["(up @'d-{k}')", "(up (name f'd-{k}'))", "(let ((q @'d-{k}')) (up q))"]
+    )
+    def test_a_name_that_is_the_argument_of_an_animation_declares_nothing(self, use):
+        """The items of a use of an animation are its arguments, so a (name S) among them names a
+        declaration before it."""
+        accepted(
+            "(animation up ((circle q)) (move q.y (to 1) (duration 1)))"
+            " (scene s (foreach k 3 (circle @'d-{k}' (x k))))"
+            f" (button b (at-once (foreach k 3 {use})))"
+        )
+
+    def test_a_name_that_is_the_argument_of_an_animation_names_a_declaration(self):
+        compile_error(
+            "(animation up ((circle q)) (move q.y (to 1) (duration 1)))"
+            " (scene s (foreach k 3 (circle @'d-{k}' (x k))))"
+            " (button b (at-once (foreach k 3 (up @'e-{k}'))))"
+        )

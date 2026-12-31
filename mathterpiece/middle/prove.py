@@ -4577,7 +4577,10 @@ class _Prover:
             return False
         if _label(head) == "type-union":
             return True
-        if isinstance(head, Ref) and head.decl in self.templates or self.is_type_node(head):
+        if isinstance(head, Ref) and head.decl in self.templates:
+            # The items of a use of an animation are its arguments, and none of them is a name.
+            return _label(self.templates[head.decl]) != "animation"
+        if self.is_type_node(head):
             return True
         label = _label(node)
         if label in NAMING_HEADS:

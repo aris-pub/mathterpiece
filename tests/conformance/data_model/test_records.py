@@ -62,3 +62,21 @@ class TestRec:
         src = "(real k 1) (interface tall (real height)) (var s {} (rec (real height k))) "
         accepted(src.format("tall") + "(real v s.height)")
         compile_error(src.format("record") + "(real v s.height)")
+
+    @pytest.mark.parametrize(
+        "made",
+        [
+            "(. {(rec (real a const@3))} 0)",
+            "(. {(rec (real a const@1)) (rec (real a const@3))} 1)",
+            "(let ((q {(rec (real a const@3))})) q[0])",
+        ],
+    )
+    def test_a_const_attribute_in_a_list_holds_its_value(self, made):
+        src = "(interface has-a (real a)) (list[has-a] xs {(rec (real a const@3))}) "
+        d = mtpc(src + f"(real|none v (. {made} 'a'))")
+        assert "'const': 3" in str(obj(d, "xs")["value"])
+        assert "'const': 0" not in str(d["objects"])
+
+    def test_a_const_attribute_in_a_list_that_breaks_its_type(self):
+        accepted("(list xs {(rec (nonneg a const@3))})")
+        compile_error("(list xs {(rec (nonneg a const@-3))})")

@@ -29,3 +29,19 @@ class TestShowAndHideTargets:
     def test_a_movement_of_a_member_that_writes_to_its_group(self, kind):
         accepted(shown(f"({kind} a {appear('a')})"))
         compile_error(shown(f"({kind} a {appear('a', extra=' (move e.r (to 2) (duration 1))')})"))
+
+    @KINDS
+    def test_a_movement_on_the_name_of_a_foreach(self, kind):
+        accepted(shown(f"(foreach q {{c d}} ({kind} q {appear('q')}))"))
+        accepted(
+            shown(
+                f"(foreach q {{c d}} ({kind} q"
+                f" {appear('q', extra=' (move q.r (to 2) (duration 1))')}))"
+            )
+        )
+
+    @KINDS
+    def test_a_movement_on_the_name_of_a_foreach_that_writes_elsewhere(self, kind):
+        for target in ("k", "a.r"):
+            extra = f" (move {target} (to 2) (duration 1))"
+            compile_error(shown(f"(foreach q {{c d}} ({kind} q {appear('q', extra=extra)}))"))

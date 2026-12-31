@@ -73,7 +73,7 @@ no message in this spec yet.
 | {numref}`declared-names` | rewrite | the name of a declaration is in quotes | "a name is written bare, not in quotes" |
 | {numref}`declared-names` | rewrite | a scene, a formula, a {term}`view` or a {term}`control` has no name | "a H needs a name" |
 | {numref}`declared-names` | rewrite | the name of a declaration is a {term}`qualified name`, such as `p.r` | "expected the name of the declaration here" |
-| {numref}`declared-names` | rewrite | a declaration that takes a name has no second item, such as `(circle)` | "a H takes a name, or none for no name" |
+| {numref}`declared-names` | rewrite | a shape has neither a name nor `none`, such as `(circle)` or `(circle (r 1))`, or another declaration that takes a name has no second item | "a H takes a name, or none for no name" |
 | {numref}`declared-names` | prove | the name of a declaration is `(name S)`, and S is not known when compiling | "the string of a (name …) is known when compiling" |
 | {numref}`declared-names` | prove | the name of a declaration is `(name S)`, and the string S is not a name that the declaration may have, such as `'x y'` | "'N' is no name that a declaration may take" |
 | {numref}`named-arguments-first` | prove | a {term}`named argument` is in the body | "(H …) is a named argument, so it comes before the canvas's body" |
