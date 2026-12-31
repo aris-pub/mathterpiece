@@ -268,11 +268,14 @@ export function draw(
     memo.units = unitsPerPx;
   }
   const pass: Pass = { rt: showing?.rt ?? rt, showing: showing ?? null, prefix: prefixes.get(out)!, memo: memo ?? null, unitsPerPx, parted: new Map() };
+  const holders = new Set<Drawn>();
   for (const [id, shown] of shapes.flat()) {
     // A shape that holds one with an on-show or on-hide is drawn while that one's stand-in
     // hides, so that the stand-in is on the page.
-    if (showing?.around(id)) drawObject(pass, id, top.children, unitsPerPx, shown);
-    else if (shown) drawObject(pass, id, top.children, unitsPerPx);
+    const around = showing?.around(id) ?? false;
+    if (!around && !shown) continue;
+    const [into, units] = holderOf(pass, id, top, unitsPerPx, holders);
+    drawObject(pass, id, into.children, units, around ? shown : true);
   }
   placed = new Set();
   patchChildren(out, [top]);
@@ -496,6 +499,47 @@ function background(rt: Runtime, shown: number[], svg: SVGSVGElement): void {
   }
 }
 
+/** The element in which the members of a container are drawn, with its frame and its clip, and the
+ * units a pixel in it. */
+function holder(pass: Pass, i: number, unitsPerPx: number): [Drawn, number] {
+  const rt = pass.rt;
+  const g = node("g", { transform: matrix(rt.local(i, true, unitsPerPx)), "data-mtp-id": i });
+  // Inside a fixed-size group one unit is one screen pixel, so what is sized in pixels inside
+  // it needs no converting.
+  const fixed = rt.isFixedSize(i);
+  const inside = fixed ? 1 : unitsPerPx;
+  if (fixed) g.attrs["data-mtp-fixed-size"] = "";
+  const clip = rt.objects[i]!.clip;
+  if (typeof clip === "number") clipTo(pass, i, clip, g, inside);
+  return [g, inside];
+}
+
+/**
+ * The element in which an item of a canvas is drawn, and the units a pixel in it. A shape in a
+ * container is drawn with the frame and the clip of each container around it, also when the canvas
+ * draws no other member of these (docs/spec/scene.md, rules frames and clips). holders has the
+ * elements made for this: items of one container that follow each other share its element.
+ */
+function holderOf(pass: Pass, id: number, top: Drawn, unitsPerPx: number, holders: Set<Drawn>): [Drawn, number] {
+  const rt = pass.rt;
+  const around: number[] = [];
+  for (let j = rt.parent(id); j !== null && rt.objects[j]!.kind !== "scene"; j = rt.parent(j)) around.unshift(j);
+  let [into, units] = [top, unitsPerPx];
+  for (const j of around) {
+    const last = into.children.at(-1);
+    if (last && holders.has(last) && last.attrs["data-mtp-id"] === String(j)) {
+      into = last;
+      if (rt.isFixedSize(j)) units = 1;
+      continue;
+    }
+    const [g, inside] = holder(pass, j, units);
+    holders.add(g);
+    into.children.push(g);
+    [into, units] = [g, inside];
+  }
+  return [into, units];
+}
+
 function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, shown = true): void {
   const rt = pass.rt;
   const o = rt.objects[i]!;
@@ -505,13 +549,7 @@ function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, sh
   }
   if (rt.holdsShapes(i)) {
     if (absent(rt, i)) return;
-    const g = node("g", { transform: matrix(rt.local(i, true, unitsPerPx)), "data-mtp-id": i });
-    // Inside a fixed-size group one unit is one screen pixel, so what is sized in pixels inside
-    // it needs no converting.
-    const fixed = rt.isFixedSize(i);
-    const inside = fixed ? 1 : unitsPerPx;
-    if (fixed) g.attrs["data-mtp-fixed-size"] = "";
-    if (typeof o.clip === "number") clipTo(pass, i, o.clip, g, inside);
+    const [g, inside] = holder(pass, i, unitsPerPx);
     for (const m of o.members ?? []) drawObject(pass, m, g.children, inside, shown);
     into.push(g);
     return;

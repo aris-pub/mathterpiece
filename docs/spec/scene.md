@@ -332,7 +332,8 @@ properties. `(shift P)` sets `shift-x` to the x of P and `shift-y` to its y, and
 `shift` with `shift-x` or `shift-y` is a compile error.
 ```
 
-So `(group g (shift-x 5) (circle p (x 1)))` draws `p` at x 6, while the attribute `p.x` holds 1, and
+So `(group g (shift-x 5) (circle p (x 1)))` draws `p` at x 6, while the attribute `p.x` holds 1. A
+canvas that lists `p` and not `g` draws `p` at x 6 too. In the same way,
 `(group g (shift-x 5) (rotate 90) (circle c))` draws `c` at `[5 0]`: the group turns in place, and
 the shift then moves its origin. With `(scene s (scale-y -1) (circle c (y 1)))`, the runtime draws
 `c` one unit below the origin, where SVG has it, and `c.y` is still 1.

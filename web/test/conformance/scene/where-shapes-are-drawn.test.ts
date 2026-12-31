@@ -46,10 +46,10 @@ function points(e: Element): number[][] {
   }
 }
 
-/** The points of the one shape of a scene as a canvas draws them, with y up. */
-function drawn(shape: string, frame: (shape: string) => string = (s) => s): number[][] {
-  open(`(scene s ${frame(shape)}) (canvas v (x -50) (y -50) (width 100) (height 100) s)`, "mtp-canvas v");
-  const e = all("mtp-canvas svg :is(circle, ellipse, rect, line, polyline, polygon, path, text)")[0]!;
+/** The points of the last shape of a scene as a canvas draws them, with y up. */
+function drawn(shape: string, frame: (shape: string) => string = (s) => s, item = "s"): number[][] {
+  open(`(scene s ${frame(shape)}) (canvas v (x -50) (y -50) (width 100) (height 100) ${item})`, "mtp-canvas v");
+  const e = all("mtp-canvas svg :is(circle, ellipse, rect, line, polyline, polygon, path, text)").at(-1)!;
   let m = NONE;
   for (let up: Element | null = e; up && up.tagName !== "svg"; up = up.parentElement) {
     if (up.hasAttribute("transform")) m = apply(numbers(up.getAttribute("transform")), m);
@@ -87,5 +87,47 @@ describe("rule frames: where each shape is drawn after its frame and those of it
     // Then the group: half as large, 10 up. Then the scene: a half turn.
     const inGroup = (s: string) => `(rotate 180) (group g (scale-x 0.5) (scale-y 0.5) (shift [0 10]) ${s})`;
     expect(drawn(own, inGroup)).toEqual(turned.map(([x, y]) => [-x! / 2 + 0, -y! / 2 - 10]));
+  });
+});
+
+describe("rule frames: a canvas draws a shape at the same place, whichever of its items gives the shape", () => {
+  const GROUPS: [string, (s: string) => string][] = [
+    ["a group", (s) => `(group g (shift [5 1]) (rotate 90) (scale-x 2) ${s})`],
+    ["a group in a group", (s) => `(group g (shift [5 1]) (group h (rotate 90) (scale-y 3) ${s}))`],
+    ["a group in a scene with a frame", (s) => `(rotate 180) (group g (shift [5 1]) ${s})`],
+    ["a fixed-size group", (s) => `(group g (shift [5 1]) (fixed-size true) ${s})`],
+    ["a row", (s) => `(row g (shift [5 1]) (gap 2) (rect_ (width 4) (height 2)) ${s})`],
+  ];
+  it.each(GROUPS)("in %s", (_, group) => {
+    const shape = "(line c (from [0 1]) (to [4 5]))";
+    const whole = drawn(shape, group);
+    expect(drawn(shape, group, "g")).toEqual(whole);
+    expect(drawn(shape, group, "c")).toEqual(whole);
+  });
+
+  const page = (items: string) => open(`(real k 0) (scene s (group g (shift-x k) (clip (rect_ (width 4) (height 4))) (circle a) (circle b)) (circle c)) (canvas v (x -50) (y -50) (width 100) (height 100) ${items})`, "mtp-canvas v");
+
+  it("the clip of the group cuts it off", () => {
+    page("a");
+    const g = all("mtp-canvas svg g[clip-path]");
+    expect(g).toHaveLength(1);
+    expect(g[0]!.querySelectorAll(":scope > circle")).toHaveLength(1);
+    expect(all("mtp-canvas svg clipPath")).toHaveLength(1);
+  });
+
+  it("two items of one group, one after the other, share its element, and the order stays", () => {
+    page("a b c");
+    expect(all("mtp-canvas svg clipPath")).toHaveLength(1);
+    page("a c b");
+    const circles = all("mtp-canvas svg :not(clipPath) > circle").map((e) => Number(e.getAttribute("data-mtp-id")));
+    expect(circles).toHaveLength(3);
+    expect(circles[1]).toBeGreaterThan(circles[2]!);
+  });
+
+  it("the shape moves when the group moves", () => {
+    const { write } = page("a");
+    write("k", 7);
+    const g = all("mtp-canvas svg g[clip-path]")[0]!;
+    expect(numbers(g.getAttribute("transform")).slice(4)).toEqual([7, 0]);
   });
 });
