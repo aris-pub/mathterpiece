@@ -1280,6 +1280,9 @@ class _Writers:
             # What a guard names, and what two movements write to, is compared in each copy.
             keys += [key for target in targets for key in self.member_keys(target)]
             keys += [x for use in self.uses(node) for x in use.items[1:]]
+        if _label(node) in STAND_INS and len(node.items) > 1:
+            # What the movement writes to is compared with the source in each copy.
+            keys += self.member_keys(node.items[1])
         for use in self.uses(node):
             for prm, x in zip(
                 self.animations[use.items[0].decl].items[2].items, use.items[1:], strict=False
