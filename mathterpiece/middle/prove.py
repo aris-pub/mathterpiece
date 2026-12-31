@@ -4066,6 +4066,7 @@ class _Prover:
                 # The items of a bound list take the range of the items of its value too.
                 want = _rng(declared.item)
                 item = _ranged(_strip(without_none(declared.item)), rg.meet(_rng(value.item), want))
+                item = union(item, NONE) if has_none(declared.item) else item
                 declared = ListT(item, value.length if declared.length is None else declared.length)
             elif (not free or const) and isinstance(declared, ListT) and isinstance(value, ListT):
                 # A bound or const list has the known lengths of its expression (Rule
@@ -6761,9 +6762,10 @@ class _Prover:
                 # Every item is a list of known length m: the item type has (length m) (Rule
                 # known-lengths).
                 item = ListT(union(*(t.item for t in ts)), lengths.pop())
-            rs = [_rng(t) for t in ts]
+            rs = [_rng(t) for t in ts if t != NONE]
             if _number(without_none(item)) in (0, 1, 2) and all(r is not None for r in rs):
-                # The item type holds the range of all the items (Rule list-item-ranges).
+                # The item type holds the range of all the items (Rule list-item-ranges). An item
+                # none adds only none to the type (Rule form-types).
                 ranged = _ranged(without_none(item), rg.hull(*rs))
                 item = union(ranged, NONE) if has_none(item) else ranged
             elif _number(without_none(item)) is not None:
