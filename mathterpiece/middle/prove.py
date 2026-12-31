@@ -459,7 +459,7 @@ def _of_both_objects(a: Type, b: Type) -> Obj | None:
         return None
     if a.kind == "interface":
         a, b = b, a
-    whole, other = Obj(a.kind, a.key), Obj(b.kind, b.key)
+    whole, other = replace(a, also=()), replace(b, also=())
     if b.kind == "interface":
         also = (*a.also, *b.also, b.key)
     elif subtype(whole, other) or subtype(other, whole):
@@ -469,7 +469,7 @@ def _of_both_objects(a: Type, b: Type) -> Obj | None:
         return None
     if not also:
         return None
-    return Obj(whole.kind, whole.key, tuple(k for k in dict.fromkeys(also) if k != whole.key))
+    return replace(whole, also=tuple(k for k in dict.fromkeys(also) if k != whole.key))
 
 
 # The types of objects that do not decide which attributes an object has.
@@ -496,7 +496,7 @@ def _verdict(m: Type, w: Type, v=None) -> str:
     a, b = _strip(m), _strip(w)
     narrower = not subtype(a, b)
     if narrower and _interfaces_of(b):
-        whole = Obj(b.kind, b.key) if b.kind != "interface" else a
+        whole = replace(b, also=()) if b.kind != "interface" else a
         meets = subtype(a, whole) or subtype(whole, a)
         return "part" if meets and all(_may_have(a, k) for k in _interfaces_of(b)) else "out"
     if narrower and not subtype(b, a):
@@ -1181,6 +1181,8 @@ class _Prover:
                 self.left_types[id(node)] = t
                 return t
             return UNKNOWN
+        if isinstance(node, Ref) and node.decl < 0 and node.decl in self.templates:
+            return self.template_type(node)
         if isinstance(node, Ref):
             return self.named_types.get(node.decl, UNKNOWN)
         head = _label(node)
@@ -1538,7 +1540,8 @@ class _Prover:
 
     def named_type(self, key: int, text: str) -> Type:
         """The type that a name built from values stands for."""
-        return self.copy_types.get((key, text), self.named_types.get(key, UNKNOWN))
+        t = self.copy_types.get((key, text), self.named_types.get(key, UNKNOWN))
+        return replace(t, copy=text) if isinstance(t, Obj) and t.key == key < 0 else t
 
     def declared_name(self, key) -> str:
         """The name of a declared type or a built-in interface by its key, as the source being
@@ -1653,7 +1656,8 @@ class _Prover:
             else:
                 built = self.template_ref(head)
             if built is not head:
-                if isinstance(name, Def):
+                if isinstance(name, Def) and self.decls[name.decl].kind == "variable":
+                    # The rewrite step took (M|none N) for a variable. A parameter keeps its kind.
                     self.decls[name.decl].kind = "instance"
                 items = (built, *items[1:])
         same = all(a is b for a, b in zip(items, node.items, strict=True))
@@ -2111,8 +2115,7 @@ class _Prover:
         nullable = nullable or key in self.nullable_variants
         if isinstance(node.items[1], Def):
             # The shapes inside a group declared H|none may be none too (Rule exists-when).
-            built = self.head_name(node) if key < 0 else None
-            t = self.instance_type(key, nullable or self.absent > 0, built)
+            t = self.instance_type(node.items[0], nullable or self.absent > 0)
             self.types[node.items[1].decl] = t
         attrs = self.template_attrs[key]
         given_labels = {_label(x) for x in node.items[2:]}
@@ -2231,12 +2234,20 @@ class _Prover:
             rules=("motif-shapes",),
         )
 
-    def instance_type(self, key: int, nullable: bool, name: str | None = None) -> Type:
+    def instance_type(self, head: Node, nullable: bool) -> Type:
         """The type of a shape declared with a motif or a variant, which includes none when the
-        head is written with |none, or when the shape of the variant is (Rule variant-shapes).
-        name is the name of the template for an error, when a string builds it."""
-        t = Obj(_label(self.templates[key]), key, name=name)
+        head is written with |none, or when the shape of the variant is (Rule variant-shapes)."""
+        t = self.template_type(next(x for x in _walk_nodes(head) if isinstance(x, Ref)))
+        key = t.key
         return union(t, NONE) if nullable or key in self.nullable_variants else t
+
+    def template_type(self, ref: Ref) -> Obj:
+        """The type that a motif, a variant or an animation declares, by a reference to it."""
+        t = Obj(_label(self.templates[ref.decl]), ref.decl)
+        if ref.decl > 0:
+            return t
+        name = self.imported_names.get(ref.text, ref.text)
+        return replace(t, copy=ref.text.rpartition(".")[2], name=name)
 
     def const_param_labels(self, template: Form) -> set:
         """The labels of the const parameters of a motif, a variant or the motif that a variant
@@ -2650,12 +2661,12 @@ class _Prover:
         if _label(head) == "type-union":
             template = next((t for t in head.items[1:] if isinstance(t, Ref)), head)
         if isinstance(head, Name) and id(head) in self.left_ids:
-            key = next((k for k in self.keys_named(head.parts[0]) if k in self.templates), None)
-        else:
-            key = template.decl if isinstance(template, Ref) else None
+            keys = (k for k in self.keys_named(head.parts[0]) if k in self.templates)
+            head = template = Ref(head.parts[0], next(keys, 0), head.pos)
+        key = template.decl if isinstance(template, Ref) else None
         if key not in self.templates or _label(self.templates[key]) == "animation":
             return None
-        return self.instance_type(key, template is not head)
+        return self.instance_type(template, template is not head)
 
     def note_lets(self, node: Form) -> None:
         """Notes the values of the names of a let before its body is proved."""
@@ -2750,8 +2761,7 @@ class _Prover:
             )
             if isinstance(body, Form) and isinstance(body.items[0], Ref):
                 # A variant of a motif, or of another variant, is a subtype of that type.
-                key = body.items[0].decl
-                return Obj(_label(self.templates[key]) or "motif", key)
+                return self.template_type(body.items[0])
             if _label(body) is not None:
                 return _object_type(_label(body), Obj(_label(body)))
         return t
@@ -4946,7 +4956,7 @@ class _Prover:
         label = _label(node)
         if isinstance(template, Ref) and template.decl in self.templates:
             kind = "instance"
-            t = self.instance_type(template.decl, template is not head)
+            t = self.instance_type(template, template is not head)
         elif shape is not None:
             kind, t = shape, union(_object_type(shape), NONE)
         elif label in NAMING_HEADS:
@@ -6965,7 +6975,7 @@ class _Prover:
         if not _interfaces_of(e) or not isinstance(v, tuple) or v[:1] != ("movement",):
             return False
         a = _strip(without_none(actual))
-        if e.kind != "interface" and not subtype(a, Obj(e.kind, e.key)):
+        if e.kind != "interface" and not subtype(a, replace(e, also=())):
             return False
         listed = [self.interfaces.get(k, {}) for k in _interfaces_of(e)]
         return v[1] is not None and all(
@@ -7576,7 +7586,7 @@ class _Prover:
                         self.check(self.expr(x), expected, x, "an argument of an animation", which)
                 self.use_durations(template, given, node)
                 self.use_writes(template, given, node)
-                return Obj("animation", fn.decl)
+                return self.template_type(fn)
             if template is not None and _label(template) in ("motif", "variant"):
                 self.fail(
                     f"a shape of {fn.text} is declared in a body, and used by its name in an"
