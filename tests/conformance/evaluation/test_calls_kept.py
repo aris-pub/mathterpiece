@@ -128,7 +128,8 @@ class TestArgumentsThatAFunctionCanTellApart:
         src = (
             "(func[bool] f ((int m) (func[int int] g) (func[int int] h))"
             " (if (<= m 0) (= g h) (or (f (- m 1) g h) (f (- m 1) g h)))) "
-            "(bool a (let ((k (fn ((int x)) x))) (f 10 k k))) (bool b (f 10 (fn ((int x)) x) (fn ((int x)) x)))"
+            "(bool a (let ((k (fn ((int x)) x))) (f 10 k k)))"
+            " (bool b (f 10 (fn ((int x)) x) (fn ((int x)) x)))"
         )
         assert live(src).values("a", "b") == [True, False]
 

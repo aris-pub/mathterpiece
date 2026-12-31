@@ -12,6 +12,7 @@ import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 from mathterpiece.errors import CompileError, FileError
@@ -130,6 +131,11 @@ BUILTIN_FUNCTIONS = (
 )
 # The names of the file rand, which Rule name-lookup names in its message.
 RAND_NAMES = frozenset({"rand", "rand-int", "choice", "shuffled", "next-seed", "seed", "dice-roll"})
+# The names of the standard library that have a signature. A source has them only through an
+# import, unlike the other names with a signature.
+LIBRARY_HEADS = frozenset(
+    h for h, sigs in SIGNATURES.items() if all(s["page"] == "stdlib" for s in sigs)
+)
 # The kinds of declaration whose names hold no value that a writer may change.
 NOT_CONTAINERS = frozenset(
     """builtin binding func colormap type interface motif variant animation""".split()
@@ -429,9 +435,22 @@ class _Scope:
             # A name built from a string, (name S), is known only once S is: the prove step
             # resolves the names that may be among them (docs/spec/scope.md).
             return self.r.left_name(text, pos)
-        raise CompileError(
-            f"no declaration of {text!r} comes before this use", pos, rules=("declare-before-use",)
-        )
+        message = f"no declaration of {text!r} comes before this use"
+        file = _library_names(self.r.library).get(text)
+        if file is not None:
+            message += f", and the standard library has one: (import {file} {text})"
+        raise CompileError(message, pos, rules=("declare-before-use",))
+
+
+@cache
+def _library_names(library: Path) -> dict[str, str]:
+    """The file of each name that the standard library declares."""
+    return {
+        name: path.stem
+        for path in sorted(library.glob("*.mtp"))
+        for form in parse(path.read_text(encoding="utf-8"), path.stem)
+        if _head(form) != "import" and (name := _text(form.items[1])) is not None
+    }
 
 
 # The number of arguments of each argument that is a function, by the function that takes it and the
@@ -836,7 +855,7 @@ class _Resolver:
             # A motif of the standard library, as measure, has a signature on its page, but a
             # shape declared with it is a shape declared with a motif.
             return self.instance(node, scope, self.kind_of(first, scope))
-        if head in SIGNATURES or head in SHAPE_HEADS:
+        if (head in SIGNATURES and head not in LIBRARY_HEADS) or head in SHAPE_HEADS:
             return self.signed(node, scope, head)
         # Only a variable written with const@X ends with (const), also one whose type takes its
         # name from a string.
@@ -1380,22 +1399,22 @@ class _Resolver:
             return self.kind_of(node, scope) in ("type", "interface")
         return isinstance(node, Form) and bool(node.items) and self.is_type(node.items[0], scope)
 
-    def shape_head(self, node: Node, scope: _Scope) -> str | None:
-        """The shape head of a head such as circle|none, or the motif of M|none."""
+    def shape_head(self, node: Node, scope: _Scope) -> Node | None:
+        """The shape head of a head such as circle|none, or the motif of M|none or lib.M|none."""
         if _head(node) == "type-union":
             for t in node.items[1:]:
                 if _text(t) in SHAPE_HEADS or self.kind_of(t, scope) in ("motif", "variant"):
-                    return _text(t)
+                    return t
         return None
 
     def variable_or_shape(self, node: Form, scope: _Scope) -> Form:
         first = node.items[0]
         shape = self.shape_head(first, scope)
-        if shape in SHAPE_HEADS:
-            return self.signed(node, scope, shape, head_node=self.type_(first, scope))
+        if _text(shape) in SHAPE_HEADS:
+            return self.signed(node, scope, _text(shape), head_node=self.type_(first, scope))
         if shape is not None:
             return self.instance(
-                node, scope, self.kind_of(Name((shape,)), scope), head_node=self.type_(first, scope)
+                node, scope, self.kind_of(shape, scope), head_node=self.type_(first, scope)
             )
         if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
             # Only a shape may go without a name (Rule variables).
@@ -1765,7 +1784,11 @@ class _Resolver:
         if label == "defaults":
             return self.defaults(x, scope)
         held = x.items[1] if label == "clip" and len(x.items) == 2 else None
-        if isinstance(held, Form) and held.items and self.shape_head(held.items[0], scope):
+        if (
+            isinstance(held, Form)
+            and held.items
+            and self.shape_head(held.items[0], scope) is not None
+        ):
             nullable = any(isinstance(t, NoneLit) for t in getattr(held.items[0], "items", ()))
             if nullable:
                 raise CompileError(
@@ -1958,7 +1981,7 @@ class _Resolver:
         if (
             head in SIGNATURES
             and head not in BUILTIN_FUNCTIONS
-            and head not in RAND_NAMES
+            and head not in LIBRARY_HEADS
             and scope.r.kind_of(items[0], scope) is None
         ):
             # A declaration in an expression is an error, except in a branch that is not taken,

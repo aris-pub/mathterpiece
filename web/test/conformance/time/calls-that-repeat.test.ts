@@ -150,6 +150,52 @@ describe("rule mtpc-functions: a function with one entry for each combination of
     expect([f.get("c", "r"), f.get("d", "r")]).toEqual([1, 4]);
   });
 
+  it("plays a time that changes at each step, when the number of steps is known", () => {
+    const f = figure(
+      `(real k 0) (real j 0) (func[movement] f ((int n) ((real (>= 0)) t))
+  (if (<= n 0) (move k (to 1) (duration t)) (in-order (move j (to n) (duration t)) (f (- n 1) (/ t 2)))))
+(button b (f 2 2))`,
+      "mtp-button b",
+    );
+    press();
+    pass(1);
+    expect([f.get("j"), f.get("k")]).toEqual([1, 0]);
+    pass(1.5);
+    expect([f.get("j"), f.get("k")]).toEqual([1.5, 0]);
+    pass(0.75);
+    expect([f.get("j"), f.get("k")]).toEqual([1, 0.5]);
+    pass(0.3);
+    expect([f.get("j"), f.get("k")]).toEqual([1, 1]);
+  });
+
+  it("passes on the value of a parameter that a function written in place reads", () => {
+    const f = figure(
+      `${SHAPES}(func[movement] run ((int n) (func[circle movement] p) (circle w)) (if (<= n 0) (p w) (run (- n 1) p w)))
+(func[movement] go ((int m) (real a)) (if (<= m 0) (run k (fn ((circle y)) (move y.r (to a))) d) (go (- m 1) (+ a 1))))
+(button b (go k 4))`,
+      "mtp-button b",
+    );
+    press();
+    pass(0.1);
+    expect([f.get("c", "r"), f.get("d", "r")]).toEqual([1, 7]);
+    f.write("k", 1);
+    press();
+    pass(0.1);
+    expect(f.get("d", "r")).toBe(5);
+  });
+
+  it("keeps the value of each step in a function that wraps the one before", () => {
+    const f = figure(
+      `${SHAPES}(list[int] seen {}) (func[movement] run ((int n) (func[circle movement] p) (circle w))
+  (if (<= n 0) (p w) (run (- n 1) (fn ((circle y)) (in-order (jump seen (joined seen {n})) (p y))) w)))
+(button b (run k (fn ((circle y)) (move y.r (to 4))) d))`,
+      "mtp-button b",
+    );
+    press();
+    pass(0.1);
+    expect([f.get("seen"), f.get("d", "r")]).toEqual([[1, 2, 3], 4]);
+  });
+
   it("is one function in =, also with several entries", () => {
     const f = figure(
       `${WRITES}(func[movement] h ((int n) (circle w)) (move w.x (to n)))

@@ -221,8 +221,8 @@ class TestImports:
         assert r.forms[0].items[2].text == "mine"
 
     def test_the_standard_library(self, tmp_path):
-        r = self.files(tmp_path, {}, "(import math clamped) (real v (clamped 2 0 1))")
-        assert r.decls[[x for x in refs(r.forms[1]) if x.text == "clamped"][0].decl].kind == "func"
+        r = self.files(tmp_path, {}, "(import math mean) (real v (mean {2 0}))")
+        assert r.decls[[x for x in refs(r.forms[1]) if x.text == "mean"][0].decl].kind == "func"
 
     def test_the_file_rand_has_no_mtp_file(self, tmp_path):
         r = self.files(tmp_path, {}, "(import rand rand-int) (int v (rand-int 1 6))")

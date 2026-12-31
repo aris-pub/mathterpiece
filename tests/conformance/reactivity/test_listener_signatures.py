@@ -292,3 +292,54 @@ class TestOneListenerOfAKindPerSource:
             "(real k 0) (scene s (circle c (r 1)))"
             " (canvas v s (on-click c (jump k 1)) (on-click c (jump k 2)))"
         )
+
+
+WRITTEN = (
+    "(func[movement] go () (move k (to 1))) (func[movement] put ((real x)) (move k (to x)))"
+    " (func[movement] slow ((real x)) (move k (to x) (duration 1)))"
+    " (func[movement] rep ((int i) (real x)) (if (<= i 0) (move k (to x)) (rep (- i 1) x)))"
+    " (list[movement] ms {(move k (to 1))}) (int n 1 (>= 0) (<= 3))"
+)
+
+
+@rule("listener-signatures")
+class TestAnExpressionThatEvaluatesToAMovement:
+    """A listener takes any expression that evaluates to a movement, as a button does."""
+
+    CALLS = ["(go)", "(put 2)", "(rep 2 1)", "(rep n k)", "((fn ((real x)) (move k (to x))) 2)"]
+
+    @pytest.mark.parametrize("kind", KINDS)
+    @pytest.mark.parametrize(
+        "movement", [*CALLS, "(let ((a 1)) (move k (to a)))", "(let ((a 1)) (put a))"]
+    )
+    def test_the_movement_of_a_listener(self, kind, movement):
+        accepted(SCENE + WRITTEN + f" (canvas v s ({kind} c {movement}))")
+        accepted(SCENE + WRITTEN + f" (canvas v s ({kind} c {movement} (<= k 5)))")
+        accepted(SCENE + WRITTEN + f" (button b {movement})")
+
+    @pytest.mark.parametrize("kind", KINDS[:6])
+    def test_an_item_of_a_list_of_movements(self, kind):
+        accepted(SCENE + WRITTEN + f" (canvas v s ({kind} c ms[0]))")
+
+    def test_the_movement_that_the_mtpc_holds(self):
+        d = mtpc(SCENE + WRITTEN + " (canvas v s (on-click c (put 2)))")
+        (move,) = moves(listener(d, "on-click"))
+        assert move["target"] == [[d["names"]["k"], None]]
+        assert move["to"] == ["value", "real", 2]
+
+    @pytest.mark.parametrize("kind", ["on-drag", "on-pointermove"])
+    def test_the_movement_of_a_gesture_is_an_instant(self, kind):
+        for movement in ("(put p.x)", "(put p.y)", "(rep n p.x)"):
+            accepted(SCENE + WRITTEN + f" (canvas v s ({kind} c (as p) {movement}))")
+        for movement in ("(slow 1)", "(slow p.x)", "(in-order (put 1) (slow p.x))"):
+            compile_error(SCENE + WRITTEN + f" (canvas v s ({kind} c (as p) {movement}))")
+
+    @pytest.mark.parametrize("kind", KINDS)
+    def test_a_call_that_is_no_movement(self, kind):
+        number = " (func number ((real x)) (+ x 1))"
+        compile_error(SCENE + number + f" (canvas v s ({kind} c (number 1)))")
+
+    @pytest.mark.parametrize("kind", KINDS)
+    def test_a_call_that_may_be_none(self, kind):
+        maybe = " (func[movement|none] maybe () (when (> k 1) (move k (to 1))))"
+        compile_error(SCENE + maybe + f" (canvas v s ({kind} c (maybe)))")

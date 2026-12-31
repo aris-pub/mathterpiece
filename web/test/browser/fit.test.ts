@@ -46,6 +46,27 @@ describe("a text in a canvas with no view box", () => {
     expect(narrow!.querySelector("svg")!.getAttribute("viewBox")).not.toBe(wide!.querySelector("svg")!.getAttribute("viewBox"));
   });
 
+  // The box is as wide as the text at 16 pixels needs, whichever side of the SVG limits it (mtp-kwy2.2).
+  it.each(["height: 40px", "max-height: 40px", "height: 40px; width: auto", "height: 400px"])("fits inside the box with %s", async (css) => {
+    const model = page(`<style>mtp-canvas svg { ${css} }</style><mtp-canvas model="m" name="v" style="width: 400px"></mtp-canvas>`);
+    const canvas = document.querySelector("mtp-canvas")!;
+    const check = () => {
+      const svg = canvas.querySelector("svg")!;
+      const [, , w, h] = svg.getAttribute("viewBox")!.split(" ").map(Number) as [number, number, number, number];
+      const r = svg.getBoundingClientRect();
+      const scale = Math.min(r.width / w, r.height / h);
+      const text = canvas.querySelector("text")!;
+      expect(Number(text.getAttribute("font-size")) * scale).toBeCloseTo(16, 1);
+      // The text is the rightmost of the shapes, so it ends at the margin.
+      const right = r.left + r.width / 2 + (w * scale) / 2 - text.getBoundingClientRect().right;
+      expect(right).toBeCloseTo((Math.max(w, h) * scale * 0.05) / 1.1, 0);
+    };
+    check();
+    await frames();
+    check();
+    expect(runtimeOf(model)).not.toBeNull();
+  });
+
   it("is measured once the page first shows a copy that it hid at first", async () => {
     const model = page(`<div hidden><mtp-canvas model="m" name="v" style="width: 400px"></mtp-canvas></div>`);
     document.querySelector("div")!.hidden = false;

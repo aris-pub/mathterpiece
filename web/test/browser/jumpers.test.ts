@@ -134,6 +134,54 @@ describe("the jumpers in a browser", () => {
     expect(document.querySelectorAll("mtp-dial .mtp-tick").length).toBe(24);
   });
 
+  // The browser scrolls to what gets the focus, which would move the control from under the pointer.
+  describe("a press on a control that is partly outside the window", () => {
+    const attrs = { label: free("string", "k"), from: free("real", 0), to: free("real", 1), step: none(), ticks: none() };
+    const at = (el: EventTarget, type: string, x: number, y: number) =>
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", button: 0 }));
+
+    async function outside(tag: string, ...entries: Entry[]): Promise<MtpModel> {
+      document.body.innerHTML = `<mtp-model id="m"></mtp-model><${tag} model="m" name="c" style="position: absolute; top: 20px; left: ${innerWidth - 60}px; width: 300px"></${tag}>`;
+      const model = document.querySelector("mtp-model") as MtpModel;
+      model.doc = mtpc(...entries);
+      await frames();
+      scrollTo(0, 0);
+      return model;
+    }
+
+    it("a slider goes to the value under the pointer", async () => {
+      const model = await outside("mtp-slider", variable("k", "real", 1), control("slider", "c", { target: [0, null], attrs }));
+      const t = box(document.querySelector(".mtp-track")!);
+      at(document.querySelector(".mtp-track")!, "pointerdown", t.left + 40, t.top + 5);
+      at(window, "pointerup", t.left + 40, t.top + 5);
+      expect(runtimeOf(model)!.value(0, null) as number).toBeCloseTo(32 / (t.width - 16), 3);
+      expect(document.activeElement).toBe(document.querySelector(".mtp-thumb"));
+      expect(scrollX).toBe(0);
+    });
+
+    it("a drag off both thumbs of a range slider goes to the value under the pointer", async () => {
+      const model = await outside("mtp-range-slider", variable("lo", "real", 1), variable("hi", "real", 1), control("range-slider", "c", { low: [0, null], high: [1, null], attrs }));
+      const track = document.querySelector(".mtp-track")!;
+      const t = box(track);
+      at(document.querySelector('[data-mtp-input="high"]')!, "pointerdown", t.right - 8, t.top + 5);
+      at(window, "pointermove", t.left + 40, t.top + 5);
+      at(window, "pointerup", t.left + 40, t.top + 5);
+      expect(runtimeOf(model)!.value(0, null) as number).toBeCloseTo(32 / (t.width - 16), 3);
+      expect(scrollX).toBe(0);
+    });
+
+    it("a dial goes to the value under the pointer", async () => {
+      const type = { refine: "real", constraints: [["wrap", 0, 360]] } as const;
+      const model = await outside("mtp-dial", variable("theta", type as never, 90), control("dial", "c", { target: [0, null], attrs: { label: free("string", "theta"), step: none(), ticks: none() } }));
+      const s = box(document.querySelector("mtp-dial svg")!);
+      const [x, y] = [s.left + 0.1 * s.width, s.top + s.height / 2];
+      at(document.querySelector(".mtp-ring-hit")!, "pointerdown", x, y);
+      at(window, "pointerup", x, y);
+      expect(runtimeOf(model)!.value(0, null) as number).toBeCloseTo(270, 0);
+      expect(scrollX).toBe(0);
+    });
+  });
+
   it("a number field outlines its box in red after a refused commit, and underlines a value that can only be scrubbed", async () => {
     await open(
       "mtp-number-field",

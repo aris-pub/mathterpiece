@@ -94,7 +94,8 @@ This rule exists so that a body that compiles works for every call and every cop
 The prove step checks the body of each function, `foreach`, motif and animation once, with each
 parameter or variable ranging over every value that it can take. Its copies and calls are not
 checked again, and an imported body is checked in its own file. A body that is safe for only some
-of those values is a {term}`compile error`. An expression is known in the prove step when it is known
+of those values is a {term}`compile error`. But the compiler checks a duration, a lag or rounds that
+read a parameter ({numref}`known-durations`) with the arguments of each use and each call. An expression is known in the prove step when it is known
 when compiling ({doc}`binding-time`) and reads no parameter or variable of a body around it. So a condition may read a const parameter of a motif only when the
 parameter has conditions of its own that keep it valid for each value.
 ```

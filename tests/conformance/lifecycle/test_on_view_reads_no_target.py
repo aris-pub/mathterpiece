@@ -78,3 +78,37 @@ class TestAnAnimationWithAShapeAsItsArgument:
             f" (canvas v s (on-view (an a {t})))"
         )
         accepted(src) if ok else compile_error(src)
+
+
+@rule("on-view-reads-no-target")
+class TestACallOfAFunction:
+    """The body of the function counts, with the argument in place of the parameter."""
+
+    FUNCTIONS = (
+        "(func[movement] go ((real t)) (move k (to t) (duration 1)))"
+        " (func[movement] next () (move k (to (+ k 1)) (duration 1)))"
+        " (func[movement] x-to ((circle w) (real t)) (move w.x (to (+ w.y t)) (duration 1)))"
+        " (func[movement] run ((func[real movement] p) (real t)) (p t))"
+        " (func[movement] rep ((int i) (real t))"
+        " (if (<= i 0) (move k (to t) (duration 1)) (rep (- i 1) t)))"
+    )
+
+    @pytest.mark.parametrize("around", ["{}", "(in-order {} (wait 1))"])
+    @pytest.mark.parametrize(
+        "use, ok",
+        [
+            ("(go j)", True),
+            ("(go k)", False),
+            ("(go (* 2 k))", False),
+            ("(next)", False),
+            ("(x-to c 1)", True),
+            ("(x-to c c.x)", False),
+            ("(run go j)", True),
+            ("(run go k)", False),
+            ("(rep 3 j)", True),
+            ("(rep 3 k)", False),
+        ],
+    )
+    def test_the_to_of_its_movement(self, around, use, ok):
+        src = f"{SCENE}{self.FUNCTIONS} (canvas v s (on-view {around.format(use)}))"
+        accepted(src) if ok else compile_error(src)

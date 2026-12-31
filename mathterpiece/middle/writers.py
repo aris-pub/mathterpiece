@@ -13,7 +13,7 @@ from fractions import Fraction
 
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
-from mathterpiece.middle.evaluate import ObjectValue
+from mathterpiece.middle.evaluate import CALL_DEPTH_LIMIT, ObjectValue
 from mathterpiece.middle.resolve import CONSTANTS, RAND_NAMES, Decl, Def, Ref, Resolved
 from mathterpiece.middle.types import (
     COLOR,
@@ -44,6 +44,7 @@ from mathterpiece.nodes import (
     RatioLit,
     RealLit,
     StrLit,
+    plain_variant,
 )
 
 # The attributes of a group itself, which its members may read, and its own named arguments.
@@ -112,6 +113,10 @@ GUARD_OPS = frozenset({"<", "<=", ">", ">="})
 
 # The most copies of a foreach that are compared with each other in a movement group.
 MOST_COPIES = 50
+# The most calls of functions that call themselves that are followed from one call.
+MOST_CALLS = 300
+# What timeline gives for a movement that never runs, since no call goes that deep.
+NEVER = object()
 
 
 def _parts(label: str) -> tuple:
@@ -464,6 +469,11 @@ class _Writers:
         self.seeds: list[int] = []
         # The functions called in an on-show or an on-hide.
         self.called_in_stand_ins: set[int] = set()
+        # The function whose body is checked once, and for each function that calls itself and is
+        # followed through its calls, how many of them may still run, one in another.
+        self.checked: int | None = None
+        self.steps: dict[int, int] = {}
+        self.followed = 0
 
     def fail(self, msg: str, node: Node, rules: tuple[str, ...] = ()) -> None:
         raise CompileError(msg, getattr(node, "pos", None) or Form(()).pos, rules)
@@ -768,7 +778,7 @@ class _Writers:
         defaults = defaults or {}
         if _label(node) in ("motif", "variant") and len(node.items) > 2:
             if isinstance(node.items[1], Def):
-                self.templates[node.items[1].decl] = node
+                self.templates[node.items[1].decl] = plain_variant(node)[0]
             for prm in node.items[2].items:
                 self.params.add(prm.decl if isinstance(prm, Def) else prm.items[1].decl)
         if _label(node) == "motif" and len(node.items) > 3:
@@ -1349,6 +1359,8 @@ class _Writers:
             elif self.is_use(x):
                 self.use_targets(x, {}, stand_in)
                 self.timeline(x, {}, stand_in)
+            elif kind not in JUMPERS and self.function_of(x, {}) and self.is_movement(x):
+                self.timeline(x, {}, stand_in)
             elif kind in JUMPERS and not targets and x is node.items[2]:
                 # A call, or another expression that is not the name of a container.
                 targets.append(x)
@@ -1382,8 +1394,7 @@ class _Writers:
             for m in _walk(node):
                 if _label(m) == "move" and len(m.items) > 1 and not isinstance(m.items[1], NoneLit):
                     self.reads_no_target(m)
-                head = m.items[0] if isinstance(m, Form) and m.items else None
-                if isinstance(head, Ref) and head.decl in self.animations:
+                if self.is_use(m) or self.function_of(m, {}):
                     self.use_reads_no_target(m, {})
         if kind in ("on-show", "on-hide"):
             self.shows(node, kind)
@@ -1414,6 +1425,31 @@ class _Writers:
             given[key] = args.get(arg.decl, arg) if isinstance(arg, Ref) else arg
         return given
 
+    def function_of(self, node: Node, args: dict) -> Form | None:
+        """The function that a call calls: one declared with func, or an fn, which an argument may
+        give. None for any other node."""
+        head = node.items[0] if isinstance(node, Form) and node.items else None
+        head = args.get(head.decl, head) if isinstance(head, Ref) else head
+        f = self.functions.get(head.decl) if isinstance(head, Ref) else head
+        return f if _function_body(f) else None
+
+    def given_to(self, f: Form, call: Form, args: dict) -> dict:
+        """The argument of each parameter of a function in a call."""
+        given = dict(args)
+        for k, prm in enumerate(_body_params(f)):
+            given.pop(_param(prm), None)
+            if k + 1 < len(call.items):
+                given[_param(prm)] = _replaced(call.items[k + 1], args)
+            elif isinstance(prm, Form) and len(prm.items) > 2:
+                given[_param(prm)] = prm.items[2]
+        return given
+
+    def recursive(self, f: Form) -> int | None:
+        """The key of a function that calls itself, and None for any other function."""
+        key = f.items[1].decl if isinstance(f.items[1], Def) and len(f.items) > 3 else None
+        named = (n.decl for x in _function_body(f) for n in _walk(x) if isinstance(n, Ref))
+        return key if key is not None and key in named else None
+
     def use_targets(self, use: Form, args: dict, stand_in: bool) -> None:
         """The targets of the movements of a use of an animation that are attributes of its
         arguments (Rules writable-targets and animation-parameters)."""
@@ -1428,12 +1464,19 @@ class _Writers:
                 elif self.is_use(m):
                     self.use_targets(m, full, stand_in)
 
-    def use_reads_no_target(self, use: Form, args: dict) -> None:
-        """Rule on-view-reads-no-target through a use of an animation: its body with each
-        parameter replaced by its argument (Rule animation-movements)."""
-        template = self.animations[use.items[0].decl]
-        given = self.given(use, args)
-        for m in _walk(Form(tuple(template.items[3:]), template.pos)):
+    def use_reads_no_target(self, use: Form, args: dict, inside: tuple = ()) -> None:
+        """Rule on-view-reads-no-target through a use of an animation or a call of a function: its
+        body with each parameter replaced by its argument (Rule animation-movements). inside holds
+        the functions already entered."""
+        f = self.function_of(use, args)
+        if any(f is x for x in inside):
+            return
+        if f is None:
+            body, given = self.animations[use.items[0].decl].items[3:], self.given(use, args)
+        else:
+            body, given = _function_body(f), self.given_to(f, use, args)
+            inside = (*inside, f)
+        for m in _walk(Form(tuple(body), use.pos)):
             if _label(m) == "move" and len(m.items) > 1 and not isinstance(m.items[1], NoneLit):
                 written = self.stands_for(_replaced(m.items[1], given))
                 for x in m.items[2:]:
@@ -1445,9 +1488,8 @@ class _Writers:
                             use,
                             rules=("on-view-reads-no-target",),
                         )
-            head = m.items[0] if isinstance(m, Form) and m.items else None
-            if isinstance(head, Ref) and head.decl in self.animations:
-                self.use_reads_no_target(m, given)
+            if self.is_use(m) or self.function_of(m, given):
+                self.use_reads_no_target(m, given, inside)
 
     def reads_no_target(self, move: Form) -> None:
         """Rule on-view-reads-no-target: the to of a move in an on-view does not read its target,
@@ -1560,24 +1602,10 @@ class _Writers:
                 given = {k: _replaced(v, args) for k, v in self.given(n, {}).items()}
                 for x in self.animations[n.items[0].decl].items[3:]:
                     out |= self.written_by(x, given, inside, called, each)
-            elif (
-                isinstance(n, Form)
-                and n.items
-                and isinstance(n.items[0], Ref)
-                and n.items[0].decl in self.functions
-                and n.items[0].decl not in called
-            ):
-                key = n.items[0].decl
-                function = self.functions[key]
-                given = {}
-                params = _body_params(function)
-                for prm in params:
-                    if isinstance(prm, Form) and len(prm.items) > 2:
-                        given[_param(prm)] = prm.items[2]
-                for prm, arg in zip(params, n.items[1:], strict=False):
-                    given[_param(prm)] = _replaced(arg, args)
-                for x in _function_body(function):
-                    out |= self.written_by(x, given, inside, called | {key}, each)
+            elif (f := self.function_of(n, args)) is not None and id(f) not in called:
+                given = self.given_to(f, n, args)
+                for x in _function_body(f):
+                    out |= self.written_by(x, given, inside, called | {id(f)}, each)
             out |= found
             if target is not None and each is not None:
                 each.append((target, found))
@@ -1689,6 +1717,9 @@ class _Writers:
             if jump is not None and jump[0] is node:
                 self.after_jump[id(move)] = (move, jump[1])
             return self.timeline(move, defaults, stand_in)
+        f = self.function_of(node, args)
+        if f is not None:
+            return self.call_timeline(node, f, defaults, stand_in, args)
         if _label(node) == "move":
             writes = set()
             if len(node.items) > 1 and not isinstance(node.items[1], NoneLit):
@@ -1727,6 +1758,8 @@ class _Writers:
             # members of a group. The prove step checks that both branches last the same time.
             first = self.timeline(node.items[2], defaults, stand_in, args)
             second = self.timeline(node.items[3], defaults, stand_in, args)
+            if first is NEVER or second is NEVER:
+                return second if first is NEVER else first
             if first is None or second is None or first[1] != second[1]:
                 return None
             return first[0] + second[0], first[1]
@@ -1771,12 +1804,16 @@ class _Writers:
                     own = self.own_lag(m, args)
                     own = inner["lag"].items[1] if own is None and "lag" in inner else own
                     lag = Fraction(1, 2) if own is None else self.time(own, args)
-                    found[here] = (self.in_each_copy(result, names), lag)
+                    if result is not NEVER:
+                        result = self.in_each_copy(result, names)
+                    found[here] = (result, lag)
                 finally:
                     self.copy = outside
             result, lag = found[here]
             if names is None:
                 continue
+            if result is NEVER:
+                return NEVER
             if result is None or lag is None:
                 known = False
             if not known or not starts:
@@ -1817,12 +1854,76 @@ class _Writers:
         ]
         return entries, rounds * length
 
+    def call_timeline(self, call: Form, f: Form, defaults: dict, stand_in: bool, args: dict):
+        """What timeline gives for a call of a function: the body of the function, with each
+        parameter replaced by its argument. A function that calls itself is followed through its
+        calls, as deep as the prover proved that they go."""
+        body = [x for x in _function_body(f) if _label(x) != "doc"]
+        if len(body) != 1 or self.prover is None:
+            return None
+        given = self.given_to(f, call, args)
+        key = self.recursive(f)
+        if key is None:
+            return self.timeline(body[0], defaults, stand_in, given)
+        if key == self.checked:
+            # Its body is checked once, so what its own call writes to is not known here.
+            v = self.known_movement(call, args)
+            return None if v is None or v[1] is None else ([], Fraction(v[1]))
+        rest = self.steps.get(key)
+        if rest is None:
+            rest = self.prover.depth_at.get(call.pos, CALL_DEPTH_LIMIT)
+        if rest == 0:
+            return NEVER
+        self.followed = self.followed + 1 if self.steps else 1
+        if self.followed > MOST_CALLS:
+            return None
+        self.shorten(f, given)
+        before, self.steps = self.steps, {**self.steps, key: rest - 1}
+        try:
+            return self.timeline(body[0], defaults, stand_in, given)
+        finally:
+            self.steps = before
+
+    def shorten(self, f: Form, given: dict) -> None:
+        """Writes the value of each argument that is a known number in its place, and leaves out a
+        number that is not known. Otherwise (- n 1) would grow at each step of a function that calls
+        itself."""
+        from mathterpiece.middle.prove import _number
+
+        for key in map(_param, _body_params(f)):
+            x = given.get(key)
+            t = self.prover.types.get(key, UNKNOWN)
+            while isinstance(t := base(without_none(t)), ListT):
+                t = t.item
+            if not isinstance(x, Form) or _number(t) is None and t not in VALUE_PARTS:
+                continue
+            del given[key]
+            v = self.prover.known(x)
+            for kind, literal in ((int, IntLit), (Fraction, RatioLit), (float, RealLit)):
+                if type(v) is kind:
+                    given[key] = literal(v, x.pos)
+
+    def known_movement(self, node: Node, args: dict) -> tuple | None:
+        """The value of a movement, which holds its duration and its lag, or None when it is not
+        known."""
+        v = self.prover.known(_replaced(node, args)) if self.prover is not None else None
+        return v if isinstance(v, tuple) and v[:1] == ("movement",) else None
+
     def own_lag(self, node: Node, args: dict) -> Node | None:
         """The lag of a member of a movement group, also of one written as the name of a movement,
         as a use of an animation, whose body it is, or as an if, or None when it has none."""
         if self.is_use(node):
             body = [x for x in self.animations[node.items[0].decl].items[3:] if _label(x) != "doc"]
             given = self.given(node, args)
+            lag = self.own_lag(body[0], given) if len(body) == 1 else None
+            return _replaced(lag, given) if lag is not None else None
+        f = self.function_of(node, args)
+        if f is not None and self.recursive(f) is not None:
+            v = self.known_movement(node, args)
+            return None if v is None or v[2] is None else RatioLit(Fraction(v[2]), node.pos)
+        if f is not None:
+            body = [x for x in _function_body(f) if _label(x) != "doc"]
+            given = self.given_to(f, node, args)
             lag = self.own_lag(body[0], given) if len(body) == 1 else None
             return _replaced(lag, given) if lag is not None else None
         if isinstance(node, Ref) and node.decl in self.movements:
@@ -1939,6 +2040,7 @@ class _Writers:
                     body = _function_body(node)
                     name = node.items[1]
                     stand_in = isinstance(name, Def) and name.decl in self.called_in_stand_ins
+                self.checked = name.decl if isinstance(name, Def) else None
                 for x in body:
                     for m in self.walk(x):
                         if _label(m) == "move" and len(m.items) > 1:
@@ -1949,6 +2051,7 @@ class _Writers:
             # Writing to a container for one value of a parameter does not make it written.
             self.written = written
             self.symbolic = False
+            self.checked = None
 
     def body_target(self, move: Form, stand_in: bool) -> None:
         if isinstance(move.items[1], NoneLit):
@@ -3073,7 +3176,10 @@ class _Writers:
         container may not write at times that overlap. Pairs inside one member are checked with
         that member. Two movements in two rounds of one group are not compared: they overlap only
         when one of them lasts 0 seconds and ends a round, and Rule start-order does not order
-        two rounds."""
+        two rounds. The movements of two calls of a function that calls itself are not compared
+        either."""
+        if self.steps:
+            return
         for i in range(len(placed)):
             for j in range(i + 1, len(placed)):
                 si, first, _, _ = placed[i]

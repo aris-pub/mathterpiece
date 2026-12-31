@@ -17,8 +17,8 @@ as a circle with a negative radius, does not compile.
 
 ## Why a language
 
-- Every figure gets touch, keyboard use, light and dark mode, reduced motion, and labels for
-  screen readers, so you do not build them again for each figure.
+- Every figure gets touch, controls that work from the keyboard, light and dark mode, and labels
+  for screen readers, so you do not build them again for each figure.
 - Every figure uses the same sliders, buttons and gestures, so readers learn them once. A page
   can restyle them with CSS.
 - The source of a figure is a few dozen lines, short enough to

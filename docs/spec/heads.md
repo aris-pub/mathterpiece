@@ -43,6 +43,12 @@ The top level of a source holds only forms whose heads are in these tables, with
 | `play` | core | {doc}`page-interface`, {doc}`time` |
 | `stepper` | core | {doc}`page-interface`, {doc}`time` |
 | `toggle` | core | {doc}`page-interface`, {doc}`reactivity` |
+| `range-slider` | core | {doc}`controls` |
+| `dial` | core | {doc}`controls` |
+| `number-field` | core | {doc}`controls` |
+| `text-field` | core | {doc}`controls` |
+| `select` | core | {doc}`controls` |
+| `multi-select` | core | {doc}`controls` |
 
 The listeners are declared in the body of a view, not at the top level ({numref}`listeners-in-views`).
 
@@ -225,14 +231,14 @@ These names are built-in functions and constants, except the random functions, w
 | `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `sind`, `cosd`, `tand`, `secd`, `cscd`, `cotd`, `asin`, `acos`, `atan`, `acot`, `asec`, `acsc`, `asind`, `acosd`, `atand`, `acotd`, `asecd`, `acscd`, `rad`, `turn`, `deg`, `to-rad`, `to-turn` | angles. The functions in degrees (`sind` and the others ending in `d`) take a `real` or an `angle`, and the inverse functions in degrees (`asind` and the others) evaluate to an `angle` |
 | `polar`, `dist` | points |
 | `rgb`, `mix`, `tint`, `shade`, `light-dark` | colors. `(rgb R G B)` and `(rgb R G B A)` evaluate to the color with the red, green, blue and alpha channels R, G, B and A, each a real from 0 to 1, and A is 1 when it is left out |
-| `log`, `min`, `max`, `lerp` | with a varying number or type of arguments |
+| `log`, `min`, `max`, `lerp`, `clamped` | with a varying number or type of arguments |
 | `range` | `(range LO HI (gap G))`: the numbers from `LO`, `G` apart, up to `HI` and not including it. `G` is 1 when the range has neither `gap` nor `num`. `(range LO HI (num N))`: `N` numbers evenly apart, from `LO` to `HI`, both included. `gap` and `num` are {term}`named arguments <named argument>` of `range` |
 | `rand`, `rand-int`, `choice`, `shuffled`, `next-seed` | random values and seeds, which a source names only through the file rand of the standard library ({numref}`rand-module`). `rand`, `rand-int`, `choice` and `shuffled` take the named argument `(seed S)`, and use the {term}`default seed` of the file that holds them when it is left out ({numref}`default-seed`) |
 | `steps` | an ease: `(steps N (at P))` evaluates to the ease of N equal jumps, each at the fraction P of its interval, so jump k comes at (k − 1 + P)/N. P is from 0 to 1 and known when compiling, and is 1 when `(at …)` is left out. So `(steps 1 (at P))` is 0 before P and 1 from P on |
 | `map`, `where`, `first`, `sorted`, `reversed`, `reduce`, `sum`, `count`, `any`, `all` | lists. `(first XS F)` is the first item of XS for which `(F item)` is true, and `none` when there is none |
 | `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` | points on a shape's box |
 | `pi`, `tau`, `euler` | constants |
-| the files `colors`, `eases`, `fonts`, `marks`, `math`, `rand` | the standard library: files written in mtp, and the file `rand`, which the compiler provides ({ref}`stdlib-rand`) |
+| the files `animations`, `colors`, `eases`, `geometry`, `marks`, `math`, `rand`, `strings`, `style` | the standard library: files written in mtp, and the file `rand`, which the compiler provides ({ref}`stdlib-rand`) |
 
 A call of `steps` evaluates to an ease, which is a function, so `steps` is a built-in function and not a
 keyword. By {numref}`declaration-names`, a declaration or a binding named `steps` takes the place
@@ -264,6 +270,7 @@ of the built-in function from that declaration or binding on.
 |---|---|---|---|
 | `canvas`, `readout`, `display` | core | a declaration | {doc}`page-interface`, {doc}`lifecycle` |
 | `slider`, `button`, `play`, `stepper`, `toggle` | core | a declaration | {doc}`page-interface`, {doc}`reactivity`, {doc}`concurrency` |
+| `range-slider`, `dial`, `number-field`, `text-field`, `select`, `multi-select` | core | a declaration | {doc}`controls` |
 | `on-drag`, `on-click`, `on-release`, `on-dragstart`, `on-dragend`, `on-enter`, `on-leave`, `on-pointermove` | core | a declaration | {doc}`reactivity`, {doc}`concurrency` |
 | `on-show`, `on-hide`, listeners that play while a canvas starts or stops drawing a shape | core | a declaration | {doc}`reactivity`, {doc}`lifecycle` |
 | `on-view`, `on-ready`, `on-live`, `on-quiet`, listeners on their own view | core | a declaration | {doc}`lifecycle` |

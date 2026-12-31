@@ -156,6 +156,10 @@ This rule exists to list the built-in functions on numbers.
 
 (unwrap X:modular):T
 
+(clamped X:N LO:N HI:N):N
+
+(clamped X:point LO:point HI:point):point
+
 (lerp A:real B:real T:real):real
 
 (lerp A:point B:point T:real):point
@@ -175,12 +179,14 @@ This rule exists to list the built-in functions on numbers.
 | `(round X)`, `(floor X)`, `(ceil X)` | X rounded by {numref}`rounding`, the largest int at most X, and the smallest int at least X | the ends of X, each rounded in the same way |
 | `(places X K)` | X rounded by {numref}`rounding`. A K below 0 rounds X to the nearest multiple of 10 to the power -K | from the smallest to the largest of the ends of X, each rounded to each int of the range of K, and the whole number limit when the range of K holds more than 21 ints |
 | `(unwrap X)`, for X of a type `(modular T lo hi)` | {numref}`modular-types` | from lo to hi |
+| `(clamped X LO HI)` | for three numbers, `(min HI (max LO X))`, with N as in `(abs X)`. For three points, the point whose x is the clamped x of X, between the x of LO and the x of HI, and whose y is found in the same way | that of `(min HI (max LO X))` |
 | `(lerp A B T)` | A + (B - A) × T for two numbers or two points, for every real T. For two colors, `(mix A B T)` ({numref}`color-functions`) for a T from 0 to 1, A for a T below 0, and B for a T above 1. For two lists of one length, the list of `(lerp a b T)` for the items a and b at each index. U is a type that `lerp` takes | its type |
 ````
 
 So `(places 2.675 2)` is 2.68, and `(places 1234 -2)` is 1200. The range of `(sign (- k 1))` is -1
 to 1, and the range of `(floor (* 1.5 k))` is 0 to 4, with `(real k 1 (>= 0) (<= 3))`. `(sqrt j)` is
 a `real` whose range is 1 to 3, with `(real j 4 (>= 1) (<= 9))`. `(lerp 0 10 2)` is 10.
+`(clamped p [-2 -1] [2 1])` keeps the point `p` in the rectangle with these two corners.
 
 ## Angles
 

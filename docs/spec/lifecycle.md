@@ -326,8 +326,12 @@ by `(movement …)` or `(move …)` into offsets from the value that the shape h
 starts, and the movement writes only the offset. An attribute that holds a color, and `drawn`, have
 no offset. A color of the stand-in is the color that the movement writes, with the color of the
 shape in place of a `from` or a `to` that the movement does not have, and `drawn` holds the value
-that the movement writes. The stand-in of a shape that stops existing holds the last values of the
-shape. The `drawn` and the `opacity` of a stand-in of an `on-show` are 0 until the
+that the movement writes. An attribute that depends ({numref}`dependencies`) on an attribute that the
+movement writes to has, in every stand-in of that `on-show` or `on-hide`, the value that it would have
+if the shapes held what the stand-ins hold, and so has the place of a stand-in in a row or a column.
+The movement changes nothing of a shape that has no stand-in of that `on-show` or `on-hide`. Whether a
+shape exists follows the live model alone. The stand-in of a shape that stops existing holds the last
+values of the shape. The `drawn` and the `opacity` of a stand-in of an `on-show` are 0 until the
 movement writes them. When the movement moves a group or a shape declared with a motif, by its frame
 ({numref}`frames`) or by its `x` or its `y`, its clip and each clip inside it ({numref}`clips`) move with
 each stand-in: a clip cuts off a stand-in where the clip is when the group is moved as it is for that
@@ -338,6 +342,12 @@ So a movement whose `to` is the attribute that it writes ends on the value of th
 with `(move name.y (from -6) (to name.y) (duration 1))` in the `on-show` of a text `name` whose `y`
 is -4, the stand-in moves from -6 to -4, and ends on -3 when a writer writes -3 to `name.y` while the
 `on-show` is executed.
+
+So an `on-show` may move a parameter of a motif. With `(motif dot (((real (>= 0)) size 1)) (circle c
+(r size)))` and `(dot d (size 2))`, the movement `(move d.size (from 6) (to 2) (duration 1))` in the
+`on-show` of `d` draws `d.c` with a radius that goes from 6 to 2, while `d.size` and `d.c.r` are 2 in
+the live model. A circle in the body of `dot` with `(exists-when e (> size 3))` is never drawn there,
+since `size` is 2 in the live model.
 
 So when the `on-show` of a group `g` with a clip slides `g` in, the clip slides in with the members. When
 a member of `g` comes into the canvas a moment after the others, its `on-show` starts later, and the

@@ -32,7 +32,6 @@ class TestMath:
     @pytest.mark.parametrize(
         "expr, value",
         [
-            ("(clamped 5 lo hi)", 0),
             ("(smoothstep 0 4 1)", 0.15625),
             ("(smoothstep 4 0 1)", 0.84375),
             ("(smoothstep lo lo 1)", None),

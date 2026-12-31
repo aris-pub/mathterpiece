@@ -52,3 +52,12 @@ class TestShowAndHideMovements:
     @pytest.mark.parametrize("written", ["drawn", "opacity"])
     def test_a_movement_in_a_foreach_that_writes_to_one_of_the_two(self, kind, over, how, written):
         compile_error(in_a_foreach(over, kind, f"(move X.{written} (to 1) (duration 1))", how))
+
+    @KINDS
+    @pytest.mark.parametrize("use", ["(fade c)", "(run fade c)", "(at-once (run fade c))"])
+    def test_a_movement_that_a_function_evaluates_to(self, kind, use):
+        run = "(func[movement] run ((func[circle movement] p) (circle x)) (p x)) "
+        fade = f"(func[movement] fade ((circle w)) {appear('w')}) {run}"
+        accepted(fade + shown(f"({kind} c {use})"))
+        half = f"(func[movement] fade ((circle w)) (move w.drawn (to 1) (duration 1))) {run}"
+        compile_error(half + shown(f"({kind} c {use})"))

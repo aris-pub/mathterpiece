@@ -159,3 +159,42 @@ class TestAConstOfAnImportedType:
         src = "(import lib low) (motif m ((low p const@4)) (circle c (r p))) (scene s (m a))"
         d = in_folder(tmp_path, self.LIB, src + " (real y a.p)")
         assert d.get("y").value.value == 4
+
+
+SHAPES = {
+    "lib.mtp": "(motif m ((real p 1)) (circle c (x p) (y p)))\n"
+    "(variant v ((real p 1)) (circle_ (x p) (y p)))\n"
+    "(variant w ((real p 1)) (circle|none_ (x (/ 1 p)) (y p)))\n"
+}
+
+
+@rule("import-puts-in")
+class TestAnImportedVariant:
+    @pytest.mark.parametrize("head", ["v", "w", "lib.v", "lib.w"])
+    def test_a_shape_declared_with_it(self, tmp_path, head):
+        what = "(import lib)" if "." in head else f"(import lib {head})"
+        src = f"{what} (scene s ({head} d (p 2))) (real|none o d.y) (bool there (is d circle))"
+        in_folder(tmp_path, SHAPES, src)
+        page = live(src, tmp_path / "main.mtp")
+        assert page.exists("d") and page.values("o", "there") == [2, True]
+
+
+@rule("import-puts-in")
+class TestAShapeDeclaredWithNoneThroughTheNameOfTheFile:
+    @pytest.mark.parametrize("name", ["m", "v", "w"])
+    @pytest.mark.parametrize("head", ["lib.{}|none", "none|lib.{}"])
+    def test_it_is_a_shape_as_with_the_name_alone(self, tmp_path, name, head):
+        rest = " (exists-when d on)) (real|none o d.y)"
+        start = "(real|none r 2) (bool on true) "
+        src = f"(import lib) {start} (scene s ({head.format(name)} d (p r))" + rest
+        in_folder(tmp_path, SHAPES, src)
+        page = live(src, tmp_path / "main.mtp")
+        assert page.exists("d")
+        page["on"] = False
+        assert not page.exists("d") and page["o"] is None
+        page["on"], page["r"] = True, None
+        assert not page.exists("d")
+
+    @pytest.mark.parametrize("shape", ["(lib.m|none_)", "(lib.v|none none (p 1))"])
+    def test_with_no_name(self, tmp_path, shape):
+        in_folder(tmp_path, SHAPES, f"(import lib) (scene s (group g {shape}))")

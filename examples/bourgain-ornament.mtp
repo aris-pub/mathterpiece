@@ -4,7 +4,6 @@
 ; is [x (- y)].
 
 (import eases linear)
-(import math clamped)
 
 (color ink (light-dark #'#6b7280' #'#9aa1ad'))
 
