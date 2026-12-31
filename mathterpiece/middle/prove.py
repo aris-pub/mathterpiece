@@ -200,19 +200,28 @@ def prover(resolved: Resolved, hidden: frozenset = frozenset()) -> _Prover:
     p.through_scene = {id(n) for n in resolved.through_scene}
     p.hidden = hidden
     stems = resolved.stems or ("",) * len(resolved.imported)
+    imported = []
     for stem, forms in zip(stems, resolved.imported, strict=True):
         # Each file has its own names (Rule names-from-values).
         p.name_scopes, p.scene_names = [{}], set()
+        imported.append([])
         for f in forms:
+            f = p.with_templates(f)
+            imported[-1].append(f)
             p.listener_places(f)
             p.item(f)
             p.no_free_variable(f, stem)
         p.file_names[stem] = p.name_scopes[0]
     p.name_scopes, p.scene_names = [{}], set()
+    written = []
     for f in resolved.forms:
+        f = p.with_templates(f)
+        written.append(f)
         p.top_level(f)
         p.listener_places(f)
         p.item(f)
+    # The later steps read the same forms, since the types are kept by the ids of their parts.
+    resolved.forms, resolved.imported = tuple(written), tuple(map(tuple, imported))
     p.finished = True
     return p
 
@@ -1567,6 +1576,43 @@ class _Prover:
     def has_no_name(node: Node) -> bool:
         """Whether a form is a declaration written with none in place of its name."""
         return isinstance(node, Form) and len(node.items) > 1 and isinstance(node.items[1], NoneLit)
+
+    def with_templates(self, node: Node) -> Node:
+        """A form of the top level with a reference to the declaration in place of each head that
+        is the name of a motif or a variant that a string builds. The forms before it are proved,
+        so these names are known. The form is then proved and written as one whose head is a plain
+        name."""
+        if not isinstance(node, Form) or not node.items:
+            return node
+        items = tuple(map(self.with_templates, node.items))
+        name = items[1] if len(items) > 1 else None
+        left = isinstance(name, Name) and id(name) in self.left_ids
+        if left or isinstance(name, (Def, NoneLit)) or _label(name) == "name":
+            head = items[0]
+            if _label(head) == "type-union":
+                parts = tuple(map(self.template_ref, head.items))
+                same = all(a is b for a, b in zip(parts, head.items, strict=True))
+                built = head if same else Form(parts, head.pos)
+            else:
+                built = self.template_ref(head)
+            if built is not head:
+                if left:
+                    text = name.parts[0]
+                    name = Def(text, self.new_key(text, "instance", name.pos), name.pos)
+                elif isinstance(name, Def):
+                    self.decls[name.decl].kind = "instance"
+                items = (built, name, *items[2:])
+        same = all(a is b for a, b in zip(items, node.items, strict=True))
+        return node if same else Form(items, node.pos)
+
+    def template_ref(self, node: Node) -> Node:
+        """A reference to the motif or the variant whose name a string builds, or the node."""
+        if not isinstance(node, Name) or id(node) not in self.left_ids:
+            return node
+        for k in self.keys_named(node.parts[0]):
+            if _label(self.templates.get(k)) in ("motif", "variant"):
+                return Ref(node.parts[0], k, node.pos)
+        return node
 
     def left_template(self, node: Node) -> bool:
         """A declaration whose head is a motif, a variant or a type whose name is built from
