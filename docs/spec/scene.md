@@ -520,13 +520,20 @@ parameter is const ({numref}`const-value`). The `x` and the `y` of an `M` place 
 body, and its frame applies after them ({numref}`frames`). `ARGS…` may hold a `(defaults …)`
 ({numref}`collection-defaults`) and a `(clip …)` ({numref}`clips`). A read or a write of an
 attribute of an `M` that a collection may set ({numref}`default-attributes`) is a spread over the
-shapes of its body ({numref}`spreads`).
+shapes of its body ({numref}`spreads`). When the body of a motif or a variant `M` reads the `name`
+of its shape ({numref}`objects`) in a place that does not allow `none`
+({numref}`none-only-where-allowed`), an `M` with no name, such as `(M_)`, is a compile error, and so
+is a shape with no name of a variant whose shape is an `M`.
 ```
 
 So with `(motif dot (((real (>= 0)) size 1)) (circle c (r size)))`, `(dot d1 (size 0.5) (x 2))` is a
 circle of radius 0.5 around `[2 0]`, `d1.size` is a free attribute that a slider may write to, and
 `d1.c.r` reads `d1.size`. `d1.fill` is the list of the fill of `d1.c`. The runtime draws the shapes
 of the body of an `M` in the order written, at the place of the `M` in the order of its collection.
+
+With `(motif tag () (as self) (text_ self.name))`, `(tag t1)` shows `t1`, and `(tag_)` is a compile
+error, since a text takes a string. With `(or? self.name '')` in place of `self.name`, `(tag_)` is an
+empty text.
 
 This rule exists to define the shape that `(V …)` declares for a variant `V`.
 

@@ -168,6 +168,7 @@ no message in this spec yet.
 | {numref}`motif-shapes` | prove | the head of a declaration is the name of a shape, such as `(d e)` for a shape `d` | "'N' is a shape, not a motif or a variant" |
 | {numref}`motif-shapes` | prove | a shape declared with a motif has an argument that the rule does not list, such as `(k 1)` for a motif with no parameter `k` | "A is not a parameter of the motif" |
 | {numref}`motif-shapes` | prove | a shape declared with a motif is read through a name that is neither one of its attributes nor an attribute that a collection may set, such as `d.r` for a motif with no parameter `r` | "A is no attribute of a shape declared with a motif" |
+| {numref}`motif-shapes` | prove | a shape declared with a motif or a variant has no name, and the body reads its name in a place that does not allow `none`, such as `(dot_)` for `(motif dot () (as self) (text_ self.name))` | "N shows its own name, so a shape declared with it needs a name: (N NAME)" |
 | {numref}`variant-shapes` | prove | a shape declared with a variant has an argument that is neither a parameter of the variant nor a named argument of the kind of its shape | "A is not a parameter of the variant" |
 | {numref}`formula-terms` | prove | the string of a formula is not known when compiling | "a formula's LaTeX is known when compiling" |
 | {numref}`formula-terms` | prove | a formula has no string | "the string of a formula is a string known when compiling" |

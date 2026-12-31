@@ -203,16 +203,20 @@ class TemplatesFound(Exception):
 
 
 def prover(
-    resolved: Resolved, hidden: frozenset = frozenset(), built: frozenset = frozenset()
+    resolved: Resolved,
+    hidden: frozenset = frozenset(),
+    built: frozenset = frozenset(),
+    nameless: frozenset = frozenset(),
 ) -> _Prover:
     """The prover after it has checked the source, for the steps after it to read the types. hidden
-    has the names of NameFound that are resolved already, and built those of TemplatesFound."""
+    has the names of NameFound that are resolved already, and built those of TemplatesFound.
+    nameless has the keys of the motifs and the variants with a shape that has no name."""
     for forms in (*resolved.imported, resolved.forms):
         check_counts(forms, resolved.decls, ARITY)
     p = _Prover(resolved.decls)
     p.left_ids = {id(n) for n in resolved.left}
     p.through_scene = {id(n) for n in resolved.through_scene}
-    p.hidden, p.built = hidden, built
+    p.hidden, p.built, p.nameless = hidden, built, nameless
     stems = resolved.stems or ("",) * len(resolved.imported)
     imported = []
     for stem, forms in zip(stems, resolved.imported, strict=True):
@@ -976,6 +980,11 @@ class _Prover:
         self.unnamed: set[int] = set()
         # The template that the name from an (as N) stands for a shape of, by the key of the name.
         self.selves: dict[int, Form] = {}
+        # Each shape with no name whose motif or variant reads the name of its shape, with the key
+        # of that template, and the templates for which that name may be none.
+        self.shapes_with_no_name: list[tuple[int, Form]] = []
+        self.shape_of_variant: Node | None = None
+        self.nameless: frozenset = frozenset()
         # The key under which each (rec …) keeps the types of its attributes.
         self.rec_keys: dict[int, tuple] = {}
         self.in_body = 0
@@ -1032,6 +1041,8 @@ class _Prover:
         self.templates: dict[int, Form] = {}
         # The variants whose shape, or the shape of the variant below, is declared H|none.
         self.nullable_variants: set[int] = set()
+        # The reads (. X name) that a test of an if around the node being checked found not none.
+        self.names_there: list[Node] = []
         self.in_fn = False
         self.fn_hint = None
         # The names declared so far, for (name S) (Rule names-from-values). Each scope maps the
@@ -1840,11 +1851,10 @@ class _Prover:
                     for x in node.items[3:]
                     if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def)
                 }
-                self.motif_params |= {
-                    x.items[1].decl
-                    for x in node.items[3:]
-                    if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def)
-                }
+                for x in node.items[3:]:
+                    if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def):
+                        self.motif_params.add(x.items[1].decl)
+                        self.types[x.items[1].decl] = Obj(label, node.items[1].decl)
             for prm in node.items[2].items:
                 key = _param_key(prm)
                 self.name_scopes[-1][self.decls[key].text] = [(key, {}, None)]
@@ -1890,6 +1900,7 @@ class _Prover:
                             )
                         self.movement_member(x, "the body of an animation")
                     else:
+                        self.shape_of_variant = x if label == "variant" else None
                         self.item(x)
             finally:
                 self.animation_params = saved_params
@@ -2114,6 +2125,10 @@ class _Prover:
                         rules=("motif-shapes",),
                     )
         self.seeds_of_instance(node, template)
+        # The shape of a variant takes the name of the shape that is declared with the variant.
+        unnamed = isinstance(node.items[1], NoneLit) and node is not self.shape_of_variant
+        if unnamed and self.reads_own_name(template):
+            self.shapes_with_no_name.append((key, node))
         base = None
         # The attributes of the motifs and the variants of which this is a variant.
         below: dict = {}
@@ -2128,6 +2143,8 @@ class _Prover:
             if isinstance(body.items[0], Ref):
                 inner = self.templates.get(body.items[0].decl)
                 below |= self.template_attrs.get(body.items[0].decl, {})
+                if unnamed and self.reads_own_name(inner):
+                    self.shapes_with_no_name.append((body.items[0].decl, node))
         for x in node.items[2:]:
             label = _label(x)
             if label in ("doc", "like", "as") or not isinstance(x, Form):
@@ -2178,6 +2195,38 @@ class _Prover:
                 self.known_argument(x.items[1], label)
         given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) > 1}
         self.check_colors_of_instance(template, given)
+
+    def reads_own_name(self, template: Form) -> bool:
+        """Whether the body of a motif or a variant may read the name of its shape, through the
+        name of its (as N)."""
+        key = template.items[1].decl
+        own = {k for k, t in self.selves.items() if t.items[1].decl == key}
+
+        def reads(x: Node) -> bool:
+            if isinstance(x, Ref):
+                return x.decl in own
+            if not isinstance(x, Form):
+                return False
+            if _label(x) == "." and len(x.items) == 3 and isinstance(x.items[2], StrLit):
+                if isinstance(x.items[1], Ref) and x.items[2].value != "name":
+                    return False
+            return any(map(reads, x.items))
+
+        return any(map(reads, template.items[3:]))
+
+    def needs_a_name(self, key: int) -> None:
+        """The error for the first shape with no name whose template reads that name in a place
+        that does not allow none (Rule motif-shapes)."""
+        node = next(x for k, x in self.shapes_with_no_name if k == key)
+        head = self.head_name(node)
+        with_it = "it" if _template_key(node.items[0]) == key else head
+        template = head if with_it == "it" else self.declared_name(key)
+        self.fail(
+            f"{template} shows its own name, so a shape declared with {with_it} needs a name:"
+            f" ({head} NAME)",
+            node,
+            rules=("motif-shapes",),
+        )
 
     def instance_type(self, key: int, nullable: bool, name: str | None = None) -> Type:
         """The type of a shape declared with a motif or a variant, which includes none when the
@@ -6363,6 +6412,12 @@ class _Prover:
         elif (tested := self.none_test(test)) is not None:
             key, is_none = tested
             part = _split(self.types[key], NONE)[0 if holds == is_none else 1]
+        elif (name := self.name_that_is_there(test, holds)) is not None:
+            self.names_there.append(name)
+            try:
+                return then()
+            finally:
+                self.names_there.pop()
         else:
             found = self.narrowing(test)
             if found is None:
@@ -6428,7 +6483,25 @@ class _Prover:
 
     def none_test(self, test: Node) -> tuple[int, bool] | None:
         """For a test of whether a name is none, the key of the name, and whether the test holds
-        when it is none: (none? N), (some? N), (= N none) and (!= N none)."""
+        when it is none."""
+        x, is_none = self.tested_for_none(test) or (None, False)
+        return (x.decl, is_none) if isinstance(x, Ref) and x.decl in self.types else None
+
+    def name_that_is_there(self, test: Node, holds: bool) -> Node | None:
+        """The read (. X name) that is not none when a test holds, or fails when holds is false, and
+        None for any other test. The name of an object is const, so it is the same at each read."""
+        if _label(test) == "is" and len(test.items) == 3:
+            x, t = test.items[1], self.type_(test.items[2])
+            there = t not in (NONE, UNKNOWN) and not has_none(t) if holds else t == NONE
+        else:
+            x, is_none = self.tested_for_none(test) or (None, False)
+            there = holds != is_none
+        reads = _label(x) == "." and len(x.items) == 3 and x.items[2] == StrLit("name")
+        return x if reads and there else None
+
+    def tested_for_none(self, test: Node) -> tuple[Node, bool] | None:
+        """What a test compares with none, and whether the test holds when it is none: (none? X),
+        (some? X), (= X none) and (!= X none)."""
         if not (isinstance(test, Form) and isinstance(test.items[0], Ref)):
             return None
         decl = self.decls.get(test.items[0].decl)
@@ -6439,9 +6512,7 @@ class _Prover:
             args = [x for x in args if not isinstance(x, NoneLit)]
         elif op not in ("none?", "some?"):
             return None
-        if len(args) != 1 or not isinstance(args[0], Ref) or args[0].decl not in self.types:
-            return None
-        return args[0].decl, op in ("none?", "=")
+        return (args[0], op in ("none?", "=")) if len(args) == 1 else None
 
     def narrowing(self, test: Node):
         """For a test (OP N c) or (OP c N), the key of N and the parts of its range for which the
@@ -7330,7 +7401,9 @@ class _Prover:
                     self.expr(x)
             if label == ".":
                 self.has_items(self.expr(items[1]), items[1])
-                return self.with_value_range(node, self.dot(node))
+                t = self.dot(node)
+                t = without_none(t) if node in self.names_there else t
+                return self.with_value_range(node, t)
             if label == "type-of":
                 self.has_items(self.expr(items[1]), items[1])
                 # The name of a type is known when compiling, so its type holds that string alone,
@@ -7804,8 +7877,9 @@ class _Prover:
                 # A variable that holds a movement may be free with any value.
                 return self.has_name(self.variable_values[node.decl])
             d = self.decls.get(node.decl)
-            named = d is not None and d.kind not in ("variable", "binding")
-            return named or node.decl in self.selves
+            if (own := self.selves.get(node.decl)) is not None:
+                return own.items[1].decl not in self.nameless
+            return d is not None and d.kind not in ("variable", "binding")
         if isinstance(node, Name) or label == "name":
             keys = self.keys_read.get(id(node), (node, ()))[1]
             return all(self.has_name(Ref("", k, node.pos)) for k in keys)
@@ -7871,7 +7945,8 @@ class _Prover:
             if x.items[1].text == label:
                 return self.types.get(x.items[1].decl, UNKNOWN)
         if label == "name":
-            return STRING
+            nameless = template.items[1].decl in self.nameless
+            return union(STRING, NONE) if nameless else STRING
         if label in ("pos", "shift"):
             return POINT
         return REAL if label in ("x", "y") or label in FRAME_LABELS else UNKNOWN
@@ -7884,8 +7959,11 @@ class _Prover:
         # The type of K, whose none makes the part none (dot).
         chosen = without_none(self.expr(key))
         template = self.templates.get(use.decl) if isinstance(use, Ref) else None
-        if isinstance(use, Ref) and use.decl in self.selves and label is not None:
-            return self.own_part(self.selves[use.decl], label)
+        own = use
+        while isinstance(own, Ref) and own.decl in self.let_values:
+            own = self.let_values[own.decl]
+        if isinstance(own, Ref) and own.decl in self.selves and label is not None:
+            return self.own_part(self.selves[own.decl], label)
         if template is not None and _label(template) == "animation":
             self.fail(
                 f"{use.text} is an animation, and not a movement: write ({use.text} …)",

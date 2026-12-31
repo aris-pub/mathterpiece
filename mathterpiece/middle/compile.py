@@ -4,8 +4,9 @@ them: parse, rewrite, prove, then expand, fold and write the model."""
 from collections.abc import Callable
 from pathlib import Path
 
+from mathterpiece.errors import CompileError
 from mathterpiece.middle.lower import lower
-from mathterpiece.middle.prove import NameFound, TemplatesFound, prover
+from mathterpiece.middle.prove import NameFound, TemplatesFound, _Prover, prover
 from mathterpiece.middle.reads import check_reads
 from mathterpiece.middle.resolve import of_files, resolve
 from mathterpiece.middle.rewrite import rewrite
@@ -26,18 +27,43 @@ def proved(
     looked."""
     hides: dict = {}
     built: dict = {}
-    while True:
+
+    def attempt(nameless: frozenset = frozenset()) -> tuple:
         core = rewrite(forms, of_files(hides))
         resolved = resolve(core, path=path, hides=hides, looked=looked, built=built)
         number_places(resolved)
+        return resolved, prover(resolved, frozenset(hides), frozenset(built), nameless)
+
+    while True:
         try:
-            return resolved, prover(resolved, frozenset(hides), frozenset(built))
+            resolved, p = attempt()
+            if not p.shapes_with_no_name:
+                return resolved, p
+            # The bodies are checked again, with none as the name of these shapes.
+            return with_no_name(p, attempt)
         except TemplatesFound as e:
             # The shapes declared with them are resolved as those of any other motif.
             built = built | e.kinds
         except NameFound as e:
             # The uses of the name after the declaration refer to it.
             hides = {**hides, (e.text, e.within): e.pos}
+
+
+def with_no_name(p: _Prover, attempt: Callable) -> tuple:
+    """What proved gives for a source with a shape that has no name, though the body of its motif or
+    its variant reads that name. attempt proves the source for some motifs and variants, by their
+    keys, with none among the values of the name. When that is an error, the shape needs a name
+    (Rule motif-shapes)."""
+    keys = [key for key, _ in p.shapes_with_no_name]
+    try:
+        return attempt(frozenset(keys))
+    except CompileError as e:
+        for key in dict.fromkeys(keys):
+            try:
+                attempt(frozenset({key}))
+            except CompileError:
+                p.needs_a_name(key)
+        raise e
 
 
 def prove_forms(
