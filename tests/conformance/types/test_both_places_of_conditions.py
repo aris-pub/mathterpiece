@@ -45,7 +45,10 @@ class TestBothPlacesOfAConditionMeanTheSame:
                 src += " (button b (jump v 4))"
             with pytest.raises(CompileError) as found:
                 mtpc(src)
-            assert "break" in str(found.value), src
+            # The error for an argument of a call gives its value and what the function needs.
+            call = place == "a parameter with no default"
+            said = "argument 1 of f is 9, and f needs it in 0 to 3" if call else "break"
+            assert said in str(found.value), src
 
 
 @rule("constraints")
