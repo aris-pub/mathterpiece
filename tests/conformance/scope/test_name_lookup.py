@@ -1,5 +1,6 @@
 """Conformance tests of the rule name-lookup (docs/spec/scope.md)."""
 
+from ..live import live
 from ..support import dependencies
 from ._shared import accepted, compile_error, free, mtpc, pytest, rule, value
 
@@ -39,3 +40,87 @@ class TestNameLookup:
     )
     def test_a_name_that_is_not_found_is_an_error(self, src):
         compile_error(src)
+
+
+USE = " (scene s (m a) (m b)) (real v a.c.r)"
+
+
+@rule("name-lookup")
+class TestANameBuiltFromAString:
+    @pytest.mark.parametrize(
+        "src, result",
+        [
+            # In the body of a motif.
+            ("(motif m () (real (name 'pi') const@30) (circle c (r pi)))" + USE, 30),
+            ("(motif m () (circle (name 'max') (r 30)) (circle c (r max.r)))" + USE, 30),
+            (
+                "(motif m () (foreach w {'max' 'min'} (circle (name w) (r 30)))"
+                " (circle c (r min.r)))" + USE,
+                30,
+            ),
+            # In the body of a record.
+            ("(record q (real (name 'pi') const@30) (real b const@pi)) (real v q.b)", 30),
+            ("(record q (record (name 'max') (real a 30)) (real b max.a)) (real v q.b)", 30),
+            (
+                "(record q (real (name 'pi') const@30) (record o (real b const@pi)))"
+                " (real v q.o.b)",
+                30,
+            ),
+            # In the body of a formula.
+            (
+                r"(formula q $'\term{a}{a}' (real (name 'pi') const@30) (real b const@pi))"
+                " (real v q.b)",
+                30,
+            ),
+            # In the scope of the file.
+            ("(real (name 'pi') const@30) (real v pi)", 30),
+            ("(scene s (group g (circle (name 'max') (r 30)))) (real v max.r)", 30),
+            # A name of a scope around the declaration is hidden as a built-in one is.
+            (
+                "(real z const@1) (record q (real (name 'z') const@30) (real b const@z))"
+                " (real v q.b)",
+                30,
+            ),
+            (
+                "(let ((z 1)) (record q (real (name 'z') const@30) (real b const@z))) (real v q.b)",
+                30,
+            ),
+        ],
+    )
+    def test_it_hides_a_name_in_its_own_scope(self, src, result):
+        assert live(src)["v"] == result
+
+    @pytest.mark.parametrize(
+        "src, result",
+        [
+            # In a scope inside its own that has the name too.
+            (
+                "(real (name 'pi') const@30) (func f ((real pi)) (sum (map {1 2} (fn q (* q pi)))))"
+                " (real v (f 10))",
+                30,
+            ),
+            (
+                "(real (name 'pi') const@50)"
+                " (let ((pi 10)) (real v (sum (map {1 2} (fn q (* q pi))))))",
+                30,
+            ),
+            # Before the declaration, and outside its scope.
+            ("(motif m () (circle c (r (max 1 2))) (circle (name 'max') (r 30)))" + USE, 2),
+            ("(motif m () (circle (name 'max') (r 30))) (scene s (m a)) (real v (max 1 2))", 2),
+            (
+                "(motif n () (circle (name 'max') (r 30)))"
+                " (motif m () (circle c (r (max 1 2))))" + USE,
+                2,
+            ),
+            ("(record q (real (name 'max') 30)) (real v (max 1 2))", 2),
+            ("(real z const@1) (record q (real (name 'z') const@30)) (real v z)", 1),
+        ],
+    )
+    def test_it_hides_no_other_name(self, src, result):
+        assert live(src)["v"] == result
+
+    @rule("form-types")
+    def test_a_built_in_function_that_it_hides_may_not_be_called(self):
+        src = "(motif m () (circle NAME (r 3)) (circle c (r (max 1 2))))"
+        for name in ("max", "(name 'max')"):
+            compile_error(src.replace("NAME", name))

@@ -178,12 +178,13 @@ def prove(resolved: Resolved) -> dict[int, Type]:
 class NameFound(Exception):
     """A string spells a name for a declaration that changes how the forms after it are read: the
     name of a built-in function or constant, which from there on refers to what is declared (Rule
-    declaration-names), or the name of a type, which is the head of variables. The rewrite step
-    cannot know it, so the names are resolved again."""
+    declaration-names), a name of a scope around the declaration, or the name of a type, which is
+    the head of variables. The rewrite step cannot know it, so the names are resolved again. within
+    is the place of the form whose body declares the name, or None for the scope of a file."""
 
-    def __init__(self, text: str, pos: Pos):
+    def __init__(self, text: str, pos: Pos, within: Pos | None = None):
         super().__init__(text)
-        self.text, self.pos = text, pos
+        self.text, self.pos, self.within = text, pos, within or pos.file
 
 
 def prover(resolved: Resolved, hidden: frozenset = frozenset()) -> _Prover:
@@ -984,6 +985,8 @@ class _Prover:
         # the declaration, the values of the parameters for which it is declared, and its place
         # among the copies of the foreach being proved, or None for a name declared before them.
         self.name_scopes: list[dict[str, list]] = [{}]
+        # The place of the form whose body each scope belongs to, None for the scope of a file.
+        self.scope_places: list[Pos | None] = [None]
         # The names of each imported file, by the name of the file.
         self.file_names: dict[str, dict[str, list]] = {}
         # The names among those of the top level that the scene declares, and whether the body of
@@ -1657,7 +1660,7 @@ class _Prover:
             saved_params = self.animation_params
             saved_plan = self.plan
             self.plan = None
-            self.open_scope()
+            self.open_scope(node.pos)
             saved_motif = self.in_motif
             self.in_motif = label != "animation"
             saved_values, self.holds_values = self.holds_values, label == "animation"
@@ -1777,7 +1780,7 @@ class _Prover:
             # declare-before-use).
             self.fields[key] = fields
             self.field_keys[key] = field_keys = {}
-            self.open_scope()
+            self.open_scope(node.pos)
             for x in node.items[2:]:
                 if any(
                     isinstance(y, Form)
@@ -3089,7 +3092,7 @@ class _Prover:
         if kind in ("canvas", "readout", "display"):
             self.view = node
         if kind == "formula":
-            self.open_scope()
+            self.open_scope(node.pos)
             if len(node.items) > 2:
                 self.formula_terms(node.items[2])
                 self.terms_that_may_be_absent(node)
@@ -4699,11 +4702,25 @@ class _Prover:
             )
         scope[name.text] = [(name.decl, {}, None)]
 
-    def open_scope(self) -> None:
+    def named_around(self, text: str) -> bool:
+        """Whether a name of the scope being proved has another meaning outside it: a built-in
+        function or constant, a declaration of a scope around it, or a name of a let or a foreach
+        proved so far."""
+        bound = (self.decls[k].text for k in (*self.let_values, *self.foreach_of))
+        return (
+            text in BUILTIN_FUNCTIONS
+            or text in CONSTANTS
+            or len(self.name_scopes) > 1
+            and (any(text in s for s in self.name_scopes[:-1]) or text in bound)
+        )
+
+    def open_scope(self, at: Pos) -> None:
+        self.scope_places.append(at)
         self.name_scopes.append({})
         self.same_strings.append([])
 
     def close_scope(self) -> None:
+        self.scope_places.pop()
         self.name_scopes.pop()
         self.same_strings.pop()
 
@@ -4728,10 +4745,10 @@ class _Prover:
                 at,
                 rules=("declared-names", "declaration-names", "name-characters"),
             )
-        if text in BUILTIN_FUNCTIONS | CONSTANTS.keys() and text not in self.hidden:
-            if len(self.name_scopes) == 1:
-                raise NameFound(text, at.pos)
         self.hides_nothing(text, at)
+        within = self.scope_places[-1]
+        if (text, within or at.pos.file) not in self.hidden and self.named_around(text):
+            raise NameFound(text, at.pos, within)
         kind = self.collection_of.get(id(at), (None, None))[1]
         if kind is not None and text in COLLECTION_ATTRIBUTES[kind]:
             self.fail(
@@ -7166,7 +7183,7 @@ class _Prover:
         key = self.rec_keys.setdefault(id(node), ("rec", len(self.rec_keys)))
         self.fields[key] = fields = {}
         self.field_keys[key] = keys = {}
-        self.open_scope()
+        self.open_scope(node.pos)
         try:
             for x in self.body_copies(node.items[1:]):
                 if not isinstance(x, Form) or _label(x) == "doc":

@@ -6,7 +6,7 @@ from pathlib import Path
 from mathterpiece.middle.lower import lower
 from mathterpiece.middle.prove import NameFound, prover
 from mathterpiece.middle.reads import check_reads
-from mathterpiece.middle.resolve import resolve
+from mathterpiece.middle.resolve import of_files, resolve
 from mathterpiece.middle.rewrite import rewrite
 from mathterpiece.middle.sites import number_places
 from mathterpiece.middle.writers import check as check_writers
@@ -23,14 +23,14 @@ def prove_forms(forms: tuple, path: Path | None = None) -> tuple:
     step-rejects-or-passes)."""
     hides: dict = {}
     while True:
-        resolved = resolve(rewrite(forms, hides), path=path, hides=hides)
+        resolved = resolve(rewrite(forms, of_files(hides)), path=path, hides=hides)
         number_places(resolved)
         try:
             p = prover(resolved, frozenset(hides))
             break
         except NameFound as e:
             # The uses of the name after the declaration refer to it.
-            hides = {**hides, e.text: e.pos}
+            hides = {**hides, (e.text, e.within): e.pos}
     written = check_writers(resolved, p)
     return resolved, p, written
 

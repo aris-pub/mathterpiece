@@ -174,12 +174,13 @@ def resolve(
     forms: tuple[Node, ...],
     path: Path | None = None,
     library: Path = LIBRARY,
-    hides: dict[str, Pos] | None = None,
+    hides: dict[tuple, Pos] | None = None,
 ) -> Resolved:
     """Each name of the core forms of a source resolved, by Rule name-lookup. path is the source's
     file, next to which its imports are looked for first (Rule compiler-reads-files). hides has the
-    names of built-in functions and constants that a declaration takes by a string, each with the
-    place of the declaration, which the prove step found."""
+    names that a declaration takes by a string and that mean something else around it, each with the
+    place of the form whose body declares it, or the name of its file, as its key, and the place of
+    the declaration, which the prove step found."""
     r = _Resolver(library)
     r.hides = hides or {}
     out = r.file(forms, path)
@@ -208,6 +209,11 @@ def _movement_form(node: Node) -> bool:
     if _head(node) == "if" and len(node.items) == 4:
         return _movement_form(node.items[2]) or _movement_form(node.items[3])
     return _head(node) in ("move", "jump", "wait", "with-lag", "in-order", "at-once")
+
+
+def of_files(hides: dict[tuple, Pos]) -> set[str]:
+    """The names of hides that belong to the scope of a file."""
+    return {text for text, within in hides if not isinstance(within, Pos)}
 
 
 def _before(a: Pos, b: Pos) -> bool:
@@ -296,9 +302,19 @@ class _Scope:
     """A scope of Rule scopes. A let or foreach scope holds only its own bindings: the declarations
     in its items go to the body scope around it."""
 
-    def __init__(self, parent: _Scope | None, resolver: _Resolver, *, body: bool = True):
+    def __init__(
+        self,
+        parent: _Scope | None,
+        resolver: _Resolver,
+        *,
+        body: bool = True,
+        at: Pos | None = None,
+    ):
         self.parent = parent
         self.r = resolver
+        # The place of the form whose body the scope belongs to, where the body may hold a
+        # declaration whose name is built from a string.
+        self.at = at
         self.names: dict[str, int] = {}
         self.body: _Scope = self if body or parent is None else parent.body
         self.file: _Scope = self if parent is None else parent.file
@@ -347,12 +363,14 @@ class _Scope:
                 if key in self.r.built_imports:
                     return self.r.left_name(self.r.built_imports[key], pos)
                 return Ref(text, key, pos)
+            if scope.at is not None or scope.parent is None:
+                built = self.r.hides.get((text, scope.at or pos.file))
+                if built is not None and _before(built, pos):
+                    # A declaration whose name is built from a string hides a name of a scope
+                    # around it, or a built-in function or constant, from there on (Rule
+                    # name-lookup).
+                    return self.r.left_name(text, pos)
             scope = scope.parent
-        built = self.r.hides.get(text)
-        if built is not None and built.file == pos.file and _before(built, pos):
-            # A declaration whose name is built from a string hides a built-in function or
-            # constant from there on (Rule name-lookup).
-            return self.r.left_name(text, pos)
         if text in BUILTIN_FUNCTIONS or text in CONSTANTS or text in ("concat", "fmt"):
             return Ref(text, self.r.builtin(text), pos)
         if text in RAND_NAMES:
@@ -433,7 +451,7 @@ class _Resolver:
         # Whether a declaration so far takes its name from a string, by (name S) or as a term of a
         # formula whose string is not known before the fold step.
         self.built_names = False
-        self.hides: dict[str, Pos] = {}
+        self.hides: dict[tuple, Pos] = {}
         # The keys of the names that the scene declares, and whether its body is being resolved.
         self.in_scene: set[int] = set()
         self.before_scene: set[int] = set()
@@ -596,7 +614,7 @@ class _Resolver:
             ) from e
         from mathterpiece.middle.rewrite import rewrite
 
-        forms = rewrite(forms, self.hides)
+        forms = rewrite(forms, of_files(self.hides))
         for f in forms:
             if not self.importable(f):
                 raise CompileError(
@@ -1031,7 +1049,7 @@ class _Resolver:
                 f"a {head} takes a name, parameters and a body", node.pos, rules=("form-template",)
             )
         name = self.define(node.items[1], scope, head)
-        body = _Scope(scope, self)
+        body = _Scope(scope, self, at=node.pos)
         body.motif = head in ("motif", "variant")
         params = self.params(node.items[2], scope, body)
         self.no_own_type(name, params.items)
@@ -1150,7 +1168,7 @@ class _Resolver:
     def record(self, node: Form, scope: _Scope) -> Form:
         rec = _head(node) == "rec"
         name = None if rec else self.define(node.items[1], scope, "record")
-        body = _Scope(scope, self)
+        body = _Scope(scope, self, at=node.pos)
         items = [self.item(x, body) for x in node.items[(1 if rec else 2) :]]
         result = Form((node.items[0], *([name] if name is not None else []), *items), node.pos)
         if isinstance(name, Def):
@@ -1276,7 +1294,8 @@ class _Resolver:
         text = _text(node)
         if text is not None:
             kind = self.kind_of(node, scope)
-            built = self.hides.get(text) if kind is None and text not in BUILTIN_FUNCTIONS else None
+            free = kind is None and text not in BUILTIN_FUNCTIONS
+            built = self.hides.get((text, node.pos.file)) if free else None
             if built is not None and _before(built, node.pos):
                 # A type whose name is built from a string.
                 return True
@@ -1530,7 +1549,7 @@ class _Resolver:
         if head == "formula":
             # A formula makes a scope of its own, for its terms and variables (Rule scopes), and
             # its string declares its terms (Rule formula-terms).
-            scope = _Scope(scope, self)
+            scope = _Scope(scope, self, at=node.pos)
             strings = [x for x in node.items[2:3] if isinstance(x, StrLit)]
             if strings:
                 for term in re.findall(r"\\term\{([^}]*)\}", strings[0].value):
