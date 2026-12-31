@@ -91,7 +91,7 @@ to prove that no value is ever wrong, such as a radius below 0, an opacity above
 
 - `(/ 1 a)` may be `none` when `a` may be 0. Give another value with `(or? (/ 1 a) 0)`.
 - When the compiler reports that an argument may break its conditions, add conditions to the
-  variables, or bring the value into the range with `(max 0 x)`, `(min 1 x)` or `(abs x)`.
+  variables, or bring the value into the range with `(clamped x 0 1)`, `(max 0 x)` or `(abs x)`.
 - A parameter needs its range too, in its type: `(func period (((real (> 0)) size)) …)`. One that counts
   needs both ends: `(func total (((int (>= 1) (<= 99)) n)) …)`.
 - An `angle` is no `real`. `sind`, `cosd` and `polar` accept it. Elsewhere write `(unwrap theta)`, and

@@ -208,7 +208,7 @@ At the top level:
 |---|---|---|
 | `(real k 1) (scene s (circle_ (r k)))` | `(real k 1 (>= 0)) (scene s (circle_ (r k)))` | give each variable its conditions |
 | `(real k 1) (scene s (circle_ (r k)))` | `(real k 1) (scene s (circle_ (r (abs k))))` | or bring the value into the range |
-| `(real k 0) (scene s (circle_ (opacity (min 1 k))))` | `(real k 0) (scene s (circle_ (opacity (max 0 (min 1 k)))))` | from 0 to 1 needs both sides |
+| `(real k 0) (scene s (circle_ (opacity (min 1 k))))` | `(real k 0) (scene s (circle_ (opacity (clamped k 0 1))))` | from 0 to 1 needs both sides |
 | `(scene s (circle_ (pos [(/ 1 a) 0])))` | `(scene s (circle_ (pos [(or? (/ 1 a) 0) 0])))` | `a` may be 0, and 1/0 is `none` |
 | `(scene s (circle_ (pos [(/ 1 a) 0])))` | `(real k 1 (>= 0.1)) (scene s (circle_ (pos [(/ 1 k) 0])))` | or exclude 0 |
 | `(int k 3) (scene s (foreach i k (circle_ (x i))))` | `(int k 3 (>= 0) (<= 9)) (scene s (foreach i k (circle_ (x i))))` | the number of copies needs a largest value |
