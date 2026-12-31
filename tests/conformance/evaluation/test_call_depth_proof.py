@@ -79,3 +79,38 @@ class TestCallsOfFunctionValues:
     def test_a_function_that_calls_itself_twice(self):
         fib = "(func[int] fib ((int m)) (if (< m 2) 1 (+ (fib (- m 1)) (fib (- m 2)))))"
         accepted(fib + " (int n 3 (>= 0) (<= 90)) (int d (fib n))")
+
+
+@rule("call-depth-proof")
+class TestAFunctionThatEvaluatesToAMovementAndCallsItself:
+    K = "(real z 0) (int k 3 (>= 0) (<= {})) "
+    F = "(func[movement] f ((int n)) (if (<= n 0) (move z (to 0)) {})) "
+    ONE = F.format("(f (- n 1))")
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            ONE,
+            ONE + "(button b (f k))",
+            ONE + "(button b (f 3))",
+            ONE + "(button b (in-order (wait 1) (f k)))",
+            ONE + "(play p (in-order (f k) (f k)))",
+            ONE + "(animation a (((int (>= 0) (<= 3)) i)) (f i)) (button b (a k))",
+            F.format("(in-order (move z (to n)) (f (- n 1)))") + "(button b (f k))",
+            F.format("(in-order (f (- n 1)) (f (- n 1)))") + "(button b (f k))",
+            F.format("(let ((a (* 2 n))) (at-once (move z (to a)) (f (- n 1))))")
+            + "(button b (f k))",
+            "(func[movement|none] f ((int n)) (if (<= n 0) none"
+            " (in-order (move z (to n) (duration 1)) (f (- n 1))))) (button b (in-order (f k)))",
+        ],
+    )
+    def test_a_call_that_ends(self, source):
+        accepted(self.K.format(3) + source)
+
+    def test_the_greatest_depth(self):
+        accepted(self.K.format(255) + self.ONE + "(button b (f k))")
+        compile_error(self.K.format(256) + self.ONE + "(button b (f k))")
+
+    def test_a_call_with_no_end_that_the_ranges_show(self):
+        compile_error("(real z 0) (int k 3) " + self.ONE + "(button b (f k))")
+        compile_error(self.K.format(3) + self.F.format("(f n)") + "(button b (f k))")

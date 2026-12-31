@@ -236,6 +236,9 @@ class Evaluator:
         self.modular = None
         # The declared animations by the keys of their names, whose uses are movements.
         self.animations: dict = {}
+        # For a function that calls itself and evaluates to a movement, the value of a call of it,
+        # while its body is proved.
+        self.lasting: dict[int, tuple] = {}
         # The value of (font_ …), given its node and a function that evaluates a part.
         self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
@@ -408,6 +411,8 @@ class Evaluator:
             if not body:
                 raise NotKnown
             return self.evaluate(body[0], inner)
+        if isinstance(head, Ref) and head.decl in self.lasting:
+            return self.lasting[head.decl]
         fn = self.evaluate(items[0], env)
         named = {}
         args = []
@@ -978,10 +983,11 @@ def _equal(a, b) -> bool:
 
 def _is_one_object(v) -> bool:
     """Whether a value holds an object that its evaluation made, which no other evaluation makes
-    again (Rule identity)."""
+    again (Rule identity). The value of a movement is its duration alone, and no two movements are
+    compared by it."""
     if isinstance(v, list):
         return any(map(_is_one_object, v))
-    return isinstance(v, (Closure, dict)) or isinstance(v, tuple) and v[:1] == ("movement",)
+    return isinstance(v, (Closure, dict))
 
 
 def fmt(x, spec: str | None = None) -> str:

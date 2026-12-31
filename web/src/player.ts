@@ -121,12 +121,16 @@ export class Player {
   get targets(): string[] {
     const found = new Set<string>();
     const seen = new Set<number>();
+    const called = new Set<number>();
     const walk = (e: Expr): void => {
       const [form, , ...parts] = e;
       if (form === "move") for (const [id, attr] of (parts[0] as MoveParts).target ?? []) found.add(`${id}:${attr ?? ""}`);
       else if (form === "with-lag") (parts[0] as GroupParts).members.forEach(walk);
       else if (form === "if") (parts.slice(1) as Expr[]).forEach(walk);
-      else if (form === "object" && !seen.has(parts[0] as number)) {
+      else if (form === "call" && typeof parts[0] === "number" && !called.has(parts[0])) {
+        called.add(parts[0]);
+        walk(this.rt.doc.functions[parts[0]]!.body);
+      } else if (form === "object" && !seen.has(parts[0] as number)) {
         seen.add(parts[0] as number);
         const named = this.rt.objects[parts[0] as number]!.movementValue;
         if (named) walk(named);

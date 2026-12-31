@@ -479,6 +479,12 @@ class _Lowerer:
         self.const_keys: set[int] = set()
         # The functions that evaluate to a movement, by the key of their name.
         self.movement_functions: dict[int, Form] = {}
+        # Those that call themselves.
+        self.recursive: set[int] = set()
+        # Whether the body being written has a target or a time that reads a parameter, which no
+        # function of the .mtpc can hold, and the functions that call themselves with such a body.
+        self.reads_parameter = False
+        self.unwritten: set[int] = set()
         for forms in (*resolved.imported, resolved.forms):
             for f in _nested(forms):
                 if _label(f) == "movement" and len(f.items) > 2 and isinstance(f.items[1], Def):
@@ -495,6 +501,8 @@ class _Lowerer:
                     result = new.without_none(t.result) if isinstance(t, new.FuncT) else None
                     if isinstance(result, new.Obj) and result.kind in MOVEMENTS:
                         self.movement_functions[f.items[1].decl] = f
+                        if f.items[1].decl in _refs(f):
+                            self.recursive.add(f.items[1].decl)
                 if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     self.motifs[f.items[1].decl] = f
                 if _label(f) == "type" and len(f.items) > 2 and isinstance(f.items[1], Def):
@@ -1270,7 +1278,13 @@ class _Lowerer:
         self.model.functions.append(f)
         self.model.funcs[_text(name)] = fid
         body = [x for x in node.items[3:] if _label(x) != "doc"][0]
-        f.body = self.expr(body, env)
+        if name.decl in self.recursive:
+            self.reads_parameter = False
+            f.body = Expr("movement", result, (self.movement(body, env),))
+            if self.reads_parameter:
+                self.unwritten.add(name.decl)
+        else:
+            f.body = self.expr(body, env)
         declared = self.prover.bodies.get(name.decl, (None, None, None))[2]
         if declared is not None and new.has_none(declared):
             # A body that may break the conditions of a result type that includes none is none
@@ -2419,6 +2433,7 @@ class _Lowerer:
             return self.expr(named[label].items[1], env) if label in named else None
 
         target = None if isinstance(node.items[1], NoneLit) else self.target(node.items[1], env)
+        self.reads_parameter |= target is not None and target[0] is None
         to = written("to")
         held = self.container_type(target) if target is not None else None
         if to is not None and to.known and to.value is not None and held is not None:
@@ -2461,6 +2476,7 @@ class _Lowerer:
                     v = self.known(x.items[1])
                     return float(v) if v is not None else fallback
                 except NotKnown:
+                    self.reads_parameter = True
                     return fallback
         return fallback
 
@@ -2501,9 +2517,15 @@ class _Lowerer:
         )
 
     def gives_movement(self, node: Node) -> bool:
-        """Whether a node is a call of a declared function that evaluates to a movement."""
+        """Whether a node is a call of a declared function that evaluates to a movement, and is
+        replaced by the body of the function. A call of a function that calls itself is written as a
+        call (Rule mtpc-calls), since the number of its steps may be known only while drawing."""
         head = node.items[0] if isinstance(node, Form) and node.items else None
-        return isinstance(head, Ref) and head.decl in self.movement_functions
+        return (
+            isinstance(head, Ref)
+            and head.decl in self.movement_functions
+            and head.decl not in self.recursive
+        )
 
     def animation_body(self, node: Form, env: dict) -> tuple:
         """The body of the animation of a use, and the names that its parameters stand for."""
@@ -3256,7 +3278,7 @@ class _Lowerer:
                 return self.builtin(fn.text, node, args, t, env)
             if fn.decl in self.fids or fn.decl in self.evaluator.functions:
                 fid = self.fids.get(fn.decl)
-                if fid is None:
+                if fid is None or fn.decl in self.unwritten:
                     raise Unwritten(node)
                 f = self.model.functions[fid]
                 keys = self.evaluator.functions.get(fn.decl, ((), None))[0]
