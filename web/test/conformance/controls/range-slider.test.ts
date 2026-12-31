@@ -2,7 +2,7 @@
 import { runtimeOf } from "../../../src/elements.ts";
 import { describe, expect, it } from "vitest";
 import { compile } from "../compile.ts";
-import { REAL_0_1, control, input, key, maybe, mtpc, none, num, page, place, pointer, str, valueOf, variable } from "./shared.ts";
+import { REAL_0_1, control, input, key, maybe, mtpc, none, num, page, pass, place, pointer, str, valueOf, variable } from "./shared.ts";
 
 function range(step: number | null = null) {
   const obj = control("range-slider", "r", {
@@ -96,6 +96,168 @@ describe("rule range-slider: a source that the compiler compiles", () => {
     compiled("(real lo 0) (real hi 1) (range-slider r lo hi (from 0) (to 1) (label $'\\frac{a}{b}'))");
     expect(document.querySelector("mtp-range-slider")!.textContent).toContain("\\frac{a}{b}");
     expect(document.querySelector('mtp-range-slider [role="img"]')).toBeNull();
+  });
+});
+
+describe("rule range-slider: a press on both thumbs while they are at one value", () => {
+  function together(source: string) {
+    const model = page(`<mtp-range-slider model="m" name="r"></mtp-range-slider>`, compile(source));
+    // The thumbs' centers run from 8px to 108px: u = (x - 8) / 100.
+    place(document.querySelector("mtp-range-slider .mtp-track")!, 0, 0, 116, 24);
+    const [low, high] = [input("mtp-range-slider", "low"), input("mtp-range-slider", "high")];
+    const both = () => [valueOf(model, "lo"), valueOf(model, "hi")].map((v) => Number((v as number).toFixed(6)));
+    // The high thumb is drawn over the low one, so a press on both reaches the high one.
+    const down = (u: number) => pointer(high, "pointerdown", 8 + 100 * u);
+    const to = (u: number) => pointer(win, "pointermove", 8 + 100 * u);
+    const up = () => pointer(win, "pointerup", 0);
+    return { model, low, high, both, down, to, up };
+  }
+  const at = (v: number, rest = "") => `(real lo ${v}) (real hi ${v}) (range-slider r lo hi (from 0) (to 1) ${rest})`;
+
+  it.each([
+    [0, [0, 0], [0, 0.3]],
+    [0.5, [0.2, 0.5], [0.5, 0.8]],
+    [1, [0.7, 1], [1, 1]],
+  ])("at %d, a drag towards the from moves the low thumb, and one towards the to the high thumb", (v, left, right) => {
+    const a = together(at(v));
+    a.down(v);
+    a.to(v - 0.3);
+    a.up();
+    expect(a.both()).toEqual(left);
+    const b = together(at(v));
+    b.down(v);
+    b.to(v + 0.3);
+    b.up();
+    expect(b.both()).toEqual(right);
+  });
+
+  it("with the from above the to, the two directions change places", () => {
+    const source = "(real lo 5) (real hi 5) (range-slider r lo hi (from 10) (to 0))";
+    const a = together(source);
+    a.down(0.5);
+    a.to(0.2);
+    a.up();
+    expect(a.both()).toEqual([5, 8]);
+    const b = together(source);
+    b.down(0.5);
+    b.to(0.8);
+    b.up();
+    expect(b.both()).toEqual([2, 5]);
+  });
+
+  it.each([0, 0.06, -0.06])("a press %d of the track off the middle of the thumbs, with no drag, changes nothing", (off) => {
+    const { model, both, down, up } = together(at(0.5));
+    let changes = 0;
+    model.addEventListener("mtp-change", () => changes++);
+    down(0.5 + off);
+    expect(document.querySelector("mtp-range-slider")!.hasAttribute("data-mtp-held")).toBe(true);
+    up();
+    expect(document.querySelector("mtp-range-slider")!.hasAttribute("data-mtp-held")).toBe(false);
+    pass(0.1);
+    expect(both()).toEqual([0.5, 0.5]);
+    expect(changes).toBe(0);
+  });
+
+  it("a press off the middle of the thumbs moves the thumb of the direction of the drag, not of the side of the press", () => {
+    const a = together(at(0.5));
+    a.down(0.56);
+    a.to(0.54);
+    expect(a.both()).toEqual([0.5, 0.5]);
+    a.to(0.3);
+    a.up();
+    expect(a.both()).toEqual([0.3, 0.5]);
+    const b = together(at(0.5));
+    b.down(0.44);
+    b.to(0.46);
+    b.to(0.7);
+    b.up();
+    expect(b.both()).toEqual([0.5, 0.7]);
+  });
+
+  it("a drag that turns back before a thumb has moved moves the thumb of its new direction", () => {
+    const a = together(at(0.5, "(step 0.5)"));
+    a.down(0.5);
+    a.to(0.4);
+    expect(a.both()).toEqual([0.5, 0.5]);
+    a.to(0.8);
+    a.up();
+    expect(a.both()).toEqual([0.5, 1]);
+    const b = together(at(1));
+    b.down(1);
+    b.to(1.1);
+    b.to(0.6);
+    b.up();
+    expect(b.both()).toEqual([0.6, 1]);
+  });
+
+  it("the same thumb moves until the release, also after the drag has turned back", () => {
+    const { both, down, to, up } = together(at(0.5));
+    down(0.5);
+    to(0.3);
+    to(0.9);
+    expect(both()).toEqual([0.5, 0.5]);
+    to(0.4);
+    up();
+    expect(both()).toEqual([0.4, 0.5]);
+    down(0.5);
+    to(0.7);
+    up();
+    expect(both()).toEqual([0.4, 0.7]);
+  });
+
+  it("a thumb that its condition holds back is still the one that the drag moves", () => {
+    const { both, down, to, up } = together(at(0.5, "(>= lo 0.5)"));
+    down(0.5);
+    to(0.3);
+    to(0.7);
+    up();
+    expect(both()).toEqual([0.5, 0.5]);
+    down(0.5);
+    to(0.7);
+    up();
+    expect(both()).toEqual([0.5, 0.7]);
+  });
+
+  it("nothing moves while the control is not active", () => {
+    const { both, down, to, up } = together(at(0.5, "(active false)"));
+    down(0.5);
+    to(0.3);
+    up();
+    expect(both()).toEqual([0.5, 0.5]);
+  });
+
+  it("the thumb that moves has the focus and the arrow keys, and the pressed one has them before the drag", () => {
+    const { low, high, both, down, to, up } = together(at(1, "(step 0.25)"));
+    down(1);
+    expect(document.activeElement).toBe(high);
+    to(0.5);
+    expect(document.activeElement).toBe(low);
+    up();
+    key(document.activeElement!, "ArrowLeft");
+    expect(both()).toEqual([0.25, 1]);
+  });
+
+  it("two values past one end of the track, where both thumbs stand at that end", () => {
+    const { both, down, to, up } = together("(real lo 12) (real hi 15) (range-slider r lo hi (from 0) (to 10))");
+    down(1);
+    up();
+    expect(both()).toEqual([12, 15]);
+    down(1);
+    to(0.5);
+    up();
+    expect(both()).toEqual([5, 15]);
+  });
+
+  it("targets that stand for several containers", () => {
+    const source =
+      "(scene sc (group g (circle a (r 2)) (circle b (r 2))) (group h (circle c (r 2)) (circle d (r 2)))) (range-slider r g.r h.r (from 0) (to 4))";
+    const model = page(`<mtp-range-slider model="m" name="r"></mtp-range-slider>`, compile(source));
+    const rt = runtimeOf(model)!;
+    place(document.querySelector("mtp-range-slider .mtp-track")!, 0, 0, 116, 24);
+    pointer(input("mtp-range-slider", "high"), "pointerdown", 58);
+    pointer(win, "pointermove", 33);
+    pointer(win, "pointerup", 33);
+    expect(["a", "b", "c", "d"].map((n) => rt.value(rt.id(n), "r"))).toEqual([1, 1, 2, 2]);
   });
 });
 

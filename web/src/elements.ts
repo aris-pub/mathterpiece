@@ -17,6 +17,7 @@ import { Pointer } from "./pointer.ts";
 import {
   type Scale,
   chosenIn,
+  draggedThumb,
   fractionOf,
   parseNumber,
   pressedThumb,
@@ -2013,7 +2014,8 @@ function tickRow(): { row: HTMLDivElement; set: (s: Scale, values: number[]) => 
  * A slider that names its target, or a range slider (docs/spec/controls.md, rules slider-and-dial
  * and range-slider): a label, then a straight track with one thumb per target and its ticks. A
  * press on the track moves the nearer thumb there, a drag of a thumb moves it, and the arrow keys
- * step it. A range slider's thumb dragged into the other stops there. Gives what brings it up to
+ * step it. A range slider's thumb dragged into the other stops there, and a drag from both thumbs
+ * at one place moves the one that its direction picks. Gives what brings it up to
  * date.
  */
 function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: number, targets: Target[][], state: PageState): () => void {
@@ -2096,7 +2098,13 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     // A press on a range slider's track off its thumbs moves the nearer thumb there (the
     // author, 2026-11-26).
     const s = scale();
-    const k = hit >= 0 ? hit : ranged ? pressedThumb(Math.max(...valuesOfTarget(0)), Math.min(...valuesOfTarget(1)), s.lo + along(e) * (s.hi - s.lo)) : 0;
+    const under = (m: PointerEvent): number => s.lo + along(m) * (s.hi - s.lo);
+    let k = hit >= 0 ? hit : ranged ? pressedThumb(Math.max(...valuesOfTarget(0)), Math.min(...valuesOfTarget(1)), under(e)) : 0;
+    // The high thumb covers the low one while they stand together, so the drag has to pick between
+    // them. This is the value at which they stand, or null when there is nothing to pick.
+    const [low, high] = targets.map((_, t) => valueOfTarget(t));
+    let shared = hit >= 0 && low != null && high != null && equal(standing(s, low), standing(s, high)) ? (toReal(standing(s, low)) as number) : null;
+    const down = under(e);
     e.preventDefault();
     thumbs[k]!.focus();
     held = true;
@@ -2105,7 +2113,17 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
       scheduler,
       obj,
       e,
-      (m) => write(k, valueAt(scale(), along(m))),
+      (m) => {
+        const stop = valueAt(scale(), along(m));
+        if (shared !== null) {
+          const thumb = draggedThumb(shared, down, under(m), stop);
+          if (thumb === null) return refresh();
+          shared = null;
+          k = thumb;
+          thumbs[k]!.focus();
+        }
+        write(k, stop);
+      },
       () => {
         held = false;
         refresh();

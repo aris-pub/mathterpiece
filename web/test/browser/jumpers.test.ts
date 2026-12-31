@@ -64,6 +64,58 @@ describe("the jumpers in a browser", () => {
     expect(document.activeElement).toBe(thumb);
   });
 
+  describe("a range slider with both thumbs at the to", () => {
+    async function range(dir: "ltr" | "rtl"): Promise<{ values: () => number[]; at: (u: number) => [number, number] }> {
+      document.body.innerHTML = `<mtp-model id="m"></mtp-model><div dir="${dir}"><mtp-range-slider model="m" name="c"></mtp-range-slider></div>`;
+      const model = document.querySelector("mtp-model") as MtpModel;
+      const attrs = { label: free("string", "band"), from: free("real", 0), to: free("real", 1), step: none(), ticks: none() };
+      model.doc = mtpc(variable("lo", "real", 1), variable("hi", "real", 1), control("range-slider", "c", { low: [0, null], high: [1, null], attrs }));
+      await frames();
+      const t = box(document.querySelector("mtp-range-slider .mtp-track")!);
+      return {
+        values: () => [0, 1].map((id) => runtimeOf(model)!.value(id, null) as number),
+        at: (u) => [t.left + 8 + u * (t.width - 16), t.top + t.height / 2],
+      };
+    }
+
+    it.each(["ltr", "rtl"] as const)("a mouse drags the low thumb off them, on a page written %s", async (dir) => {
+      const { values, at } = await range(dir);
+      const mouse = async (type: "mousePressed" | "mouseMoved" | "mouseReleased", u: number) => {
+        const [x, y] = at(u);
+        await session.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+      };
+      await mouse("mousePressed", 1);
+      await mouse("mouseMoved", 0.8);
+      await mouse("mouseMoved", 0.5);
+      const [low, high] = ["low", "high"].map((n) => document.querySelector(`[data-mtp-input="${n}"]`)!);
+      expect(document.activeElement).toBe(low);
+      // The dot of the held thumb grows over a short transition.
+      await new Promise((r) => setTimeout(r, 300));
+      expect([low, high].map((e) => getComputedStyle(e!, "::after").width)).toEqual(["10px", "6px"]);
+      await mouse("mouseReleased", 0.5);
+      expect(values()[0]).toBeCloseTo(0.5, 1);
+      expect(values()[1]).toBe(1);
+      expect(center(low!)[0]).toBeCloseTo(at(0.5)[0], 0);
+    });
+
+    it("a finger drags the low thumb off them, also from a press beside the drawn thumbs", async () => {
+      const { values, at } = await range("ltr");
+      const finger = async (type: "touchStart" | "touchMove" | "touchEnd", u?: number, off = 0) => {
+        const touchPoints = u === undefined ? [] : [{ x: at(u)[0] + off, y: at(u)[1] }];
+        await session.send("Input.dispatchTouchEvent", { type, touchPoints });
+        await frames(1);
+      };
+      await finger("touchStart", 1, -12);
+      await finger("touchEnd");
+      expect(values()).toEqual([1, 1]);
+      await finger("touchStart", 1, 12);
+      for (const u of [0.9, 0.7, 0.5]) await finger("touchMove", u);
+      await finger("touchEnd");
+      expect(values()[0]).toBeCloseTo(0.5, 1);
+      expect(values()[1]).toBe(1);
+    });
+  });
+
   it("a dial's thumb sits on its ring, and a press on the ring writes the value there", async () => {
     const model = await open(
       "mtp-dial",
