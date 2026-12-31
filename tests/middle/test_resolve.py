@@ -302,7 +302,7 @@ class TestLike:
         "src",
         [
             "(scene s (rect a (width 1)) (circle b (like a)))",
-            "(scene s (group g (circle a (r 1))) (group h (like g)))",
+            "(scene s (group g (circle a (r 1))) (row h (like g)))",
             "(scene s (circle b (like a)))",
             "(real k 1) (scene s (circle b (like k)))",
         ],
