@@ -17,6 +17,8 @@ def check_reads(model: Model) -> None:
             raise CompileError(message, pos, rules=("writable-targets",))
         if rule == "known-durations":
             raise CompileError(message, pos, rules=("known-durations",))
+        if rule == "group-rounds":
+            raise CompileError(message, pos, rules=("group-rounds",))
         raise CompileError(message, pos, rules=("mtpc-functions",))
     check_cycles(model)
 

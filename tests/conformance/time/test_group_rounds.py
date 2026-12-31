@@ -7,7 +7,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..support import examples
-from ._shared import accepted, button, compile_error, effect, group, mtpc, rule
+from ._shared import accepted, button, compile_error, effect, group, mtpc, pytest, rule
 
 ROUND = "(move k (to 1) (duration 1)) (move k (to 0) (duration 1))"
 INSTANT = "(move k (to 1) (duration 0))"
@@ -47,3 +47,45 @@ class TestGroupRounds:
 
     def test_a_round_that_never_ends_is_not_a_round_of_0_seconds(self):
         accepted(button(f"(at-once (rounds 2) (in-order (rounds none) {ROUND}) (jump j 1))"))
+
+
+@rule("group-rounds")
+@pytest.mark.parametrize("head", ["func[movement]", "animation"])
+class TestARoundOfAFunctionOrAnAnimation:
+    @pytest.mark.parametrize("rounds", ["none", "2"])
+    @pytest.mark.parametrize("given", ["n", "3"])
+    def test_a_use_that_takes_no_time(self, head, rounds, given):
+        def source(duration: str) -> str:
+            body = f"(move k (to i) (duration {duration}))"
+            before = f"(int n 3) ({head} a ((int i)) {body}) "
+            return button(f"(in-order (rounds {rounds}) (a {given}))", before)
+
+        accepted(source("1"))
+        compile_error(source("0"))
+
+    @pytest.mark.parametrize("rounds", ["none", "2"])
+    def test_a_group_whose_duration_an_argument_gives(self, head, rounds):
+        group = f"(in-order (rounds {rounds}) (move k (to 1) (duration t)))"
+        before = f"({head} a ((nonneg t)) {group}) "
+        accepted(button("(a 1)", before))
+        compile_error(button("(a 0)", before))
+        compile_error(button("(a)", before))
+
+    def test_a_number_of_rounds_that_an_argument_gives(self, head):
+        before = f"({head} a (((int (>= 1)) i)) (in-order (rounds i) (move k (to 1)))) "
+        accepted(button("(a 1)", before))
+        compile_error(button("(a 2)", before))
+
+
+@rule("group-rounds")
+class TestARoundOfAFunctionThatCallsItself:
+    @pytest.mark.parametrize("given", ["n", "3"])
+    def test_a_call_that_takes_no_time(self, given):
+        def source(duration: str) -> str:
+            last = f"(move k (to 0) (duration {duration}))"
+            f = f"(func[movement] f ((int i)) (if (<= i 0) {last} (f (- i 1)))) "
+            before = f"(int n 3 (<= 9)) {f}"
+            return button(f"(in-order (rounds 2) (f {given}))", before)
+
+        accepted(source("1"))
+        compile_error(source("0"))

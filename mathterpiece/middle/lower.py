@@ -34,6 +34,7 @@ from mathterpiece.middle.evaluate import (
 from mathterpiece.middle.marks import marks_of
 from mathterpiece.middle.prove import (
     COLLECTION_ATTRIBUTES,
+    NO_TIME_IN_A_ROUND,
     NOT_KNOWN,
     RANGE_ITEMS,
     SHAPE_ATTRIBUTES,
@@ -442,6 +443,7 @@ class _Lowerer:
         self.evaluator.refuses_none = self.prover.refuses_none
         self.evaluator.may_be_none = self.prover.may_be_none
         self.evaluator.type_at = self.prover.type_of_node
+        self.evaluator.type_of = self.prover.type_of_node
         self.evaluator.value_is = self.prover.value_is
         self.evaluator.attribute = self.attribute_value
         # The movements and animations declared at the top level, by the keys of their names.
@@ -496,6 +498,10 @@ class _Lowerer:
                         self.values[f.items[1].decl] = prover.values[f.items[1].decl]
                 if _label(f) == "animation" and len(f.items) > 3 and isinstance(f.items[1], Def):
                     self.animations[f.items[1].decl] = f
+                    self.evaluator.defaults[f.items[1].decl] = {
+                        k: ("value", _default_value(prover.types.get(k, new.UNKNOWN)))
+                        for k in map(_param_key, f.items[2].items)
+                    }
                 if len(f.items) > 3 and isinstance(f.items[1], Def):
                     t = prover.types.get(f.items[1].decl)
                     result = new.without_none(t.result) if isinstance(t, new.FuncT) else None
@@ -503,6 +509,8 @@ class _Lowerer:
                         self.movement_functions[f.items[1].decl] = f
                         if f.items[1].decl in _refs(f):
                             self.recursive.add(f.items[1].decl)
+                        else:
+                            self.evaluator.moving.add(f.items[1].decl)
                 if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     self.motifs[f.items[1].decl] = f
                 if _label(f) == "type" and len(f.items) > 2 and isinstance(f.items[1], Def):
@@ -2490,6 +2498,8 @@ class _Lowerer:
             elif _label(x) not in ("lag", "rounds", "defaults", "doc"):
                 members.append(self.movement(x, env))
         p.group_duration, p.group_lag = around
+        if "rounds" in named and p.rounds_take_no_time(node, named["rounds"], self.known_or_not):
+            self.model.refused.append(("group-rounds", NO_TIME_IN_A_ROUND, node.pos))
         return {
             "lag": self.number_of(named.get("lag"), env),
             "rounds": self.repeats.time(named["rounds"], env) if "rounds" in named else 1,
@@ -2558,7 +2568,12 @@ class _Lowerer:
         form = self.animations.get(decl) or self.movement_functions[decl]
         params = form.items[2].items
         args = [x for x in node.items[1:]]
-        inner = dict(env)
+        # Each argument is worked out before any parameter gets its value, since an argument may
+        # hold a use of the same animation or a call of the same function.
+        bound: dict = {}
+        held: dict = {}
+        given: dict = {}
+        at = {_param_key(p): self.repeats.place(x, env) for p, x in zip(params, args, strict=False)}
         for k, p in enumerate(params):
             key = _param_key(p)
             seed = (
@@ -2569,7 +2584,7 @@ class _Lowerer:
             if k < len(args) and seed:
                 # The seed itself, which a movement of the body writes to (Rule
                 # seed-parameters).
-                inner[key] = self.expr(args[k], env)
+                bound[key] = self.expr(args[k], env)
             elif k < len(args):
                 ends = self.modular_ends(key)
                 try:
@@ -2577,21 +2592,28 @@ class _Lowerer:
                     v = wrap(v, *ends) if ends is not None and v is not None else v
                     if isinstance(v, tuple) and v[:1] == ("movement",):
                         # Its duration is known, and what it does is not a value.
-                        self.given[key] = self.movement(args[k], env)
-                    self.values[key] = v
+                        given[key] = self.movement(args[k], env)
+                    held[key] = v
                 except NotKnown:
-                    inner[key] = self.received(self.expr(args[k], env), args[k], ends)
+                    bound[key] = self.received(self.expr(args[k], env), args[k], ends)
             elif isinstance(p, Form) and len(p.items) > 2:
                 try:
                     ends = self.modular_ends(key)
                     v = self.known(p.items[2])
-                    self.values[key] = wrap(v, *ends) if ends is not None else v
+                    held[key] = wrap(v, *ends) if ends is not None else v
                 except NotKnown:
                     # A shape, which the .mtpc refers to by its id.
-                    inner[key] = self.expr(p.items[2], {})
+                    bound[key] = self.expr(p.items[2], {})
             else:
                 # Left out, with no default of its own (Rule type-values).
-                self.values[key] = _default_value(self.prover.types.get(key, new.UNKNOWN))
+                held[key] = _default_value(self.prover.types.get(key, new.UNKNOWN))
+        for key in bound:
+            # The value of an earlier use.
+            self.values.pop(key, None)
+        self.values.update(held)
+        self.given.update(given)
+        self.repeats.given_at.update(at)
+        inner = {k: v for k, v in env.items() if k not in held} | bound
         body = [x for x in form.items[3:] if _label(x) != "doc"]
         return (body[0] if body else None), inner
 

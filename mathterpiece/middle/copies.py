@@ -54,9 +54,8 @@ class Copies:
         # parameter.
         self.needs: set[int] = set()
         # While a function is written for every value of its parameters: the parameters that its
-        # targets and its times read, and whether the function calls itself.
+        # targets and its times read.
         self.noted: dict[str, str] | None = None
-        self.strict = False
         # While a copy is written: the function, the position of the argument of each parameter, and
         # the greatest number of calls that may follow in its body, one in another.
         self.current: Repeated | None = None
@@ -67,7 +66,8 @@ class Copies:
         self.left: deque = deque()
         # The entry of each copy, and the greatest number of calls that may follow in it.
         self.made: dict[tuple, tuple] = {}
-        self.durations: dict[tuple, object] = {}
+        # The place of the argument of each parameter in a call that is replaced by the body.
+        self.given_at: dict[int, Pos] = {}
         # The parameters of the functions written in place around what is written, those that a
         # target or a time reads, and for each function with such a target or time, by its place in
         # the model, its parameters, its body and the names around it.
@@ -84,21 +84,22 @@ class Copies:
             context = (dict(low.values), low.base_env, low.prefix, low.sites.path)
             again = Repeated(key, keys, body, f, fid, declared, *context, dict(low.sites.seen))
             self.repeated[key] = again
-        self.noted, self.strict = {}, again is not None
+        self.noted = {}
         try:
             if again is not None:
                 e = Expr("movement", f.result, (low.movement(body, env),))
             else:
                 e = low.expr(body, env)
         finally:
-            noted, self.noted, self.strict = self.noted, None, False
+            noted, self.noted = self.noted, None
         if again is not None:
             again.read = _depends(again, noted)
+            low.evaluator.lasting[key] = partial(
+                lasts, low.evaluator, low.prover.without_calls, key
+            )
         if not noted:
             return e
         self.needs.add(key)
-        if again is not None:
-            low.evaluator.lasting[key] = partial(self.lasts, again)
         return Expr("lit", old.NONE, (), known=True, value=None)
 
     def call(self, node: Form, key: int, fid: int, parts: list[Expr], env: dict) -> int:
@@ -168,7 +169,6 @@ class Copies:
         if rest < 0:
             # The prover has shown that no call goes this deep (Rule call-depth-proof).
             return again.fid
-        low.evaluator.lasting.setdefault(again.key, partial(self.lasts, again))
         same = (again.key, tuple((k, _identity(v)) for k, v in fixed.items()))
         fid, most = self.made.get(same, (None, -1))
         if fid is not None and most >= rest:
@@ -261,8 +261,14 @@ class Copies:
             self.noted.update(dict.fromkeys(names, label))
         elif names & self.own:
             self.own_read += names & self.own
-        elif label in (SHAPE, "rounds") or self.strict or self.current is not None:
-            self.refuse(label, self.arguments[own[0]] if own else node.pos)
+        else:
+            self.refuse(label, self.arguments[own[0]] if own else self.place(node, env))
+
+    def place(self, node: Node, env: dict) -> Pos:
+        """The place of the argument that an expression reads in the body of an animation or a
+        function, or that of the expression itself when it reads none."""
+        keys = sorted(_refs(node) & self.given_at.keys() & env.keys())
+        return self.given_at[keys[0]] if keys else node.pos
 
     def refuse(self, label: str, pos: Pos) -> None:
         if label == SHAPE:
@@ -307,54 +313,17 @@ class Copies:
         return {held} if isinstance(held, str) else _locals_in(held)
 
     def same_times(self, then: Node, other: Node) -> None:
-        """Rule known-durations for an if in a copy, whose times the prove step did not know."""
-        if self.current is None:
-            return
+        """Rule known-durations for an if whose times read a parameter, so that the prove step did
+        not know them."""
         prover, values = self.low.prover, []
         for x in (then, other):
-            if self.rest == 0:
+            if self.current is not None and self.rest == 0:
                 # No call of the function runs here, so a branch that needs one never runs.
                 x = prover.without_calls(x, self.current.key, self.low.known_or_not)
             values.append(NOT_KNOWN if x is None else self.low.known_or_not(x))
         problem = prover.different_times(*values)
         if problem is not None:
             self.low.model.refused.append(("known-durations", problem, then.pos))
-
-    def lasts(self, again: Repeated, node: Form, env: dict):
-        """The value of a call, which holds its duration: that of a call that makes no other call
-        when a test on the way is known only while drawing, since the branches of an if last the
-        same time (Rule known-durations)."""
-        evaluator, args = self.low.evaluator, node.items[1:]
-        inner = {k: v for k, v in env.items() if k not in again.keys}
-        for k, param in enumerate(again.keys):
-            x = args[k] if k < len(args) else evaluator.defaults[again.key][param]
-            try:
-                v = x[1] if isinstance(x, tuple) else evaluator.evaluate(x, env)
-            except NotKnown:
-                continue
-            ends = self.low.modular_ends(param)
-            inner[param] = wrap(v, *ends) if ends is not None and v is not None else v
-
-        def value(x: Node):
-            try:
-                return evaluator.evaluate(x, inner)
-            except NotKnown:
-                return NOT_KNOWN
-
-        same = (again.key, tuple((k, _identity(inner[k])) for k in again.keys if k in inner))
-        if same not in self.durations:
-            if evaluator.depth >= CALL_DEPTH_LIMIT:
-                raise TooDeep
-            self.durations[same] = NOT_KNOWN
-            evaluator.depth += 1
-            try:
-                last = self.low.prover.without_calls(again.body, again.key, value)
-                self.durations[same] = value(again.body if last is None else last)
-            finally:
-                evaluator.depth -= 1
-        if self.durations[same] is NOT_KNOWN:
-            raise NotKnown
-        return self.durations[same]
 
     # Functions as values.
 
@@ -409,6 +378,46 @@ class Copies:
             low.values = saved
 
 
+def lasts(evaluator, without_calls, key: int, node: Form, env: dict):
+    """The value of a call of a function that calls itself, which holds its duration: that of a call
+    that makes no other call when a test on the way is known only while drawing, since the branches
+    of an if last the same time (Rule known-durations)."""
+    keys, body = evaluator.functions[key]
+    args = node.items[1:]
+    inner = {k: v for k, v in env.items() if k not in keys}
+    for k, param in enumerate(keys):
+        x = args[k] if k < len(args) else evaluator.defaults[key][param]
+        try:
+            v = x[1] if isinstance(x, tuple) else evaluator.evaluate(x, env)
+        except NotKnown:
+            continue
+        ends = evaluator.modular(param)
+        inner[param] = wrap(v, *ends) if ends is not None and v is not None else v
+
+    def value(x: Node):
+        try:
+            return evaluator.evaluate(x, inner)
+        except NotKnown:
+            return NOT_KNOWN
+
+    durations = evaluator.durations
+    read = (*keys, *evaluator.names_read(key))
+    same = (key, tuple((k, _identity(inner[k])) for k in read if k in inner))
+    if same not in durations:
+        if evaluator.depth >= CALL_DEPTH_LIMIT:
+            raise TooDeep
+        durations[same] = NOT_KNOWN
+        evaluator.depth += 1
+        try:
+            last = without_calls(body, key, value)
+            durations[same] = value(body if last is None else last)
+        finally:
+            evaluator.depth -= 1
+    if durations[same] is NOT_KNOWN:
+        raise NotKnown
+    return durations[same]
+
+
 def _depends(again: Repeated, noted: dict) -> dict[int, str]:
     """The place of each parameter that is in noted, or that a call of the function in its own body
     passes in such a place."""
@@ -427,12 +436,16 @@ def _depends(again: Repeated, noted: dict) -> dict[int, str]:
 
 def _identity(v):
     """What two values have in common when a function called with them is written once."""
-    from mathterpiece.middle.lower import _refs
-
     if isinstance(v, Closure) and v.decl is None:
         # A function written in place, with the values that it reads around it.
         return (id(v.body), *(repr(v.env.get(k)) for k in sorted(_refs(v.body))))
     return ("func", v.decl) if isinstance(v, Closure) else repr(v)
+
+
+def _refs(node: Node) -> set[int]:
+    from mathterpiece.middle.lower import _refs
+
+    return set(_refs(node))
 
 
 def _locals_in(x) -> set[str]:

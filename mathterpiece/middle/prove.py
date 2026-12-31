@@ -14,6 +14,7 @@ import math
 import re
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import partial
 
 from mathterpiece import colors
 from mathterpiece.colors import is_color as holds_color
@@ -924,6 +925,8 @@ class _Prover:
         # variant, by their ids.
         self.always_there: dict[int, Node] = {}
         self.animation_params: set = set()
+        # The functions declared with func that evaluate to a movement, by the keys of their names.
+        self.movement_functions: dict[int, Form] = {}
         self.seed_params: set = set()
         # The types declared with (type …) as rand-seed, or as another such type.
         self.seed_types: set = set()
@@ -1718,7 +1721,13 @@ class _Prover:
             if label != "animation":
                 self.note_body(node)
             if label == "animation":
+                from mathterpiece.middle.lower import _default_value
+
                 self.animation_params = {_param_key(p) for p in node.items[2].items}
+                self.the_evaluator().defaults[node.items[1].decl] = {
+                    k: ("value", _default_value(self.types.get(k, UNKNOWN)))
+                    for k in self.animation_params
+                }
                 self.seed_params |= {
                     _param_key(p) for p in node.items[2].items if _is_seed_type(p, self.seed_types)
                 }
@@ -4308,6 +4317,16 @@ class _Prover:
         if isinstance(name, Def):
             self.the_evaluator().lasting.pop(name.decl, None)
             self.calling.discard(name.decl)
+            if body and _is_movement_type(without_none(declared or result)):
+                self.movement_functions[name.decl] = node
+                if any(isinstance(x, Ref) and x.decl == name.decl for x in _walk_nodes(body[0])):
+                    from mathterpiece.middle.copies import lasts
+
+                    evaluator.lasting[name.decl] = partial(
+                        lasts, evaluator, self.without_calls, name.decl
+                    )
+                else:
+                    evaluator.moving.add(name.decl)
         if _holds_function(result) or declared is not None and _holds_function(declared):
             # Rule function-values: a function is passed and called, and no result holds one.
             self.fail(
@@ -4375,6 +4394,8 @@ class _Prover:
         known = self.known(call) is not NOT_KNOWN and f is not call
         result = getattr(self.types.get(getattr(f, "decl", None)), "result", None)
         moves = result is not None and _is_movement_type(without_none(result))
+        # The value of a movement is its duration, which may be known without the arguments.
+        known = known and (not moves or self.all_known(call.items[1:]))
         if known and not moves:
             return
         depth = greatest_depth(self, CALL_DEPTH, f, types, args)
@@ -4387,6 +4408,17 @@ class _Prover:
                 call,
                 rules=("call-depth-proof",),
             )
+
+    def all_known(self, nodes) -> bool:
+        """Whether the value of each expression is known, also when it is an object."""
+        from mathterpiece.middle.evaluate import NotKnown, TooDeep
+
+        try:
+            for x in nodes:
+                self.the_evaluator().evaluate(x, self.values)
+        except (NotKnown, TooDeep, BadColor, TypeError, ValueError, AttributeError, IndexError):
+            return False
+        return True
 
     def with_range(self, declared: Type | None, given: Type) -> Type:
         """The type of a parameter for one argument: its own, with the range of the argument."""
@@ -6379,6 +6411,7 @@ class _Prover:
             self.evaluator.object_name = self.object_name
             self.evaluator.attribute = self.attribute_value
             self.evaluator.type_at = self.type_seen
+            self.evaluator.type_of = self.type_of_node
             self.evaluator.value_is = self.value_is
         self.evaluator.animations = {
             k: t for k, t in self.templates.items() if _label(t) == "animation"
@@ -7311,7 +7344,12 @@ class _Prover:
                 )
             ]
             if isinstance(t, FuncT) and t.params is not None:
-                return self.call(t, args, node, fn.decl)
+                result = self.call(t, args, node, fn.decl)
+                if fn.decl in self.movement_functions:
+                    self.use_durations(self.movement_functions[fn.decl], items[1:], node)
+                    deep = self.depth_at.get(node.pos, 1)
+                    self.use_writes(self.movement_functions[fn.decl], items[1:], node, deep)
+                return result
             if isinstance(t, FuncT) and decl is not None and decl.kind == "binding":
                 self.fail(
                     f"{fn.text} is a func with no signature, so its result has no type: write"
@@ -7897,17 +7935,8 @@ class _Prover:
                     self.check(
                         t, union(_ranged(INT, (1, num.LIMIT)), NONE), x.items[1], "the rounds"
                     )
-                n = self.known(x.items[1])
-                if isinstance(x.items[1], NoneLit) or _is_plain_number(n) and n > 1:
-                    one = self.known(Form(tuple(y for y in node.items if y is not x), node.pos))
-                    if isinstance(one, tuple) and one[:1] == ("movement",) and one[1] == 0:
-                        # Rule group-rounds: rounds of 0 seconds would never let time pass.
-                        self.fail(
-                            "a movement group that plays its rounds again lasts more than 0"
-                            " seconds a round",
-                            x,
-                            rules=("group-rounds",),
-                        )
+                if self.rounds_take_no_time(node, x, self.known):
+                    self.fail(NO_TIME_IN_A_ROUND, x, rules=("group-rounds",))
             elif label == "defaults":
                 if len(x.items) < 2:
                     self.fail(
@@ -7936,6 +7965,16 @@ class _Prover:
                 self.movement_copies(x, self.movement_member)
             else:
                 self.movement_member(x)
+
+    def rounds_take_no_time(self, group: Form, rounds: Form, known) -> bool:
+        """Whether a movement group plays more than one round, and each lasts 0 seconds, so that
+        its rounds would never let time pass (Rule group-rounds). known gives the value of an
+        expression, or NOT_KNOWN."""
+        n = known(rounds.items[1])
+        if n is not None and not (_is_plain_number(n) and n > 1):
+            return False
+        one = known(Form(tuple(x for x in group.items if x is not rounds), group.pos))
+        return isinstance(one, tuple) and one[:1] == ("movement",) and one[1] == 0
 
     def known_time(self, node: Node, what: str) -> None:
         """Rule known-durations, for an expression of a movement group. One that reads a parameter
@@ -8268,12 +8307,15 @@ class _Prover:
         )
 
     def use_durations(self, template: Form, given: list, node: Form) -> None:
-        """The durations and lags of the body of an animation that read its parameters, with the
-        arguments of one use in place of them: each known when compiling, and not below 0 (Rules
-        known-durations and animation-movements)."""
+        """The durations and lags of the body of an animation, or of a function that evaluates to
+        a movement, that read its parameters, with the arguments of one use in place of them: each
+        known when compiling, and not below 0 (Rules known-durations and animation-movements)."""
         params = template.items[2].items
         keys = {_param_key(p) for p in params}
         values = {}
+        # The parameters whose arguments read a parameter of the body around the use. The expand
+        # step checks them, with the arguments of that parameter.
+        later = set()
         for k, prm in enumerate(params):
             arg = (
                 given[k]
@@ -8287,8 +8329,10 @@ class _Prover:
                 v = _default_value(self.types.get(_param_key(prm), UNKNOWN))
             else:
                 v = self.known(arg)
+                if v is NOT_KNOWN and not self.read_while_drawing(arg) and self.reads_binding(arg):
+                    later.add(_param_key(prm))
             values[_param_key(prm)] = v
-        for m in _walk_nodes(template):
+        for m in self.nodes_of_use(template, values):
             label = _label(m)
             if label not in ("move", "with-lag", "defaults"):
                 continue
@@ -8297,6 +8341,8 @@ class _Prover:
                 if _label(x) not in times or len(x.items) != 2:
                     continue
                 if not any(isinstance(r, Ref) and r.decl in keys for r in _walk_nodes(x.items[1])):
+                    continue
+                if any(isinstance(r, Ref) and r.decl in later for r in _walk_nodes(x.items[1])):
                     continue
                 if any(
                     isinstance(r, Ref) and values.get(r.decl) is NOT_KNOWN
@@ -8322,6 +8368,40 @@ class _Prover:
                         node,
                         rules=("known-durations",),
                     )
+
+    def reads_binding(self, node: Node) -> bool:
+        """Whether an expression reads a parameter, or the name of a let or a foreach."""
+        refs = (x for x in _walk_nodes(node) if isinstance(x, Ref))
+        return any(d.kind == "binding" for r in refs if (d := self.decls.get(r.decl)) is not None)
+
+    def nodes_of_use(self, template: Form, values: dict) -> list[Node]:
+        """Each node of the body of an animation, and each node of the body of a function that runs
+        for the arguments of one call (Rule known-condition-takes-one-branch). values holds the
+        value of each parameter, or NOT_KNOWN."""
+        if _label(template) == "animation":
+            return list(_walk_nodes(template))
+        out: list[Node] = []
+        saved = self.values
+        self.values = {**saved, **{k: v for k, v in values.items() if v is not NOT_KNOWN}}
+
+        def walk(x: Node) -> None:
+            out.append(x)
+            items = x.items if isinstance(x, Form) else ()
+            if (
+                _label(x) == "if"
+                and len(items) == 4
+                and isinstance(test := self.known(items[1]), bool)
+            ):
+                items = (items[1], items[2 if test else 3])
+            for y in items:
+                walk(y)
+
+        try:
+            for x in template.items[3:]:
+                walk(x)
+        finally:
+            self.values = saved
+        return out
 
     def known_write(self, value: Node, target: Type, name: Node, items: bool = False) -> str | None:
         """The error for a written value that is known when compiling and breaks a condition of
@@ -8394,10 +8474,15 @@ class _Prover:
                 return text, items
         return None
 
-    def use_writes(self, template: Form, given: list, node: Form) -> None:
-        """The to of each movement of the body of an animation that reads its parameters, with
-        the arguments of one use in place of them: when it is known when compiling, it meets the
-        conditions of its target (Rule written-values)."""
+    def use_writes(
+        self, template: Form, given: list, node: Form, rest: int = 1, seen: set | None = None
+    ) -> None:
+        """The to of each movement of the body of an animation, or of a function that evaluates to
+        a movement, that reads its parameters, with the arguments of one use in place of them: when
+        it is known when compiling, it meets the conditions of its target (Rule written-values).
+        rest is the greatest depth of a call of a function that calls itself, and seen holds the
+        uses already checked."""
+        seen = set() if seen is None else seen
         values = {}
         for k, prm in enumerate(template.items[2].items):
             arg = (
@@ -8408,9 +8493,25 @@ class _Prover:
             v = self.known(arg) if arg is not None else NOT_KNOWN
             if v is not NOT_KNOWN:
                 values[_param_key(prm)] = v
-        if not values:
+        use = (id(template), repr(sorted(values.items(), key=repr)))
+        if not values or use in seen or len(seen) == MOST_USES:
             return
-        for m in _walk_nodes(template):
+        seen.add(use)
+        for m in self.nodes_of_use(template, values):
+            head = m.items[0] if isinstance(m, Form) and m.items else None
+            key = head.decl if isinstance(head, Ref) else None
+            inner = self.movement_functions.get(key, self.evaluator.animations.get(key))
+            if inner is not None:
+                deep = rest - 1 if inner is template else self.depth_at.get(m.pos, 1)
+                if deep == 0:
+                    continue
+                saved = dict(self.values)
+                self.values.update(values)
+                try:
+                    self.use_writes(inner, list(m.items[1:]), node, deep, seen)
+                finally:
+                    self.values = saved
+                continue
             if _label(m) != "move" or len(m.items) < 2 or isinstance(m.items[1], NoneLit):
                 continue
             for x in m.items[2:]:
@@ -8425,9 +8526,8 @@ class _Prover:
                 finally:
                     self.values = saved
                 if msg is not None:
-                    self.fail(
-                        msg + " in the body of the animation", node, rules=("written-values",)
-                    )
+                    kind = "animation" if _label(template) == "animation" else "function"
+                    self.fail(f"{msg} in the body of the {kind}", node, rules=("written-values",))
 
     def read_while_drawing(self, node: Node) -> bool:
         """Whether an expression reads a variable that is not const, an attribute of a shape, or
@@ -9722,6 +9822,11 @@ CONTROLS = JUMPERS | {"button", "play", "stepper"}
 
 # The types of movements: every movement, the movement groups, and the uses of an animation.
 MOVEMENT_KINDS = ("movement", "movement-group", "animation")
+# The most uses, one in the body of another, whose written values are checked for one use.
+MOST_USES = 300
+NO_TIME_IN_A_ROUND = (
+    "a movement group that plays its rounds again lasts more than 0 seconds a round"
+)
 
 
 def _is_movement_type(t: Type) -> bool:
