@@ -11,6 +11,13 @@ def check_reads(model: Model) -> None:
         raise CompileError(
             f"no declaration of {name!r} comes before this use", pos, rules=("declare-before-use",)
         )
+    if model.refused:
+        rule, message, pos = model.refused[0]
+        if rule == "writable-targets":
+            raise CompileError(message, pos, rules=("writable-targets",))
+        if rule == "known-durations":
+            raise CompileError(message, pos, rules=("known-durations",))
+        raise CompileError(message, pos, rules=("mtpc-functions",))
     check_cycles(model)
 
 

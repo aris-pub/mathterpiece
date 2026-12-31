@@ -173,6 +173,8 @@ class Model:
     # Each read of a member of a group that is not among the members before it: the name that it
     # reads and its position.
     early: list[tuple] = field(default_factory=list)
+    # Each error that only the copies of a function show: the rule, the message and the position.
+    refused: list[tuple] = field(default_factory=list)
 
     def id(self, name: str) -> int:
         return self.names[name]
