@@ -6,7 +6,7 @@
 ;
 ; Each sort is a small machine whose whole state is one list: where it is, its counts, and its
 ; bars. Each step of the race works out the next state from the one before. A play's move may
-; not read what it moves (the author, 2026-11-13), so the play moves only how many steps have
+; not read what it moves, so the play moves only how many steps have
 ; been taken, and each sort's state is its first state stepped that many times.
 
 (import house paper soft red green yellow)

@@ -3,7 +3,7 @@
 ; next to it is green, a prime on its own is grey. Drag to pan, scroll or pinch to zoom, and
 ; double-click to go back; turn on the path to see how the spiral runs through every number.
 
-(import house paper soft red green number code)
+(import house paper soft red green number)
 (import eases cubic-in-out)
 
 ; Trial division by 5, 7, 11, 13, 17, 19, …: every prime above 3 is one more or one less than a
@@ -69,11 +69,7 @@
   (group labels (defaults (face number) (halign 'middle') (valign 'middle'))
     (foreach i 81
       (text_ f'{(+ i 1)}' (pos (spiral (+ i 1)))
-          (fill (if (or (prime? (+ i 1)) (= i 0)) paper soft)))))
-
-  (group captions (defaults (fill soft) (face code) (halign 'middle') (valign 'top'))
-    (text_ 'the primes below 25000 within 78 of 1' (pos (bottom dots 3)))
-    (text_ '(fill (if (on-a-line p) green soft))' (pos (bottom dots 7.5)))))
+          (fill (if (or (prime? (+ i 1)) (= i 0)) paper soft))))))
 
 (bool labels-shown false)
 (toggle show-labels labels-shown (label 'the path and the first numbers'))
@@ -89,11 +85,10 @@
     (move s.drawn (to 0) (duration 0))))
 
 ; The view box shows the whole disc; panning and zooming are on by default.
-(canvas figure (pan true) (zoom 1 10) (x -86) (y -98) (width 172) (height 184)
+(canvas figure (pan true) (zoom 1 10) (x -86) (y -86) (width 172) (height 172)
   doc@'The spiral and its primes, with the path and the first numbers when switched on.'
   (when labels-shown path)
   dots one
   (when labels-shown labels)
-  captions
   (on-show path (appear path)) (on-hide path (vanish path))
   (on-show labels (appear labels)) (on-hide labels (vanish labels)))

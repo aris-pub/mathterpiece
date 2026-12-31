@@ -14,4 +14,5 @@ a JavaScript runtime draws it on any web page.
 
 quickstart
 examples
+forms/index
 ```

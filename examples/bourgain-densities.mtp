@@ -305,7 +305,7 @@
     (move exploring (to true)) (move floor (to false)) (move mix (to (round mix)))
     (move g (to 1) (duration 0.42) (ease quad))))
 ; The same at the end of the tour, where all-densities has just moved mix to 1: a play's move
-; may not read what it moves (the author, 2026-11-13), so it gives mix as 1 rather than rounding.
+; may not read what it moves, so it gives mix as 1 rather than rounding.
 (animation to-explore-from-all ()
   (at-once (defaults (duration 0))
     (move exploring (to true)) (move floor (to false)) (move mix (to 1))
