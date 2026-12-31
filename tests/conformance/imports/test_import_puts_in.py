@@ -1,5 +1,7 @@
 """Conformance tests of the rule import-puts-in (docs/spec/imports.md)."""
 
+from mathterpiece.errors import CompileError
+
 from ..live import live
 from ._shared import REJECTION, in_folder, pytest, rejected_in, rule
 
@@ -111,3 +113,49 @@ class TestATypeWhoseNameIsBuiltFromAString:
         ):
             with pytest.raises(REJECTION):
                 in_folder(tmp_path, lib, src)
+
+
+@rule("import-puts-in")
+class TestAConstOfAnImportedType:
+    """const@X means the same after a type of another file as after a type of this file."""
+
+    LIB = {"lib.mtp": "(type low real (>= 2))\n(type whole int)\n"}
+
+    @pytest.mark.parametrize(
+        ("src", "expected"),
+        [
+            ("(import lib low) (low y const@4)", 4),
+            ("(import lib) (lib.low y const@4)", 4),
+            ("(import lib low) (low y const@(+ 1 3))", 4),
+            ("(import lib low) (low y (<= 9) const@4)", 4),
+            ("(import lib low) (low y const@4 (<= 9))", 4),
+            ("(import lib low) (low|none y const@4)", 4),
+            ("(import lib whole) (whole y const@7)", 7),
+            ("(import lib low) (func f ((low p const@4)) p) (real y (f))", 4),
+        ],
+    )
+    def test_its_value(self, tmp_path, src, expected):
+        assert in_folder(tmp_path, self.LIB, src).get("y").value.value == expected
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(low y const@1)",
+            "(low y const@4 (<= 3))",
+            "(low y const@4) (slider s y (from 2) (to 5))",
+            "(low y const@4 5)",
+            "(low y (const (const 4)))",
+            "(low y (const (free 4)))",
+        ],
+    )
+    def test_the_same_error_as_with_a_type_of_this_file(self, tmp_path, src):
+        with pytest.raises(CompileError) as here:
+            in_folder(tmp_path, {}, "(type low real (>= 2)) " + src)
+        with pytest.raises(CompileError) as there:
+            in_folder(tmp_path, self.LIB, "(import lib low) " + src)
+        assert (there.value.msg, there.value.rules) == (here.value.msg, here.value.rules)
+
+    def test_a_parameter_of_a_motif(self, tmp_path):
+        src = "(import lib low) (motif m ((low p const@4)) (circle c (r p))) (scene s (m a))"
+        d = in_folder(tmp_path, self.LIB, src + " (real y a.p)")
+        assert d.get("y").value.value == 4
