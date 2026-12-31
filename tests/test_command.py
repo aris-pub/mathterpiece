@@ -9,6 +9,7 @@ import shutil
 import socket
 import time
 import urllib.request
+from pathlib import Path
 
 import pytest
 from conformance.support import (
@@ -275,6 +276,48 @@ class TestMtpCompile:
         out = figure.parent / "new" / "deeper" / "x.mtpc"
         assert run("compile", str(figure), flag, str(out)) == 0
         assert json.loads(out.read_text())["mtpc"] == SPEC_VERSION
+
+    @staticmethod
+    def refused(source, out, capsys, *args: str):
+        """Checks that compile fails with one line about out, and that the source is unchanged."""
+        assert run("compile", str(source), *args) == 1
+        assert capsys.readouterr().err == f"{out}: cannot be written: it is the source\n"
+        assert source.read_text() == FIGURE
+
+    @pytest.mark.parametrize("out", ["dot.mtp", "./dot.mtp", "folder/../dot.mtp", "absolute"])
+    def test_onto_the_source(self, figure, out, monkeypatch, capsys):
+        monkeypatch.chdir(figure.parent)
+        (figure.parent / "folder").mkdir()
+        out = str(figure) if out == "absolute" else out
+        self.refused(figure, Path(out), capsys, "-o", out)
+
+    @pytest.mark.parametrize("make", ["symlink_to", "hardlink_to"])
+    def test_onto_a_link_to_the_source(self, figure, make, capsys):
+        link = figure.parent / "link"
+        getattr(link, make)(figure)
+        self.refused(figure, link, capsys, "-o", str(link))
+
+    def test_onto_the_file_that_the_source_links_to(self, figure, capsys):
+        link = figure.parent / "link.mtp"
+        link.symlink_to(figure)
+        self.refused(link, figure, capsys, "-o", str(figure))
+
+    def test_onto_the_source_with_other_capital_letters(self, figure, capsys):
+        out = figure.parent / "DOT.mtp"
+        if not out.exists():
+            pytest.skip("this file system tells dot.mtp and DOT.mtp apart")
+        self.refused(figure, out, capsys, "-o", str(out))
+
+    def test_a_source_that_has_the_name_of_its_output(self, figure, capsys):
+        source = figure.rename(figure.parent / "dot.mtpc")
+        self.refused(source, source, capsys)
+
+    def test_onto_another_file(self, figure):
+        out = figure.parent / "old.mtpc"
+        out.write_text(FIGURE)
+        assert run("compile", str(figure), "-o", str(out)) == 0
+        assert json.loads(out.read_text())["mtpc"] == SPEC_VERSION
+        assert figure.read_text() == FIGURE
 
 
 @NEEDS_PNPM
