@@ -426,6 +426,8 @@ class _Resolver:
         self.built_exports: set[int] = set()
         # The names imported from such a file by (import F N), as F.N, by their keys.
         self.built_imports: dict[int, str] = {}
+        # The kinds of the declarations of such a file, by the name of the file.
+        self.built_kinds: dict[str, dict[str, str]] = {}
         self.imported: list[tuple] = []
         self.stems: list[str] = []
         self.decls: dict[int, Decl] = {}
@@ -687,14 +689,33 @@ class _Resolver:
             file = self.kind_key(node.items[1], scope)
             if file in self.exports and node.items[2].value in self.exports[file]:
                 return self.decls[self.exports[file][node.items[2].value]].kind
+            if file in self.built_exports:
+                return self.built_kind(f"{self.decls[file].text}.{node.items[2].value}")
             return None
         text = _text(node)
         s: _Scope | None = scope
         while text is not None and s is not None:
             if text in s.names:
-                return self.decls[s.names[text]].kind
+                key = s.names[text]
+                if key in self.built_imports:
+                    return self.built_kind(self.built_imports[key])
+                return self.decls[key].kind
             s = s.parent
         return None
+
+    def built_kind(self, name: str) -> str | None:
+        """The kind of the declaration N of an imported file F, for a name F.N that F builds from a
+        string, which only the prove step of F finds."""
+        from mathterpiece.middle.compile import proved
+
+        stem, text = name.split(".", 1)
+        if stem not in self.built_kinds:
+            path = self.file_names[f"{stem}.mtp"]
+            _, p = proved(parse(path.read_text(encoding="utf-8"), stem), path)
+            self.built_kinds[stem] = {
+                t: p.decls[entries[0][0]].kind for t, entries in p.name_scopes[0].items() if entries
+            }
+        return self.built_kinds[stem].get(text)
 
     def kind_key(self, node: Node, scope: _Scope) -> int | None:
         text = _text(node)
@@ -1726,8 +1747,7 @@ class _Resolver:
         if h == ".":
             # A type through a file, as lib.small.
             found = self.expr(node, scope)
-            decl = self.decls.get(found.decl) if isinstance(found, Ref) else None
-            if decl is None or decl.kind not in TYPE_KINDS:
+            if self.kind_of(node, scope) not in TYPE_KINDS:
                 raise CompileError("expected a type", node.pos, rules=("type-notation",))
             return found
         if h == "type-apply" and len(node.items) > 1 and _text(node.items[1]) in ("list", "func"):

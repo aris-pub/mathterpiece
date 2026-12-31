@@ -1,5 +1,6 @@
 """Conformance tests of the rule import-puts-in (docs/spec/imports.md)."""
 
+from ..live import live
 from ._shared import REJECTION, in_folder, pytest, rejected_in, rule
 
 
@@ -47,3 +48,66 @@ class TestImportPutsIn:
         }
         m = in_folder(tmp_path, files, "(import lib)\n(import other)\n(color v lib.ink)\n")
         assert [o.name for o in m.objects].count("lib.ink") == 1
+
+
+LOW = {"lib.mtp": "(foreach i 3 (type @'low-{i}' real (>= i)))"}
+
+
+@rule("import-puts-in")
+class TestATypeWhoseNameIsBuiltFromAString:
+    """A name built from a string is a name of the file as any other (Rule names-from-values)."""
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(import lib low-2) (low-2 v 3)",
+            "(import lib) (lib.low-2 v 3)",
+            "(import lib low-2) (low-2|none v 3)",
+            "(import lib) (lib.low-2|none v 3)",
+            "(import lib low-2) (list[low-2] xs {3}) (real|none v xs[0])",
+            "(import lib) (list[lib.low-2] xs {3}) (real|none v xs[0])",
+            "(import lib low-2) (func f ((low-2 a)) a) (real v (f 3))",
+            "(import lib) (func f ((lib.low-2 a)) a) (real v (f 3))",
+            "(import lib low-2) (record q (low-2 a 3)) (real v q.a)",
+            "(import lib low-2) (foreach i 2 (low-2 @'v-{i}' 3)) (real v v-1)",
+            "(import lib low-2) (type mine low-2) (mine v 3)",
+        ],
+    )
+    def test_it_is_a_type_where_the_file_is_imported(self, tmp_path, src):
+        in_folder(tmp_path, LOW, src)
+        assert live(src, tmp_path / "main.mtp")["v"] == 3
+
+    @pytest.mark.parametrize(
+        "declared", ["(import lib low-2) (low-2 v)", "(import lib) (lib.low-2 v)"]
+    )
+    def test_a_variable_with_no_value_holds_the_default_value_of_the_type(self, tmp_path, declared):
+        assert in_folder(tmp_path, LOW, declared).get("v").value.value == 2
+
+    def test_in_a_file_that_imports_the_file(self, tmp_path):
+        files = LOW | {"mid.mtp": "(import lib low-2) (type mine low-2) (low-2 k (* 1 pi))"}
+        m = in_folder(tmp_path, files, "(import mid mine k) (mine v 3) (real w k)")
+        assert m.get("v").value.value == 3
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(import lib low-2) (low-2 v 1)",
+            "(import lib) (lib.low-2 v 1)",
+            "(import lib low-7) (low-7 v 1)",
+            "(import lib) (lib.low-7 v 1)",
+            "(import lib) (func f ((lib.low-7 a)) a)",
+        ],
+    )
+    def test_a_value_or_a_name_that_the_type_does_not_allow(self, tmp_path, src):
+        with pytest.raises(REJECTION):
+            in_folder(tmp_path, LOW, src)
+
+    def test_a_name_that_is_no_type_heads_no_variable(self, tmp_path):
+        lib = {"lib.mtp": "(foreach i 2 (real @'k-{i}' const@i))"}
+        for src in (
+            "(import lib k-1) (k-1 v 1)",
+            "(import lib) (lib.k-1 v 1)",
+            "(import lib) (func f ((lib.k-1 a)) a)",
+        ):
+            with pytest.raises(REJECTION):
+                in_folder(tmp_path, lib, src)

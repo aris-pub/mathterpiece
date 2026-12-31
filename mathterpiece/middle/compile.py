@@ -18,19 +18,23 @@ def compile_source(src: str, path: Path | None = None) -> Model:
     return compile_forms(parse(src), path)
 
 
-def prove_forms(forms: tuple, path: Path | None = None) -> tuple:
-    """The rewrite and prove steps, which reject a source or pass it on (Rule
-    step-rejects-or-passes)."""
+def proved(forms: tuple, path: Path | None = None) -> tuple:
+    """The names of the forms resolved, and the prover after it has checked them."""
     hides: dict = {}
     while True:
         resolved = resolve(rewrite(forms, of_files(hides)), path=path, hides=hides)
         number_places(resolved)
         try:
-            p = prover(resolved, frozenset(hides))
-            break
+            return resolved, prover(resolved, frozenset(hides))
         except NameFound as e:
             # The uses of the name after the declaration refer to it.
             hides = {**hides, (e.text, e.within): e.pos}
+
+
+def prove_forms(forms: tuple, path: Path | None = None) -> tuple:
+    """The rewrite and prove steps, which reject a source or pass it on (Rule
+    step-rejects-or-passes)."""
+    resolved, p = proved(forms, path)
     written = check_writers(resolved, p)
     return resolved, p, written
 
