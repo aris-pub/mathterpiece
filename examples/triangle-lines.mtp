@@ -1,9 +1,9 @@
 ; The lines a triangle is known for, and where they meet. Drag the top corner anywhere, and
-; slide the two lower corners along their rail: the conditions under the rail keep them on it
+; slide the two lower corners along their rail: the conditions of each drag keep them on it
 ; and apart. Each toggle fades in one family of lines, and the Euler line passes through three
 ; of the points they meet at.
 
-(import house paper ink soft red green yellow blue variable code)
+(import house paper ink soft red green yellow blue variable)
 (import eases cubic-in-out)
 
 (func[real] dot ((point p) (point q)) (+ (* p.x q.x) (* p.y q.y)))
@@ -27,8 +27,8 @@
   (let ((s (/ (dot (- h v) (- f v)) (dot (- f v) (- f v))))) (lerp v f (max 1 s))))
 
 ; The height of the rail the lower corners slide along. Each family of lines is cut off at a
-; window that ends 1 under the rail, above the captions, so lines that run far past the
-; triangle, as altitudes and the Euler line do when it is obtuse, do not cross them.
+; window that ends 1 under the rail, since altitudes and the Euler line run far past the triangle
+; when it is obtuse.
 (real rail-y const@-3)
 (list[point] window const@{[-8 6.5] [8 6.5] [8 (- rail-y 1)] [-8 (- rail-y 1)]})
 ; The gap between a point and its name.
@@ -103,11 +103,7 @@
   (group names (defaults (fill ink) (face variable) (halign 'middle'))
     (text_ 'A' (pos (bottom ca (* 2 gap))) (valign 'top'))
     (text_ 'B' (pos (bottom cb (* 2 gap))) (valign 'top'))
-    (text_ 'C' (pos (top cc (* 2 gap))) (valign 'bottom')))
-
-  (group captions (defaults (fill soft) (face code) (halign 'middle') (valign 'top'))
-    (text_ '(on-drag ca ca.x (>= ca.x -7) (<= ca.x (- cb.x 1.5)))' (pos (bottom rail 1.3)))
-    (text_ '(on-drag cb cb.x (>= cb.x (+ ca.x 1.5)) (<= cb.x 7))' (pos (bottom rail 2)))))
+    (text_ 'C' (pos (top cc (* 2 gap))) (valign 'bottom'))))
 
 ; Which families are shown.
 (bool medians-shown false)
@@ -129,14 +125,14 @@
   (in-order (move s.opacity (to 0) (duration 0.4) (ease cubic-in-out))
     (move s.drawn (to 0) (duration 0))))
 
-(canvas figure (x -8) (y -6) (width 16) (height 12.5)
+(canvas figure (x -8) (y -4.6) (width 16) (height 11.1)
   doc@'The triangle, and the families of lines switched on.'
   rail
   (when euler-shown euler)
   (when bisectors-shown bisectors)
   (when altitudes-shown altitudes)
   (when medians-shown medians)
-  tri names captions ca cb cc
+  tri names ca cb cc
   (foreach s {euler bisectors altitudes medians}
     (on-show s (appear s))
     (on-hide s (vanish s)))
