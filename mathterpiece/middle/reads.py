@@ -41,7 +41,8 @@ def check_cycles(model: Model) -> None:
         if obj.parent is not None and obj.name is not None and obj.kind != "variable"
     }
 
-    def reads(x, called: frozenset):
+    def reads(x, called: set):
+        """What an expression reads, with the reads of each function that it calls once."""
         if isinstance(x, Expr):
             if x.op == "part" and isinstance(x.args[0], Expr) and x.args[0].op == "read":
                 member = inner.get(tuple(x.args[0].args[:2]))
@@ -58,8 +59,8 @@ def check_cycles(model: Model) -> None:
                 yield (x.args[0], "exists")
             if x.op in ("call", "func") and isinstance(x.args[0], int):
                 if x.args[0] not in called:
-                    f = model.functions[x.args[0]]
-                    yield from reads(f.body, called | {x.args[0]})
+                    called.add(x.args[0])
+                    yield from reads(model.functions[x.args[0]].body, called)
             yield from reads(x.args, called)
         elif isinstance(x, (tuple, list)):
             for y in x:
@@ -70,7 +71,7 @@ def check_cycles(model: Model) -> None:
         if first in done:
             continue
         # A long chain of reads would pass the depth that Python allows for its own calls.
-        path, within = [(first, reads(exprs[first], frozenset()))], {first}
+        path, within = [(first, reads(exprs[first], set()))], {first}
         while path:
             container, rest = path[-1]
             d = next(rest, None)
@@ -89,4 +90,4 @@ def check_cycles(model: Model) -> None:
                 )
             elif d in exprs and d not in done:
                 within.add(d)
-                path.append((d, reads(exprs[d], frozenset())))
+                path.append((d, reads(exprs[d], set())))

@@ -257,3 +257,31 @@ class TestAFunctionThatCallsItselfInABranch:
             accepted(source)
             call = effect(mtpc(source))[2]["members"][0]
             assert call[0] == "call" and call[2] == 0
+
+
+@rule("known-durations", "written-values")
+class TestAnAnimationOfACopyOfAForeach:
+    """The body reads the name of the foreach, which has a value in the copy that a use names."""
+
+    GO = (
+        "(real k 0 (<= 5))"
+        " (foreach i 3 (let ((j (* 2 i))) (animation @'go-{i}' (((real (>= 0)) x))"
+        " (move k (to (+ i x)) (duration (+ j x)))))) "
+    )
+
+    def test_its_duration(self):
+        for use, lasts in (("(go-1 2)", 4), ("(go-2 2)", 6), ("(go-0 1)", 1)):
+            (step,) = moves(effect(mtpc(self.GO + f"(button b {use})")))
+            assert step["duration"] == lasts
+        both = "(animation all () (in-order (go-1 2) (go-2 1))) (button b (all))"
+        assert [m["duration"] for m in moves(effect(mtpc(self.GO + both)))] == [4, 5]
+
+    def test_in_another_file(self, tmp_path):
+        lib = self.GO.replace("(real k 0 (<= 5))", "").replace("(move k (to (+ i x))", "(move none")
+        (tmp_path / "lib.mtp").write_text(lib, encoding="utf-8")
+        for start, use in (("(import lib)", "(lib.go-2 2)"), ("(import lib go-2)", "(go-2 2)")):
+            accepted(f"{start} (button b {use})", tmp_path / "main.mtp")
+
+    @pytest.mark.parametrize("use", ["(go-1 5)", "(go-2 4)", "(go-1 k)"])
+    def test_a_value_that_breaks_a_condition_and_a_time_that_is_not_known(self, use):
+        compile_error(self.GO + f"(button b {use})")

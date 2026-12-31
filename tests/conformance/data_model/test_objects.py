@@ -113,11 +113,25 @@ class TestANameThatMayBeNone:
         accepted(SHAPES + "(var v movement const@grow) (string n v.name)")
         compile_error(SHAPES + "(var v circle const@s.members[1]) (string n v.name)")
 
-    @pytest.mark.parametrize("t", ["movement", "movement-group", "record", "func[real real]"])
+    @pytest.mark.parametrize(
+        "t",
+        ["circle", "shape", "group", "movement", "movement-group", "record", "func[real real]"],
+    )
     def test_a_parameter(self, t):
         src = f"(func[RESULT] f (({t} o)) o.name)"
         accepted(src.replace("RESULT", "string|none"))
         compile_error(src.replace("RESULT", "string"))
+
+    def test_a_parameter_of_a_function_that_is_called_where_it_is_written(self):
+        call = "(string n ((fn ((shape o)) o.name) {}))"
+        accepted(SHAPES + call.format("a"))
+        compile_error(SHAPES + call.format("s.members[1]"))
+
+    def test_a_parameter_of_a_motif(self):
+        src = "(motif m ((circle o)) (as self) (text c VALUE)) (scene s (circle a) (m b (o a)))"
+        accepted(src.replace("VALUE", "(or? o.name 'x')"))
+        compile_error(src.replace("VALUE", "o.name"))
+        accepted(src.replace("VALUE", "self.name"))
 
     def test_the_argument_of_a_motif(self):
         src = "(motif m ((circle o)) (circle c)) (scene s (circle a) (m b (o a))) "

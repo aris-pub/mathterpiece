@@ -1,12 +1,18 @@
 """Conformance tests of the values of known calls (docs/spec/evaluation.md): the compiler keeps the
 value of a call for the next call with the same arguments, and the page cannot tell."""
 
+import json
+
 import pytest
 
+from mathterpiece.middle.compile import compile_source
+from mathterpiece.middle.contract import write
 from mathterpiece.middle.evaluate import Evaluator
+from mathterpiece.middle.lower import _Lowerer
+from mathterpiece.middle.prove import _Prover
 
 from ..live import live
-from ..support import compile_error
+from ..support import accepted, compile_error
 
 rule = pytest.mark.rule
 
@@ -142,3 +148,67 @@ class TestTheDepthOfAKeptCallWithAList:
     def test_the_whole_depth_counts(self):
         assert live(self.F + "(int v (f 255 {1}))")["v"] == 255
         compile_error(self.F + "(int v (f 256 {1}))")
+
+
+@pytest.fixture
+def few_proofs(monkeypatch):
+    """Stops a compiler that proves, or looks through, the same body again and again."""
+    steps = []
+    for owner, name in (
+        (_Prover, "_expr"),
+        (_Prover, "reads_container"),
+        (_Lowerer, "reads_const"),
+    ):
+        run = getattr(owner, name)
+
+        def counted(*args, run=run, **named):
+            steps.append(1)
+            assert len(steps) < 100_000, "the compiler works through the same bodies again"
+            return run(*args, **named)
+
+        monkeypatch.setattr(owner, name, counted)
+
+
+@rule("same-value-at-both-times")
+@pytest.mark.usefixtures("few_calls", "few_proofs")
+class TestAChainOfFunctions:
+    """Each of 25 functions calls the one before it twice."""
+
+    @pytest.mark.parametrize(
+        ("p", "first", "given", "value"),
+        [
+            ("(int x)", "x", "3", 3),
+            ("(int x)", "(+ x z)", "3", None),
+            ("(list[int] x)", "(sum x)", "{1 2}", 3),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "(+ (F x) (F x))",
+            "(let ((a (F x)) (b (F x))) (+ a b))",
+            "(if (= (F x) 0) 0 (* 2 (F x)))",
+        ],
+    )
+    def test_its_value(self, p, first, given, value, body):
+        chain = " ".join(f"(func f{k + 1} ({p}) {body.replace('F', f'f{k}')})" for k in range(25))
+        src = f"(int z 1) (func f0 ({p}) {first}) {chain} (int v (f25 {given}))"
+        doc = json.loads(write(compile_source(src)))
+        (v,) = (o["value"] for o in doc["objects"] if o["name"] == "v")
+        # With None the value is known only while drawing, and the page works it out.
+        assert "bound" in v if value is None else int(v["free"]) == value * 2**25
+
+
+@rule("range-rules", "form-types")
+class TestTheRangeOfAKeptCall:
+    def test_what_it_depends_on(self):
+        # The range of a call depends on the ranges of its arguments, and on a name that a test of
+        # an if around the call narrows.
+        src = (
+            "(real t 1 (>= 0) (<= 4)) (func a ((real x)) (* t x))"
+            " (func b ((real x)) (+ (a x) (a 1)))"
+            " (real u (if (<= t 1) (b 2) 3) (<= MOST)) (real w (b 2) (<= 12))"
+        )
+        accepted(src.replace("MOST", "3"))
+        compile_error(src.replace("MOST", "2.9"))
+        compile_error(src.replace("MOST", "3").replace("(<= 12)", "(<= 11)"))

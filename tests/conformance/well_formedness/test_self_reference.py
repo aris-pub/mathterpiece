@@ -1,5 +1,9 @@
 """Conformance tests of the rule self-reference (docs/spec/well-formedness.md)."""
 
+from mathterpiece.errors import CompileError
+from mathterpiece.middle.compile import compile_source
+
+from ..live import live
 from ._shared import (
     accepted,
     compile_error,
@@ -32,6 +36,63 @@ class TestFunctionsAndNames:
     )
     def test_a_variable_a_let_name_and_a_parameter_never_read_themselves(self, src):
         compile_error(src)
+
+
+@rule("self-reference")
+class TestAFieldOfARecordWithTheNameOfAVariableOutside:
+    """A string builds the name of the field, which hides the variable in its own form."""
+
+    BEFORE = "(real z 1) (real z0 1) "
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "(real NAME z)",
+            "(real NAME (+ z 1))",
+            "(real NAME free@z)",
+            "(real NAME const@z)",
+            "(let ((k 1)) (real NAME (+ k z)))",
+            "(record r (real NAME z))",
+        ],
+    )
+    def test_it_does_not_read_itself(self, field):
+        for name in ("z", "(name 'z')"):
+            compile_error(self.BEFORE + f"(record q {field.replace('NAME', name)})")
+
+    @pytest.mark.parametrize("read", ["(name 'z')", "@'z{(- 1 1)}'"])
+    def test_by_a_name_that_a_string_builds(self, read):
+        name = "'z'" if read == "(name 'z')" else "'z0'"
+        compile_error(self.BEFORE + f"(record q (real (name {name}) {read}))")
+
+    def test_a_copy_of_a_foreach(self):
+        src = self.BEFORE + "(record q (foreach i 3 (real @'z{i}' VALUE))) (real v q.z2)"
+        compile_error(src.replace("VALUE", "z0"))
+        for value_of in (
+            "(if (= i 0) 5 z0)",
+            "(if (= (mod i 3) 0) 5 z0)",
+            "(if (= i 0) 5 @'z{(- i 1)}')",
+        ):
+            assert live(src.replace("VALUE", value_of))["v"] == 5
+        assert live(src.replace("@'z{i}' VALUE", "@'z{(+ i 1)}' z0"))["v"] == 1
+
+    def test_what_it_may_read(self):
+        assert (
+            live(self.BEFORE + "(record q (real (name 'z') 5) (real w z)) (real v q.w)")["v"] == 5
+        )
+        inner = "(record q (real (name 'z') (let ((z 2)) (+ z 1)))) (real v q.z)"
+        assert live(self.BEFORE + inner)["v"] == 3
+        call = "(func f ((real x)) (+ x z)) (record q (real (name 'z') (f 1))) (real v q.z)"
+        assert live(self.BEFORE + call)["v"] == 2
+
+    def test_a_record_reads_its_own_fields_and_not_those_of_the_record_outside(self):
+        src = "(record a (real u 1)) (record q (record NAME BODY)) "
+        for name in ("a", "(name 'a')"):
+            here = src.replace("NAME", name)
+            assert (
+                live(here.replace("BODY", "(real u 5) (real w a.u)") + "(real v q.a.w)")["v"] == 5
+            )
+            with pytest.raises(CompileError):
+                compile_source(here.replace("BODY", "(real w a.u)"))
 
 
 @rule("self-reference")

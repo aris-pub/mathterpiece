@@ -193,15 +193,31 @@ class NameFound(Exception):
         self.text, self.pos, self.within = text, pos, within or pos.file
 
 
-def prover(resolved: Resolved, hidden: frozenset = frozenset()) -> _Prover:
+class TemplatesFound(Exception):
+    """A shape is declared with a motif or a variant whose name a string builds in the same file.
+    The rewrite step cannot know what such a name stands for, so the names are resolved again.
+    kinds has the kind and the place of each such motif and variant, by its name and its file."""
+
+    def __init__(self, kinds: dict[tuple, tuple]):
+        super().__init__()
+        self.kinds = kinds
+
+
+def prover(
+    resolved: Resolved,
+    hidden: frozenset = frozenset(),
+    built: frozenset = frozenset(),
+    nameless: frozenset = frozenset(),
+) -> _Prover:
     """The prover after it has checked the source, for the steps after it to read the types. hidden
-    has the names of NameFound that are resolved already."""
+    has the names of NameFound that are resolved already, and built those of TemplatesFound.
+    nameless has the keys of the motifs and the variants with a shape that has no name."""
     for forms in (*resolved.imported, resolved.forms):
         check_counts(forms, resolved.decls, ARITY)
     p = _Prover(resolved.decls)
     p.left_ids = {id(n) for n in resolved.left}
     p.through_scene = {id(n) for n in resolved.through_scene}
-    p.hidden = hidden
+    p.hidden, p.built, p.nameless = hidden, built, nameless
     stems = resolved.stems or ("",) * len(resolved.imported)
     imported = []
     for stem, forms in zip(stems, resolved.imported, strict=True):
@@ -210,19 +226,19 @@ def prover(resolved: Resolved, hidden: frozenset = frozenset()) -> _Prover:
         imported.append([])
         for f in forms:
             f = p.with_templates(f)
-            imported[-1].append(f)
             p.listener_places(f)
             p.item(f)
+            imported[-1].append(p.as_proved(f))
             p.no_free_variable(f, stem)
         p.file_names[stem] = p.name_scopes[0]
     p.name_scopes, p.scene_names = [{}], set()
     written = []
     for f in resolved.forms:
         f = p.with_templates(f)
-        written.append(f)
         p.top_level(f)
         p.listener_places(f)
         p.item(f)
+        written.append(p.as_proved(f))
     # The later steps read the same forms, since the types are kept by the ids of their parts.
     resolved.forms, resolved.imported = tuple(written), tuple(map(tuple, imported))
     p.finished = True
@@ -462,7 +478,7 @@ def _of_both_objects(a: Type, b: Type) -> Obj | None:
         return None
     if a.kind == "interface":
         a, b = b, a
-    whole, other = Obj(a.kind, a.key), Obj(b.kind, b.key)
+    whole, other = replace(a, also=()), replace(b, also=())
     if b.kind == "interface":
         also = (*a.also, *b.also, b.key)
     elif subtype(whole, other) or subtype(other, whole):
@@ -472,7 +488,7 @@ def _of_both_objects(a: Type, b: Type) -> Obj | None:
         return None
     if not also:
         return None
-    return Obj(whole.kind, whole.key, tuple(k for k in dict.fromkeys(also) if k != whole.key))
+    return replace(whole, also=tuple(k for k in dict.fromkeys(also) if k != whole.key))
 
 
 # The types of objects that do not decide which attributes an object has.
@@ -499,7 +515,7 @@ def _verdict(m: Type, w: Type, v=None) -> str:
     a, b = _strip(m), _strip(w)
     narrower = not subtype(a, b)
     if narrower and _interfaces_of(b):
-        whole = Obj(b.kind, b.key) if b.kind != "interface" else a
+        whole = replace(b, also=()) if b.kind != "interface" else a
         meets = subtype(a, whole) or subtype(whole, a)
         return "part" if meets and all(_may_have(a, k) for k in _interfaces_of(b)) else "out"
     if narrower and not subtype(b, a):
@@ -939,6 +955,9 @@ class _Prover:
         # worked out again, so that a function that calls itself takes its result type.
         self.bodies: dict[int, tuple] = {}
         self.calling: set[int] = set()
+        # The types of the calls worked out again within the outermost of them, by what they depend
+        # on.
+        self.ranges_given: dict | None = None
         # The parameters of functions that have a default (Rule parameters).
         self.with_default: set[int] = set()
         # The parameters whose default is written const@D (Rule const-value).
@@ -983,6 +1002,11 @@ class _Prover:
         self.unnamed: set[int] = set()
         # The template that the name from an (as N) stands for a shape of, by the key of the name.
         self.selves: dict[int, Form] = {}
+        # Each shape with no name whose motif or variant reads the name of its shape, with the key
+        # of that template, and the templates for which that name may be none.
+        self.shapes_with_no_name: list[tuple[int, Form]] = []
+        self.shape_of_variant: Node | None = None
+        self.nameless: frozenset = frozenset()
         # The key under which each (rec …) keeps the types of its attributes.
         self.rec_keys: dict[int, tuple] = {}
         self.evaluator = None
@@ -1038,6 +1062,8 @@ class _Prover:
         self.templates: dict[int, Form] = {}
         # The variants whose shape, or the shape of the variant below, is declared H|none.
         self.nullable_variants: set[int] = set()
+        # The reads (. X name) that a test of an if around the node being checked found not none.
+        self.names_there: list[Node] = []
         self.in_fn = False
         self.fn_hint = None
         # The names declared so far, for (name S) (Rule names-from-values). Each scope maps the
@@ -1064,6 +1090,9 @@ class _Prover:
         # The test of each if around the node being checked, and whether it holds there.
         self.tests_around: list[tuple[Node, bool]] = []
         self.built_keys: dict[int, tuple] = {}
+        # The declarations around the node being proved whose names strings build: the string, the
+        # key, and how many scopes are around the declaration.
+        self.declaring: list[tuple[Node, int, int]] = []
         self.left_ids: set[int] = set()
         # The values of the names of the foreach forms around in the copy whose types are read.
         self.copy_env: dict | None = None
@@ -1074,6 +1103,11 @@ class _Prover:
         # The expression of each const variable that names an object, by the key of its name.
         self.const_objects: dict[int, Node] = {}
         self.hidden: frozenset = frozenset()
+        self.built: frozenset = frozenset()
+        # Whether the form being proved is one of the top level or of a let there, and the form
+        # that each item of such a let is proved as, by the id of the item.
+        self.at_top = True
+        self.proved_as: dict[int, tuple] = {}
         self.through_scene: set[int] = set()
         # The names of the top level when the scene starts, while its body is proved.
         self.before_scene: set | None = None
@@ -1114,6 +1148,9 @@ class _Prover:
         # The value of each variable that is not free, and the keys of the fields of each record.
         self.variable_values: dict[int, Node] = {}
         self.const_variables: set[int] = set()
+        # The argument of each parameter of an fn that is called where it is written, and so only
+        # there.
+        self.arguments_of_fns: dict[int, Node] = {}
         # The declared type of each name that the test of an if around the node being checked
         # narrows. A write checks its value against the declared conditions of its target.
         self.before_narrowing: dict[int, Type] = {}
@@ -1165,6 +1202,8 @@ class _Prover:
                 self.left_types[id(node)] = t
                 return t
             return UNKNOWN
+        if isinstance(node, Ref) and node.decl < 0 and node.decl in self.templates:
+            return self.template_type(node)
         if isinstance(node, Ref):
             return self.named_types.get(node.decl, UNKNOWN)
         head = _label(node)
@@ -1522,7 +1561,8 @@ class _Prover:
 
     def named_type(self, key: int, text: str) -> Type:
         """The type that a name built from values stands for."""
-        return self.copy_types.get((key, text), self.named_types.get(key, UNKNOWN))
+        t = self.copy_types.get((key, text), self.named_types.get(key, UNKNOWN))
+        return replace(t, copy=text) if isinstance(t, Obj) and t.key == key < 0 else t
 
     def declared_name(self, key) -> str:
         """The name of a declared type or a built-in interface by its key, as the source being
@@ -1566,6 +1606,25 @@ class _Prover:
     # Items of bodies.
 
     def item(self, node: Node) -> None:
+        if not self.at_top or _label(node) == "let":
+            self.item_here(node)
+            return
+        # An item of a let of the top level may name a motif that the items before it declare.
+        linked = self.with_templates(node)
+        self.proved_as[id(node)] = (node, linked)
+        self.at_top = False
+        try:
+            self.item_here(linked)
+        finally:
+            self.at_top = True
+
+    def as_proved(self, node: Node) -> Node:
+        """A form of the top level with each item of a let as it was proved."""
+        if _label(node) == "let":
+            return Form((*node.items[:2], *map(self.as_proved, node.items[2:])), node.pos)
+        return self.proved_as.get(id(node), (node, node))[1]
+
+    def item_here(self, node: Node) -> None:
         if self.has_no_name(node):
             self.unnamed.add(id(node))
         if self.declares_built_name(node):
@@ -1609,10 +1668,8 @@ class _Prover:
         if not isinstance(node, Form) or not node.items:
             return node
         items = tuple(map(self.with_templates, node.items))
-        name = items[1] if len(items) > 1 else None
-        left = isinstance(name, Name) and id(name) in self.left_ids
-        if left or isinstance(name, (Def, NoneLit)) or _label(name) == "name":
-            head = items[0]
+        if len(items) > 1:
+            head, name = items[:2]
             if _label(head) == "type-union":
                 parts = tuple(map(self.template_ref, head.items))
                 same = all(a is b for a, b in zip(parts, head.items, strict=True))
@@ -1620,12 +1677,10 @@ class _Prover:
             else:
                 built = self.template_ref(head)
             if built is not head:
-                if left:
-                    text = name.parts[0]
-                    name = Def(text, self.new_key(text, "instance", name.pos), name.pos)
-                elif isinstance(name, Def):
+                if isinstance(name, Def) and self.decls[name.decl].kind == "variable":
+                    # The rewrite step took (M|none N) for a variable. A parameter keeps its kind.
                     self.decls[name.decl].kind = "instance"
-                items = (built, name, *items[2:])
+                items = (built, *items[1:])
         same = all(a is b for a, b in zip(items, node.items, strict=True))
         return node if same else Form(items, node.pos)
 
@@ -1635,8 +1690,20 @@ class _Prover:
             return node
         for k in self.keys_named(node.parts[0]):
             if _label(self.templates.get(k)) in ("motif", "variant"):
+                if "." not in node.parts[0] and (node.parts[0], node.pos.file) not in self.built:
+                    raise TemplatesFound(self.templates_built())
                 return Ref(node.parts[0], k, node.pos)
         return node
+
+    def templates_built(self) -> dict[tuple, tuple]:
+        """The kind and the place of each motif and each variant of the file whose name a string
+        builds, by its name and its file."""
+        return {
+            (text, self.decls[k].pos.file): (_label(self.templates[k]), self.decls[k].pos)
+            for text, entries in self.name_scopes[0].items()
+            for k, _, _ in entries
+            if k < 0 and _label(self.templates.get(k)) in ("motif", "variant")
+        }
 
     def left_template(self, node: Node) -> bool:
         """A declaration whose head is a motif, a variant or a type whose name is built from
@@ -1809,11 +1876,10 @@ class _Prover:
                     for x in node.items[3:]
                     if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def)
                 }
-                self.motif_params |= {
-                    x.items[1].decl
-                    for x in node.items[3:]
-                    if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def)
-                }
+                for x in node.items[3:]:
+                    if _label(x) == "as" and len(x.items) == 2 and isinstance(x.items[1], Def):
+                        self.motif_params.add(x.items[1].decl)
+                        self.types[x.items[1].decl] = Obj(label, node.items[1].decl)
             for prm in node.items[2].items:
                 key = _param_key(prm)
                 self.name_scopes[-1][self.decls[key].text] = [(key, {}, None)]
@@ -1859,6 +1925,7 @@ class _Prover:
                             )
                         self.movement_member(x, "the body of an animation")
                     else:
+                        self.shape_of_variant = x if label == "variant" else None
                         self.item(x)
             finally:
                 self.animation_params = saved_params
@@ -1977,6 +2044,9 @@ class _Prover:
             self.object(node, head.parts[0])
             return
         typed = self.is_type_node(head) or self.is_interface(head)
+        if _label(head) == "type-union" and self.has_no_name(node):
+            self.type_(head)
+            self.fail("a variable takes a name", node, rules=("variables",))
         if len(node.items) >= 2 and isinstance(node.items[1], Def) and typed:
             self.variable(node)
             return
@@ -2066,8 +2136,7 @@ class _Prover:
         nullable = nullable or key in self.nullable_variants
         if isinstance(node.items[1], Def):
             # The shapes inside a group declared H|none may be none too (Rule exists-when).
-            built = self.head_name(node) if key < 0 else None
-            t = self.instance_type(key, nullable or self.absent > 0, built)
+            t = self.instance_type(node.items[0], nullable or self.absent > 0)
             self.types[node.items[1].decl] = t
         attrs = self.template_attrs[key]
         given_labels = {_label(x) for x in node.items[2:]}
@@ -2083,6 +2152,10 @@ class _Prover:
                         rules=("motif-shapes",),
                     )
         self.seeds_of_instance(node, template)
+        # The shape of a variant takes the name of the shape that is declared with the variant.
+        unnamed = isinstance(node.items[1], NoneLit) and node is not self.shape_of_variant
+        if unnamed and self.reads_own_name(template):
+            self.shapes_with_no_name.append((key, node))
         base = None
         # The attributes of the motifs and the variants of which this is a variant.
         below: dict = {}
@@ -2097,6 +2170,8 @@ class _Prover:
             if isinstance(body.items[0], Ref):
                 inner = self.templates.get(body.items[0].decl)
                 below |= self.template_attrs.get(body.items[0].decl, {})
+                if unnamed and self.reads_own_name(inner):
+                    self.shapes_with_no_name.append((body.items[0].decl, node))
         for x in node.items[2:]:
             label = _label(x)
             if label in ("doc", "like", "as") or not isinstance(x, Form):
@@ -2148,12 +2223,52 @@ class _Prover:
         given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) > 1}
         self.check_colors_of_instance(template, given)
 
-    def instance_type(self, key: int, nullable: bool, name: str | None = None) -> Type:
+    def reads_own_name(self, template: Form) -> bool:
+        """Whether the body of a motif or a variant may read the name of its shape, through the
+        name of its (as N)."""
+        key = template.items[1].decl
+        own = {k for k, t in self.selves.items() if t.items[1].decl == key}
+
+        def reads(x: Node) -> bool:
+            if isinstance(x, Ref):
+                return x.decl in own
+            if not isinstance(x, Form):
+                return False
+            if _label(x) == "." and len(x.items) == 3 and isinstance(x.items[2], StrLit):
+                if isinstance(x.items[1], Ref) and x.items[2].value != "name":
+                    return False
+            return any(map(reads, x.items))
+
+        return any(map(reads, template.items[3:]))
+
+    def needs_a_name(self, key: int) -> None:
+        """The error for the first shape with no name whose template reads that name in a place
+        that does not allow none (Rule motif-shapes)."""
+        node = next(x for k, x in self.shapes_with_no_name if k == key)
+        head = self.head_name(node)
+        with_it = "it" if _template_key(node.items[0]) == key else head
+        template = head if with_it == "it" else self.declared_name(key)
+        self.fail(
+            f"{template} shows its own name, so a shape declared with {with_it} needs a name:"
+            f" ({head} NAME)",
+            node,
+            rules=("motif-shapes",),
+        )
+
+    def instance_type(self, head: Node, nullable: bool) -> Type:
         """The type of a shape declared with a motif or a variant, which includes none when the
-        head is written with |none, or when the shape of the variant is (Rule variant-shapes).
-        name is the name of the template for an error, when a string builds it."""
-        t = Obj(_label(self.templates[key]), key, name=name)
+        head is written with |none, or when the shape of the variant is (Rule variant-shapes)."""
+        t = self.template_type(next(x for x in _walk_nodes(head) if isinstance(x, Ref)))
+        key = t.key
         return union(t, NONE) if nullable or key in self.nullable_variants else t
+
+    def template_type(self, ref: Ref) -> Obj:
+        """The type that a motif, a variant or an animation declares, by a reference to it."""
+        t = Obj(_label(self.templates[ref.decl]), ref.decl)
+        if ref.decl > 0:
+            return t
+        name = self.imported_names.get(ref.text, ref.text)
+        return replace(t, copy=ref.text.rpartition(".")[2], name=name)
 
     def const_param_labels(self, template: Form) -> set:
         """The labels of the const parameters of a motif, a variant or the motif that a variant
@@ -2284,7 +2399,7 @@ class _Prover:
                 known = exact and isinstance(v, int) and not isinstance(v, bool)
                 if known and not -n <= v < n:
                     self.fail(
-                        f"the group has no member {v}",
+                        f"the group has no member {_shown(v)}",
                         key,
                         rules=("none-for-known-arguments",),
                     )
@@ -2567,12 +2682,12 @@ class _Prover:
         if _label(head) == "type-union":
             template = next((t for t in head.items[1:] if isinstance(t, Ref)), head)
         if isinstance(head, Name) and id(head) in self.left_ids:
-            key = next((k for k in self.keys_named(head.parts[0]) if k in self.templates), None)
-        else:
-            key = template.decl if isinstance(template, Ref) else None
+            keys = (k for k in self.keys_named(head.parts[0]) if k in self.templates)
+            head = template = Ref(head.parts[0], next(keys, 0), head.pos)
+        key = template.decl if isinstance(template, Ref) else None
         if key not in self.templates or _label(self.templates[key]) == "animation":
             return None
-        return self.instance_type(key, template is not head)
+        return self.instance_type(template, template is not head)
 
     def note_lets(self, node: Form) -> None:
         """Notes the values of the names of a let before its body is proved."""
@@ -2667,8 +2782,7 @@ class _Prover:
             )
             if isinstance(body, Form) and isinstance(body.items[0], Ref):
                 # A variant of a motif, or of another variant, is a subtype of that type.
-                key = body.items[0].decl
-                return Obj(_label(self.templates[key]) or "motif", key)
+                return self.template_type(body.items[0])
             if _label(body) is not None:
                 return _object_type(_label(body), Obj(_label(body)))
         return t
@@ -4340,12 +4454,14 @@ class _Prover:
         )
 
     def reads_container(
-        self, node: Node, seen: frozenset = frozenset(), params: bool = False
+        self, node: Node, seen: set[int] | None = None, params: bool = False
     ) -> bool:
         """Whether an expression reads a container or a built-in constant, also through the body
         of a function, a let name or the name of a foreach, so that a variable with it is bound or
         const (Rule variables). With params, a parameter counts as a container too, as it does in a
-        rec that a function makes."""
+        rec that a function makes. seen holds the names already looked at, each of which reads no
+        container or is being looked at."""
+        seen = set() if seen is None else seen
         own = _parameters_of_fns(node)
         for x in _walk_nodes(node):
             if isinstance(x, Name) and id(x) in self.left_ids:
@@ -4373,8 +4489,10 @@ class _Prover:
                     return True
             elif _reads_container(x, self.decls):
                 return True
-            if inner is not None and self.reads_container(inner, seen | {x.decl}, params):
-                return True
+            if inner is not None:
+                seen.add(x.decl)
+                if self.reads_container(inner, seen, params):
+                    return True
         return False
 
     def function(self, node: Form) -> None:
@@ -4871,7 +4989,7 @@ class _Prover:
         label = _label(node)
         if isinstance(template, Ref) and template.decl in self.templates:
             kind = "instance"
-            t = self.instance_type(template.decl, template is not head)
+            t = self.instance_type(template, template is not head)
         elif shape is not None:
             kind, t = shape, union(_object_type(shape), NONE)
         elif label in NAMING_HEADS:
@@ -4906,7 +5024,11 @@ class _Prover:
         else:
             key = seen[1]
         name = Def("(name …)", key, node.items[1].pos)
-        self.item_once(Form((node.items[0], name, *node.items[2:]), node.pos))
+        self.declaring.append((s, key, len(self.name_scopes)))
+        try:
+            self.item_once(Form((node.items[0], name, *node.items[2:]), node.pos))
+        finally:
+            self.declaring.pop()
         for text, params in entries:
             self.name_scopes[-1].setdefault(text, []).append((key, params, None))
             if key in self.values:
@@ -5582,7 +5704,7 @@ class _Prover:
         if isinstance(v, int) and not isinstance(v, bool):
             if v > RANGE_ITEMS:
                 self.fail(
-                    f"a foreach over a count of {v} has no range: a range holds at most"
+                    f"a foreach over a count of {_shown(v)} has no range: a range holds at most"
                     f" {RANGE_ITEMS} items",
                     over,
                     rules=("foreach-count", "none-for-known-arguments"),
@@ -5747,15 +5869,50 @@ class _Prover:
             keys = [k for k, ps, _ in entries if _consistent(ps, params)]
         return list(dict.fromkeys(keys))
 
-    def named(self, text: str, at: Node, index: dict, params: dict, left: bool = False) -> Type:
+    def declared_here(self, text: str, at: Node, values: dict) -> list:
+        """The key of the record around a node whose name a string builds, when the string spells
+        text in the copy with these values, since the name hides those outside it (Rule
+        name-lookup). A variable may not read itself (Rule self-reference)."""
+        for s, key, depth in reversed(self.declaring):
+            kind = self.decls[key].kind
+            if any(text in scope for scope in self.name_scopes[depth:]):
+                return []
+            if kind not in ("variable", "record"):
+                continue
+            if self.evaluate_in(s, self.with_lets(s, values)) != text:
+                continue
+            if kind == "variable" and self.tests_hold(values):
+                self.fail(f"{text!r} reads itself", at, rules=("self-reference",))
+            return [key] if kind == "record" else []
+        return []
+
+    def tests_hold(self, values: dict) -> bool:
+        """Whether the tests around the node being checked may hold in a copy of the foreach forms
+        with these values."""
+        return not any(
+            self.evaluate_in(t, self.with_lets(t, values)) is (not holds)
+            for t, holds in self.tests_around
+        )
+
+    def named(
+        self,
+        text: str,
+        at: Node,
+        index: dict,
+        params: dict,
+        values: dict,
+        left: bool = False,
+    ) -> Type:
         """The type of the object named text, declared before the node at (Rule
-        names-from-values). A text with dots names a member, as d1.c."""
+        names-from-values). A text with dots names a member, as d1.c. values has the values of the
+        names of the foreach forms in the copy."""
         first, *rest = text.split(".")
         own = [k for k in self.keys_named(first) if self.decls[k].kind != "file"]
         if first in self.file_names and rest and not own:
             first, rest = f"{first}.{rest[0]}", rest[1:]
         steps = self.place_of(at)
-        keys = self.keys_named(first, params, _place(steps, index) if steps is not None else None)
+        here = _place(steps, index) if steps is not None else None
+        keys = self.declared_here(first, at, values) or self.keys_named(first, params, here)
         if not keys and first not in self.name_scopes[-1] and "." in first:
             stem, name = first.split(".", 1)
             self.fail(f"{stem}.mtp has no name {name!r}", at, rules=("import-declares-names",))
@@ -5797,7 +5954,7 @@ class _Prover:
         chain = tuple(x for x, _ in steps if x is not None) if steps is not None else ()
         found = self.leaves(s, chain, True, node)
         if found is not None:
-            types = [self.named(text, node, index, ps) for index, ps, text, _ in found]
+            types = [self.named(text, node, index, ps, env) for index, ps, text, env in found]
             if self.drawn_names.get(id(node)) is node:
                 for k, text in self.copies_read.get(id(node), (node, {}))[1]:
                     self.name_keys.setdefault((node.pos, text), k)
@@ -5858,7 +6015,7 @@ class _Prover:
         if kinds & PAGE_KINDS:
             self.no_page_read(node)
         types = [
-            self.named(text, node, index, {}, left=True)
+            self.named(text, node, index, {}, values, left=True)
             for index, values in self.copies(chain, {}, {})
             if self.reached(chain, values, set(), set())
         ]
@@ -6301,6 +6458,12 @@ class _Prover:
         elif (tested := self.none_test(test)) is not None:
             key, is_none = tested
             part = _split(self.types[key], NONE)[0 if holds == is_none else 1]
+        elif (name := self.name_that_is_there(test, holds)) is not None:
+            self.names_there.append(name)
+            try:
+                return then()
+            finally:
+                self.names_there.pop()
         else:
             found = self.narrowing(test)
             if found is None:
@@ -6366,7 +6529,25 @@ class _Prover:
 
     def none_test(self, test: Node) -> tuple[int, bool] | None:
         """For a test of whether a name is none, the key of the name, and whether the test holds
-        when it is none: (none? N), (some? N), (= N none) and (!= N none)."""
+        when it is none."""
+        x, is_none = self.tested_for_none(test) or (None, False)
+        return (x.decl, is_none) if isinstance(x, Ref) and x.decl in self.types else None
+
+    def name_that_is_there(self, test: Node, holds: bool) -> Node | None:
+        """The read (. X name) that is not none when a test holds, or fails when holds is false, and
+        None for any other test. The name of an object is const, so it is the same at each read."""
+        if _label(test) == "is" and len(test.items) == 3:
+            x, t = test.items[1], self.type_(test.items[2])
+            there = t not in (NONE, UNKNOWN) and not has_none(t) if holds else t == NONE
+        else:
+            x, is_none = self.tested_for_none(test) or (None, False)
+            there = holds != is_none
+        reads = _label(x) == "." and len(x.items) == 3 and x.items[2] == StrLit("name")
+        return x if reads and there else None
+
+    def tested_for_none(self, test: Node) -> tuple[Node, bool] | None:
+        """What a test compares with none, and whether the test holds when it is none: (none? X),
+        (some? X), (= X none) and (!= X none)."""
         if not (isinstance(test, Form) and isinstance(test.items[0], Ref)):
             return None
         decl = self.decls.get(test.items[0].decl)
@@ -6377,9 +6558,7 @@ class _Prover:
             args = [x for x in args if not isinstance(x, NoneLit)]
         elif op not in ("none?", "some?"):
             return None
-        if len(args) != 1 or not isinstance(args[0], Ref) or args[0].decl not in self.types:
-            return None
-        return args[0].decl, op in ("none?", "=")
+        return (args[0], op in ("none?", "=")) if len(args) == 1 else None
 
     def narrowing(self, test: Node):
         """For a test (OP N c) or (OP c N), the key of N and the parts of its range for which the
@@ -6799,10 +6978,8 @@ class _Prover:
         direct, indirect = self.names_read(node)
         try:
             for values in self.loop_copies(loops, {}):
-                if not self.reached(tuple(loops), values, direct, indirect) or any(
-                    self.evaluate_in(t, self.with_lets(t, values)) is (not holds)
-                    for t, holds in self.tests_around
-                ):
+                reached = self.reached(tuple(loops), values, direct, indirect)
+                if not reached or not self.tests_hold(values):
                     continue
                 v = self.evaluate_in(node, self.with_lets(node, values))
                 if v is NOT_KNOWN or v is None or self.meets(actual, expected, v):
@@ -6831,7 +7008,7 @@ class _Prover:
         if not _interfaces_of(e) or not isinstance(v, tuple) or v[:1] != ("movement",):
             return False
         a = _strip(without_none(actual))
-        if e.kind != "interface" and not subtype(a, Obj(e.kind, e.key)):
+        if e.kind != "interface" and not subtype(a, replace(e, also=())):
             return False
         listed = [self.interfaces.get(k, {}) for k in _interfaces_of(e)]
         return v[1] is not None and all(
@@ -7268,7 +7445,9 @@ class _Prover:
                     self.expr(x)
             if label == ".":
                 self.has_items(self.expr(items[1]), items[1])
-                return self.with_value_range(node, self.dot(node))
+                t = self.dot(node)
+                t = without_none(t) if node in self.names_there else t
+                return self.with_value_range(node, t)
             if label == "type-of":
                 self.has_items(self.expr(items[1]), items[1])
                 # The name of a type is known when compiling, so its type holds that string alone,
@@ -7438,7 +7617,7 @@ class _Prover:
                         self.check(self.expr(x), expected, x, "an argument of an animation", which)
                 self.use_durations(template, given, node)
                 self.use_writes(template, given, node)
-                return Obj("animation", fn.decl)
+                return self.template_type(fn)
             if template is not None and _label(template) in ("motif", "variant"):
                 self.fail(
                     f"a shape of {fn.text} is declared in a body, and used by its name in an"
@@ -7495,6 +7674,9 @@ class _Prover:
                     fn,
                     rules=("parameters",),
                 )
+            if _label(fn) == "fn" and isinstance(fn.items[1], Form):
+                pairs = zip(fn.items[1].items, items[1:], strict=False)
+                self.arguments_of_fns |= {_param_key(p): x for p, x in pairs}
             t = self.expr(fn)
             args = [self.expr(x) for x in items[1:]]
             if isinstance(t, FuncT) and t.params is not None:
@@ -7729,8 +7911,9 @@ class _Prover:
         attribute name is then a string and never none (Rule objects)."""
         label = _label(node)
         if isinstance(node, Ref):
-            if node.decl in self.let_values:
-                return self.has_name(self.let_values[node.decl])
+            given = self.let_values.get(node.decl) or self.arguments_of_fns.get(node.decl)
+            if given is not None:
+                return self.has_name(given)
             if node.decl in self.foreach_of:
                 return self.items_have_names(self.foreach_of[node.decl].items[2])
             moves = _is_movement_type(without_none(self.type_of_node(node)))
@@ -7738,13 +7921,9 @@ class _Prover:
                 # A variable that holds a movement may be free with any value.
                 return self.has_name(self.variable_values[node.decl])
             d = self.decls.get(node.decl)
-            if d is not None and d.kind == "binding":
-                # The name of a parameter that is a shape still has the type string, though the
-                # argument may be a shape with no name (mtp-ydd4.33).
-                kinds = _members(_strip(without_none(self.type_of_node(node))))
-                others = (*MOVEMENT_KINDS, "record", "interface")
-                return all(isinstance(t, Obj) and t.kind not in others for t in kinds)
-            return d is not None and d.kind != "variable"
+            if (own := self.selves.get(node.decl)) is not None:
+                return own.items[1].decl not in self.nameless
+            return d is not None and d.kind not in ("variable", "binding")
         if isinstance(node, Name) or label == "name":
             keys = self.keys_read.get(id(node), (node, ()))[1]
             return all(self.has_name(Ref("", k, node.pos)) for k in keys)
@@ -7810,7 +7989,8 @@ class _Prover:
             if x.items[1].text == label:
                 return self.types.get(x.items[1].decl, UNKNOWN)
         if label == "name":
-            return STRING
+            nameless = template.items[1].decl in self.nameless
+            return union(STRING, NONE) if nameless else STRING
         if label in ("pos", "shift"):
             return POINT
         return REAL if label in ("x", "y") or label in FRAME_LABELS else UNKNOWN
@@ -7823,8 +8003,11 @@ class _Prover:
         # The type of K, whose none makes the part none (dot).
         chosen = without_none(self.expr(key))
         template = self.templates.get(use.decl) if isinstance(use, Ref) else None
-        if isinstance(use, Ref) and use.decl in self.selves and label is not None:
-            return self.own_part(self.selves[use.decl], label)
+        own = use
+        while isinstance(own, Ref) and own.decl in self.let_values:
+            own = self.let_values[own.decl]
+        if isinstance(own, Ref) and own.decl in self.selves and label is not None:
+            return self.own_part(self.selves[own.decl], label)
         if template is not None and _label(template) == "animation":
             self.fail(
                 f"{use.text} is an animation, and not a movement: write ({use.text} …)",
@@ -7929,7 +8112,7 @@ class _Prover:
                     and not -len(xs) <= i < len(xs)
                 ):
                     self.fail(
-                        f"the index {i} is outside a list of {len(xs)} items",
+                        f"the index {_shown(i)} is outside a list of {len(xs)} items",
                         key,
                         rules=("none-for-known-arguments",),
                     )
@@ -8507,13 +8690,22 @@ class _Prover:
             isinstance(x, Ref) and x.decl in self.animation_params for x in _walk_nodes(node)
         )
 
+    def values_of_copy(self, use: Form) -> dict:
+        """The values of the names of the foreach forms and of the lets around an animation whose
+        name a string builds, in the copy that a use names."""
+        head = use.items[0]
+        if not isinstance(head, Ref) or head.decl not in self.templates or head.decl > 0:
+            return {}
+        env = self.copy_values_of.get((head.decl, head.text.rpartition(".")[2]), {})
+        return self.with_lets(self.templates[head.decl], env)
+
     def use_durations(self, template: Form, given: list, node: Form) -> None:
         """The durations and lags of the body of an animation, or of a function that evaluates to
         a movement, that read its parameters, with the arguments of one use in place of them: each
         known when compiling, and not below 0 (Rules known-durations and animation-movements)."""
         params = template.items[2].items
         keys = {_param_key(p) for p in params}
-        values = {}
+        values = self.values_of_copy(node)
         # The parameters whose arguments read a parameter of the body around the use. The expand
         # step checks them, with the arguments of that parameter.
         later = set()
@@ -8684,7 +8876,7 @@ class _Prover:
         rest is the greatest depth of a call of a function that calls itself, and seen holds the
         uses already checked."""
         seen = set() if seen is None else seen
-        values = {}
+        values = self.values_of_copy(node)
         for k, prm in enumerate(template.items[2].items):
             arg = (
                 given[k]
@@ -8796,19 +8988,36 @@ class _Prover:
     def call_range(self, key: int, args: list[Type], t: FuncT) -> Type:
         """The type of a call with the range of its body worked out again, each parameter taking
         the range of its argument, and the range of the result type (Rule range-rules)."""
+        if self.ranges_given is not None:
+            return self.call_range_once(key, args, t)
+        self.ranges_given = {}
+        try:
+            return self.call_range_once(key, args, t)
+        finally:
+            self.ranges_given = None
+
+    def call_range_once(self, key: int, args: list[Type], t: FuncT) -> Type:
+        """What call_range gives. Each such call is worked out once within the outermost of them,
+        since the time would double with each function that calls the one before it twice."""
         keys, body, declared = self.bodies[key]
         saved = {k: self.types.get(k) for k in keys}
         for k, a, p in zip(keys, args, t.params, strict=False):
             ra, rp = _rng(without_none(a)), _rng(p)
             if ra is not None and rp is not None and _number(p) is not None:
                 self.types[k] = _ranged(_strip(p), rg.meet(ra, rp))
+        evaluator = self.the_evaluator()
+        names = (*keys, *(k for k in evaluator.names_read(key) if k in self.before_narrowing))
+        called = self.calling & evaluator.functions_named(key)
+        call = (key, tuple(self.types.get(k) for k in names), names, frozenset(called))
         self.calling.add(key)
         depths, self.depths = self.depths, self.depths and self.depths.at_rest()
         inside, self.in_recursive = self.in_recursive, True
         try:
             # The body was checked once already (Rule check-bodies-once): working it out again
             # only narrows the range, and never rejects the source.
-            again = self.expr(body)
+            again = self.ranges_given.get(call)
+            if again is None:
+                again = self.expr(body)
         except CompileError:
             again = t.result
         finally:
@@ -8820,6 +9029,7 @@ class _Prover:
                     self.types.pop(k, None)
                 else:
                     self.types[k] = v
+        self.ranges_given[call] = again
         have, want = _rng(without_none(again)), _rng(without_none(t.result))
         if have is None:
             return t.result

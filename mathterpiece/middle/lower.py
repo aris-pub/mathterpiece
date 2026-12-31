@@ -108,7 +108,12 @@ def lower(resolved: Resolved, prover: _Prover, written: set | None = None) -> Mo
 
 # The name in the model of each motif and variant, by the key of its declaration, which the
 # lowering fills before it writes any type.
-TYPE_NAMES: dict[int, str] = {}
+TYPE_NAMES: dict[int | tuple, str] = {}
+
+
+def _type_name(t: new.Obj) -> str | None:
+    """The name in the model of the motif, the variant or the animation that a type is of."""
+    return TYPE_NAMES.get((t.key, t.copy)) or TYPE_NAMES.get(t.key)
 
 
 def old_type(t: new.Type) -> old.Type:
@@ -175,10 +180,10 @@ def old_type(t: new.Type) -> old.Type:
             whole = _interface_name(t.key) if t.kind == "interface" else old_type(_alone(t)).name
             return old.Interface("&".join(sorted({whole, *map(_interface_name, t.also)})))
         if t.kind == "animation":
-            return old.ComponentT(TYPE_NAMES.get(t.key, "animation"))
-        if t.kind in ("motif", "variant") and t.key in TYPE_NAMES:
+            return old.ComponentT(_type_name(t) or "animation")
+        if t.kind in ("motif", "variant") and (name := _type_name(t)) is not None:
             # A shape declared with a motif or a variant has the type that the motif names.
-            return old.ShapeT(TYPE_NAMES[t.key])
+            return old.ShapeT(name)
         if t.kind in old.SHAPES or t.kind == "shape" or t.kind in ("motif", "variant"):
             return old.ShapeT("shape" if t.kind in ("motif", "variant") else t.kind)
         return old.ComponentT(t.kind) if t.kind in COMPONENTS else old.Prim(t.kind)
@@ -191,7 +196,7 @@ def _interface_name(key) -> str:
 
 def _alone(t: new.Obj) -> new.Obj:
     """The type of objects of an intersection, without its interfaces."""
-    return new.Obj(t.kind, t.key)
+    return dataclasses.replace(t, also=())
 
 
 def _tagged(t: new.Union) -> old.Type | None:
@@ -312,8 +317,8 @@ def _tests(t: new.Type, wanted: new.Type, outside: new.Type) -> list:
             item = _strip(w).item if isinstance(_strip(w), new.ListT) else new.UNKNOWN
             point = any(_strip(x) == new.POINT for x in _members(t))
             add(_list_test(items, item, point), w)
-        elif isinstance(m, new.Obj) and m.kind in ("motif", "variant") and m.key in TYPE_NAMES:
-            add({"of": TYPE_NAMES[m.key]}, w)
+        elif isinstance(m, new.Obj) and m.kind in ("motif", "variant") and _type_name(m):
+            add({"of": _type_name(m)}, w)
         elif isinstance(m, new.Obj) and m.kind in old.SHAPES:
             add({"kind": m.kind}, w)
         else:
@@ -1187,9 +1192,8 @@ class _Lowerer:
             self.prover.types[key] = self.prover.types.get(proved[1], new.UNKNOWN)
             if proved[1] in self.prover.named_types:
                 self.prover.named_types[key] = self.prover.named_type(proved[1], text)
-            if [k for k, _ in self.prover.copy_values_of].count(proved[1]) == 1:
-                # The types of the prove step hold its key.
-                TYPE_NAMES[proved[1]] = self.prefix + text
+            # The types of the prove step hold its key.
+            TYPE_NAMES[(proved[1], text)] = self.prefix + text
         return Def(text, key, form.pos)
 
     def variable(self, node: Form, parent: int | None) -> None:
@@ -1862,10 +1866,11 @@ class _Lowerer:
                 items = (items[1], items[2] if test else items[3])
         return any(self.reads(x) for x in items)
 
-    def reads_const(self, node: Node, seen: frozenset = frozenset()) -> bool:
+    def reads_const(self, node: Node, seen: set[int] | None = None) -> bool:
         """Whether an expression reads a built-in constant, or a parameter of a motif that holds a
         const attribute, or calls a function that reads one or a container, so that a known value
-        of it is const (Rule variables)."""
+        of it is const (Rule variables). seen holds the functions already looked at."""
+        seen = set() if seen is None else seen
         for x in _walk_nodes(node):
             if isinstance(x, Ref):
                 d = self.resolved.decls.get(x.decl)
@@ -1874,8 +1879,9 @@ class _Lowerer:
                 if d is not None and d.kind == "builtin" and x.text in CONSTANTS:
                     return True
                 if x.decl in self.evaluator.functions and x.decl not in seen:
+                    seen.add(x.decl)
                     body = self.evaluator.functions[x.decl][1]
-                    if self.reads(body) or self.reads_const(body, seen | {x.decl}):
+                    if self.reads(body) or self.reads_const(body, seen):
                         return True
         return False
 

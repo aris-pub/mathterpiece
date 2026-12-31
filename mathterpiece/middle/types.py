@@ -8,7 +8,7 @@ is never rejected for a form that the prover does not check."""
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 from mathterpiece import colors
@@ -16,6 +16,10 @@ from mathterpiece.middle import numbers as num
 
 # The number types, each a subset of the next (Rule number-types).
 NUMBERS = ("int", "ratio", "real", "complex")
+
+
+# The length of the longest number that an error gives in full. The text of a real is shorter.
+MOST_DIGITS = 25
 
 
 def shown(v) -> str:
@@ -36,7 +40,9 @@ def shown(v) -> str:
         return f"{shown(v.real)}{'-' if v.imag < 0 else '+'}{shown(abs(v.imag))}i"
     if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
         return str(int(v))
-    return str(v)
+    text = str(v)
+    # An int or a ratio near the number limit has 150 digits, of which the first few tell enough.
+    return text if len(text) <= MOST_DIGITS else f"{float(v):.3g}"
 
 
 class Type:
@@ -94,8 +100,11 @@ class Obj(Type):
     key: int | str | tuple | None = None
     # The interfaces of an intersection, as movement&zero-duration (Rule type-forms).
     also: tuple = ()
-    # The name of the type for an error, when a value builds it: one declaration in a foreach
-    # declares several types.
+    # When a value builds the name of the declaration, the name of the type in its file, since one
+    # declaration in a foreach declares several types. None where the copy is not known, which
+    # stands for any of them.
+    copy: str | None = None
+    # The same name for an error, as the source that is proved writes it.
     name: str | None = field(default=None, compare=False)
 
     def __str__(self) -> str:
@@ -435,15 +444,17 @@ def subtype(a: Type, b: Type) -> bool:
         )
     if isinstance(b, Obj) and (b.also or b.kind == "interface"):
         wanted = (*b.also, b.key) if b.kind == "interface" else b.also
-        rest = b.kind == "interface" or subtype(a, Obj(b.kind, b.key))
+        rest = b.kind == "interface" or subtype(a, replace(b, also=()))
         have = (*a.also, a.key) if isinstance(a, Obj) and a.kind == "interface" else ()
         return rest and all(k in have or HOLDS[0](a, k) for k in wanted)
     if isinstance(a, Obj) and a.also:
-        return subtype(Obj(a.kind, a.key), b)
+        return subtype(replace(a, also=()), b)
     if isinstance(a, Obj) and isinstance(b, Obj):
         if a.kind == "variant" and (below := BASE[0](a)) != a and subtype(below, b):
             return True
         if a.key is not None:
-            return a == b or b.key is None and _obj_above(a.kind, b.kind)
+            same = (a.kind, a.key) == (b.kind, b.key)
+            same = same and (a.copy == b.copy or None in (a.copy, b.copy))
+            return same or b.key is None and _obj_above(a.kind, b.kind)
         return b.key is None and _obj_above(a.kind, b.kind)
     return False

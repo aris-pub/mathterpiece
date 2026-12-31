@@ -1,5 +1,6 @@
 """Conformance tests of the rule like-copies (docs/spec/core.md)."""
 
+from ..live import live
 from ._shared import accepted, compile_error, pytest, rule, same_meaning
 
 CLIP = "(motif m () (circle c (r 1))) (scene s (m a (clip ({clip} (width 1)))) {more})"
@@ -30,6 +31,38 @@ class TestLikeCopies:
             "(scene s (text a 'hi' (halign 'start')) (text b (like a) (x 1)))",
             "(scene s (text a 'hi' (halign 'start')) (text b 'hi' (x 1) (halign 'start')))",
         )
+
+    BUILT = (
+        "(motif (name 'm') ((real u 0)) (circle c (x u)))"
+        " (foreach i 2 (variant @'v-{i}' ((real u 0)) (circle_ (x u)))) "
+        " (record r (real u 7)) "
+    )
+
+    @pytest.mark.parametrize("start", ["", "(import lib) "])
+    @pytest.mark.parametrize(("m", "x"), [("m", "b.c.x"), ("v-1", "b.x")])
+    def test_a_template_whose_name_a_string_builds(self, tmp_path, start, m, x):
+        (tmp_path / "lib.mtp").write_text(self.BUILT.replace(" 7)", " const@7)"), encoding="utf-8")
+        before, m = (start, f"lib.{m}") if start else (self.BUILT, m)
+        r = "lib.r" if start else "r"
+        path = tmp_path / "main.mtp"
+        src = f"{before}(scene s ({m} a (u 5) (y 1)) ({m} b LIKE)) (real v {x})"
+        for like, held in (("(like a)", 5), ("(like a) (u 3)", 3)):
+            assert live(src.replace("LIKE", like), path)["v"] == held
+        if not start:
+            assert live(src.replace("LIKE", f"(like {r})"), path)["v"] == 7
+
+    @pytest.mark.parametrize(
+        "shapes",
+        [
+            "(circle a) (m b (like a))",
+            "(m a) (circle b (like a))",
+            "(m a) (v-1 b (like a))",
+            "(v-0 a) (v-1 b (like a))",
+            "(m b (like zz))",
+        ],
+    )
+    def test_what_a_template_whose_name_a_string_builds_may_not_copy(self, shapes):
+        compile_error(self.BUILT + f"(scene s {shapes})")
 
     def test_like_of_a_shape_of_another_kind_is_an_error(self):
         compile_error("(scene s (circle a (r 1)) (rect b (like a)))")
