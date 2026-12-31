@@ -27,7 +27,7 @@ class TestContexts:
             "(canvas v (circle_))",
             "(readout r (circle c))",
             "(scene s (shape h))",
-            "(scene s (positioned h))",
+            "(scene s (headed h))",
             "(scene s ())",
             "()",
             "(real v (+ 1 ()))",

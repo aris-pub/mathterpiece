@@ -53,6 +53,7 @@ from mathterpiece.middle.types import (
     FUNC,
     HOLDS,
     INT,
+    LISTED,
     LISTENER_KINDS,
     NONE,
     NONNEG,
@@ -456,7 +457,7 @@ def _may_have(m: Type, key) -> bool:
     if not isinstance(m, Obj):
         return False
     # The duration of a movement is a part of its value and not of its type.
-    timed = key == "zero-duration" and m.kind in MOVEMENT_KINDS
+    timed = m.kind in MOVEMENT_KINDS and LISTED[0].get(key, {}).keys() == {"duration"}
     return timed or m.key is None and m.kind in OPEN_KINDS or m.kind == "interface"
 
 
@@ -626,11 +627,11 @@ def _value_in(v, w: Type) -> bool | None:
         return b.params is None or None if _is_function_value(v) else False
     elif isinstance(v, tuple) and v[:1] == ("movement",):
         # The value of a movement holds its duration alone, so the runtime tells its type.
-        instant = isinstance(w, Obj) and w in (
-            Obj("movement", None, ("zero-duration",)),
-            Obj("interface", "zero-duration"),
-        )
-        return v[1] == 0 if instant and v[1] is not None else None
+        listed = [LISTED[0].get(k, {}) for k in _interfaces_of(w)]
+        told = v[1] is not None and listed and w.kind in ("movement", "interface")
+        if not told or any(x.keys() != {"duration"} for x in listed):
+            return None
+        return all(_value_in(v[1], x["duration"]) for x in listed)
     elif b == POINT and isinstance(v, tuple):
         base = True
     elif number or isinstance(v, (str, tuple)):
@@ -944,6 +945,7 @@ class _Prover:
             "zero-duration": {"duration": Refined(REAL, None, None, one_of=(0,))},
         }
         HOLDS[0] = self.holds
+        LISTED[0] = self.interfaces
         BASE[0] = self.variant_base
         # Whether the body being proved holds expressions, as those of a canvas and of an
         # animation, and not declarations (Rule contexts).
@@ -1867,7 +1869,7 @@ class _Prover:
         if isinstance(head, Name) and len(head.parts) == 1 and head.parts[0] in OBJECT_TYPE_NAMES:
             self.object(node, head.parts[0])
             return
-        typed = self.is_type_node(head) or isinstance(head, Ref) and head.decl in self.interfaces
+        typed = self.is_type_node(head) or self.is_interface(head)
         if len(node.items) >= 2 and isinstance(node.items[1], Def) and typed:
             self.variable(node)
             return
@@ -2873,7 +2875,7 @@ class _Prover:
         ):
             return "func"
         if len(node.items) > 1 and isinstance(node.items[1], Def):
-            if self.is_type_node(head) or isinstance(head, Ref) and head.decl in self.interfaces:
+            if self.is_type_node(head) or self.is_interface(head):
                 return "variable"
             return "shape"
         return None
@@ -2949,6 +2951,12 @@ class _Prover:
         if _label(node) in ("type-apply", "type-union", "type-intersect", "modular", "var-type"):
             return True
         return isinstance(node, Form) and bool(node.items) and self.is_type_node(node.items[0])
+
+    def is_interface(self, node: Node) -> bool:
+        """Whether a node names an interface, a declared one or a built-in one (Rule interfaces)."""
+        if isinstance(node, Name):
+            return len(node.parts) == 1 and node.parts[0] in self.interfaces
+        return isinstance(node, Ref) and node.decl in self.interfaces
 
     def is_declaration(self, node: Form) -> bool:
         return len(node.items) > 1 and (
@@ -6475,7 +6483,7 @@ class _Prover:
             # listed type (Rule interfaces). The attributes of a record are checked here, and the
             # runtime reads those of the other values.
             got = without_none(a)
-            if got == UNKNOWN or a == NONE and has_none(e) or self.lasts_no_time(node, e):
+            if got == UNKNOWN or a == NONE and has_none(e) or self.has_duration(node, a, e):
                 return
             if has_none(a) and not has_none(e):
                 self.fail(
@@ -6500,7 +6508,7 @@ class _Prover:
                         rules=("form-types",),
                     )
             return
-        if self.lasts_no_time(node, e):
+        if self.has_duration(node, a, e):
             return
         if isinstance(without_none(e), Modular) and _number(without_none(a)) in (0, 1, 2):
             if has_none(a) and not has_none(e):
@@ -6662,14 +6670,20 @@ class _Prover:
             return "[" + " ".join(map(_shown, v)) + "]"
         return _shown(v)
 
-    def lasts_no_time(self, node: Node, expected: Type) -> bool:
-        """Whether an expression is a movement whose duration is 0, which the types instant and
-        zero-duration hold (Rule interfaces)."""
-        e = _strip(without_none(expected))
-        if not isinstance(e, Obj) or "zero-duration" not in (e.key, *e.also):
+    def has_duration(self, node: Node, actual: Type, expected: Type) -> bool:
+        """Whether an expression is a movement of the type expected, whose interfaces list a
+        duration, as zero-duration does (Rule interfaces). The duration of a movement is a part of
+        its value and not of its type."""
+        e, v = _strip(without_none(expected)), self.known(node)
+        if not _interfaces_of(e) or not isinstance(v, tuple) or v[:1] != ("movement",):
             return False
-        v = self.known(node)
-        return isinstance(v, tuple) and v[:1] == ("movement",) and v[1] == 0
+        a = _strip(without_none(actual))
+        if e.kind != "interface" and not subtype(a, Obj(e.kind, e.key)):
+            return False
+        listed = [self.interfaces.get(k, {}) for k in _interfaces_of(e)]
+        return v[1] is not None and all(
+            x.keys() == {"duration"} and _value_in(v[1], x["duration"]) for x in listed
+        )
 
     def unless_checked(self, expected: Type, node: Node) -> Type:
         """The type that a value must have where expected is declared. Where it includes none, a
@@ -9624,8 +9638,8 @@ DECLARED_ONLY = frozenset(
     "motif variant animation type interface func import exists-when term record".split()
 )
 NOT_HEADS = frozenset(
-    """shape positioned headed control listener view-listener movement-arguments component
-    page-object view writer jumper mover zero-duration instant movement-group""".split()
+    """shape headed control listener view-listener movement-arguments component page-object view
+    writer jumper mover instant movement-group""".split()
 )
 BODY_ITEMS = {
     "scene": {"shape", "variable", "exists-when", "let", "foreach"},

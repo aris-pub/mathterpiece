@@ -1,5 +1,11 @@
 """Conformance tests of the rule interfaces (docs/spec/types.md)."""
 
+import json
+import re
+
+from mathterpiece.errors import CompileError
+
+from ..support import raw_mtpc
 from ._shared import accepted, compile_error, pytest, rule
 
 
@@ -67,3 +73,90 @@ class TestWhatAnInterfaceHolds:
         src = "(real k 0) (func f ((instant m)) 1) "
         accepted(src + "(int v (f (move k (to 1) (duration 0))))")
         compile_error(src + "(int v (f (move k (to 1) (duration 1))))")
+
+
+SHAPES = "(scene s (circle c (x 1)) (rect q (x 3)) (group g (circle e))) (bool on true) "
+
+
+@rule("interfaces")
+class TestABuiltInInterfaceIsLikeADeclaredOne:
+    """The same source, with I a built-in interface or a declared one that lists the same
+    attributes, compiles to the same file, or is an error of the same rules."""
+
+    def result(self, src: str, built: str, declared: str) -> tuple:
+        try:
+            text = json.dumps(raw_mtpc(src))
+        except CompileError as e:
+            return e.rules
+        # The number in the name of a parameter counts the declarations before it.
+        return (re.sub(r"#\d+", "", text.replace(declared, built)),)
+
+    def same(self, src: str, built: str, declared: str, attributes: str, compiles: bool) -> None:
+        one = self.result(re.sub(r"\bI\b", built, src), built, declared)
+        two = f"(interface {declared} {attributes}) " + re.sub(r"\bI\b", declared, src)
+        assert one == self.result(two, built, declared)
+        assert compiles == one[0].startswith("{")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(I p [1 2]) (real z p.x)",
+            "(I p const@[1 2])",
+            "(I|none p none)",
+            "(I p c)",
+            "(I p (if on c [1 2])) (real z p.y)",
+            "(I p [1 2]) (button b (jump p [3 4]))",
+            "(record r (I p c)) (real z r.p.x)",
+            "(let ((a 2)) (I p [a 0]))",
+            "(foreach i 2 (I @'p{i}' [i 0]))",
+            "(list[I] l {c q})",
+            "(type T I) (T p [1 2])",
+            "(var w shape (if on c g)) (bool z (is w I))",
+        ],
+    )
+    def test_positioned(self, src):
+        self.same(SHAPES + src, "positioned", "positive", "(real x) (real y)", "foreach" not in src)
+
+    @pytest.mark.parametrize("src", ["(I p)", "(I p 3)", "(I p g)", "(I p c) (real z p.r)"])
+    def test_an_error_with_positioned(self, src):
+        self.same(SHAPES + src, "positioned", "positive", "(real x) (real y)", False)
+
+    @pytest.mark.parametrize(
+        ("src", "compiles"),
+        [
+            ("(scene s (I p [1 2]) (circle d (x p.x)))", True),
+            ("(scene s (group h (I p [1 2])))", False),
+            ("(motif m ((I p [1 2])) (circle a (x p.x))) (scene s (m d))", True),
+            ("(motif m () (I p [1 2]) (circle a (x p.x))) (scene s (m d))", False),
+        ],
+    )
+    def test_positioned_in_a_body(self, src, compiles):
+        self.same(src, "positioned", "positive", "(real x) (real y)", compiles)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(I m (jump k 1)) (real z m.duration)",
+            "(var m I (jump k 1))",
+            "(movement&I m (jump k 1)) (button b m)",
+            "(movement&I m (in-order (jump k 1) (jump k 2))) (button b m)",
+            "(func f ((I m)) m.duration) (real z (f (jump k 1)))",
+            "(bool z (is (jump k 1) I))",
+            "(bool z (is (move k (to 1) (duration 2)) I))",
+        ],
+    )
+    def test_zero_duration(self, src):
+        listed = "(real duration (one-of 0))"
+        self.same("(real k 0) " + src, "zero-duration", "zero-seconds", listed, True)
+
+    @pytest.mark.parametrize(
+        "src", ["(I m)", "(I m (move k (to 1) (duration 2)))", "(movement-group&I m (jump k 1))"]
+    )
+    def test_an_error_with_zero_duration(self, src):
+        listed = "(real duration (one-of 0))"
+        self.same("(real k 0) " + src, "zero-duration", "zero-seconds", listed, False)
+
+    def test_an_interface_that_lists_other_durations(self):
+        src = "(interface short (real duration (<= 1))) (real k 0) (short m (move k (to 1) {}))"
+        accepted(src.format("(duration 0.5)"))
+        compile_error(src.format("(duration 2)"))

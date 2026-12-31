@@ -47,6 +47,7 @@ from mathterpiece.middle.prove import (
     _split,
     _strip,
     _substituted,
+    _value_in,
     _value_is,
     _verdict,
     _walk_nodes,
@@ -2378,8 +2379,8 @@ class _Lowerer:
         label = _label(node)
         if label == "let" and len(node.items) == 3:
             return self.movement(_let_body(node), env, of)
-        if label in ("move", "with-lag") and self.takes_no_time(node):
-            of = (*of, "zero-duration")
+        if label in ("move", "with-lag"):
+            of = (*of, *self.interfaces_of_duration(node))
         if label == "move":
             return ("move", {**self.move_parts(node, env), "of": of})
         if label == "with-lag":
@@ -2431,11 +2432,17 @@ class _Lowerer:
             return e.args[0]
         return ("none",) if e.known and e.value is None else ("expr", e)
 
-    def takes_no_time(self, node: Form) -> bool:
-        """Whether a movement is known to last 0 seconds, as the interface zero-duration lists
-        (Rule interfaces)."""
+    def interfaces_of_duration(self, node: Form) -> list[str]:
+        """The interfaces that list only a duration, as zero-duration does, and that the duration of
+        a movement meets (Rule interfaces)."""
         v = self.known_or_not(node)
-        return isinstance(v, tuple) and v[:1] == ("movement",) and v[1] == 0
+        if not isinstance(v, tuple) or v[:1] != ("movement",) or v[1] is None:
+            return []
+        return [
+            _interface_name(k)
+            for k, listed in self.prover.interfaces.items()
+            if listed.keys() == {"duration"} and _value_in(v[1], listed["duration"])
+        ]
 
     def only_branch(self, node: Form) -> Node | None:
         """The branch of an if that runs, when the prove step found that the other never does. It
