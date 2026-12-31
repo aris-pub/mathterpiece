@@ -44,6 +44,7 @@ from mathterpiece.nodes import (
     RatioLit,
     RealLit,
     StrLit,
+    plain_variant,
 )
 
 # The attributes of a group itself, which its members may read, and its own named arguments.
@@ -768,7 +769,7 @@ class _Writers:
         defaults = defaults or {}
         if _label(node) in ("motif", "variant") and len(node.items) > 2:
             if isinstance(node.items[1], Def):
-                self.templates[node.items[1].decl] = node
+                self.templates[node.items[1].decl] = plain_variant(node)[0]
             for prm in node.items[2].items:
                 self.params.add(prm.decl if isinstance(prm, Def) else prm.items[1].decl)
         if _label(node) == "motif" and len(node.items) > 3:

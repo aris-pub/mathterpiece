@@ -6,6 +6,8 @@ a JavaScript runtime draws it on any web page.
 
 - The [quickstart](quickstart.md) has every step from installing mtp to a figure on your own page.
 - The [examples](examples.md) are ten short figures, each with its source, to copy and change.
+- The [forms](forms/index.md) have a page each, with small examples.
+- [Figures that run by themselves](loops.md) shows how to write a simulation or a small game.
 - The [specification](https://spec.mtp-lang.org) has every form and every rule of the language.
 
 ```{toctree}
@@ -14,5 +16,6 @@ a JavaScript runtime draws it on any web page.
 
 quickstart
 examples
+loops
 forms/index
 ```
