@@ -341,6 +341,102 @@ class TestMtpServe:
         finally:
             server.stop()
 
+    @staticmethod
+    def save(path, data: bytes) -> None:
+        """Saves by a rename, so that the thread that watches never reads a file half written."""
+        new = path.with_name("new")
+        new.write_bytes(data)
+        new.replace(path)
+
+    @staticmethod
+    def after(url: str, version: int) -> str:
+        """The page of the first build after the one with this number."""
+        end = time.monotonic() + 30
+        while int(_get(f"{url}/version")) == version and time.monotonic() < end:
+            time.sleep(0.02)
+        assert int(_get(f"{url}/version")) == version + 1
+        return _get(url)
+
+    def test_a_save_that_is_not_utf8_shows_the_line_of_compile_and_goes_on(self, figure, capsys):
+        from mathterpiece.serve import Server
+
+        server = Server(figure, port=0)
+        server.start()
+        try:
+            url = f"http://127.0.0.1:{server.port}"
+            self.save(figure, b"(real k 1) ; \xff\n")
+            page = self.after(url, 1)
+            assert capsys.readouterr().err == ""
+            assert run("compile", str(figure)) == 1
+            line = capsys.readouterr().err.strip()
+            assert line == f"{figure}: cannot be read: it is not UTF-8 text"
+            assert f">{line}</pre>" in page
+            self.save(figure, FIGURE.encode())
+            assert '"name":"v"' in self.after(url, 2)
+        finally:
+            server.stop()
+
+    @NOT_ROOT
+    def test_a_source_that_can_no_longer_be_read_shows_the_line_of_compile(self, figure, capsys):
+        from mathterpiece.serve import Server
+
+        server = Server(figure, port=0)
+        server.http.server_close()
+        figure.chmod(0)
+        server.check()
+        assert f">{figure}: cannot be read: Permission denied</pre>" in server.html
+        assert capsys.readouterr().err == ""
+
+    @pytest.mark.parametrize(
+        "error", [KeyError("x"), RecursionError("x"), FileNotFoundError(2, "No such file", "x")]
+    )
+    def test_a_crash_of_the_compiler_prints_one_traceback_and_goes_on(
+        self, figure, error, monkeypatch, capsys
+    ):
+        from mathterpiece import build
+        from mathterpiece.serve import Server
+
+        def broken(*args):
+            raise error
+
+        works = build.compile_model
+        server = Server(figure, port=0)
+        server.start()
+        try:
+            url = f"http://127.0.0.1:{server.port}"
+            monkeypatch.setattr(build, "compile_model", broken)
+            self.save(figure, f"{FIGURE}; saved\n".encode())
+            page = self.after(url, 1)
+            server.check()
+            server.check()
+            printed = capsys.readouterr().err
+            assert printed.count("Traceback (most recent call last)") == 1
+            assert printed.splitlines()[-1].startswith(type(error).__name__)
+            assert "dot.mtp: the compiler stopped with an error of its own" in page
+            monkeypatch.setattr(build, "compile_model", works)
+            self.save(figure, FIGURE.encode())
+            assert '"name":"v"' in self.after(url, 2)
+        finally:
+            server.stop()
+
+    def test_a_crash_in_the_first_build(self, figure, monkeypatch, capsys):
+        from mathterpiece import build
+        from mathterpiece.serve import Server
+
+        def broken(*args):
+            raise KeyError("x")
+
+        works = build.compile_model
+        monkeypatch.setattr(build, "compile_model", broken)
+        server = Server(figure, port=0)
+        server.http.server_close()
+        assert "the compiler stopped with an error of its own" in server.html
+        assert capsys.readouterr().err.count("Traceback (most recent call last)") == 1
+        monkeypatch.setattr(build, "compile_model", works)
+        figure.write_text(f"{FIGURE}; saved\n")
+        server.check()
+        assert '"name":"v"' in server.html
+
     def test_each_script_is_built_once_for_each_build(self, figure, monkeypatch):
         from mathterpiece import build
         from mathterpiece.serve import Server

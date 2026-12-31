@@ -158,7 +158,10 @@ def build_with_page(
 ) -> tuple[Path, tuple[str, str, str, str, list[str]]]:
     """Does what build does, and gives the folder and the arguments with which page made its
     page."""
-    src = path.read_text(encoding="utf-8")
+    try:
+        src = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise FileError(path, "read", e) from e
     mtpc = compiled(src, path, looked)
     js = runtime()
     inv = inventory_script()
