@@ -20,6 +20,7 @@ Functions on points, segments and circles. The file is part of the standard libr
 | Call | Value |
 |---|---|
 | `(midpoint a b)` | the point halfway between two points |
+| `(rotated p a)`, `(rotated p a center)` | p turned counterclockwise by a degrees, around `[0 0]` or around another point |
 | `(dot a b)`, `(cross a b)` | the dot product and the cross product of two points |
 | `(normalized p)` | the point in the direction of p at distance 1 |
 | `(line-meet a b)` | where two lines meet, and `none` when they are parallel |

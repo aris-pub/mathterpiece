@@ -391,6 +391,11 @@ The file `geometry` holds exactly these declarations:
   doc@'The point halfway between a and b.'
   (* (+ a b) 0.5))
 
+(func rotated ((point p) (real a) (point center [0 0]))
+  doc@'p turned counterclockwise by a degrees around the point center.'
+  (let ((d (- p center)))
+    (+ center [(- (* d.x (cosd a)) (* d.y (sind a))) (+ (* d.x (sind a)) (* d.y (cosd a)))])))
+
 (func line-meet ((segment a) (segment b))
   doc@'Where the lines through a and b meet, and none when they are parallel.'
   (let ((r (- a.to a.from))

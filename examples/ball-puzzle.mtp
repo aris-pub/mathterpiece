@@ -4,6 +4,7 @@
 ; the holes filled: all 55 is a solution, since the pieces have 55 balls between them.
 
 (import house paper ink soft)
+(import geometry rotated)
 
 (color board-wood (light-dark #'#e8dcc4' #'#4a4235'))
 (color hole (light-dark #'#cbbd9f' #'#2f2a22'))
@@ -39,12 +40,7 @@
 ; An offset turned by a piece's orientation: 0 to 3 quarter turns, and 4 to 7 the same after
 ; flipping it over.
 (func[point] turned ((point c) (int o))
-  (let ((f (if (>= o 4) [(- c.x) c.y] c))
-        (k (mod o 4)))
-    (cond ((= k 0) f)
-          ((= k 1) [(- f.y) f.x])
-          ((= k 2) [(- f.x) (- f.y)])
-          (else [f.y (- f.x)]))))
+  (rotated (if (>= o 4) [(- c.x) c.y] c) (* 90 (mod o 4))))
 
 (motif piece ((list[point] cells {}) ((int (>= 0) (<= 5)) size 5) ((int (>= 0) (<= 7)) orient 0)
               (color paint))
