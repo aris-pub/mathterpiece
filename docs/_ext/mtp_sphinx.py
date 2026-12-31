@@ -9,9 +9,9 @@
 - The directive `mtp-grammar` shows one section of the grammar, docs/spec/mtp.lark, as a list of
   productions in which each name links to its definition. tests/test_grammar.py checks the same
   file against the parser.
-- The directives `mtp-signature` and `mtp-arguments` make the page of a form in the docs, such as
-  circle: its signature, and a table of every argument that it takes. Both read the signature from the
-  spec, so the types and the defaults of the docs are those of the spec.
+- The directives `mtp-signature`, `mtp-arguments` and `mtp-functions` make the pages of the forms in
+  the docs: the signature of a form, a table of its arguments, and a table of functions. They read
+  the signatures from the spec, so the types and the defaults of the docs are those of the spec.
 - The directive `diagram` shows one SVG file as a numbered figure with a caption and a label, so
   that {numref}`label` cites it, and a link to the label opens the page at the figure.
 - A link to a term of the glossary shows the term and its definition in a box as soon as the mouse
@@ -557,6 +557,16 @@ def depart_example(self, node):
 SPEC = Path(__file__).parent.parent / "spec"
 # What (like positioned) stands for, in the words of the rule shape-signatures.
 POSITIONED = "(x:real 0) (y:real 0)"
+# The arguments that many forms share are described once, on the page of the form in this table (the
+# author, 2026-12-31): those of (like control) on the page of control, and so on.
+SHARED = {
+    "shape": "shape",
+    "headed": "shape",
+    "control": "control",
+    "listener": "listener",
+    "view-listener": "listener",
+    "group": "group",
+}
 
 
 def _closing(text: str, start: int) -> int:
@@ -572,44 +582,65 @@ def _closing(text: str, start: int) -> int:
     raise ValueError(f"no closing parenthesis: {text[start : start + 60]}")
 
 
-def spec_signatures() -> dict[str, str]:
-    """The signature of each head, as the mtp-sig blocks of the spec have it. Those of the Overview only
+def spec_signatures() -> dict[str, list[str]]:
+    """The signatures of each head, as the mtp-sig blocks of the spec have them. Those of the Overview only
     explain how a signature is read, so they are left out."""
-    found = {}
+    found: dict[str, list[str]] = {}
     for page in sorted(SPEC.glob("*.md")):
         if page.name == "overview.md":
             continue
         for block in re.findall(r"^```mtp-sig\n(.*?)^```", page.read_text(encoding="utf-8"), re.S | re.M):
-            for m in re.finditer(r"^\(([a-z][\w-]*)", block, re.M):
-                found.setdefault(m[1], block[m.start() : _closing(block, m.start()) + 1])
+            for m in re.finditer(r"^\(([a-z][\w?-]*)", block, re.M):
+                end = _closing(block, m.start()) + 1
+                result = re.match(r":\S+", block[end:])
+                found.setdefault(m[1], []).append(block[m.start() : end + (result.end() if result else 0)])
     assert POSITIONED in (SPEC / "scene.md").read_text(encoding="utf-8")
-    found["positioned"] = f"(positioned {POSITIONED})"
+    found["positioned"] = [f"(positioned {POSITIONED})"]
     return found
 
 
-def spec_arguments(head: str, but: tuple[str, ...] = ()) -> dict[str, tuple[str, str]]:
-    """The named arguments of a head, each with its type and its default as the spec writes them: its own
-    first, and then those of each (like …) of its signature, in order, but for the ones in but."""
-    own, likes = {}, []
-    text = spec_signatures()[head]
-    i = 1
-    while (i := text.find("(", i)) >= 0:
-        end = _closing(text, i)
-        item = text[i + 1 : end]
-        if like := re.fullmatch(r"like ([\w-]+)", item):
+def _signature_items(text: str) -> list[str]:
+    """The items of a signature after its head, each as it is written, with its parentheses."""
+    text = text[: _closing(text, 0)]
+    i, items = text.index("(") + 1, []
+    while i < len(text):
+        if text[i].isspace():
+            i += 1
+            continue
+        start = i
+        while i < len(text) and not text[i].isspace():
+            i = _closing(text, i) + 1 if text[i] == "(" else i + 1
+        items.append(text[start:i])
+    return items[1:]
+
+
+def spec_arguments(head: str, but: tuple[str, ...] = ()) -> dict[str, tuple[str, str | None]]:
+    """The arguments of a head, each with its type and its default as the spec writes them: its positional
+    arguments and its body in capitals, its named arguments, and then those of each (like X) of its
+    signature, in order, but for each X in but. A default of None is no default, and an empty type is one
+    that a table does not show, since it lists every kind of item of a body."""
+    own: dict[str, tuple[str, str | None]] = {}
+    likes = []
+    for item in _signature_items(spec_signatures()[head][0]):
+        if like := re.fullmatch(r"\(like ([\w-]+)\)", item):
             likes.append(like[1])
-        elif named := re.match(r"([a-z][\w-]*):", item):
-            rest = item[named.end() :]
-            cut = _closing(rest, 0) + 1 if rest.startswith("(") else len(rest.split(" ", 1)[0])
-            own[named[1]] = (rest[:cut], rest[cut:].strip())
-        elif item.startswith("dash "):
+        elif item.startswith("(dash "):
             # (dash LENGTHS OFFSET) sets two attributes. With no dash, dash is {} (rule shape-attributes).
             own["dash"] = (re.search(r"LENGTHS:(\S+)", item)[1], "{}")
-        i = end
+        elif named := re.match(r"\(([a-z][\w-]*):", item):
+            rest = item[named.end() : -1]
+            cut = _closing(rest, 0) + 1 if rest.startswith("(") else len(rest.split(" ", 1)[0])
+            own[named[1]] = (rest[:cut], rest[cut:].strip() or None)
+        elif named := re.match(r"\(([a-z][\w-]*) (.*)\)$", item, re.S):
+            own[named[1]] = (named[2] if ":(" not in named[2] else "", None)
+        elif positional := re.match(r"([A-Z]+):(.*)$", item, re.S):
+            kind = positional[2]
+            own[positional[1]] = ("" if kind[-1] in "*+" else kind.rstrip("?"), "none" if kind.endswith("?") else None)
+        elif item.isupper() and item not in ("NAME", "N", "PARAMS"):
+            own[item] = ("", None)
     for like in likes:
-        if like in but:
-            continue
-        own.update({k: v for k, v in spec_arguments(like).items() if k not in own})
+        if like not in but:
+            own.update({k: v for k, v in spec_arguments(like).items() if k not in own})
     return own
 
 
@@ -622,10 +653,31 @@ class MtpSignature(SphinxDirective):
     def run(self):
         for page in SPEC.glob("*.md"):
             self.env.note_dependency(str(page))
-        text = spec_signatures()[self.arguments[0]]
+        text = "\n\n".join(spec_signatures()[self.arguments[0]])
         # One argument or group of arguments to a line (the author, 2026-11-23).
         text = re.sub(r" (\(like [\w-]+\))", r"\n  \1", text)
+        # The kinds of the items in a long body, one after another, wrap onto lines of their own.
+        text = re.sub(r"\S*:\([^()]{90,}\)[*+]", lambda m: re.sub(r"((?:[^|]*\|){5})", r"\1\n    ", m[0]), text)
         return [nodes.literal_block(text, text, language="mtp-sig")]
+
+
+def _table(classes: list[str], titles: tuple[str, ...], widths: tuple[int, ...], rows: list[list[nodes.Node]]) -> nodes.table:
+    table = nodes.table(classes=classes)
+    group = nodes.tgroup(cols=len(titles))
+    table += group
+    group += [nodes.colspec(colwidth=w) for w in widths]
+    head = nodes.row()
+    for title in titles:
+        head += nodes.entry("", nodes.paragraph("", title))
+    group += nodes.thead("", head)
+    body = nodes.tbody()
+    group += body
+    for cells in rows:
+        row = nodes.row()
+        for cell in cells:
+            row += nodes.entry("", cell)
+        body += row
+    return table
 
 
 class MtpArguments(SphinxDirective):
@@ -636,11 +688,10 @@ class MtpArguments(SphinxDirective):
     gives only the names and what they do. Names on one line must have the same type and default. An argument
     of the spec that the page leaves out, or a name that the spec does not have, fails the build.
 
-    The arguments that a shape has from (like shape) and (like headed) are described once, on the page of
-    shape (the author, 2026-12-31). The page of the shape names them under its table, each as a link to its
-    row there. The docstring is described there too."""
-
-    SHARED = ("shape", "headed")
+    The arguments that many forms share (SHARED) are described once. The page of a form names them under its
+    table, each as a link to its row on the page that describes it. So it does with an argument that the page
+    leaves out and that has a row on the page of shape, such as rotate on a group. The docstring is described
+    on the page of shape too."""
 
     required_arguments = 1
     has_content = True
@@ -649,7 +700,7 @@ class MtpArguments(SphinxDirective):
         for page in SPEC.glob("*.md"):
             self.env.note_dependency(str(page))
         head = self.arguments[0]
-        arguments = spec_arguments(head, self.SHARED)
+        arguments = spec_arguments(head, tuple(SHARED))
         arguments.pop("doc", None)
         rows, seen = [], []
         for line in self.content:
@@ -658,72 +709,119 @@ class MtpArguments(SphinxDirective):
             names, what = line.split(": ", 1)
             names = names.split(", ")
             if unknown := [n for n in names if n not in arguments]:
-                raise self.error(f"the spec has no argument {', '.join(unknown)} of {self.arguments[0]}")
+                raise self.error(f"the spec has no argument {', '.join(unknown)} of {head}")
             kinds = {arguments[n] for n in names}
             if len(kinds) != 1:
                 raise self.error(f"{', '.join(names)} differ in their type or default")
             seen += names
-            rows.append((names, *kinds.pop(), what))
-        if missing := [n for n in arguments if n not in seen]:
+            rows.append(self.row(names, *kinds.pop(), what))
+        left = [n for n in arguments if n not in seen]
+        shape = [] if head == "shape" else [n for n in left if n in spec_arguments("shape")]
+        if missing := [n for n in left if n not in shape]:
             raise self.error(f"no line for the arguments {', '.join(missing)}")
+        table = [_table(["mtp-arguments"], ("Name", "Type", "Default", "What it does"), (18, 24, 18, 40), rows)] if rows else []
+        return [*table, *self.shared(head, shape)]
 
-        table = nodes.table(classes=["mtp-arguments"])
-        group = nodes.tgroup(cols=4)
-        table += group
-        group += [nodes.colspec(colwidth=w) for w in (18, 24, 18, 40)]
-        titles = nodes.row()
-        for title in ("Name", "Type", "Default", "What it does"):
-            titles += nodes.entry("", nodes.paragraph("", title))
-        group += nodes.thead("", titles)
-        body = nodes.tbody()
-        group += body
-        for names, kind, value, what in rows:
-            first = nodes.paragraph()
-            for k, n in enumerate(names):
-                first += [nodes.Text(", ")] if k else []
-                first += nodes.literal("", n, ids=[f"argument-{n}"])
-            typed, default_ = _signature_code(kind, value)
-            text = nodes.paragraph()
-            found, messages = self.parse_inline(what, lineno=self.lineno)
-            text += found
-            text += messages
-            row = nodes.row()
-            for cell in (first, nodes.paragraph("", "", typed), nodes.paragraph("", "", default_), text):
-                row += nodes.entry("", cell)
-            body += row
-        return [table, *self.shared(head)]
+    def row(self, names: list[str], kind: str, value: str | None, what: str) -> list[nodes.Node]:
+        first = nodes.paragraph()
+        for k, n in enumerate(names):
+            first += [nodes.Text(", ")] if k else []
+            first += nodes.literal("", n, ids=[f"argument-{n}"])
+        typed, default_ = _signature_code(kind, value or "")
+        text = nodes.paragraph()
+        found, messages = self.parse_inline(what, lineno=self.lineno)
+        text += found
+        text += messages
+        return [
+            first,
+            nodes.paragraph("", "", typed) if kind else nodes.paragraph(),
+            nodes.paragraph("", "", default_) if value is not None else nodes.paragraph(),
+            text,
+        ]
 
-    def shared(self, head: str) -> list[nodes.Node]:
-        likes = re.findall(r"\(like ([\w-]+)\)", spec_signatures()[head])
-        names = [n for like in self.SHARED if like in likes for n in spec_arguments(like)]
-        if not names:
-            return []
+    def shared(self, head: str, shape: list[str]) -> list[nodes.Node]:
+        likes = re.findall(r"\(like ([\w-]+)\)", spec_signatures()[head][0])
         article = "An" if head[0] in "aeiou" else "A"
-        heads = ", and those of its heads" if "headed" in likes else ""
-        said, _ = self.parse_inline(f"{article} {head} also takes every argument of {{doc}}`shape`{heads}:", lineno=self.lineno)
+        out = []
+        links = [("shape", n) for n in shape]
+        if links:
+            out += self.links(f"{article} `{head}` also takes these arguments of {{doc}}`shape`, which place it:", links)
+        pages = {}
+        for like in likes:
+            if like in SHARED:
+                names = [n for n in spec_arguments(like) if n not in ("doc", *spec_arguments(head, tuple(SHARED)))]
+                pages.setdefault(SHARED[like], []).extend(names)
+        for page, names in pages.items():
+            heads = ", and those of its heads" if "headed" in likes and page == "shape" else ""
+            # The page of group has no row for those that place a shape, such as rotate, and links to shape.
+            text = Path(self.env.doc2path(f"forms/{page}")).read_text(encoding="utf-8") if page == "group" else ""
+            rows = re.findall(r"^([a-zA-Z, -]+): ", text, re.M) if text else []
+            described = {n for row in rows for n in row.split(", ")}
+            targets = [("shape" if text and n not in described else page, n) for n in names]
+            out += self.links(f"{article} `{head}` also takes every argument of {{doc}}`{page}`{heads}:", targets)
+        return out
+
+    def links(self, sentence: str, targets: list[tuple[str, str]]) -> list[nodes.Node]:
+        said, _ = self.parse_inline(sentence, lineno=self.lineno)
         links = nodes.paragraph(classes=["mtp-shared-arguments"])
-        for n in names:
-            links += nodes.reference(n, n, refuri=f"shape.html#argument-{n}", internal=True)
+        for page, n in targets:
+            links += nodes.reference(n, n, refuri=f"{page}.html#argument-{n}", internal=True)
             links += nodes.Text(" ")
         return [nodes.paragraph("", "", *said), links]
 
 
+class MtpFunctions(SphinxDirective):
+    """```{mtp-functions}
+    dist: The distance from P to Q.
+    ``` makes a table of functions: every signature of each, taken from the spec, and what its value is."""
+
+    has_content = True
+
+    def run(self):
+        for page in SPEC.glob("*.md"):
+            self.env.note_dependency(str(page))
+        signatures, rows = spec_signatures(), []
+        for line in self.content:
+            if not line.strip():
+                continue
+            name, what = line.split(": ", 1)
+            if name not in signatures:
+                raise self.error(f"the spec has no signature of {name}")
+            calls = nodes.paragraph()
+            for text in signatures[name]:
+                text = text.replace("(like box-point)", "S:shape GAP:real?0")
+                code = _highlighted(re.sub(r"\s+", " ", text))
+                code["ids"] = [] if len(calls) else [f"function-{name.rstrip('?')}"]
+                calls += code
+                calls += nodes.Text(" ")
+            text = nodes.paragraph()
+            found, messages = self.parse_inline(what, lineno=self.lineno)
+            text += found
+            text += messages
+            rows.append([calls, text])
+        return [_table(["mtp-functions"], ("Call", "Value"), (55, 45), rows)]
+
+
+def _highlighted(text: str, start: int = 0, end: int | None = None) -> nodes.literal:
+    """Part of a signature as inline code, highlighted as it is inside the whole."""
+    code = nodes.literal(classes=["highlight", "mtp-inline", "mtp-sig-inline"])
+    for at, token, part in MtpSigLexer(ensurenl=False).get_tokens_unprocessed(text):
+        if start <= at < (len(text) if end is None else end):
+            while token not in STANDARD_TYPES:
+                token = token.parent
+            short = STANDARD_TYPES[token]
+            code += nodes.inline(part, part, classes=[short]) if short else nodes.Text(part)
+    return code
+
+
 def _signature_code(kind: str, value: str) -> tuple[nodes.literal, nodes.literal]:
     """A type and a default as inline code, highlighted as they are inside a signature."""
+    if re.match(r"[A-Z]+:", kind):
+        return _highlighted(f" {kind}"), nodes.literal()
     # The space keeps the lexer from reading a as the head of a form, which starts a line.
-    tokens = list(MtpSigLexer(ensurenl=False).get_tokens_unprocessed(f" (a:{kind} {value})"))
-    start, middle, end = len(" (a:"), len(f" (a:{kind}"), len(f" (a:{kind} {value}")
-    parts = []
-    for lo, hi in ((start, middle), (middle + 1, end)):
-        code = nodes.literal(classes=["highlight", "mtp-inline", "mtp-sig-inline"])
-        for at, token, text in tokens:
-            if lo <= at < hi:
-                while token not in STANDARD_TYPES:
-                    token = token.parent
-                short = STANDARD_TYPES[token]
-                code += nodes.inline(text, text, classes=[short]) if short else nodes.Text(text)
-        parts.append(code)
-    return parts[0], parts[1]
+    text = f" (a:{kind} {value})"
+    middle = len(f" (a:{kind}")
+    return _highlighted(text, len(" (a:"), middle), _highlighted(text, middle + 1, len(text) - 1)
 
 
 def _readable_json(value, indent: str = "") -> str:
@@ -983,6 +1081,7 @@ def setup(app: Sphinx):
     app.add_directive("mtp-grammar", MtpGrammar)
     app.add_directive("mtp-signature", MtpSignature)
     app.add_directive("mtp-arguments", MtpArguments)
+    app.add_directive("mtp-functions", MtpFunctions)
     app.add_directive("mtpc-of", MtpcOf)
     app.add_js_file("mathterpiece.js", type="module")
     app.add_js_file("mtp-terms.js", defer="defer")
