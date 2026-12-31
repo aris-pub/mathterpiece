@@ -62,7 +62,21 @@ table.mtp-arguments :is(th, td) {
 table.mtp-arguments td p {
   margin: 0;
 }
-/* The arguments that a shape shares with every other shape, each a link to its row on the page of shape. */
+/* A table of functions: every signature of a function on a line of its own. */
+table.mtp-functions :is(th, td) {
+  padding-left: 0;
+}
+table.mtp-functions td p {
+  margin: 0;
+}
+html[data-theme] .bd-content table.mtp-functions td:first-child code {
+  display: block;
+  font-weight: 400;
+}
+table.mtp-functions code[id] {
+  scroll-margin-top: 7rem;
+}
+/* The arguments that a form shares with others, each a link to its row on the page that describes it. */
 .mtp-shared-arguments {
   display: flex;
   flex-wrap: wrap;
@@ -115,5 +129,24 @@ table.mtp-arguments code[id] {
   }
   table.mtp-arguments td:last-child {
     flex-basis: 100%;
+  }
+  /* And so is each function: its signatures, and below them its value. */
+  table.mtp-functions,
+  table.mtp-functions :is(tbody, tr, td) {
+    display: block;
+  }
+  table.mtp-functions :is(colgroup, thead) {
+    display: none;
+  }
+  table.mtp-functions tr {
+    padding: 8px 0;
+    border-top: 1px solid var(--pst-color-border);
+  }
+  .bd-content table.table.mtp-functions td {
+    border: 0;
+    padding: 0;
+  }
+  html[data-theme] .bd-content table.mtp-functions td:first-child code {
+    white-space: normal;
   }
 }
