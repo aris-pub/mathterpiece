@@ -3350,7 +3350,8 @@ class _Lowerer:
                 if self.prover.type_of_node(node) == new.UNKNOWN and fn.decl in self.recursive:
                     # A let around the call wrote values into its arguments, which made a new node.
                     t = f.result
-                return Expr("call", t, (self.repeats.call(node, fn.decl, fid, parts, env), *parts))
+                entry, more = self.repeats.call(node, fn.decl, fid, parts, env)
+                return Expr("call", t, (entry, *parts, *more))
         f = self.expr(fn, env)
         taken = getattr(new.without_none(self.prover.type_of_node(fn)), "params", None) or ()
         parts = [
@@ -3707,7 +3708,9 @@ class _Lowerer:
         self.model.functions.append(f)
         if reads_own:
             # Each call of it is replaced by its body, so its value has none.
-            self.repeats.placed[fid] = (keys, body_node, env, dict(self.values))
+            reads = self.repeats.reads_outside(body)
+            reads = {name: t for name, t in reads.items() if name not in {p.name for p in params}}
+            self.repeats.placed[fid] = (keys, body_node, env, dict(self.values), reads)
             f.body = _lit(old.NONE, None)
         own = {p.name for p in params}
         captured = tuple(sorted(_locals(body) - own))

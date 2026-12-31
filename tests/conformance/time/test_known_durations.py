@@ -244,3 +244,16 @@ class TestAFunctionThatCallsItselfInABranch:
     @rule("call-depth-proof")
     def test_the_depth_is_proved_though_the_duration_is_known(self):
         compile_error(button("(f m)", self.F + "(int m 2) "))
+
+    @rule("movement-duration", "mtpc-calls")
+    def test_a_function_that_may_evaluate_to_none(self):
+        # Whether the call lasts 0 seconds depends on the number of its steps.
+        for last, more in (
+            ("none", "(in-order (move k (to i) (duration 1)) (f (- i 1)))"),
+            ("(move k (to i) (duration 1))", "(if (= i 1) none (f (- i 1)))"),
+        ):
+            before = FREE + f"(func[movement|none] f ((int i)) (if (<= i 0) {last} {more})) "
+            source = button("(in-order (f n) (move j (to 1)))", before)
+            accepted(source)
+            call = effect(mtpc(source))[2]["members"][0]
+            assert call[0] == "call" and call[2] == 0

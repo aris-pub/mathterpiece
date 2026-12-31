@@ -4,7 +4,7 @@ which it is called (Rule mtpc-functions)."""
 
 from mathterpiece.middle import copies as made_copies
 
-from ._shared import accepted, compile_error, moves, mtpc, obj, pytest, rule, target
+from ._shared import accepted, compile_error, moves, mtpc, obj, pytest, rule, target, value
 
 BEFORE = (
     "(real k 0) (real j 0) (bool on true) (int n 3 (>= 0) (<= 9)) (scene s (circle c) (circle d)"
@@ -421,10 +421,9 @@ class TestAFunctionThatIsNotKnown:
         compile_error(button(f"({run} (if on h g2) c)", self.H + self.G + self.AROUND))
 
     def test_a_function_that_reads_a_parameter_of_a_copy(self):
-        # The body of run has no name for the i of go.
         place = "(fn ((circle y)) (move y.r (to i)))"
         go = "(func[movement] go ((int i)) (if (<= i 0) ({} c) (go (- i 1))))\n"
-        compile_error(button("(go n)", self.AROUND + go.format(f"run 1 {place}")))
+        accepted(button("(go n)", self.AROUND + go.format(f"run 1 {place}")))
         accepted(button("(go n)", self.AROUND + go.format(f"once {place}")))
 
 
@@ -479,3 +478,188 @@ class TestTheNumberOfCopies:
         monkeypatch.setattr(made_copies, "RANGE_ITEMS", 50)
         compile_error(button("(f n 2)", function(TIME, last, more)))
         accepted(button("(f n 2)", LASTS))
+
+
+HALVES = function(TIME, "(move k (to 2) (duration t))", "(f (- i 1) (/ t 2))")
+
+
+@rule("known-durations", "mtpc-functions", "check-bodies-once")
+class TestATimeThatChangesAtEachStep:
+    """The number of steps is known when compiling, so each time is too."""
+
+    def test_the_time_of_the_last_step(self):
+        d = mtpc(button("(f 3 2)", HALVES))
+        assert copies(d) == [([], [], [1]), ([], [], [2]), ([], [], [3]), (["k"], [0.25], [])]
+        assert obj(d, "b")["effect"][2] == 0
+
+    @rule("movement-duration")
+    @pytest.mark.parametrize("steps, lasts", [(0, 2), (1, 1), (3, 0.25)])
+    def test_the_duration_of_the_call(self, steps, lasts):
+        source = button(f"(f {steps} 2)", HALVES)
+        accepted(source)
+        assert value(f"{source} (real sum (. (f {steps} 2) 'duration'))", "sum") == lasts
+
+    def test_a_number_of_steps_known_only_while_drawing(self):
+        compile_error(button("(f n 2)", HALVES))
+        compile_error(button("(in-order (f 3 2) (f n 2))", HALVES))
+        compile_error(button("(f 3 (max 0 j))", HALVES))
+        accepted(button("(f n 0)", HALVES))
+
+    def test_steps_one_after_another(self):
+        more = "(in-order (move j (to i) (duration t)) (f (- i 1) (/ t 2)))"
+        d = mtpc(button("(f 2 2)", HALVES.replace("(f (- i 1) (/ t 2))", more)))
+        assert copies(d) == [(["j"], [2], [1]), (["j"], [1], [2]), (["k"], [0.5], [])]
+
+    def test_a_time_that_does_not_change_and_a_longer_movement(self):
+        more = "(in-order (move j (to i) (duration t)) (f (- i 1) t))"
+        f = HALVES.replace("(f (- i 1) (/ t 2))", more)
+        d = mtpc(button("(f 2 2)", f))
+        assert [x[:2] for x in copies(d)] == [(["j"], [2]), (["j"], [2]), (["k"], [2])]
+        assert value(button("(f 2 2)", f) + "(real sum (. (f 2 2) 'duration'))", "sum") == 6
+        compile_error(button("(f n 2)", f))
+
+    @pytest.mark.parametrize(
+        "param, last, change, member, value",
+        [
+            (TIME, "(move k (to 1) (lag t))", "(/ t 2)", "lag", 0.5),
+            (TIME, "(with-lag (lag t) (move k (to 1)))", "(/ t 2)", "lag", 0.5),
+            (
+                "((int (>= 1)) t)",
+                "(with-lag (rounds t) (move k (to 1) (duration 1)))",
+                "(+ t 1)",
+                "rounds",
+                4,
+            ),
+        ],
+    )
+    def test_a_lag_and_rounds(self, param, last, change, member, value):
+        f = function(param, last, f"(at-once (wait 1) (f (- i 1) {change}))")
+        *_, end = mtpc(button("(f 2 2)", f))["functions"]
+        assert end["body"][2][member] == value
+        compile_error(button("(f n 2)", f))
+
+    @pytest.mark.parametrize(
+        "use", ["(h 3)", "(o 3)", "(go 3)", "(at-once (foreach m {3} (f m 2)))"]
+    )
+    def test_the_places_of_a_call(self, use):
+        around = (
+            "(func[movement] h (((int (<= 9)) m)) (f m 2)) (animation o (((int (<= 9)) m)) (f m 2))"
+            " (func[movement] go ((int m)) (if (<= m 0) (f 3 2) (go (- m 1))))\n"
+        )
+        made = copies(mtpc(button(use, HALVES + around)))
+        assert [x[1] for x in made if x[0]] == [[0.25]]
+        compile_error(button(use.replace("3", "n"), HALVES + around)) if use != "(go 3)" else None
+
+    def test_two_calls(self):
+        d = mtpc(button("(in-order (f 1 2) (f 1 4) (f 1 2))", HALVES))
+        lasts = [x[1] for x in copies(d) if x[0]]
+        assert lasts == [[1], [2]]
+
+    @rule("movements-at-once")
+    def test_the_writes_of_each_step(self):
+        two = "(at-once (f 3 2) (in-order (wait {}) (move k (to 1))))"
+        accepted(button(two.format("0.25"), HALVES))
+        compile_error(button(two.format("0.2"), HALVES))
+
+    @rule("writable-targets")
+    def test_an_index_that_changes_at_each_step(self):
+        f = function("(list[circle] w) (int m)", "(move w[m].r (to 1))", "(f (- i 1) w (+ m 5))")
+        made = copies(mtpc(button("(f 1 {c d} -4)", f)))
+        assert [x[0] for x in made if x[0]] == [["d.r"]]
+
+
+@rule("mtpc-functions", "mtpc-calls")
+class TestAFunctionThatReadsAParameterOfACopy:
+    """An fn that reads a parameter of the function around it is passed from one function that calls
+    itself to another. The entry of the second has a parameter more, with the value of the first."""
+
+    RUN = (
+        "(func[movement] run ((int i) (func[circle movement] p) (circle x))"
+        " (if (<= i 0) (p x) (run (- i 1) p x)))\n"
+    )
+    GO = "(func[movement] go ((int m)) (if (<= m 0) {} (go (- m 1))))\n"
+
+    def entry(self, d: dict, name: str) -> dict:
+        return [f for f in d["functions"] if f["name"] == name and moves(f["body"])][0]
+
+    @pytest.mark.parametrize("steps", ["1", "n"])
+    def test_the_value_is_passed_on(self, steps):
+        go = self.GO.format(f"(run {steps} (fn ((circle y)) (move y.r (to m))) c)")
+        source = button("(go n)", self.RUN + go)
+        accepted(source)
+        d = mtpc(source)
+        run = self.entry(d, "run")
+        assert [p[0].split("#")[0] for p in run["params"]] == ["i", "p", "x", "m"]
+        (move,) = moves(run["body"])
+        assert target(d, move) == ("c", "r")
+        assert move["to"][2] == run["params"][3][0]
+        # The call of itself passes the value on too.
+        again = [c for c in found_calls(run["body"])]
+        assert [c[3][3][2] for c in again] == [run["params"][3][0]]
+
+    def test_two_values(self):
+        place = "(fn ((circle y)) (at-once (move y.r (to m)) (move y.x (to u))))"
+        go = self.GO.replace("((int m))", "((int m) (real u))").replace(
+            "(- m 1)", "(- m 1) (+ u m)"
+        )
+        source = button("(go n j)", self.RUN + go.format(f"(run 1 {place} c)"))
+        accepted(source)
+        params = self.entry(mtpc(source), "run")["params"]
+        assert sorted(p[0].split("#")[0] for p in params[3:]) == ["m", "u"]
+
+    def test_the_name_of_a_let(self):
+        place = "(fn ((circle y)) (move y.r (to u)))"
+        go = self.GO.format(f"(let ((u (+ m n))) (run 1 {place} c))")
+        source = button("(go n)", self.RUN + go)
+        accepted(source)
+        params = self.entry(mtpc(source), "run")["params"]
+        assert [p[0].split("#")[0] for p in params[3:]] == ["m"]
+
+    def test_a_function_that_wraps_the_one_that_it_is_given(self):
+        run = (
+            "(func[movement] run ((int i) (func[circle movement] p) (circle x))"
+            " (if (<= i 0) (p x) (run (- i 1)"
+            " (fn ((circle y)) (in-order (move k (to i)) (p y))) x)))\n"
+        )
+        source = button("(run 2 (fn ((circle y)) (move y.r (to 3))) c)", run)
+        accepted(source)
+        d = mtpc(source)
+        last = [f for f in d["functions"] if ["c.r"] == copies({**d, "functions": [f]})[0][0][-1:]]
+        reads = [m["to"] for m in moves(last[-1]["body"])]
+        names = [p[0] for p in last[-1]["params"]]
+        # Each step wrote its own i, and each has a name of its own.
+        written = [e[2] for e in reads if e[0] == "local"]
+        assert len(written) == len(set(written)) and set(written) <= set(names)
+
+    @rule("known-durations")
+    def test_a_time_that_reads_the_parameter(self):
+        place = "(fn ((circle y)) (move y.r (to 1) (duration (max 0 m))))"
+        go = self.GO.format(f"(run 1 {place} c)")
+        accepted(button("(go 2)", self.RUN + go))
+        compile_error(
+            button(
+                "(go n)",
+                self.RUN + go.replace("(<= m 0)", "(<= m 1)").replace("(- m 1)", "(- m 2)"),
+            )
+        )
+
+
+def found_calls(e) -> list:
+    """Each call of an entry of functions in an expression."""
+    if isinstance(e, dict):
+        return [c for x in e.values() for c in found_calls(x)]
+    if not isinstance(e, list):
+        return []
+    here = [e] if e[:1] == ["call"] and isinstance(e[2], int) else []
+    return here + [c for x in e for c in found_calls(x)]
+
+
+@rule("writable-targets")
+class TestAFunctionPassedToMap:
+    def test_a_function_that_calls_itself_is_as_any_other(self):
+        once = "(func[movement] h ((circle w)) {})"
+        source = "(list[movement] ms (map {{c d}} h)) (button b ms[0])"
+        for body in ("(move w.r (to 2))", "(if true (move w.r (to 2)) (h w))"):
+            compile_error(BEFORE + once.format(body) + source.format())
+        for body in ("(move k (to w.r))", "(if true (move k (to w.r)) (h w))"):
+            accepted(BEFORE + once.format(body) + source.format())
