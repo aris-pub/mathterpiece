@@ -44,6 +44,21 @@ describe("a play's bar", () => {
     expect(b! / a!).toBeCloseTo(3, 1);
   });
 
+  // The label of the play "tour" is above the row, and the count with the label of the step stays after the bars.
+  it("keeps the button, the bars and the count in one row under the label, where they are without one", async () => {
+    await open();
+    const play = document.querySelector("mtp-play")!.getBoundingClientRect();
+    const at = (part: string) => document.querySelector(`mtp-play ${part}`)!.getBoundingClientRect();
+    const row = () => [".mtp-play-button", ".mtp-bars", ".mtp-after"].map((p) => [at(p).left, at(p).width, at(p).top + at(p).height / 2 - at(".mtp-play-button").top]);
+    const labelled = row();
+    expect(labelled.map((r) => r[2])).toEqual([16, 16, 16]);
+    expect([at(".mtp-label").top, at(".mtp-label").left]).toEqual([play.top, play.left]);
+    expect(at(".mtp-play-button").top).toBe(at(".mtp-label").bottom + 4);
+    expect(at(".mtp-after").right).toBeCloseTo(play.right, 1);
+    (document.querySelector("mtp-play .mtp-label") as HTMLElement).hidden = true;
+    expect(row()).toEqual(labelled);
+  });
+
   it("sets the state before a step the mouse taps, and plays from there", async () => {
     const { v } = await open();
     await mouse("mousePressed", along(1, 0.6));

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { LOOK } from "../../src/controls-style.ts";
 import { type MtpModel, define } from "../../src/elements.ts";
+import { record } from "../../src/record.ts";
 import { doc } from "../helpers.ts";
 
 define();
@@ -43,7 +44,9 @@ const PARTS: [string, string, Name, string?][] = [
   ["mtp-toggle label", "background-color", "highlight", "::before"],
   ["mtp-button button", "border-top-color", "line"],
   ["mtp-button button", "color", "rest"],
+  ["mtp-play .mtp-label", "color", "ink"],
   ["mtp-play .mtp-play-button", "background-color", "active"],
+  ["mtp-stepper .mtp-label", "color", "ink"],
   ["mtp-stepper .mtp-step-button", "background-color", "active"],
 ];
 
@@ -88,6 +91,64 @@ describe("the default look of the controls", () => {
     const option = document.querySelector(selector) as HTMLElement;
     option.hidden = true;
     expect(getComputedStyle(option).display).toBe("none");
+  });
+
+  describe("the label of a play and of a stepper", () => {
+    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const MOVERS = ["mtp-play", "mtp-stepper"];
+    const FIRST = { "mtp-play": ".mtp-play-button", "mtp-stepper": ".mtp-back" } as Record<string, string>;
+    let sheet: HTMLStyleElement | null = null;
+    const css = (text: string) => {
+      sheet = document.head.appendChild(document.createElement("style"));
+      sheet.textContent = text;
+    };
+    afterEach(() => sheet?.remove());
+
+    it.each(MOVERS)("looks as that of a slider, above a %s", async (tag) => {
+      await open("light");
+      const style = (t: string) => {
+        const s = getComputedStyle(document.querySelector(`${t} .mtp-label`)!);
+        return [s.color, s.fontFamily, s.fontSize, s.fontWeight, s.lineHeight, s.fontVariantNumeric, s.textAlign, s.display];
+      };
+      expect(style(tag)).toEqual(style("mtp-slider"));
+      const place = (t: string, below: string) => {
+        const [label, control, next] = [box(`${t} .mtp-label`), box(t), box(`${t} ${below}`)];
+        return [label.left - control.left, label.top - control.top, label.height, next.top - label.bottom];
+      };
+      expect(place(tag, FIRST[tag]!)).toEqual(place("mtp-slider", ".mtp-track"));
+      expect(box(tag).height).toBe(box(`${tag} .mtp-label`).height + 4 + 32);
+    });
+
+    it.each(MOVERS)("goes with the CSS that hides the labels of the others, above a %s", async (tag) => {
+      await open("light");
+      css(".mtp-label { display: none; }");
+      expect(box(tag).height).toBe(32);
+    });
+
+    it.each(MOVERS)("leaves each part of a %s where it is without one", async (tag) => {
+      await open("light");
+      const parts = () => {
+        const at = box(`${tag} ${FIRST[tag]}`);
+        return [box(tag).width, ...[...document.querySelectorAll(`${tag} *:not(.mtp-label)`)].map((e) => e.getBoundingClientRect()).map((r) => [r.left - at.left, r.top - at.top, r.width, r.height])];
+      };
+      const labelled = parts();
+      (document.querySelector(`${tag} .mtp-label`) as HTMLElement).hidden = true;
+      await frames();
+      expect(box(tag).height).toBe(32);
+      expect(parts()).toEqual(labelled);
+    });
+
+    it("is not on the page of a recording, which has only the bars and the count", async () => {
+      await open("light");
+      const stage = record("m", doc("every-control"), { canvas: "fig", play: "c-play" });
+      await frames();
+      expect(getComputedStyle(stage.querySelector("mtp-play .mtp-label")!).display).toBe("none");
+      const [play, bars] = [stage.querySelector("mtp-play")!, stage.querySelector("mtp-play .mtp-bars")!].map((e) => e.getBoundingClientRect());
+      expect([bars!.left, bars!.top, bars!.height]).toEqual([play!.left, play!.top, play!.height]);
+      stage.remove();
+      document.documentElement.classList.remove("mtp-recording");
+    });
   });
 
   it("draws the controls in the font that the runtime holds", async () => {
