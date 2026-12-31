@@ -53,6 +53,10 @@ GROUP_ARGUMENTS = frozenset({"lag", "rounds", "defaults", "doc"})
 MOVEMENT_GROUPS = frozenset({"with-lag", "in-order", "at-once"})
 MOVEMENT_HEADS = MOVEMENT_GROUPS | {"move", "jump", "wait"}
 CONDITIONS = frozenset({">=", ">", "<=", "<", "length", "one-of"})
+# What an on-pointermove may hold beside its target.
+BESIDE_A_TARGET = frozenset(
+    """< <= > >= and or not foreach active priority stop-propagation doc like""".split()
+)
 RANDOM_FUNCTIONS = frozenset({"rand", "rand-int", "choice", "shuffled"})
 DRAG_PARTS = {"pos": None, "x": "x", "y": "y", "shift": None, "shift-x": "x", "shift-y": "y"}
 
@@ -102,6 +106,13 @@ def _head(node: Node) -> str | None:
         if isinstance(first, Name) and len(first.parts) == 1 and isinstance(first.parts[0], str):
             return first.parts[0]
     return None
+
+
+def _beside_a_target(node: Node) -> bool:
+    """Whether an item of an on-pointermove is a guard or a named argument, and no movement."""
+    if _head(node) == "let":
+        return all(map(_beside_a_target, node.items[2:]))
+    return not isinstance(node, Form) or _head(node) in BESIDE_A_TARGET
 
 
 def _plain(node: Node) -> str | None:
@@ -664,7 +675,7 @@ class _Rewriter:
         # A target is a name, a qualified name or a (. X K) (Rule writable-targets).
         if not isinstance(first, Name) and not (_head(first) == "." and len(first.items) == 3):
             return form
-        if any(_head(x) in MOVEMENT_HEADS or _head(x) == "as" for x in form.items[2:]):
+        if not all(map(_beside_a_target, form.items[2:])):
             # The name is the source of a listener that has its own movement, not a target.
             return form
         pos = form.pos

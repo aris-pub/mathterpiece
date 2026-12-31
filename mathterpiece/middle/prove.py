@@ -8110,7 +8110,16 @@ class _Prover:
         if _label(x) == "if" and len(x.items) == 4:
             # An if whose branches are movements is a movement (Rule the-types).
             return self.is_movement_node(x.items[2]) or self.is_movement_node(x.items[3])
+        if _label(x) == "let" and len(x.items) == 3:
+            return self.is_movement_node(x.items[2])
+        if _label(x) == ".":
+            return _is_movement_type(without_none(self.type_of_node(x)))
         head = x.items[0] if isinstance(x, Form) and x.items else x
+        if x is not head and _label(head) == "fn" and len(head.items) == 3:
+            return self.is_movement_node(head.items[2])
+        called = self.types.get(head.decl) if isinstance(head, Ref) and x is not head else None
+        if isinstance(called, FuncT) and _is_movement_type(without_none(called.result)):
+            return True
         if isinstance(head, Ref):
             d = self.decls.get(head.decl)
             if d is not None and d.kind in ("animation", "movement"):

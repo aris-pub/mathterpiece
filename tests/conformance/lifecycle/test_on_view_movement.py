@@ -25,3 +25,10 @@ class TestOnViewMovement:
     def test_an_on_view_whose_movement_is_an_animation_that_loops_without_end(self):
         accepted(f"{SCENE}(animation spin () {ROUND}) (canvas v s (on-view (spin)))")
         compile_error(f"{SCENE}(animation spin () {ENDLESS}) (canvas v s (on-view (spin)))")
+
+    def test_an_on_view_whose_movement_is_a_call_of_a_function(self):
+        for given in ("1", "j"):
+            use = f"(canvas v s (on-view (spin {given})))"
+            body = "(in-order (rounds {}) (move k (to x) (duration 1)) (move k (to 0)))"
+            accepted(f"{SCENE}(func[movement] spin ((real x)) {body.format(2)}) {use}")
+            compile_error(f"{SCENE}(func[movement] spin ((real x)) {body.format('none')}) {use}")
