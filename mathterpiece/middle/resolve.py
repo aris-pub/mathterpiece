@@ -1624,6 +1624,10 @@ class _Resolver:
                     value = x
                 body = slot["name"] in ("CONDITIONS", "OPTIONS")
                 out.append(self.body_expr(x, scope) if body else self.expr(x, scope))
+        if name_def is None and head in SHAPE_HEADS:
+            raise CompileError(
+                f"a {head} takes a name, or none for no name", node.pos, rules=("declared-names",)
+            )
         self.one_like(likes)
         for x in likes:
             for item in self.copies(x, scope, head, None, out, value):

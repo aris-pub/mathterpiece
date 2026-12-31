@@ -1652,7 +1652,9 @@ class _Writers:
         if isinstance(whole, Ref):
             if whole.decl in self.kinds or self.is_variable(whole):
                 return []
-            out = [("a", whole.decl, each) for each in _parts(label)]
+            if not isinstance(self.copy.get(whole.decl), ObjectValue):
+                # In a copy that is known, the name stands for the shape of that copy.
+                out = [("a", whole.decl, each) for each in _parts(label)]
             known = len(owners) == 1 or whole.decl in inside
         else:
             known = len(owners) == 1 or any_member or inside
@@ -1708,7 +1710,9 @@ class _Writers:
             if d != 0 and len(node.items) > 1 and not isinstance(node.items[1], NoneLit):
                 key = (id(node), tuple(sorted((k, id(v)) for k, v in args.items())))
                 self.ends[key] = (node, writes, args, self.after_jump.get(id(node)))
-            return ([(Fraction(0), d, writes, node)] if writes else []), d
+            # With its arguments in place, so that in_each_copy finds the names of a foreach that
+            # its target reads through a parameter.
+            return ([(Fraction(0), d, writes, _replaced(node, args))] if writes else []), d
         if _label(node) == "let" and len(node.items) == 3:
             # What a name of the let stands for is found through its expression.
             return self.timeline(node.items[2], defaults, stand_in, args)

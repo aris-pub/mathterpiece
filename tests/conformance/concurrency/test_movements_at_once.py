@@ -455,3 +455,40 @@ class TestTimesThatAreComputed:
         compile_error(copies.replace("L", "1").replace("D", "(duration 1) (lag (/ i 2))"))
         accepted(copies.replace("L", "1").replace("D", "(duration (+ i 1))"))
         accepted(copies.replace("L", "0").replace("D", "(duration 1) (lag (* 2 i))"))
+
+
+UP = "(animation up ((circle q)) (move q.r (to 2))) "
+
+
+@rule("movements-at-once")
+class TestAnAnimationInAForeach:
+    """A use of an animation in a foreach writes to its argument in each copy, as a move does."""
+
+    @pytest.mark.parametrize(
+        "movement",
+        [
+            "(at-once (foreach p g.members (up p)))",
+            "(at-once (foreach p {a c} (up p)))",
+            "(at-once (foreach i 2 (up g[i])))",
+            "(at-once (foreach k {'a' 'c'} (up @'{k}')))",
+            "(at-once (foreach k {'a' 'c'} (up (name k))))",
+            "(at-once (foreach i 2 (let ((p g[i])) (up p))))",
+            "(at-once (foreach p {a c} (twice p)))",
+        ],
+    )
+    def test_copies_that_write_to_different_shapes(self, movement):
+        twice = "(animation twice ((circle q)) (in-order (up q) (up q))) "
+        accepted(UP + twice + CIRCLES + f"(button b {movement})")
+
+    @pytest.mark.parametrize(
+        "movement",
+        [
+            "(at-once (up a) (up a))",
+            "(at-once (foreach i 2 (up a)))",
+            "(at-once (foreach k {'a' 'a'} (up @'{k}')))",
+            "(at-once (foreach i {0 0} (up g[i])))",
+            "(at-once (move a.r (to 3)) (foreach k {'a' 'c'} (up @'{k}')))",
+        ],
+    )
+    def test_copies_that_write_to_one_shape(self, movement):
+        compile_error(UP + CIRCLES + f"(button b {movement})")

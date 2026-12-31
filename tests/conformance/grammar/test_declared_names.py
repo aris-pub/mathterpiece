@@ -68,3 +68,16 @@ class TestDeclaredNames:
 
     def test_the_body_of_a_motif_with_no_name_is_compiled(self):
         compile_error("(motif_ ((real k 1 (>= 0))) (circle c (r m)))")
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(variant dot () (circle {}(r 0.2)))",
+            "(motif dot () (circle {}(r 0.2)))",
+            "(scene s (circle {}(r 0.2)))",
+            "(scene s (group g (circle {}(r 0.2))))",
+        ],
+    )
+    def test_a_shape_is_written_with_a_name_or_none(self, src):
+        accepted(src.format("none "))
+        compile_error(src.format(""))

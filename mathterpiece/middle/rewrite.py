@@ -154,6 +154,12 @@ class _Rewriter:
     def const_variables(self, node: Node) -> Node:
         """Each variable written (T N const@X …) as (T N X … (const)), the form in which the later
         steps read a const variable (Rule const-value)."""
+        if isinstance(node, Name):
+            parts = tuple(p if isinstance(p, str) else self.const_variables(p) for p in node.parts)
+            return Name(parts, node.pos) if parts != node.parts else node
+        if isinstance(node, (ListLit, PointLit)):
+            items = tuple(self.const_variables(x) for x in node.items)
+            return type(node)(items, node.pos) if items != node.items else node
         if not isinstance(node, Form):
             return node
         items = tuple(self.const_variables(x) for x in node.items)

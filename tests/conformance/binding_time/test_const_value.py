@@ -248,7 +248,7 @@ class TestConstValue:
             " (scene s (m d (k free@2)))",
             "(motif m (((int (>= 1)) k const@1)) (circle c (x k) (r 1)))"
             " (scene s (m d (k free@(+ 1 1))))",
-            "(variant v (((real (>= 0)) k const@1)) (circle (r k))) (scene s (v d (k free@2)))",
+            "(variant v (((real (>= 0)) k const@1)) (circle_ (r k))) (scene s (v d (k free@2)))",
         ],
     )
     def test_a_free_argument_of_a_const_parameter_is_an_error(self, src):

@@ -45,6 +45,15 @@ describe("rule number-field: a number field changes by typing, buttons, arrow ke
     expect(outlined()).toBe(false);
   });
 
+  it("accepts a ratio that no real holds exactly, and writes the nearest real", () => {
+    const model = field();
+    typeInto(box(), "2/7");
+    enter(box());
+    expect(valueOf(model, "n")).toBe(2 / 7);
+    expect(outlined()).toBe(false);
+    expect(told()).toBe("");
+  });
+
   it("adds or subtracts the step with the buttons, and ten steps with Shift", () => {
     const model = field({ step: 0.5 });
     input("mtp-number-field", "plus").click();

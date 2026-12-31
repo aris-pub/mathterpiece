@@ -2435,7 +2435,9 @@ export class MtpNumberField extends MtpPart {
       const after = shown();
       const text = after === null ? "" : shownNumber(rt, type, after);
       if (field instanceof HTMLInputElement) field.value = text;
-      if (v === null || after === null || !equal(after, v)) {
+      // A real holds the real nearest to a typed ratio such as 2/7.
+      const wanted = rt.core(type) === "real" ? toReal(v) : v;
+      if (v === null || after === null || !equal(after, wanted)) {
         refuse(box, live, `${typed.trim()} is not allowed.${after === null ? "" : ` The value is ${text}.`}`);
       }
     };

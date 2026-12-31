@@ -352,7 +352,7 @@ class TestCopiesOfAForeach:
         accepted(MOTIF + COPIES.format("(m @'m-{i}')") + button("m-0.c.y"))
 
     def test_a_copy_of_a_variant(self):
-        src = "(variant d ((real a 0)) (circle (x a))) " + COPIES.format("(d @'d-{i}')")
+        src = "(variant d ((real a 0)) (circle_ (x a))) " + COPIES.format("(d @'d-{i}')")
         accepted(src + button("d-0.a") + button("d-0.r").replace(" b ", " b2 "))
         compile_error(src + button("d-0.x"))
 
