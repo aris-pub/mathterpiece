@@ -7356,8 +7356,12 @@ class _Prover:
             return STRING
         if label == "name" and (isinstance(whole, FuncT) or _object_kind(whole) in WITH_NAME):
             if not (isinstance(whole, Obj) and "name" in self.fields.get(whole.key, ())):
-                # Every object has the const attribute name (Rule objects).
-                return STRING if isinstance(use, Ref) else union(STRING, NONE)
+                # Every object has the const attribute name (Rule objects). A let name is bound to
+                # an object with no name when its value makes one, as (move …) does.
+                named = use
+                while isinstance(named, Ref) and named.decl in self.let_values:
+                    named = self.let_values[named.decl]
+                return STRING if isinstance(named, Ref) else union(STRING, NONE)
         if isinstance(whole, Obj) and whole.kind in MOVEMENT_KINDS:
             if label != "duration":
                 self.fail(f"a movement has no attribute {label!r}", key, rules=("form-types",))

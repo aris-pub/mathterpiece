@@ -701,7 +701,10 @@ class _Lowerer:
             before = {k: self.values[k] for k in keys if k in self.values}
             for pair in node.items[1].items:
                 try:
-                    self.values[pair.items[0].decl] = self.known(pair.items[1])
+                    v = self.known(pair.items[1])
+                    bound.update(self.held_movement(node, pair, v, parent))
+                    self.base_env = {**self.base_env, **bound}
+                    self.values[pair.items[0].decl] = v
                 except NotKnown:
                     # A binding known only while drawing is held by a variable that the items of
                     # the let read, and one that names entries stands for its expression.
@@ -812,6 +815,15 @@ class _Lowerer:
         obj.parent = parent
         i = self.add(obj, None)
         return Expr("read", e.type, (i, None))
+
+    def held_movement(self, node: Form, pair: Form, v, parent: int | None) -> dict:
+        """The variable that holds a movement bound by a let whose body holds declarations, by the
+        key of its name. The known value v of a movement has only its duration and its lag, so a
+        let that reads anything else of the movement reads this variable."""
+        name = pair.items[0]
+        if not _holds_movement(v) or not _read_whole(node, name.decl):
+            return {}
+        return {name.decl: self.let_variable(name, self.expr(pair.items[1], {}), parent)}
 
     def foreach(self, node: Form, parent: int | None, defaults: dict | None = None) -> None:
         """Each copy of a foreach over a list or a count known when compiling, in order (Rule
@@ -1831,7 +1843,7 @@ class _Lowerer:
                 # The listeners of a foreach or a let of the body are made once all is declared.
                 listeners.append(x)
                 if kind == "canvas":
-                    self.shown_copies(x, shows)
+                    self.shown_copies(x, shows, i)
             elif label in ("x", "y", "width", "height") and kind == "canvas":
                 box[label] = self.attribute(x.items[1], old.REAL)
             elif label in FRAME and kind == "canvas":
@@ -1878,7 +1890,9 @@ class _Lowerer:
             saved = (self.base_env, dict(self.values))
             for pair in x.items[1].items:
                 try:
-                    self.values[pair.items[0].decl] = self.known(pair.items[1])
+                    v = self.known(pair.items[1])
+                    self.base_env = {**self.base_env, **self.held_movement(x, pair, v, view)}
+                    self.values[pair.items[0].decl] = v
                 except NotKnown:
                     self.base_env = {
                         **self.base_env,
@@ -1903,7 +1917,7 @@ class _Lowerer:
                 if here["copy-exists"] is not None:
                     obj.attrs["exists"] = here["copy-exists"]
 
-    def shown_copies(self, x: Form, shows: list, around: tuple = ()) -> None:
+    def shown_copies(self, x: Form, shows: list, view: int, around: tuple = ()) -> None:
         """Adds the items that a canvas draws and that a foreach or a let of its body holds, each
         copy with the values of its names (Rule body-let-foreach)."""
         label = _label(x)
@@ -1914,17 +1928,19 @@ class _Lowerer:
             for pair in x.items[1].items:
                 with self.copy(values, bound):
                     try:
-                        values[pair.items[0].decl] = self.known(pair.items[1])
+                        v = self.known(pair.items[1])
+                        bound.update(self.held_movement(x, pair, v, view))
+                        values[pair.items[0].decl] = v
                     except NotKnown:
                         bound[pair.items[0].decl] = self.expr(pair.items[1], {})
             with self.copy(values, bound):
                 for y in x.items[2:]:
-                    self.shown_copies(y, shows, around)
+                    self.shown_copies(y, shows, view, around)
         elif label == "foreach":
             for k, (values, bound, here) in enumerate(self.copies(x, {})):
                 with self.copy(values, bound), self.sites.copy(x, k):
                     for y in x.items[3:]:
-                        self.shown_copies(self.instantiate(y), shows, (*around, *here))
+                        self.shown_copies(self.instantiate(y), shows, view, (*around, *here))
         else:
             item = self.attribute(x, old.Maybe(old.ShapeT("shape")))
             for k, count in around:
@@ -3199,14 +3215,17 @@ class _Lowerer:
                 if (
                     isinstance(value, tuple)
                     and value[:1] == ("movement",)
-                    and not _read_whole(items[2], key)
+                    and not _read_whole(node, key)
                 ):
-                    # The body reads only the duration of the movement, which is known when
+                    # The let reads only the duration of the movement, which is known when
                     # compiling (Rule movement-duration).
                     self.values[key] = value
                     continue
                 e = self.expr(pair.items[1], inner)
                 inner[key] = local
+                if e.op == "movement" or e.type == old.Prim("movement"):
+                    # The .mtpc gives every movement the type movement (Rule mtpc-movements).
+                    inner[key] = Expr("local", old.Prim("movement"), (local,))
                 bound.append((local, e))
                 # The string of a (name S) in the body may read it.
                 if value is not None:
@@ -3851,11 +3870,12 @@ def _holds_movement(v) -> bool:
 
 
 def _read_whole(node: Node, key: int) -> bool:
-    """Whether an expression reads a name as a whole, and not only an attribute of it."""
+    """Whether a form reads a name that is bound to a movement for anything but its duration."""
     if isinstance(node, Ref):
         return node.decl == key
-    if _label(node) == "." and isinstance(node.items[1], Ref) and isinstance(node.items[2], StrLit):
-        return False
+    if _label(node) == "." and isinstance(node.items[1], Ref):
+        if node.items[2] == StrLit("duration"):
+            return False
     return isinstance(node, Form) and any(_read_whole(x, key) for x in node.items)
 
 
