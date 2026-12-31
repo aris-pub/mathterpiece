@@ -18,3 +18,73 @@
 .mtp-example-head:empty {
   display: none;
 }
+
+/* The page of a form, such as circle (the author, 2026-11-23, board FormPage, option A): its name as the
+   title, its signature, an example with the source and the figure side by side, and a table of every
+   argument. */
+.bd-content h1 code.mtp-inline.highlight {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 600;
+  font-size: 0.9em;
+  color: var(--pst-color-text-base);
+}
+.bd-content h1 code * {
+  color: inherit !important;
+  font-weight: inherit !important;
+}
+.mtp-example-titled .mtp-example-body {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.mtp-example-titled .mtp-live {
+  border-top: 0;
+}
+.mtp-example-titled div[class*="highlight-"],
+.mtp-example-titled .highlight,
+.mtp-example-titled .highlight pre {
+  height: 100%;
+}
+.mtp-example-titled .mtp-live mtp-canvas {
+  max-width: 15rem;
+  margin: 0 auto;
+}
+/* The type and the default are code of a signature, so they have no box, as a signature has none. */
+html[data-theme] code.mtp-sig-inline.highlight {
+  color: var(--pst-color-text-base);
+  background: none;
+  border: 0;
+  padding: 0;
+}
+table.mtp-arguments :is(th, td) {
+  padding-left: 0;
+}
+table.mtp-arguments td p {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  /* On a phone each argument is a block: its name, type and default on one line, and below them what
+     it does. */
+  table.mtp-arguments,
+  table.mtp-arguments tbody {
+    display: block;
+  }
+  table.mtp-arguments colgroup,
+  table.mtp-arguments thead {
+    display: none;
+  }
+  table.mtp-arguments tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    padding: 8px 0;
+    border-top: 1px solid var(--pst-color-border);
+  }
+  .bd-content table.table.mtp-arguments td {
+    border: 0;
+    padding: 0;
+  }
+  table.mtp-arguments td:last-child {
+    flex-basis: 100%;
+  }
+}

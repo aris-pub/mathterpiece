@@ -236,18 +236,18 @@ div.highlight-mtp-sig pre {
 div.highlight-mtp-sig .highlight { background: none; }
 /* The theme colors code tokens with selectors such as html[data-theme=light] .highlight .k, so
    these need html[data-theme] to win. */
-html[data-theme] div.highlight-mtp-sig .highlight :is(.p, .w, .o, .x) { color: var(--pst-color-text-base); }
-html[data-theme] div.highlight-mtp-sig .highlight .k { color: var(--mtp-sig-head); font-weight: 700; }
-html[data-theme] div.highlight-mtp-sig .highlight .nv { color: var(--mtp-sig-name); }
-html[data-theme] div.highlight-mtp-sig .highlight .na { color: var(--mtp-sig-arg); }
-html[data-theme] div.highlight-mtp-sig .highlight .nb { color: var(--mtp-sig-type); }
-html[data-theme] div.highlight-mtp-sig .highlight .o { color: var(--mtp-sig-type); }
-html[data-theme] div.highlight-mtp-sig .highlight :is(.m, .mi, .mf) { color: var(--mtp-sig-number); }
-html[data-theme] div.highlight-mtp-sig .highlight :is(.s, .kc) { color: var(--mtp-sig-string); }
-html[data-theme] div.highlight-mtp-sig .highlight .c { color: var(--mtp-sig-comment); font-style: normal; }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) :is(.p, .w, .o, .x) { color: var(--pst-color-text-base); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .k { color: var(--mtp-sig-head); font-weight: 700; }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .nv { color: var(--mtp-sig-name); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .na { color: var(--mtp-sig-arg); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .nb { color: var(--mtp-sig-type); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .o { color: var(--mtp-sig-type); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) :is(.m, .mi, .mf) { color: var(--mtp-sig-number); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) :is(.s, .kc) { color: var(--mtp-sig-string); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .c { color: var(--mtp-sig-comment); font-style: normal; }
 /* The colon and the result type of a signature are tinted as one unit (the author, 2026-12-01). */
-html[data-theme] div.highlight-mtp-sig .highlight .ow { color: var(--mtp-sig-comment); background: var(--mtp-sig-result-bg); border-radius: 3px 0 0 3px; padding: 1px 0 1px 5px; margin-left: .35em; }
-html[data-theme] div.highlight-mtp-sig .highlight .nd { color: var(--mtp-sig-type); background: var(--mtp-sig-result-bg); border-radius: 0 3px 3px 0; padding: 1px 5px 1px 0; }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .ow { color: var(--mtp-sig-comment); background: var(--mtp-sig-result-bg); border-radius: 3px 0 0 3px; padding: 1px 0 1px 5px; margin-left: .35em; }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .nd { color: var(--mtp-sig-type); background: var(--mtp-sig-result-bg); border-radius: 0 3px 3px 0; padding: 1px 5px 1px 0; }
 
 /* Tables (the author, 2026-11-23): no stripes, a thin line between rows, column headings in small
    gray capitals, and the code in the first column in bold, in the text's color, with no box. */
