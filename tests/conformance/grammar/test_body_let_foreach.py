@@ -91,6 +91,49 @@ class TestBodyLetForeach:
     def test_a_type_in_a_foreach_reads_its_names(self):
         accepted("(foreach i 2 (type @'t{i}' real (>= 0))) (t1 v 1)")
 
+    LOW = "(foreach i 3 (type @'t{i}' real (>= i))) "
+    PAIRS = "(foreach i 2 (foreach j 2 (type @'t{i}{j}' (real (>= i)) (<= (+ i j))))) "
+    WORDS = "(foreach w {'a' 'b'} (type @'t{w}' string (one-of w 'x'))) "
+    LISTS = "(foreach i 3 (type @'t{i}' list[(real (>= i))] (length i))) "
+    DOUBLED = "(foreach i 3 (let ((j (* 2 i))) (type @'t{i}' real (>= j)))) "
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            LOW,
+            LOW + "(t0 v 0) (t1 w 1) (t2 x 2)",
+            LOW + "(func f ((t1 a)) a) (t2 v 3) (real w (f v))",
+            LOW + "(motif m ((t2 r 3)) (circle_ (r r))) (scene s (m a))",
+            LOW + "(foreach j 2 (t1 @'v{j}' 1))",
+            PAIRS + "(t11 v 2)",
+            WORDS + "(ta v 'a') (tb w 'b')",
+            LISTS + "(t2 v {2 3})",
+            DOUBLED + "(t2 v 4)",
+        ],
+    )
+    def test_each_copy_of_a_type_has_the_conditions_of_its_copy(self, src):
+        accepted(src)
+
+    def test_a_type_of_a_copy_holds_its_default_value(self):
+        assert value(self.LOW + "(t2 v)", "v") == 2
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            LOW + "(t2 v 1)",
+            LOW + "(func f ((t2 a)) a) (t1 v 3) (real w (f v))",
+            PAIRS + "(t10 v 2)",
+            WORDS + "(ta v 'b')",
+            LISTS + "(t2 v {2 1})",
+            LISTS + "(t2 v {2})",
+            DOUBLED + "(t2 v 3)",
+            "(real k 1) (foreach i 3 (type @'t{i}' real (>= (* i k))))",
+        ],
+    )
+    @rule("constraints", "constraint-proof")
+    def test_a_value_that_breaks_the_conditions_of_its_copy(self, src):
+        compile_error(src)
+
     def test_an_interface_in_a_foreach_reads_its_names(self):
         accepted("(foreach i 2 (interface @'has-r{i}' (real r))) (func f ((has-r1 s)) s.r)")
 

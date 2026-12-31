@@ -876,6 +876,9 @@ class _Prover:
         self.types: dict[int, Type] = {}
         # The types that the declared types (type, motif, variant, animation) stand for.
         self.named_types: dict[int, Type] = {}
+        # The types that the copies of a (type (name S) …) in a foreach declare, each by the key of
+        # the form and the text of S, when the type reads the name of the foreach.
+        self.copy_types: dict[tuple, Type] = {}
         # The attributes of each record, by the key of its name.
         self.fields: dict[int, dict[str, Type]] = {}
         # The parameters, body and declared result type of each function, by the key of its name,
@@ -1084,7 +1087,9 @@ class _Prover:
                         node,
                         rules=("declare-before-use",),
                     )
-                t = self.left_types[id(node)] = self.named_types.get(keys[0], UNKNOWN)
+                # The name of a type of a file is written F.N, and its declaration N.
+                t = self.named_type(keys[0], text.rpartition(".")[2])
+                self.left_types[id(node)] = t
                 return t
             return UNKNOWN
         if isinstance(node, Ref):
@@ -1425,6 +1430,27 @@ class _Prover:
         ranged = _ranged(without_none(whole), rg.hull(*ranges))
         return union(ranged, NONE) if has_none(whole) else ranged
 
+    def named_types_of(self, node: Form) -> None:
+        """The type of a (type N T C…). When it reads the name of a foreach, each copy declares a
+        type of its own (Rule body-let-foreach)."""
+        key = node.items[1].decl
+        saved = self.copy_env
+        copies = [(t, env) for (k, t), env in self.copy_values_of.items() if k == key]
+        if not self.loops_read(node.items[2:]):
+            copies = [(None, saved)]
+        try:
+            for text, env in copies:
+                self.copy_env = env
+                self.named_types[key] = self.copy_types[(key, text)] = self.refined(
+                    self.type_(node.items[2]), self.body_copies(node.items[3:])
+                )
+        finally:
+            self.copy_env = saved
+
+    def named_type(self, key: int, text: str) -> Type:
+        """The type that a name built from values stands for."""
+        return self.copy_types.get((key, text), self.named_types.get(key, UNKNOWN))
+
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
             return Fraction(node.value)
@@ -1595,9 +1621,7 @@ class _Prover:
         if label == "type" and len(node.items) >= 3 and isinstance(node.items[1], Def):
             if _is_seed_type(Form(node.items[2:3], node.pos), self.seed_types):
                 self.seed_types.add(node.items[1].decl)
-            self.named_types[node.items[1].decl] = self.refined(
-                self.type_(node.items[2]), self.body_copies(node.items[3:])
-            )
+            self.named_types_of(node)
             return
         if label in ("motif", "variant", "animation") and isinstance(node.items[1], Def):
             self.templates[node.items[1].decl] = node

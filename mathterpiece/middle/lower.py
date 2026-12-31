@@ -1112,7 +1112,7 @@ class _Lowerer:
         if proved is not None:
             self.prover.types[key] = self.prover.types.get(proved[1], new.UNKNOWN)
             if proved[1] in self.prover.named_types:
-                self.prover.named_types[key] = self.prover.named_types[proved[1]]
+                self.prover.named_types[key] = self.prover.named_type(proved[1], text)
         return Def(text, key, form.pos)
 
     def variable(self, node: Form, parent: int | None) -> None:
