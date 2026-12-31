@@ -665,10 +665,8 @@ export class MtpCanvas extends MtpPart {
       const moded = quiet !== wasQuiet || hears() !== heard;
       wasQuiet = quiet;
       heard = hears();
-      // Elsewhere a finger on the canvas scrolls the page. Where a tap on the canvas counts, the page
-      // still scrolls and zooms, but two quick taps do not zoom it.
-      const taps = this.awake && clicks.ofCanvas(canvas).length > 0;
-      const action = allows("pan") || allows("zoom") || pointer.onCanvas ? "none" : taps ? "manipulation" : "";
+      // Elsewhere a finger on the canvas scrolls the page.
+      const action = allows("pan") || allows("zoom") || pointer.onCanvas ? "none" : "";
       if (svg.style.touchAction !== action) svg.style.touchAction = action;
       const shownBy = (k: number) => toggles.shownBy(k);
       if (fitting && !sized) {
@@ -686,7 +684,7 @@ export class MtpCanvas extends MtpPart {
       const made = elementsMade();
       if (rt.clock !== shownAt || made !== madeAt || moded) {
         // The shapes inherit it.
-        svg.style.cursor = taps ? "pointer" : "";
+        svg.style.cursor = this.awake && clicks.ofCanvas(canvas).length > 0 ? "pointer" : "";
         for (const el of svg.querySelectorAll<SVGElement>("[data-mtp-id]")) {
           const id = Number(el.getAttribute("data-mtp-id"));
           const acts = hears() && (drags.draggable(id, canvas) || clicks.find(id, canvas).length > 0);
