@@ -1,6 +1,6 @@
 """Conformance tests of the rule like-copies (docs/spec/core.md)."""
 
-from ._shared import accepted, compile_error, rule, same_meaning
+from ._shared import accepted, compile_error, pytest, rule, same_meaning
 
 CLIP = "(motif m () (circle c (r 1))) (scene s (m a (clip ({clip} (width 1)))) {more})"
 
@@ -34,8 +34,57 @@ class TestLikeCopies:
     def test_like_of_a_shape_of_another_kind_is_an_error(self):
         compile_error("(scene s (circle a (r 1)) (rect b (like a)))")
 
-    def test_like_of_a_group_is_an_error(self):
-        compile_error("(scene s (group a (circle_ (r 1))) (group b (like a)))")
+    @pytest.mark.parametrize(
+        "items",
+        [
+            "(shift [1 2])",
+            "(rotate 0.5) (scale-x 2)",
+            "(fixed-size true)",
+            "(defaults (fill #'red') (stroke none))",
+            "(clip (rect_ (width 1) (height 1)))",
+        ],
+    )
+    @pytest.mark.parametrize("head", ["group", "row", "column"])
+    def test_like_of_a_group_copies_its_arguments_and_not_its_members(self, head, items):
+        a = f"({head} a {items} (circle in-a (r 1)))"
+        same_meaning(
+            f"(scene s {a} ({head} b (like a) (circle in-b (r 2))))",
+            f"(scene s {a} ({head} b {items} (circle in-b (r 2))))",
+        )
+
+    def test_an_argument_of_the_copy_of_a_group_replaces_the_copied_one(self):
+        a = "(group a (shift [1 2]) (rotate 0.5) (circle_ (r 1)))"
+        same_meaning(
+            f"(scene s {a} (group b (like a) (rotate 1) (circle_ (r 2))))",
+            f"(scene s {a} (group b (rotate 1) (shift [1 2]) (circle_ (r 2))))",
+        )
+
+    def test_like_of_a_row_copies_its_gap_and_its_align(self):
+        a = "(row a (gap 2) (align 'top') (circle_ (r 1)))"
+        same_meaning(
+            f"(scene s {a} (row b (like a) (circle_ (r 2))))",
+            f"(scene s {a} (row b (gap 2) (align 'top') (circle_ (r 2))))",
+        )
+
+    def test_the_members_in_a_let_or_a_foreach_of_a_group_are_not_copied(self):
+        a = "(group a (rotate 1) (let ((k 1)) (circle_ (r k))) (foreach i 2 (circle_ (r (+ i 1)))))"
+        same_meaning(
+            f"(scene s {a} (group b (like a) (circle_ (r 2))))",
+            f"(scene s {a} (group b (rotate 1) (circle_ (r 2))))",
+        )
+
+    def test_a_copied_argument_that_is_bound_stays_bound(self):
+        a = "(group a (rotate (* 2 k)) (circle_ (r 1)))"
+        same_meaning(
+            f"(real k 1) (scene s {a} (group b (like a) (circle_ (r 2))))",
+            f"(real k 1) (scene s {a} (group b (rotate (* 2 k)) (circle_ (r 2))))",
+        )
+
+    @pytest.mark.parametrize(
+        ("one", "other"), [("group", "row"), ("row", "column"), ("column", "group")]
+    )
+    def test_like_of_a_collection_of_another_kind_is_an_error(self, one, other):
+        compile_error(f"(scene s ({one} a (circle_ (r 1))) ({other} b (like a) (circle_ (r 1))))")
 
     def test_like_on_a_font(self):
         same_meaning(

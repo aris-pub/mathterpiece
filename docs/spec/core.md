@@ -135,7 +135,8 @@ For example, after `(circle a (r 1) (fill #'red') (stroke #'black'))`, the form
 
 `M` is a plain name, and the form is one of these, or it is a {term}`compile error`:
 
-- `K` is a shape head other than `group`, `row` and `column`, and `M` is a shape of kind `K`.
+- `K` is a shape head, and `M` is a shape of kind `K`. When `K` is `group`, `row` or `column`,
+  `COPIED…` holds only the named arguments of `M`, and not its members.
 - `K` is a motif or a variant, and `M` is a `K`.
 - `K` is `font`, and `M` is a font.
 - `K` is `term`, and `M` is a term of the same formula whose `(term …)` form comes before.
@@ -160,6 +161,10 @@ of `M` is bound to `(* 2 k)`, so is the radius of the copy, and both update when
 is free, the same attribute of the copy is a different free attribute with the same starting value: with `(r free@2)`
 in `M`, the copy's radius starts at 2, and a writer of `M`'s radius does not write to it. When `K` is a motif, the defaults of `M`, `pointer-events` among them, and its `clip` are items of it,
 so `(like M)` copies them.
+
+For example, after `(group a (shift [1 2]) (rotate 0.5) (circle_ (r 1)))`, the form
+`(group b (like a) (rotate 1) (rect_))` is syntactic sugar for
+`(group b (rotate 1) (shift [1 2]) (rect_))`.
 
 ### Dragging a group
 
