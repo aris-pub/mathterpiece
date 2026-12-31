@@ -1080,6 +1080,7 @@ class _Prover:
         self.collection_of: dict[int, tuple] = {}
         # The value of each variable that is not free, and the keys of the fields of each record.
         self.variable_values: dict[int, Node] = {}
+        self.const_variables: set[int] = set()
         # The declared type of each name that the test of an if around the node being checked
         # narrows. A write checks its value against the declared conditions of its target.
         self.before_narrowing: dict[int, Type] = {}
@@ -4127,6 +4128,8 @@ class _Prover:
                 self.const_objects[name.decl] = values[0]
             if const or not free:
                 self.variable_values[name.decl] = values[0]
+            if const:
+                self.const_variables.add(name.decl)
             if not const and not free:
                 # A bound variable is known when its expression is (Rule known-when-compiling).
                 v = self.known(values[0])
@@ -7593,6 +7596,81 @@ class _Prover:
             and label not in EVERY_SHAPE
         )
 
+    def has_name(self, node: Node) -> bool:
+        """Whether an expression always evaluates to an object that is declared with a name, whose
+        attribute name is then a string and never none (Rule objects)."""
+        label = _label(node)
+        if isinstance(node, Ref):
+            if node.decl in self.let_values:
+                return self.has_name(self.let_values[node.decl])
+            if node.decl in self.foreach_of:
+                return self.items_have_names(self.foreach_of[node.decl].items[2])
+            moves = _is_movement_type(without_none(self.type_of_node(node)))
+            if node.decl in self.const_variables or not moves and node.decl in self.variable_values:
+                # A variable that holds a movement may be free with any value.
+                return self.has_name(self.variable_values[node.decl])
+            d = self.decls.get(node.decl)
+            if d is not None and d.kind == "binding":
+                # The name of a parameter that is a shape still has the type string, though the
+                # argument may be a shape with no name (mtp-ydd4.33).
+                kinds = _members(_strip(without_none(self.type_of_node(node))))
+                others = (*MOVEMENT_KINDS, "record", "interface")
+                return all(isinstance(t, Obj) and t.kind not in others for t in kinds)
+            return d is not None and d.kind != "variable"
+        if isinstance(node, Name) or label == "name":
+            keys = self.keys_read.get(id(node), (node, ()))[1]
+            return all(self.has_name(Ref("", k, node.pos)) for k in keys)
+        if label == "if" and len(node.items) == 4:
+            test = self.known(node.items[1])
+            if isinstance(test, bool):
+                return self.has_name(node.items[2 if test else 3])
+            return all(map(self.has_name, node.items[2:]))
+        if label == "or?":
+            return all(map(self.has_name, node.items[1:]))
+        if label in ("let", "as") and len(node.items) == 3:
+            return self.has_name(node.items[2])
+        if label != "." or len(node.items) != 3:
+            return False
+        whole, key = node.items[1:]
+        part = key.value if isinstance(key, StrLit) else self.known(key)
+        if not isinstance(part, str):
+            if self.is_text(key):
+                # A string chooses a member by its name.
+                return bool(self.collections_of(whole))
+            return self.items_have_names(whole, _rng(self.type_of_node(key)))
+        t = _strip(without_none(self.type_of_node(whole)))
+        if not isinstance(t, Obj):
+            return False
+        if t.kind == "record":
+            field = self.field_keys.get(t.key, {}).get(part)
+            return field is not None and self.has_name(Ref(part, field, node.pos))
+        if t.kind == "formula":
+            return True
+        found = [m for form, env in self.collections_of(whole) for m in self.members(form, env)[0]]
+        found += (self.motif_members(t) or ([], True))[0]
+        return any(m.name == part for m in found)
+
+    def items_have_names(self, listed: Node, at: tuple | None = None) -> bool:
+        """Whether each object of a list or a collection is declared with a name. at has the range
+        of the index, when only the items there are read."""
+        if isinstance(listed, Ref) and listed.decl in self.let_values:
+            return self.items_have_names(self.let_values[listed.decl], at)
+        if _label(listed) == "list-of":
+            found = [self.has_name(x) for x in listed.items[1:]]
+        else:
+            of_all = _label(listed) == "." and listed.items[2] == StrLit("members")
+            forms = self.collections_of(listed.items[1] if of_all else listed)
+            members = [self.members(form, env) for form, env in forms]
+            if not members:
+                return False
+            found = [m.name is not None or m.built for ms, _ in members for m in ms]
+            if len(members) != 1 or not members[0][1]:
+                at = None
+        n = len(found)
+        if at is None or not rg.inside(at, (-n, n - 1)) or at[0] < 0 <= at[1]:
+            return all(found)
+        return all(found[int(at[0]) : int(at[1]) + 1 or None])
+
     def own_part(self, template: Form, label: str) -> Type:
         """The type of an attribute of a shape as the body of its motif or variant reads it: a
         parameter, a shape or a variable of the body, or an attribute of every such shape (Rule
@@ -7629,16 +7707,11 @@ class _Prover:
             whole.kind in SHAPE_ATTRIBUTES or whole.kind in ("motif", "variant", "shape")
         )
         if label == "name" and shape and not self.is_spread(node):
-            # The name of a shape, as in the body of a motif (docs/spec/scope.md).
-            return STRING
+            return STRING if self.has_name(use) else union(STRING, NONE)
         if label == "name" and (isinstance(whole, FuncT) or _object_kind(whole) in WITH_NAME):
             if not (isinstance(whole, Obj) and "name" in self.fields.get(whole.key, ())):
-                # Every object has the const attribute name (Rule objects). A let name is bound to
-                # an object with no name when its value makes one, as (move …) does.
-                named = use
-                while isinstance(named, Ref) and named.decl in self.let_values:
-                    named = self.let_values[named.decl]
-                return STRING if isinstance(named, Ref) else union(STRING, NONE)
+                # Every object has the const attribute name (Rule objects).
+                return STRING if self.has_name(use) else union(STRING, NONE)
         if isinstance(whole, Obj) and whole.kind in MOVEMENT_KINDS:
             if label != "duration":
                 self.fail(f"a movement has no attribute {label!r}", key, rules=("form-types",))
