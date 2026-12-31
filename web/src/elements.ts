@@ -34,7 +34,22 @@ import { Runtime, cssVariable, literal, show } from "./runtime.ts";
 import { corruptProblem } from "./corrupt.ts";
 import { schemaProblem } from "./schema.ts";
 import { Showings } from "./standins.ts";
-import { DrawMemo, type Look, draw, elementsMade, fitBox, fits, fontCss, lookBox, readoutSize, shapesOf, viewOf, zoom } from "./svg.ts";
+import {
+  DrawMemo,
+  type Look,
+  cornerOnScreen,
+  draw,
+  elementsMade,
+  fitBox,
+  fits,
+  fontCss,
+  lookBox,
+  readoutSize,
+  screenWidth,
+  shapesOf,
+  viewOf,
+  zoom,
+} from "./svg.ts";
 
 export { SPEC_VERSION };
 // The model has loaded (docs/page-interface.md, "Events").
@@ -655,7 +670,7 @@ export class MtpCanvas extends MtpPart {
       const shownBy = (k: number) => toggles.shownBy(k);
       if (fitting && !sized) {
         fitted = fitBox(rt, canvas);
-        const width = svg.getBoundingClientRect?.().width ?? 0;
+        const width = screenWidth(svg);
         if (width > 0) {
           // Drawn first with each text at its position, so that the texts are on the page to
           // measure.
@@ -683,7 +698,7 @@ export class MtpCanvas extends MtpPart {
     let width = 0;
     new ResizeObserver(() => {
       forget();
-      const now = svg.getBoundingClientRect().width;
+      const now = screenWidth(svg);
       memo.width = now;
       if (now !== width) {
         width = now;
@@ -741,6 +756,13 @@ export class MtpCanvas extends MtpPart {
       const [u, v] = apply(screen.back, at) as [number, number];
       return [box.x + u * box.width, box.y + v * box.height];
     };
+    // A motion of the pointer along the canvas's own axes, which the page may have turned.
+    const alongAxes = (dx: number, dy: number): [number, number] => {
+      screen ??= screenOf(svg);
+      if (!screen) return [dx, dy];
+      const [a, b, c, d] = screen.back as [number, number, number, number, number, number];
+      return [(a * dx + c * dy) * screen.sides[0], (b * dx + d * dy) * screen.sides[1]];
+    };
     const toScene = (event: PointerEvent): [number, number] =>
       apply(invert(view().toUser), toUser(event)) as [number, number];
     const zoomAbout = (at: [number, number], by: number) => {
@@ -767,7 +789,7 @@ export class MtpCanvas extends MtpPart {
     // The pointers pressed where nothing is dragged, and where each is: one pans, two pinch.
     const touches = new Map<number, [number, number]>();
     const unitsPerPx = () =>
-      lookBox(view().box, look)[2]! / (svg.getBoundingClientRect?.().width || 640);
+      lookBox(view().box, look)[2]! / (screenWidth(svg) || 640);
     const spread = () => {
       const [a, b] = [...touches.values()] as [[number, number], [number, number]];
       return { gap: Math.hypot(a[0] - b[0], a[1] - b[1]), mid: { clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 } };
@@ -876,8 +898,9 @@ export class MtpCanvas extends MtpPart {
         if (!allows("pan")) return;
         touches.set(event.pointerId, [event.clientX, event.clientY]);
         const upp = unitsPerPx();
-        look.dx -= (event.clientX - was[0]) * upp;
-        look.dy -= (event.clientY - was[1]) * upp;
+        const [dx, dy] = alongAxes(event.clientX - was[0], event.clientY - was[1]);
+        look.dx -= dx * upp;
+        look.dy -= dy * upp;
         // A pan keeps the scale, so the shapes, whose text sizes follow the scale, stay as
         // drawn: only the view box moves.
         svg.setAttribute("viewBox", lookBox(view().box, look).join(" "));
@@ -1034,49 +1057,23 @@ export class MtpReadout extends MtpPart {
 }
 
 // Where an SVG's view box is on the page: the map from the view box as the unit square, y down, to
-// client coordinates, inverted, and the view box's width over its height. Panning and zooming keep
-// that ratio, and then the map stays the same.
+// client coordinates, inverted, the view box's width over its height, and the lengths of its sides
+// on the screen. Panning and zooming keep that ratio, and then the map stays the same.
 interface Screen {
   back: Transform;
   aspect: number;
+  sides: [number, number];
 }
 
-// Safari 26 on iOS leaves the CSS transforms of the HTML elements around an SVG out of
-// getScreenCTM (WebKit bug 308970, fixed in Safari 27), so a page that turns a canvas with CSS got
-// drags that went the wrong way (mtp-fuy1). The browser does draw the SVG turned, so this measures
-// where it draws three marks at corners of the view box. The center of a circle's bounding box is
-// where its center is drawn under any transform of the plane. The marks are on the page only
-// while they are measured.
 function screenOf(svg: SVGSVGElement): Screen | null {
   const box = svg.viewBox?.baseVal;
   if (!box || !box.width || !box.height || !svg.isConnected) return null;
-  const marks = document.createElementNS(SVG_NS, "g");
-  for (const [k, v] of Object.entries({ "aria-hidden": "true", "pointer-events": "none", fill: "none", stroke: "none" })) {
-    marks.setAttribute(k, v);
-  }
-  const r = Math.min(Math.abs(box.width), Math.abs(box.height)) / 100;
-  const circles = [
-    [0, 0],
-    [1, 0],
-    [0, 1],
-  ].map(([u, v]) => {
-    const c = document.createElementNS(SVG_NS, "circle");
-    c.setAttribute("cx", String(box.x + u! * box.width));
-    c.setAttribute("cy", String(box.y + v! * box.height));
-    c.setAttribute("r", String(r));
-    marks.append(c);
-    return c;
-  });
-  svg.append(marks);
-  const [o, x, y] = circles.map((c) => {
-    const b = c.getBoundingClientRect();
-    return [b.left + b.width / 2, b.top + b.height / 2] as [number, number];
-  }) as [[number, number], [number, number], [number, number]];
-  marks.remove();
-  const map = [x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]];
+  const { at, along, down } = cornerOnScreen(svg, [box.x, box.y, box.width, box.height]);
+  const map = [...along, ...down, ...at];
   const det = map[0]! * map[3]! - map[1]! * map[2]!;
   if (!Number.isFinite(det) || Math.abs(det) < 1e-9) return null;
-  return { back: invert(map), aspect: box.width / box.height };
+  const sides: [number, number] = [Math.hypot(...along), Math.hypot(...down)];
+  return { back: invert(map), aspect: box.width / box.height, sides };
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";

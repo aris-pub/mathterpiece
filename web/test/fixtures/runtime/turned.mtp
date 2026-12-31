@@ -1,0 +1,9 @@
+; Sizes in screen pixels in a canvas that the page turns with CSS (mtp-ut4k). At 300 pixels wide,
+; the canvas has 10 pixels a unit.
+(real k 0)
+(scene s
+  (circle dot (pos [k 0]) (r 0.5) (fill #'blue'))
+  (text t 'Hxg' (pos [-10 2]))
+  (group tag (fixed-size true) (shift [6 3]) (circle disk (r 10) (fill #'red')))
+  (line arrow (from [-10 -5]) (to [10 -5]) (stroke #'black') (stroke-width 2) (head-end 'dart')))
+(canvas v (pan true) (zoom 1 4) (x -15) (y -7.5) (width 30) (height 15) s)
