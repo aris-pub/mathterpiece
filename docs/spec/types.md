@@ -343,7 +343,7 @@ This rule exists so that a function or a motif can accept every value that has s
 ```{rule} interfaces
 An interface `(interface N (T1 A1 C1…) …)` is the set of the values that have each attribute Ai, of
 a subtype of `(Ti Ci…)`. A value whose type is an interface may be read only through the attributes
-Ai. These interfaces are built in. The type `instant` is `(type instant movement&zero-duration)`: the
+Ai. These interfaces are built in, and each means the same as a declared one. The type `instant` is `(type instant movement&zero-duration)`: the
 movements whose duration is 0.
 
 | Interface | Definition |
@@ -352,7 +352,8 @@ movements whose duration is 0.
 | `zero-duration` | `(interface zero-duration (real duration (one-of 0)))` |
 ```
 
-So `(func label-at ((positioned o) (string s)) …)` may be called with points, which are primitives, and
+So `(positioned p [1 2])` declares a variable that holds a point or a shape.
+`(func label-at ((positioned o) (string s)) …)` may be called with points, which are primitives, and
 shapes, which are objects. `(func f ((positioned o)) o.r)` is a compile error, since `positioned`
 lists no `r`. A record whose `r` is a plain `real` is not a subtype of
 `(interface radial (real r (>= 0)))`, since `real` is not a subtype of `(real (>= 0))`.

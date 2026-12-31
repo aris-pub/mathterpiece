@@ -227,8 +227,11 @@ This rule exists so that the prover knows the range of the items of a list whose
 ```{rule} list-item-ranges
 The item type of a `(list-of …)` whose items are not all known in the prove step, and whose items
 all have ranges, holds `(>= lo)` and `(<= hi)`, lo and hi being the smallest lower end and the
-largest upper end of the items.
+largest upper end of the items. An item that is `none` does not count.
 ```
+
+So with `(nonneg j 1)`, the items of `{none 2 j}` that are not `none` are at least 0, and
+`(list[nonneg] v (somes {none 2 j}))` compiles.
 
 This rule exists to determine which expressions may result in `none`, and so which types must include `none`.
 

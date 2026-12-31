@@ -76,6 +76,8 @@ class Obj(Type):
 # Whether each value of a type has the attributes that an interface lists. The prove step sets it
 # to a function that knows the interfaces of the source.
 HOLDS: list = [lambda t, key: False]
+# The attributes that each interface lists, by its key, set by the prover.
+LISTED: list = [{}]
 # The type of the shape in the body of a variant, of which the variant is a subtype (Rule
 # motif-and-variant-types), and any other type as it is. The prove step sets it in the same way.
 BASE: list = [lambda t: t]

@@ -54,6 +54,7 @@ class TestListItemRanges:
         "src",
         [
             "(list[nonneg] v (somes {j none}))",
+            "(list[nonneg] v (somes {none 2 j}))",
             "(list[(int (>= 0))] v (somes {n none}))",
             "(list[nonneg] v (somes (reversed {j none})))",
             "(list[nonneg] v (joined (somes {j none}) {j}))",
