@@ -222,11 +222,13 @@ class TestLagStarts:
 
 @rule("movement-defaults")
 class TestMovementDefaults:
-    def test_a_movement_with_a_from_is_a_group_of_its_own(self):
-        # (move a (from 5) (to 1)) is (in-order (jump a 5) (move a (to 1))), and the defaults of
-        # the group around it do not apply inside it.
+    def test_the_defaults_reach_a_movement_with_a_from(self):
         src = effect("(in-order (defaults (duration 2)) (move a (from 5) (to 1)) (jump b 1))")
-        assert timeline(src, "a b", 1, 1) == [[1, 1], [1, 1]]
+        assert timeline(src, "a b", 1, 2) == [[5, 0], [3, 0], [1, 1]]
+
+    def test_the_defaults_do_not_reach_a_jump_and_a_movement_written_as_a_group(self):
+        src = "(in-order (defaults (duration 2)) (in-order (jump a 5) (move a (to 1))) (jump b 1))"
+        assert timeline(effect(src), "a b", 1, 1) == [[1, 1], [1, 1]]
 
 
 @rule("start-order", "ends-read-at-start")

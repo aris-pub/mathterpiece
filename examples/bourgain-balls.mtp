@@ -143,8 +143,8 @@
   ; is where it was going: the moves start together, so each reads the old to.
   (foreach i 32
     (on-click space[i]
-        (in-order (defaults (duration 0.4))
-          (at-once
+        (in-order
+          (at-once (defaults (duration 0.4))
             ; Which point x and y sit on: an int jumps at the start, never passing the points between.
             (at-once (defaults (ease (steps 1 (at 0))))
               (move x-from (to (if replace-x x-to x-from)))
