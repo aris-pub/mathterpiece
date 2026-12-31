@@ -298,6 +298,10 @@ export class Runtime {
   private pure: boolean[] | null = null;
   // What each function that follows only from its arguments gave, by its arguments.
   private memos: Map<string, unknown>[] = [];
+  // Whether each function calls itself, and what the calls of such functions gave while the outermost
+  // of them runs.
+  private recursive: (boolean | undefined)[] = [];
+  private given: Given | null = null;
   // The function value of each function of the file, and of each built-in function by its type. = compares
   // functions by identity (docs/spec/evaluation.md, rule equality-by-content).
   private fnValues: (FnValue | undefined)[] = [];
@@ -648,7 +652,10 @@ export class Runtime {
       const gap = this.value(row, "gap") as number;
       const align = this.value(row, "align") as string;
       const out = new Map<number, number[]>();
-      // The members' boxes as they would be with no place given yet.
+      // The members' boxes as they would be with no place given yet. A call may give another value for
+      // them than for the members at their places.
+      const given = this.given;
+      this.given = null;
       this.unplaced.add(row);
       try {
         let first: number[] | null = null;
@@ -673,6 +680,7 @@ export class Runtime {
         }
       } finally {
         this.unplaced.delete(row);
+        this.given = given;
       }
       return out;
     });
@@ -2150,7 +2158,7 @@ export class Runtime {
   private call(fid: number, args: unknown[], frame: Place): unknown {
     const run = () => this.enter(this.doc.functions[fid]!.params, args, { locals: {}, frame }, this.functions[fid]!);
     const k = this.pureFns()[fid] ? argsKey(args) : null;
-    if (k === null) return run();
+    if (k === null) return this.callsItself(fid) ? this.callOnce(fid, args, frame, run) : run();
     let memo = this.memos[fid];
     if (!memo) memo = this.memos[fid] = new Map();
     if (memo.has(k)) return memo.get(k);
@@ -2158,6 +2166,62 @@ export class Runtime {
     if (memo.size >= MEMO_SIZE) memo.clear();
     memo.set(k, v);
     return v;
+  }
+
+  /**
+   * The value of a call of a function that calls itself, kept with what it read until the outermost such
+   * call ends. Without this, a function that calls itself twice in each step needs a time, and a list
+   * of what it read, that double with each step. Nothing is written while an expression is evaluated,
+   * so a kept value is never old.
+   */
+  private callOnce(fid: number, args: unknown[], frame: Place, run: () => unknown): unknown {
+    const given = this.given;
+    if (given === null) {
+      this.given = new Given();
+      try {
+        return run();
+      } finally {
+        this.given = null;
+      }
+    }
+    if (given.started < CALLS_BEFORE_KEEPING) {
+      given.started++;
+      return run();
+    }
+    let k = `${fid} ${frame} `;
+    for (const a of args) k += given.part(a);
+    const known = given.calls.has(k);
+    if (!known && given.calls.size >= CALLS_KEPT) given.calls.clear();
+    const v = this.keep(given.calls, k, () => {
+      const out = run();
+      // Two calls in one step read the same containers, so in a long list each is counted once.
+      const reads = this.reading!;
+      if (reads.length > LONG_READS) {
+        const once = new Set(reads);
+        reads.length = 0;
+        for (const s of once) reads.push(s);
+      }
+      return out;
+    });
+    if (!known && holdsNewObject(v)) given.calls.delete(k);
+    return v;
+  }
+
+  /** Whether a function is named in its body, or in that of a function named there, at any depth. */
+  private callsItself(fid: number): boolean {
+    let found = this.recursive[fid];
+    if (found === undefined) {
+      const seen = new Set<number>();
+      const left = [fid];
+      while (left.length > 0) {
+        for (const f of functionsIn(this.doc.functions[left.pop()!]!.body)) {
+          if (!seen.has(f)) left.push(f);
+          seen.add(f);
+        }
+      }
+      found = this.recursive[fid] = seen.has(fid);
+    }
+    return found;
   }
 
   /** Whether a function of the file is called once for each list of arguments (see pureFns). */
@@ -2595,6 +2659,59 @@ function ownPart(w: unknown, k: string): unknown {
 
 // A function's results kept, at most, before they are forgotten all at once.
 const MEMO_SIZE = 20000;
+
+// Keeping a value takes longer than a short call. A function that calls itself once in each step makes
+// at most 256 calls (docs/spec/evaluation.md, rule call-depth-limit) and gains nothing from it, and
+// neither does one that makes some hundreds of calls that all differ.
+const CALLS_BEFORE_KEEPING = 1000;
+// The calls kept, at most, before they are forgotten all at once.
+const CALLS_KEPT = 200_000;
+// A shorter list of what a kept call read may hold a container more than once.
+const LONG_READS = 32;
+
+/** The calls of functions that call themselves, within the outermost of them, by their arguments. */
+class Given {
+  readonly calls = new Map<string, Known<unknown>>();
+  /** How many calls ran before the first that is kept. */
+  started = 0;
+  // A number for each list, by its items, and for each function, record and movement, by identity.
+  private numbers = new Map<unknown, number>();
+
+  /** An argument as a part of a key. Two arguments that a function can tell apart have different
+   * parts. */
+  part(a: unknown): string {
+    if (typeof a === "number" && a !== 0) return `${a},`;
+    if (a instanceof Ref) return `#${a.id},`;
+    if (a instanceof Tagged) return `${a.kind}:${this.part(a.value)}`;
+    if (a instanceof Complex) return `i${this.part(a.re)}${this.part(a.im)}`;
+    const k = keyOf(a, 0);
+    if (k !== null) return k;
+    let n = this.numbers.get(a);
+    if (n === undefined) {
+      // A list has the number of an equal list, so that a list made in each of two calls is one argument.
+      const same = Array.isArray(a) ? a.map((x) => this.part(x)).join("") : a;
+      n = this.numbers.get(same) ?? this.numbers.size;
+      this.numbers.set(same, n).set(a, n);
+    }
+    return `@${n},`;
+  }
+}
+
+/** Whether a value holds an object that its evaluation made, which no other evaluation makes again
+ * (docs/spec/data-model.md, rule identity). */
+function holdsNewObject(v: unknown): boolean {
+  if (Array.isArray(v)) return v.some(holdsNewObject);
+  if (v instanceof Tagged) return holdsNewObject(v.value);
+  return typeof v === "function" || v instanceof Rec || v instanceof Movement;
+}
+
+/** The functions of the file that an expression, or a part of one, names. */
+function functionsIn(e: unknown, out = new Set<number>()): Set<number> {
+  if (typeof e !== "object" || e === null) return out;
+  if (Array.isArray(e) && (e[0] === "call" || e[0] === "function") && typeof e[2] === "number") out.add(e[2]);
+  for (const x of Object.values(e)) functionsIn(x, out);
+  return out;
+}
 
 // A list of arguments as a key, when each is a number, a string, a bool, none, or a short list
 // of them such as a point; null otherwise. -0 is kept apart from 0, since a function may tell
