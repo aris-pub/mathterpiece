@@ -13,6 +13,8 @@ import { exactOf, nearest, quotient } from "./exact.ts";
 
 /** A fraction, whose denominator is above 0. */
 type Frac = readonly [bigint, bigint];
+/** A point whose coordinates are exact. */
+export type ExactPoint = readonly [Frac, Frac];
 /** A value and a bound on its error, both in units of 2^-w for the w at hand. */
 type Approx = readonly [bigint, bigint];
 /** The two ends of an interval that holds the exact value, or null when w is too small to tell. */
@@ -48,6 +50,8 @@ function root(n: bigint): bigint {
 
 /** A finite binary64 number as a fraction. */
 export function frac(x: number): Frac {
+  // exactOf gives 0 the denominator 2^1074, which every sum with it would then have.
+  if (x === 0) return [0n, 1n];
   const [m, e] = exactOf(x);
   return e >= 0 ? [m << BigInt(e), 1n] : [m, pow2(-e)];
 }
@@ -680,7 +684,7 @@ export interface Step {
 }
 
 /** The steps of one step, each of one kind, in the order in which they apply. */
-type Part = { by: "scale" | "over" | "shift" | "turn"; x: number; y: number };
+export type Part = { by: "scale" | "over" | "shift" | "turn"; x: number; y: number };
 
 export function partsOf(steps: Step[]): Part[] {
   const out: Part[] = [];
@@ -704,14 +708,20 @@ function pairOver(a: Pair, b: number): Pair {
 /** A point after some parts, each coordinate exact and rounded once (docs/spec/evaluation.md, rules
  * point-reads and number-limit). */
 export function moved(parts: Part[], [x, y]: readonly [number, number]): [number, number] {
-  return movedByPairs(parts, x, y) ?? movedExactly(parts, x, y);
+  return movedByPairs(parts, [x, 0], [y, 0]) ?? movedExactly(parts, [frac(x), frac(y)]);
 }
 
-function movedByPairs(parts: Part[], x: number, y: number): [number, number] | null {
-  let [px, py]: [Pair, Pair] = [
-    [x, 0],
-    [y, 0],
-  ];
+/** As moved does, from a point whose coordinates are exact. */
+export function movedFrom(parts: Part[], p: ExactPoint): [number, number] {
+  const pair = (x: Frac): Pair => {
+    const hi = toNumber(x);
+    return [hi, toNumber(minus(x, frac(hi)))];
+  };
+  // With no turn, two fractions rounded once take less time than two pairs made from them.
+  return (turnsRight(parts) ? null : movedByPairs(parts, pair(p[0]), pair(p[1]))) ?? movedExactly(parts, p);
+}
+
+function movedByPairs(parts: Part[], px: Pair, py: Pair): [number, number] | null {
   // The largest size on the way, which bounds the error of what is left after a difference.
   let most = 0;
   for (const p of parts) {
@@ -743,21 +753,27 @@ function turnPart(deg: number, part: number): Pair | null {
   return twice === null ? pairDegrees(deg, part) : [twice / 2, 0];
 }
 
-function movedExactly(parts: Part[], x: number, y: number): [number, number] {
-  const right = parts.every((p) => p.by !== "turn" || p.x % 90 === 0);
-  if (right) {
-    let [a, b]: [Frac, Frac] = [frac(x), frac(y)];
-    for (const p of parts) {
-      const [u, v] = [frac(p.x), frac(p.y)];
-      if (p.by === "scale") [a, b] = [times(a, u), times(b, v)];
-      else if (p.by === "over") [a, b] = [over(a[0] * u[1], a[1] * u[0]), over(b[0] * v[1], b[1] * v[0])];
-      else if (p.by === "shift") [a, b] = [plus(a, u), plus(b, v)];
-      else for (let k = (((p.x / 90) % 4) + 4) % 4; k > 0; k--) [a, b] = [[-b[0], b[1]], a];
-    }
+/** A point after some parts, exact, when each turn is by a multiple of 90 degrees. */
+export function movedRight(parts: Part[], [a, b]: ExactPoint): ExactPoint {
+  for (const p of parts) {
+    const [u, v] = [frac(p.x), frac(p.y)];
+    if (p.by === "scale") [a, b] = [times(a, u), times(b, v)];
+    else if (p.by === "over") [a, b] = [over(a[0] * u[1], a[1] * u[0]), over(b[0] * v[1], b[1] * v[0])];
+    else if (p.by === "shift") [a, b] = [plus(a, u), plus(b, v)];
+    else for (let k = (((p.x / 90) % 4) + 4) % 4; k > 0; k--) [a, b] = [[-b[0], b[1]], a];
+  }
+  return [a, b];
+}
+
+const turnsRight = (parts: Part[]): boolean => parts.every((p) => p.by !== "turn" || p.x % 90 === 0);
+
+function movedExactly(parts: Part[], from: ExactPoint): [number, number] {
+  if (turnsRight(parts)) {
+    const [a, b] = movedRight(parts, from);
     return [toNumber(a), toNumber(b)];
   }
   const at = (w: number): [bigint, bigint, bigint] => {
-    let [a, b, e]: [bigint, bigint, bigint] = [fixed(frac(x), w), fixed(frac(y), w), 1n];
+    let [a, b, e]: [bigint, bigint, bigint] = [fixed(from[0], w), fixed(from[1], w), 1n];
     for (const p of parts) {
       const [u, v] = [frac(p.x), frac(p.y)];
       if (p.by === "shift") [a, b, e] = [a + fixed(u, w), b + fixed(v, w), e + 1n];
@@ -805,5 +821,5 @@ export function stepped(a: number, k: number, b: number): number {
 
 /** Whether the parts of a pair may be too small to be exact. */
 const tiny = (x: number): boolean => x !== 0 && Math.abs(x) < 1e-250;
-export { minus as subtractFractions, plus as addFractions, times as multiplyFractions };
+export { less as lessFraction, minus as subtractFractions, plus as addFractions, times as multiplyFractions };
 export type { Frac };

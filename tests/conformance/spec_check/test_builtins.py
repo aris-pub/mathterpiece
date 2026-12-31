@@ -10,10 +10,6 @@ from ._values import both, drawn, known, lit, number
 rule = pytest.mark.rule
 
 
-def fault(number: int, what: str):
-    return pytest.mark.xfail(strict=True, reason=f"FAULT values-{number}: {what}")
-
-
 @rule("string-functions")
 class TestFormatOnThePage:
     """fmt with a format spec: the text that Python 3.12 writes, with a number rounded half away
@@ -266,7 +262,6 @@ class TestPointsOnABox:
         assert live(inside).values("c.x", "c.y") == [-9, -16.5]
 
     @rule("correctly-rounded-reals")
-    @fault(38, "a point on a box is rounded more than once")
     def test_the_result_is_rounded_once(self):
         # Exactly 0.1 + 0.7 / 2 + 0.1, whose nearest binary64 number is 0.55.
         page = live("(scene s (rect p (pos [0 0.1]) (height 0.7))) (point v (top p 0.1))")
