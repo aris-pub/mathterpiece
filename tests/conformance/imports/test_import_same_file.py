@@ -14,13 +14,13 @@ class TestImportSameFile:
         assert [o.name for o in m.objects].count("lib.k") == 1
 
     def test_a_symbolic_link_to_the_same_file(self, tmp_path):
-        # The file geometry of the standard library imports the file math of the standard library.
-        (tmp_path / "math.mtp").symlink_to(ROOT / "mathterpiece" / "stdlib" / "math.mtp")
-        in_folder(tmp_path, {}, "(import math)\n(import geometry)\n")
+        # The file marks of the standard library imports the file style of the standard library.
+        (tmp_path / "style.mtp").symlink_to(ROOT / "mathterpiece" / "stdlib" / "style.mtp")
+        in_folder(tmp_path, {}, "(import style)\n(import marks)\n")
 
     def test_two_different_files_of_the_same_name(self, tmp_path):
         rejected_in(
-            tmp_path, {"math.mtp": "(real k const@3)\n"}, "(import math)\n(import geometry)\n"
+            tmp_path, {"style.mtp": "(real k const@3)\n"}, "(import style)\n(import marks)\n"
         )
 
     def test_a_file_that_imports_itself(self, tmp_path):

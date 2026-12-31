@@ -321,6 +321,11 @@ export function apply(t: Transform, [x, y]: Point): Point {
   return [a * x! + c * y! + e, b * x! + d * y! + f];
 }
 
+function between(x: unknown, lo: unknown, hi: unknown): unknown {
+  if (Array.isArray(x)) return x.map((v, i) => between(v, (lo as Point)[i], (hi as Point)[i]));
+  return Math.min(hi as number, Math.max(lo as number, x as number));
+}
+
 function extreme(pick: (...xs: number[]) => number, args: unknown[]): number {
   const one = args.length === 1 && Array.isArray(args[0]);
   const xs = one ? (args[0] as number[]) : args.flatMap((a) => (Array.isArray(a) ? (a as number[]) : [a as number]));
@@ -397,6 +402,7 @@ export const BUILTINS: Record<string, Impl> = {
   log: (x, b) => limit(defined(correct.log(x as number, b as number | undefined))),
   min: (...xs) => extreme(Math.min, xs),
   max: (...xs) => extreme(Math.max, xs),
+  clamped: (x, lo, hi) => between(x, lo, hi),
   // A number or a point goes past its ends for a t outside the range 0 to 1, and a color stops at
   // them (docs/spec/builtins.md, rule number-functions).
   lerp: (a, b, t) => clamp(lerp(a, b, t as number)),
