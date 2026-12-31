@@ -266,7 +266,7 @@ html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .nd 
 html[data-theme] .bd-content table.table td:first-child code {
   font-weight: 600; background: none; border: 0; padding: 0; color: var(--pst-color-text-base);
 }
-html[data-theme] .bd-content table.table td:first-child code * { color: inherit; }
+html[data-theme] .bd-content table.table:not(.mtp-functions) td:first-child code * { color: inherit; }
 
 /* A rule's number is a link like any other on the page, and a click copies it (mtp-rules.js). */
 .mtp-rule-head .mtp-rule-link { color: var(--pst-color-link); }

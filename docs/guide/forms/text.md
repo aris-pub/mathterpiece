@@ -17,6 +17,7 @@ A line of text at (x, y).
 ## Arguments
 
 ```{mtp-arguments} text
+VALUE: The text itself. An `f'…'` string holds values that change.
 x, y: The point at which the text is put. `(pos [1 2])` sets both.
 halign: The part of the text that is at x: its start, its middle or its end.
 valign: The part of the text that is at y: its top, its middle, the line on which the letters sit, or its bottom.
