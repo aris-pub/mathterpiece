@@ -385,6 +385,7 @@ In a button, a play, a stepper or a listener:
 | roots and powers | `log` has the base as its second value | `(sqrt a)` `(exp a)` `(or? (log a 10) 0)` |
 | others | | `(abs a)` `(sign a)` `(min a b)` `(max 0 a)` |
 | `lerp` | the value between two others at a share from 0 to 1. Also for points and colors | `(lerp 0 10 0.3)` `(lerp [0 0] [2 2] 0.5)` |
+| `clamped` | a value kept between two others. Also for points: kept in a rectangle with these two corners | `(clamped a 0 1)` `(clamped [5 0] [-1 -1] [1 1])` |
 | constants | | `pi` `tau` `euler` |
 
 ## Angles
@@ -467,7 +468,7 @@ drawn.
 | `colors` | palettes `okabe-ito` (safe for color blindness) and `tab10`, colormaps `viridis`, `magma`, `cividis`, `blue-white-red` | `(import colors okabe-ito) (scene s (circle_ (fill okabe-ito.vermillion)))` `(import colors viridis) (scene s (circle_ (fill (viridis 0.4))))` |
 | `eases` | `linear`, and `cubic-`, `back-`, `spring-`, `elastic-`, `bounce-` with `in`, `out` or `in-out` | `(import eases cubic-in-out) (real k 0) (button go (move k (to 1) (duration 1) (ease cubic-in-out)) (label 'go'))` |
 | `animations` | `fade-in`, `fade-out`, `draw-on`, `pulse` | `(import animations pulse) (scene s (circle c)) (button go (pulse c) (label 'pulse'))` |
-| `math` | `clamped`, `rescaled`, `smoothstep`, `sigmoid`, `mean`, `factorial`, `binomial`, `gcd` | `(import math clamped) (real a 1) (real k (clamped a 0 1))` |
-| `geometry` | `midpoint`, `rotated`, `dot`, `cross`, `normalized`, `line-meet`, `line-circle-meet`, `circle-meet`, `projection`, `nearest-point-on-segment`, `angle-bisector`, `circumcenter`, `has-point?` | `(import geometry midpoint) (point m (midpoint [0 0] [2 2]))` `(import geometry rotated) (point m (rotated [1 0] 90))` |
+| `math` | `rescaled`, `smoothstep`, `sigmoid`, `mean`, `factorial`, `binomial`, `gcd` | `(import math sigmoid) (real a 1) (real k (sigmoid a))` |
+| `geometry` | `midpoint`, `rotated`, `dot`, `cross`, `normalized`, `line-meet`, `line-circle-meet`, `circle-meet`, `projection`, `nearest-point-on-segment`, `angle-bisector`, `circumcenter`, `has-point?`, `snapped`, `snapped-to-grid` | `(import geometry snapped) (point m (snapped [1 1] {[0 0] [1 1.05]} 0.1))` `(import geometry midpoint) (point m (midpoint [0 0] [2 2]))` `(import geometry rotated) (point m (rotated [1 0] 90))` |
 | `strings` | `superscript`, `subscript`, for plain text | `(import strings superscript) (readout r f'2{(superscript 10)}')` |
 | `rand` | `rand`, `rand-int`, `choice`, `shuffled`, and the movement `dice-roll`, which draws every random value of the source again. A call is never in a `func` or a `fn`: see [patterns.md](patterns.md#many-random-values) | `(import rand rand-int dice-roll) (int n (rand-int 1 6)) (button roll (dice-roll) (label 'roll'))` |

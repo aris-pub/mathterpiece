@@ -80,7 +80,7 @@ reads `A.pos`. The guards keep the corners inside the canvas. What is drawn over
 ## An argument in steps
 
 One variable, here `step`, holds how far the argument is. Each shape computes from it how much of
-it is there, with `(max 0 (min 1 …))`. The stepper starts with a `jump` to the first state.
+it is there, with `(clamped … 0 1)`. The stepper starts with a `jump` to the first state.
 
 ```mtp
 ; 1 + 3 + 5 + 7 = 4²: each odd number is an L that makes the square one larger.
@@ -89,7 +89,7 @@ it is there, with `(max 0 (min 1 …))`. The stepper starts with a `jump` to the
 
 (real step 1 (>= 1) (<= 4))
 ; how much of the L number k is there, from 0 to 1
-(func share ((int k)) (max 0 (min 1 (- step k))))
+(func share ((int k)) (clamped (- step k) 0 1))
 
 (scene plane
   (foreach ((i 4) (j 4))
