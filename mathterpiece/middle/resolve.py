@@ -273,6 +273,17 @@ def _is_condition(node: Node) -> bool:
     return head in CONDITION_HEADS and (head not in (">=", ">", "<=", "<") or len(node.items) == 2)
 
 
+def _const_apart(items: tuple) -> tuple:
+    """The items of a variable with its const@X as X and (const). The rewrite step does this for
+    each type that it knows, and it does not know the types of another file (Rule const-value)."""
+    at = next((k for k, x in enumerate(items) if not _is_condition(x)), None)
+    done = any(_head(x) == "const" and len(x.items) == 1 for x in items)
+    if at is None or done or _head(items[at]) != "const" or len(items[at].items) != 2:
+        return items
+    mark = Form((items[at].items[0],), items[at].pos)
+    return (*items[:at], items[at].items[1], *items[at + 1 :], mark)
+
+
 def _holds_conditions(node: Node) -> bool:
     """Whether an item of a declaration is a condition, a let or a foreach of conditions, or the
     docstring."""
@@ -1320,6 +1331,7 @@ class _Resolver:
         """The items of a variable or of a parameter after its name: its value or its default, and
         its conditions. The rewrite step has put (const) among the conditions of a const variable,
         so its value is X, which holds no free@ or const@."""
+        items = _const_apart(items)
         self.only_conditions([x for x in items if not _holds_conditions(x)][1:], items)
         at = next((k for k, x in enumerate(items) if not _is_condition(x)), None)
         if at is None or any(_head(x) == "const" and len(x.items) == 1 for x in items):
@@ -1397,7 +1409,7 @@ class _Resolver:
                 or isinstance(type_, Ref)
                 and type_.decl in self.seed_types
             )
-            const = any(_head(c) == "const" for c in node.items[3:])
+            const = any(_head(c) == "const" for c in node.items[2:])
             if seed_type:
                 self.seed_typed.add(name.decl)
             if seed_type and any(_text(x) in self.random_names(scope) for x in _walk(node)):
