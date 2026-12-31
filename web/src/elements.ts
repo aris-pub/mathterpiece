@@ -2192,7 +2192,8 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     let shared = hit >= 0 && low != null && high != null && equal(standing(s, low), standing(s, high)) ? (toReal(standing(s, low)) as number) : null;
     const down = under(e);
     e.preventDefault();
-    thumbs[k]!.focus();
+    // Scrolling to the thumb would move the track from under the pointer.
+    thumbs[k]!.focus({ preventScroll: true });
     held = true;
     hold(
       part,
@@ -2206,7 +2207,7 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
           if (thumb === null) return refresh();
           shared = null;
           k = thumb;
-          thumbs[k]!.focus();
+          thumbs[k]!.focus({ preventScroll: true });
         }
         write(k, stop);
       },
@@ -2363,7 +2364,7 @@ export class MtpDial extends MtpPart {
       if (e.button !== 0 || !usable(rt, id)) return;
       if (e.target !== hit && e.target !== thumb && !thumb.contains(e.target as Node)) return;
       e.preventDefault();
-      thumb.focus();
+      thumb.focus({ preventScroll: true });
       held = true;
       hold(
         this,
