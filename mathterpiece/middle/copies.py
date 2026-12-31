@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import deque
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 
 from mathterpiece import types as old
@@ -16,7 +16,7 @@ from mathterpiece.middle import types as new
 from mathterpiece.middle.evaluate import CALL_DEPTH_LIMIT, Closure, NotKnown, TooDeep, wrap
 from mathterpiece.middle.prove import NOT_KNOWN, RANGE_ITEMS
 from mathterpiece.middle.resolve import Ref
-from mathterpiece.model import Expr, FuncDef
+from mathterpiece.model import Expr, FuncDef, Param
 from mathterpiece.nodes import Form, Node, Pos
 
 SHAPE = "shape"
@@ -44,6 +44,8 @@ class Repeated:
     # time. None while the body is written for the first time.
     read: dict[int, str] | None = None
     count: int = 0
+    # Whether the first entry of the function, which a reference to it as a value names, is taken.
+    taken: bool = False
 
 
 class Copies:
@@ -54,9 +56,8 @@ class Copies:
         # parameter.
         self.needs: set[int] = set()
         # While a function is written for every value of its parameters: the parameters that its
-        # targets and its times read, and whether the function calls itself.
+        # targets and its times read.
         self.noted: dict[str, str] | None = None
-        self.strict = False
         # While a copy is written: the function, the position of the argument of each parameter, and
         # the greatest number of calls that may follow in its body, one in another.
         self.current: Repeated | None = None
@@ -64,13 +65,18 @@ class Copies:
         self.rest = 0
         # The greatest depth of a call that is replaced by the body around what is written.
         self.greatest = CALL_DEPTH_LIMIT
+        # Whether an entry is made for each combination of all the arguments that are known, so that
+        # the number of the steps that are left is known in each.
+        self.exact = False
         self.left: deque = deque()
         # The entry of each copy, and the greatest number of calls that may follow in it.
         self.made: dict[tuple, tuple] = {}
-        self.durations: dict[tuple, object] = {}
+        # The place of the argument of each parameter in a call that is replaced by the body.
+        self.given_at: dict[int, Pos] = {}
         # The parameters of the functions written in place around what is written, those that a
         # target or a time reads, and for each function with such a target or time, by its place in
-        # the model, its parameters, its body and the names around it.
+        # the model, its parameters, its body, the names around it, and the parameters of other
+        # functions that it reads, each with its type.
         self.own: frozenset[str] = frozenset()
         self.own_read: list[str] = []
         self.placed: dict[int, tuple] = {}
@@ -84,42 +90,79 @@ class Copies:
             context = (dict(low.values), low.base_env, low.prefix, low.sites.path)
             again = Repeated(key, keys, body, f, fid, declared, *context, dict(low.sites.seen))
             self.repeated[key] = again
-        self.noted, self.strict = {}, again is not None
+        self.noted = {}
         try:
             if again is not None:
                 e = Expr("movement", f.result, (low.movement(body, env),))
             else:
                 e = low.expr(body, env)
         finally:
-            noted, self.noted, self.strict = self.noted, None, False
+            noted, self.noted = self.noted, None
         if again is not None:
             again.read = _depends(again, noted)
+            low.evaluator.lasting[key] = partial(
+                lasts, low.evaluator, low.prover.without_calls, key
+            )
         if not noted:
             return e
         self.needs.add(key)
-        if again is not None:
-            low.evaluator.lasting[key] = partial(self.lasts, again)
         return Expr("lit", old.NONE, (), known=True, value=None)
 
-    def call(self, node: Form, key: int, fid: int, parts: list[Expr], env: dict) -> int:
-        """The entry of functions that a call of a declared function names."""
+    def call(self, node: Form, key: int, fid: int, parts: list[Expr], env: dict) -> tuple:
+        """The entry of functions that a call of a declared function names, and the arguments that
+        the entry takes beside those of the call."""
         again = self.repeated.get(key)
         if again is not None and again.read is None:
             again.calls.append([self.names(x, env) for x in node.items[1:]])
-            return fid
+            return fid, []
         if key not in self.needs and not any(map(self.passes, parts)):
-            return fid
+            return fid, []
         if again is None:
             self.refuse_function(node.pos)
-            return fid
-        return self.copy(node, again, parts, env)
+            return fid, []
+        if self.current is not None or self.noted is not None:
+            return self.copy(node, again, parts, env)
+        # Most functions last the same time however many steps they take, and then one entry stands
+        # for every number of steps. The others have one entry for each step.
+        before = self.state()
+        made = self.copy(node, again, parts, env)
+        refused = list(self.low.model.refused)
+        if refused:
+            self.restore(before)
+            self.exact = True
+            try:
+                made = self.copy(node, again, parts, env)
+            finally:
+                self.exact = False
+            if self.low.model.refused:
+                self.low.model.refused[:] = refused
+        return made
 
-    def copy(self, node: Form, again: Repeated, parts: list[Expr], env: dict) -> int:
+    def state(self) -> tuple:
+        """What the entries of a call change, as it is before them."""
+        functions = self.low.model.functions
+        counts = [(r, r.count, r.taken) for r in self.repeated.values()]
+        bodies = [(f, f.body) for f in functions]
+        return dict(self.made), dict(self.placed), counts, bodies
+
+    def restore(self, state: tuple) -> None:
+        self.made, self.placed, counts, bodies = state
+        for again, count, taken in counts:
+            again.count, again.taken = count, taken
+        for f, body in bodies:
+            f.body = body
+        del self.low.model.functions[len(bodies) :]
+        self.low.model.refused.clear()
+
+    def copy(self, node: Form, again: Repeated, parts: list[Expr], env: dict) -> tuple:
         """The entry for the shapes and the times of a call."""
         from mathterpiece.middle.lower import _is_object_value
 
         low, args = self.low, node.items[1:]
         fixed: dict = {}
+        # The parameters of other functions that a function given to this one reads, each with its
+        # type and with its name where the call is written.
+        more: dict = {}
         # The functions written in place that are arguments, which tell how long a call lasts.
         lasting: dict = {}
         where: dict = {}
@@ -134,25 +177,24 @@ class Copies:
             declared = isinstance(v, Closure) and v.decl is not None
             if not e.known and e.op != "movement" and _is_object_value(e):
                 fixed[param] = e
-            elif e.op == "func" and e.args[0] in self.placed and not names:
-                fixed[param] = e
+            elif e.op == "func" and e.args[0] in self.placed and (not names or self.noted is None):
+                fixed[param] = self.handed_on(again, e, more)
                 held = low.known_or_not(x)
                 if isinstance(held, Closure):
                     lasting[param] = held
             elif label == SHAPE and e.op == "read":
                 # A seed, which a movement of the body may write to (Rule seed-parameters).
                 fixed[param] = e
-            elif self.passes(e) and self.noted is None and (names or v is NOT_KNOWN):
-                # A function chosen while drawing, or one written in place that reads a parameter of
-                # the function around it.
+            elif self.passes(e) and self.noted is None and v is NOT_KNOWN:
+                # A function chosen while drawing.
                 self.refuse_function(pos)
-            elif v is not NOT_KNOWN and (label or v is None or declared):
+            elif v is not NOT_KNOWN and (label or v is None or declared or self.steps(v)):
                 fixed[param] = new.held(v, low.prover.types[param])
             elif label and names and self.noted is not None:
                 self.noted.update(dict.fromkeys(names, label))
             elif label and names & self.own:
                 self.own_read += names & self.own
-                return again.fid
+                return again.fid, []
             elif label not in (None, SHAPE):
                 self.refuse(label, pos)
         if self.noted is not None:
@@ -160,36 +202,90 @@ class Copies:
             # copies are made there. The name stands for no parameter.
             self.noted.setdefault("", SHAPE)
         if self.noted is not None or low.model.refused:
-            return again.fid
+            return again.fid, []
         if self.current is None:
             rest = self.depth(node) - 1
         else:
             rest = self.rest - 1
         if rest < 0:
             # The prover has shown that no call goes this deep (Rule call-depth-proof).
-            return again.fid
-        low.evaluator.lasting.setdefault(again.key, partial(self.lasts, again))
+            return again.fid, []
+        beside = [Expr("local", t, (was,)) for t, was in more.values()]
         same = (again.key, tuple((k, _identity(v)) for k, v in fixed.items()))
         fid, most = self.made.get(same, (None, -1))
         if fid is not None and most >= rest:
-            return fid
+            return fid, beside
         if fid is None:
             if again.count == RANGE_ITEMS:
                 message = f"a function has at most {RANGE_ITEMS} combinations of shapes and times"
                 low.model.refused.append(("mtpc-functions", message, node.pos))
-                return again.fid
+                return again.fid, []
             fid = again.fid
-            if again.count > 0:
-                # A reference to the function as a value names the first entry.
+            if again.taken or more:
+                # A reference to the function as a value names the first entry, which has only the
+                # parameters of the function.
                 fid = len(low.model.functions)
                 f = again.f
-                low.model.functions.append(FuncDef(f.name, f.params, f.result, None, f.pos))
+                params = (*f.params, *(Param(name, t) for name, (t, _) in more.items()))
+                low.model.functions.append(FuncDef(f.name, params, f.result, None, f.pos))
+            else:
+                again.taken = True
             again.count += 1
         self.made[same] = (fid, rest)
         self.left.append((fid, again, fixed, lasting, where, rest))
         if self.current is None:
             self.write()
-        return fid
+        return fid, beside
+
+    def steps(self, v) -> bool:
+        """Whether an argument that no shape and no time reads gets an entry of its own, since the
+        number of the steps may depend on it."""
+        return self.exact and not isinstance(v, (Closure, tuple))
+
+    def handed_on(self, again: Repeated, e: Expr, more: dict) -> Expr:
+        """A function written in place as the entry of another function holds it. Adds to more each
+        parameter that it reads of the functions around it, which the entry takes too. One that has
+        the name of a parameter of the entry gets a new name."""
+        params, body, around, held, reads = self.placed[e.args[0]]
+        own = {p.name for p in again.f.params}
+        new_names = {}
+        for name in sorted(reads):
+            other = name
+            while other in own or other in more or other != name and other in reads:
+                other += "'"
+            new_names[name] = other
+            more[other] = (reads[name], name)
+        if all(a == b for a, b in new_names.items()):
+            return e
+        fid = len(self.low.model.functions)
+        f = self.low.model.functions[e.args[0]]
+        self.low.model.functions.append(FuncDef(f.name, f.params, f.result, f.body, f.pos))
+        around = {k: _renamed(x, new_names) for k, x in around.items()}
+        reads = {new_names[name]: t for name, t in reads.items()}
+        self.placed[fid] = (params, body, around, held, reads)
+        return Expr("func", e.type, (fid, tuple(sorted(reads))))
+
+    def reads_outside(self, x) -> dict:
+        """The parameters and the names of a let that an expression reads and does not bind, each
+        with its type."""
+        if isinstance(x, dict):
+            x = tuple(x.values())
+        if isinstance(x, (tuple, list)):
+            return {k: t for y in x for k, t in self.reads_outside(y).items()}
+        if not isinstance(x, Expr):
+            return {}
+        if x.op == "local":
+            return {x.args[0]: x.type}
+        if x.op == "func" and x.args[0] in self.placed:
+            return self.placed[x.args[0]][4]
+        out = self.reads_outside(x.args)
+        bound: set = set()
+        if x.op == "func":
+            f = self.low.model.functions[x.args[0]]
+            out, bound = self.reads_outside(f.body), {p.name for p in f.params}
+        elif x.op == "let":
+            bound = {name for name, _ in x.args[0]}
+        return {k: t for k, t in out.items() if k not in bound}
 
     def depth(self, node: Form) -> int:
         """The greatest depth that the prover has proved for a call."""
@@ -261,8 +357,14 @@ class Copies:
             self.noted.update(dict.fromkeys(names, label))
         elif names & self.own:
             self.own_read += names & self.own
-        elif label in (SHAPE, "rounds") or self.strict or self.current is not None:
-            self.refuse(label, self.arguments[own[0]] if own else node.pos)
+        else:
+            self.refuse(label, self.arguments[own[0]] if own else self.place(node, env))
+
+    def place(self, node: Node, env: dict) -> Pos:
+        """The place of the argument that an expression reads in the body of an animation or a
+        function, or that of the expression itself when it reads none."""
+        keys = sorted(_refs(node) & self.given_at.keys() & env.keys())
+        return self.given_at[keys[0]] if keys else node.pos
 
     def refuse(self, label: str, pos: Pos) -> None:
         if label == SHAPE:
@@ -307,54 +409,17 @@ class Copies:
         return {held} if isinstance(held, str) else _locals_in(held)
 
     def same_times(self, then: Node, other: Node) -> None:
-        """Rule known-durations for an if in a copy, whose times the prove step did not know."""
-        if self.current is None:
-            return
+        """Rule known-durations for an if whose times read a parameter, so that the prove step did
+        not know them."""
         prover, values = self.low.prover, []
         for x in (then, other):
-            if self.rest == 0:
+            if self.current is not None and self.rest == 0:
                 # No call of the function runs here, so a branch that needs one never runs.
                 x = prover.without_calls(x, self.current.key, self.low.known_or_not)
             values.append(NOT_KNOWN if x is None else self.low.known_or_not(x))
         problem = prover.different_times(*values)
         if problem is not None:
             self.low.model.refused.append(("known-durations", problem, then.pos))
-
-    def lasts(self, again: Repeated, node: Form, env: dict):
-        """The value of a call, which holds its duration: that of a call that makes no other call
-        when a test on the way is known only while drawing, since the branches of an if last the
-        same time (Rule known-durations)."""
-        evaluator, args = self.low.evaluator, node.items[1:]
-        inner = {k: v for k, v in env.items() if k not in again.keys}
-        for k, param in enumerate(again.keys):
-            x = args[k] if k < len(args) else evaluator.defaults[again.key][param]
-            try:
-                v = x[1] if isinstance(x, tuple) else evaluator.evaluate(x, env)
-            except NotKnown:
-                continue
-            ends = self.low.modular_ends(param)
-            inner[param] = wrap(v, *ends) if ends is not None and v is not None else v
-
-        def value(x: Node):
-            try:
-                return evaluator.evaluate(x, inner)
-            except NotKnown:
-                return NOT_KNOWN
-
-        same = (again.key, tuple((k, _identity(inner[k])) for k in again.keys if k in inner))
-        if same not in self.durations:
-            if evaluator.depth >= CALL_DEPTH_LIMIT:
-                raise TooDeep
-            self.durations[same] = NOT_KNOWN
-            evaluator.depth += 1
-            try:
-                last = self.low.prover.without_calls(again.body, again.key, value)
-                self.durations[same] = value(again.body if last is None else last)
-            finally:
-                evaluator.depth -= 1
-        if self.durations[same] is NOT_KNOWN:
-            raise NotKnown
-        return self.durations[same]
 
     # Functions as values.
 
@@ -392,7 +457,7 @@ class Copies:
         if f.op != "func" or f.args[0] not in self.placed:
             self.refuse_function(node.pos)
             return None
-        params, body, around, held = self.placed[f.args[0]]
+        params, body, around, held, _ = self.placed[f.args[0]]
         inner, values = {**env, **around}, {**low.values, **held}
         for k, x, e in zip(params, node.items[1:], parts, strict=True):
             v = e.value if e.known else self.known(x, env)
@@ -407,6 +472,47 @@ class Copies:
             return low.movement(body, inner)
         finally:
             low.values = saved
+
+
+def lasts(evaluator, without_calls, key: int, node: Form, env: dict):
+    """The value of a call of a function that calls itself, which holds its duration: that of a call
+    that makes no other call when a test on the way is known only while drawing, since the branches
+    of an if last the same time (Rule known-durations). A function that may evaluate to none may
+    also last 0 seconds, so its duration is known only when each test on the way is."""
+    keys, body = evaluator.functions[key]
+    args = node.items[1:]
+    inner = {k: v for k, v in env.items() if k not in keys}
+    for k, param in enumerate(keys):
+        x = args[k] if k < len(args) else evaluator.defaults[key][param]
+        try:
+            v = x[1] if isinstance(x, tuple) else evaluator.evaluate(x, env)
+        except NotKnown:
+            continue
+        ends = evaluator.modular(param)
+        inner[param] = wrap(v, *ends) if ends is not None and v is not None else v
+
+    def value(x: Node):
+        try:
+            return evaluator.evaluate(x, inner)
+        except NotKnown:
+            return NOT_KNOWN
+
+    durations = evaluator.durations
+    read = (*keys, *evaluator.names_read(key))
+    same = (key, tuple((k, _identity(inner[k])) for k in read if k in inner))
+    if same not in durations:
+        if evaluator.depth >= CALL_DEPTH_LIMIT:
+            raise TooDeep
+        durations[same] = NOT_KNOWN
+        evaluator.depth += 1
+        try:
+            last = None if key in evaluator.results else without_calls(body, key, value)
+            durations[same] = value(body if last is None else last)
+        finally:
+            evaluator.depth -= 1
+    if durations[same] is NOT_KNOWN:
+        raise NotKnown
+    return durations[same]
 
 
 def _depends(again: Repeated, noted: dict) -> dict[int, str]:
@@ -427,12 +533,29 @@ def _depends(again: Repeated, noted: dict) -> dict[int, str]:
 
 def _identity(v):
     """What two values have in common when a function called with them is written once."""
-    from mathterpiece.middle.lower import _refs
-
     if isinstance(v, Closure) and v.decl is None:
         # A function written in place, with the values that it reads around it.
         return (id(v.body), *(repr(v.env.get(k)) for k in sorted(_refs(v.body))))
     return ("func", v.decl) if isinstance(v, Closure) else repr(v)
+
+
+def _renamed(x, names: dict):
+    """A value of the names around a function, with new names for the parameters that it reads."""
+    if isinstance(x, str):
+        return names.get(x, x)
+    if isinstance(x, dict):
+        return {k: _renamed(y, names) for k, y in x.items()}
+    if isinstance(x, tuple):
+        return tuple(_renamed(y, names) for y in x)
+    if not isinstance(x, Expr) or x.known:
+        return x
+    return replace(x, args=_renamed(x.args, names))
+
+
+def _refs(node: Node) -> set[int]:
+    from mathterpiece.middle.lower import _refs
+
+    return set(_refs(node))
 
 
 def _locals_in(x) -> set[str]:

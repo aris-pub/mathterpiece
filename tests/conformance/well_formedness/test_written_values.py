@@ -134,3 +134,46 @@ class TestWrittenValues:
     )
     def test_a_value_whose_type_without_conditions_does_not_fit(self, src):
         compile_error(src)
+
+
+M = "(int m 1 (>= 0) (<= 3)) (int a 9) "
+
+
+@rule("written-values")
+class TestAnArgumentOfAFunction:
+    """An argument that ends up as a written value, as an argument of an animation does."""
+
+    GO = "(func[movement] go ((int v)) (move m (to v) (duration 1))) "
+
+    def test_a_known_argument(self):
+        accepted(M + self.GO + "(button b (go 2))")
+        accepted(M + self.GO + "(button b (go a))")
+        compile_error(M + self.GO + "(button b (go 5))")
+        compile_error(M + self.GO.replace("(int v)", "(int v 9)") + "(button b (go))")
+
+    @pytest.mark.parametrize("head", ["func[movement]", "animation"])
+    def test_a_use_in_the_body_of_another(self, head):
+        before = M + self.GO.replace("func[movement]", head) + f"({head} o ((int u)) (go (+ u 1))) "
+        accepted(before + "(button b (o 2))")
+        compile_error(before + "(button b (o 3))")
+
+    def test_a_branch_that_does_not_run(self):
+        some = "(func[movement] some ((int v)) (if (> v 3) (jump m 3) (jump m v))) "
+        accepted(M + some + "(button b (some 5))")
+        compile_error(M + some + "(button b (some -1))")
+
+    @pytest.mark.parametrize("given", ["n", "2"])
+    def test_a_function_that_calls_itself(self, given):
+        f = "(func[movement] f ((int i) (int v)) (if (<= i 0) (jump m v) (f (- i 1) v))) "
+        before = M + "(int n 1 (>= 0) (<= 3)) " + f
+        accepted(before + f"(button b (f {given} 2))")
+        compile_error(before + f"(button b (f {given} 5))")
+
+    def test_a_value_that_changes_at_each_step(self):
+        f = "(func[movement] f ((int i) (int v)) (if (<= i 0) (jump m v) (f (- i 1) (+ v 1)))) "
+        before = M + "(int n 1 (>= 0) (<= 2)) " + f
+        # The last step writes 1, 2 or 3 with a start of 1, and 4 is never written.
+        accepted(before + "(button b (f n 1))")
+        compile_error(before + "(button b (f n 2))")
+        accepted(before + "(button b (f 1 2))")
+        compile_error(before + "(button b (f 3 1))")

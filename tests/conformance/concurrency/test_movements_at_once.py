@@ -492,3 +492,123 @@ class TestAnAnimationInAForeach:
     )
     def test_copies_that_write_to_one_shape(self, movement):
         compile_error(UP + CIRCLES + f"(button b {movement})")
+
+
+SHAPES = "(real k 0) (real j 0) (scene s (group g (circle c (r 1)) (circle d (r 1)))) "
+
+
+@rule("movements-at-once")
+class TestACallOfAFunction:
+    """A call of a function that evaluates to a movement writes to what the body of the function
+    writes to, with each parameter replaced by its argument."""
+
+    F = "(func[movement] f () (move k (to 1) (duration 1))) "
+    G = "(func[movement] g2 ((circle w)) (move w.r (to 2) (duration 1))) "
+
+    @pytest.mark.parametrize(
+        "group",
+        [
+            "(at-once (f) {})",
+            "(at-once {} (f))",
+            "(at-once (in-order (f) (wait 1)) {})",
+            "(at-once (if true (f) (wait 1)) {})",
+            "(at-once (let ((x 1)) (f)) {})",
+            "(at-once ((fn ((real x)) (move k (to x) (duration 1))) 2) {})",
+        ],
+    )
+    def test_a_call_beside_a_move(self, group):
+        before = SHAPES + self.F
+        compile_error(before + f"(button b {group.format('(move k (to 2) (duration 1))')})")
+        accepted(before + f"(button b {group.format('(move j (to 2) (duration 1))')})")
+        # The body of a function is checked whether or not anything calls it.
+        compile_error(
+            before + f"(func[movement] h () {group.format('(move k (to 2) (duration 1))')})"
+        )
+
+    def test_calls_in_order(self):
+        accepted(SHAPES + self.F + "(button b (in-order (f) (f)))")
+        compile_error(SHAPES + self.F + "(button b (with-lag (f) (f)))")
+
+    @pytest.mark.parametrize("body", ["(g2 w)", "(at-once (g2 w))", "(in-order (g2 w) (g2 w))"])
+    def test_a_shape_that_is_an_argument(self, body):
+        before = SHAPES + self.G + f"(func[movement] h ((circle w)) {body}) "
+        accepted(before + "(button b (at-once (h c) (h d)))")
+        accepted(before + "(button b (at-once (foreach x g.members (h x))))")
+        compile_error(before + "(button b (at-once (h c) (h c)))")
+        compile_error(before + "(button b (at-once (h c) (move c.r (to 2))))")
+        compile_error(before + "(button b (at-once (foreach i {0 0} (h g[i]))))")
+
+    def test_a_time_that_is_an_argument(self):
+        before = SHAPES + "(func[movement] h ((nonneg t)) (move k (to 1) (duration t))) "
+        two = "(button b (at-once (h {}) (in-order (wait 2) (move k (to 2)))))"
+        accepted(before + two.format(1))
+        compile_error(before + two.format(3))
+
+    def test_a_lag_of_the_movement_of_a_function(self):
+        before = SHAPES + "(func[movement] h ((nonneg t)) (move k (to 1) (duration 1) (lag t))) "
+        two = "(button b (at-once (move k (to 2) (duration 1)) (h {})))"
+        accepted(before + two.format(1))
+        compile_error(before + two.format("0.5"))
+
+    @pytest.mark.parametrize("given", ["g2", "(fn ((circle y)) (move y.r (to 2) (duration 1)))"])
+    def test_a_function_that_is_an_argument(self, given):
+        before = (
+            SHAPES
+            + self.G
+            + (
+                "(func[movement] both ((func[circle movement] p) (circle v) (circle w))"
+                " (at-once (p v) (p w))) "
+            )
+        )
+        accepted(before + f"(button b (both {given} c d))")
+        compile_error(before + f"(button b (both {given} c c))")
+
+
+@rule("movements-at-once")
+class TestACallOfAFunctionThatCallsItself:
+    N = SHAPES + "(int n 3 (>= 0) (<= 9)) "
+    F = "(func[movement] f ((int i) (circle w)) (if (<= i 0) {} {})) "
+    ONE = F.format("(move w.r (to 2) (duration 1))", "(f (- i 1) w)")
+
+    @pytest.mark.parametrize("given", ["n", "3"])
+    @pytest.mark.parametrize("group", ["(at-once {} {})", "(at-once (in-order {} (wait 1)) {})"])
+    def test_a_call_beside_a_movement(self, given, group):
+        before = self.N + self.ONE
+        call = f"(f {given} c)"
+        accepted(before + f"(button b {group.format(call, '(f n d)')})")
+        accepted(before + f"(button b {group.format(call, '(move c.x (to 2))')})")
+        accepted(before + f"(button b (in-order {call} (f n c)))")
+        compile_error(before + f"(button b {group.format(call, '(f n c)')})")
+        compile_error(before + f"(button b {group.format(call, '(move c.r (to 2))')})")
+
+    def test_a_shape_that_changes_at_each_step(self):
+        last = "(move w.r (to 2) (duration 1))"
+        before = self.N + (
+            "(func[movement] f ((int i) (circle v) (circle w))"
+            f" (if (<= i 0) {last} (f (- i 1) w v))) "
+        )
+        two = "(button b (at-once (f {} c d) (move c.r (to 2))))"
+        # The call with 2 steps writes to d, and with n steps it may write to either.
+        accepted(before + two.format(2))
+        compile_error(before + two.format(1))
+        compile_error(before + two.format("n"))
+
+    def test_the_time_at_which_a_step_writes(self):
+        more = "(in-order (move w.x (to i)) (f (- i 1) w))"
+        before = self.N + self.F.format("(in-order (wait 1) (move w.r (to 2)))", more)
+        two = "(button b (at-once (f n c) (in-order (wait {}) (move c.{} (to 2)))))"
+        accepted(before + two.format("0.5", "x"))
+        compile_error(before + two.format("0", "x"))
+        accepted(before + two.format("0.5", "r"))
+        compile_error(before + two.format("1", "r"))
+
+    def test_two_movements_in_the_body_beside_a_call_of_itself(self):
+        more = "(at-once (move k (to 1)) (move {} (to 2)) (f (- i 1) w))"
+        last = "(move w.r (to 2))"
+        accepted(self.N + self.F.format(last, more.format("j")))
+        compile_error(self.N + self.F.format(last, more.format("k")))
+
+    def test_a_function_with_many_calls(self):
+        two = "(in-order (f (- i 1) w) (f (- i 1) w))"
+        before = self.N + self.F.format("(move w.r (to 2))", two)
+        accepted(before + "(button b (at-once (f n c) (f n d)))")
