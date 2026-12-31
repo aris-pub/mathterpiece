@@ -111,6 +111,12 @@ class TestAShapeThatAParameterGives:
         written = {x[0][0]: x for x in copies(d) if x[0]}
         assert list(written) == made
 
+    @rule("mtpc-controls")
+    def test_the_canvases_that_show_a_shape_written_by_a_call_in_a_let(self):
+        f = function("(circle w)", "(move w.r (to 2))", "(let ((m (- i 1))) (f m d))")
+        d = mtpc(button("(let ((x c)) (f n x))", f) + " (canvas v c) (canvas u d) (canvas t a)")
+        assert [d["objects"][i]["name"] for i in obj(d, "b")["canvases"]] == ["v", "u"]
+
     def test_the_shapes_of_a_motif(self):
         before = (
             "(int n 3 (>= 0) (<= 9)) (motif dot () (circle p) (circle q))"
@@ -229,16 +235,66 @@ class TestATimeThatAParameterGives:
         accepted(button("(f n 0)", f))
 
     def test_a_time_that_changes_and_does_not_change_the_duration(self):
-        # No call goes deeper than max-call-depth, so the copies end there.
+        # The prover proves a depth of 10 with n at most 9, so the copies end there.
         more = "(at-once (move j (to i) (duration 5)) (f (- i 1) (/ t 2)))"
         last = "(at-once (move j (to 0) (duration 5)) (move k (to 2) (duration t)))"
         source = button("(f n 2)", function(TIME, last, more))
         made = copies(mtpc(source))
         assert [x[1][1] for x in made[:4]] == [2, 1, 0.5, 0.25]
-        assert len(made) == 256
+        assert len(made) == 10
         # A second call that starts one step later reaches one step further.
         d = mtpc(source + "(button b2 (f n 1))")
-        assert len(d["functions"]) == 257
+        assert len(d["functions"]) == 11
+
+    def test_the_defaults_of_the_group_around_a_call(self):
+        more = "(if (= i 1) (move w.r (to 1)) (f (- i 1) w))"
+        f = function("(circle w)", "(at-once (move w.r (to 2)))", more)
+        accepted(button("(f n c)", f))
+        accepted(button("(with-lag (defaults (duration 3) (lag 2)) (f n c))", f))
+
+    def test_a_movement_that_a_let_names(self):
+        f = function("(movement m)", "m", "(f (- i 1) m)")
+        both = "(at-once m (move j (to 1) (duration (or? m.duration 1))))"
+        d = mtpc(button(f"(f n (let ((m (move k (to 1) (duration 3)))) {both}))", f))
+        assert [m["duration"] for m in moves(obj(d, "b")["effect"])] == [3, 3]
+
+
+FEW = BEFORE.replace("(<= 9)", "(<= 1)").replace("(int n 3", "(int n 1")
+CHANGES = "(f (- i 1) (* t 2))"
+
+
+@rule("mtpc-functions", "call-depth-proof")
+class TestStepsThatCannotHappen:
+    INDEX = function("(list[circle] w) (int m)", "(move w[m].r (to 1))", "(f (- i 1) w (+ m 1))")
+
+    @pytest.mark.parametrize("use", ["(f n {c d} 0)", "(f 1 {c d} 0)", "(h n)", "(run f {c d})"])
+    def test_an_index_that_changes_at_each_step(self, use):
+        around = (
+            "(func[movement] h (((int (<= 1)) i)) (f i {c d} 0)) (func[movement] run"
+            " ((func[int list[circle] int movement] p) (list[circle] w)) (p n w 0))\n"
+        )
+        made = copies(mtpc(button(use, self.INDEX + around, FEW)))
+        assert [x[0] for x in made] == [["c.r"], ["d.r"]]
+
+    @rule("writable-targets")
+    def test_an_index_past_the_end_in_a_step_that_can_happen(self):
+        compile_error(button("(f n {c d} 0)", self.INDEX))
+
+    def test_a_call_in_a_function_that_calls_itself(self):
+        again = (
+            "(func[movement] again ((int i)) (if (<= i 0) (move k (to 1))"
+            " (at-once (f i {c d} 0) (again (- i 1)))))\n"
+        )
+        made = copies(mtpc(button("(again n)", self.INDEX + again, FEW)))
+        assert [x[0] for x in made if x[0] != ["k"]] == [["c.r"], ["d.r"]]
+
+    @rule("known-durations")
+    def test_branches_that_differ_only_in_a_step_that_cannot_happen(self):
+        f = function(TIME, "(at-once (wait 5) (move k (to 2) (duration t)))", CHANGES)
+        # The steps last 5 seconds with a t of 1, 2 and 4, and 8 seconds with a t of 8.
+        accepted(button("(f n 1)", f, FEW))
+        accepted(button("(f n 1)", f, FEW.replace("(<= 1)", "(<= 2)")))
+        compile_error(button("(f n 1)", f, FEW.replace("(<= 1)", "(<= 3)")))
 
 
 @rule("writable-targets")
@@ -286,6 +342,129 @@ class TestTheFunctionIsOneObject:
         )
         d = mtpc(button("(in-order (run n f c) (run n f d))", self.F + run))
         assert [x[0] for x in copies(d) if x[0]] == [["c.r"], ["d.r"]]
+
+
+@rule("mtpc-functions", "mtpc-movements")
+class TestAFunctionWrittenInPlace:
+    AROUND = (
+        "(func[movement] run ((int i) (func[circle movement] p) (circle x))"
+        " (if (<= i 0) (p x) (run (- i 1) p x)))\n"
+        "(func[movement] once ((func[circle movement] p) (circle x)) (p x))\n"
+    )
+    WRITE = "(fn ((circle y)) (move y.r (to 3)))"
+
+    @pytest.mark.parametrize("use", [f"(run n {WRITE} c)", f"(run 2 {WRITE} c)"])
+    def test_passed_to_a_function_that_calls_itself(self, use):
+        assert [x[0] for x in copies(mtpc(button(use, self.AROUND)))] == [["c.r"]]
+
+    @pytest.mark.parametrize("place", [f"(once {WRITE} c)", "(once (fn ((circle y)) (f 2 y)) c)"])
+    def test_passed_to_a_function_that_does_not_call_itself(self, place):
+        d = mtpc(button(place, WRITES + self.AROUND))
+        effect = obj(d, "b")["effect"]
+        written = moves(effect) or [m for f in d["functions"] for m in moves(f["body"])]
+        assert [target(d, m) for m in written] == [("c", "r")]
+
+    @pytest.mark.parametrize("run", ["once", "run 1"])
+    def test_one_that_reads_a_parameter_of_a_function_around_it(self, run):
+        place = "(fn ((circle y)) (move y.r (to i)))"
+        go = f"(func[movement] go ((int i) (circle x)) ({run} {place} x))"
+        d = mtpc(button("(go n c)", self.AROUND + go))
+        (written,) = moves(obj(d, "b")["effect"]) or moves(d["functions"][0]["body"])
+        assert target(d, written) == ("c", "r")
+        assert written["to"] == ["read", "int", d["names"]["n"], None]
+
+    def test_one_that_writes_to_no_parameter_is_passed_while_drawing(self):
+        both = (
+            "(func[movement] run ((int i) (func[int movement] p) (circle x))"
+            " (if (<= i 0) (at-once (p 1) (move x.r (to 2))) (run (- i 1) p x)))\n"
+            "(func[movement] go ((int i) (circle x)) (if (<= i 0) (move x.y (to 1))"
+            " (at-once (run 1 (fn ((int y)) (move k (to (+ y i)))) x) (go (- i 1) x))))\n"
+        )
+        source = button("(go n c)", both)
+        accepted(source)
+        made = copies(mtpc(source))
+        assert [x[0] for x in made] == [["c.y", "k"], ["c.r"]]
+
+    def test_the_times_of_two_functions(self):
+        run = (
+            "(func[movement] run ((int i) (func[real movement] p))"
+            " (if (<= i 0) (p 2) (at-once (p 1) (run (- i 1) p))))\n"
+        )
+        place = "(fn ((real t)) (move {} (to 3) (duration (max 0 (* {} t)))))"
+        use = f"(in-order (run n {place.format('k', 1)}) (run n {place.format('j', 2)}))"
+        made = copies(mtpc(button(use, run)))
+        assert [x[:2] for x in made] == [(["k", "k"], [2, 1]), (["j", "j"], [4, 2])]
+
+    @rule("known-durations")
+    def test_steps_that_last_longer(self):
+        run = (
+            "(func[movement] run ((int i) (func[real movement] p))"
+            " (if (<= i 0) (p 2) (in-order (p 1) (run (- i 1) p))))\n"
+        )
+        compile_error(button("(run n (fn ((real t)) (move k (to 3) (duration (max 0 t)))))", run))
+
+    def test_two_functions(self):
+        other = self.WRITE.replace("y.r", "y.x")
+        use = f"(in-order (run n {self.WRITE} c) (run n {other} c))"
+        assert [x[0] for x in copies(mtpc(button(use, self.AROUND)))] == [["c.r"], ["c.x"]]
+
+
+@rule("writable-targets")
+class TestAFunctionThatIsNotKnown:
+    AROUND = TestAFunctionWrittenInPlace.AROUND
+    H = "(func[movement] h ((circle y)) (move y.x (to 3)))\n"
+    G = "(func[movement] g2 ((circle y)) (move y.r (to 3)))\n"
+
+    @pytest.mark.parametrize("run", ["once", "run n"])
+    def test_a_function_chosen_while_drawing(self, run):
+        accepted(button(f"({run} (if true h g2) c)", self.H + self.G + self.AROUND))
+        compile_error(button(f"({run} (if on h g2) c)", self.H + self.G + self.AROUND))
+
+    def test_a_function_that_reads_a_parameter_of_a_copy(self):
+        # The body of run has no name for the i of go.
+        place = "(fn ((circle y)) (move y.r (to i)))"
+        go = "(func[movement] go ((int i)) (if (<= i 0) ({} c) (go (- i 1))))\n"
+        compile_error(button("(go n)", self.AROUND + go.format(f"run 1 {place}")))
+        accepted(button("(go n)", self.AROUND + go.format(f"once {place}")))
+
+
+class TestFunctionsThatDoNotCallThemselves:
+    """What the same steps of the compiler do for the other functions and movements."""
+
+    @rule("writable-targets")
+    @pytest.mark.parametrize(
+        "use", ["(move g.members[n].r (to 2))", "(go g.members[n])", "(h g.members[n])"]
+    )
+    def test_a_member_at_an_index_known_only_while_drawing(self, use):
+        around = (
+            "(animation go ((circle x)) (move x.r (to 2)))"
+            " (func[movement] h ((circle x)) (move x.r (to 2)))\n"
+        )
+        accepted(button(use.replace("[n]", "[1]"), around, FEW))
+        compile_error(button(use, around, FEW))
+
+    @rule("known-durations")
+    def test_the_rounds_of_a_parameter(self):
+        body = "(with-lag (rounds t) (move k (to 1) (duration 1)))"
+        h = f"(func[movement] h (((int (>= 1)) t)) {body})\n"
+        assert obj(mtpc(button("(h 3)", h)), "b")["effect"][2]["rounds"] == 3
+        compile_error(button("(h (max n 1))", h))
+
+    @rule("mtpc-controls")
+    def test_a_test_that_compares_a_shape(self):
+        body = "(if (= w none) (move k (to 3)) (move c.r (to 4)))"
+        h = f"(func[movement] h ((circle|none w)) {body})\n"
+        d = mtpc(button("(h c)", h) + "(canvas v c) (canvas u d)")
+        assert [d["objects"][i]["name"] for i in obj(d, "b")["canvases"]] == ["v"]
+
+    @rule("mtpc-movements")
+    def test_a_function_passed_to_a_function(self):
+        around = (
+            "(func[movement] h ((circle y)) (move y.r (to 3)))"
+            " (func[movement] once ((func[circle movement] p) (circle x)) (p x))\n"
+        )
+        d = mtpc(button("(once h c)", around))
+        assert [target(d, m) for m in moves(obj(d, "b")["effect"])] == [("c", "r")]
 
 
 @rule("mtpc-functions")

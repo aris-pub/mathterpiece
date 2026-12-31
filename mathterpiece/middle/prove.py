@@ -22,7 +22,7 @@ from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
 from mathterpiece.middle.counts import check_counts
-from mathterpiece.middle.depth import Depths, is_deep, is_fn
+from mathterpiece.middle.depth import Depths, greatest_depth, is_fn
 from mathterpiece.middle.evaluate import SPECIAL_FORMS, BadColor, ObjectValue, fmt, known_color
 from mathterpiece.middle.latex import latex_problem
 from mathterpiece.middle.marks import marks_of
@@ -1087,6 +1087,9 @@ class _Prover:
         # The functions whose calls may nest as deep as the call depth limit.
         self.deep: set[int] = set()
         self.in_recursive = False
+        # The greatest depth of each call of a function that evaluates to a movement, by the
+        # position of the call.
+        self.depth_at: dict[Pos, int] = {}
         # The search for the greatest depth of a call that this copy of the prover works for.
         self.depths: Depths | None = None
 
@@ -4361,9 +4364,15 @@ class _Prover:
             isinstance(x, Ref) and x.decl in self.deep for x in (f, *_walk_nodes(call))
         ):
             return
-        if self.known(call) is not NOT_KNOWN and f is not call:
+        known = self.known(call) is not NOT_KNOWN and f is not call
+        result = getattr(self.types.get(getattr(f, "decl", None)), "result", None)
+        moves = result is not None and _is_movement_type(without_none(result))
+        if known and not moves:
             return
-        if is_deep(self, CALL_DEPTH, f, types, args):
+        depth = greatest_depth(self, CALL_DEPTH, f, types, args)
+        if moves and depth is not None and getattr(f, "decl", None) in self.bodies:
+            self.depth_at[call.pos] = max(depth, self.depth_at.get(call.pos, 0))
+        if depth is None and not known:
             self.fail(
                 f"this call may start a chain of more than {CALL_DEPTH} calls: give its arguments"
                 " conditions that end the chain sooner",

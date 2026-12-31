@@ -213,18 +213,17 @@ class Depths:
             entry[3] = max(best, around + known)
 
 
-def is_deep(prover, limit: int, f: Node, types: list, args) -> bool:
-    """Whether a call of the function f may start a chain of more calls than the limit."""
+def greatest_depth(prover, limit: int, f: Node, types: list, args) -> int | None:
+    """The greatest depth of a call of the function f, or None when the call may start a chain of
+    more calls than the limit."""
     for exact in (False, True):
         depths = Depths(prover, limit, exact)
         value = depths.value(f)
         try:
-            if value is not None:
-                depths.depth(depths.state(value, types, args))
-            return False
+            return 1 if value is None else depths.depth(depths.state(value, types, args))
         except TooDeep:
             pass
-    return True
+    return None
 
 
 def _refs(node: Node):

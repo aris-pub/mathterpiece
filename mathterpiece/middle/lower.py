@@ -2417,7 +2417,8 @@ class _Lowerer:
             # A call of a function is its body with each parameter replaced by its argument, as a
             # use of an animation, but the movement has no class of its own.
             body, inner = self.animation_body(node, env)
-            return self.movement(body, inner, of) if body is not None else ("none",)
+            with self.repeats.within(node):
+                return self.movement(body, inner, of) if body is not None else ("none",)
         if _is_dice_roll(node, self) and len(node.items) > 1:
             # (dice-roll s) moves s to (next-seed s) at once (docs/spec/stdlib.md).
             seed = self.expr(node.items[1], env)
@@ -3317,6 +3318,9 @@ class _Lowerer:
                     for k, x in enumerate(args)
                 ]
                 parts += self.defaults_of(fn.decl, f, len(parts))
+                if self.prover.type_of_node(node) == new.UNKNOWN and fn.decl in self.recursive:
+                    # A let around the call wrote values into its arguments, which made a new node.
+                    t = f.result
                 return Expr("call", t, (self.repeats.call(node, fn.decl, fid, parts, env), *parts))
         f = self.expr(fn, env)
         taken = getattr(new.without_none(self.prover.type_of_node(fn)), "params", None) or ()
@@ -3324,9 +3328,8 @@ class _Lowerer:
             self.received(self.expr(x, env), x, _modular_ends(taken[k]) if k < len(taken) else None)
             for k, x in enumerate(args)
         ]
-        if any(map(self.repeats.passes, (f, *parts))):
-            self.repeats.refuse_function(node.pos)
-        return Expr("apply", t, (f, *parts))
+        written = self.repeats.written_out(node, f, parts, env)
+        return Expr("apply", t, (f, *parts)) if written is None else Expr("movement", t, (written,))
 
     def received(self, e: Expr, node: Node, ends: tuple | None) -> Expr:
         """An argument as its parameter receives it: brought into the interval of the type of the
@@ -3668,10 +3671,15 @@ class _Lowerer:
             inner[key] = local
             pt = ft.params[k] if ft is not None and k < len(ft.params) else old.REAL
             params.append(Param(local, pt))
-        body = self.expr(body_node, inner)
+        with self.repeats.in_place({p.name for p in params}) as reads_own:
+            body = self.expr(body_node, inner)
         fid = len(self.model.functions)
         f = FuncDef(None, tuple(params), body.type, body, node.pos)
         self.model.functions.append(f)
+        if reads_own:
+            # Each call of it is replaced by its body, so its value has none.
+            self.repeats.placed[fid] = (keys, body_node, env, dict(self.values))
+            f.body = _lit(old.NONE, None)
         own = {p.name for p in params}
         captured = tuple(sorted(_locals(body) - own))
         return Expr("func", t, (fid, captured))

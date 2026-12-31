@@ -6,8 +6,8 @@ written once for each combination of shapes and times with which it is called.""
 
 from __future__ import annotations
 
-import math
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
 
@@ -57,15 +57,23 @@ class Copies:
         # targets and its times read, and whether the function calls itself.
         self.noted: dict[str, str] | None = None
         self.strict = False
-        # While a copy is written: the position of the argument of each parameter, and the number of
-        # calls that lead to the copy.
+        # While a copy is written: the function, the position of the argument of each parameter, and
+        # the greatest number of calls that may follow in its body, one in another.
+        self.current: Repeated | None = None
         self.arguments: dict[str, Pos] = {}
-        self.level = 0
+        self.rest = 0
+        # The greatest depth of a call that is replaced by the body around what is written.
+        self.greatest = CALL_DEPTH_LIMIT
         self.left: deque = deque()
-        # The entry of each copy, and the least number of calls that lead to it.
+        # The entry of each copy, and the greatest number of calls that may follow in it.
         self.made: dict[tuple, tuple] = {}
-        self.cut = False
         self.durations: dict[tuple, object] = {}
+        # The parameters of the functions written in place around what is written, those that a
+        # target or a time reads, and for each function with such a target or time, by its place in
+        # the model, its parameters, its body and the names around it.
+        self.own: frozenset[str] = frozenset()
+        self.own_read: list[str] = []
+        self.placed: dict[int, tuple] = {}
 
     def first_body(self, key: int, keys: list, f: FuncDef, fid: int, body: Node, env: dict) -> Expr:
         """The body of a declared function that evaluates to a movement, written for every value of
@@ -112,8 +120,9 @@ class Copies:
 
         low, args = self.low, node.items[1:]
         fixed: dict = {}
+        # The functions written in place that are arguments, which tell how long a call lasts.
+        lasting: dict = {}
         where: dict = {}
-        noted: dict = {}
         for k, (param, e) in enumerate(zip(again.keys, parts, strict=True)):
             x = args[k] if k < len(args) else None
             label = again.read.get(k)
@@ -122,31 +131,48 @@ class Copies:
             pos = self.arguments[own[0]] if own else node.pos if x is None else x.pos
             where[again.f.params[k].name] = pos
             v = e.value if e.known else self.known(x, env)
+            declared = isinstance(v, Closure) and v.decl is not None
             if not e.known and e.op != "movement" and _is_object_value(e):
                 fixed[param] = e
+            elif e.op == "func" and e.args[0] in self.placed and not names:
+                fixed[param] = e
+                held = low.known_or_not(x)
+                if isinstance(held, Closure):
+                    lasting[param] = held
             elif label == SHAPE and e.op == "read":
                 # A seed, which a movement of the body may write to (Rule seed-parameters).
                 fixed[param] = e
-            elif v is not NOT_KNOWN and (label or v is None or isinstance(v, Closure)):
+            elif self.passes(e) and self.noted is None and (names or v is NOT_KNOWN):
+                # A function chosen while drawing, or one written in place that reads a parameter of
+                # the function around it.
+                self.refuse_function(pos)
+            elif v is not NOT_KNOWN and (label or v is None or declared):
                 fixed[param] = new.held(v, low.prover.types[param])
             elif label and names and self.noted is not None:
-                noted.update(dict.fromkeys(names, label))
+                self.noted.update(dict.fromkeys(names, label))
+            elif label and names & self.own:
+                self.own_read += names & self.own
+                return again.fid
             elif label not in (None, SHAPE):
                 self.refuse(label, pos)
-        if noted:
-            self.noted.update(noted)
-        if noted or low.model.refused:
+        if self.noted is not None:
+            # Which steps of this function run is known only where it is called from outside, so its
+            # copies are made there. The name stands for no parameter.
+            self.noted.setdefault("", SHAPE)
+        if self.noted is not None or low.model.refused:
+            return again.fid
+        if self.current is None:
+            rest = self.depth(node) - 1
+        else:
+            rest = self.rest - 1
+        if rest < 0:
+            # The prover has shown that no call goes this deep (Rule call-depth-proof).
             return again.fid
         low.evaluator.lasting.setdefault(again.key, partial(self.lasts, again))
-        level = self.level + 1
         same = (again.key, tuple((k, _identity(v)) for k, v in fixed.items()))
-        fid, least = self.made.get(same, (None, math.inf))
-        if fid is not None and (least <= level or not self.cut):
+        fid, most = self.made.get(same, (None, -1))
+        if fid is not None and most >= rest:
             return fid
-        if level > CALL_DEPTH_LIMIT:
-            # No call goes this deep (Rule call-depth-proof), so this one never runs.
-            self.cut = True
-            return again.fid
         if fid is None:
             if again.count == RANGE_ITEMS:
                 message = f"a function has at most {RANGE_ITEMS} combinations of shapes and times"
@@ -159,22 +185,41 @@ class Copies:
                 f = again.f
                 low.model.functions.append(FuncDef(f.name, f.params, f.result, None, f.pos))
             again.count += 1
-        self.made[same] = (fid, level)
-        self.left.append((fid, again, fixed, where, level))
-        if self.level == 0:
+        self.made[same] = (fid, rest)
+        self.left.append((fid, again, fixed, lasting, where, rest))
+        if self.current is None:
             self.write()
         return fid
+
+    def depth(self, node: Form) -> int:
+        """The greatest depth that the prover has proved for a call."""
+        return min(self.greatest, self.low.prover.depth_at.get(node.pos, CALL_DEPTH_LIMIT))
+
+    @contextmanager
+    def within(self, node: Form):
+        """What is written for the body of a function that replaces a call of it, where each call
+        is one step deeper."""
+        saved, self.greatest = self.greatest, self.depth(node) - 1
+        try:
+            yield
+        finally:
+            self.greatest = saved
 
     def write(self) -> None:
         """Writes the body of each copy, and of the copies that those bodies call."""
         low, sites = self.low, self.low.sites
         here = (low.values, low.base_env, low.prefix, sites.path, sites.seen)
-        noted, self.noted = self.noted, None
+        own, self.own = self.own, frozenset()
+        # The defaults of a group around the call are none of the body.
+        prover = low.prover
+        around = prover.group_duration, prover.group_lag
+        prover.group_duration, prover.group_lag = 0, None
         try:
             while self.left and not low.model.refused:
-                fid, again, fixed, self.arguments, self.level = self.left.popleft()
+                fid, again, fixed, lasting, self.arguments, self.rest = self.left.popleft()
+                self.current = again
                 env = {k: p.name for k, p in zip(again.keys, again.f.params, strict=True)}
-                low.values = {**here[0], **again.values}
+                low.values = {**here[0], **again.values, **lasting}
                 for k, v in fixed.items():
                     if isinstance(v, Expr):
                         env[k] = v
@@ -191,7 +236,8 @@ class Copies:
                 f.body = low.checked(f.body, again.body, again.declared)
         finally:
             low.values, low.base_env, low.prefix, sites.path, sites.seen = here
-            self.noted, self.arguments, self.level = noted, {}, 0
+            prover.group_duration, prover.group_lag = around
+            self.own, self.arguments, self.current = own, {}, None
             self.left.clear()
 
     # Targets and times.
@@ -213,10 +259,9 @@ class Copies:
         own = sorted(names & self.arguments.keys())
         if names and self.noted is not None:
             self.noted.update(dict.fromkeys(names, label))
-        elif names and not own and "pointer" not in names:
-            # A parameter of a function written in place.
-            return
-        elif label in (SHAPE, "rounds") or self.strict or self.level:
+        elif names & self.own:
+            self.own_read += names & self.own
+        elif label in (SHAPE, "rounds") or self.strict or self.current is not None:
             self.refuse(label, self.arguments[own[0]] if own else node.pos)
 
     def refuse(self, label: str, pos: Pos) -> None:
@@ -239,7 +284,16 @@ class Copies:
 
     def known(self, node: Node | None, env: dict):
         """The value of an expression, also of one that reads the duration of a parameter."""
-        bound = {k: e for k, e in env.items() if isinstance(e, Expr)}
+        # A let gives a name both the value of a movement, which is its duration, and an expression
+        # that evaluates to the movement.
+        lets = self.low.base_env
+        bound = {
+            k: e
+            for k, e in env.items()
+            if isinstance(e, Expr)
+            and e is not lets.get(k)
+            and not (e.op == "local" and e.args[0].endswith(f"#{k}"))
+        }
         try:
             return NOT_KNOWN if node is None else self.low.known(node, bound)
         except NotKnown:
@@ -254,10 +308,15 @@ class Copies:
 
     def same_times(self, then: Node, other: Node) -> None:
         """Rule known-durations for an if in a copy, whose times the prove step did not know."""
-        if self.level == 0:
+        if self.current is None:
             return
-        values = self.low.known_or_not(then), self.low.known_or_not(other)
-        problem = self.low.prover.different_times(*values)
+        prover, values = self.low.prover, []
+        for x in (then, other):
+            if self.rest == 0:
+                # No call of the function runs here, so a branch that needs one never runs.
+                x = prover.without_calls(x, self.current.key, self.low.known_or_not)
+            values.append(NOT_KNOWN if x is None else self.low.known_or_not(x))
+        problem = prover.different_times(*values)
         if problem is not None:
             self.low.model.refused.append(("known-durations", problem, then.pos))
 
@@ -311,8 +370,43 @@ class Copies:
     def passes(self, e: Expr) -> bool:
         """Whether an expression evaluates to a function that has no body for every value of its
         parameters."""
-        needs = {self.low.fids[k] for k in self.needs}
+        needs = {self.low.fids[k] for k in self.needs} | self.placed.keys()
         return isinstance(e.type, old.FuncT) and not needs.isdisjoint(_functions_in(e))
+
+    @contextmanager
+    def in_place(self, names: set[str]):
+        """What is written for the body of a function written in place, whose parameters have the
+        names given. Gives a list, which holds those that a target or a time reads."""
+        saved, self.own, self.own_read = (self.own, self.own_read), self.own | names, []
+        try:
+            yield self.own_read
+        finally:
+            self.own, self.own_read = saved
+
+    def written_out(self, node: Form, f: Expr, parts: list[Expr], env: dict) -> tuple | None:
+        """The body of a function written in place whose targets or times read its parameters, with
+        the arguments of a call in their places. None for a call of any other function value."""
+        if not any(map(self.passes, (f, *parts))):
+            return None
+        low = self.low
+        if f.op != "func" or f.args[0] not in self.placed:
+            self.refuse_function(node.pos)
+            return None
+        params, body, around, held = self.placed[f.args[0]]
+        inner, values = {**env, **around}, {**low.values, **held}
+        for k, x, e in zip(params, node.items[1:], parts, strict=True):
+            v = e.value if e.known else self.known(x, env)
+            inner.pop(k, None)
+            if v is NOT_KNOWN or isinstance(v, tuple) and v[:1] == ("movement",):
+                values.pop(k, None)
+                inner[k] = e
+            else:
+                values[k] = v
+        saved, low.values = low.values, values
+        try:
+            return low.movement(body, inner)
+        finally:
+            low.values = saved
 
 
 def _depends(again: Repeated, noted: dict) -> dict[int, str]:
@@ -333,9 +427,12 @@ def _depends(again: Repeated, noted: dict) -> dict[int, str]:
 
 def _identity(v):
     """What two values have in common when a function called with them is written once."""
-    if isinstance(v, Closure):
-        return ("func", id(v) if v.decl is None else v.decl)
-    return repr(v)
+    from mathterpiece.middle.lower import _refs
+
+    if isinstance(v, Closure) and v.decl is None:
+        # A function written in place, with the values that it reads around it.
+        return (id(v.body), *(repr(v.env.get(k)) for k in sorted(_refs(v.body))))
+    return ("func", v.decl) if isinstance(v, Closure) else repr(v)
 
 
 def _locals_in(x) -> set[str]:
