@@ -19,12 +19,6 @@ from conformance.support import (
 from mathterpiece.cli import main
 from mathterpiece.middle.contract import SPEC_VERSION
 
-
-def xfail(bead: str, why: str):
-    return pytest.mark.xfail(strict=True, reason=f"{bead}: {why}")
-
-
-SERVE_IMPORTS = xfail("mtp-q02m", "mtp serve compares only the modification time of the source")
 NEEDS_PNPM = pytest.mark.skipif(shutil.which("pnpm") is None, reason="pnpm is not installed")
 NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root can read and write every file")
 
@@ -347,7 +341,6 @@ class TestMtpServe:
         finally:
             server.stop()
 
-    @SERVE_IMPORTS
     def test_saving_an_imported_file_builds_again(self, tmp_path):
         from mathterpiece.serve import Server
 
@@ -359,12 +352,222 @@ class TestMtpServe:
         try:
             url = f"http://127.0.0.1:{server.port}"
             before = int(_get(f"{url}/version"))
-            time.sleep(0.05)
-            (tmp_path / "lib.mtp").write_text("(color ink #'teal')\n")
-            server.check()
+            (tmp_path / "lib.mtp").write_text("(color ink const@#'darkblue')\n")
+            end = time.monotonic() + 30
+            while int(_get(f"{url}/version")) == before and time.monotonic() < end:
+                time.sleep(0.02)
             assert int(_get(f"{url}/version")) > before
         finally:
             server.stop()
+
+
+@NEEDS_PNPM
+class TestFilesThatServeWatches:
+    """A save of any file that the last build read, or looked for, builds again. These tests call
+    check themselves, where mtp serve calls it several times each second."""
+
+    USES_LIB = "(import lib)\n(real v lib.k)\n"
+    # The error page has no block with the model.
+    BUILT = 'type="application/json"'
+
+    @pytest.fixture
+    def save(self, tmp_path):
+        """Gives a function that writes a file 1 ms after the save before it, by the file's own
+        time, so that no test depends on how fine the clock of the file system is."""
+        clock = time.time_ns()
+
+        def write(name, text):
+            nonlocal clock
+            clock += 10**6
+            path = tmp_path / name
+            path.write_text(text)
+            os.utime(path, ns=(clock, clock))
+            return path
+
+        return write
+
+    @pytest.fixture
+    def serve(self):
+        from mathterpiece.serve import Server
+
+        servers = []
+
+        def make(path):
+            servers.append(Server(path, port=0))
+            return servers[-1]
+
+        yield make
+        for server in servers:
+            server.http.server_close()
+
+    @staticmethod
+    def builds(server) -> int:
+        """The number of builds that two checks in a row do."""
+        before = server.version
+        server.check()
+        server.check()
+        return server.version - before
+
+    def test_an_import(self, save, serve):
+        save("lib.mtp", "(real k const@3)\n")
+        server = serve(save("fig.mtp", self.USES_LIB))
+        assert self.builds(server) == 0
+        save("lib.mtp", "(real k const@4)\n")
+        assert self.builds(server) == 1
+
+    def test_an_import_of_an_import(self, save, serve):
+        save("deep.mtp", "(real k const@3)\n")
+        save("lib.mtp", "(import deep k)\n(real j k)\n")
+        server = serve(save("fig.mtp", "(import lib)\n(real v lib.j)\n"))
+        assert self.BUILT in server.html
+        save("deep.mtp", "(real k const@4)\n")
+        assert self.builds(server) == 1
+
+    def test_the_source_saved_twice_within_a_second(self, save, serve):
+        server = serve(save("fig.mtp", "(real k 3)\n"))
+        for text in ("(real k 4)\n", "(real k 5)\n"):
+            save("fig.mtp", text)
+            assert self.builds(server) == 1
+
+    def test_an_import_saved_twice_within_a_second(self, save, serve):
+        save("lib.mtp", "(real k const@3)\n")
+        server = serve(save("fig.mtp", self.USES_LIB))
+        for text in ("(real k const@4)\n", "(real k const@5)\n"):
+            save("lib.mtp", text)
+            assert self.builds(server) == 1
+
+    @pytest.mark.parametrize("mistake", ["(real k nothing)\n", "(real k", "(canvas k s)\n"])
+    def test_a_mistake_in_an_import(self, save, serve, mistake):
+        save("lib.mtp", mistake)
+        server = serve(save("fig.mtp", self.USES_LIB))
+        assert self.BUILT not in server.html
+        assert self.builds(server) == 0
+        save("lib.mtp", "(real k const@3)\n")
+        assert self.builds(server) == 1
+        assert self.BUILT in server.html
+
+    def test_a_mistake_in_the_source_after_the_import(self, save, serve):
+        save("lib.mtp", "(real j const@3)\n")
+        server = serve(save("fig.mtp", self.USES_LIB))
+        assert self.BUILT not in server.html
+        save("lib.mtp", "(real k const@3)\n")
+        assert self.builds(server) == 1
+        assert self.BUILT in server.html
+
+    def test_an_import_that_is_added_and_then_removed(self, save, serve):
+        save("lib.mtp", "(real k const@3)\n")
+        server = serve(save("fig.mtp", "(real v 1)\n"))
+        save("lib.mtp", "(real k const@4)\n")
+        assert self.builds(server) == 0
+        save("fig.mtp", self.USES_LIB)
+        assert self.builds(server) == 1
+        save("lib.mtp", "(real k const@5)\n")
+        assert self.builds(server) == 1
+        save("fig.mtp", "(real v 1)\n")
+        assert self.builds(server) == 1
+        save("lib.mtp", "(real k const@6)\n")
+        assert self.builds(server) == 0
+
+    def test_an_import_that_is_deleted_and_comes_back(self, save, serve, tmp_path):
+        lib = save("lib.mtp", "(real k const@3)\n")
+        server = serve(save("fig.mtp", self.USES_LIB))
+        lib.rename(tmp_path / "away")
+        assert self.builds(server) == 1
+        assert "no lib.mtp next to" in server.html
+        (tmp_path / "away").rename(lib)
+        assert self.builds(server) == 1
+        assert self.BUILT in server.html
+
+    def test_an_import_that_is_missing_at_first(self, save, serve):
+        server = serve(save("fig.mtp", self.USES_LIB))
+        assert "no lib.mtp next to" in server.html
+        assert self.builds(server) == 0
+        save("lib.mtp", "(real k const@3)\n")
+        assert self.builds(server) == 1
+        assert self.BUILT in server.html
+
+    def test_an_import_whose_name_had_other_capital_letters(self, save, serve, tmp_path):
+        # On a file system that does not tell the letters apart, Lib.mtp is there all along.
+        lib = save("lib.mtp", "(real k const@3)\n")
+        server = serve(save("fig.mtp", "(import Lib)\n(real v Lib.k)\n"))
+        assert "no Lib.mtp next to" in server.html
+        lib.rename(tmp_path / "Lib.mtp")
+        assert self.builds(server) == 1
+        assert self.BUILT in server.html
+
+    def test_a_file_that_comes_before_one_of_the_standard_library(self, save, serve):
+        server = serve(save("fig.mtp", "(import colors)\n(color c (colors.viridis 0.5))\n"))
+        assert self.BUILT in server.html
+        colors = save("colors.mtp", "(real k const@3)\n")
+        assert self.builds(server) == 1
+        assert self.BUILT not in server.html
+        colors.unlink()
+        assert self.builds(server) == 1
+        assert self.BUILT in server.html
+
+    def test_a_file_that_comes_before_rand(self, save, serve):
+        # The standard library has no file for rand.
+        server = serve(save("fig.mtp", "(import rand)\n(real v (rand.rand))\n"))
+        assert self.BUILT in server.html
+        save("rand.mtp", "(real k const@3)\n")
+        assert self.builds(server) == 1
+        assert self.BUILT not in server.html
+
+    @pytest.mark.parametrize("name", ["fig.mtp", "lib.mtp"])
+    def test_a_new_file_renamed_over_the_old_one(self, save, serve, tmp_path, name):
+        lib = save("lib.mtp", "(real k const@3)\n")
+        fig = save("fig.mtp", self.USES_LIB)
+        server = serve(fig)
+        old = {"fig.mtp": fig, "lib.mtp": lib}[name]
+        new = save("new", old.read_text().replace("v", "w").replace("3", "4"))
+        # The same length and time as the old file, so only the file itself is another one.
+        os.utime(new, ns=(old.stat().st_mtime_ns,) * 2)
+        new.replace(old)
+        assert self.builds(server) == 1
+
+    def test_the_file_that_an_imported_link_leads_to(self, save, serve, tmp_path):
+        save("real.mtp", "(real k const@3)\n")
+        (tmp_path / "lib.mtp").symlink_to(tmp_path / "real.mtp")
+        server = serve(save("fig.mtp", self.USES_LIB))
+        save("real.mtp", "(real k const@4)\n")
+        assert self.builds(server) == 1
+
+    @NOT_ROOT
+    def test_an_import_that_cannot_be_read_at_first(self, save, serve):
+        lib = save("lib.mtp", "(real k const@3)\n")
+        lib.chmod(0)
+        server = serve(save("fig.mtp", self.USES_LIB))
+        assert f"{lib}: cannot be read: Permission denied" in server.html
+        lib.chmod(0o644)
+        assert self.builds(server) == 1
+        assert self.BUILT in server.html
+
+    def test_an_import_saved_while_the_build_runs(self, save, serve, monkeypatch):
+        from mathterpiece import build
+
+        save("lib.mtp", "(real k const@3)\n")
+        fig = save("fig.mtp", self.USES_LIB)
+        write, texts = build.write, ["(real k const@4)\n"]
+
+        def save_and_write(model):
+            if texts:
+                save("lib.mtp", texts.pop())
+            return write(model)
+
+        monkeypatch.setattr(build, "write", save_and_write)
+        server = serve(fig)
+        assert self.builds(server) == 1
+
+    def test_a_source_that_is_deleted_keeps_the_last_page(self, save, serve, tmp_path):
+        save("lib.mtp", "(real k const@3)\n")
+        fig = save("fig.mtp", self.USES_LIB)
+        server = serve(fig)
+        fig.rename(tmp_path / "away")
+        save("lib.mtp", "(real k const@4)\n")
+        assert self.builds(server) == 0
+        assert self.BUILT in server.html
+        (tmp_path / "away").rename(fig)
+        assert self.builds(server) == 1
 
 
 class TestMtpFmt:

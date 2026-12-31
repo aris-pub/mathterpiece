@@ -1,8 +1,9 @@
 """mtp serve (docs/data-model.md, "The mtp command"): builds a figure, serves its page on the
-author's machine, and builds again and reloads the page whenever the source file is saved. A build
-that fails shows its error on the page until the next save."""
+author's machine, and builds again and reloads the page whenever the source or a file that it
+imports is saved. A build that fails shows its error on the page until the next save."""
 
 import html
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,12 +29,31 @@ class PortError(Exception):
     pass
 
 
+def _state(path: Path) -> tuple | None:
+    """What a save of a file changes, or None without the file. A save can give a file the time
+    that it had before, when an editor renames a new file over the old one, so the time alone is
+    not enough."""
+    try:
+        s = path.stat()
+    except OSError:
+        return None
+    try:
+        # An import is found only by its exact name, also on a file system that does not tell
+        # lib.mtp and Lib.mtp apart.
+        exact = path.name in os.listdir(path.parent)
+    except OSError:
+        exact = False
+    return s.st_mtime_ns, s.st_size, s.st_ino, s.st_mode, exact
+
+
 class Server:
     def __init__(self, path: Path, port: int = 8000):
         self.path = Path(path)
         self.version = 0
         self.html = ""
-        self.mtime = -1.0
+        # The source and each place where the last build looked for an import, with the state from
+        # before the build read it, so that a save during the build is seen by the next check.
+        self.files: dict[Path, tuple | None] = {}
         self.lock = threading.Lock()
         self.stopped = threading.Event()
         server = self
@@ -66,17 +86,22 @@ class Server:
         self.check()
 
     def check(self) -> None:
-        """Builds again if the source changed since the last build."""
-        try:
-            mtime = self.path.stat().st_mtime
-        except OSError:
-            return
+        """Builds again if the source or a file that it imports changed since the last build."""
         with self.lock:
-            if mtime == self.mtime:
+            source = _state(self.path)
+            if source is None:
                 return
-            self.mtime = mtime
+            if self.files and all(_state(p) == state for p, state in self.files.items()):
+                return
+            files = self.files = {self.path: source}
+
+            def looked(path: Path) -> None:
+                # One build may look for a file more than once: the first state counts.
+                if path not in files:
+                    files[path] = _state(path)
+
             try:
-                out = build(self.path)
+                out = build(self.path, looked)
                 mtpc = (out / f"{self.path.stem}.mtpc").read_text(encoding="utf-8")
                 js = (out / "mathterpiece.js").read_text(encoding="utf-8")
                 text = about(self.path.read_text(encoding="utf-8"))

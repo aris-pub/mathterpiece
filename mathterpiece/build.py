@@ -7,6 +7,7 @@ and fetches no file for a page opened as a file."""
 import html
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from mathterpiece.errors import FileError
@@ -21,10 +22,12 @@ class BuildError(Exception):
     pass
 
 
-def compiled(src: str, path: Path | None = None) -> str:
+def compiled(
+    src: str, path: Path | None = None, looked: Callable[[Path], None] | None = None
+) -> str:
     """The .mtpc of a source read from path: parsing, compiling and writing. A parse or compile
-    error is raised."""
-    return write(compile_model(parse(src), path))
+    error is raised. looked is called with each place where an import is looked for."""
+    return write(compile_model(parse(src), path, looked))
 
 
 # An installed package has no web/ folder: just package copies the built scripts here.
@@ -143,11 +146,12 @@ def save(path: Path, text: str) -> None:
         raise FileError(path, "written", e) from e
 
 
-def build(path: Path) -> Path:
+def build(path: Path, looked: Callable[[Path], None] | None = None) -> Path:
     """Builds the .mtp at path into build_<name>/ next to it, and gives that folder. Nothing is
-    written when the source has an error."""
+    written when the source has an error. looked is called with each place where an import is
+    looked for."""
     src = path.read_text(encoding="utf-8")
-    mtpc = compiled(src, path)
+    mtpc = compiled(src, path, looked)
     js = runtime()
     inv = inventory_script()
     out = path.parent / f"build_{path.stem}"
