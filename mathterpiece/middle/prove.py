@@ -2418,15 +2418,15 @@ class _Prover:
         over = f.items[2]
         if self.evaluate_in(over, self.with_lets(over, env)) is not NOT_KNOWN:
             return True
+        t = self.type_of_node(over)
+        if isinstance(without_none(t), ListT) and without_none(t).length is not None:
+            return True
         if self.compile_time(over):
             # Known when compiling, but not in the prove step, as a const parameter is.
             return False
-        t = self.type_of_node(over)
         if _number(t) == 0:
             r = _rng(t)
             return r is not None and r[1] < num.REAL_LIMIT
-        if isinstance(without_none(t), ListT) and without_none(t).length is not None:
-            return True
         return self.list_bound(over)[0] is not None
 
     def sure_copies(self, f: Form, env: dict) -> float:
