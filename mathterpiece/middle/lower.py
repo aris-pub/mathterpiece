@@ -71,7 +71,18 @@ from mathterpiece.model import (
     SpreadExpr,
     VariantDef,
 )
-from mathterpiece.nodes import NOPOS, ColorLit, Form, IntLit, Name, Node, NoneLit, RealLit, StrLit
+from mathterpiece.nodes import (
+    NOPOS,
+    ColorLit,
+    Form,
+    IntLit,
+    Name,
+    Node,
+    NoneLit,
+    RealLit,
+    StrLit,
+    plain_variant,
+)
 from mathterpiece.parse import parse
 
 COMPONENTS = frozenset(
@@ -452,6 +463,10 @@ class _Lowerer:
         # The types declared with (type …) as rand-seed, or as another such type.
         self.seed_types: set[int] = set()
         self.motifs: dict[int, Form] = {}
+        # The variants whose shape, or the shape of the variant below, is declared H|none.
+        self.nullable_variants: set[int] = set()
+        # The id that the next object takes, when it is to replace one.
+        self.place: int | None = None
         # The names of the file rand by their keys, and the site of the next random call.
         self.rand_names = {k: t for t, k in resolved.rand.items()}
         self.lazy: dict[int, tuple] = {}
@@ -503,8 +518,12 @@ class _Lowerer:
                         self.movement_functions[f.items[1].decl] = f
                         if f.items[1].decl in _refs(f):
                             self.recursive.add(f.items[1].decl)
-                if _label(f) == "motif" and len(f.items) > 2 and isinstance(f.items[1], Def):
-                    self.motifs[f.items[1].decl] = f
+                if (
+                    _label(f) in ("motif", "variant")
+                    and len(f.items) > 2
+                    and isinstance(f.items[1], Def)
+                ):
+                    self.note_motif(f)
                 if _label(f) == "type" and len(f.items) > 2 and isinstance(f.items[1], Def):
                     base = f.items[2]
                     if (
@@ -514,7 +533,9 @@ class _Lowerer:
                     ):
                         self.seed_types.add(f.items[1].decl)
         TYPE_NAMES.clear()
-        TYPE_NAMES.update({key: f.items[1].text for key, f in self.motifs.items()})
+        TYPE_NAMES.update(
+            {key: f.items[1].text for key, f in self.motifs.items() if _label(f) == "motif"}
+        )
         TYPE_NAMES.update({k: d.text for k, d in resolved.decls.items() if d.kind == "interface"})
         for k in prover.interfaces:
             # An interface that a copy of a foreach declares has no name here.
@@ -524,6 +545,14 @@ class _Lowerer:
             if d.kind == "animation":
                 stem = self.file_of.get(k)
                 TYPE_NAMES[k] = f"{stem}.{d.text}" if stem else d.text
+
+    def note_motif(self, node: Form) -> None:
+        """Notes the declaration of a motif or a variant, for the shapes declared with it."""
+        key = node.items[1].decl
+        self.motifs[key], nullable = plain_variant(node)
+        heads = {x.items[0].decl for x in node.items[3:] if isinstance(x.items[0], Ref)}
+        if nullable or _label(node) == "variant" and heads & self.nullable_variants:
+            self.nullable_variants.add(key)
 
     def is_function(self, f: Node) -> bool:
         return (
@@ -598,10 +627,14 @@ class _Lowerer:
                     attr.type = _const_type(attr.type)
 
     def add(self, obj: Obj, key: int | None) -> int:
-        i = len(self.model.objects)
+        i, self.place = self.place, None
+        if i is None:
+            i = len(self.model.objects)
+            self.model.objects.append(obj)
+        else:
+            self.model.objects[i] = obj
         if obj.pos == NOPOS and key is not None and key in self.resolved.decls:
             obj.pos = self.resolved.decls[key].pos
-        self.model.objects.append(obj)
         if key is not None:
             self.ids[key] = i
         if obj.name is not None:
@@ -771,7 +804,7 @@ class _Lowerer:
             self.instance(node, motif, parent, defaults)
             return
         if label in ("motif", "variant") and len(node.items) > 2 and isinstance(node.items[1], Def):
-            self.motifs[node.items[1].decl] = node
+            self.note_motif(node)
             self.captured[node.items[1].decl] = dict(self.values)
             return
         if label == "animation" and len(node.items) > 3 and isinstance(node.items[1], Def):
@@ -975,13 +1008,11 @@ class _Lowerer:
             wanted = inside
         return Expr("is", old.BOOL, (e, tuple(tests), old_type(wanted)))
 
-    def none_with_its_attributes(self, node: Form, obj: Obj, given: dict) -> None:
+    def none_with_its_attributes(self, node: Form, obj: Obj, given: dict, attrs: dict) -> None:
         """A shape declared H|none does not exist while an attribute whose type does not include
-        none evaluates to none (Rule exists-when)."""
-        if not _nullable(node):
-            return
+        none evaluates to none (Rule exists-when). attrs holds the attributes to test."""
         tests = []
-        for label, a in obj.attrs.items():
+        for label, a in attrs.items():
             if label != "exists" and a.expr is None and not isinstance(a.type, old.Maybe):
                 x = given.get("face" if label == "font" else label)
                 if a.value is None and a.start is None and x is not None:
@@ -1011,6 +1042,17 @@ class _Lowerer:
             decl = self.resolved.decls.get(node.decl)
             return decl is not None and _before(pos, decl.pos)
         return isinstance(node, Form) and any(self.reads_later(x, pos) for x in node.items)
+
+    def exists_attribute(self, node: Form) -> Attribute:
+        """A shape declared H|none exists while the condition of its exists-when holds, and always
+        when it has none (Rule exists-when)."""
+        key = _key(node.items[1])
+        cond = self.exists_conditions.get(key)
+        if cond is not None and self.reads_later(cond, node.pos):
+            # It reads a member that is not written yet: its value waits for the exists-when.
+            self.later_exists.add(key)
+            cond = None
+        return self.attribute(cond, old.BOOL) if cond is not None else Attribute(old.BOOL, True)
 
     def exists_when_built(self, node: Form) -> None:
         """The exists-when of a shape whose name a copy of a foreach built from a string, which
@@ -1642,16 +1684,7 @@ class _Lowerer:
             if label == "face":
                 attrs["font"] = attrs.pop("face")
         if _nullable(node):
-            # A shape declared H|none exists while the condition of its exists-when holds, and
-            # always when it has none (Rule exists-when).
-            cond = self.exists_conditions.get(_key(name))
-            if cond is not None and self.reads_later(cond, node.pos):
-                # It reads a member that is not written yet: its value waits for the exists-when.
-                self.later_exists.add(_key(name))
-                cond = None
-            attrs["exists"] = (
-                self.attribute(cond, old.BOOL) if cond is not None else Attribute(old.BOOL, True)
-            )
+            attrs["exists"] = self.exists_attribute(node)
         if kind == "text":
             attrs["value"] = (
                 self.attribute(given["value"].items[1], old.STRING)
@@ -1673,7 +1706,8 @@ class _Lowerer:
                 )
         attrs.update(self.frame_attributes(frame))
         obj.attrs = attrs
-        self.none_with_its_attributes(node, obj, given)
+        if _nullable(node):
+            self.none_with_its_attributes(node, obj, given, obj.attrs)
         if "clip" in given and not isinstance(given["clip"].items[1], NoneLit):
             self.clip(given["clip"], i)
         fixed = given.get("fixed-size")
@@ -2744,6 +2778,7 @@ class _Lowerer:
         if parent is not None:
             self.model.objects[parent].members.append(i)
         given = {_label(x): x for x in node.items[2:] if _label(x)}
+        nullable = _nullable(node) or motif.items[1].decl in self.nullable_variants
         attrs: dict = {}
         env: dict = {}
         params = []
@@ -2802,6 +2837,11 @@ class _Lowerer:
                 attrs[label] = Attribute(_const_type(t), value)
             elif label in given:
                 attrs[label] = self.attribute(given[label].items[1], t)
+                if nullable and attrs[label].expr is not None:
+                    # An argument that breaks the conditions of its parameter is none there, and
+                    # the shape is then none, as for an attribute of any shape declared H|none.
+                    held = new.union(self.prover.types.get(key, new.UNKNOWN), new.NONE)
+                    attrs[label].expr = self.checked(attrs[label].expr, given[label].items[1], held)
             elif default is not None:
                 attrs[label] = Attribute(t, self.safe_known(default))
             else:
@@ -2826,10 +2866,24 @@ class _Lowerer:
                     held.value = wrap(held.value, *ends)
             if key not in folded:
                 env[key] = Expr("read", t, (i, label))
+                held = attrs[label]
+                if not nullable or _label(motif) != "variant" or label not in given:
+                    continue
+                # Whether the shape exists reads the attributes that the parameter fills, and a
+                # read of an attribute of the shape reads whether it exists. So the body holds the
+                # argument, unless a writer writes to the parameter (Rules variant-shapes and
+                # no-dependency-cycles).
+                if held.bound:
+                    env[key] = held.expr
+                elif held.start is None and ("at", node.pos, label) not in self.written:
+                    if isinstance(held.value, ObjRef):
+                        env[key] = self.expr(given[label].items[1], {})
+                    else:
+                        folded[key] = held.value
         self.values.update(folded)
         if _label(motif) == "variant":
             self.variant_shape(
-                node, motif, i, attrs, env, parent, defaults, saved_values, tuple(params)
+                node, motif, i, attrs, env, parent, defaults, saved_values, nullable, tuple(params)
             )
             return
         self.model.motifs.setdefault(motif_name, MotifDef(motif_name, tuple(params), ()))
@@ -2845,7 +2899,9 @@ class _Lowerer:
             )
         attrs.update(self.frame_attributes(frame))
         obj.attrs = attrs
-        self.none_with_its_attributes(node, obj, given)
+        if nullable:
+            attrs["exists"] = self.exists_attribute(node)
+            self.none_with_its_attributes(node, obj, given, attrs)
         if "clip" in given and not isinstance(given["clip"].items[1], NoneLit):
             # Before the prefix of the body is set, since S is declared where the shape is.
             self.clip(given["clip"], i)
@@ -2879,7 +2935,7 @@ class _Lowerer:
             self.values = saved_values
 
     def variant_shape(
-        self, node, variant, i, params, env, parent, defaults, saved_values, declared=()
+        self, node, variant, i, params, env, parent, defaults, saved_values, nullable, declared=()
     ):
         """A shape declared with a variant: one shape of the variant's kind, with the attributes
         that the variant's body gives it, then those of the declaration, and its parameters as
@@ -2897,8 +2953,9 @@ class _Lowerer:
                 theirs = next(x for x in given if _label(x) == "defaults")
                 both = Form((*theirs.items, *own[0].items[1:]), theirs.pos)
                 merged = [both if x is theirs else x for x in merged]
-            # The shape takes the place of the object that instance() made for the variant.
-            self.model.objects.pop(i)
+            # The shape takes the place of the object that instance() made for the variant. Its
+            # arguments may have added objects after it, such as the seed of a random call.
+            self.place = i
             if parent is not None:
                 self.model.objects[parent].members.remove(i)
             if _text(node.items[1]) is not None:
@@ -2907,18 +2964,22 @@ class _Lowerer:
             self.base_env = {**saved, **env}
             try:
                 head = body.items[0]
-                if isinstance(head, Ref) and head.decl in self.motifs:
+                of_motif = isinstance(head, Ref) and head.decl in self.motifs
+                written = head if of_motif else Name((kind,), body.pos)
+                if nullable:
+                    union = Name(("type-union",), written.pos)
+                    written = Form((union, written, NoneLit(written.pos)), written.pos)
+                shape = Form((written, node.items[1], *merged), node.pos)
+                if of_motif:
                     # A variant of a motif: a shape declared with the motif, with the arguments
                     # of the variant's body and then those of the declaration.
-                    shape = Form((head, node.items[1], *merged), node.pos)
                     self.instance(shape, self.motifs[head.decl], parent, defaults)
                 else:
-                    shape = Form((Name((kind,), body.pos), node.items[1], *merged), node.pos)
                     self.shape(shape, kind, parent, defaults)
             finally:
                 self.base_env = saved
             obj = self.model.objects[i]
-            name = variant.items[1].text
+            name = TYPE_NAMES.get(variant.items[1].decl, variant.items[1].text)
             fixed = set()
             named = {"pos", *obj.attrs, *(_merged(kind)["named"] if kind in SHAPE_KINDS else ())}
             for x in body.items[2:]:
@@ -2936,6 +2997,9 @@ class _Lowerer:
             obj.of = name
             obj.type = old.ShapeT(name)
             obj.attrs.update(params)
+            if nullable:
+                of_node = {_label(x): x for x in node.items[2:] if _label(x)}
+                self.none_with_its_attributes(node, obj, of_node, params)
             self.model.types.setdefault(name, old.ShapeT(name))
             if isinstance(head, Ref) and head.decl in self.motifs:
                 base = self.qualified(head)

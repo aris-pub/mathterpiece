@@ -64,6 +64,7 @@ class TestTheFixesInTheError:
     R = "(real|none r none) "
     U = "(unit|none r none) "
     DOT = "(motif dot ((real p 1)) (circle c (x p))) "
+    VAR = "(variant v ((real p 1)) (circle_ (x p))) "
 
     @pytest.mark.parametrize(
         ("src", "head", "shown"),
@@ -92,6 +93,9 @@ class TestTheFixesInTheError:
                 "circle",
                 "c",
             ),
+            (R + VAR + "(scene s (v|none d (p r)))", "v", "d"),
+            (R + VAR + "(scene s (v|none d (dash {1} r)))", "v", "d"),
+            (R + "(variant v ((real p 1)) (circle|none_ (x (+ p r))))", "circle", "the circle"),
             (
                 R + "(motif m (((modular real 0 9) p 1)) (circle c (x (unwrap p))))"
                 " (scene s (m|none d (p r)))",
@@ -135,10 +139,6 @@ class TestTheFixesInTheError:
             U + "(scene s (column g (gap VALUE) (circle c)))",
             U + "(scene s (group g (defaults (stroke-width VALUE)) (circle c)))",
             U + "(scene s (rotate VALUE) (circle c))",
-            U + "(variant v ((real p 1)) (circle_ (x (+ p VALUE)))) (scene s (v d))",
-            # The page holds a wrong value for a shape of a variant that is declared V|none.
-            U + "(variant v ((real p 1)) (circle_ (x p))) (scene s (v d (p VALUE)))",
-            U + "(variant v ((real p 1)) (circle_ (x p))) (scene s (v d (dash {1} VALUE)))",
             U + r"(formula f $'\term{a}{x}' (term a (opacity VALUE)))",
             U + "(real x 0) (slider k x (from 0) (to VALUE))",
             U + "(scene s (circle c)) (canvas v (x VALUE) (y 0) (width 1) (height 1) s)",
@@ -151,6 +151,12 @@ class TestTheFixesInTheError:
     @pytest.mark.parametrize("head", ["circle", "circle|none"])
     def test_a_free_argument_is_never_none(self, head):
         src = self.R + f"(scene s ({head} c (x free@VALUE)))"
+        accepted(src.replace("VALUE", "(or? r 0)"))
+        assert refusal(src.replace("VALUE", "r")).endswith("(or? value default)")
+
+    @pytest.mark.parametrize("arg", ["(x free@VALUE)", "(dash {1} free@VALUE)"])
+    def test_a_free_argument_of_a_variant_is_never_none(self, arg):
+        src = self.R + "(variant v ((real p 1)) (circle_ (y p))) " + f"(scene s (v|none d {arg}))"
         accepted(src.replace("VALUE", "(or? r 0)"))
         assert refusal(src.replace("VALUE", "r")).endswith("(or? value default)")
 

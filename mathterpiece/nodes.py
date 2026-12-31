@@ -132,3 +132,17 @@ Node = (
     | Brackets
     | Name
 )
+
+
+def plain_variant(node: Form) -> tuple[Form, bool]:
+    """A variant whose shape is declared H|none, with that shape declared H, and whether it was.
+    Any other declaration is given back as it is."""
+    items = list(node.items)
+    for k, x in enumerate(items[3:] if items[0] == Name(("variant",)) else (), 3):
+        head = x.items[0] if isinstance(x, Form) and x.items else None
+        if isinstance(head, Form) and head.items[:1] == (Name(("type-union",)),):
+            types = [t for t in head.items[1:] if not isinstance(t, NoneLit)]
+            if types:
+                items[k] = Form((types[0], *x.items[1:]), x.pos)
+                return Form(tuple(items), node.pos), len(types) < len(head.items) - 1
+    return node, False
