@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mathterpiece.errors import CompileError
+from mathterpiece.errors import CompileError, FileError
 from mathterpiece.middle.rewrite import BUILTIN_TYPES, _walk
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.nodes import NOPOS, Bar, Form, Name, Node, NoneLit, Pos, StrLit
@@ -175,12 +176,15 @@ def resolve(
     path: Path | None = None,
     library: Path = LIBRARY,
     hides: dict[str, Pos] | None = None,
+    looked: Callable[[Path], None] | None = None,
 ) -> Resolved:
     """Each name of the core forms of a source resolved, by Rule name-lookup. path is the source's
     file, next to which its imports are looked for first (Rule compiler-reads-files). hides has the
     names of built-in functions and constants that a declaration takes by a string, each with the
-    place of the declaration, which the prove step found."""
+    place of the declaration, which the prove step found. looked is called with each place where an
+    import is looked for, whether a file is there or not, before anything is read from it."""
     r = _Resolver(library)
+    r.looked = looked
     r.hides = hides or {}
     out = r.file(forms, path)
     return Resolved(
@@ -395,6 +399,7 @@ NAMED_HEADS = frozenset(
 class _Resolver:
     def __init__(self, library: Path = LIBRARY):
         self.library = library
+        self.looked: Callable[[Path], None] | None = None
         # Each file read so far, by its path on disk: the names that it makes usable.
         self.files: dict[Path, dict[str, int]] = {}
         self.file_names: dict[str, Path] = {}
@@ -594,6 +599,8 @@ class _Resolver:
             raise CompileError(
                 f"{path.name} is not a text in UTF-8", pos, rules=("source-text",)
             ) from e
+        except OSError as e:
+            raise FileError(path, "read", e) from e
         from mathterpiece.middle.rewrite import rewrite
 
         forms = rewrite(forms, self.hides)
@@ -644,6 +651,8 @@ class _Resolver:
         only when its name matches character for character (Rule import-file-name)."""
         folders = ([self.path.parent] if self.path is not None else []) + [self.library]
         for folder in folders:
+            if self.looked is not None:
+                self.looked(folder / f"{name}.mtp")
             try:
                 entries = os.listdir(folder)
             except OSError:

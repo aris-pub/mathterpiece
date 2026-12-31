@@ -1,14 +1,15 @@
 """mtp serve (docs/data-model.md, "The mtp command"): builds a figure, serves its page on the
-author's machine, and builds again and reloads the page whenever the source file is saved. A build
-that fails shows its error on the page until the next save."""
+author's machine, and builds again and reloads the page whenever the source or a file that it
+imports is saved. A build that fails shows its error on the page until the next save."""
 
 import html
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from mathterpiece.build import BuildError, about, build, inventory_script, page
-from mathterpiece.errors import CompileError
+from mathterpiece.build import BuildError, build_with_page, page
+from mathterpiece.errors import CompileError, FileError
 from mathterpiece.parse import ParseError
 
 # The page asks for the build's number and reloads when it changes.
@@ -24,12 +25,35 @@ RELOAD = """<script>
 </script>"""
 
 
+class PortError(Exception):
+    pass
+
+
+def _state(path: Path) -> tuple | None:
+    """What a save of a file changes, or None without the file. A save can give a file the time
+    that it had before, when an editor renames a new file over the old one, so the time alone is
+    not enough."""
+    try:
+        s = path.stat()
+    except OSError:
+        return None
+    try:
+        # An import is found only by its exact name, also on a file system that does not tell
+        # lib.mtp and Lib.mtp apart.
+        exact = path.name in os.listdir(path.parent)
+    except OSError:
+        exact = False
+    return s.st_mtime_ns, s.st_size, s.st_ino, s.st_mode, exact
+
+
 class Server:
     def __init__(self, path: Path, port: int = 8000):
         self.path = Path(path)
         self.version = 0
         self.html = ""
-        self.mtime = -1.0
+        # The source and each place where the last build looked for an import, with the state from
+        # before the build read it, so that a save during the build is seen by the next check.
+        self.files: dict[Path, tuple | None] = {}
         self.lock = threading.Lock()
         self.stopped = threading.Event()
         server = self
@@ -50,29 +74,39 @@ class Server:
             def log_message(self, format, *args):
                 pass
 
-        self.http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        try:
+            self.http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        except OverflowError as e:
+            raise PortError(
+                f"port {port}: cannot be used: a port is a number from 0 to 65535"
+            ) from e
+        except OSError as e:
+            raise PortError(f"port {port}: cannot be used: {e.strerror}") from e
         self.port = self.http.server_address[1]
         self.check()
 
     def check(self) -> None:
-        """Builds again if the source changed since the last build."""
-        try:
-            mtime = self.path.stat().st_mtime
-        except OSError:
-            return
+        """Builds again if the source or a file that it imports changed since the last build."""
         with self.lock:
-            if mtime == self.mtime:
+            source = _state(self.path)
+            if source is None:
                 return
-            self.mtime = mtime
+            if self.files and all(_state(p) == state for p, state in self.files.items()):
+                return
+            files = self.files = {self.path: source}
+
+            def looked(path: Path) -> None:
+                # One build may look for a file more than once: the first state counts.
+                if path not in files:
+                    files[path] = _state(path)
+
             try:
-                out = build(self.path)
-                mtpc = (out / f"{self.path.stem}.mtpc").read_text(encoding="utf-8")
-                js = (out / "mathterpiece.js").read_text(encoding="utf-8")
-                text = about(self.path.read_text(encoding="utf-8"))
-                self.html = page(self.path.stem, mtpc, js, inventory_script(), text, RELOAD)
-            except (ParseError, CompileError, BuildError, OSError) as e:
+                _, parts = build_with_page(self.path, looked)
+                self.html = page(*parts, RELOAD)
+            except (ParseError, CompileError, BuildError, FileError, OSError) as e:
                 pos = getattr(e, "pos", None)
-                where = str(e) if pos is not None and pos.file else f"{self.path.name}:{e}"
+                named = isinstance(e, FileError) or (pos is not None and pos.file)
+                where = str(e) if named else f"{self.path.name}:{e}"
                 self.html = _error_page(self.path.name, where)
             self.version += 1
 
