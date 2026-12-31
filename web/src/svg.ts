@@ -212,6 +212,10 @@ export interface Showing {
   standIn(id: number): boolean;
   /** What a stand-in is moved by, after its own frame, by a move of the frame of a container around it. */
   carried(id: number, pixel: number): number[] | null;
+  /** Whether a container holds stand-ins that a move of the frame of a container around them moves. */
+  parted(container: number): boolean;
+  /** The frames around a shape inside a container, as they are for its stand-in. */
+  within(id: number, container: number, pixel: number): number[];
 }
 
 interface Pass {
@@ -222,6 +226,8 @@ interface Pass {
   memo: DrawMemo | null;
   // How many scene units one screen pixel is, outside every fixed-size group.
   unitsPerPx: number;
+  // The containers whose clip cuts off each shape in them by itself, with the units a pixel inside.
+  parted: Map<number, number>;
 }
 
 // What each element on the page was last drawn as.
@@ -261,7 +267,7 @@ export function draw(
     memo.shapes.clear();
     memo.units = unitsPerPx;
   }
-  const pass: Pass = { rt: showing?.rt ?? rt, showing: showing ?? null, prefix: prefixes.get(out)!, memo: memo ?? null, unitsPerPx };
+  const pass: Pass = { rt: showing?.rt ?? rt, showing: showing ?? null, prefix: prefixes.get(out)!, memo: memo ?? null, unitsPerPx, parted: new Map() };
   for (const [id, shown] of shapes.flat()) {
     // A shape that holds one with an on-show or on-hide is drawn while that one's stand-in
     // hides, so that the stand-in is on the page.
@@ -311,10 +317,12 @@ export function layoutWidth(svg: SVGSVGElement): number {
 }
 
 // The page's SVG made to show what is wanted, keeping each element that is still wanted: an
-// element drawn with a data-mtp-id is kept for the same shape, any other for the next one of its
+// element drawn with a data-mtp-id is kept for the same shape, one with an id for the same id, since
+// Safari goes on drawing with a clip path whose id has changed, and any other for the next one of its
 // tag.
 // spare finds an element kept elsewhere for a shape, by tag and id.
 type Spare = (key: string) => Element | undefined;
+const keyOf = (d: Drawn): string | undefined => d.attrs["data-mtp-id"] ?? d.attrs.id;
 
 function patchChildren(parent: Element, want: Drawn[], spare?: Spare): void {
   // Most often the elements are the ones wanted, in the same order: those are changed in place.
@@ -324,7 +332,7 @@ function patchChildren(parent: Element, want: Drawn[], spare?: Spare): void {
     const el = children[start]!;
     const was = DRAWN.get(el);
     const d = want[start]!;
-    if (!was || was.tag !== d.tag || was.attrs["data-mtp-id"] !== d.attrs["data-mtp-id"]) break;
+    if (!was || was.tag !== d.tag || keyOf(was) !== keyOf(d)) break;
     patch(el, d);
   }
   if (start === want.length && start === children.length) return;
@@ -341,7 +349,7 @@ function patchChildren(parent: Element, want: Drawn[], spare?: Spare): void {
   for (const el of Array.from(children).slice(start)) {
     const was = DRAWN.get(el);
     if (!was) continue;
-    const id = was.attrs["data-mtp-id"];
+    const id = keyOf(was);
     if (id === undefined) add(loose, was.tag, el);
     else add(keyed, `${was.tag}#${id}`, el);
     if (was.attrs["data-mtp-drawn"] === undefined) continue;
@@ -354,7 +362,7 @@ function patchChildren(parent: Element, want: Drawn[], spare?: Spare): void {
   const find: Spare = (k) => take(keyed.get(k)) ?? take(inner.get(k)) ?? spare?.(k);
   want.forEach((d, i) => {
     if (i < start) return;
-    const id = d.attrs["data-mtp-id"];
+    const id = keyOf(d);
     let el = id === undefined ? take(loose.get(d.tag)) : find(`${d.tag}#${id}`);
     if (el) patch(el, d, find);
     else el = create(d, find);
@@ -521,7 +529,8 @@ function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, sh
   } else if (!shown) {
     return;
   }
-  const memo = pass.memo && keepable(rt, i) ? pass.memo : null;
+  // A shape cut off by itself is drawn as the stand-ins beside it are, with the clock.
+  const memo = pass.memo && keepable(rt, i) && partedAround(pass, i).length === 0 ? pass.memo : null;
   const kept = memo?.shapes.get(i);
   if (kept && rt.touchedAt(i) <= kept.at) {
     into.push(...kept.drawn);
@@ -548,15 +557,17 @@ function shapeDrawn(pass: Pass, i: number, unitsPerPx: number): Drawn[] {
   const out: Drawn[] = [];
   const el = shapeElement(rt, i, unitsPerPx);
   el.attrs["data-mtp-id"] = String(i);
-  const carried = pass.showing?.carried(i, pass.unitsPerPx) ?? null;
-  const own = carried === null ? rt.local(i) : compose(rt.local(i), carried);
+  let own = rt.local(i);
   if (o.kind === "text") {
     const [x, y] = rt.value(i, "pos") as number[];
     // Text is placed at its anchor and flipped back upright there.
-    el.attrs.transform = matrix(compose(FLIP, [1, 0, 0, 1, x!, y!], own));
-  } else if (!own.every((v, k) => v === [1, 0, 0, 1, 0, 0][k])) {
-    el.attrs.transform = matrix(own);
+    own = compose(FLIP, [1, 0, 0, 1, x!, y!], own);
   }
+  const carried = pass.showing?.carried(i, pass.unitsPerPx) ?? null;
+  const at = carried === null ? own : compose(own, carried);
+  if (o.kind === "text" || !isIdentity(at)) el.attrs.transform = matrix(at);
+  const cut = cutOff(pass, i, own, out);
+  if (cut !== null) el.attrs["clip-path"] = cut;
   paint(rt, i, el);
   const share = o.kind === "text" ? 1 : (rt.value(i, "drawn") as number);
   if (share >= 1) {
@@ -593,7 +604,7 @@ function outlineElement(rt: Runtime, i: number, el: Drawn, share: number): Drawn
   const d = outlinePath(drawnPart(outlineOf(kind, (attr) => rt.value(i, attr)), share));
   const line = node("path", { d, "data-mtp-id": i, "data-mtp-outline": "" });
   for (const [k, v] of Object.entries(el.attrs)) {
-    if (k.startsWith("stroke") || ["opacity", "transform", "vector-effect", "pointer-events"].includes(k)) line.attrs[k] = v;
+    if (k.startsWith("stroke") || ["opacity", "transform", "clip-path", "vector-effect", "pointer-events"].includes(k)) line.attrs[k] = v;
   }
   line.style.fill = "none";
   line.style.stroke = paintCss(rt, i, "stroke");
@@ -684,19 +695,60 @@ function absent(rt: Runtime, i: number): boolean {
 /**
  * Clips a container's <g> to its clip shape (mtp-un2f). The clip path sits inside the <g>, in its
  * frame; SVG then also keeps the pointer from what it cuts off. Its id names its SVG and its
- * container, so several canvases may draw the same container on one page.
+ * container, so several canvases may draw the same container on one page. While a move moves the
+ * frame of the container for its stand-ins, each shape in it is cut off by itself (cutOff).
  */
 function clipTo(pass: Pass, container: number, clip: number, g: Drawn, unitsPerPx: number): void {
-  const rt = pass.rt;
   const id = `mtp-clip-${pass.prefix}-${container}`;
-  const path = node("clipPath", { id });
-  const el = shapeElement(rt, clip, unitsPerPx);
-  const own = rt.local(clip);
-  if (!own.every((v, k) => v === [1, 0, 0, 1, 0, 0][k])) el.attrs.transform = matrix(own);
-  path.children.push(el);
-  g.children.push(path);
-  g.attrs["clip-path"] = `url(#${id})`;
+  g.children.push(clipPath(pass, clip, id, unitsPerPx));
+  if (pass.showing?.parted(container)) pass.parted.set(container, unitsPerPx);
+  else g.attrs["clip-path"] = `url(#${id})`;
 }
+
+function clipPath(pass: Pass, clip: number, id: string, unitsPerPx: number, back?: number[]): Drawn {
+  const path = node("clipPath", { id });
+  const el = shapeElement(pass.rt, clip, unitsPerPx);
+  const own = pass.rt.local(clip);
+  const at = back ? compose(own, back) : own;
+  if (!isIdentity(at)) el.attrs.transform = matrix(at);
+  path.children.push(el);
+  return path;
+}
+
+/** The containers around a shape whose clip cuts off each shape in them by itself, from the outermost in. */
+function partedAround(pass: Pass, i: number): number[] {
+  const out: number[] = [];
+  if (pass.parted.size === 0) return out;
+  for (let j = pass.rt.parent(i); j !== null; j = pass.rt.parent(j)) if (pass.parted.has(j)) out.unshift(j);
+  return out;
+}
+
+/**
+ * The clip-path of a shape that is cut off by itself, or null for none. own is the transform of the
+ * shape without what its stand-in is carried by. The clips are in the coordinates of the shape, which
+ * a stand-in takes along, so each one is where the frame of its container is for the stand-in. The clip
+ * path of a container also has that of the next container out as its own, and so the shape is drawn only
+ * inside them all.
+ */
+function cutOff(pass: Pass, i: number, own: number[], into: Drawn[]): string | null {
+  let outer: string | null = null;
+  for (const j of partedAround(pass, i)) {
+    const inside = compose(own, pass.showing!.within(i, j, pass.unitsPerPx));
+    // With a scale of 0, nothing is drawn to cut off.
+    if (inside[0]! * inside[3]! === inside[1]! * inside[2]!) return null;
+    let id = `mtp-clip-${pass.prefix}-${j}`;
+    if (outer !== null || !isIdentity(inside)) {
+      id += `-${i}`;
+      const path = clipPath(pass, pass.rt.objects[j]!.clip!, id, pass.parted.get(j)!, invert(inside));
+      if (outer !== null) path.attrs["clip-path"] = outer;
+      into.push(path);
+    }
+    outer = `url(#${id})`;
+  }
+  return outer;
+}
+
+const isIdentity = (t: number[]): boolean => t.every((v, k) => v === [1, 0, 0, 1, 0, 0][k]);
 
 // A list of points as SVG writes it. A long one, such as a path through thousands of points, is
 // the same list until it is written, so its text is kept with it.

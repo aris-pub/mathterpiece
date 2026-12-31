@@ -166,6 +166,11 @@ the high thumb stops at the value of the low target when the reader moves it pas
 press on the track away from both thumbs moves the thumb whose value is nearer to the pointer, and
 the low thumb when the pointer is midway between the two. When both thumbs are at
 one value, a press moves the low thumb when it is on the side of the `from`, and the high thumb otherwise.
+A press on the two thumbs themselves while they stand at one place moves neither of them. A drag from
+that press moves the low thumb when it goes towards the `from`, and the high thumb when it goes towards the
+`to`, or the other way round when the `from` is above the `to`. The direction counts once the pointer
+has reached the next value at which that thumb stops, and the drag moves the same thumb from then
+until the release.
 ```
 
 So no action of the reader on a range slider makes its low target larger than its high target.

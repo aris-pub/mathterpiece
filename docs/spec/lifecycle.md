@@ -328,13 +328,20 @@ no offset. A color of the stand-in is the color that the movement writes, with t
 shape in place of a `from` or a `to` that the movement does not have, and `drawn` holds the value
 that the movement writes. The stand-in of a shape that stops existing holds the last values of the
 shape. The `drawn` and the `opacity` of a stand-in of an `on-show` are 0 until the
-movement writes them.
+movement writes them. When the movement moves a group or a shape declared with a motif, by its frame
+({numref}`frames`) or by its `x` or its `y`, its clip and each clip inside it ({numref}`clips`) move with
+each stand-in: a clip cuts off a stand-in where the clip is when the group is moved as it is for that
+stand-in. A clip cuts off a member that has no stand-in where the clip is in the scene.
 ```
 
 So a movement whose `to` is the attribute that it writes ends on the value of the shape. For example,
 with `(move name.y (from -6) (to name.y) (duration 1))` in the `on-show` of a text `name` whose `y`
 is -4, the stand-in moves from -6 to -4, and ends on -3 when a writer writes -3 to `name.y` while the
 `on-show` is executed.
+
+So when the `on-show` of a group `g` with a clip slides `g` in, the clip slides in with the members. When
+a member of `g` comes into the canvas a moment after the others, its `on-show` starts later, and the
+clip cuts off that member and the others at two places until both movements have ended.
 
 This rule exists so that a shape that comes into a canvas and leaves it again in quick succession
 turns back from where it is drawn, with no jump.

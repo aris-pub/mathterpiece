@@ -113,9 +113,21 @@ export function standing(s: Scale, v: Exact): Exact {
 /** The thumb of a range slider that a press at the value v moves: the low one (0) when v is at
  * or below the middle of the two thumbs' values, else the high one (1). This is the nearer thumb,
  * and the low one when the press is midway. When both thumbs sit on one spot, it is the thumb on
- * the side of the press, since the other one could not move there. */
+ * the side of the press, since the other one could not move there. A press on the two thumbs
+ * themselves is decided by draggedThumb. */
 export function pressedThumb(low: number, high: number, v: number): 0 | 1 {
   return v > (low + high) / 2 ? 1 : 0;
+}
+
+/** The thumb of a range slider that a drag moves from a press on both thumbs, which stand together at
+ * the value at: the low one (0) for a drag to lower values, the high one (1) for a drag to higher
+ * ones. down and now are the values under the pointer at the press and now, and stop is the value
+ * at which the thumb would stop for now. Null while that thumb would not move, since a drag that has
+ * moved no thumb may still turn back, and a press beside the middle of the thumbs is no drag. */
+export function draggedThumb(at: number, down: number, now: number, stop: number): 0 | 1 | null {
+  if (now < down && stop < at) return 0;
+  if (now > down && stop > at) return 1;
+  return null;
 }
 
 // More ticks than this could not be told apart, and would only slow the page down.

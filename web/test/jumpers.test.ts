@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Scale,
   chosenIn,
+  draggedThumb,
   fractionOf,
   keyAmount,
   parseNumber,
@@ -117,6 +118,20 @@ describe("the thumb of a range slider that a press on its track moves", () => {
   it("is the one on the press's side when both are on one spot, so that it can move there", () => {
     expect(pressedThumb(5, 5, 7)).toBe(1);
     expect(pressedThumb(5, 5, 3)).toBe(0);
+  });
+});
+
+describe("the thumb of a range slider that a drag from both thumbs moves", () => {
+  it("is the one of its direction, once that thumb would move", () => {
+    expect(draggedThumb(5, 5, 4, 4)).toBe(0);
+    expect(draggedThumb(5, 5, 6, 6)).toBe(1);
+    expect(draggedThumb(5, 5, 5, 5)).toBe(null);
+    expect(draggedThumb(5, 5, 6, 5)).toBe(null);
+  });
+
+  it("is none while the pointer is still on the other side of the thumbs", () => {
+    expect(draggedThumb(5, 6, 5.5, 5.5)).toBe(null);
+    expect(draggedThumb(5, 4, 4.5, 4.5)).toBe(null);
   });
 });
 

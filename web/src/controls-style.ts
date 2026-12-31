@@ -369,7 +369,9 @@ mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width:
   background: var(--mtp-c);
   transition: width 0.12s ease, height 0.12s ease;
 }
-:is(${JUMPERS})[data-mtp-held] .mtp-thumb:focus::after, :is(${JUMPERS}) .mtp-thumb:active::after { width: 10px; height: 10px; }
+/* A drag may move the low thumb of a range slider after a press on the high one, which then stays
+   :active, so only the thumb with the focus grows. */
+:is(${JUMPERS})[data-mtp-held] .mtp-thumb:focus::after, :is(${JUMPERS}) .mtp-thumb:active:focus::after { width: 10px; height: 10px; }
 :is(${JUMPERS})[data-mtp-held] .mtp-thumb:focus { cursor: grabbing; }
 :is(${JUMPERS}) .mtp-thumb:focus-visible { outline: 2px solid ${look("focus")}; outline-offset: 2px; }
 /* A thumb whose target's containers hold different values is not drawn. It keeps its focus
