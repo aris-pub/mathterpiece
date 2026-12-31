@@ -9030,6 +9030,7 @@ class _Prover:
             if label not in sig["named"]:
                 self.fail(f"no argument ({label} …) here", node, rules=("matching",))
         bindings: dict[str, list[Type]] = {}
+        taken: dict[str, list[Type]] = {}
         propagates = False
         pairs = list(zip(args, params, strict=False))
         for label, values in named.items():
@@ -9039,15 +9040,16 @@ class _Prover:
             if has_none(_strip(a)) and not _allows_none(p):
                 propagates = True
                 a = without_none(a)
-            self.bind(p, _strip(a), bindings)
+            self.bind(p, _strip(a), bindings, taken)
         chosen = {}
-        for letter, candidates in bindings.items():
-            known = [c for c in candidates if c != UNKNOWN]
+        for letter in {**bindings, **taken}:
+            wider = taken.get(letter, [])
+            known = [c for c in bindings.get(letter, []) if c != UNKNOWN] or wider
             if not known:
                 chosen[letter] = UNKNOWN
                 continue
             u = union(*known)
-            if isinstance(u, Union) and u not in known:
+            if isinstance(u, Union) and u not in (*known, *wider):
                 # Numbers of one type with different ranges, as two ranged ratios, are of that
                 # type: the ranges are worked out again after the call is typed.
                 plain = [_strip(c) for c in known]
@@ -9111,11 +9113,14 @@ class _Prover:
             result = _no_range(result)
         return union(result, NONE) if propagates else result
 
-    def bind(self, p: Type, a: Type, bindings: dict) -> None:
+    def bind(self, p: Type, a: Type, bindings: dict, taken: dict) -> None:
+        """Adds the types of an argument a that the letters of its parameter p must hold to
+        bindings, and to taken the types of the parameters of a function. A function may take more
+        than a letter holds, so its parameters make no letter wider (Rule signature-letters)."""
         if isinstance(p, Letter):
             bindings.setdefault(p.name, []).append(a)
         elif isinstance(p, ListT) and isinstance(a, ListT):
-            self.bind(p.item, a.item, bindings)
+            self.bind(p.item, a.item, bindings, taken)
         elif (
             isinstance(p, Union)
             and NONE in p.members
@@ -9133,7 +9138,7 @@ class _Prover:
             if isinstance(a, ListT):
                 for m in letters:
                     if isinstance(m, ListT):
-                        self.bind(m, a, bindings)
+                        self.bind(m, a, bindings, taken)
                         return
             for m in letters:
                 if isinstance(m, Letter):
@@ -9148,7 +9153,7 @@ class _Prover:
         ):
             for q, b in zip(p.params, a.params, strict=True):
                 if isinstance(q, Letter) and b != UNKNOWN:
-                    bindings.setdefault(q.name, []).append(b)
+                    taken.setdefault(q.name, []).append(b)
             if isinstance(p.result, Letter) and a.result != UNKNOWN:
                 bindings.setdefault(p.result.name, []).append(_strip(a.result))
 
