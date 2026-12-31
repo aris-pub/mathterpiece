@@ -289,9 +289,77 @@ export function shapesOf(v: unknown): number[] {
 // A CSS length on a shape inside the SVG is in the view box's units, so a style sized in screen
 // pixels multiplies by --mtp-unit, the units a pixel.
 function unitsPerPxOf(svg: SVGSVGElement, box: number[], width?: number): number {
-  const units = box[2]! / ((width ?? svg.getBoundingClientRect?.().width) || 640);
+  const units = box[2]! / ((width ?? screenWidth(svg)) || 640);
   if (svg.style.getPropertyValue("--mtp-unit") !== String(units)) svg.style.setProperty("--mtp-unit", String(units));
   return units;
+}
+
+/** Where the corner of least x and y of a box [x, y, width, height] in an SVG's own coordinates is
+ * drawn on the screen, and its two sides from there, along x and along y. */
+export function cornerOnScreen(svg: SVGSVGElement, [x, y, width, height]: number[]): { at: number[]; along: number[]; down: number[] } {
+  // Safari 26 on iOS leaves the CSS transforms of the HTML elements around an SVG out of
+  // getScreenCTM (WebKit bug 308970, fixed in Safari 27), so a page that turns a canvas with CSS
+  // got drags that went the wrong way (mtp-fuy1). The browser does draw the SVG turned, so this
+  // measures where it draws three marks at corners of the box. The center of a circle's bounding
+  // box is where its center is drawn under any transform of the plane. The marks are on the page
+  // only while they are measured.
+  const marks = document.createElementNS(NS, "g");
+  for (const [k, v] of Object.entries({ "aria-hidden": "true", "pointer-events": "none", fill: "none", stroke: "none" })) {
+    marks.setAttribute(k, v);
+  }
+  const r = Math.min(Math.abs(width!), Math.abs(height!)) / 100;
+  const circles = [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  ].map(([u, v]) => {
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx", String(x! + u! * width!));
+    c.setAttribute("cy", String(y! + v! * height!));
+    c.setAttribute("r", String(r));
+    marks.append(c);
+    return c;
+  });
+  svg.append(marks);
+  const [o, a, b] = circles.map((c) => {
+    const box = c.getBoundingClientRect();
+    return [box.left + box.width / 2, box.top + box.height / 2] as [number, number];
+  }) as [[number, number], [number, number], [number, number]];
+  marks.remove();
+  return { at: o, along: [a[0] - o[0], a[1] - o[1]], down: [b[0] - o[0], b[1] - o[1]] };
+}
+
+// The width of each SVG on the screen as last measured, with the box around it then: marks are put
+// on the page again only once that box changes.
+const WIDTHS = new WeakMap<SVGSVGElement, { box: [number, number]; width: number }>();
+
+/**
+ * An SVG's width on the screen, along its own x axis, with every scale that the page applies: the
+ * width of its bounding box, unless the page turns it, since that box is then the upright one
+ * around the turned SVG (mtp-ut4k).
+ */
+export function screenWidth(svg: SVGSVGElement): number {
+  const upright = svg.getBoundingClientRect?.();
+  if (!upright?.width) return 0;
+  const last = WIDTHS.get(svg);
+  if (last && last.box[0] === upright.width && last.box[1] === upright.height) return last.width;
+  const width = turnedWidth(svg) ?? upright.width;
+  WIDTHS.set(svg, { box: [upright.width, upright.height], width });
+  return width;
+}
+
+// The width of an SVG that the page turns, or null for one that it does not turn.
+function turnedWidth(svg: SVGSVGElement): number | null {
+  const css = getComputedStyle(svg);
+  const [w, h] = [Number.parseFloat(css.width), Number.parseFloat(css.height)];
+  const view = svg.viewBox?.baseVal;
+  const box = view?.width && view.height ? [view.x, view.y, view.width, view.height] : [0, 0, w, h];
+  if (!(box[2]! > 0 && box[3]! > 0)) return null;
+  const { along, down } = cornerOnScreen(svg, box);
+  if (Math.abs(along[1]!) + Math.abs(down[0]!) < 0.1) return null;
+  // The page may give the SVG a height at which its view box does not fill its width.
+  const wider = (w * box[3]!) / (h * box[2]!);
+  return Math.hypot(along[0]!, along[1]!) * (wider > 1 ? wider : 1);
 }
 
 // The page's SVG made to show what is wanted, keeping each element that is still wanted: an
