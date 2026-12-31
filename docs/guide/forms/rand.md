@@ -40,9 +40,12 @@ A random call may be written in a function. Each call of the function with other
         (width 0.9) (height 0.9)
         (fill (if (= tosses[k] 1)
                   #'orange' #'slateblue')))))
-(canvas v (x -1) (y -1) (width 21) (height 11) s)
-(slider count n (from 1) (to 200) (label 'tosses'))
-(readout r f'{(sum tosses)} heads in {n} tosses')
+(canvas v (x -1) (y -1)
+    (width 21) (height 11) s)
+(slider count n (from 1) (to 200)
+    (label 'tosses'))
+(readout r
+  f'{(sum tosses)} heads in {n} tosses')
 (button again (dice-roll) (label 'toss again'))
 ```
 
