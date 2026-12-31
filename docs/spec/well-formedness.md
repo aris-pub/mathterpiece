@@ -298,6 +298,7 @@ compiler does the following:
 | a value known in a copy of a `foreach`, which breaks C there | a compile error, as with the copies written by hand |
 | the value of a bound or const container | when the type of the container includes `none`, the container is `none` where its value breaks C, and the .mtpc holds a `check` for it ({numref}`prover-finds-ranges`). Otherwise a compile error |
 | an argument of a call, or of `(M …)` or `(A …)` for a motif `M` or an animation `A` | a compile error |
+| an argument of `(M\|none …)` for a motif or a variant `M` | the shape does not exist while the value breaks C ({numref}`exists-when`), as a `(circle\|none …)` does not while its `r` is below 0 |
 | the body of a function declared with a result type R | when R includes `none`, a call evaluates to `none` where the value of the body breaks C, and the .mtpc holds a `check` for it. Otherwise a compile error |
 | an item of a list `{X…}`, where the expected type is a list type and C is a condition of its item type | a compile error |
 | a value that a writer writes, and that is known only while drawing | nothing: each write enforces C while drawing ({numref}`written-values`) |
