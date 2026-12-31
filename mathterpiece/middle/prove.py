@@ -4227,6 +4227,13 @@ class _Prover:
         self.in_recursive = isinstance(name, Def) and any(
             isinstance(x, Ref) and x.decl == name.decl for b in body for x in _walk_nodes(b)
         )
+        if self.in_recursive and _is_movement_type(without_none(declared)):
+            # The duration of a movement is known when compiling (Rule known-durations), so each
+            # call lasts as long as one that makes no other call of the function.
+            last = self.without_calls(body[0], name.decl)
+            v = NOT_KNOWN if last is None else self.known(last)
+            if isinstance(v, tuple) and v[:1] == ("movement",):
+                evaluator.lasting[name.decl] = v
         try:
             result = self.expr(body[0]) if body else UNKNOWN
             if body and declared is None:
@@ -4235,6 +4242,7 @@ class _Prover:
             self.in_body -= 1
             self.in_recursive = False
         if isinstance(name, Def):
+            self.the_evaluator().lasting.pop(name.decl, None)
             self.calling.discard(name.decl)
         if _holds_function(result) or declared is not None and _holds_function(declared):
             # Rule function-values: a function is passed and called, and no result holds one.
@@ -4256,6 +4264,19 @@ class _Prover:
                 self.the_evaluator().calls.clear()
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
+
+    def without_calls(self, node: Node, key: int) -> Node | None:
+        """An expression with each if in it replaced by one of its branches, which calls the
+        function key nowhere, or None when there is no such branch."""
+        if not isinstance(node, Form):
+            return None if isinstance(node, Ref) and node.decl == key else node
+        if _label(node) == "if" and len(node.items) == 4:
+            test = self.known(node.items[1])
+            taken = [x for x, t in zip(node.items[2:], (False, True), strict=True) if test is not t]
+            found = (self.without_calls(x, key) for x in taken)
+            return next((x for x in found if x is not None), None)
+        items = [self.without_calls(x, key) for x in node.items]
+        return None if None in items else Form(tuple(items), node.pos)
 
     def expected_function(self, x: Node, want: Type) -> None:
         """Gives each parameter of fn that is a bare name the type that it has in the function

@@ -10,6 +10,7 @@ from ._shared import (
     group,
     moves,
     mtpc,
+    obj,
     pytest,
     rule,
     target,
@@ -162,3 +163,49 @@ class TestGuardsAndBranches:
     def test_an_if_in_the_place_of_a_guard(self, guard):
         compile_error(button(f"(go) {guard}", FREE))
         compile_error(f"{K}{FREE}(slider s k (from 0) (to 1) {guard})")
+
+
+SHAPES = "(circle c) (circle d (y k)) (circle e)"
+STEP = "(in-order (move c.x (to i)) (f (- i 1)))"
+LET = "(let ((w c) (a (* 2 i))) (in-order (move w.x (to a)) (f (- i 1))))"
+VIEWS = "(canvas v c) (canvas w d) (canvas u e) "
+
+
+@rule("mtpc-calls", "mtpc-functions", "mtpc-movements")
+class TestACallOfAFunctionThatCallsItself:
+    F = (
+        "(int n 3 (>= 0) (<= 9)) (scene s (circle c)) (func[movement] f ((int i))"
+        f" (if (<= i 0) (move k (to 0)) {STEP})) "
+    )
+
+    @pytest.mark.parametrize("given", ["n", "3"])
+    def test_it_is_written_as_a_call(self, given):
+        d = mtpc(button(f"(f {given})", self.F))
+        assert effect(d)[:1] + effect(d)[2:3] == ["call", 0]
+        (f,) = d["functions"]
+        test, last, more = f["body"][2:]
+        assert ends(d, last) == [("k", None, 0)]
+        first, second = group(more)["members"]
+        assert target(d, first[2]) == ("c", "x")
+        assert first[2]["to"][0] == "local"
+        assert second[:1] + second[2:3] == ["call", 0]
+
+    def test_a_let_that_names_the_shape_that_it_writes_to(self):
+        source = button("(f n)", self.F.replace(STEP, LET))
+        accepted(source)
+        d = mtpc(source)
+        assert target(d, moves(d["functions"][0]["body"])[1]) == ("c", "x")
+
+    @pytest.mark.parametrize("given", ["n", "100"])
+    def test_a_function_that_calls_itself_twice_in_each_step(self, given):
+        # Only the .mtpc is made here: a page that plays the movement has too many steps to end.
+        f = (
+            "(int n 3 (>= 0) (<= 100)) (func[movement] f ((int i))"
+            " (if (<= i 0) (move k (to 0)) (in-order (f (- i 1)) (f (- i 1))))) "
+        )
+        assert effect(mtpc(button(f"(f {given})", f)))[0] == "call"
+
+    def test_the_canvases_that_show_what_it_writes(self):
+        d = mtpc(button("(f n)", self.F.replace("(circle c)", SHAPES) + VIEWS))
+        shown = [d["objects"][i]["name"] for i in obj(d, "b")["canvases"]]
+        assert shown == ["v", "w"]

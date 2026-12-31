@@ -176,11 +176,15 @@ function token(o: Obj): HTMLElement {
 /** The containers that a movement writes to, in order, each once. */
 function movedBy(doc: Doc, movement: Expr): Target[] {
   const out = new Map<string, Target>();
+  const called = new Set<number>();
   const walk = ([form, , ...parts]: Expr): void => {
     if (form === "move") for (const t of (parts[0] as MoveParts).target ?? []) out.set(t.join(":"), t);
     else if (form === "with-lag") (parts[0] as GroupParts).members.forEach(walk);
     else if (form === "if") (parts.slice(1) as Expr[]).forEach(walk);
-    else if (form === "object") walk(doc.objects[parts[0] as number]!.movementValue!);
+    else if (form === "call" && typeof parts[0] === "number" && !called.has(parts[0])) {
+      called.add(parts[0]);
+      walk(doc.functions[parts[0]]!.body);
+    } else if (form === "object") walk(doc.objects[parts[0] as number]!.movementValue!);
   };
   walk(movement);
   return [...out.values()];

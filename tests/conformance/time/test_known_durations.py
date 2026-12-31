@@ -70,3 +70,35 @@ class TestKnownDurations:
     def test_a_movement_group_in_a_foreach(self):
         group = "(in-order (foreach i 2 (with-lag (rounds (+ i 1)) (move k (to 1) (duration 1)))))"
         accepted(button(group))
+
+
+@rule("known-durations")
+class TestAFunctionThatCallsItself:
+    F = (
+        "(int n 3 (>= 0) (<= 9)) (func[movement] f ((int i))"
+        " (if (<= i 0) (move k (to 0) (duration 1)) {})) "
+    )
+
+    @pytest.mark.parametrize(
+        "more",
+        [
+            "(f (- i 1))",
+            "(at-once (move j (to i) (duration 1)) (f (- i 1)))",
+            "(in-order (move j (to i)) (f (- i 1)))",
+            "(if (= i 1) (move j (to 1) (duration 1)) (f (- i 1)))",
+        ],
+    )
+    def test_every_call_lasts_the_same_time(self, more):
+        accepted(button("(f n)", self.F.format(more)))
+
+    @pytest.mark.parametrize("use", ["(f n)", "(f 3)", "(move j (to 1))"])
+    @pytest.mark.parametrize(
+        "more",
+        [
+            "(in-order (move j (to i) (duration 1)) (f (- i 1)))",
+            "(in-order (wait 1) (if (= i 1) (move j (to 1) (duration 1)) (f (- i 1))))",
+            "(if (= i 1) (move j (to 1) (duration 2)) (f (- i 1)))",
+        ],
+    )
+    def test_calls_that_last_longer_with_more_steps(self, more, use):
+        compile_error(button(use, self.F.format(more)))

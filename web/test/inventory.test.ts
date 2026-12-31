@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Doc } from "../src/doc.ts";
 import { define, type MtpModel } from "../src/elements.ts";
 import { inventory } from "../src/inventory.ts";
+import { compile } from "./conformance/compile.ts";
 import { source } from "./helpers.ts";
 
 define();
@@ -59,6 +60,17 @@ describe("the inventory", () => {
       ["When the reader clicks c, it plays a movement that moves k.", null],
       ["When the canvas v first comes into view, it plays a movement that moves k.", null],
     ]);
+  });
+
+  it("names what a function that calls itself writes to", () => {
+    const doc = compile(`(real k 0) (int n 2 (>= 0) (<= 9)) (scene s (circle c))
+(func[movement] f ((int i)) (if (<= i 0) (move k (to 5)) (let ((a (* 2 i))) (in-order (move c.x (to a)) (f (- i 1))))))
+(animation a () (f n)) (canvas v s (on-click c (a)))`);
+    document.body.innerHTML = `<mtp-model id="m"></mtp-model><div id="inv"></div>`;
+    (document.getElementById("m") as MtpModel).doc = doc;
+    const root = document.getElementById("inv")!;
+    inventory(root, JSON.stringify(doc), { model: "m", id: "dial", file: "dial.mtpc" });
+    expect(root.textContent).toContain("When the reader clicks c, it plays a movement that moves k, c.x.");
   });
 
   it("copies the block with the compiled model as written, so nothing in it ends the script", () => {

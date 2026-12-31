@@ -22,7 +22,7 @@ def mark(entries: list[dict], functions: list[dict], types: list) -> None:
         if "canvases" not in o:
             continue
         written = [ref for m in ("target", "low", "high") for ref in o.get(m, [])]
-        written += shows.written(o.get("effect"))
+        written += shows.written(o.get("effect"), set())
         o["canvases"] = [
             c for c, seen in canvases.items() if any(shows.has(seen, ref) for ref in written)
         ]
@@ -125,17 +125,30 @@ class _Shown:
         inner = rest if head == "union" else rest[:1] if head in ("list", "where") else []
         return any(self.holds_entries(i) for i in inner)
 
-    def written(self, movement) -> list:
-        """The targets of the moves of a movement."""
+    def written(self, movement, called: set) -> list:
+        """The targets of the moves of a movement. called holds the functions whose bodies were
+        looked through already."""
         if not isinstance(movement, list) or not movement:
             return []
         if movement[0] == "object":
-            return self.written(self.entries[movement[2]]["value"])
+            return self.written(self.entries[movement[2]]["value"], called)
         if movement[0] == "move" and isinstance(movement[2], dict):
             return list(movement[2]["target"] or ())
         if movement[0] == "with-lag":
-            return [ref for m in movement[2]["members"] for ref in self.written(m)]
-        return [ref for x in movement for ref in self.written(x)]
+            return [ref for m in movement[2]["members"] for ref in self.written(m, called)]
+        if movement[0] == "call" and isinstance(movement[2], int) and self.moves(movement[1]):
+            if movement[2] in called:
+                return []
+            called.add(movement[2])
+            return self.written(self.functions[movement[2]]["body"], called)
+        return [ref for x in movement for ref in self.written(x, called)]
+
+    def moves(self, t: int) -> bool:
+        """Whether a value of a type is a movement, or may be one."""
+        head, *rest = self.types[t]
+        if head == "union":
+            return any(map(self.moves, rest))
+        return head == "object" and rest[0] in ("movement", "movement-group")
 
     def has(self, seen: set, ref: list) -> bool:
         i, attr = ref[:2]
