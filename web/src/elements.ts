@@ -2167,9 +2167,11 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
   };
   const write = (k: number, v: Exact) => {
     // A held thumb becomes a writer at its first change of value (the author, 2026-11-12), so a
-    // press where the thumb stands writes nothing.
+    // press where the thumb stands writes nothing. The value at which the other thumb stops this one may
+    // be past the end of the track, where this one then stands.
+    const s = scale();
     const now = valueOfTarget(k);
-    if (now === null || !equal(kept(k, v), standing(scale(), now))) jumpTo(rt, scheduler, part, obj, targets[k]!, kept(k, v));
+    if (now === null || !equal(standing(s, kept(k, v)), standing(s, now))) jumpTo(rt, scheduler, part, obj, targets[k]!, kept(k, v));
     refresh();
   };
   const along = (e: PointerEvent): number => {
