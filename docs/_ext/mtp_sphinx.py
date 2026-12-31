@@ -102,7 +102,7 @@ def _word(lexer, match):
 
 
 class MtpSigLexer(RegexLexer):
-    """Signatures, written ```mtp-sig (Overview, "How signatures are written"), in the colors of
+    """Signatures, written ```mtp-sig (Overview, "How signatures are written"), with the token classes of
     editors/mtp-mode.el (the author, 2026-11-27): the head as a form head, a name in capitals as a
     declared name, an argument's name as a keyword argument, a type as a type, and a default as a
     number, a string or a constant. mtp.css gives each token class its color."""
@@ -222,10 +222,10 @@ _MTP_TOKEN = re.compile(
 
 
 class MtpLexer(Lexer):
-    """mtp source, in the colors of editors/mtp-mode.el (the author, 2026-11-27): the head of a
+    """mtp source, with the token classes of editors/mtp-mode.el (the author, 2026-11-27): the head of a
     form, the name that a form declares, a keyword argument, a call, a type inside brackets, the
     names that a let binds, numbers, strings, constants and comments, each as the Emacs mode
-    colors it. mtp.css gives each token class its color."""
+    reads it. mtp.css gives each token class its color."""
 
     name = "mtp"
     aliases = ["mtp"]
@@ -587,9 +587,9 @@ def spec_signatures() -> dict[str, str]:
     return found
 
 
-def spec_arguments(head: str) -> dict[str, tuple[str, str]]:
+def spec_arguments(head: str, but: tuple[str, ...] = ()) -> dict[str, tuple[str, str]]:
     """The named arguments of a head, each with its type and its default as the spec writes them: its own
-    first, and then those of each (like …) of its signature, in order."""
+    first, and then those of each (like …) of its signature, in order, but for the ones in but."""
     own, likes = {}, []
     text = spec_signatures()[head]
     i = 1
@@ -607,6 +607,8 @@ def spec_arguments(head: str) -> dict[str, tuple[str, str]]:
             own["dash"] = (re.search(r"LENGTHS:(\S+)", item)[1], "{}")
         i = end
     for like in likes:
+        if like in but:
+            continue
         own.update({k: v for k, v in spec_arguments(like).items() if k not in own})
     return own
 
@@ -632,7 +634,13 @@ class MtpArguments(SphinxDirective):
     x, y: The center.
     ``` makes the table of a head's arguments: the name, the type, the default and what it does. The page
     gives only the names and what they do. Names on one line must have the same type and default. An argument
-    of the spec that the page leaves out, or a name that the spec does not have, fails the build."""
+    of the spec that the page leaves out, or a name that the spec does not have, fails the build.
+
+    The arguments that a shape has from (like shape) and (like headed) are described once, on the page of
+    shape (the author, 2026-12-31). The page of the shape names them under its table, each as a link to its
+    row there. The docstring is described there too."""
+
+    SHARED = ("shape", "headed")
 
     required_arguments = 1
     has_content = True
@@ -640,7 +648,9 @@ class MtpArguments(SphinxDirective):
     def run(self):
         for page in SPEC.glob("*.md"):
             self.env.note_dependency(str(page))
-        arguments = spec_arguments(self.arguments[0])
+        head = self.arguments[0]
+        arguments = spec_arguments(head, self.SHARED)
+        arguments.pop("doc", None)
         rows, seen = [], []
         for line in self.content:
             if not line.strip():
@@ -661,17 +671,17 @@ class MtpArguments(SphinxDirective):
         group = nodes.tgroup(cols=4)
         table += group
         group += [nodes.colspec(colwidth=w) for w in (18, 24, 18, 40)]
-        head = nodes.row()
+        titles = nodes.row()
         for title in ("Name", "Type", "Default", "What it does"):
-            head += nodes.entry("", nodes.paragraph("", title))
-        group += nodes.thead("", head)
+            titles += nodes.entry("", nodes.paragraph("", title))
+        group += nodes.thead("", titles)
         body = nodes.tbody()
         group += body
         for names, kind, value, what in rows:
             first = nodes.paragraph()
             for k, n in enumerate(names):
                 first += [nodes.Text(", ")] if k else []
-                first += nodes.literal("", n)
+                first += nodes.literal("", n, ids=[f"argument-{n}"])
             typed, default_ = _signature_code(kind, value)
             text = nodes.paragraph()
             found, messages = self.parse_inline(what, lineno=self.lineno)
@@ -681,7 +691,21 @@ class MtpArguments(SphinxDirective):
             for cell in (first, nodes.paragraph("", "", typed), nodes.paragraph("", "", default_), text):
                 row += nodes.entry("", cell)
             body += row
-        return [table]
+        return [table, *self.shared(head)]
+
+    def shared(self, head: str) -> list[nodes.Node]:
+        likes = re.findall(r"\(like ([\w-]+)\)", spec_signatures()[head])
+        names = [n for like in self.SHARED if like in likes for n in spec_arguments(like)]
+        if not names:
+            return []
+        article = "An" if head[0] in "aeiou" else "A"
+        heads = ", and those of its heads" if "headed" in likes else ""
+        said, _ = self.parse_inline(f"{article} {head} also takes every argument of {{doc}}`shape`{heads}:", lineno=self.lineno)
+        links = nodes.paragraph(classes=["mtp-shared-arguments"])
+        for n in names:
+            links += nodes.reference(n, n, refuri=f"shape.html#argument-{n}", internal=True)
+            links += nodes.Text(" ")
+        return [nodes.paragraph("", "", *said), links]
 
 
 def _signature_code(kind: str, value: str) -> tuple[nodes.literal, nodes.literal]:

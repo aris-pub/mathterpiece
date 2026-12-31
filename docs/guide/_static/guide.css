@@ -62,7 +62,36 @@ table.mtp-arguments :is(th, td) {
 table.mtp-arguments td p {
   margin: 0;
 }
+/* The arguments that a shape shares with every other shape, each a link to its row on the page of shape. */
+.mtp-shared-arguments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.mtp-shared-arguments a.reference {
+  font-family: var(--pst-font-family-monospace);
+  font-size: 0.82rem;
+  text-decoration: none;
+  padding: 1px 10px;
+  border: 1px solid var(--pst-color-border);
+  border-radius: 999px;
+}
+.mtp-shared-arguments a.reference:hover {
+  border-color: var(--pst-color-link);
+}
+/* The row that such a link leads to stops below the header of the page, and is marked. */
+table.mtp-arguments code[id] {
+  scroll-margin-top: 7rem;
+}
+.bd-content table.table.mtp-arguments tr:has(code:target) td {
+  background: var(--pst-color-primary-bg);
+}
 @media (max-width: 720px) {
+  /* A line of 48 characters, the longest in these examples, fits a phone. */
+  .mtp-example-titled .highlight pre {
+    font-size: 11px;
+    padding: 0.75rem;
+  }
   /* On a phone each argument is a block: its name, type and default on one line, and below them what
      it does. */
   table.mtp-arguments,

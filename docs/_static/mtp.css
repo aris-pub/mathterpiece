@@ -218,17 +218,18 @@ code.mtp-inline.highlight { background-color: var(--pst-color-surface); }
 .mtp-diagram figcaption > p { display: inline; margin: 0; }
 .mtp-diagram figcaption .caption-number { font-weight: 600; font-style: normal; }
 
-/* A signature (```mtp-sig): no box, one argument per line, in the colors of editors/mtp-mode.el,
-   which are Tango's (the author, 2026-11-27). The dark values are Tango's lighter shades. */
+/* A signature (```mtp-sig): no box, one argument per line. Signatures and sources have the colors of the
+   sources on mtp-lang.org (site/index.html), whose main color is the purple of the brand (the author,
+   2026-12-31). */
 html {
-  --mtp-sig-head: #204a87; --mtp-sig-name: #b35000; --mtp-sig-arg: #346604; --mtp-sig-type: #204a87;
-  --mtp-sig-number: #ce5c00; --mtp-sig-string: #5c3566; --mtp-sig-comment: #5f615c;
-  --mtp-sig-result-bg: #e6e2ee;
+  --mtp-sig-head: #7d45c4; --mtp-sig-name: var(--pst-color-text-base); --mtp-sig-arg: #db2728; --mtp-sig-type: #7d45c4;
+  --mtp-sig-number: #027ac7; --mtp-sig-string: #158c7f; --mtp-sig-comment: #6b7d8a;
+  --mtp-sig-result-bg: #f1e8fc;
 }
 html[data-theme="dark"] {
-  --mtp-sig-head: #729fcf; --mtp-sig-name: #fcaf3e; --mtp-sig-arg: #8ae234; --mtp-sig-type: #729fcf;
-  --mtp-sig-number: #e9b96e; --mtp-sig-string: #ad7fa8; --mtp-sig-comment: #babdb6;
-  --mtp-sig-result-bg: #3a3550;
+  --mtp-sig-head: #c9a3f7; --mtp-sig-arg: #f87172; --mtp-sig-type: #c9a3f7;
+  --mtp-sig-number: #38b4f8; --mtp-sig-string: #37cab6; --mtp-sig-comment: #94a3ae;
+  --mtp-sig-result-bg: #2a2236;
 }
 div.highlight-mtp-sig pre {
   background: none; border: 0; box-shadow: none; padding: 0.25rem 0; line-height: 1.6;
@@ -236,15 +237,17 @@ div.highlight-mtp-sig pre {
 div.highlight-mtp-sig .highlight { background: none; }
 /* The theme colors code tokens with selectors such as html[data-theme=light] .highlight .k, so
    these need html[data-theme] to win. */
-html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) :is(.p, .w, .o, .x) { color: var(--pst-color-text-base); }
-html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .k { color: var(--mtp-sig-head); font-weight: 700; }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) :is(.w, .o, .x) { color: var(--pst-color-text-base); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .p { color: var(--mtp-sig-comment); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .k { color: var(--mtp-sig-head); font-weight: 500; }
 html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .nv { color: var(--mtp-sig-name); }
 html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .na { color: var(--mtp-sig-arg); }
 html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .nb { color: var(--mtp-sig-type); }
 html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .o { color: var(--mtp-sig-type); }
 html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) :is(.m, .mi, .mf) { color: var(--mtp-sig-number); }
-html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) :is(.s, .kc) { color: var(--mtp-sig-string); }
-html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .c { color: var(--mtp-sig-comment); font-style: normal; }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .s { color: var(--mtp-sig-string); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .kc { color: var(--pst-color-text-base); }
+html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .c { color: var(--mtp-sig-comment); font-style: italic; }
 /* The colon and the result type of a signature are tinted as one unit (the author, 2026-12-01). */
 html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .ow { color: var(--mtp-sig-comment); background: var(--mtp-sig-result-bg); border-radius: 3px 0 0 3px; padding: 1px 0 1px 5px; margin-left: .35em; }
 html[data-theme] :is(div.highlight-mtp-sig .highlight, code.mtp-sig-inline) .nd { color: var(--mtp-sig-type); background: var(--mtp-sig-result-bg); border-radius: 0 3px 3px 0; padding: 1px 5px 1px 0; }
@@ -286,21 +289,19 @@ html[data-theme] .bd-content table.table td:first-child code * { color: inherit;
   font-weight: 400;
 }
 
-/* mtp source (```mtp, live examples and inline code) in the colors of editors/mtp-mode.el, as the
-   signatures are (the author, 2026-11-27). */
-html { --mtp-src-call: #75507b; --mtp-src-fname: #a40000; --mtp-src-doc: #4e6a5a; --mtp-src-free: #cc0000; }
-html[data-theme="dark"] { --mtp-src-call: #ad7fa8; --mtp-src-fname: #ef2929; --mtp-src-doc: #8ae2a0; --mtp-src-free: #ef2929; }
-html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.n, .p, .w, .x, .o) { color: var(--pst-color-text-base); font-weight: inherit; }
-html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .k { color: var(--mtp-sig-head); font-weight: 700; }
+/* mtp source (```mtp, live examples and inline code). */
+html { --mtp-src-call: var(--mtp-sig-head); --mtp-src-fname: var(--pst-color-text-base); --mtp-src-doc: var(--mtp-sig-string); --mtp-src-free: var(--mtp-sig-head); }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.n, .w, .x, .o) { color: var(--pst-color-text-base); font-weight: inherit; }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .p { color: var(--mtp-sig-comment); }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .k { color: var(--mtp-sig-head); font-weight: 500; }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .nv { color: var(--mtp-sig-name); }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .nc { color: var(--mtp-src-fname); }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .na { color: var(--mtp-sig-arg); }
-html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .nf { color: var(--mtp-src-call); }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .nf { color: var(--mtp-src-call); font-weight: 500; }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .nb { color: var(--mtp-sig-type); }
-html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .ne { color: var(--mtp-src-free); font-weight: 700; }
-html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .no { color: var(--mtp-sig-head); font-weight: 700; }
-html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .ss { color: var(--mtp-src-fname); }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .ne { color: var(--mtp-src-free); font-weight: 500; }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.m, .mi, .mf) { color: var(--mtp-sig-number); }
-html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.s, .kc) { color: var(--mtp-sig-string); }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.s, .ss) { color: var(--mtp-sig-string); }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.kc, .no) { color: var(--pst-color-text-base); font-weight: inherit; }
 html[data-theme] :is(div.highlight-mtp, code.mtp-inline) .sd { color: var(--mtp-src-doc); }
-html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.c, .c1) { color: var(--mtp-sig-comment); font-style: normal; }
+html[data-theme] :is(div.highlight-mtp, code.mtp-inline) :is(.c, .c1) { color: var(--mtp-sig-comment); font-style: italic; }
