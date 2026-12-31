@@ -2854,14 +2854,14 @@ class _Prover:
         for x in node.items[start:k]:
             if self.body_item(x, kind):
                 self.fail(
-                    "a docstring comes after the arguments of a declaration",
-                    doc,
-                    rules=("docstrings",),
+                    "a docstring comes before the body of a declaration", doc, rules=("docstrings",)
                 )
         for x in node.items[k + 1 :]:
             if not self.body_item(x, kind):
                 self.fail(
-                    "a docstring comes before the body of a declaration", doc, rules=("docstrings",)
+                    "a docstring comes after the arguments of a declaration",
+                    doc,
+                    rules=("docstrings",),
                 )
 
     def declaration_kind(self, node: Form) -> str | None:
