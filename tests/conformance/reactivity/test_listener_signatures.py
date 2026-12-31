@@ -371,6 +371,33 @@ class TestAnOnClickWithNoSource:
         rejected(with_helpers(f"(on-click {written})"))
 
 
+@rule("listener-signatures")
+class TestAnOnPointermoveWithNoSource:
+    @pytest.mark.parametrize(
+        "two",
+        [
+            "(on-pointermove (jump k 1)) (on-pointermove (jump j 1))",
+            "(on-pointermove (as p) (jump q p)) (on-pointermove (jump j 1))",
+            "(on-pointermove (as p) (jump q p)) (on-pointermove (as r) (jump k r.x))",
+            "(on-pointermove q) (on-pointermove c.pos)",
+            "(foreach i 2 (on-pointermove (as p) (jump k i)))",
+        ],
+    )
+    def test_two_in_one_canvas(self, two):
+        compile_error(with_helpers(two))
+
+    def test_one_that_moves_two(self):
+        accepted(with_helpers("(on-pointermove (as p) (at-once (jump q p) (jump c.pos p)))"))
+
+    def test_beside_one_on_a_shape(self):
+        accepted(with_helpers("(on-pointermove q) (on-pointermove c (as p) (jump k p.x))"))
+
+    def test_one_in_each_of_two_canvases(self):
+        accepted(
+            canvas("(on-pointermove (jump k 1))") + " (canvas w s (on-pointermove (jump k 2)))"
+        )
+
+
 WRITTEN = (
     "(func[movement] go () (move k (to 1))) (func[movement] put ((real x)) (move k (to x)))"
     " (func[movement] slow ((real x)) (move k (to x) (duration 1)))"
