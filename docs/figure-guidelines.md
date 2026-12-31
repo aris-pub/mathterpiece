@@ -2,7 +2,7 @@
 
 How every figure in this repository is written: the examples, the test cases, the replicas, and
 any figure made later. These are rules for the author of a figure; how the runtime behaves is in
-`reference.md`.
+the specification, `docs/spec/`.
 
 ## Phones and touch
 
