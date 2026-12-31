@@ -6601,9 +6601,13 @@ class _Prover:
         if id(form) in self.always_there:
             return None
         if isinstance(head, Ref):
-            # A motif written through its file, as lib.m, takes no |none.
-            declared = head.decl in self.template_attrs
-            return head.text if declared and head.decl in self.keys_named(head.text) else None
+            if head.decl not in self.template_attrs:
+                return None
+            if head.decl in self.keys_named(head.text):
+                return head.text
+            # A motif or a variant written through its file, as lib.m.
+            file = self.decls[head.decl].pos.file
+            return f"{file}.{head.text}" if file and self.keys_named(file) else None
         # A row and a column are of the type group, so row and column are no types (Rule
         # the-types).
         label = _label(form)

@@ -1380,22 +1380,22 @@ class _Resolver:
             return self.kind_of(node, scope) in ("type", "interface")
         return isinstance(node, Form) and bool(node.items) and self.is_type(node.items[0], scope)
 
-    def shape_head(self, node: Node, scope: _Scope) -> str | None:
-        """The shape head of a head such as circle|none, or the motif of M|none."""
+    def shape_head(self, node: Node, scope: _Scope) -> Node | None:
+        """The shape head of a head such as circle|none, or the motif of M|none or lib.M|none."""
         if _head(node) == "type-union":
             for t in node.items[1:]:
                 if _text(t) in SHAPE_HEADS or self.kind_of(t, scope) in ("motif", "variant"):
-                    return _text(t)
+                    return t
         return None
 
     def variable_or_shape(self, node: Form, scope: _Scope) -> Form:
         first = node.items[0]
         shape = self.shape_head(first, scope)
-        if shape in SHAPE_HEADS:
-            return self.signed(node, scope, shape, head_node=self.type_(first, scope))
+        if _text(shape) in SHAPE_HEADS:
+            return self.signed(node, scope, _text(shape), head_node=self.type_(first, scope))
         if shape is not None:
             return self.instance(
-                node, scope, self.kind_of(Name((shape,)), scope), head_node=self.type_(first, scope)
+                node, scope, self.kind_of(shape, scope), head_node=self.type_(first, scope)
             )
         if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
             # Only a shape may go without a name (Rule variables).
@@ -1765,7 +1765,11 @@ class _Resolver:
         if label == "defaults":
             return self.defaults(x, scope)
         held = x.items[1] if label == "clip" and len(x.items) == 2 else None
-        if isinstance(held, Form) and held.items and self.shape_head(held.items[0], scope):
+        if (
+            isinstance(held, Form)
+            and held.items
+            and self.shape_head(held.items[0], scope) is not None
+        ):
             nullable = any(isinstance(t, NoneLit) for t in getattr(held.items[0], "items", ()))
             if nullable:
                 raise CompileError(

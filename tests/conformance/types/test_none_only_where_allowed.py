@@ -123,9 +123,10 @@ class TestTheFixesInTheError:
         by_name = "(import lib dot) " + self.R + "(scene s (dot|none d (p r)))"
         accepted(by_name, main)
         assert "declare d as dot|none" in refusal(by_name.replace("dot|none", "dot"), main)
-        # A head that names the file is not written with |none.
-        whole = refusal("(import lib) " + self.R + "(scene s (lib.dot d (p r)))", main)
-        assert whole.endswith("(or? value default)")
+        by_file = "(import lib) " + self.R + "(scene s (lib.dot|none d (p r)))"
+        accepted(by_file, main)
+        whole = refusal(by_file.replace("dot|none", "dot"), main)
+        assert whole.endswith("or declare d as lib.dot|none")
 
     @pytest.mark.parametrize(
         "src",
