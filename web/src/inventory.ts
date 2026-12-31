@@ -98,7 +98,7 @@ function listener(doc: Doc, o: Obj, name: (id: number) => string): HTMLElement {
   } else {
     const plays = written.length ? `plays a movement that moves ${written.join(", ")}` : "plays a movement";
     what = {
-      "on-click": `When the reader clicks ${of}, it ${plays}.`,
+      "on-click": `When the reader clicks ${onCanvas ? `anywhere on the canvas ${of}` : of}, it ${plays}.`,
       "on-release": `When the reader lets go of ${of}, it ${plays}.`,
       "on-dragstart": `When the reader starts dragging ${of}, it ${plays}.`,
       "on-dragend": `When the reader stops dragging ${of}, it ${plays}.`,

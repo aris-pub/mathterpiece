@@ -221,6 +221,15 @@ def _movement_form(node: Node) -> bool:
     return _head(node) in ("move", "jump", "wait", "with-lag", "in-order", "at-once")
 
 
+def _guard_form(node: Node) -> bool:
+    """Whether a form is written as a guard, or as a let or a foreach of guards (Rule
+    writer-guards)."""
+    if _head(node) in ("let", "foreach"):
+        body = node.items[2 if _head(node) == "let" else 3 :]
+        return bool(body) and all(map(_guard_form, body))
+    return _head(node) in ("<", "<=", ">", ">=")
+
+
 def of_files(hides: dict[tuple, Pos]) -> set[str]:
     """The names of hides that belong to the scope of a file."""
     return {text for text, within in hides if not isinstance(within, Pos)}
@@ -1670,6 +1679,16 @@ class _Resolver:
         likes = []
         value = None
         named_seen = False
+        last = None
+        if head in LISTENER_HEADS:
+            # The last argument of a listener is its movement, whatever expression it is, so a
+            # listener with one argument has no source.
+            arguments = [
+                x
+                for x in node.items[1:]
+                if _head(x) not in named and _head(x) != "like" and not _guard_form(x)
+            ]
+            last = arguments[-1] if arguments else None
         for x in node.items[1:]:
             h = _head(x)
             if h == "like" and len(x.items) == 2:
@@ -1693,7 +1712,7 @@ class _Resolver:
                 and slot["mult"] == "?"
                 and slot["type"] not in ("movement", "instant")
                 and k + 1 < len(slots)
-                and _movement_form(x)
+                and (_movement_form(x) or x is last)
             ):
                 # An optional argument left out, such as the source of an on-pointermove, before
                 # the movement.

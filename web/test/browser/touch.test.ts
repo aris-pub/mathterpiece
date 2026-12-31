@@ -267,6 +267,37 @@ describe("page scrolling", () => {
   });
 });
 
+describe("an on-click without a source", () => {
+  it("each tap on a shape and beside all shapes triggers it, two quick ones too", async () => {
+    const { svg, v } = await open("tap");
+    await tap(client(svg, 0, 6));
+    near(v("p"), [0, 6]);
+    await tap(client(svg, -5, 0));
+    expect([v("taps"), v("on-dot")]).toEqual([2, 1]);
+    const scale = window.visualViewport!.scale;
+    await tap(client(svg, 0, 6));
+    await tap(client(svg, 0, 6));
+    expect(v("taps")).toBe(4);
+    expect(window.visualViewport!.scale).toBe(scale);
+  });
+
+  it("a finger that starts on the canvas scrolls the page, and triggers nothing", async () => {
+    for (const x of [0, 5]) {
+      const { svg, v } = await open("tap");
+      await swipe(client(svg, x, -6), client(svg, x, 4));
+      expect(window.scrollY).toBeGreaterThan(20);
+      expect(v("taps")).toBe(0);
+    }
+  });
+
+  it("a tap beside the canvas triggers nothing", async () => {
+    const { v } = await open("tap");
+    const below = document.querySelector("#below")!.getBoundingClientRect();
+    await tap([below.left + 100, below.top + 100]);
+    expect(v("taps")).toBe(0);
+  });
+});
+
 describe("listeners tied to a view", () => {
   // mtp-2juu.1: in-views draws knob and dot in left and right, their listeners tied to left. In
   // right they take no finger: a swipe on them scrolls the page, and a near miss is a miss.

@@ -73,6 +73,15 @@ describe("the inventory", () => {
     expect(root.textContent).toContain("When the reader clicks c, it plays a movement that moves k, c.x.");
   });
 
+  it("names the canvas for an on-click without a source", () => {
+    const doc = compile("(real k 0) (scene s (circle c)) (canvas v s (on-click (jump k 1)))");
+    document.body.innerHTML = `<mtp-model id="m"></mtp-model><div id="inv"></div>`;
+    (document.getElementById("m") as MtpModel).doc = doc;
+    const root = document.getElementById("inv")!;
+    inventory(root, JSON.stringify(doc), { model: "m", id: "dial", file: "dial.mtpc" });
+    expect(root.textContent).toContain("When the reader clicks anywhere on the canvas v, it plays a movement that moves k.");
+  });
+
   it("copies the block with the compiled model as written, so nothing in it ends the script", () => {
     const root = show();
     let copied = "";

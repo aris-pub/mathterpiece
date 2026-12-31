@@ -121,27 +121,23 @@ The game has the same parts, with more variables. Tap to start, and tap to hop o
           (+ score 1))
         (else score)))
 
-(scene s
-  (group all
-    (rect_ (pos [2 1.4]) (width 7)
-        (height 3.6) (fill #'aliceblue')
-        (stroke none))
-    (line_ (from [-1.5 0]) (to [5.5 0])
-        (stroke #'gray') (stroke-width 2))
-    (rect_ (pos [0 (+ y 0.3)])
-        (width 0.5) (height 0.6)
-        (fill #'mediumslateblue'))
-    (rect_ (pos [x 0.3])
-        (width 0.5) (height 0.6)
-        (fill #'crimson'))
-    (text_ f'{score}' (pos [2 2.6])
-        (halign 'middle'))
-    (text|none_ (when over 'tap to run')
-        (pos [2 1.6]) (halign 'middle'))))
+(scene s (background #'aliceblue')
+  (line_ (from [-1.5 0]) (to [5.5 0])
+      (stroke #'gray') (stroke-width 2))
+  (rect_ (pos [0 (+ y 0.3)])
+      (width 0.5) (height 0.6)
+      (fill #'mediumslateblue'))
+  (rect_ (pos [x 0.3])
+      (width 0.5) (height 0.6)
+      (fill #'crimson'))
+  (text_ f'{score}' (pos [2 2.6])
+      (halign 'middle'))
+  (text|none_ (when over 'tap to run')
+      (pos [2 1.6]) (halign 'middle')))
 (canvas c (x -1.5) (y -0.4)
     (width 7) (height 3.6)
   s
-  (on-click all (jump taps (+ taps 1)))
+  (on-click (jump taps (+ taps 1)))
   (on-ready (in-order (rounds none)
     (at-once
       (jump y next-y) (jump v next-v)
@@ -152,6 +148,7 @@ The game has the same parts, with more variables. Tap to start, and tap to hop o
 ```
 
 - `y` is the height of the runner, and `x` is the place of the block.
+- The `on-click` names no shape, so a tap anywhere on the canvas counts.
 - While the game is `over`, each next value is the value that holds now, so the picture stands still. The loop goes on and waits for a tap.
 
 ## Good to know

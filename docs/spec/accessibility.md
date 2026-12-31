@@ -162,7 +162,7 @@ This rule exists to fix what the keyboard does to a view.
 ```{rule} view-keys
 Enter and Space act as a press of the `switch` of a copy of a view ({numref}`mode-switch`) while the
 `switch` has the focus, and Escape acts as a press of the `switch` of a live copy while the focus is
-in that copy. No key drags a shape, clicks a shape or a term, pans a canvas or zooms it.
+in that copy. No key drags a shape, clicks a shape, a term or a canvas, pans a canvas or zooms it.
 ```
 
 So the reader drags, clicks, pans and zooms only with the pointer.

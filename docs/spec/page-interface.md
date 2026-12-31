@@ -231,7 +231,7 @@ term, is written without the name of the view, and with that name it is a compil
 
 | View | The listeners that its body may hold |
 |---|---|
-| a canvas | a listener on a shape ({numref}`listener-signatures`), `on-show`, `on-hide`, `on-view`, `on-ready`, `on-live`, `on-quiet` and an `on-pointermove` without a source |
+| a canvas | a listener on a shape ({numref}`listener-signatures`), `on-show`, `on-hide`, `on-view`, `on-ready`, `on-live`, `on-quiet`, and an `on-pointermove` or an `on-click` without a source |
 | a display | a listener on a term of its formula, `on-live` and `on-quiet` |
 | a readout | `on-live` and `on-quiet` |
 ```

@@ -296,7 +296,7 @@ In the body of a canvas, after the scene:
 | `on-drag` a variable | `(as q)` names the place to which the drag brings the shape | `(on-drag c (as q) (jump a q.x))` |
 | `on-drag` around a center | drag a small shape on the circle, not the disk itself. Subtract a center that is not `[0 0]` | `(on-drag d (as q) (jump t (or? q.arg t)))` `(on-drag d (as q) (jump t (or? (. (- q [2 0]) 'arg') t)))` |
 | `on-dragstart`, `on-dragend` | when a drag starts, and when it ends | `(on-dragend c (move c.pos (to [0 0]) (duration 0.3)))` |
-| `on-click` | a click or a tap | `(on-click c (jump on (not on)))` |
+| `on-click` | a click or a tap on the shape, or anywhere on the canvas | `(on-click c (jump on (not on)))` `(on-click (jump n (+ n 1)))` `(on-click (as q) (jump p q))` |
 | `on-release` | the pointer is let go over the shape | `(on-release c (jump n 1))` |
 | `on-enter`, `on-leave` | the pointer comes onto the shape, and leaves it. On a phone: a tap on it, and a tap elsewhere | `(on-enter c (jump on true)) (on-leave c (jump on false))` |
 | `on-pointermove` | the pointer moves over the shape, or over the whole canvas | `(on-pointermove p)` `(on-pointermove c (as q) (jump p q))` |

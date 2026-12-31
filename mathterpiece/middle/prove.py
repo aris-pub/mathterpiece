@@ -3273,6 +3273,16 @@ class _Prover:
         if self.view is None:
             return
         source, view = node.items[1], _label(self.view)
+        if (
+            _label(node) == "on-click"
+            and view == "display"
+            and (_label(source) == "as" or self.is_movement_node(source))
+        ):
+            self.fail(
+                "an on-click without a source is written only in the body of a canvas",
+                node,
+                rules=("listeners-in-views",),
+            )
         t = without_none(self.expr(source))
         if not isinstance(t, Obj) or t.kind in MOVEMENT_KINDS:
             return

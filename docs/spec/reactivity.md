@@ -99,7 +99,7 @@ The listeners that the reader triggers with the pointer have these signatures:
 (on-pointermove SOURCE:shape? MOVEMENT:instant (like listener)
   (stop-propagation:bool false))
 
-(on-click SOURCE:shape|term MOVEMENT:movement (like listener)
+(on-click SOURCE:shape|term? MOVEMENT:movement (like listener)
   (stop-propagation:bool false))
 
 (on-release SOURCE:shape MOVEMENT:movement (like listener)
@@ -119,14 +119,17 @@ The listeners that the reader triggers with the pointer have these signatures:
 `SOURCE` is the shape or the term on which the reader acts, and must be known when compiling
 ({numref}`known-when-compiling`). The runtime executes `MOVEMENT` each time that the listener is
 triggered, and executes the `MOVEMENT` of an `on-drag` at each motion of the pointer from the press
-that triggers the `on-drag` to the release. Two listeners of the same kind with the same `SOURCE` in
-the body of one view are a {term}`compile error`.
+that triggers the `on-drag` to the release. An `on-pointermove` or an `on-click` without a source is
+triggered by the pointer anywhere on the canvas whose body holds it ({numref}`listener-triggers`).
+Two listeners of the same kind with the same `SOURCE` in the body of one view are a
+{term}`compile error`, and so are two `on-click` without a source.
 ````
 
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
 an `on-drag` is an `instant`, a movement whose duration is 0 ({numref}`interfaces`).
 `(on-click g[n] …)` is a compile error for a group `g` and a free `n`, and is not one for a const
-`n`.
+`n`. `(on-click (move k (to (+ k 1))))` adds 1 to `k` at each click on the canvas, on a shape or beside
+all of them.
 
 This rule exists so that the movement of a listener can read the position of the pointer.
 
@@ -136,7 +139,7 @@ of the listener. The value of `N` is the position of the pointer when the moveme
 point in the coordinates in which the listener writes the position of the source
 ({numref}`point-writes`): the runtime draws the source under the pointer when the listener writes
 that point to its position. The point for a group is in the coordinates of its `shift`
-({numref}`drag-group-shift`). The point for an `on-pointermove` without a
+({numref}`drag-group-shift`). The point for a listener without a
 source is in the coordinates of the scene ({numref}`coordinates`). No other expression reads the
 position of the pointer. An `(as N)` in an `on-click`, an `on-enter` or an `on-leave` whose source
 is a term is a {term}`compile error`. In an `on-drag`, the value of `N` is instead the position of the
@@ -188,7 +191,7 @@ The runtime triggers each listener at the event of its row.
 | `on-dragstart` | the first motion of the pointer after a press that drags its source, before the movement of the `on-drag` is executed for that motion |
 | `on-dragend` | the release that ends a drag of its source in which the pointer moved |
 | `on-release` | a release of the pointer over its source |
-| `on-click` | a release after a press, on the innermost shape or term that holds both the one pressed and the one released |
+| `on-click` | a release after a press, on the innermost shape or term that holds both the one pressed and the one released, or anywhere on the canvas for one without a source, when both the press and the release are on the canvas |
 | `on-enter` | the pointer coming onto its source, or onto a shape that it holds, from off all of them |
 | `on-leave` | the pointer going off its source and off every shape that it holds |
 | `on-pointermove` | each motion of the pointer over its source, or anywhere over the canvas for one without a source, and the press of a finger there, which has no motion before it |
@@ -211,11 +214,12 @@ collections that hold it, as an event of the DOM bubbles.
 An event that triggers `on-click`, `on-release`, `on-dragstart`, `on-dragend` or `on-pointermove`
 listeners triggers the listeners of that kind on the shape or the term on which the event happens
 ({numref}`listener-triggers`) first, then those on each collection or term that holds it, from the
-nearest out. The event triggers an `on-pointermove` without a source after those on shapes.
+nearest out. The event triggers an `on-pointermove` or an `on-click` without a source after those on
+shapes.
 ```
 
 So a click on a circle `c` in a group `g` triggers both `(on-click c …)` and `(on-click g …)`, the
-one on `c` first.
+one on `c` first, and then the `on-click` without a source of the canvas, when it has one.
 
 This rule exists so that a listener can keep an event from the collections that hold its source, as
 `stopPropagation` does in the DOM.
@@ -224,7 +228,7 @@ This rule exists so that a listener can keep an event from the collections that 
 An event that triggers a listener whose argument `stop-propagation`
 ({numref}`listener-signatures`) is true at the moment of the event triggers no listener on the
 collections or the terms that hold the source of that listener ({numref}`event-propagation`), and no
-`on-pointermove` without a source.
+`on-pointermove` or `on-click` without a source.
 ```
 
 So a click on a circle `c` in a group `g` triggers only `(on-click c … (stop-propagation true))`,

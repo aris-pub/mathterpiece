@@ -73,6 +73,7 @@ class TestListenersInViews:
         "listener",
         [
             "(on-click c (move none))",
+            "(on-click (move none))",
             "(on-drag c c.pos)",
             "(on-pointermove (move none))",
             "(on-release c (move none))",
@@ -108,6 +109,9 @@ class TestListenersInViews:
             "(on-pointermove (move none))",
             "(on-pointermove c (move none))",
             "(on-click c (move none))",
+            "(on-click (move none))",
+            "(on-click (as p) (move c.x (to p.x)))",
+            "(on-click {(move none)}[0])",
             "(on-drag c c.pos)",
             "(on-release c (move none))",
             "(on-dragstart c (move none))",

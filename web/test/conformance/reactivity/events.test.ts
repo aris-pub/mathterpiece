@@ -7,8 +7,8 @@ import { all, el, input, open, pass, pointer } from "../accessibility/shared.ts"
 
 /** A canvas over the scene, whose listeners add their name to a list of the source. The page has no
  * layout, so one pixel is one unit. */
-function figure(scene: string, listeners: string, more = "") {
-  const o = open(`(list[string] log {}) ${more} (scene s ${scene}) (canvas v s ${listeners})`, "mtp-canvas v", ...(more.includes("button b") ? ["mtp-button b"] : []));
+function figure(scene: string, listeners: string, more = "", args = "") {
+  const o = open(`(list[string] log {}) ${more} (scene s ${scene}) (canvas v ${args} s ${listeners})`, "mtp-canvas v", ...(more.includes("button b") ? ["mtp-button b"] : []));
   const rt = runtimeOf(o.model as MtpModel)!;
   const shape = (name: string) => el(`mtp-canvas [data-mtp-id="${rt.id(name)}"]`);
   const at = (name: string | null) => (name === null ? el("mtp-canvas svg") : shape(name));
@@ -18,6 +18,7 @@ function figure(scene: string, listeners: string, more = "") {
   };
   return {
     ...o,
+    shape,
     send,
     log: () => (o.value("log") as string[]).join(" "),
     click: (name: string | null, init: PointerEventInit = {}) => (send(name, "pointerdown", 0, 0, init), send(name, "pointerup", 0, 0, init)),
@@ -157,6 +158,151 @@ describe("rule listener-triggers", () => {
     expect(f.log()).toBe("in");
     over("d", "o");
     expect(f.log()).toBe("in out");
+  });
+});
+
+describe("an on-click without a source", () => {
+  const SCENE = "(rect q (width 9) (height 9)) (group g (circle c (r 1)) (circle e))";
+  const finger = { pointerType: "touch", isPrimary: true };
+  const cursor = () => (el("mtp-canvas svg") as HTMLElement).style.cursor;
+  const touchAction = () => (el("mtp-canvas svg") as HTMLElement).style.touchAction;
+
+  it.each([["the mouse", {}], ["a finger", finger]])("is triggered by a click of %s on a shape and beside all shapes", (_, init) => {
+    const f = figure(SCENE, "(on-click (jump n (+ n 1)))", "(int n 0)");
+    f.click("c", init);
+    expect(f.value("n")).toBe(1);
+    f.click(null, init);
+    expect(f.value("n")).toBe(2);
+  });
+
+  it("comes after those on the shape and on the groups that hold it, wherever it is written", () => {
+    const f = figure(SCENE, `(on-click ${say("canvas")}) (on-click g ${say("g")}) (on-click c ${say("c")})`);
+    f.click("c");
+    expect(f.log()).toBe("c g canvas");
+    f.click("q");
+    expect(f.log()).toBe("c g canvas canvas");
+  });
+
+  it("is not triggered when a listener on a shape stops the click", () => {
+    const f = figure(SCENE, `(on-click ${say("canvas")}) (on-click g ${say("g")} (stop-propagation on)) (on-click c ${say("c")})`, "(bool on true)");
+    f.click("c");
+    expect(f.log()).toBe("c g");
+    f.click("q");
+    expect(f.log()).toBe("c g canvas");
+    f.write("on", false);
+    f.click("c");
+    expect(f.log()).toBe("c g canvas c g canvas");
+  });
+
+  it("is triggered by a press on one shape and a release on another that no group holds with it", () => {
+    const f = figure(SCENE, `(on-click ${say("canvas")}) (on-click c ${say("c")}) (on-click q ${say("q")})`);
+    f.send("c", "pointerdown");
+    f.send("q", "pointerup");
+    expect(f.log()).toBe("canvas");
+  });
+
+  it("is triggered after a drag of a shape and after a pan, as an on-click on a group is", () => {
+    const f = figure("(group g (circle c (r 1)))", `(on-drag c c.pos) (on-dragend c ${say("end")}) (on-click g ${say("g")}) (on-click ${say("canvas")})`, "", "(pan true)");
+    f.send("c", "pointerdown", 0, 0);
+    f.send(null, "pointermove", 30, 0);
+    f.send("c", "pointerup", 30, 0);
+    expect(f.log()).toBe("end g canvas");
+    f.send(null, "pointerdown", 50, 50);
+    f.send(null, "pointermove", 80, 50);
+    f.send(null, "pointerup", 80, 50);
+    expect(f.log()).toBe("end g canvas canvas");
+  });
+
+  it("needs the press on the canvas too", () => {
+    const f = figure(SCENE, `(on-click ${say("canvas")})`);
+    f.send(null, "pointerup");
+    expect(f.log()).toBe("");
+    // A press on the canvas whose release is elsewhere, and then a press elsewhere whose release is on
+    // the canvas, are no click.
+    f.send(null, "pointerdown");
+    pointer(document.body, "pointerup", 500, 500, { pointerType: "mouse" });
+    pointer(document.body, "pointerdown", 500, 500, { pointerType: "mouse" });
+    f.send(null, "pointerup");
+    expect(f.log()).toBe("");
+    f.click(null);
+    expect(f.log()).toBe("canvas");
+  });
+
+  it("is not triggered by a finger that the browser takes to scroll the page", () => {
+    const f = figure(SCENE, `(on-click ${say("canvas")})`);
+    f.send(null, "pointerdown", 0, 0, finger);
+    f.send(null, "pointercancel", 0, 0, finger);
+    f.send(null, "pointerup", 0, 0, finger);
+    expect(f.log()).toBe("");
+    f.click(null, finger);
+    expect(f.log()).toBe("canvas");
+  });
+
+  it("two fingers trigger it once, at the first release", () => {
+    const f = figure("(group g (circle c (r 1)))", `(on-click g ${say("g")}) (on-click ${say("canvas")})`);
+    f.send("c", "pointerdown", 0, 0, finger);
+    f.send("c", "pointerdown", 5, 0, { ...finger, isPrimary: false, pointerId: 2 });
+    f.send("c", "pointerup", 5, 0, { ...finger, isPrimary: false, pointerId: 2 });
+    f.send("c", "pointerup", 0, 0, finger);
+    expect(f.log()).toBe("g canvas");
+  });
+
+  it("a finger near a shape with an on-click is on that shape first", () => {
+    const f = figure("(circle c (r 1))", `(on-click c ${say("c")}) (on-click ${say("canvas")})`);
+    f.shape("c").getBoundingClientRect = () => new DOMRect(-1, -1, 2, 2);
+    f.click(null, finger);
+    expect(f.log()).toBe("c canvas");
+  });
+
+  it("the second tap of a drag by taps triggers it, as every other listener at that point", () => {
+    const f = figure("(circle c (r 3))", `(on-drag c c.pos) (on-click (jump n (+ n 1)))`, "(int n 0)");
+    f.click("c", finger);
+    f.send(null, "pointerdown", 20, 0, finger);
+    f.send(null, "pointerup", 20, 0, finger);
+    expect([f.get("c", "x"), f.value("n")]).toEqual([20, 2]);
+  });
+
+  it("follows its active, its guards and its movement", () => {
+    const f = figure(SCENE, "(on-click (as at) (jump k (+ k 2)) (active on) (<= k 3))", "(real k 0) (bool on false)");
+    f.click(null);
+    expect([f.value("k"), cursor(), touchAction()]).toEqual([0, "", ""]);
+    f.write("on", true);
+    expect([cursor(), touchAction()]).toEqual(["pointer", "manipulation"]);
+    f.click(null);
+    f.click("c");
+    expect(f.value("k")).toBe(3);
+  });
+
+  it("is heard only in the canvas that holds it, and only once a quiet copy is live", () => {
+    const two = open(
+      "(int n 0) (int l 0) (scene s (circle c)) (canvas v s (on-click (jump n (+ n 1))) (on-live (jump l 1))) (canvas w s)",
+      "mtp-canvas v",
+      "mtp-canvas w",
+    );
+    const click = (name: string) => {
+      const svg = el(`mtp-canvas[name=${name}] svg`);
+      pointer(svg, "pointerdown", 0);
+      pointer(svg, "pointerup", 0);
+      pass(0.05);
+    };
+    const look = (name: string) => (el(`mtp-canvas[name=${name}] svg`) as HTMLElement).style.cursor;
+    click("v");
+    expect([two.value("n"), look("v")]).toEqual([0, ""]);
+    el("mtp-canvas[name=v] [data-mtp-input=switch]").click();
+    pass(0.05);
+    // The switch is over the canvas, and a click on it is no click on the canvas.
+    expect([two.value("n"), look("v"), look("w")]).toEqual([0, "pointer", ""]);
+    click("w");
+    expect(two.value("n")).toBe(0);
+    click("v");
+    expect(two.value("n")).toBe(1);
+  });
+
+  it("executes a movement that takes time", () => {
+    const f = figure(SCENE, "(on-click (move k (to (+ k 1)) (duration 1)))", "(real k 0)");
+    f.click(null);
+    pass(2);
+    expect(f.value("k")).toBe(1);
   });
 });
 
