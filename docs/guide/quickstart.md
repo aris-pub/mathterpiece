@@ -61,7 +61,7 @@ This writes `circle.mtpc`, the compiled figure. Save this page as `index.html` i
 ```html
 <!doctype html>
 <meta charset="utf-8">
-<script type="module" src="https://cdn.jsdelivr.net/npm/mathterpiece@0.2.0/dist/mathterpiece.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/mathterpiece@0.3.0/dist/mathterpiece.js"></script>
 
 <mtp-model id="circle" src="circle.mtpc"></mtp-model>
 <mtp-canvas model="circle" name="v" style="display: block; max-width: 400px"></mtp-canvas>

@@ -174,7 +174,7 @@ mtp-play .mtp-indicator { flex: 1; min-width: 0; }
 mtp-play:where(:has(> .mtp-label:not([hidden]))) {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0.25rem; align-content: start;
 }
-:is(mtp-play, mtp-stepper) > .mtp-label { grid-column: 1 / -1; }
+:is(mtp-play, mtp-stepper) > .mtp-label { grid-column: 1 / -1; text-align: start; }
 /* A play without the count has no third column. */
 mtp-play .mtp-indicator:last-child { grid-column: 2 / -1; }
 /* The bars are thin, but the area that takes a press is 2rem tall, and reaches a little above
