@@ -174,12 +174,15 @@ def expressions() -> list[dict]:
             many(EXPR),
             {"type": "object", "additionalProperties": EXPR},
         ),
-        e(
-            "random",
+        array(
+            const("random"),
+            t,
             {"enum": ["rand", "rand-int", "choice", "shuffled"]},
             INDEX,
             ref("container-ref"),
             many(EXPR),
+            many(EXPR, 1),
+            least=6,
         ),
         e("move", ref("movement")),
         e("with-lag", ref("movement-group")),

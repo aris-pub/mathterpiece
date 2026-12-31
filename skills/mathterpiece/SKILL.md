@@ -172,8 +172,8 @@ circle on the line.
   need a different one each, as `@'dot-{k}'`.
 - A function that calls itself declares its result: `(func[int] fact ((int k)) …)`. Use one for a
   recursive figure: a motif cannot draw itself.
-- A random call such as `(rand 0 1)` is one value for each place in the source, and never in a function.
-  For a list of them, copy [the pattern](reference/patterns.md#many-random-values).
+- A random call such as `(rand 0 1)` is one value for each place in the source, and in a function one for
+  each list of arguments: `(map (range 0 200) (fn k (rand-int 0 1)))` is 200 coin tosses.
 - Import each name of the library that you use, as in `(import marks axes)`.
 
 ## Movements

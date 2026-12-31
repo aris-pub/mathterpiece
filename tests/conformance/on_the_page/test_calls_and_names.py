@@ -83,8 +83,8 @@ class TestListFunctionParameterRanges:
         assert None not in page["v"]
 
 
-@rule("random-not-in-function")
-class TestRandomNotInFunction:
+@rule("random-in-function")
+class TestRandomInFunction:
     def test_a_function_that_takes_a_random_value(self):
         page = live(
             "(import rand rand next-seed) (rand-seed s 3) (func twice ((real x)) (* 2 x))"

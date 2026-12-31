@@ -2,6 +2,7 @@
 
 import pytest
 
+from ..live import live
 from ..support import dependencies
 from ._shared import RAND, accepted, compile_error, mtpc, rule
 
@@ -27,6 +28,25 @@ class TestSeedVariable:
         compile_error(
             RAND + "(int k 1) (rand-seed s 1) (rand-seed t (+ k 1)) (real v (rand (seed t)))"
         )
+
+    def test_a_parameter_of_a_function_is_not_a_seed(self):
+        compile_error(
+            RAND + "(rand-seed s 1) (func f ((rand-seed q)) (rand 0 1 (seed q))) (real v (f s))"
+        )
+        compile_error(
+            RAND + "(rand-seed s 1) (list[real] v (map {1 2} (fn ((rand-seed q)) (rand (seed q)))))"
+        )
+
+    def test_a_call_in_a_function_uses_the_seed_that_it_names(self):
+        page = live(
+            RAND + "(rand-seed a 1) (rand-seed b 2)"
+            " (func f ((int k)) (rand 0 1 (seed b))) (real v (f 1))"
+        )
+        before = page["v"]
+        page["a"] = 3
+        assert page["v"] == before
+        page["b"] = 3
+        assert page["v"] != before
 
     def test_a_seed_of_a_type_declared_as_rand_seed_is_written_as_a_seed(self):
         d = mtpc("(type roll rand-seed) (import rand rand) (roll a 1) (real z (rand 0 1))")

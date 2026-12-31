@@ -265,7 +265,7 @@ class Check {
       }
       case "random":
         this.reference(where, rest[2]);
-        for (const x of rest[3] as Json[]) go(x);
+        for (const x of (rest.slice(3) as Json[][]).flat()) go(x as Json);
         return;
       case "move": {
         const m = rest[0] as Record<string, Json>;

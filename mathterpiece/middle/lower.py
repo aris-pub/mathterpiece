@@ -56,7 +56,7 @@ from mathterpiece.middle.prove import (
 )
 from mathterpiece.middle.resolve import NO_NAME, Decl, Def, Ref, Resolved, _before, _merged
 from mathterpiece.middle.signatures import SIGNATURES
-from mathterpiece.middle.sites import Sites
+from mathterpiece.middle.sites import Body, Sites, parameters_around
 from mathterpiece.middle.writers import SELECTS, holds_guards, holds_options
 from mathterpiece.middle.writers import SHAPES as WRITER_SHAPES
 from mathterpiece.model import (
@@ -1340,11 +1340,13 @@ class _Lowerer:
         self.model.functions.append(f)
         self.model.funcs[_text(name)] = fid
         body = [x for x in node.items[3:] if _label(x) != "doc"][0]
-        if name.decl in self.movement_functions:
-            keys = [_param_key(p) for p in node.items[2].items]
-            f.body = self.repeats.first_body(name.decl, keys, f, fid, body, env)
-        else:
-            f.body = self.expr(body, env)
+        at = self.sites.declared[name.decl] = Body(self.sites.path)
+        with self.sites.within(at.again()):
+            if name.decl in self.movement_functions:
+                keys = [_param_key(p) for p in node.items[2].items]
+                f.body = self.repeats.first_body(name.decl, keys, f, fid, body, env)
+            else:
+                f.body = self.expr(body, env)
         declared = self.prover.bodies.get(name.decl, (None, None, None))[2]
         if declared is not None and new.has_none(declared):
             # A body that may break the conditions of a result type that includes none is none
@@ -2420,6 +2422,7 @@ class _Lowerer:
         ("expr", e) or ("none",). of names the animations that it is a use of."""
         label = _label(node)
         if label == "let" and len(node.items) == 3:
+            self.sites.hold(node)
             return self.movement(_let_body(node), env, of)
         if label in ("move", "with-lag"):
             of = (*of, *self.interfaces_of_duration(node))
@@ -2460,7 +2463,8 @@ class _Lowerer:
             # A call of a function is its body with each parameter replaced by its argument, as a
             # use of an animation, but the movement has no class of its own.
             body, inner = self.animation_body(node, env)
-            with self.repeats.within(node):
+            at = self.sites.declared[node.items[0].decl]
+            with self.repeats.within(node), self.sites.within(at.again()):
                 return self.movement(body, inner, of) if body is not None else ("none",)
         if _is_dice_roll(node, self) and len(node.items) > 1:
             # (dice-roll s) moves s to (next-seed s) at once (docs/spec/stdlib.md).
@@ -3155,6 +3159,9 @@ class _Lowerer:
         site = self.sites.of(node)
         parts = [self.expr(x, env) for x in args]
         op = {"rand": "rand", "rand-int": "rand-int", "choice": "pick", "shuffled": "shuffle"}[name]
+        if keys := parameters_around(node):
+            read = (Ref(self.resolved.decls[k].text, k, node.pos) for k in keys)
+            parts.append(Expr("around", old.NONE, tuple(self.expr(x, env) for x in read)))
         return Expr(op, t, (site, seed, *parts))
 
     def seed_object(self, key: int) -> int:
@@ -3765,7 +3772,9 @@ class _Lowerer:
             inner[key] = local
             pt = ft.params[k] if ft is not None and k < len(ft.params) else old.REAL
             params.append(Param(local, pt))
-        with self.repeats.in_place({p.name for p in params}) as reads_own:
+        at = self.sites.here()
+        before = at.again()
+        with self.repeats.in_place({p.name for p in params}) as reads_own, self.sites.within(at):
             body = self.expr(body_node, inner)
         fid = len(self.model.functions)
         f = FuncDef(None, tuple(params), body.type, body, node.pos)
@@ -3775,6 +3784,7 @@ class _Lowerer:
             reads = self.repeats.reads_outside(body)
             reads = {name: t for name, t in reads.items() if name not in {p.name for p in params}}
             self.repeats.placed[fid] = (keys, body_node, env, dict(self.values), reads)
+            self.sites.placed[fid] = before
             f.body = _lit(old.NONE, None)
         own = {p.name for p in params}
         captured = tuple(sorted(_locals(body) - own))

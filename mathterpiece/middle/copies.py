@@ -16,6 +16,7 @@ from mathterpiece.middle import types as new
 from mathterpiece.middle.evaluate import CALL_DEPTH_LIMIT, Closure, NotKnown, TooDeep, wrap
 from mathterpiece.middle.prove import NOT_KNOWN, RANGE_ITEMS
 from mathterpiece.middle.resolve import Ref
+from mathterpiece.middle.sites import Body as SiteBody
 from mathterpiece.model import Expr, FuncDef, Param
 from mathterpiece.nodes import Form, Node, Pos
 
@@ -38,6 +39,7 @@ class Repeated:
     prefix: str
     path: tuple
     seen: dict
+    at: SiteBody
     # For each call of itself in its body, the parameters that each argument reads.
     calls: list[list[set]] = field(default_factory=list)
     # The place of each parameter that a target or a time depends on, with SHAPE or the name of the
@@ -88,7 +90,8 @@ class Copies:
         if key in low.recursive:
             declared = low.prover.bodies.get(key, (None, None, new.UNKNOWN))[2]
             context = (dict(low.values), low.base_env, low.prefix, low.sites.path)
-            again = Repeated(key, keys, body, f, fid, declared, *context, dict(low.sites.seen))
+            sites = (dict(low.sites.seen), low.sites.declared[key])
+            again = Repeated(key, keys, body, f, fid, declared, *context, *sites)
             self.repeated[key] = again
         self.noted = {}
         try:
@@ -263,6 +266,7 @@ class Copies:
         around = {k: _renamed(x, new_names) for k, x in around.items()}
         reads = {new_names[name]: t for name, t in reads.items()}
         self.placed[fid] = (params, body, around, held, reads)
+        self.low.sites.placed[fid] = self.low.sites.placed[e.args[0]]
         return Expr("func", e.type, (fid, tuple(sorted(reads))))
 
     def reads_outside(self, x) -> dict:
@@ -304,7 +308,7 @@ class Copies:
     def write(self) -> None:
         """Writes the body of each copy, and of the copies that those bodies call."""
         low, sites = self.low, self.low.sites
-        here = (low.values, low.base_env, low.prefix, sites.path, sites.seen)
+        here = (low.values, low.base_env, low.prefix, sites.path, sites.seen, sites.body)
         own, self.own = self.own, frozenset()
         # The defaults of a group around the call are none of the body.
         prover = low.prover
@@ -326,12 +330,12 @@ class Copies:
                             del env[k]
                 low.base_env, low.prefix, sites.path = again.base_env, again.prefix, again.path
                 # A call of a random function has the same site in every copy.
-                sites.seen = dict(again.seen)
+                sites.seen, sites.body = dict(again.seen), again.at.again()
                 f = low.model.functions[fid]
                 f.body = Expr("movement", f.result, (low.movement(again.body, env),))
                 f.body = low.checked(f.body, again.body, again.declared)
         finally:
-            low.values, low.base_env, low.prefix, sites.path, sites.seen = here
+            low.values, low.base_env, low.prefix, sites.path, sites.seen, sites.body = here
             prover.group_duration, prover.group_lag = around
             self.own, self.arguments, self.current = own, {}, None
             self.left.clear()
@@ -469,7 +473,8 @@ class Copies:
                 values[k] = v
         saved, low.values = low.values, values
         try:
-            return low.movement(body, inner)
+            with low.sites.within(low.sites.placed[f.args[0]].again()):
+                return low.movement(body, inner)
         finally:
             low.values = saved
 

@@ -506,6 +506,8 @@ class _Resolver:
         self.seeds: set[int] = set()
         self.seed_typed: set[int] = set()
         self.seed_params: set[int] = set()
+        # Those of functions, which hold the value of a seed and are no seed of a random call.
+        self.seed_values: set[int] = set()
         self.seed_types: set[int] = set()
         # The places of the parameters of type rand-seed of each animation, by its key.
         self.seed_places: dict[int, list[int]] = {}
@@ -619,6 +621,7 @@ class _Resolver:
                 if given is not None and not (
                     isinstance(given, Ref)
                     and (given.decl in self.seeds or given.decl in self.seed_params)
+                    and not (first.decl in takers and given.decl in self.seed_values)
                     or self.seed_through_file(given)
                 ):
                     raise CompileError(
@@ -1046,6 +1049,7 @@ class _Resolver:
                 # A parameter of type rand-seed stands for the seed that is its argument (Rule
                 # seed-parameters).
                 self.seed_params.add(name.decl)
+                self.seed_values.add(name.decl)
             # The conditions written after the name are conditions of the type.
             limits = [x for x in default if _is_condition(x) and _head(x) in LIMITS]
             if limits:
@@ -1145,7 +1149,9 @@ class _Resolver:
         params = self.params(node.items[2], scope, body)
         self.no_own_type(name, params.items)
         self.keep_arities(name, params)
-        if head != "animation":
+        if head == "animation":
+            self.seed_values -= {p.items[1].decl for p in params.items if isinstance(p, Form)}
+        else:
             # Only an animation stands for its parameter's argument, a seed: a parameter of a motif
             # is an attribute of the shape (Rule seed-variable).
             self.seed_params -= {p.items[1].decl for p in params.items if isinstance(p, Form)}

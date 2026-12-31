@@ -282,7 +282,7 @@ no message in this spec yet.
 | {numref}`default-seed` | prove | the {term}`default seed` is declared after a random function that uses it | "the seed N is declared after this: a random value uses a seed declared before it" |
 | {numref}`default-seed` | prove | the only variables of type `rand-seed` are const | "N is const, so it is not a seed: a random value uses a seed that is not const" |
 | {numref}`default-seed` | prove | the file has no variable of type `rand-seed`, and does not import the file rand | "a random value uses a seed: declare one, (rand-seed dots 0), or import the standard one, (import rand seed)" |
-| {numref}`random-not-in-function` | prove | the body of a function holds a call of `rand`, `rand-int`, `choice` or `shuffled` | "a random call is not written in the body of a function" |
+| {numref}`random-in-function` | prove | a call of `rand`, `rand-int`, `choice` or `shuffled` is written in the body of a function with a parameter whose value may be a function or a movement | "a random value depends on the parameters of the functions around it, and N is a function: write the random call in a function of its own, as (func draw ((int k)) (rand 0 1)), and call that function here" |
 | {numref}`equality-operands` | prove | neither side of `=` or `!=` has a type that is a subtype of the type of the other, and neither side is `none` | "expected T, got U" |
 | {numref}`call-depth-limit` | prove | a call known in the prove step would go deeper than the {term}`call depth limit` when folded | |
 | {numref}`call-depth-proof` | prove | a call that is not known in the prove step may go deeper than the {term}`call depth limit` | |

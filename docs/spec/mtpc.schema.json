@@ -3324,6 +3324,13 @@
          "$ref": "#/$defs/expression"
         },
         "minItems": 0
+       },
+       {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/expression"
+        },
+        "minItems": 1
        }
       ],
       "items": false,
