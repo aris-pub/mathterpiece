@@ -1046,6 +1046,9 @@ class _Prover:
         # The test of each if around the node being checked, and whether it holds there.
         self.tests_around: list[tuple[Node, bool]] = []
         self.built_keys: dict[int, tuple] = {}
+        # The declarations around the node being proved whose names strings build: the string, the
+        # key, and how many scopes are around the declaration.
+        self.declaring: list[tuple[Node, int, int]] = []
         self.left_ids: set[int] = set()
         # The values of the names of the foreach forms around in the copy whose types are read.
         self.copy_env: dict | None = None
@@ -4883,7 +4886,11 @@ class _Prover:
         else:
             key = seen[1]
         name = Def("(name …)", key, node.items[1].pos)
-        self.item_once(Form((node.items[0], name, *node.items[2:]), node.pos))
+        self.declaring.append((s, key, len(self.name_scopes)))
+        try:
+            self.item_once(Form((node.items[0], name, *node.items[2:]), node.pos))
+        finally:
+            self.declaring.pop()
         for text, params in entries:
             self.name_scopes[-1].setdefault(text, []).append((key, params, None))
             if key in self.values:
@@ -5724,15 +5731,50 @@ class _Prover:
             keys = [k for k, ps, _ in entries if _consistent(ps, params)]
         return list(dict.fromkeys(keys))
 
-    def named(self, text: str, at: Node, index: dict, params: dict, left: bool = False) -> Type:
+    def declared_here(self, text: str, at: Node, values: dict) -> list:
+        """The key of the record around a node whose name a string builds, when the string spells
+        text in the copy with these values, since the name hides those outside it (Rule
+        name-lookup). A variable may not read itself (Rule self-reference)."""
+        for s, key, depth in reversed(self.declaring):
+            kind = self.decls[key].kind
+            if any(text in scope for scope in self.name_scopes[depth:]):
+                return []
+            if kind not in ("variable", "record"):
+                continue
+            if self.evaluate_in(s, self.with_lets(s, values)) != text:
+                continue
+            if kind == "variable" and self.tests_hold(values):
+                self.fail(f"{text!r} reads itself", at, rules=("self-reference",))
+            return [key] if kind == "record" else []
+        return []
+
+    def tests_hold(self, values: dict) -> bool:
+        """Whether the tests around the node being checked may hold in a copy of the foreach forms
+        with these values."""
+        return not any(
+            self.evaluate_in(t, self.with_lets(t, values)) is (not holds)
+            for t, holds in self.tests_around
+        )
+
+    def named(
+        self,
+        text: str,
+        at: Node,
+        index: dict,
+        params: dict,
+        values: dict,
+        left: bool = False,
+    ) -> Type:
         """The type of the object named text, declared before the node at (Rule
-        names-from-values). A text with dots names a member, as d1.c."""
+        names-from-values). A text with dots names a member, as d1.c. values has the values of the
+        names of the foreach forms in the copy."""
         first, *rest = text.split(".")
         own = [k for k in self.keys_named(first) if self.decls[k].kind != "file"]
         if first in self.file_names and rest and not own:
             first, rest = f"{first}.{rest[0]}", rest[1:]
         steps = self.place_of(at)
-        keys = self.keys_named(first, params, _place(steps, index) if steps is not None else None)
+        here = _place(steps, index) if steps is not None else None
+        keys = self.declared_here(first, at, values) or self.keys_named(first, params, here)
         if not keys and first not in self.name_scopes[-1] and "." in first:
             stem, name = first.split(".", 1)
             self.fail(f"{stem}.mtp has no name {name!r}", at, rules=("import-declares-names",))
@@ -5774,7 +5816,7 @@ class _Prover:
         chain = tuple(x for x, _ in steps if x is not None) if steps is not None else ()
         found = self.leaves(s, chain, True, node)
         if found is not None:
-            types = [self.named(text, node, index, ps) for index, ps, text, _ in found]
+            types = [self.named(text, node, index, ps, env) for index, ps, text, env in found]
             if self.drawn_names.get(id(node)) is node:
                 for k, text in self.copies_read.get(id(node), (node, {}))[1]:
                     self.name_keys.setdefault((node.pos, text), k)
@@ -5835,7 +5877,7 @@ class _Prover:
         if kinds & PAGE_KINDS:
             self.no_page_read(node)
         types = [
-            self.named(text, node, index, {}, left=True)
+            self.named(text, node, index, {}, values, left=True)
             for index, values in self.copies(chain, {}, {})
             if self.reached(chain, values, set(), set())
         ]
@@ -6776,10 +6818,8 @@ class _Prover:
         direct, indirect = self.names_read(node)
         try:
             for values in self.loop_copies(loops, {}):
-                if not self.reached(tuple(loops), values, direct, indirect) or any(
-                    self.evaluate_in(t, self.with_lets(t, values)) is (not holds)
-                    for t, holds in self.tests_around
-                ):
+                reached = self.reached(tuple(loops), values, direct, indirect)
+                if not reached or not self.tests_hold(values):
                     continue
                 v = self.evaluate_in(node, self.with_lets(node, values))
                 if v is NOT_KNOWN or v is None or self.meets(actual, expected, v):
