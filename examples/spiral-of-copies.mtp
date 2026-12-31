@@ -5,10 +5,7 @@
 ; as many dots as there can be at most, and only the first n of them are there.
 
 (import house paper ink soft red blue number)
-
-; p turned by a degrees around the origin and scaled by f.
-(func[point] turn ((point p) (real a) (real f))
-  (* f [(- (* p[0] (cosd a)) (* p[1] (sind a))) (+ (* p[0] (sind a)) (* p[1] (cosd a)))]))
+(import geometry rotated)
 
 (int n 24 (>= 1) (<= 60))
 (real spin 25 (>= -90) (<= 90))
@@ -18,7 +15,7 @@
   (group spiral (defaults (stroke none))
     (foreach k n
       (circle @'dot-{k}' (r (if (= k 0) 0.16 0.09)) (fill (if (= k 0) red blue))
-          (pos (if (= k 0) [3 0] (turn @'dot-{(- k 1)}'.pos spin factor))))))
+          (pos (if (= k 0) [3 0] (* factor (rotated @'dot-{(- k 1)}'.pos spin)))))))
   ; The path through the dots that are there.
   (polyline_ (points (somes (map spiral.members (fn d d.pos)))) (stroke soft) (stroke-width 1))
   (text_ f'{n} dots, each turned {spin:.0f}° and scaled by {factor:.2f}' (pos [-4.6 4.5])
