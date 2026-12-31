@@ -8,6 +8,7 @@ a JavaScript runtime draws it on any web page.
 - The [examples](examples.md) are ten short figures, each with its source, to copy and change.
 - The [forms](forms/index.md) have a page each, with small examples.
 - [Figures that run by themselves](loops.md) shows how to write a simulation or a small game.
+- [Write figures with an AI agent](agents.md) shows how to teach the language to an agent.
 - The [specification](https://spec.mtp-lang.org) has every form and every rule of the language.
 
 ```{toctree}
@@ -16,6 +17,7 @@ a JavaScript runtime draws it on any web page.
 
 quickstart
 examples
-loops
+Simulations <loops>
+AI agents <agents>
 forms/index
 ```

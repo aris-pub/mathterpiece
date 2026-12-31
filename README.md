@@ -41,6 +41,19 @@ A page loads the runtime from npm, through jsDelivr:
 
 The [quickstart](https://docs.mtp-lang.org/quickstart.html) walks through a first figure.
 
+## Write figures with an AI agent
+
+The folder [skills/mathterpiece](skills/mathterpiece) is a skill that teaches an AI agent to write figures
+in mtp. For Claude Code, copy it to `~/.claude/skills`:
+
+```sh
+git clone --depth 1 --branch v0.3.0 https://github.com/aris-pub/mathterpiece
+mkdir -p ~/.claude/skills
+cp -R mathterpiece/skills/mathterpiece ~/.claude/skills/
+```
+
+The [docs](https://docs.mtp-lang.org/agents.html) have more on it, and on what to check in the result.
+
 ## Work from the repository
 
 You need Python 3.13 or later with [uv](https://docs.astral.sh/uv/), and, for the web runtime,
