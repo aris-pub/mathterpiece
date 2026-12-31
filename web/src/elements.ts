@@ -1104,6 +1104,60 @@ function screenOf(svg: SVGSVGElement): Screen | null {
   return { back: invert(map), aspect: box.width / box.height };
 }
 
+// Where a box of HTML is on the page: how far a point of the page is across the box, from 0 at its left
+// side to 1 at its right side, and the vector on the screen from the one side to the other.
+interface Place {
+  at: (x: number, y: number) => number;
+  across: [number, number];
+}
+
+const MARK_CSS = "all: initial; position: absolute; width: 0; height: 0; visibility: hidden; pointer-events: none;";
+
+/** The place of each box, with inset pixels left out at its left and right sides, or null for a box
+ * with no width. A box in a part of the page that is turned has a bounding box that is not the box,
+ * so this measures three marks at its corners, as screenOf does. */
+function placesOf(boxes: HTMLElement[], inset = 0): (Place | null)[] {
+  const marks = boxes.map((box) =>
+    [
+      [`${inset}px`, "0"],
+      [`calc(100% - ${inset}px)`, "0"],
+      [`${inset}px`, "100%"],
+    ].map(([left, top]) => {
+      const mark = document.createElement("span");
+      mark.style.cssText = `${MARK_CSS} left: ${left}; top: ${top}`;
+      box.append(mark);
+      return mark;
+    }),
+  );
+  const at = marks.map((three) => three.map((mark) => mark.getBoundingClientRect()));
+  for (const mark of marks.flat()) mark.remove();
+  return boxes.map((box, k) => {
+    const [o, right, down] = at[k]!.map((r) => [r.left, r.top]) as [[number, number], [number, number], [number, number]];
+    const across: [number, number] = [right[0] - o[0], right[1] - o[1]];
+    const [a, b] = across;
+    const [c, d] = [down[0] - o[0], down[1] - o[1]];
+    const det = a * d - b * c;
+    if (!Number.isFinite(det) || Math.abs(det) < 1e-9) {
+      const r = box.getBoundingClientRect();
+      const width = r.width - 2 * inset;
+      return width > 0 ? { at: (x) => (x - r.left - inset) / width, across: [width, 0] } : null;
+    }
+    if (box.clientWidth <= 2 * inset) return null;
+    // Divided by the larger number, so that a box that is not turned gives exactly x over the width.
+    return Math.abs(d) >= Math.abs(c)
+      ? { at: (x, y) => (x - o[0] - (y - o[1]) * (c / d)) / (a - b * (c / d)), across }
+      : { at: (x, y) => (y - o[1] - (x - o[0]) * (d / c)) / (b - a * (d / c)), across };
+  });
+}
+
+/** How far a motion of the pointer goes along the lines of text of a box, to the right as the box is
+ * written, in pixels of the screen. */
+function sideways(place: Place | null, dx: number, dy: number): number {
+  const [x, y] = place?.across ?? [1, 0];
+  const length = Math.hypot(x, y);
+  return dx * (x / length) + dy * (y / length);
+}
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Shows a formula (docs/reference.md, "Formulas"): its LaTeX typeset by MathJax, inside a
@@ -1534,34 +1588,38 @@ export class MtpPlay extends MtpPart {
     };
     document.addEventListener("keydown", this.onPage);
 
-    // The bar nearest x, and the time x stands for along it.
-    const nearest = (x: number): number => {
-      let best = 0;
+    // The bar nearest the pointer, and how far across it the pointer is, from 0 to 1.
+    const nearest = (event: PointerEvent): [number, number] => {
+      let best: [number, number] = [0, 0];
       let gap = Infinity;
-      bars.forEach((bar, k) => {
-        const r = bar.getBoundingClientRect();
-        const d = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
-        if (d < gap) [best, gap] = [k, d];
+      placesOf(bars).forEach((place, k) => {
+        if (!place) return;
+        const x = place.at(event.clientX, event.clientY);
+        const u = Math.min(Math.max(x, 0), 1);
+        const d = Math.abs(x - u) * Math.hypot(...place.across);
+        if (d < gap) [best, gap] = [[k, u], d];
       });
       return best;
     };
-    const timeAt = (x: number): number => {
-      const k = nearest(x);
-      const r = bars[k]!.getBoundingClientRect();
-      const u = r.width > 0 ? Math.min(Math.max((x - r.left) / r.width, 0), 1) : 0;
+    const timeAt = (event: PointerEvent): number => {
+      const [k, u] = nearest(event);
       return spans[k]!.start + u * (spans[k]!.end - spans[k]!.start);
     };
     // A press on the bars is a tap, or once it moves past the slop, a drag (a gesture, the author,
     // 2026-11-13): at each point it sets state i - 1 for the step i under the pointer, then each
     // move of step i at its value there, and on release the play is paused there.
-    let held: { x: number; mouse: boolean; was: boolean; moved: boolean; cut: boolean } | null = null;
+    let held: { x: number; y: number; place: Place | null; mouse: boolean; was: boolean; moved: boolean; cut: boolean } | null = null;
     // A mouse taps within 3 pixels, 3 included, and a finger or a pen within 8, 8 left out.
-    const taps = (h: { x: number; mouse: boolean }, x: number) => (h.mouse ? Math.abs(x - h.x) <= MOUSE_SLOP : Math.abs(x - h.x) < TOUCH_SLOP);
+    const taps = (h: NonNullable<typeof held>, event: PointerEvent) => {
+      const by = Math.abs(sideways(h.place, event.clientX - h.x, event.clientY - h.y));
+      return h.mouse ? by <= MOUSE_SLOP : by < TOUCH_SLOP;
+    };
     track.addEventListener("pointerdown", (event) => {
       if (!usable(rt, id) || event.button !== 0) return;
       const was = scheduler.running(one);
       if (was) scheduler.pause(one);
-      held = { x: event.clientX, mouse: event.pointerType === "mouse", was, moved: false, cut: false };
+      const place = placesOf([track])[0]!;
+      held = { x: event.clientX, y: event.clientY, place, mouse: event.pointerType === "mouse", was, moved: false, cut: false };
       track.setPointerCapture?.(event.pointerId);
       track.classList.add("mtp-dragging");
       event.preventDefault();
@@ -1569,7 +1627,7 @@ export class MtpPlay extends MtpPart {
     track.addEventListener("pointermove", (event) => {
       const h = held;
       if (!h || h.cut) return;
-      if (!h.moved && taps(h, event.clientX)) return;
+      if (!h.moved && taps(h, event)) return;
       if (!h.moved) {
         h.moved = true;
         one.dragging = true;
@@ -1579,7 +1637,7 @@ export class MtpPlay extends MtpPart {
           one.dragging = false;
         });
       }
-      const t = timeAt(event.clientX);
+      const t = timeAt(event);
       rt.jump(() => scheduler.scrubTo(one, t));
       one.tell();
     });
@@ -1591,7 +1649,7 @@ export class MtpPlay extends MtpPart {
       if (h.moved) {
         one.dragging = false;
         if (!h.cut) scheduler.pause(one);
-      } else if (tap) go(split ? nearest(event.clientX) : 0);
+      } else if (tap) go(split ? nearest(event)[0] : 0);
       else if (h.was) scheduler.resume(one, how);
       one.tell();
     };
@@ -2115,9 +2173,8 @@ function trackControl(part: HTMLElement, rt: Runtime, scheduler: Scheduler, id: 
     refresh();
   };
   const along = (e: PointerEvent): number => {
-    const box = track.getBoundingClientRect();
-    const room = box.width - 2 * THUMB_HALF;
-    return room > 0 ? Math.min(Math.max((e.clientX - box.left - THUMB_HALF) / room, 0), 1) : 0;
+    const place = placesOf([track], THUMB_HALF)[0];
+    return place ? Math.min(Math.max(place.at(e.clientX, e.clientY), 0), 1) : 0;
   };
   track.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !usable(rt, id)) return;
@@ -2295,9 +2352,9 @@ export class MtpDial extends MtpPart {
     };
     const turned = (e: PointerEvent): number => {
       const box = svg.getBoundingClientRect();
-      const dx = e.clientX - (box.left + box.width / 2);
-      const dy = e.clientY - (box.top + box.height / 2);
-      const a = Math.atan2(dx, -dy) / (2 * Math.PI);
+      const back = screenOf(svg)?.back ?? [1, 0, 0, 1, 0.5 - box.left - box.width / 2, 0.5 - box.top - box.height / 2];
+      const [x, y] = apply(back, [e.clientX, e.clientY]) as [number, number];
+      const a = Math.atan2(x - 0.5, 0.5 - y) / (2 * Math.PI);
       return a < 0 ? a + 1 : a;
     };
     face.addEventListener("pointerdown", (e) => {
@@ -2507,7 +2564,8 @@ export class MtpNumberField extends MtpPart {
       if (e.button !== 0 || !usable(rt, id)) return;
       e.preventDefault();
       commit();
-      const x0 = e.clientX;
+      const [x0, y0] = [e.clientX, e.clientY];
+      const place = placesOf([wrap])[0]!;
       const v0 = now();
       let last = 0;
       held = true;
@@ -2518,7 +2576,7 @@ export class MtpNumberField extends MtpPart {
         obj,
         e,
         (m) => {
-          const n = Math.trunc((m.clientX - x0) / SCRUB_PX) * (m.shiftKey ? 10 : 1);
+          const n = Math.trunc(sideways(place, m.clientX - x0, m.clientY - y0) / SCRUB_PX) * (m.shiftKey ? 10 : 1);
           if (n === last) return;
           last = n;
           write(added(v0, n));
