@@ -205,7 +205,7 @@ def _part_of_key(v):
 
 
 class _Given:
-    """The calls of functions that call themselves, while the outermost of them runs: the values of
+    """The calls of functions that call functions, while the outermost of them runs: the values of
     those with an argument such as a list, which the evaluator does not keep longer, and the calls
     whose value is not known, which may be known in a later evaluation."""
 
@@ -268,7 +268,7 @@ class Evaluator:
         # and the greatest depth reached since the call that is being evaluated began.
         self.calls: dict = {}
         self.reads: dict[int, tuple] = {}
-        self.recursive: dict[int, bool] = {}
+        self.named: dict[int, frozenset] = {}
         self.given: _Given | None = None
         self.deepest = 0
         # For a function declared inside a foreach, the values of the names that its body reads
@@ -643,10 +643,11 @@ class Evaluator:
 
     def apply(self, fn, args: list, named: dict | None = None):
         """The value of a call, which is kept for the next call with the same arguments. Without
-        this, a function that calls itself twice would need a time that doubles with each step."""
+        this, a function that calls itself twice would need a time that doubles with each step, and
+        so would a chain of functions that each call the one before twice."""
         if not isinstance(fn, Closure) or fn.decl is None:
             return self.applied(fn, args, named)
-        if not self.calls_itself(fn.decl):
+        if not self.functions_named(fn.decl):
             return self.apply_once(fn, args, named, None)
         if self.given is not None:
             return self.apply_once(fn, args, named, self.given)
@@ -657,8 +658,8 @@ class Evaluator:
             self.given = None
 
     def apply_once(self, fn: Closure, args: list, named: dict | None, given: _Given | None):
-        """The value of a call of a declared function. given is None for one that never calls
-        itself."""
+        """The value of a call of a declared function. given is None for one that names no other
+        function."""
         key, calls = self.call_key(fn, args), self.calls
         if key is None and given is not None:
             given.started += 1
@@ -705,10 +706,10 @@ class Evaluator:
                 parts += ((k, part),)
         return (fn.decl, parts)
 
-    def calls_itself(self, decl: int) -> bool:
-        """Whether a declared function is named in its body, or in that of a function named there,
-        at any depth."""
-        found = self.recursive.get(decl)
+    def functions_named(self, decl: int) -> frozenset:
+        """The declared functions that are named in the body of a declared function, or in that of a
+        function named there, at any depth."""
+        found = self.named.get(decl)
         if found is None:
             seen: set = set()
             left: list = [self.functions[decl][1]]
@@ -719,7 +720,7 @@ class Evaluator:
                 elif isinstance(x, Ref) and x.decl in self.functions and x.decl not in seen:
                     seen.add(x.decl)
                     left.append(self.functions[x.decl][1])
-            found = self.recursive[decl] = decl in seen
+            found = self.named[decl] = frozenset(seen)
         return found
 
     def names_read(self, decl: int) -> tuple:

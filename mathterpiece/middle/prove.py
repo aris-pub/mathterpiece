@@ -936,6 +936,9 @@ class _Prover:
         # worked out again, so that a function that calls itself takes its result type.
         self.bodies: dict[int, tuple] = {}
         self.calling: set[int] = set()
+        # The types of the calls worked out again within the outermost of them, by what they depend
+        # on.
+        self.ranges_given: dict | None = None
         # The parameters of functions that have a default (Rule parameters).
         self.with_default: set[int] = set()
         # The parameters whose default is written const@D (Rule const-value).
@@ -4423,12 +4426,14 @@ class _Prover:
         )
 
     def reads_container(
-        self, node: Node, seen: frozenset = frozenset(), params: bool = False
+        self, node: Node, seen: set[int] | None = None, params: bool = False
     ) -> bool:
         """Whether an expression reads a container or a built-in constant, also through the body
         of a function, a let name or the name of a foreach, so that a variable with it is bound or
         const (Rule variables). With params, a parameter counts as a container too, as it does in a
-        rec that a function makes."""
+        rec that a function makes. seen holds the names already looked at, each of which reads no
+        container or is being looked at."""
+        seen = set() if seen is None else seen
         own = _parameters_of_fns(node)
         for x in _walk_nodes(node):
             if isinstance(x, Name) and id(x) in self.left_ids:
@@ -4456,8 +4461,10 @@ class _Prover:
                     return True
             elif _reads_container(x, self.decls):
                 return True
-            if inner is not None and self.reads_container(inner, seen | {x.decl}, params):
-                return True
+            if inner is not None:
+                seen.add(x.decl)
+                if self.reads_container(inner, seen, params):
+                    return True
         return False
 
     def function(self, node: Form) -> None:
@@ -8957,19 +8964,36 @@ class _Prover:
     def call_range(self, key: int, args: list[Type], t: FuncT) -> Type:
         """The type of a call with the range of its body worked out again, each parameter taking
         the range of its argument, and the range of the result type (Rule range-rules)."""
+        if self.ranges_given is not None:
+            return self.call_range_once(key, args, t)
+        self.ranges_given = {}
+        try:
+            return self.call_range_once(key, args, t)
+        finally:
+            self.ranges_given = None
+
+    def call_range_once(self, key: int, args: list[Type], t: FuncT) -> Type:
+        """What call_range gives. Each such call is worked out once within the outermost of them,
+        since the time would double with each function that calls the one before it twice."""
         keys, body, declared = self.bodies[key]
         saved = {k: self.types.get(k) for k in keys}
         for k, a, p in zip(keys, args, t.params, strict=False):
             ra, rp = _rng(without_none(a)), _rng(p)
             if ra is not None and rp is not None and _number(p) is not None:
                 self.types[k] = _ranged(_strip(p), rg.meet(ra, rp))
+        evaluator = self.the_evaluator()
+        names = (*keys, *(k for k in evaluator.names_read(key) if k in self.before_narrowing))
+        called = self.calling & evaluator.functions_named(key)
+        call = (key, tuple(self.types.get(k) for k in names), names, frozenset(called))
         self.calling.add(key)
         depths, self.depths = self.depths, self.depths and self.depths.at_rest()
         inside, self.in_recursive = self.in_recursive, True
         try:
             # The body was checked once already (Rule check-bodies-once): working it out again
             # only narrows the range, and never rejects the source.
-            again = self.expr(body)
+            again = self.ranges_given.get(call)
+            if again is None:
+                again = self.expr(body)
         except CompileError:
             again = t.result
         finally:
@@ -8981,6 +9005,7 @@ class _Prover:
                     self.types.pop(k, None)
                 else:
                     self.types[k] = v
+        self.ranges_given[call] = again
         have, want = _rng(without_none(again)), _rng(without_none(t.result))
         if have is None:
             return t.result

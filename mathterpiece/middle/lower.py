@@ -1864,10 +1864,11 @@ class _Lowerer:
                 items = (items[1], items[2] if test else items[3])
         return any(self.reads(x) for x in items)
 
-    def reads_const(self, node: Node, seen: frozenset = frozenset()) -> bool:
+    def reads_const(self, node: Node, seen: set[int] | None = None) -> bool:
         """Whether an expression reads a built-in constant, or a parameter of a motif that holds a
         const attribute, or calls a function that reads one or a container, so that a known value
-        of it is const (Rule variables)."""
+        of it is const (Rule variables). seen holds the functions already looked at."""
+        seen = set() if seen is None else seen
         for x in _walk_nodes(node):
             if isinstance(x, Ref):
                 d = self.resolved.decls.get(x.decl)
@@ -1876,8 +1877,9 @@ class _Lowerer:
                 if d is not None and d.kind == "builtin" and x.text in CONSTANTS:
                     return True
                 if x.decl in self.evaluator.functions and x.decl not in seen:
+                    seen.add(x.decl)
                     body = self.evaluator.functions[x.decl][1]
-                    if self.reads(body) or self.reads_const(body, seen | {x.decl}):
+                    if self.reads(body) or self.reads_const(body, seen):
                         return True
         return False
 
