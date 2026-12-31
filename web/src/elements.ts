@@ -802,8 +802,8 @@ export class MtpCanvas extends MtpPart {
     // The shape pressed, for the click on release; drawing replaces the elements, so shapes are
     // compared by id.
     let pressed: number | null = null;
-    // The pointer that last pressed this canvas, on a shape or beside all of them, for the click of
-    // the canvas itself.
+    // The pointer that last pressed this canvas, on a shape or beside all of them, for a click. As in
+    // JS, only a press of the main button makes one.
     let pressedBy: number | null = null;
     // Where a finger came down, to tell a tap from a drag: a finger is never quite still.
     let press: { id: number; x: number; y: number; at: [number, number]; moved: boolean } | null = null;
@@ -851,7 +851,7 @@ export class MtpCanvas extends MtpPart {
     svg.addEventListener("pointerdown", (event) => {
       const touch = touchy(event);
       pressed = touch ? targetOf(event) : hitOf(event);
-      pressedBy = event.pointerId;
+      pressedBy = event.button === 0 ? event.pointerId : null;
       held = touch && pressed !== null && reaches(pressed);
       if (held && event.target !== svg) (event.target as Element).addEventListener("touchstart", hold, { passive: false, once: true });
       if (touch) {
@@ -965,7 +965,7 @@ export class MtpCanvas extends MtpPart {
         ...(released !== null ? releases.find(released, canvas) : []),
         ...(ended !== null ? dragends.find(ended, canvas) : []),
         ...(moved !== null ? dragends.find(moved, canvas) : []),
-        ...(onCanvas ? clicks.findInCanvas(both, canvas) : both !== null ? clicks.find(both, canvas) : []),
+        ...(onCanvas ? clicks.findInCanvas(both, canvas) : []),
       ]);
       pressed = null;
       pressedBy = null;
