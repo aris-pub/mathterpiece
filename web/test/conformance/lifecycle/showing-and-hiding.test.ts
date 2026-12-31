@@ -117,6 +117,20 @@ describe("rule stand-in-values", () => {
     expect(rt.value(rt.id("d"), "y")).toBe(-3);
   });
 
+  it("a write to an end of a line moves that end of the stand-in by as much, after its end and its position have moved", () => {
+    const f = figure(
+      `(bool on false) (scene s (circle c) (line d (to [2 0]))) (canvas v c (when on d)
+(on-show d ${fade("d", 0, 1, " (in-order (jump d.from [0 4]) (move d.pos (to [5 5]) (duration 1)))")}))`,
+    );
+    const ends = () => [f.drawn("d", "from"), f.drawn("d", "to"), f.drawn("d", "pos")].map((p) => (p as number[]).map((x) => Math.round(x * 1e6) / 1e6));
+    f.write("on", true);
+    pass(0.45);
+    expect(ends()).toEqual([[2, 5.5], [4, 1.5], [3, 3.5]]);
+    const rt = runtimeOf(f.model as MtpModel)!;
+    rt.write(rt.id("d"), "from", [10, 0]);
+    expect(ends()).toEqual([[12, 5.5], [4, 1.5], [8, 3.5]]);
+  });
+
   it("a color is the color that the movement writes, with that of the shape for the end it does not have", () => {
     const f = figure(MOVED("(in-order (jump d.fill #'#0000ff') (move d.fill (duration 1)))"));
     f.write("on", true);
@@ -182,6 +196,107 @@ describe("rule stand-in-values: the on-hide of a shape made of points that has s
         }
       });
     }
+  }
+});
+
+const round = (v: unknown): unknown => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 + 0 : Array.isArray(v) ? v.map(round) : v);
+
+/** Two points of each of these shapes, and what else a movement may write to in it. */
+const PARTS: Record<string, [string, string, string[]]> = {
+  line: ["from", "to", []],
+  triangle: ["a", "c", []],
+  polyline: ["points[0]", "points[2]", ["(in-order (move T.points (to {[4 0] [2 4] [1 -3]}) (duration 0.5)) (move T.pos (to [5 5]) (duration 0.5)))"]],
+  polygon: ["points[0]", "points[-1]", ["(in-order (move T.pos (to [5 5]) (duration 0.5)) (move T.points (to {[4 0] [2 4] [1 -3]}) (duration 0.5)))"]],
+  bezier: [
+    "from",
+    "controls[0]",
+    [
+      "(in-order (move T.controls (to {[4 0]}) (duration 0.5)) (move T.pos (to [5 5]) (duration 0.5)))",
+      "(in-order (move T.pos (to [5 5]) (duration 0.5)) (move T.controls (to {[4 0]}) (duration 0.5)))",
+    ],
+  ],
+};
+// P and Q stand for the two points.
+const PARTS_AND_POSITION = [
+  "(in-order (move T.P (to [0 4]) (duration 0.5)) (move T.pos (to [5 5]) (duration 0.5)))",
+  "(in-order (move T.pos (to [5 5]) (duration 0.5)) (move T.P (to [0 4]) (duration 0.5)))",
+  "(in-order (move T.Q (to [0 4]) (duration 0.5)) (move T.x (to 5) (duration 0.5)))",
+  "(in-order (move T.P (to [0 4]) (duration 0.5)) (move T.y (from -3) (to 5) (duration 0.5)))",
+  "(in-order (move T.x (to 5) (duration 0.5)) (move T.Q (from [3 3]) (to [0 4]) (duration 0.5)))",
+  "(in-order (move T.P.x (to 4) (duration 0.5)) (move T.pos (to [5 5]) (duration 0.5)))",
+  "(in-order (move T.y (to 5) (duration 0.5)) (move T.P.y (to -4) (duration 0.5)))",
+  "(in-order (jump T.P [0 4]) (move T.pos (to [5 5]) (duration 0.7)) (jump T.Q [2 2]) (move T.x (to 1) (duration 0.3)))",
+  "(in-order (move T.P (to [0 4]) (duration 0.3)) (move T.Q (to [3 3]) (duration 0.3)) (move T.pos (to [5 5]) (duration 0.4)))",
+];
+// Movements that write at one time. The points of a polyline or a polygon, and the controls of a
+// bezier, are one container (rule target-containers), so there these are compile errors.
+const AT_ONCE = [
+  "(at-once (move T.x (to 5) (duration 1)) (move T.y (to 4) (duration 0.6)))",
+  "(at-once (move T.P.x (to 5) (duration 1)) (in-order (move T.y (to 4) (duration 0.5)) (move T.Q.y (to -2) (duration 0.5))))",
+  "(with-lag (defaults (lag 0.5)) (move T.y (to 4) (duration 0.6)) (move T.P.x (to 5) (duration 0.6)) (move T.Q.x (to 5) (duration 0.4)))",
+];
+const movesOf = (kind: string): string[] => {
+  const [p, q, more] = PARTS[kind]!;
+  return [...PARTS_AND_POSITION, ...(kind === "line" || kind === "triangle" ? AT_ONCE : []), ...more].map((m) => m.replace(/P/g, p).replace(/Q/g, q));
+};
+
+describe("rule stand-in-values: movements of the points and of the position of one shape look as if a button played them", () => {
+  const FRAMES: [string, string][] = [
+    ["in the scene", "(group G S)"],
+    ["in a group that is turned", "(group G (shift [1 2]) (rotate 30) (scale-x 2) S)"],
+  ];
+  for (const [kind, args, held] of FROM_POINTS) {
+    const moves = movesOf(kind);
+    const put = (frame: string) => (name: string) => frame.replace("G", `g${name}`).replace("S", `(${kind} ${name} ${args})`);
+    const as = (name: string) => (m: string, k: number) => m.replace(/T/g, `${name}${k}`);
+    /** The shapes c0, c1 and so on, which an on-show or an on-hide moves, and e0, e1 and so on, which a
+     * button moves. */
+    const shapes = (frame: string, on: boolean) =>
+      `(bool on ${on}) (scene s (circle z) ${moves.map((_, k) => `${put(frame)(`c${k}`)} ${put(frame)(`e${k}`)}`).join(" ")})`;
+    const items = `(x -10) (y -10) (width 20) (height 20) z ${moves.map((_, k) => `(when on gc${k}) ge${k}`).join(" ")}`;
+    const compare = (f: ReturnType<typeof figure>) =>
+      moves.forEach((m, k) => {
+        const at = (name: string) => [m, ...[...held, "pos", "x", "y"].map((attr) => round(f.drawn(name, attr)))];
+        expect(at(`c${k}`)).toEqual(at(`e${k}`));
+      });
+    const press = (name: string) => el(`mtp-button[name=${name}] [data-mtp-input=button]`).click();
+
+    for (const [where, frame] of FRAMES) {
+      for (const show of [true, false]) {
+        it(`${show ? "on-show" : "on-hide"}: a ${kind} ${where}`, () => {
+          const listener = (m: string, k: number) => `(on-${show ? "show" : "hide"} c${k} ${fade(`c${k}`, show ? 0 : 1, show ? 1 : 0, ` ${as("c")(m, k)}`)})`;
+          const f = figure(`${shapes(frame, !show)} (canvas v ${items} ${moves.map(listener).join(" ")}) (button b (at-once (wait 1) ${moves.map(as("e")).join(" ")}))`);
+          el("mtp-canvas").insertAdjacentHTML("afterend", '<mtp-button model="m" name="b"></mtp-button>');
+          runtimeOf(f.model as MtpModel)!.write(runtimeOf(f.model as MtpModel)!.id("on"), null, show);
+          press("b");
+          compare(f);
+          for (const step of [0.2, 0.25, 0.1, 0.2, 0.2]) {
+            pass(step);
+            compare(f);
+          }
+        });
+      }
+    }
+
+    it(`an on-show of a ${kind} that starts while the on-hide plays`, () => {
+      const listener = (m: string, k: number) =>
+        `(on-hide c${k} ${fade(`c${k}`, 1, 0, ` ${as("c")(m, k)}`)}) (on-show c${k} ${fade(`c${k}`, 0, 1, ` ${as("c")(moves[(k + 1) % moves.length]!, k)}`)})`;
+      const f = figure(
+        `${shapes(FRAMES[1]![1], true)} (canvas v ${items} ${moves.map(listener).join(" ")})
+${moves.map((m, k) => `(button h${k} (at-once (wait 1) ${as("e")(m, k)})) (button s${k} (at-once (wait 1) ${as("e")(moves[(k + 1) % moves.length]!, k)}))`).join(" ")}`,
+      );
+      el("mtp-canvas").insertAdjacentHTML("afterend", moves.map((_, k) => `<mtp-button model="m" name="h${k}"></mtp-button><mtp-button model="m" name="s${k}"></mtp-button>`).join(""));
+      const rt = runtimeOf(f.model as MtpModel)!;
+      for (const [on, name] of [[false, "h"], [true, "s"]] as const) {
+        rt.write(rt.id("on"), null, on);
+        moves.forEach((_, k) => press(`${name}${k}`));
+        compare(f);
+        for (const step of [0.3, 0.35]) {
+          pass(step);
+          compare(f);
+        }
+      }
+    });
   }
 });
 

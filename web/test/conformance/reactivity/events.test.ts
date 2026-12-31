@@ -145,6 +145,77 @@ describe("rule listener-triggers", () => {
     expect(f.log()).toBe("g");
   });
 
+  describe("a press off the canvas is no press on the shape that was pressed before it", () => {
+    const off = (type: string) => pointer(document.body, type, 500, 500, { pointerType: "mouse" });
+
+    it.each([
+      ["a shape", "(rect q (width 9) (height 9))", "q", "q"],
+      ["a group that holds the shape", "(group g (rect q (width 9) (height 9)))", "q", "g"],
+      ["a group that holds the two shapes", "(group g (rect q (width 9) (height 9)) (circle c))", "c", "g"],
+    ])("for an on-click on %s", (_, scene, released, source) => {
+      const f = figure(scene, `(on-click ${source} ${say("click")}) (on-click ${say("canvas")})`);
+      f.send("q", "pointerdown");
+      off("pointerup");
+      off("pointerdown");
+      f.send(released, "pointerup");
+      expect(f.log()).toBe("");
+      f.click("q");
+      expect(f.log()).toBe("click canvas");
+    });
+
+    it("the drag of a shape off the canvas and back on it is still a click", () => {
+      const f = figure("(rect q (width 9) (height 9))", `(on-drag q q.pos) (on-click q ${say("click")})`);
+      f.send("q", "pointerdown", 0, 0);
+      pointer(document.body, "pointermove", 500, 500, { pointerType: "mouse" });
+      f.send("q", "pointerup", 0, 0);
+      expect(f.log()).toBe("click");
+    });
+  });
+
+  describe("only the main button makes a click", () => {
+    const SCENE = "(group g (circle c (r 1)))";
+    const CLICKS = `(on-click c ${say("c")}) (on-click g ${say("g")}) (on-click ${say("canvas")})`;
+
+    it.each([
+      ["the right button", 2, {}],
+      ["the middle button", 1, {}],
+      ["the back button", 3, {}],
+      ["the button on the side of a pen", 2, { pointerType: "pen" }],
+    ])("not %s", (_, button, init) => {
+      const f = figure(SCENE, CLICKS);
+      f.click("c", { button, ...init });
+      f.click(null, { button, ...init });
+      expect(f.log()).toBe("");
+      f.click("c");
+      expect(f.log()).toBe("c g canvas");
+    });
+
+    it("a press of another button on the shape ends a press of the main one that was released off the canvas", () => {
+      const f = figure(SCENE, CLICKS);
+      f.send("c", "pointerdown");
+      pointer(document.body, "pointerup", 500, 500, { pointerType: "mouse" });
+      f.click("c", { button: 2 });
+      expect(f.log()).toBe("");
+    });
+
+    it("another button that is pressed and released while the main one is down changes nothing", () => {
+      const f = figure(SCENE, CLICKS);
+      f.send("c", "pointerdown", 0, 0, { buttons: 1 });
+      f.send("c", "pointermove", 0, 0, { button: 2, buttons: 3 });
+      f.send("c", "pointermove", 0, 0, { button: 2, buttons: 1 });
+      f.send("c", "pointerup");
+      expect(f.log()).toBe("c g canvas");
+    });
+
+    it("the other listeners are triggered as before by the other buttons", () => {
+      const f = figure(SCENE, `(on-dragstart c ${say("start")}) (on-drag c c.pos) (on-dragend c ${say("end")}) (on-release c ${say("release")}) ${CLICKS}`);
+      f.send("c", "pointerdown", 0, 0, { button: 2 });
+      f.send("c", "pointermove", 4, 0, { button: -1 });
+      f.send("c", "pointerup", 4, 0, { button: 2 });
+      expect([f.get("c", "x"), f.log()]).toEqual([4, "start release end"]);
+    });
+  });
+
   it("an on-enter and an on-leave of a group, from off all of its shapes", () => {
     const f = figure("(group g (circle c) (circle d (x 5))) (circle o (x 9))", `(on-enter g ${say("in")}) (on-leave g ${say("out")})`);
     const over = (from: string, to: string) => {

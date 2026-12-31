@@ -7,7 +7,7 @@
 // that a move moves is worked out again from the moved value (Runtime.supposing).
 import type { Obj } from "./doc.ts";
 import type { Scheduler } from "./animate.ts";
-import { compose, invert } from "./builtins.ts";
+import { compose, invert, pointsMean } from "./builtins.ts";
 import { moved } from "./correct.ts";
 import { Player, type Stage, type StageMove } from "./player.ts";
 import { type Placing, Runtime, type Slot, type Supposed, itemAt, itemOf, withItem } from "./runtime.ts";
@@ -21,7 +21,8 @@ type Phase = "shown" | "hidden" | "showing" | "hiding";
 // The original's value as it is now, at an end of a blend.
 const LIVE = Symbol("live");
 
-// An attribute a stand-in has apart from the original's.
+// An attribute a stand-in has apart from the original's. For a list of points, an offset is that of each
+// of its points.
 type Own =
   | { kind: "value"; value: unknown }
   | { kind: "offset"; by: number | number[] }
@@ -101,6 +102,9 @@ function plus(a: unknown, b: number | number[]): unknown {
   if (Array.isArray(a) && Array.isArray(b)) return a.map((x, k) => (x as number) + (b[k] ?? 0));
   return a;
 }
+
+/** Every point of a list plus an offset, or null for no list. */
+const eachPlus = (points: unknown, by: number | number[]): unknown => (points as unknown[] | null)?.map((p) => plus(p, by)) ?? null;
 
 const isPoint = (p: unknown): p is number[] => Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "number");
 
@@ -655,11 +659,11 @@ export class Showings implements Showing {
     const base = start?.base ?? this.original(leaf, attr);
     const kind = this.scene.objects[leaf]!.kind;
     if (fromPoints(kind) && (attr === "pos" || attr === "x" || attr === "y")) {
-      const was = s.own.get("pos");
-      const by = was?.kind === "offset" ? (was.by as number[]) : [0, 0];
+      // There is no offset from a position that is none.
+      if (base === null) return;
       const d = minus(v, base);
-      const next = attr === "pos" ? (d as number[]) : attr === "x" ? [d as number, by[1]!] : [by[0]!, d as number];
-      s.own.set("pos", { kind: "offset", by: next });
+      const was = this.offsetOf(s.own, leaf);
+      this.movePoints(s.own, leaf, attr === "pos" ? (d as number[]) : attr === "x" ? [d as number, was[1]!] : [was[0]!, d as number]);
       return;
     }
     if (attr === "pos" || attr === "shift") {
@@ -678,7 +682,12 @@ export class Showings implements Showing {
     if ((typeof v === "number" || isPoint(v)) && itemOf(whole) === null) {
       // There is no offset from a point that is none.
       if (start.base === null) return;
-      const parts = whole === "pos" && !fromPoints(this.scene.objects[leaf]!.kind) ? ["x", "y"] : [whole];
+      if (whole === "pos" && fromPoints(this.scene.objects[leaf]!.kind)) {
+        const by = offsetIn(p, this.offsetOf(own, leaf), minus(v, start.base));
+        if (by !== null) this.movePoints(own, leaf, by);
+        return;
+      }
+      const parts = whole === "pos" ? ["x", "y"] : [whole];
       const offsets = parts.map((a) => own.get(a)).map((o) => (o?.kind === "offset" ? o.by : null));
       const was = parts.length === 2 ? offsets.map((by) => (by as number | null) ?? 0) : ((offsets[0] as number[] | null) ?? [0, 0]);
       const by = offsetIn(p, was, minus(v, start.base));
@@ -700,6 +709,24 @@ export class Showings implements Showing {
     }
   }
 
+  // How far the position of a stand-in of a shape made of points is from the original's.
+  private offsetOf(own: Map<string, Own>, id: number): number[] {
+    const by = minus(this.valueWith(own, id, "pos"), this.original(id, "pos"));
+    return typeof by === "number" ? [0, 0] : by;
+  }
+
+  // Puts the position of a stand-in of a shape made of points at an offset from the original's. As a write
+  // to the position of the shape does, this moves each of the points from where it is.
+  private movePoints(own: Map<string, Own>, id: number, to: number[]): void {
+    const { kind } = this.scene.objects[id]!;
+    const by = minus(to, this.offsetOf(own, id)) as number[];
+    for (const attr of [...(CORNERS[kind] ?? []), ...(LISTS[kind] ?? [])]) {
+      const was = own.get(attr);
+      if (was?.kind === "value") own.set(attr, { kind: "value", value: eachPlus(was.value, by) });
+      else own.set(attr, { kind: "offset", by: plus(was?.kind === "offset" ? was.by : [0, 0], by) as number[] });
+    }
+  }
+
   // The original's value: the scene's, or its last one when it has stopped existing.
   private original(id: number, attr: string): unknown {
     const item = itemOf(attr);
@@ -716,23 +743,25 @@ export class Showings implements Showing {
   private valueWith(own: Map<string, Own>, id: number, attr: string): unknown {
     const item = itemOf(attr);
     if (item) return itemAt(this.valueWith(own, id, item[0]!), item[1]);
-    if (attr === "shift" || (attr === "pos" && !fromPoints(this.scene.objects[id]!.kind))) return PAIRS[attr]!.map((a) => this.valueWith(own, id, a));
+    const { kind } = this.scene.objects[id]!;
+    if (fromPoints(kind) && (attr === "pos" || attr === "x" || attr === "y")) {
+      const [corners, lists] = [CORNERS[kind] ?? [], LISTS[kind] ?? []];
+      if (![...corners, ...lists].some((a) => own.has(a))) return this.original(id, attr);
+      const points = [...corners.map((a) => this.valueWith(own, id, a)), ...lists.flatMap((a) => (this.valueWith(own, id, a) as unknown[] | null) ?? [null])];
+      if (points.includes(null)) return null;
+      const mean = pointsMean(points as number[][]);
+      return attr === "pos" ? mean : mean[attr === "x" ? 0 : 1];
+    }
+    if (attr === "shift" || attr === "pos") return PAIRS[attr]!.map((a) => this.valueWith(own, id, a));
     return this.moved(own, id, attr, this.original(id, attr));
   }
 
   // What moves have made of an attribute that would hold a value without them.
   private moved(held: Map<string, Own>, id: number, attr: string, here: unknown): unknown {
-    const kind = this.scene.objects[id]!.kind;
-    const pos = held.get("pos");
-    if (fromPoints(kind) && pos?.kind === "offset") {
-      const by = pos.by as number[];
-      if (CORNERS[kind]?.includes(attr) || attr === "pos") return here === null ? null : plus(here, by);
-      if (LISTS[kind]?.includes(attr)) return (here as number[][] | null)?.map((p) => plus(p, by)) ?? null;
-      if (attr === "x" || attr === "y") return here === null ? null : (here as number) + by[attr === "x" ? 0 : 1]!;
-    }
     const own = held.get(attr);
     if (!own) return here;
     if (own.kind === "value") return own.value;
+    if (own.kind === "offset" && LISTS[this.scene.objects[id]!.kind]?.includes(attr)) return eachPlus(here, own.by);
     if (own.kind === "offset") return here === null ? null : this.scene.inRange(id, attr, plus(here, own.by));
     const end = (e: unknown) => (e === LIVE ? here : e);
     return along(end(own.from), end(own.to), own.along, "color");

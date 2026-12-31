@@ -22,6 +22,7 @@ import {
   variable,
 } from "./shared.ts";
 import type { Entry } from "../../build.ts";
+import { el, open } from "../accessibility/shared.ts";
 
 // The variables that the controls below write, at these positions.
 const VARS = [
@@ -111,6 +112,52 @@ describe("rule control-arguments: every control takes a label, active, in, prior
       expect(document.querySelector(tag)!.hasAttribute("data-mtp-folded")).toBe(true);
     });
   }
+
+  describe("a play and a stepper show their label as a slider does", () => {
+    const STEPS = "(in-order (move a (to 1) (duration 1)) (move a (to 2) (duration 1)))";
+    const MOVERS: [string, string, string][] = [
+      ["a play", "mtp-play", `play c ${STEPS}`],
+      ["a play with buttons and labels", "mtp-play", `play c ${STEPS} (buttons true) (labels 'Grow' 'Shrink')`],
+      ["a stepper", "mtp-stepper", `stepper c ${STEPS}`],
+    ];
+    const shown = (tag: string) => {
+      const label = el(`${tag} .mtp-label`);
+      return label.hidden ? null : label.textContent;
+    };
+
+    for (const [name, tag, form] of MOVERS) {
+      it(`${name}: in the same element, before the rest of the control`, () => {
+        open(`(real a 0) (${form} (label 'the label')) (slider s a (from 0) (to 2) (label 'the label'))`, `${tag} c`, "mtp-slider s");
+        expect(shown(tag)).toBe("the label");
+        const [mine, slider] = [el(`${tag} .mtp-label`), el("mtp-slider .mtp-label")];
+        expect([mine.tagName, mine.className]).toEqual([slider.tagName, slider.className]);
+        expect(el(tag).firstElementChild).toBe(mine);
+        expect(document.querySelectorAll(`${tag} .mtp-label`).length).toBe(1);
+      });
+
+      it(`${name}: none without a label`, () => {
+        open(`(real a 0) (${form})`, `${tag} c`);
+        expect(shown(tag)).toBe(null);
+        open(`(real a 0) (${form} (label ''))`, `${tag} c`);
+        expect(shown(tag)).toBe(null);
+      });
+
+      it(`${name}: a label that changes with a variable, and one in TeX as the text of its string`, () => {
+        const { write } = open(`(real a 0) (string word 'one') (${form} (label word))`, `${tag} c`);
+        expect(shown(tag)).toBe("one");
+        write("word", "");
+        expect(shown(tag)).toBe(null);
+        write("word", "\\frac{a}{2}");
+        expect(shown(tag)).toBe("\\frac{a}{2}");
+      });
+    }
+
+    it("the count of a play with buttons and labels stays as it is", () => {
+      const { write } = open(`(real a 0) (play c ${STEPS} (label 'the label') (buttons true) (labels 'Grow' 'Shrink'))`, "mtp-play c");
+      write("a", 1);
+      expect(el("mtp-play .mtp-count").textContent).toBe("1 / 2 · Grow");
+    });
+  });
 
   it("a slider's guard clamps what it writes", () => {
     const slider = control("slider", "c", {

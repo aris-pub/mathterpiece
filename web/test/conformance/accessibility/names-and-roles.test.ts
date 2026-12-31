@@ -162,6 +162,14 @@ describe("rule mover-roles", () => {
     expect([nameOf(group), current()]).toEqual(["S: step 1 of 2", ["dot-1"]]);
   });
 
+  // The label is the name of the button and of the bars, or of the group of the dots, so the text on the page
+  // would be read a second time.
+  it("the label on the page is hidden, since each input already has it in its name", () => {
+    open(`(real a 0) (stepper s ${STEPS} (label 'S')) (play p ${STEPS} (label 'L'))`, "mtp-stepper s", "mtp-play p");
+    expect([el("mtp-play .mtp-label"), el("mtp-stepper .mtp-label")].map((e) => [e.textContent, hidden(e)])).toEqual([["L", true], ["S", true]]);
+    expect([nameOf(input("mtp-play", "button")), nameOf(el("mtp-play [role=slider]")), nameOf(el("mtp-stepper [role=group]"))]).toEqual(["L", "L", "S: 2 steps"]);
+  });
+
   it("in explore mode, the count of the steps", () => {
     const { write } = open(`(real a 0) (stepper s ${STEPS} (label 'S')) (play p ${STEPS} (label 'L')) (slider sl a (from 0) (to 9))`, "mtp-stepper s", "mtp-play p");
     write("a", 7);

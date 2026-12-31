@@ -802,8 +802,8 @@ export class MtpCanvas extends MtpPart {
     // The shape pressed, for the click on release; drawing replaces the elements, so shapes are
     // compared by id.
     let pressed: number | null = null;
-    // The pointer that last pressed this canvas, on a shape or beside all of them, for the click of
-    // the canvas itself.
+    // The pointer that last pressed this canvas, on a shape or beside all of them, for a click. As in
+    // JS, only a press of the main button makes one.
     let pressedBy: number | null = null;
     // Where a finger came down, to tell a tap from a drag: a finger is never quite still.
     let press: { id: number; x: number; y: number; at: [number, number]; moved: boolean } | null = null;
@@ -851,7 +851,7 @@ export class MtpCanvas extends MtpPart {
     svg.addEventListener("pointerdown", (event) => {
       const touch = touchy(event);
       pressed = touch ? targetOf(event) : hitOf(event);
-      pressedBy = event.pointerId;
+      pressedBy = event.button === 0 ? event.pointerId : null;
       held = touch && pressed !== null && reaches(pressed);
       if (held && event.target !== svg) (event.target as Element).addEventListener("touchstart", hold, { passive: false, once: true });
       if (touch) {
@@ -965,7 +965,7 @@ export class MtpCanvas extends MtpPart {
         ...(released !== null ? releases.find(released, canvas) : []),
         ...(ended !== null ? dragends.find(ended, canvas) : []),
         ...(moved !== null ? dragends.find(moved, canvas) : []),
-        ...(onCanvas ? clicks.findInCanvas(both, canvas) : both !== null ? clicks.find(both, canvas) : []),
+        ...(onCanvas ? clicks.findInCanvas(both, canvas) : []),
       ]);
       pressed = null;
       pressedBy = null;
@@ -1511,6 +1511,7 @@ export class MtpPlay extends MtpPart {
       one.tell();
     };
 
+    const label = moverLabel(rt, id);
     const play = document.createElement("button");
     play.type = "button";
     play.className = "mtp-play-button";
@@ -1693,6 +1694,7 @@ export class MtpPlay extends MtpPart {
       // step read from the scene.
       const t = shown ? shown.position : k > 0 ? all[k - 1]!.end : all[0]!.start;
       const last = k === n && !shown;
+      label.follow();
       play.innerHTML = running ? PAUSE_ICON : last ? REPLAY_ICON : PLAY_ICON;
       play.classList.toggle("mtp-replay", !running && last);
       play.setAttribute("aria-label", running ? "pause" : labelOf(rt, id));
@@ -1729,7 +1731,7 @@ export class MtpPlay extends MtpPart {
     const indicator = document.createElement("div");
     indicator.className = "mtp-indicator";
     indicator.append(track);
-    this.replaceChildren(play, indicator, ...(after ? [after] : []));
+    this.replaceChildren(label.span, play, indicator, ...(after ? [after] : []));
     this.refresh();
   }
 
@@ -1786,6 +1788,7 @@ export class MtpStepper extends MtpPart {
       if (k > 0) go(starts.soon(k) && k > 1 ? k - 1 : k);
     };
 
+    const named = moverLabel(rt, id);
     const round = (name: string, icon: string, label: string, act: () => void) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -1856,6 +1859,7 @@ export class MtpStepper extends MtpPart {
         else dot.removeAttribute("aria-current");
       });
       const label = labelOf(rt, id);
+      named.follow();
       count.textContent = `${exploring ? "–" : k} / ${n}`;
       pill.hidden = !exploring;
       group.setAttribute("aria-label", k ? `${label}: step ${k} of ${n}` : `${label}: ${n} ${n === 1 ? "step" : "steps"}`);
@@ -1868,7 +1872,7 @@ export class MtpStepper extends MtpPart {
     };
     one.copies.set(this, () => this.refresh());
     this.leave = () => one.copies.delete(this);
-    this.replaceChildren(back, area, next, count);
+    this.replaceChildren(named.span, back, area, next, count);
     this.refresh();
   }
 
@@ -2022,6 +2026,20 @@ function labelSpan(rt: Runtime, id: number): { span: HTMLSpanElement; follow: ()
   span.id = partId();
   span.append(text.node);
   return { span, follow: text.follow };
+}
+
+/** The label of a play or a stepper, above the rest of it, and not drawn while it is empty. The inputs
+ * have it in their names, so a screen reader does not read this text. */
+function moverLabel(rt: Runtime, id: number): { span: HTMLSpanElement; follow: () => void } {
+  const { span, follow } = labelSpan(rt, id);
+  span.setAttribute("aria-hidden", "true");
+  return {
+    span,
+    follow: () => {
+      follow();
+      span.hidden = labelOf(rt, id) === "";
+    },
+  };
 }
 
 /** A part that tells a screen reader of a refused commit, unseen. */

@@ -191,7 +191,7 @@ The runtime triggers each listener at the event of its row.
 | `on-dragstart` | the first motion of the pointer after a press that drags its source, before the movement of the `on-drag` is executed for that motion |
 | `on-dragend` | the release that ends a drag of its source in which the pointer moved |
 | `on-release` | a release of the pointer over its source |
-| `on-click` | a release after a press, on the innermost shape or term that holds both the one pressed and the one released, or anywhere on the canvas for one without a source, when both the press and the release are on the canvas |
+| `on-click` | a release after a press of a finger, the tip of a pen or the main button of the mouse, on the innermost shape or term that holds both the one pressed and the one released, or anywhere on the canvas for one without a source, when both the press and the release are on the canvas |
 | `on-enter` | the pointer coming onto its source, or onto a shape that it holds, from off all of them |
 | `on-leave` | the pointer going off its source and off every shape that it holds |
 | `on-pointermove` | each motion of the pointer over its source, or anywhere over the canvas for one without a source, and the press of a finger there, which has no motion before it |

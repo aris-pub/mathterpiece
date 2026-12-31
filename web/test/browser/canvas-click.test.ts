@@ -28,8 +28,9 @@ const middle = (selector: string): Point => {
   return [r.left + r.width / 2, r.top + r.height / 2];
 };
 
-const send = (type: "mouseMoved" | "mousePressed" | "mouseReleased", [x, y]: Point, buttons: number) =>
-  session.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
+type Button = "left" | "middle" | "right";
+const send = (type: "mouseMoved" | "mousePressed" | "mouseReleased", [x, y]: Point, buttons: number, button: Button = "left") =>
+  session.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : button, buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
 
 let heard: string[] = [];
 for (const type of ["pointermove", "pointerdown"]) window.addEventListener(type, () => heard.push(type), true);
@@ -66,6 +67,33 @@ beforeEach(async () => {
   for (const svg of document.querySelectorAll<SVGSVGElement>("mtp-canvas svg")) Object.assign(svg.style, { display: "block", width: "200px", height: "200px" });
   await frames();
   await listening();
+});
+
+describe("an on-click on a shape, with a mouse", () => {
+  it("needs the press on the canvas", async () => {
+    await mouse(at("v", -5, 0), middle("#beside"));
+    await mouse(middle("#beside"), at("v", -5, 0));
+    expect(v("on-dot")).toBe(0);
+    await mouse(at("v", -5, 0));
+    expect(v("on-dot")).toBe(1);
+  });
+
+  it("the right and the middle button trigger no on-click, with or without a source", async () => {
+    // Without this, the browser may open its menu, and then no release comes.
+    document.addEventListener("contextmenu", (e) => e.preventDefault(), { once: true });
+    const ups: number[] = [];
+    window.addEventListener("pointerup", (e) => ups.push(e.button), true);
+    for (const [button, buttons] of [["right", 2], ["middle", 4]] as const) {
+      await send("mouseMoved", at("v", -5, 0), 0);
+      await send("mousePressed", at("v", -5, 0), buttons, button);
+      await send("mouseReleased", at("v", -5, 0), 0, button);
+      await frames();
+    }
+    expect(ups).toEqual([2, 1]);
+    expect([v("taps"), v("on-dot")]).toEqual([0, 0]);
+    await mouse(at("v", -5, 0));
+    expect([v("taps"), v("on-dot")]).toEqual([1, 1]);
+  });
 });
 
 describe("an on-click without a source, with a mouse", () => {

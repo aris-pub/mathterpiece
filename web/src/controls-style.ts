@@ -169,6 +169,14 @@ mtp-play .mtp-play-button:hover {
   background: color-mix(in srgb, var(--mtp-active) 85%, ${look("ink")});
 }
 mtp-play .mtp-indicator { flex: 1; min-width: 0; }
+/* With a label, the row is the second one of a grid, under the label. The selectors in :where() count
+   for nothing, so a page that sets the display of a play or a stepper wins as it does without a label. */
+mtp-play:where(:has(> .mtp-label:not([hidden]))) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0.25rem; align-content: start;
+}
+:is(mtp-play, mtp-stepper) > .mtp-label { grid-column: 1 / -1; }
+/* A play without the count has no third column. */
+mtp-play .mtp-indicator:last-child { grid-column: 2 / -1; }
 /* The bars are thin, but the area that takes a press is 2rem tall, and reaches a little above
    and below that for a finger. */
 mtp-play .mtp-bars {
@@ -222,6 +230,11 @@ mtp-stepper {
   display: inline-flex; align-items: center; gap: 0.75rem;
   --mtp-dot: var(--mtp-rest);
 }
+/* The last column takes what a long label adds to the width. */
+mtp-stepper:where(:has(> .mtp-label:not([hidden]))) {
+  display: inline-grid; grid-template-columns: auto auto auto 1fr; row-gap: 0.25rem; align-content: start;
+}
+mtp-stepper .mtp-count { justify-self: start; }
 mtp-stepper[data-mtp-playing], mtp-stepper:has(:focus-visible) { --mtp-dot: var(--mtp-active); }
 mtp-stepper .mtp-step-button {
   position: relative; flex: none;
@@ -333,7 +346,7 @@ ${marks(":where(:has(input:disabled))")} { cursor: not-allowed; opacity: 0.5; }
 }
 :is(${JUMPERS}):is([data-mtp-held], :has(:focus-visible)) { --mtp-c: var(--mtp-active); }
 :is(${JUMPERS}) .mtp-jumper { display: flex; flex-direction: column; gap: 0.25rem; }
-:is(${JUMPERS}) .mtp-label {
+:is(${JUMPERS}, mtp-play, mtp-stepper) .mtp-label {
   font-size: ${look("size")}; font-weight: 600; color: ${look("ink")};
 }
 mtp-slider:has(.mtp-track), mtp-range-slider { display: inline-block; min-width: 12rem; }
