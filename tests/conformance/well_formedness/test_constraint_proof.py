@@ -312,3 +312,107 @@ class TestTheErrorForAnArgumentOfAFunctionOfTheSource:
         assert refusal("(real c ((fn ((unit x)) x) 2))") == (
             "argument 1 of the function is 2, and the function needs it in 0 to 1"
         )
+
+
+@rule("form-types")
+class TestTheErrorForAnArgumentOfAForm:
+    """An attribute of a shape, an argument of a motif, a variant or an animation, and a default of
+    a group have the error of an argument of a call."""
+
+    @pytest.mark.parametrize(
+        ("items", "message"),
+        [
+            (
+                "(foreach k 200 (circle_ (opacity (/ k 100))))",
+                "the argument opacity of circle is 101/100 for k = 101, and circle needs it"
+                " in 0 to 1",
+            ),
+            (
+                "(circle_ (opacity 2))",
+                "the argument opacity of circle is 2, and circle needs it in 0 to 1",
+            ),
+            (
+                "(circle c (r free@-1.5))",
+                "the argument r of circle is -1.5, and circle needs it to be at least 0",
+            ),
+            (
+                "(circle|none c (opacity 2))",
+                "the argument opacity of circle is 2, and circle needs it in 0 to 1",
+            ),
+            (
+                "(circle_ (opacity t))",
+                "the argument opacity of circle may be above 1 (its range is 0 to 2), and circle"
+                " needs it in 0 to 1: give what it reads conditions such as (>= 0) (<= 1)",
+            ),
+            (
+                "(circle_ (dash {1 -2}))",
+                "the argument dash of circle is {1 -2}, and circle takes list[(real (>= 0))]",
+            ),
+            (
+                "(group g (defaults (opacity 2)) (circle c))",
+                "the argument opacity of defaults is 2, and defaults needs it in 0 to 1",
+            ),
+            (
+                "(foreach k 3 (group_ (defaults (stroke-width (- 1 k))) (circle_)))",
+                "the argument stroke-width of defaults is -1 for k = 2, and defaults needs it to be"
+                " at least 0",
+            ),
+        ],
+    )
+    def test_an_attribute(self, items, message):
+        src = f"(real t 1 (>= 0) (<= 2)) (scene s {items})"
+        assert refusal(src) == message
+
+    MOTIFS = (
+        "(motif m ((unit u)) (circle c (opacity u)))"
+        " (variant v ((unit u)) (circle_ (opacity u)))"
+        " (foreach i 2 (variant @'w-{i}' ((unit u)) (circle_ (opacity u)))) (real t 1) "
+    )
+
+    @pytest.mark.parametrize(
+        ("items", "message"),
+        [
+            ("(m a (u 2))", "the argument u of m is 2, and m needs it in 0 to 1"),
+            ("(m|none a (u 2))", "the argument u of m is 2, and m needs it in 0 to 1"),
+            (
+                "(foreach i 2 (foreach k 3 (m_ (x i) (u (/ k 1.6)))))",
+                "the argument u of m is 1.25 for k = 2, and m needs it in 0 to 1",
+            ),
+            (
+                "(m a (u t))",
+                "the argument u of m may be below 0 or above 1, and m needs it in 0 to 1:"
+                " give what it reads conditions such as (>= 0) (<= 1)",
+            ),
+            ("(v a (u 2))", "the argument u of v is 2, and v needs it in 0 to 1"),
+            ("(v a (r -2))", "the argument r of v is -2, and v needs it to be at least 0"),
+            ("(w-1 a (u 2))", "the argument u of w-1 is 2, and w-1 needs it in 0 to 1"),
+        ],
+    )
+    def test_an_argument_of_a_motif_or_a_variant(self, items, message):
+        assert refusal(self.MOTIFS + f"(scene s {items})") == message
+
+    @pytest.mark.parametrize(
+        ("effect", "message"),
+        [
+            ("(go 1 2)", "argument 2 of go is 2, and go needs it in 0 to 1"),
+            (
+                "(in-order (foreach k 3 (go k k)))",
+                "argument 2 of go is 2 for k = 2, and go needs it in 0 to 1",
+            ),
+            (
+                "(go 1 t)",
+                "argument 2 of go may be below 0 or above 1, and go needs it in 0 to 1:"
+                " give what it reads conditions such as (>= 0) (<= 1)",
+            ),
+        ],
+    )
+    def test_an_argument_of_an_animation(self, effect, message):
+        src = "(real x 0) (real t 1) (animation go ((real y) (unit u)) (move x (to (+ y u)))) "
+        assert refusal(src + f"(button b {effect})") == message
+
+    def test_a_motif_of_another_file(self, tmp_path):
+        lib = "(motif m ((unit u)) (circle c (opacity u)))"
+        (tmp_path / "lib.mtp").write_text(lib, encoding="utf-8")
+        with pytest.raises(CompileError) as e:
+            compile_source("(import lib) (scene s (lib.m a (u 2)))", path=tmp_path / "main.mtp")
+        assert e.value.msg == "the argument u of lib.m is 2, and lib.m needs it in 0 to 1"

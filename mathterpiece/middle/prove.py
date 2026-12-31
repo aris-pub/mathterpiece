@@ -1505,6 +1505,16 @@ class _Prover:
                 return self.imported_names.get(full, full)
         return text
 
+    def head_name(self, node: Form) -> str:
+        """The head of a form for an error, as the source writes it, without its none."""
+        refs = [x for x in _walk_nodes(node.items[0]) if isinstance(x, Ref)]
+        if not refs:
+            return _nullable_shape(node.items[0]) or _label(node)
+        if refs[0].decl < 0:
+            # One declaration of a foreach has several names.
+            return self.imported_names.get(refs[0].text, refs[0].text)
+        return self.declared_name(refs[0].decl)
+
     def known_number(self, node: Node):
         if isinstance(node, IntLit):
             return Fraction(node.value)
@@ -1973,9 +1983,7 @@ class _Prover:
         template = self.templates[key]
         kind = _label(template)
         self.note_attributes(node, kind, template)
-        built = key < 0 and isinstance(node.items[0], Ref)
-        text = node.items[0].text if built else None
-        t = Obj(kind, key, name=self.imported_names.get(text, text))
+        t = Obj(kind, key, name=self.head_name(node) if key < 0 else None)
         if isinstance(node.items[1], Def):
             self.types[node.items[1].decl] = union(t, NONE) if nullable else t
         attrs = self.template_attrs[key]
@@ -2038,7 +2046,7 @@ class _Prover:
                 if label == "dash" and len(values) > 1:
                     # (dash L O) also takes the offset.
                     offset = SHAPE_ATTRIBUTES[base]["dash-offset"]
-                    self.check(values[1], offset, x.items[2], "the argument dash")
+                    self.check_argument(node, label, values[1], offset, x.items[2])
             elif label in below:
                 # A variant of a motif takes the parameters of the motif too.
                 expected = below[label]
@@ -3346,16 +3354,16 @@ class _Prover:
             for kind in SHAPE_ATTRIBUTES
             if "args" in (spec := _merged(kind)["named"].get(label, {}))
         ]
+        argument = f"the argument {label}", "defaults"
         if several:
             for t, expected, v in zip(ts, several[0], d.items[1:], strict=False):
-                self.check(t, expected, v, f"the default {label}")
+                self.check(t, expected, v, f"the default {label}", argument)
             return
         if len(ts) != 1 or not wanted:
             return
         expected = union(*(signature_type(w) for w in wanted))
-        self.check(
-            ts[0], self.unless_checked(expected, d.items[1]), d.items[1], f"the default {label}"
-        )
+        expected = self.unless_checked(expected, d.items[1])
+        self.check(ts[0], expected, d.items[1], f"the default {label}", argument)
 
     def view_value(self, node: Form, kind: str) -> None:
         """A display has its FORMULA and a readout its VALUE (Rules display-signature and
@@ -3554,7 +3562,11 @@ class _Prover:
                         self.fail(f"{_label(d)} is not an argument of a term", d, rules=("terms",))
                     expected = signature_type(term[_label(d)].get("value"))
                     self.check(
-                        self.expr(d.items[1]), expected, d.items[1], f"the default {_label(d)}"
+                        self.expr(d.items[1]),
+                        expected,
+                        d.items[1],
+                        f"the default {_label(d)}",
+                        (f"the argument {_label(d)}", "defaults"),
                     )
             elif label == "clip" and len(x.items) == 2:
                 shape = x.items[1]
@@ -6578,7 +6590,8 @@ class _Prover:
         shape, the error also gives the other fix, the shape declared H|none (Rule
         none-only-where-allowed), where that fix compiles."""
         try:
-            self.check(actual, expected, node, f"the argument {label}")
+            argument = f"the argument {label}"
+            self.check(actual, expected, node, argument, (argument, self.head_name(form)))
         except CompileError as e:
             a = _strip(actual)
             kind = self.kind_with_none(form)
@@ -7279,7 +7292,8 @@ class _Prover:
                     if _param_key(prm) in self.key_params:
                         if x is not None or len(prm.items) > 2:
                             self.key_argument(prm.items[2] if x is None else x)
-                for x, prm in zip(given, template.items[2].items, strict=False):
+                pairs = zip(given, template.items[2].items, strict=False)
+                for k, (x, prm) in enumerate(pairs, 1):
                     if _param_key(prm) in self.name_params and not self.compile_time(x):
                         self.fail(
                             f"{self.decls[_param_key(prm)].text} builds a name, so its argument is"
@@ -7290,7 +7304,8 @@ class _Prover:
                     expected = self.types.get(_param_key(prm), UNKNOWN)
                     if expected != UNKNOWN and not _is_seed_type(prm, self.seed_types):
                         self.expected_function(x, expected)
-                        self.check(self.expr(x), expected, x, "an argument of an animation")
+                        which = f"argument {k}", self.head_name(node)
+                        self.check(self.expr(x), expected, x, "an argument of an animation", which)
                 self.use_durations(template, given, node)
                 self.use_writes(template, given, node)
                 return Obj("animation", fn.decl)
