@@ -600,7 +600,7 @@ class _Parser:
         self.advance()
         self.skip_blank()
         end: Node = NoneLit(bracket)
-        if self.peek() != "]":
+        if self.peek() and self.peek() != "]":
             end = self.node()
             self.skip_blank()
         if self.peek() != "]":
