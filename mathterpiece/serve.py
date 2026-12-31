@@ -8,7 +8,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from mathterpiece.build import BuildError, about, build, inventory_script, page
+from mathterpiece.build import BuildError, build_with_page, page
 from mathterpiece.errors import CompileError, FileError
 from mathterpiece.parse import ParseError
 
@@ -101,11 +101,8 @@ class Server:
                     files[path] = _state(path)
 
             try:
-                out = build(self.path, looked)
-                mtpc = (out / f"{self.path.stem}.mtpc").read_text(encoding="utf-8")
-                js = (out / "mathterpiece.js").read_text(encoding="utf-8")
-                text = about(self.path.read_text(encoding="utf-8"))
-                self.html = page(self.path.stem, mtpc, js, inventory_script(), text, RELOAD)
+                _, parts = build_with_page(self.path, looked)
+                self.html = page(*parts, RELOAD)
             except (ParseError, CompileError, BuildError, FileError, OSError) as e:
                 pos = getattr(e, "pos", None)
                 named = isinstance(e, FileError) or (pos is not None and pos.file)

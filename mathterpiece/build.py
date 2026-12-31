@@ -150,6 +150,14 @@ def build(path: Path, looked: Callable[[Path], None] | None = None) -> Path:
     """Builds the .mtp at path into build_<name>/ next to it, and gives that folder. Nothing is
     written when the source has an error. looked is called with each place where an import is
     looked for."""
+    return build_with_page(path, looked)[0]
+
+
+def build_with_page(
+    path: Path, looked: Callable[[Path], None] | None = None
+) -> tuple[Path, tuple[str, str, str, str, list[str]]]:
+    """Does what build does, and gives the folder and the arguments with which page made its
+    page."""
     src = path.read_text(encoding="utf-8")
     mtpc = compiled(src, path, looked)
     js = runtime()
@@ -157,5 +165,6 @@ def build(path: Path, looked: Callable[[Path], None] | None = None) -> Path:
     out = path.parent / f"build_{path.stem}"
     save(out / f"{path.stem}.mtpc", mtpc)
     save(out / "mathterpiece.js", js)
-    save(out / "index.html", page(path.stem, mtpc, js, inv, about(src)))
-    return out
+    parts = (path.stem, mtpc, js, inv, about(src))
+    save(out / "index.html", page(*parts))
+    return out, parts

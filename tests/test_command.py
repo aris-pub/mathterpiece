@@ -341,6 +341,38 @@ class TestMtpServe:
         finally:
             server.stop()
 
+    def test_each_script_is_built_once_for_each_build(self, figure, monkeypatch):
+        from mathterpiece import build
+        from mathterpiece.serve import Server
+
+        built, bundle = [], build._bundle
+
+        def counted(file):
+            built.append(file)
+            return bundle(file)
+
+        monkeypatch.setattr(build, "_bundle", counted)
+        server = Server(figure, port=0)
+        server.http.server_close()
+        assert sorted(built) == ["inventory.js", "mathterpiece.js"]
+        built.clear()
+        figure.write_text(FIGURE.replace("(canvas v s)", "(canvas other s)"))
+        server.check()
+        assert '"name":"other"' in server.html
+        assert sorted(built) == ["inventory.js", "mathterpiece.js"]
+
+    def test_the_page_is_the_page_of_build_with_the_reload_script(self, figure):
+        from mathterpiece.serve import RELOAD, Server
+
+        figure.write_text(f"; A dot & a <slider>, \u00e9.\n{FIGURE}")
+        server = Server(figure, port=0)
+        server.http.server_close()
+        assert server.html.count(RELOAD) == 1
+        page = (figure.parent / "build_dot" / "index.html").read_bytes()
+        assert server.html.replace(RELOAD, "").encode() == page
+        assert run("build", str(figure)) == 0
+        assert (figure.parent / "build_dot" / "index.html").read_bytes() == page
+
     def test_saving_an_imported_file_builds_again(self, tmp_path):
         from mathterpiece.serve import Server
 
