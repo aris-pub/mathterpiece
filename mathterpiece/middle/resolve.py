@@ -199,14 +199,18 @@ def resolve(
     library: Path = LIBRARY,
     hides: dict[tuple, Pos] | None = None,
     looked: Callable[[Path], None] | None = None,
+    built: dict[tuple, tuple] | None = None,
 ) -> Resolved:
     """Each name of the core forms of a source resolved, by Rule name-lookup. path is the source's
     file, next to which its imports are looked for first (Rule compiler-reads-files). hides has the
     names that a declaration takes by a string and that mean something else around it, each with the
     place of the form whose body declares it, or the name of its file, as its key, and the place of
     the declaration, which the prove step found. looked is called with each place where an import is
-    looked for, whether a file is there or not, before anything is read from it."""
+    looked for, whether a file is there or not, before anything is read from it. built has the kind
+    and the place of each motif and each variant whose name a string builds, which the prove step
+    found, by its name and its file."""
     r = _Resolver(library)
+    r.built = built or {}
     r.looked = looked
     r.hides = hides or {}
     out = r.file(forms, path)
@@ -516,7 +520,7 @@ class _Resolver:
         # Each declaration resolved so far, by the key of its name, for (like …) to copy.
         self.declared: dict[int, Form] = {}
         # The motif or variant of each shape declared with one, by the key of the shape's name.
-        self.instance_of: dict[int, int] = {}
+        self.instance_of: dict[int, int | str] = {}
         # The seeds (free variables of type rand-seed), the types declared as rand-seed, and
         # whether the file rand is imported, directly or not (Rule default-seed).
         self.seeds: set[int] = set()
@@ -536,6 +540,7 @@ class _Resolver:
         # formula whose string is not known before the fold step.
         self.built_names = False
         self.hides: dict[tuple, Pos] = {}
+        self.built: dict[tuple, tuple] = {}
         # The keys of the names that the scene declares, and whether its body is being resolved.
         self.in_scene: set[int] = set()
         self.before_scene: set[int] = set()
@@ -787,7 +792,8 @@ class _Resolver:
                     return self.built_kind(self.built_imports[key])
                 return self.decls[key].kind
             s = s.parent
-        return None
+        kind, pos = self.built.get((text, getattr(node, "pos", NOPOS).file), (None, None))
+        return kind if pos is not None and _before(pos, node.pos) else None
 
     def built_kind(self, name: str) -> str | None:
         """The kind of the declaration N of an imported file F, for a name F.N that F builds from a
@@ -1557,16 +1563,17 @@ class _Resolver:
                 rules=("named-arguments-once",),
             )
 
-    def motif_key(self, head: Node) -> int | None:
-        """The key of the motif or variant that the head of an instance names."""
+    def motif_key(self, head: Node) -> int | str | None:
+        """The key of the motif or variant that the head of an instance names, or its name when a
+        string builds it."""
         if isinstance(head, Ref):
             return head.decl
         if _head(head) == "type-union":
-            return next((t.decl for t in head.items[1:] if isinstance(t, Ref)), None)
-        return None
+            return next((k for t in head.items[1:] if (k := self.motif_key(t)) is not None), None)
+        return _text(head)
 
     def copies(
-        self, like: Form, scope: _Scope, head: str, motif: int | None, out: list, value
+        self, like: Form, scope: _Scope, head: str, motif: int | str | None, out: list, value
     ) -> list:
         """The items that (like M) copies into a form, by Rule like-copies: each item of the
         declaration of M, as written, whose head the form does not have. Names in the copied items

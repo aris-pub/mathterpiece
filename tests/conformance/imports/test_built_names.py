@@ -150,6 +150,19 @@ class TestATemplateWithABuiltNameInOneFile:
     def test_each_place_of_a_shape(self, item, read):
         assert live(f"{MOTIF} (scene s {item}) (real v {read})")["v"] == 3
 
+    def test_a_shape_in_the_let_that_holds_the_motif(self):
+        inside = MOTIF.removesuffix(")") + " (scene s (m a (u 1)) (m b (like a))))"
+        assert live(inside + " (real v b.c.r)")["v"] == 3
+
+
+@rule("form-template", "named-arguments-once")
+class TestTheArgumentsOfAShapeWithABuiltTemplate:
+    @pytest.mark.parametrize("items", ["(m a 3)", "(m a (u 1) (u 2))"])
+    def test_arguments_that_are_wrong(self, items):
+        with pytest.raises(CompileError) as e:
+            compile_source(f"{MOTIF} (scene s {items})")
+        because(e.value)
+
 
 @rule("mtpc-variable-entries", "scopes")
 class TestATemplateInALetThatReadsAContainer:

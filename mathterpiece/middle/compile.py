@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from mathterpiece.middle.lower import lower
-from mathterpiece.middle.prove import NameFound, prover
+from mathterpiece.middle.prove import NameFound, TemplatesFound, prover
 from mathterpiece.middle.reads import check_reads
 from mathterpiece.middle.resolve import of_files, resolve
 from mathterpiece.middle.rewrite import rewrite
@@ -25,11 +25,16 @@ def proved(
     """The names of the forms resolved, and the prover after it has checked them. resolve calls
     looked."""
     hides: dict = {}
+    built: dict = {}
     while True:
-        resolved = resolve(rewrite(forms, of_files(hides)), path=path, hides=hides, looked=looked)
+        core = rewrite(forms, of_files(hides))
+        resolved = resolve(core, path=path, hides=hides, looked=looked, built=built)
         number_places(resolved)
         try:
-            return resolved, prover(resolved, frozenset(hides))
+            return resolved, prover(resolved, frozenset(hides), frozenset(built))
+        except TemplatesFound as e:
+            # The shapes declared with them are resolved as those of any other motif.
+            built = built | e.kinds
         except NameFound as e:
             # The uses of the name after the declaration refer to it.
             hides = {**hides, (e.text, e.within): e.pos}

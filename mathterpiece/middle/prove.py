@@ -192,15 +192,27 @@ class NameFound(Exception):
         self.text, self.pos, self.within = text, pos, within or pos.file
 
 
-def prover(resolved: Resolved, hidden: frozenset = frozenset()) -> _Prover:
+class TemplatesFound(Exception):
+    """A shape is declared with a motif or a variant whose name a string builds in the same file.
+    The rewrite step cannot know what such a name stands for, so the names are resolved again.
+    kinds has the kind and the place of each such motif and variant, by its name and its file."""
+
+    def __init__(self, kinds: dict[tuple, tuple]):
+        super().__init__()
+        self.kinds = kinds
+
+
+def prover(
+    resolved: Resolved, hidden: frozenset = frozenset(), built: frozenset = frozenset()
+) -> _Prover:
     """The prover after it has checked the source, for the steps after it to read the types. hidden
-    has the names of NameFound that are resolved already."""
+    has the names of NameFound that are resolved already, and built those of TemplatesFound."""
     for forms in (*resolved.imported, resolved.forms):
         check_counts(forms, resolved.decls, ARITY)
     p = _Prover(resolved.decls)
     p.left_ids = {id(n) for n in resolved.left}
     p.through_scene = {id(n) for n in resolved.through_scene}
-    p.hidden = hidden
+    p.hidden, p.built = hidden, built
     stems = resolved.stems or ("",) * len(resolved.imported)
     imported = []
     for stem, forms in zip(stems, resolved.imported, strict=True):
@@ -209,19 +221,19 @@ def prover(resolved: Resolved, hidden: frozenset = frozenset()) -> _Prover:
         imported.append([])
         for f in forms:
             f = p.with_templates(f)
-            imported[-1].append(f)
             p.listener_places(f)
             p.item(f)
+            imported[-1].append(p.as_proved(f))
             p.no_free_variable(f, stem)
         p.file_names[stem] = p.name_scopes[0]
     p.name_scopes, p.scene_names = [{}], set()
     written = []
     for f in resolved.forms:
         f = p.with_templates(f)
-        written.append(f)
         p.top_level(f)
         p.listener_places(f)
         p.item(f)
+        written.append(p.as_proved(f))
     # The later steps read the same forms, since the types are kept by the ids of their parts.
     resolved.forms, resolved.imported = tuple(written), tuple(map(tuple, imported))
     p.finished = True
@@ -1059,6 +1071,11 @@ class _Prover:
         # The expression of each const variable that names an object, by the key of its name.
         self.const_objects: dict[int, Node] = {}
         self.hidden: frozenset = frozenset()
+        self.built: frozenset = frozenset()
+        # Whether the form being proved is one of the top level or of a let there, and the form
+        # that each item of such a let is proved as, by the id of the item.
+        self.at_top = True
+        self.proved_as: dict[int, tuple] = {}
         self.through_scene: set[int] = set()
         # The names of the top level when the scene starts, while its body is proved.
         self.before_scene: set | None = None
@@ -1554,6 +1571,25 @@ class _Prover:
     # Items of bodies.
 
     def item(self, node: Node) -> None:
+        if not self.at_top or _label(node) == "let":
+            self.item_here(node)
+            return
+        # An item of a let of the top level may name a motif that the items before it declare.
+        linked = self.with_templates(node)
+        self.proved_as[id(node)] = (node, linked)
+        self.at_top = False
+        try:
+            self.item_here(linked)
+        finally:
+            self.at_top = True
+
+    def as_proved(self, node: Node) -> Node:
+        """A form of the top level with each item of a let as it was proved."""
+        if _label(node) == "let":
+            return Form((*node.items[:2], *map(self.as_proved, node.items[2:])), node.pos)
+        return self.proved_as.get(id(node), (node, node))[1]
+
+    def item_here(self, node: Node) -> None:
         if self.has_no_name(node):
             self.unnamed.add(id(node))
         if self.declares_built_name(node):
@@ -1597,10 +1633,8 @@ class _Prover:
         if not isinstance(node, Form) or not node.items:
             return node
         items = tuple(map(self.with_templates, node.items))
-        name = items[1] if len(items) > 1 else None
-        left = isinstance(name, Name) and id(name) in self.left_ids
-        if left or isinstance(name, (Def, NoneLit)) or _label(name) == "name":
-            head = items[0]
+        if len(items) > 1:
+            head, name = items[:2]
             if _label(head) == "type-union":
                 parts = tuple(map(self.template_ref, head.items))
                 same = all(a is b for a, b in zip(parts, head.items, strict=True))
@@ -1608,12 +1642,9 @@ class _Prover:
             else:
                 built = self.template_ref(head)
             if built is not head:
-                if left:
-                    text = name.parts[0]
-                    name = Def(text, self.new_key(text, "instance", name.pos), name.pos)
-                elif isinstance(name, Def):
+                if isinstance(name, Def):
                     self.decls[name.decl].kind = "instance"
-                items = (built, name, *items[2:])
+                items = (built, *items[1:])
         same = all(a is b for a, b in zip(items, node.items, strict=True))
         return node if same else Form(items, node.pos)
 
@@ -1623,8 +1654,20 @@ class _Prover:
             return node
         for k in self.keys_named(node.parts[0]):
             if _label(self.templates.get(k)) in ("motif", "variant"):
+                if "." not in node.parts[0] and (node.parts[0], node.pos.file) not in self.built:
+                    raise TemplatesFound(self.templates_built())
                 return Ref(node.parts[0], k, node.pos)
         return node
+
+    def templates_built(self) -> dict[tuple, tuple]:
+        """The kind and the place of each motif and each variant of the file whose name a string
+        builds, by its name and its file."""
+        return {
+            (text, self.decls[k].pos.file): (_label(self.templates[k]), self.decls[k].pos)
+            for text, entries in self.name_scopes[0].items()
+            for k, _, _ in entries
+            if k < 0 and _label(self.templates.get(k)) in ("motif", "variant")
+        }
 
     def left_template(self, node: Node) -> bool:
         """A declaration whose head is a motif, a variant or a type whose name is built from
