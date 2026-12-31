@@ -1,0 +1,18 @@
+; A canvas that the page scales with CSS (mtp-ut4k). At 300 pixels wide, each canvas has 10 pixels a
+; unit. All is black, so that a test can count how much of the screen is drawn.
+(scene s
+  (circle dot (pos [-6 0]) (r 0.5) (fill #'black'))
+  (text t 'Hxg' (pos [-10 2]) (fill #'black'))
+  (circle above (pos (top t 0.5)) (r 0.1) (fill #'black'))
+  (group tag (fixed-size true) (shift [6 3]) (circle disk (r 10) (fill #'black')))
+  (line arrow (from [-10 -5]) (to [10 -5]) (stroke #'black') (stroke-width 2) (head-end 'dart'))
+  (line bar (from [-10 0]) (to [10 0]) (stroke #'black') (stroke-width 8))
+  (line dashes (from [-10 0]) (to [10 0]) (stroke #'black') (stroke-width 8) (dash {50 1000}))
+  (line headed (from [-10 0]) (to [10 0]) (stroke #'black') (stroke-width 8) (head-end 'dart')))
+(canvas v (pan true) (zoom 1 4) (x -15) (y -7.5) (width 30) (height 15) dot t above tag arrow
+  (on-drag dot dot.pos)
+  (on-click disk (as p) (move disk.pos (to p) (duration 0))))
+(canvas bars (x -15) (y -7.5) (width 30) (height 15) bar)
+(canvas dashed (x -15) (y -7.5) (width 30) (height 15) dashes)
+(canvas heads (x -15) (y -7.5) (width 30) (height 15) headed)
+(canvas tags (x -15) (y -7.5) (width 30) (height 15) tag)

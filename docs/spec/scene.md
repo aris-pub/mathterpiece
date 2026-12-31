@@ -12,11 +12,14 @@ This rule exists so that every position, length and angle in a world model has o
 In the coordinates of the scene, x grows to the right and y grows up. An angle is in degrees,
 counterclockwise from the direction in which x grows. A stroke width, the lengths of a dash, the
 length of the head at an end of a line and the size of a font are in screen pixels, so they keep
-their size on screen whatever a canvas shows. Every other length is in the units of the scene.
+their size on screen whatever a canvas shows. A screen pixel is a CSS pixel of the page before the
+transforms and the zoom that the page puts on the canvas, so a page that scales a canvas scales
+everything in it. Every other length is in the units of the scene.
 ```
 
 So `(polar 1 90)` is the point `[0 1]`, straight up, and a stroke of width 2 is 2 pixels wide on
-the screen in every canvas, however far the reader zooms in.
+the screen in every canvas, however far the reader zooms in. In a canvas that the page scales with
+`transform: scale(2)`, that stroke is 4 CSS pixels wide on the screen.
 
 ## The scene and its members
 
