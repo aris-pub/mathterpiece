@@ -111,8 +111,9 @@ interface Ctx {
 type Compiled = (ctx: Ctx) => unknown;
 
 /** A variable or an attribute: its value, as written or as last computed, and how it gets it. */
-interface Slot {
+export interface Slot {
   id: number;
+  attr: string | null;
   key: string;
   type: Type;
   // Computed once more after each change of what it reads, or held until a write.
@@ -122,8 +123,9 @@ interface Slot {
   value: unknown;
   fn: Compiled | null;
   ctx: Ctx;
-  // Whether a bound value is computed and not forgotten since.
+  // Whether a bound value is computed and not forgotten since, and what it was computed from.
   cached: boolean;
+  reads: Slot[];
 }
 /** A function value: its arguments, and the frames of the expression calling it. */
 export type FnValue = (args: unknown[], frame: Place) => unknown;
@@ -255,6 +257,22 @@ interface Known<T> {
   reads: Slot[];
 }
 
+/** The scene as the stand-ins of a canvas see it (docs/spec/lifecycle.md, rule stand-in-values): some
+ * containers hold another value, and so do those that depend on them. The values worked out from it are
+ * kept here, so the scene and what it keeps stay as they are. */
+export interface Supposed {
+  /** The containers whose value may be another one. */
+  changed: Set<Slot>;
+  /** The value of a container, given the one that it would have otherwise. */
+  held(s: Slot, value: unknown): unknown;
+  /** The last value of a container that counts with it, or undefined. */
+  last(s: Slot): unknown;
+  /** Whether an entry counts as existing though it has stopped existing. */
+  alive(id: number): boolean;
+  values: Map<Slot, unknown>;
+  kept: Map<unknown, Map<unknown, Known<unknown>>>;
+}
+
 export class Runtime {
   readonly doc: Doc;
   readonly objects: Obj[];
@@ -288,6 +306,8 @@ export class Runtime {
   private axis: "x" | "y" | null = null;
   // For each object, the exists slots of it and of the entries around it.
   private existsChain: Slot[][] = [];
+  /** What the scene is supposed to hold while a canvas draws a stand-in, or null. */
+  supposed: Supposed | null = null;
   // The containers read by what is being computed now, if anything is (rule dependencies).
   private reading: Slot[] | null = null;
   // Each transform between two places, each set of bounds, and each row's and column's places,
@@ -387,6 +407,15 @@ export class Runtime {
   /** What is kept under k in kept, or made now, with its reads counted either way. */
   private keep<K, T>(kept: Map<K, Known<T>>, k: K, make: () => T): T {
     let known = kept.get(k);
+    const w = this.supposed;
+    if (w) {
+      const usual = known;
+      let own = w.kept.get(kept);
+      if (!own) w.kept.set(kept, (own = new Map()));
+      kept = own as Map<K, Known<T>>;
+      known = kept.get(k);
+      if (!known && usual && !usual.reads.some((s) => w.changed.has(s) || w.alive(s.id))) known = usual;
+    }
     if (known === undefined) {
       const outer = this.reading;
       const reads: Slot[] = [];
@@ -453,6 +482,7 @@ export class Runtime {
     const e = p.bound ?? p["free-from"] ?? p["const-from"];
     const s: Slot = {
       id,
+      attr,
       key: k,
       type: p.type,
       bound: p.bound !== undefined,
@@ -461,6 +491,7 @@ export class Runtime {
       fn: e ? this.compileFor(p.type, e) : null,
       ctx: { locals: {}, frame: this.placeOf(id, attr) },
       cached: false,
+      reads: [],
     };
     this.slots[id]!.set(attr, s);
     this.byKey.set(k, s);
@@ -476,6 +507,7 @@ export class Runtime {
 
   /** Whether an entry exists now: not while its exists, or that of an entry around it, is false. */
   exists(id: number): boolean {
+    if (this.supposed?.alive(id)) return true;
     for (const s of this.existsChain[id]!) if (!this.get(s)) return false;
     return true;
   }
@@ -556,6 +588,7 @@ export class Runtime {
 
   private get(s: Slot): unknown {
     this.reading?.push(s);
+    if (this.supposed) return this.getSupposed(this.supposed, s);
     if (!s.bound) return s.fn === null ? s.value : this.started(s);
     if (s.cached) return s.value;
     this.evaluations++;
@@ -568,8 +601,75 @@ export class Runtime {
       this.reading = outer;
     }
     for (const r of reads) this.follow(r.key, s.key);
+    s.reads = reads;
     s.cached = true;
     return s.value;
+  }
+
+  private getSupposed(w: Supposed, s: Slot): unknown {
+    if (w.values.has(s)) return w.values.get(s);
+    const usual = () => this.supposing(null, () => this.get(s));
+    // Whether a shape exists follows the scene alone.
+    if (s.attr === "exists") return usual();
+    const last = w.last(s);
+    const changed = w.changed.has(s);
+    if (!changed && last !== undefined) return last;
+    if (!changed && (!s.bound || s.cached)) return usual();
+    const v = w.held(s, s.bound ? s.fn!(s.ctx) : last !== undefined ? last : usual());
+    w.values.set(s, v);
+    return v;
+  }
+
+  /** Runs work with the scene supposed to hold other values, or with none for null. */
+  supposing<T>(w: Supposed | null, work: () => T): T {
+    const was = this.supposed;
+    this.supposed = w;
+    try {
+      return work();
+    } finally {
+      this.supposed = was;
+    }
+  }
+
+  /** Some containers, given by their keys, and each one that depends on them (rule dependencies),
+   * without whether an entry exists. */
+  following(keys: Iterable<string>): Set<Slot> {
+    const found = new Set<Slot>();
+    const add = (k: string): void => {
+      const s = this.byKey.get(k);
+      if (!s || s.attr === "exists" || found.has(s)) return;
+      found.add(s);
+      this.dependents.get(k)?.forEach(add);
+    };
+    for (const k of keys) add(k);
+    return found;
+  }
+
+  /** The containers of an entry that are among some. */
+  among(id: number, slots: Set<Slot>): Slot[] {
+    return [...this.slots[id]!.values()].filter((s) => slots.has(s));
+  }
+
+  /** The values that some containers were last computed from, at any depth. */
+  sources(slots: Slot[], found = new Map<Slot, unknown>()): Map<Slot, unknown> {
+    for (const s of slots) {
+      this.get(s);
+      for (const r of s.reads) {
+        if (found.has(r) || r.attr === "exists") continue;
+        found.set(r, this.get(r));
+        if (r.bound) this.sources([r], found);
+      }
+    }
+    return found;
+  }
+
+  /** Whether the frame of an entry, or its place in a row or a column, follows some containers. */
+  framedBy(id: number, slots: Set<Slot>): boolean {
+    if (this.among(id, slots).some((s) => FRAME.has(s.attr!) || (this.objects[id]!.kind === "motif" && (s.attr === "x" || s.attr === "y")))) return true;
+    const row = this.parent(id);
+    if (row === null || !this.isRow(row)) return false;
+    this.placesIn(row);
+    return this.places.get(row)?.reads.some((s) => slots.has(s)) ?? false;
   }
 
   /** The entry that holds an object: a group, a shape declared with a motif, the scene, a formula, a
