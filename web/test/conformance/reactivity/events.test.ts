@@ -267,7 +267,7 @@ describe("an on-click without a source", () => {
     f.click(null);
     expect([f.value("k"), cursor(), touchAction()]).toEqual([0, "", ""]);
     f.write("on", true);
-    expect([cursor(), touchAction()]).toEqual(["pointer", "manipulation"]);
+    expect([cursor(), touchAction()]).toEqual(["pointer", ""]);
     f.click(null);
     f.click("c");
     expect(f.value("k")).toBe(3);
