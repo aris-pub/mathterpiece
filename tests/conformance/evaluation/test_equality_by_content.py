@@ -117,3 +117,46 @@ class TestEqualityByContent:
     def test_functions_are_equal_when_they_are_the_same_object(self, src, result):
         funcs = "(func[real] g ((real x)) x) (func[real] h ((real x)) x) "
         assert value(funcs + src, "v") is result
+
+    COLORS = (
+        "(string|color a const@'#ff0000ff') (string|color b const@#'red') "
+        "(list[string|color] xs const@{'#ff0000ff' #'red' 'red' #'#f00'}) "
+    )
+
+    @pytest.mark.parametrize(
+        "src, result",
+        [
+            ("(bool v (= a b))", False),
+            ("(bool v (!= a b))", True),
+            ("(bool v (= a '#ff0000ff'))", True),
+            ("(bool v (= b #'#f00'))", True),
+            ("(bool v (= (as string|color '#ff0000ff') (as string|color #'red')))", False),
+            ("(bool v (= (as list[string|color] {a}) (as list[string|color] {b})))", False),
+            ("(bool v (let ((c a) (d b)) (= c d)))", False),
+            ("(int v (if (= a b) 1 2))", 2),
+            ("(bool v (has? (as list[string|color] {a}) b))", False),
+            ("(bool v (has? (as list[string|color] {b}) a))", False),
+            ("(bool v (= xs[0] xs[1]))", False),
+            ("(int|none v (index xs b))", 1),
+            ("(int|none v (index xs 'red'))", 2),
+            ("(int v (. (distinct xs) 'length'))", 3),
+            ("(int v (count xs (fn x (= x b))))", 2),
+            ("(int v (. (where xs (fn x (!= x b))) 'length'))", 2),
+            ("(func f ((string|color c) (string|color d)) (= c d)) (bool v (f a b))", False),
+            # A call with a string and a call with the color of that text are two calls.
+            ("(func f ((string|color c)) (= c a)) (list[bool] v {(f a) (f b)})", [True, False]),
+        ],
+    )
+    def test_a_string_never_equals_a_color(self, src, result):
+        assert value(self.COLORS + src, "v") == result
+
+    @pytest.mark.parametrize("color", ["(tint #'red' 0)", "(mix #'red' #'blue' 0)", "(rgb 1 0 0)"])
+    def test_a_computed_color_equals_a_color_and_no_string(self, color):
+        assert value(self.COLORS + f"(bool v (= {color} b))", "v") is True
+        assert value(self.COLORS + f"(bool v (= {color} a))", "v") is False
+
+    def test_the_light_value_of_a_color_is_a_color(self):
+        src = "(string|color a const@(light-dark #'red' #'red')) (string|color b const@#'red') "
+        assert value(src + "(bool v (= a b))", "v") is True
+        src = "(color c const@(light-dark (light-dark #'red' #'blue') #'red')) "
+        assert value(src + "(bool v (= (as string|color c) (as string|color #'red')))", "v") is True

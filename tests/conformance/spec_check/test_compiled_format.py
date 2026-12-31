@@ -42,6 +42,7 @@ class TestValues:
             ("(int|string|none v 'a')", [1, "a"]),
             ("(int|string|none v none)", None),
             ("(list[int|string] v {3 'a'})", [[0, 3], [1, "a"]]),
+            ("(list[string|color] v {'#ff0000ff' #'red'})", [[1, "#ff0000ff"], [0, [1, 0, 0, 1]]]),
         ],
     )
     def test_a_value(self, declared, value):

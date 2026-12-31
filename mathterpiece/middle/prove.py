@@ -585,22 +585,19 @@ def _is_function_value(v) -> bool:
     return not isinstance(v, (bool, int, float, Fraction, complex, str, list, dict))
 
 
-def _kind_of_value(v, colors: bool) -> Type:
-    """The type of a primitive, without conditions. A text is a color only with colors, since the
-    compiler holds a string and a color in the same way."""
+def _kind_of_value(v) -> Type:
+    """The type of a primitive, without conditions."""
     if isinstance(v, bool):
         return BOOL
     if isinstance(v, str):
-        return COLOR if colors and holds_color(v) else STRING
+        return COLOR if holds_color(v) else STRING
     if isinstance(v, list):
         return ListT(REAL)
     return COMPLEX if isinstance(v, complex) else POINT if isinstance(v, tuple) else REAL
 
 
-def _value_in(v, w: Type, colors: bool) -> bool | None:
-    """Whether a known value is in a type that is not a union, None when the value does not tell.
-    colors is whether the value may be a color as well as a string, which the runtime tells apart by
-    the text."""
+def _value_in(v, w: Type) -> bool | None:
+    """Whether a known value is in a type that is not a union, None when the value does not tell."""
     b = _strip(w)
     number = isinstance(v, (int, float, Fraction)) and not isinstance(v, bool)
     if b == NONE or v is None:
@@ -609,9 +606,7 @@ def _value_in(v, w: Type, colors: bool) -> bool | None:
     if _interfaces_of(b) and (plain or isinstance(v, tuple) and v[:1] != ("movement",)):
         if b.kind != "interface":
             return False
-        kinds = {_kind_of_value(v, True), _kind_of_value(v, colors)}
-        held = {all(HOLDS[0](t, k) for k in _interfaces_of(b)) for t in kinds}
-        return held.pop() if len(held) == 1 or colors else None
+        return all(HOLDS[0](_kind_of_value(v), k) for k in _interfaces_of(b))
     if b == BOOL or isinstance(v, bool):
         base = b == BOOL and isinstance(v, bool)
     elif isinstance(b, ListT) or isinstance(v, list):
@@ -620,13 +615,12 @@ def _value_in(v, w: Type, colors: bool) -> bool | None:
         whole = w if isinstance(w, ListT) else b
         if whole.length is not None and len(v) != whole.length:
             return False
-        items = [_value_decides(x, whole.item, colors) for x in v]
+        items = [_value_decides(x, whole.item) for x in v]
         base = False if False in items else None if None in items else True
     elif _number(b) is not None and number:
         base = v == int(v) if _number(b) == 0 else True
     elif b in (STRING, COLOR) and isinstance(v, str):
-        is_color = holds_color(v)
-        base = (b == COLOR) == is_color if colors else True
+        base = (b == COLOR) == holds_color(v)
     elif isinstance(b, FuncT):
         return b.params is None or None if _is_function_value(v) else False
     elif isinstance(v, tuple) and v[:1] == ("movement",):
@@ -647,16 +641,14 @@ def _value_in(v, w: Type, colors: bool) -> bool | None:
     return base
 
 
-def _value_decides(v, wanted: Type, colors: bool) -> bool | None:
-    found = [_value_in(v, w, colors) for w in _members(wanted)]
+def _value_decides(v, wanted: Type) -> bool | None:
+    found = [_value_in(v, w) for w in _members(wanted)]
     return True if True in found else None if None in found else False
 
 
-def _value_is(v, t: Type, wanted: Type) -> bool | None:
-    """(is X T) for a known value v of type t, None when it is worked out while drawing (Rule
-    membership)."""
-    kinds = [_strip(m) for m in _members(t)]
-    return _value_decides(v, wanted, STRING in kinds and COLOR in kinds)
+def _value_is(v, wanted: Type) -> bool | None:
+    """(is X T) for a known value v, None when it is worked out while drawing (Rule membership)."""
+    return _value_decides(v, wanted)
 
 
 def _shown(v) -> str:
@@ -6071,7 +6063,7 @@ class _Prover:
             return True
         if inside is None:
             return False
-        told = None if v is NOT_KNOWN else _value_is(v, t, wanted)
+        told = None if v is NOT_KNOWN else _value_is(v, wanted)
         return NOT_KNOWN if told is None else told
 
     def built_in_is(self, f: Form, wanted: Type) -> bool:
@@ -6095,7 +6087,7 @@ class _Prover:
         t, wanted = self.type_of_node(node.items[1]), self.type_(node.items[2])
         if t == UNKNOWN or wanted == UNKNOWN:
             return None
-        return _value_is(v, t, wanted)
+        return _value_is(v, wanted)
 
     def none_test(self, test: Node) -> tuple[int, bool] | None:
         """For a test of whether a name is none, the key of the name, and whether the test holds
@@ -6493,7 +6485,7 @@ class _Prover:
             ):
                 return True
             known = value is not None and value is not NOT_KNOWN
-            return known and _value_is(value, actual, target) is True
+            return known and _value_is(value, target) is True
         if isinstance(target, ListT) and isinstance(without_none(actual), ListT):
             have_list = without_none(actual)
             if target.length is not None:

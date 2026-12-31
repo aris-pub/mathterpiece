@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from fractions import Fraction
 
 from mathterpiece import types as old
+from mathterpiece.colors import Color
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
@@ -957,7 +958,7 @@ class _Lowerer:
         inside, outside = _split(t, wanted, e.value if e.known else None)
         if outside is None or inside is None:
             return _lit(old.BOOL, outside is None)
-        told = _value_is(e.value, t, wanted) if e.known else None
+        told = _value_is(e.value, wanted) if e.known else None
         if told is not None:
             return _lit(old.BOOL, told)
         tests = _tests(t, wanted, outside)
@@ -4093,7 +4094,7 @@ def _default_value(t: new.Type):
         new.COMPLEX: 0j,
         new.BOOL: False,
         new.STRING: "",
-        new.COLOR: "#000000ff",
+        new.COLOR: Color("#000000ff"),
         new.POINT: (0.0, 0.0),
     }.get(core, _default_list(base) if isinstance(base, new.ListT) else None)
 
