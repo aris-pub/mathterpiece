@@ -46,8 +46,8 @@ describe("rule point-writes: an on-show", () => {
   it("moves the stand-in from the position of a shape outside its group", () => {
     const f = figure(
       "(bool on false) (scene s (circle z) (group g (shift [5 0]) (circle c (x 0))))" +
-        " (canvas v z (when on c) (on-show c (at-once (move c.pos (from z.pos) (duration 1))" +
-        " (move c.drawn (from 0) (duration 1)) (move c.opacity (from 0) (duration 1)))))",
+        " (canvas v z (when on c) (on-show c (at-once (move c.pos (from z.pos) (to c.pos) (duration 1))" +
+        " (move c.drawn (from 0) (to c.drawn) (duration 1)) (move c.opacity (from 0) (to c.opacity) (duration 1)))))",
       "mtp-canvas v",
     );
     const view = el("mtp-canvas") as MtpCanvas;

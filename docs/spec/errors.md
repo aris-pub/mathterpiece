@@ -108,6 +108,7 @@ no message in this spec yet.
 | {numref}`sugar-rewrites` | rewrite | a point `[…]` holds other than two items | "a point is two numbers, [x y]" |
 | {numref}`sugar-rewrites` | rewrite | a `when` has other than two arguments | |
 | {numref}`sugar-rewrites` | rewrite | a `jump` has other than two arguments | |
+| {numref}`sugar-rewrites` | rewrite | a `(move …)` has a `from` and no `to` | "a move with a from takes a to as well" |
 | {numref}`sugar-rewrites` | rewrite | an item of a `palette` is not `(M C)` | "a palette's member is (name color)" |
 | {numref}`sugar-rewrites` | rewrite | the `F` of a `parametric` is not a `curve`, or its `XS` is not a list of reals | |
 | {numref}`sugar-rewrites` | rewrite | the `P` of `(pos P)` holds a call of `rand`, `rand-int`, `choice` or `shuffled` | |

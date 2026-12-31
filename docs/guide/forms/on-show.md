@@ -18,7 +18,7 @@ Play a movement when a canvas starts to draw a shape, and when it stops: a shape
     (width 2.4) (height 2.4)
   (when on c)
   (on-show c (at-once (jump c.drawn 1)
-    (move c.opacity (from 0) (duration 0.4))))
+    (move c.opacity (from 0) (to 1) (duration 0.4))))
   (on-hide c (in-order
     (move c.opacity (to 0) (duration 0.4))
     (jump c.drawn 0))))
@@ -46,7 +46,7 @@ MOVEMENT: The movement. It sets both `drawn` and `opacity` of the shape, and may
     (width 2.2) (height 2.2)
   (when on p)
   (on-show p (at-once (jump p.opacity 1)
-    (move p.drawn (from 0) (duration 1.5))))
+    (move p.drawn (from 0) (to 1) (duration 1.5))))
   (on-hide p (in-order
     (move p.drawn (to 0) (duration 0.8))
     (jump p.opacity 0))))
@@ -59,8 +59,8 @@ MOVEMENT: The movement. It sets both `drawn` and `opacity` of the shape, and may
 (animation enter ((shape q))
   (at-once (defaults (duration 0.5))
     (jump q.drawn 1)
-    (move q.opacity (from 0))
-    (move q.shift-x (from 2))))
+    (move q.opacity (from 0) (to 1))
+    (move q.shift-x (from 2) (to 0))))
 (animation leave ((shape q))
   (at-once (defaults (duration 0.5))
     (jump q.drawn 0)

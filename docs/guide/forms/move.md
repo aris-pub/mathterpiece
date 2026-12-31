@@ -33,7 +33,7 @@ Changes a value over time, from the one that it has to another. `jump` changes i
 |---|---|
 | `TARGET` | What changes: a variable, or an attribute such as `c.x`, `c.pos` or `g.r`. |
 | `from` | The value at the start. Left out, the value that the target has. |
-| `to` | The value at the end. Left out, the value that the target has. |
+| `to` | The value at the end. A `move` with a `from` needs it. |
 | `duration` | How long it takes, in seconds. |
 | `ease` | How the speed changes on the way: a function from 0 to 1, such as `cubic-in-out` of {doc}`eases`. |
 | `path` | The way between the two values: a function of both and of the time from 0 to 1. |

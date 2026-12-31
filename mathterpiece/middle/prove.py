@@ -38,6 +38,7 @@ from mathterpiece.middle.resolve import (
     Def,
     Ref,
     Resolved,
+    _let_foreach_items,
     _merged,
     is_name,
 )
@@ -3280,10 +3281,24 @@ class _Prover:
         readout-signature)."""
         named = _merged(kind)["named"]
         body = LISTENER_HEADS | ({"let", "foreach"} if kind == "display" else set())
-        if not any(
-            not (isinstance(x, Form) and (_label(x) in named or _label(x) in body))
+        values = [
+            x
             for x in node.items[2:]
-        ):
+            if not (isinstance(x, Form) and (_label(x) in named or _label(x) in body))
+        ]
+        for k, x in enumerate(node.items[2:]):
+            if _label(x) != "foreach":
+                continue
+            # The first argument is the value or the formula. A foreach after it holds listeners,
+            # and in a display it may also hold formulas.
+            held = _let_foreach_items((x,)) if kind == "readout" else ()
+            if k == 0 and values or any(_label(y) not in LISTENER_HEADS for y in held):
+                self.fail(
+                    "a foreach is written only in a body, where it is replaced by its items",
+                    x,
+                    rules=("body-let-foreach",),
+                )
+        if not values:
             if kind == "display":
                 self.fail("a display takes its formula", node, rules=("display-signature",))
             self.fail("a readout takes its value, a string", node, rules=("readout-signature",))

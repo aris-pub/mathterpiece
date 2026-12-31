@@ -383,7 +383,7 @@ Every listener is written inside the body of the view it acts in, after the view
   (on-hide orbit (fade-out orbit))
   (on-show name (animation (at-once (move name.drawn (to 1) (duration 0))
                                     (move name.opacity (to 1) (duration 1))
-                                    (move name.y (from -6) (duration 1))))))
+                                    (move name.y (from -6) (to name.y) (duration 1))))))
 (toggle show-orbit show)
 (toggle show-name named)
 ```

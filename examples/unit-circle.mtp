@@ -128,7 +128,7 @@
 (animation appear ((shape s))
   doc@'s fades in.'
   (at-once (move s.drawn (to 1) (duration 0))
-    (move s.opacity (from 0) (duration 0.4) (ease cubic-in-out))))
+    (move s.opacity (from 0) (to s.opacity) (duration 0.4) (ease cubic-in-out))))
 (animation vanish ((shape s))
   doc@'s fades out.'
   (in-order (move s.opacity (to 0) (duration 0.4) (ease cubic-in-out))

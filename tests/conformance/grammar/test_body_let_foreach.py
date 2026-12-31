@@ -188,6 +188,13 @@ class TestBodyLetForeach:
             "(real v (+ 1 (foreach i 2 i)))",
             "(scene s (circle c (r (foreach i 2 i))))",
             "(real k 0) (button b (move k (to (foreach i 2 i)) (duration 1)))",
+            "(readout r (foreach i 2 'a'))",
+            "(readout r (foreach i 1 'a'))",
+            "(readout r (foreach i 2))",
+            "(real k 1) (formula f $'x')"
+            " (display d (foreach i 1 (on-live (move k (to i) (duration 1)))) f)",
+            "(real k 1) (readout r (foreach i 1 (on-live (move k (to i) (duration 1)))) 'a')",
+            "(readout r 'a' (foreach i 1 'b'))",
         ],
     )
     def test_a_foreach_where_an_expression_is_expected_is_an_error(self, src):
@@ -206,6 +213,7 @@ class TestBodyLetForeach:
             " (canvas v s (on-click c (move c.r (to 2) (duration 0)) (foreach i {0} (>= c.r i))))",
             "(real k 1 (foreach i {0} (>= i)))",
             "(type t real (foreach i {0} (>= i))) (t k 1)",
+            "(real k 1) (readout r 'a' (foreach i 1 (on-live (move k (to i) (duration 1)))))",
         ],
     )
     def test_a_foreach_in_a_body_that_holds_expressions(self, src):

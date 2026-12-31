@@ -156,9 +156,9 @@ class TestShowAndHideMovements:
         "source, movement",
         [
             ("d", fade("d.p", "d.u")),
-            ("d", fade("d", more="(move d.p.x (from 0) (duration 1))")),
+            ("d", fade("d", more="(move d.p.x (from 0) (to d.p.x) (duration 1))")),
             ("g", fade("d", "a")),
-            ("g", fade("g", more="(move d.x (from 0) (duration 1))")),
+            ("g", fade("g", more="(move d.x (from 0) (to d.x) (duration 1))")),
         ],
     )
     def test_the_shapes_that_a_motif_holds(self, source, movement):

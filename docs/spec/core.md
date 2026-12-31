@@ -85,7 +85,7 @@ any number of such texts.
 | `(collect ((X I XS)) ARGS… BODY)` | `(collect I (range 0 XS.length) ARGS… (let ((X XS[I])) BODY))`, where the `TEST` of a `(where TEST)` in `ARGS…` is read as `(let ((X XS[I])) TEST)` | X and I are names |
 | `(collect (B1 B2 MORE…) ARGS… BODY)` | `(flattened (collect (B1) (collect (B2 MORE…) ARGS… BODY)))` | B1, B2 and each of MORE… is `(X XS)` or `(X I XS)` |
 | `(jump V X)` | `(move V (to X) (duration 0))` | Exactly two arguments |
-| `(move V (from F) ARGS…)` | `(in-order (jump V F) (move V ARGS…))` | A `(move …)` has no `from` of its own: it starts from the current value of `V` |
+| `(move V (from F) ARGS…)` | `(in-order (jump V F) (move V ARGS…))` | `ARGS…` holds a `to`. A `(move …)` has no `from` of its own: it starts from the current value of `V` |
 | `(palette N (M C)…)` | `(record N (color M C)…)` | Each item is `(M C)` |
 | `(parametric N XS F ARGS…)` | `(polyline N (points (map XS F)) ARGS…)`: the polyline through the points of the curve `F` at the values of `XS`, in order | `F` is a `curve` ({numref}`the-types`), and `XS` a list of reals |
 | `(pos [X Y])`, `(pos free@[X Y])`, `(pos const@[X Y])` | `(x X) (y Y)`, `(x free@X) (y free@Y)`, `(x const@X) (y const@Y)` | |

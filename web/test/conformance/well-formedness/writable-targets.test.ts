@@ -185,7 +185,7 @@ describe("rule writable-targets: an on-show that moves the x of an end of a line
     const source =
       "(bool on false) (scene s (line|none ln (from [0 0]) (to [1 1])) (exists-when ln on))" +
       " (canvas v s (on-show ln (at-once (move ln.drawn (to 1) (duration 0)) (move ln.opacity (to 1) (duration 0))" +
-      " (move ln.from.x (from 2) (duration 1)))))";
+      " (move ln.from.x (from 2) (to 0) (duration 1)))))";
     const model = page(`<mtp-canvas model="m" name="v"></mtp-canvas>`, compile(source));
     const rt = runtimeOf(model)!;
     const canvas = document.querySelector("mtp-canvas") as MtpCanvas;
