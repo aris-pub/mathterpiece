@@ -1261,6 +1261,7 @@ class _Lowerer:
                 [_param_key(p) for p in node.items[2].items],
                 body_node,
             )
+            self.evaluator.defaults[name.decl] = self.defaults_here(node.items[2].items)
         self.evaluator.captured[name.decl] = dict(self.values)
         fid = len(self.model.functions)
         self.fids[name.decl] = fid
@@ -3293,6 +3294,21 @@ class _Lowerer:
             except NotKnown:
                 pass
         return self.expr(node, env)
+
+    def defaults_here(self, params: tuple) -> dict:
+        """The default of each parameter of a function of a copy of a foreach, each worked out with
+        the values of the names of that copy."""
+        out = {
+            _param_key(p): (
+                "value",
+                _default_value(self.prover.types.get(_param_key(p), new.UNKNOWN)),
+            )
+            for p in params
+        }
+        for key, d in _param_defaults(params).items():
+            v = self.known_or_not(d)
+            out[key] = d if v is NOT_KNOWN else ("value", new.held(v, self.prover.types[key]))
+        return out
 
     def defaults_of(self, key: int, f: FuncDef, given: int) -> list[Expr]:
         """The default of each parameter that a call with given arguments leaves out, since a call

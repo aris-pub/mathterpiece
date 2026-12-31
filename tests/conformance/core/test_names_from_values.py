@@ -1,6 +1,16 @@
 """Conformance tests of the rule names-from-values (docs/spec/core.md)."""
 
-from ._shared import accepted, compile_error, mtpc, obj, pytest, rejected, rule, same_meaning
+from ._shared import (
+    accepted,
+    compile_error,
+    mtpc,
+    obj,
+    pytest,
+    rejected,
+    rule,
+    same_meaning,
+    value,
+)
 
 # The example of the rule: each circle has half the radius of the one before it.
 HALVES = (
@@ -415,3 +425,22 @@ class TestABuiltNameInAUseOfAnAnimation:
             " (scene s (foreach k 3 (circle @'d-{k}' (x k))))"
             " (button b (at-once (foreach k 3 (up @'e-{k}'))))"
         )
+
+
+@rule("names-from-values")
+class TestAFunctionWithABuiltName:
+    """A call may leave out the last arguments (Rule parameters), as with a name that is written."""
+
+    @pytest.mark.parametrize(
+        ("params", "call", "expected"),
+        [
+            ("((real a) (real b 5))", "(f1 1 2)", 3),
+            ("((real a) (real b 5))", "(f1 1)", 6),
+            ("((real a) (real b))", "(f1 1)", 1),
+            ("((real a 7) (real b 5))", "(f1)", 12),
+            ("((real a) (real b (+ i 3)))", "(f1 1)", 5),
+        ],
+    )
+    def test_a_call_that_leaves_out_arguments(self, params, call, expected):
+        src = f"(let ((i 1)) (func @'f{{i}}' {params} (+ a b))) (real v {call})"
+        assert value(src, "v") == expected
