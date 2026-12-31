@@ -10,10 +10,9 @@
 ; in-order: the velocities are all pushed, then the bodies move, and after the last step the
 ; trails take the new positions.
 ;
-; The run is a button, not a play: a play's move may not read what it moves, since a play's step
-; is read from the scene, and each step here works out the next values
-; from the ones before. A button may. So stop is a second button, which writes the velocities as
-; they are: its writes take them over and cancel the run.
+; The run is a button, not a play: the bar of a play stands for one round, which is only a few
+; steps here. So stop is a second button, which writes the velocities as they are: its writes take
+; them over and cancel the run.
 
 (import house paper ink red green yellow)
 (import eases cubic-in-out)
