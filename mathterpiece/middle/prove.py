@@ -2019,6 +2019,9 @@ class _Prover:
             self.object(node, head.parts[0])
             return
         typed = self.is_type_node(head) or self.is_interface(head)
+        if _label(head) == "type-union" and self.has_no_name(node):
+            self.type_(head)
+            self.fail("a variable takes a name", node, rules=("variables",))
         if len(node.items) >= 2 and isinstance(node.items[1], Def) and typed:
             self.variable(node)
             return

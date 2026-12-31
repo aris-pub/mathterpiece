@@ -1454,7 +1454,10 @@ class _Resolver:
             return self.instance(
                 node, scope, self.kind_of(shape, scope), head_node=self.type_(first, scope)
             )
-        if len(node.items) < 2 or isinstance(node.items[1], NoneLit):
+        named = len(node.items) > 1 and not isinstance(node.items[1], NoneLit)
+        # The prove step finds whether M of M|none is a motif, when a string builds the name M.
+        found_later = len(node.items) > 1 and _head(first) == "type-union" and self.built_names
+        if not named and not found_later:
             # Only a shape may go without a name (Rule variables).
             raise CompileError("a variable takes a name", node.pos, rules=("variables",))
         type_ = first if _text(first) == "list" else self.type_(first, scope)

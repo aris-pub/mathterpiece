@@ -144,11 +144,20 @@ class TestATemplateWithABuiltNameInOneFile:
             ("(m_ (u 1))", "s.members[0].c.r"),
             ("(foreach i 2 (m @'a-{i}' (u i)))", "a-1.c.r"),
             ("(m|none a (u 1))", "(or? a.c.r 0)"),
+            ("(m|none none (u 1))", "(or? s.members[0].c.r 0)"),
+            ("(foreach i 2 (m|none none (u i)))", "(or? s.members[1].c.r 0)"),
             ("(group g (m a (u 1)))", "g.a.c.r"),
         ],
     )
     def test_each_place_of_a_shape(self, item, read):
         assert live(f"{MOTIF} (scene s {item}) (real v {read})")["v"] == 3
+
+    @pytest.mark.parametrize("item", ["(zz|none none)", "(int|none none)", "(t|none none 5)"])
+    def test_what_takes_a_name(self, item):
+        types = MOTIF + " (type (name 't') real) "
+        for src in (types + item, types + f"(scene s {item})"):
+            with pytest.raises(CompileError):
+                compile_source(src)
 
     def test_a_shape_in_the_let_that_holds_the_motif(self):
         inside = MOTIF.removesuffix(")") + " (scene s (m a (u 1)) (m b (like a))))"
