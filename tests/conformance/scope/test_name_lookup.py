@@ -1,5 +1,7 @@
 """Conformance tests of the rule name-lookup (docs/spec/scope.md)."""
 
+from mathterpiece.errors import CompileError
+
 from ..live import live
 from ..support import dependencies
 from ._shared import accepted, compile_error, free, mtpc, pytest, rule, value
@@ -40,6 +42,31 @@ class TestNameLookup:
     )
     def test_a_name_that_is_not_found_is_an_error(self, src):
         compile_error(src)
+
+    @pytest.mark.parametrize(
+        "src, name",
+        [
+            ("(scene s (axes_ (left -1) (right 1)))", "marks axes"),
+            ("(scene s (group g (grid_)))", "marks grid"),
+            ("(scene s (foreach i 2 (angle-mark_ (to 60))))", "marks angle-mark"),
+            ("(import marks) (scene s (measure m))", "marks measure"),
+            ("(import marks grid) (scene s (axes a))", "marks axes"),
+            ("(motif m () (axes a))", "marks axes"),
+            ("(point p (midpoint [0 0] [2 2]))", "geometry midpoint"),
+            ("(scene s (circle c (fill ink)))", "style ink"),
+        ],
+    )
+    def test_a_name_of_the_library_that_is_not_imported_names_the_import(self, src, name):
+        with pytest.raises(CompileError) as e:
+            mtpc(src)
+        assert f"(import {name})" in e.value.msg
+
+    def test_a_source_may_declare_a_name_of_the_library_itself(self):
+        src = (
+            "(motif axes (((real (>= 0)) left 0)) (circle c (r left))) (scene s (axes a (left 3)))"
+        )
+        assert live(src + " (real v a.c.r)")["v"] == 3
+        assert value("(func grid ((real x)) (* 2 x)) (real v (grid 4))", "v") == 8
 
 
 USE = " (scene s (m a) (m b)) (real v a.c.r)"

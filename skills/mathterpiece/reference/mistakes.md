@@ -85,6 +85,7 @@ listeners and movements.
 | `(real my_value 1)` | `(real my-value 1)` | hyphens in names, no underscores |
 | `(real line 2)` | `(real line-length 2)` | many plain words are taken, `curve`, `ratio` and `term` too: see [the list](forms.md#names-that-are-taken) |
 | `(import math pi)` | `(real half-turn pi)` | `pi`, `sin` and `sqrt` need no import |
+| `(scene s (axes_ (left -3) (right 3)))` | `(import marks axes) (scene s (axes_ (left -3) (right 3)))` | each name of the standard library needs an import |
 | `(import eases) (button go (move a (to 1) (duration 1) (ease cubic-out)))` | `(import eases cubic-out) (button go (move a (to 1) (duration 1) (ease cubic-out)))` | with a file imported whole, write `eases.cubic-out` |
 | `(import rand rand-int) (list[int] ys (map (range 0 9) (fn k (rand-int 1 6))))` | `(import rand rand-int) (foreach k 9 (int @'roll-{k}' (rand-int 1 6))) (list[int] ys (map (range 0 9) (fn k @'roll-{k}')))` | no random call in a function: declare one variable for each value |
 | `(int half (/ n 2))` | `(int half (floor (/ n 2)))` | a quotient is no int |
@@ -272,7 +273,6 @@ At the top level:
 
 | This compiles | You probably meant | What happens |
 |---|---|---|
-| `(scene s (axes_ (left -3) (right 3)))` | `(import marks axes) (scene s (axes_ (left -3) (right 3)))` | without the import, no axes are drawn and there is no error |
 | `(import marks axes) (scene s (axes_ (left 0) (right 3) (bottom 0) (top 1.8) (ticks 1)))` | `(import marks axes) (scene s (axes_ (left 0) (right 3) (bottom 0) (top 2) (ticks 1)))` | an axis may get a tick past its end. End each axis at a tick, or less than half a gap after one |
 | `(import rand rand-int) (list[int] ys (repeated (rand-int 1 6) 9))` | `(import rand rand-int) (foreach k 9 (int @'roll-{k}' (rand-int 1 6))) (list[int] ys (map (range 0 9) (fn k @'roll-{k}')))` | one call is one value, so the list has the same number nine times |
 | `(button go (move a (to 5)))` | `(button go (move a (to 5) (duration 1)))` | with no `duration`, the value jumps |

@@ -174,8 +174,7 @@ circle on the line.
   recursive figure: a motif cannot draw itself.
 - A random call such as `(rand 0 1)` is one value for each place in the source, and never in a function.
   For a list of them, copy [the pattern](reference/patterns.md#many-random-values).
-- **Import what you use from the library.** Without the import of `axes`, no axes are drawn, and there
-  is no error.
+- Import each name of the library that you use, as in `(import marks axes)`.
 
 ## Movements
 

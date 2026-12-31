@@ -456,8 +456,7 @@ An angle that is drawn is always in degrees.
 
 ## The standard library
 
-Import each name that you use. A source with `(axes_ …)` and no import compiles, and no axes are
-drawn.
+Import each name that you use.
 
 <!-- check: source -->
 
