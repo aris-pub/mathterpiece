@@ -1499,7 +1499,7 @@ class _Resolver:
             return copied
         same = (
             kind == head
-            and head not in ("group", "row", "column", "instance")
+            and head != "instance"
             or head == "instance"
             and kind == "instance"
             and self.instance_of.get(ref.decl) == motif
@@ -1513,8 +1513,12 @@ class _Resolver:
                 rules=("like-copies",),
             )
         copied = []
+        # The members of a group are not copied, only its named arguments.
+        only = _merged(head)["named"] if head in ("group", "row", "column") else None
         for item in source.items[1:]:
             label = _head_label(item)
+            if only is not None and label not in only:
+                continue
             if label is not None and label not in have and label != "like":
                 copied.append(self.copy_of_clip(item, scope, like) if label == "clip" else item)
         if head == "text" and value is None:
@@ -1671,8 +1675,9 @@ class _Resolver:
         self.one_like(likes)
         for x in likes:
             for item in self.copies(x, scope, head, None, out, value):
-                if _head_label(item) is None:
-                    # The string of a text is positional: it goes right after the name.
+                if _head_label(item) is None or head in ("group", "row", "column"):
+                    # The string of a text is positional: it goes right after the name. The
+                    # arguments of a group come before its members (Rule named-arguments-first).
                     out.insert(1 if isinstance(name_def, (Def, NoneLit)) else 0, item)
                 else:
                     # Copied arguments go with the other arguments, before a docstring.
