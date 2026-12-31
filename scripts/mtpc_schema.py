@@ -240,7 +240,7 @@ def entries() -> list[dict]:
         out.append(entry(k, {**control, "target": target, **more}))
     out += [entry(k, {**control, "effect": EXPR}) for k in MOVERS if k != "play"]
     for k in POINTER:
-        source = maybe(ref("id")) if k == "on-pointermove" else ref("id")
+        source = maybe(ref("id")) if k in ("on-pointermove", "on-click") else ref("id")
         own = {**writer, "source": source, "as": maybe(STRING), "movement": EXPR}
         out.append(entry(k, own))
     out += [entry(k, {**writer, "movement": EXPR}) for k in OF_VIEW]

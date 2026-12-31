@@ -64,7 +64,7 @@ Every form of the language has a page with its signature, a plain example, its a
 | Page | What it is |
 |---|---|
 | {doc}`listener` | What the listeners have in common |
-| {doc}`on-click` | Starts a movement when the reader clicks or taps a shape, or a term of a formula |
+| {doc}`on-click` | Starts a movement when the reader clicks or taps a shape, a term of a formula, or anywhere on the canvas |
 | {doc}`on-release` | Starts a movement when the reader lets go of the pointer over a shape, wherever the press began |
 | {doc}`on-drag` | Changes a value while the reader drags a shape |
 | {doc}`on-dragstart` | Start a movement when a drag of a shape begins, and when it ends |

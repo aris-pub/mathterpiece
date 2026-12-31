@@ -54,7 +54,7 @@ function page(text: string) {
   };
 }
 
-function click(p: ReturnType<typeof page>, shape: string, x: number, y: number): void {
+function click(p: ReturnType<typeof page>, shape: string | null, x: number, y: number): void {
   p.send(shape, "pointerdown", x, y);
   p.send(shape, "pointerup", x, y);
   pass(0.1);
@@ -77,6 +77,14 @@ describe("rule pointer-binding", () => {
     expect(p.v("q")).toEqual([3, 1]);
     click(p, "d", 3, -1);
     expect(p.v("k")).toBe(3);
+  });
+
+  it("without a source, the name is the point of the click in the scene, on a shape and beside all shapes", () => {
+    const p = page(source("(on-click (as at) (move q (to at)))"));
+    click(p, "c", 3, -1);
+    expect(p.v("q")).toEqual([3, 1]);
+    click(p, null, 7, 4);
+    expect(p.v("q")).toEqual([7, -4]);
   });
 
   it("a source whose position is set to the name is drawn under the pointer", () => {

@@ -1118,6 +1118,10 @@ class _Writers:
         source = listener.items[1] if len(listener.items) > 1 else None
         if source is None or self.prover is None or self.prover.is_movement_node(source):
             return None
+        if _label(source) == "as" and _label(listener) == "on-click":
+            # A source would come before the (as N). Two on-pointermove with an (as N) and no source
+            # are accepted, and sources that hold two exist.
+            return None
         read = {n.decl for n in _walk(source) if isinstance(n, Ref)} & set(places)
         copy = tuple((k, places[k]) for k in places if k in read)
         outer = self.copy

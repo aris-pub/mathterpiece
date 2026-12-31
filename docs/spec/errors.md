@@ -402,6 +402,7 @@ no message in this spec yet.
 |---|---|---|---|
 | {numref}`listeners-in-views` | prove | a listener on a view is written with the name of that view, such as `(on-view v …)` in the body of `v` | |
 | {numref}`listeners-in-views` | prove | the body of a view holds a listener that the rule does not list for that view, such as an `on-click` on a circle in a display | "a listener on a T is written only in the body of a H" |
+| {numref}`listeners-in-views` | prove | an `on-click` without a source is in the body of a display | "an on-click without a source is written only in the body of a canvas" |
 | {numref}`canvas-view-box` | prove | a canvas has one, two or three of the named arguments `x`, `y`, `width` and `height` | |
 | {numref}`canvas-view-box` | prove | the `width` or the `height` of a canvas is known when compiling, and is not above 0 | "the A of a canvas is above 0" |
 | {numref}`canvas-view-box` | prove | the `x`, the `y`, the `width` or the `height` of a canvas that has none of them is read or written to | "a canvas with none of x, y, width and height has no attribute 'A'" |

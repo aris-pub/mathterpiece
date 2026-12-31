@@ -3,7 +3,7 @@
 Which point the runtime binds to the name is checked with the runtime."""
 
 from ..support import moves
-from ._shared import accepted, canvas, compile_error, display, mtpc, pytest, rule
+from ._shared import SCENE, accepted, canvas, compile_error, display, mtpc, pytest, rule
 
 DRAG = "(on-drag c (as ptr) (move k (to ptr.x) (duration 0)))"
 
@@ -18,6 +18,16 @@ class TestPointerBinding:
 
     def test_the_name_is_bound_in_the_movement_of_an_on_pointermove_with_no_source(self):
         accepted(canvas("(on-pointermove (as ptr) (move q (to ptr) (duration 0)))"))
+
+    @pytest.mark.parametrize("kind", ["on-pointermove", "on-click"])
+    def test_a_use_of_an_animation_with_no_source_reads_the_name(self, kind):
+        put = "(animation put ((point at)) (move q (to at)))"
+        accepted(f"{SCENE}{put} (canvas v s ({kind} (as ptr) (put ptr)))")
+
+    def test_the_name_is_bound_in_the_movement_of_an_on_click_with_no_source(self):
+        accepted(canvas("(on-click (as ptr) (move q (to ptr) (duration 0.3)))"))
+        compile_error(canvas("(on-click (as ptr) (move k (to ptr)))"))
+        compile_error(canvas("(on-click (as ptr) (move q (to ptr)) (<= k ptr.y))"))
 
     def test_the_value_of_the_name_is_a_point(self):
         accepted(canvas(DRAG))

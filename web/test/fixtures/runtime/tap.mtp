@@ -1,0 +1,15 @@
+; Clicks and taps anywhere on a canvas: v does not pan, and w pans. The view box of each is 20 units
+; each way about 0. The label is over the empty part of v.
+(int taps 0)
+(int pans 0)
+(int on-dot 0)
+(point p [0 0])
+(scene s
+  (circle dot (pos [-5 0]) (r 2))
+  (circle plain (pos [5 0]) (r 2)))
+(canvas v (x -10) (y -10) (width 20) (height 20) s
+  (on-click (as at) (at-once (jump taps (+ taps 1)) (jump p at)))
+  (on-click dot (jump on-dot (+ on-dot 1))))
+(canvas w (x -10) (y -10) (width 20) (height 20) (pan true) (zoom 1 4) s
+  (on-click (jump pans (+ pans 1))))
+(button b (jump p [9 9]) (label 'b'))

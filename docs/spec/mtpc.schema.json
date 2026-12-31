@@ -7878,7 +7878,14 @@
      "minItems": 0
     },
     "source": {
-     "$ref": "#/$defs/id"
+     "anyOf": [
+      {
+       "$ref": "#/$defs/id"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "as": {
      "anyOf": [

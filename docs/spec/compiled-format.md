@@ -357,10 +357,10 @@ This rule exists to list what each listener holds.
 ```{rule} mtpc-listeners
 Every listener has `movement`, its movement, an expression. A listener other than `on-view`,
 `on-ready`, `on-live` and `on-quiet` has `source`, the id of its source, or `null` for an
-`on-pointermove` without one. A listener other than `on-show` and `on-hide` has `priority` and
-`guards` ({numref}`mtpc-writers`). A listener of {numref}`listener-signatures` has `as`, the name N of
-its `(as N)`, or `null`. The movement reads the position of the pointer as the binding N
-({numref}`pointer-binding`).
+`on-pointermove` or an `on-click` without one. A listener other than `on-show` and `on-hide` has
+`priority` and `guards` ({numref}`mtpc-writers`). A listener of {numref}`listener-signatures` has
+`as`, the name N of its `(as N)`, or `null`. The movement reads the position of the pointer as the
+binding N ({numref}`pointer-binding`).
 ```
 
 ## Writers and movements

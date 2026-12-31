@@ -665,8 +665,10 @@ export class MtpCanvas extends MtpPart {
       const moded = quiet !== wasQuiet || hears() !== heard;
       wasQuiet = quiet;
       heard = hears();
-      // Elsewhere a finger on the canvas scrolls the page.
-      const action = allows("pan") || allows("zoom") || pointer.onCanvas ? "none" : "";
+      // Elsewhere a finger on the canvas scrolls the page. Where a tap on the canvas counts, the page
+      // still scrolls and zooms, but two quick taps do not zoom it.
+      const taps = this.awake && clicks.ofCanvas(canvas).length > 0;
+      const action = allows("pan") || allows("zoom") || pointer.onCanvas ? "none" : taps ? "manipulation" : "";
       if (svg.style.touchAction !== action) svg.style.touchAction = action;
       const shownBy = (k: number) => toggles.shownBy(k);
       if (fitting && !sized) {
@@ -683,6 +685,8 @@ export class MtpCanvas extends MtpPart {
       draw(rt, canvas, svg, shownBy, look, memo, showings, fitted);
       const made = elementsMade();
       if (rt.clock !== shownAt || made !== madeAt || moded) {
+        // The shapes inherit it.
+        svg.style.cursor = taps ? "pointer" : "";
         for (const el of svg.querySelectorAll<SVGElement>("[data-mtp-id]")) {
           const id = Number(el.getAttribute("data-mtp-id"));
           const acts = hears() && (drags.draggable(id, canvas) || clicks.find(id, canvas).length > 0);
@@ -708,11 +712,13 @@ export class MtpCanvas extends MtpPart {
     }).observe(svg);
     // The shape under the pointer. While the canvas holds the pointer, to pan or drag, every
     // event's target is the SVG itself, so the shape is found from where the pointer is.
+    const under = (event: PointerEvent): Element | null => {
+      const at = event.target as Element | null;
+      return at === svg ? (document.elementFromPoint?.(event.clientX, event.clientY) ?? at) : at;
+    };
     const hitOf = (event: PointerEvent): number | null => {
-      let at = event.target as Element | null;
-      if (at === svg) at = document.elementFromPoint?.(event.clientX, event.clientY) ?? at;
-      const under = at?.closest?.("[data-mtp-id]");
-      return under && svg.contains(under) ? Number(under.getAttribute("data-mtp-id")) : null;
+      const shape = under(event)?.closest?.("[data-mtp-id]");
+      return shape && svg.contains(shape) ? Number(shape.getAttribute("data-mtp-id")) : null;
     };
     // A finger is wide and hides what it presses, so a shape it can act on takes it within
     // TOUCH_REACH pixels of what is drawn: a target at least 44 pixels across. The nearest wins.
@@ -798,6 +804,9 @@ export class MtpCanvas extends MtpPart {
     // The shape pressed, for the click on release; drawing replaces the elements, so shapes are
     // compared by id.
     let pressed: number | null = null;
+    // The pointer that last pressed this canvas, on a shape or beside all of them, for the click of
+    // the canvas itself.
+    let pressedBy: number | null = null;
     // Where a finger came down, to tell a tap from a drag: a finger is never quite still.
     let press: { id: number; x: number; y: number; at: [number, number]; moved: boolean } | null = null;
     // A drag the reader holds is a held writer from its first move to the release: a grab that
@@ -827,7 +836,10 @@ export class MtpCanvas extends MtpPart {
     document.addEventListener(
       "pointerdown",
       (event) => {
-        if (!svg.isConnected || !touchy(event) || svg.contains(event.target as Node)) return;
+        if (!svg.isConnected || svg.contains(event.target as Node)) return;
+        // The canvas gets no release of a mouse that left it, so its press ends at the next one.
+        if (event.pointerId === pressedBy) pressedBy = null;
+        if (!touchy(event)) return;
         forget();
         play(event, pointer.onto(null));
         deselect();
@@ -841,6 +853,7 @@ export class MtpCanvas extends MtpPart {
     svg.addEventListener("pointerdown", (event) => {
       const touch = touchy(event);
       pressed = touch ? targetOf(event) : hitOf(event);
+      pressedBy = event.pointerId;
       held = touch && pressed !== null && reaches(pressed);
       if (held && event.target !== svg) (event.target as Element).addEventListener("touchstart", hold, { passive: false, once: true });
       if (touch) {
@@ -943,22 +956,26 @@ export class MtpCanvas extends MtpPart {
       drags.release();
       scheduler.letGo(drags);
       const moved = touch ? tapped(event, grabbed, byTaps) : null;
-      const released = touch && press?.id === event.pointerId && !press.moved ? pressed : hitOf(event);
+      const tap = touch && press?.id === event.pointerId && !press.moved;
+      const released = tap ? pressed : hitOf(event);
       // pointerup comes before click, as in JS; the end of a drag comes between them.
       // As JS's click: on the nearest shape holding both the pressed and the released one,
       // whatever the pointer did between.
       const both = pressed !== null && released !== null ? holding(rt, pressed, released) : null;
+      const onCanvas = pressedBy !== null && (tap || svg.contains(under(event)));
       play(event, [
         ...(released !== null ? releases.find(released, canvas) : []),
         ...(ended !== null ? dragends.find(ended, canvas) : []),
         ...(moved !== null ? dragends.find(moved, canvas) : []),
-        ...(both !== null ? clicks.find(both, canvas) : []),
+        ...(onCanvas ? clicks.findInCanvas(both, canvas) : both !== null ? clicks.find(both, canvas) : []),
       ]);
       pressed = null;
+      pressedBy = null;
       if (press?.id === event.pointerId) press = null;
     });
     svg.addEventListener("pointercancel", (event) => {
       lift(event);
+      pressedBy = null;
       drags.release();
       scheduler.letGo(drags);
       if (!touchy(event)) {

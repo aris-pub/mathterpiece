@@ -1,6 +1,6 @@
 # `on-click`
 
-Starts a movement when the reader clicks or taps a shape, or a term of a formula.
+Starts a movement when the reader clicks or taps a shape, a term of a formula, or anywhere on the canvas.
 
 ```{mtp-signature} on-click
 ```
@@ -17,13 +17,31 @@ Starts a movement when the reader clicks or taps a shape, or a term of a formula
   (on-click c (jump c.fill #'crimson')))
 ```
 
+With no shape, a click anywhere on the canvas counts, on a shape or beside it:
+
+```{mtp-example}
+:title: Example 2
+(real k 0)
+(scene s
+  (rect_ (width 1.2) (height 1.2)
+      (rotate (* 45 k))
+      (fill #'steelblue')))
+(canvas v (x -1.2) (y -1.2)
+    (width 2.4) (height 2.4)
+  s
+  (on-click
+    (move k (to (+ k 1)) (duration 0.2))))
+```
+
 ## Arguments
 
 ```{mtp-arguments} on-click
-SOURCE: The shape, the group or the term that is clicked.
+SOURCE: The shape, the group or the term that is clicked. Left out, the whole canvas.
 MOVEMENT: The movement that starts.
-stop-propagation: With `true`, a click on the shape is not a click on the groups that hold it.
+stop-propagation: With `true`, a click on the shape is not a click on the groups that hold it, nor on the canvas.
 ```
+
+A drag or a pan that ends on the canvas also counts as a click on the canvas. A finger that scrolls the page does not.
 
 ## Nice examples
 

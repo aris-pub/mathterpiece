@@ -294,6 +294,83 @@ class TestOneListenerOfAKindPerSource:
         )
 
 
+HELPERS = (
+    "(movement grow k (to 1)) (animation put ((point at)) (move q (to at)))"
+    " (func[movement] go () (move k (to 1))) (list[movement] ms {(move k (to 1))}) (bool on true) "
+)
+NO_SOURCE = [
+    "(move k (to 1) (duration 1))",
+    "(jump k (+ k 1))",
+    "(in-order (move k (to 1)) (wait 1) (jump j 2))",
+    "(if on (move k (to 1)) (move j (to 1)))",
+    "(let ((a 1)) (move k (to a)))",
+    "grow",
+    "(go)",
+    "(put q)",
+    "ms[0]",
+    "(as p) (move q (to p))",
+    "(as p) (put p)",
+    "(as p) (put p) (<= q.x 5)",
+    "(jump k 1) (active on) (priority 3) (stop-propagation true) doc@'d' (<= k 5)",
+]
+
+
+def with_helpers(listeners: str) -> str:
+    return f"{SCENE}{HELPERS}(canvas v s {listeners})"
+
+
+@rule("listener-signatures")
+@rule("mtpc-listeners")
+class TestAnOnClickWithNoSource:
+    """An on-click with no source is triggered by a click anywhere on its canvas."""
+
+    @pytest.mark.parametrize("written", NO_SOURCE)
+    def test_its_source_is_null_and_its_parent_is_the_canvas(self, written):
+        src = with_helpers(f"(on-click {written})")
+        d = mtpc(src)
+        found = listener(d, "on-click")
+        assert found["source"] is None
+        assert found["parent"] == d["names"]["v"]
+        assert found["as"] == ("p" if "(as p)" in written else None)
+        assert len(found["guards"]) == written.count("(<= ")
+        assert format_errors(raw_mtpc(src)) == []
+
+    @pytest.mark.parametrize("around", ["(let ((i 2)) {})", "(foreach i 1 {})"])
+    def test_in_a_let_or_a_foreach(self, around):
+        d = mtpc(canvas(around.format("(on-click (jump k i))")))
+        assert listener(d, "on-click")["source"] is None
+
+    def test_beside_an_on_click_on_a_shape(self):
+        accepted(canvas("(on-click (jump k 1)) (on-click c (jump j 1)) (on-click g (jump j 2))"))
+
+    @pytest.mark.parametrize(
+        "two",
+        [
+            "(on-click (jump k 1)) (on-click (jump j 1))",
+            "(on-click (as p) (move q (to p))) (on-click (jump j 1))",
+            "(on-click (as p) (move q (to p))) (on-click (as r) (jump k r.x))",
+            "(on-click grow) (on-click ms[0])",
+            "(foreach i 2 (on-click (jump k i)))",
+        ],
+    )
+    def test_two_in_one_canvas(self, two):
+        compile_error(with_helpers(two))
+
+    def test_one_in_each_of_two_canvases(self):
+        accepted(canvas("(on-click (jump k 1))") + " (canvas w s (on-click (jump k 2)))")
+
+    @pytest.mark.parametrize("kind", ["on-release", "on-dragstart", "on-dragend", "on-enter"])
+    def test_the_other_listeners_need_a_source(self, kind):
+        rejected(canvas(f"({kind} (jump k 1))"))
+        rejected(canvas(f"({kind} (as p) (move q (to p)))"))
+
+    @pytest.mark.parametrize(
+        "written", ["", "c", "k", "(as p)", "(when on (jump k 1))", "(go) (go)", "none (jump k 1)"]
+    )
+    def test_what_is_still_an_error(self, written):
+        rejected(with_helpers(f"(on-click {written})"))
+
+
 WRITTEN = (
     "(func[movement] go () (move k (to 1))) (func[movement] put ((real x)) (move k (to x)))"
     " (func[movement] slow ((real x)) (move k (to x) (duration 1)))"

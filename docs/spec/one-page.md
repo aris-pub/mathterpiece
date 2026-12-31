@@ -114,7 +114,7 @@ Primitives, objects and containers ({numref}`values-containers-types`).
 | formulas and their terms | typesets them |
 | views: canvas, readout, display | lays them out on the page |
 | controls: slider, button, play, stepper, toggle | starts their movements when the reader acts on them |
-| listeners, such as `on-drag` and `on-click` | starts their movements when the reader acts on a shape or a term |
+| listeners, such as `on-drag` and `on-click` | starts their movements when the reader acts on a shape, a term or a canvas |
 | movements: `move`, `with-lag`, `(A …)` for an animation `A` | writes to their targets over time |
 | functions | calls them |
 | records | holds their attributes |
