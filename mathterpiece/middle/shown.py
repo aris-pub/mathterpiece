@@ -94,10 +94,10 @@ class _Shown:
                 yield from (("entry", i) for i in _ids(x[2]))
         elif x[0] == "spread" and x[2][0] == "object":
             yield from (("read", ref) for ref in self.spread(x[2][2], x[3]))
-        elif x[0] == "random" and len(x) == 6:
-            # The seed, and then the arguments.
+        elif x[0] == "random" and len(x) in (6, 7):
+            # The seed, and then the arguments and the parameters.
             yield "read", tuple(x[4])
-            yield from self.parts(x[5])
+            yield from self.parts(x[5:])
         elif x[0] in ("call", "function") and len(x) > 2 and isinstance(x[2], int):
             yield "function", x[2]
             yield from self.parts(x[3:])

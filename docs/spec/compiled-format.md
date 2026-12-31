@@ -234,9 +234,16 @@ This rule exists so that every runtime computes each random value from the same 
 A call of `rand`, `rand-int`, `choice` or `shuffled` is written
 `["random", t, "F", site, [id, attr], [e, …]]`. F is the name of the function, site is the
 {term}`site` of the call ({numref}`random-site`), `[id, attr]` is the container that is the seed of
-the call ({numref}`mtpc-targets`), and the last array holds the arguments but the seed. The runtime
-computes the value by {numref}`random-values`.
+the call ({numref}`mtpc-targets`), and the last array holds the arguments but the seed. A call that
+reads the parameters of the functions around it has one more array after that one, `[e, …]`, with an
+expression for the value of each parameter, in the order of {numref}`random-in-function`. The runtime
+computes the value by {numref}`random-values` and {numref}`random-in-function`.
 ```
+
+So the `(rand-int 0 1)` of `(fn k (rand-int 0 1))` is written
+`["random", t, "rand-int", 0, [id, null], [["value", t, 0], ["value", t, 1]], [["local", t, "k"]]]`,
+with id the entry of the seed. Every place of the file that holds the body of one function has the same
+site.
 
 This rule exists so that the runtime can convert each point that an expression reads.
 

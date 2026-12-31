@@ -79,7 +79,8 @@ of the container and of the expression ({numref}`point-reads`).
 ```
 
 A {term}`seed` is a variable, so a random value depends only on containers too
-({numref}`seed-variable`).
+({numref}`seed-variable`), and on the parameters of the functions in which its call is written
+({numref}`random-in-function`).
 
 ## What a name means
 
@@ -435,7 +436,7 @@ seed S of the call's named argument `(seed S)`, or the {term}`default seed` of t
 the call when the call has no `(seed …)`. An S that is not a seed is a compile error.
 ```
 
-So a const variable of type `rand-seed` is not a seed.
+So a const variable of type `rand-seed` is not a seed, and neither is a parameter of a function.
 
 This rule exists so that a call with no `(seed …)` still has exactly one seed.
 
@@ -468,6 +469,8 @@ Each call of `rand`, `rand-int`, `choice` or `shuffled` ({numref}`seed-variable`
   declaration is read only in this way.
 - An argument in the `(defaults …)` of a group is read once for each member that takes it, all of them
   where the `(defaults …)` is written.
+- The body of a `func` or a `fn` is read once, where the function is written, however many calls of the
+  function there are.
 ```
 
 So a call in a branch that is not taken has a site too. A call that is written in the arguments of
@@ -488,13 +491,6 @@ are 0 for the `r` of `c`, 1 and 2 for the outer and the inner call in its `x`, 3
 copies of the `foreach`, 5 for the `k` of `d`, and 6 for the `rand` in the body of `dot`. With
 `(animation go () (move z (to (rand 0 1))))`, the `rand` of each of two buttons that hold `(go)` has
 a site of its own.
-
-This rule exists because a call in the body of a function has one site, which every call of the
-function would share.
-
-```{rule} random-not-in-function
-A call of `rand`, `rand-int`, `choice` or `shuffled` in the body of a function is a compile error.
-```
 
 This rule exists so that every runtime computes the same random value from the same seed and site.
 
@@ -533,6 +529,74 @@ xs the value of XS, and n the length of xs:
 
 So two seed values that are equal modulo 2³², such as 0, 2³² and -2³², result in the same random
 values, since h depends only on each x mod 2³².
+
+This rule exists because a random call in the body of a function has one site, and the calls of the
+function with different arguments still need different random values.
+
+```{rule} random-in-function
+A call of `rand`, `rand-int`, `choice` or `shuffled` reads each parameter of each `func` and each `fn`
+in whose body it is written, whether or not its arguments name the parameter. When there is such a
+parameter, the value of the call is that of {numref}`random-values` with h(p, w₁, …, wₘ)
+({numref}`random-hash`) in place of the site p. Here w₁ to wₘ are the numbers of the values of these
+parameters ({numref}`random-argument-numbers`), one value after another: the parameters of the
+outermost function first, and those of one function in their order. The call is a compile error when
+the value of such a parameter may be a function or a movement, or may be a list that holds one.
+```
+
+So a call of a function with the same arguments and the same seeds has the same random values,
+wherever it is written. In the source
+
+```mtp
+(import rand rand rand-int)
+(list[int] tosses (map (range 0 200) (fn k (rand-int 0 1))))
+(list[list[real]] rows (map (range 0 10) (fn i (map (range 0 5) (fn j (rand))))))
+(func toss () (rand))
+(func toss-of ((int i)) (rand))
+(list[real] equal (map (range 0 10) (fn i (toss))))
+(list[real] different (map (range 0 10) (fn i (toss-of i))))
+```
+
+`tosses` holds 200 independent values, and `rows` 50, since the inner `rand` is written in the body of
+`(fn i …)` too. The items of `equal` are one value ten times: the `rand` in `toss` is not written in
+the body of `(fn i …)`, and `toss` has no parameter. The items of `different` are ten independent
+values. With `(map (range 0 n) (fn k (rand-int 0 1)))`, a new `n` adds or removes values at the end and
+changes no other one, since `n` is no parameter. With
+`(func[real] walk ((int n)) (if (<= n 0) 0 (+ (walk (- n 1)) (rand -1 1))))`, `(walk 5)` is the
+sum of five independent values, and `(walk 6)` adds one more to it.
+
+`(func apply ((func[real real] g) (int k)) (g (rand)))` is a compile error, since `g` is a function. It
+compiles with `(g (toss-of k))` in place of `(g (rand))`, since the `rand` in `toss-of` is not written
+in the body of `apply`.
+
+This rule exists so that every runtime computes the same numbers from the same argument.
+
+```{rule} random-argument-numbers
+The numbers of a value are the whole numbers in its row, in order. The bits of a real are two numbers:
+the first 32 bits and the last 32 bits of the binary64 number, each read as a whole number, the bit of
+the sign first. The bits of an int or a ratio are those of the nearest real
+({numref}`exact-numbers-to-reals`).
+
+| Value | Its numbers |
+|---|---|
+| `none` | 0 |
+| a bool | 1, then 1 for `true` and 0 for `false` |
+| an int, a ratio or a real, also of a modular type, and a complex whose imaginary part is 0 | 2, then the bits of the number or of the real part |
+| any other complex | 3, then the bits of the real part and of the imaginary part |
+| a string | 4, the number of its characters, then the Unicode code point of each |
+| a list | 5, its length, then the numbers of each item |
+| a point | the numbers of the list of its `x` and its `y` |
+| a color | 6, then the bits of its channels `r`, `g`, `b` and `a` where the page is light, and then those where it is dark |
+| a font | 7, then the numbers of its family, its style, its weight and its size |
+| a record made by `(rec …)` | 9, the number of its attributes, then the numbers of the name, a string, and of the value of each, in the order in which they are declared |
+| any other object | 8, then its id in the .mtpc ({numref}`mtpc-objects`) |
+```
+
+So two values that are equal ({numref}`equality-by-content`) have the same numbers, such as 2, 2.0 and
+`2+0i`, and a value has the same numbers whether it is folded or computed while drawing
+({numref}`correctly-rounded-reals`). Two ints beyond 2⁵³ with the same nearest real have the same
+numbers too, and so do two records made by `(rec …)` whose attributes have the same names and equal
+values. A function and a movement have no numbers, since each evaluation of `(fn …)` or `(move …)`
+creates a new object ({numref}`identity`).
 
 The same values of the seeds result in the same random values of one {term}`.mtpc`, on every
 refresh and in every browser ({numref}`random-values`). A change to the source that adds or removes

@@ -24,6 +24,32 @@ next-seed: The seed after S.
 
 `(dice-roll)` is a movement that changes the seed, and with it every random value: a {doc}`button` can start it. Each function takes `(seed S)`, for a seed of your own that is declared `(rand-seed S 0)`.
 
+## Many random values
+
+A random call may be written in a function. Each call of the function with other arguments gives a new value, and a call with the same arguments gives the same value again. So `map` over a range makes a list of independent values:
+
+```{mtp-example}
+:title: 200 coin tosses
+(import rand rand-int dice-roll)
+(int n 200 (>= 1) (<= 200))
+(list[int] tosses
+  (map (range 0 n) (fn k (rand-int 0 1))))
+(scene s
+  (foreach k n
+    (rect_ (x (mod k 20)) (y (floor (/ k 20)))
+        (width 0.9) (height 0.9)
+        (fill (if (= tosses[k] 1)
+                  #'orange' #'slateblue')))))
+(canvas v (x -1) (y -1) (width 21) (height 11) s)
+(slider count n (from 1) (to 200) (label 'tosses'))
+(readout r f'{(sum tosses)} heads in {n} tosses')
+(button again (dice-roll) (label 'toss again'))
+```
+
+The slider adds and removes tosses at the end, and the others stay as they are.
+
+Only the parameters of the functions in which the random call itself is written count. With `(func toss () (rand-int 0 1))`, the list `(map (range 0 10) (fn i (toss)))` is one value ten times, since `toss` has no parameter. Give it one: with `(func toss ((int i)) (rand-int 0 1))`, `(map (range 0 10) (fn i (toss i)))` is ten independent values.
+
 ## Nice examples
 
 ```{mtp-example}

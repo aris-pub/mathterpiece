@@ -45,6 +45,7 @@ from mathterpiece.middle.resolve import (
 )
 from mathterpiece.middle.rewrite import BUILTIN_TYPES, rewrite
 from mathterpiece.middle.signatures import SIGNATURES
+from mathterpiece.middle.sites import RANDOM, parameters_around
 from mathterpiece.middle.types import (
     ANGLE,
     BASE,
@@ -272,6 +273,24 @@ def _holds_function(t: Type) -> bool:
     if isinstance(t, Union):
         return any(_holds_function(m) for m in t.members)
     return False
+
+
+def _uncounted(t: Type) -> str | None:
+    """What a value of a type may be that has no whole numbers of its own for a hash (Rule
+    random-argument-numbers), and None when each value has some."""
+    t = _strip(without_none(t))
+    if isinstance(t, FuncT):
+        return "a function"
+    if isinstance(t, ListT):
+        return _uncounted(t.item)
+    if isinstance(t, Union):
+        return next(filter(None, map(_uncounted, sorted(t.members, key=str))), None)
+    if not isinstance(t, Obj):
+        return None
+    movement = Obj("movement")
+    if t.kind in MOVEMENT_KINDS or t.kind == "interface" and _may_have(movement, t.key):
+        return "a movement"
+    return None
 
 
 def _modular_ends(t: Type) -> tuple | None:
@@ -966,7 +985,6 @@ class _Prover:
         self.selves: dict[int, Form] = {}
         # The key under which each (rec …) keeps the types of its attributes.
         self.rec_keys: dict[int, tuple] = {}
-        self.in_body = 0
         self.evaluator = None
         self.in_page = 0
         # The duration that the movement group around an expression gives to a move with none.
@@ -4402,7 +4420,6 @@ class _Prover:
                 **{k: ("value", _default_value(self.types.get(k, UNKNOWN))) for k in keys},
                 **_param_defaults(params.items),
             }
-        self.in_body += 1
         # A call in the body of a recursive function is a part of the calls from outside (Rule
         # call-depth-proof).
         self.in_recursive = isinstance(name, Def) and any(
@@ -4420,7 +4437,6 @@ class _Prover:
             if body and declared is None:
                 self.has_items(result, body[0])
         finally:
-            self.in_body -= 1
             self.in_recursive = False
         if isinstance(name, Def):
             self.the_evaluator().lasting.pop(name.decl, None)
@@ -7186,7 +7202,6 @@ class _Prover:
             self.written_params[id(node)] = self.written
             self.in_fn = False
             self.fn_hint = saved_hint
-            self.in_body += 1
             depths = self.depths
             if depths is not None and id(node) in depths.passed:
                 depths.around += 1
@@ -7197,7 +7212,6 @@ class _Prover:
             try:
                 body = self.expr(items[2]) if len(items) > 2 else UNKNOWN
             finally:
-                self.in_body -= 1
                 if depths is not None and id(node) in depths.passed:
                     depths.around -= 1
                 self.depths = depths
@@ -7299,18 +7313,18 @@ class _Prover:
             decl = self.decls.get(fn.decl)
             if decl is not None and decl.kind == "builtin":
                 return self.builtin_call(fn.text, node)
-            if (
-                decl is not None
-                and decl.pos.line == 0
-                and decl.text in ("rand", "rand-int", "choice", "shuffled")
-                and self.in_body
-            ):
-                # Rule random-not-in-function.
-                self.fail(
-                    "a random call is not written in the body of a function",
-                    node,
-                    rules=("random-not-in-function",),
-                )
+            if decl is not None and decl.pos.line == 0 and decl.text in RANDOM:
+                for key in parameters_around(node):
+                    what = _uncounted(self.types.get(key, UNKNOWN))
+                    if what is not None:
+                        self.fail(
+                            "a random value depends on the parameters of the functions around it,"
+                            f" and {self.decls[key].text} is {what}: write the random call in a"
+                            " function of its own, as (func draw ((int k)) (rand 0 1)), and call"
+                            " that function here",
+                            node,
+                            rules=("random-in-function",),
+                        )
             if decl is not None and decl.pos.line == 0 and decl.text == "seed":
                 self.fail("a seed is no function", node, rules=("form-types",))
             if decl is not None and decl.pos.line == 0 and decl.text == "dice-roll":

@@ -193,6 +193,18 @@ def test_the_seed_is_a_container(d):
     broken(d)
 
 
+@rule("mtpc-random-values")
+def test_the_parameters_that_a_random_call_reads_are_expressions(d):
+    t = d["types"].index("real")
+    random = ["random", t, "rand", 0, [0, None], [], [["value", t, 1]]]
+    entry(d, "twice")["value"]["bound"] = random
+    valid(d)
+    random[6] = [["local", t, "k"]]
+    broken(d)
+    random[6] = []
+    broken(d)
+
+
 @rule("mtpc-frames")
 def test_the_frames_around_an_expression_are_reached_by_parent(d):
     around, at = [], entry(d, "d1.face")

@@ -12,7 +12,7 @@ import { cssVariable } from "./css.ts";
 import * as exact from "./exact.ts";
 import { isBig, toExact, toReal, type Exact } from "./exact.ts";
 import { format, pyStr } from "./format.ts";
-import { nextSeed, part, shuffle, within } from "./random.ts";
+import { addBits, nextSeed, part, shuffle, siteFor, within } from "./random.ts";
 
 export { cssVariable };
 
@@ -136,6 +136,7 @@ export class Rec {
   constructor(
     readonly classes: string[],
     readonly read: Record<string, () => unknown>,
+    readonly types: Record<string, Type>,
   ) {}
 }
 
@@ -1679,6 +1680,7 @@ export class Runtime {
           const v = p.bound ? this.compileFor(p.type, p.bound) : () => this.held(p);
           return [k, v, p.bound !== undefined] as const;
         });
+        const types = Object.fromEntries(Object.entries(parts[1] as Record<string, Attribute>).map(([k, p]) => [k, p.type]));
         return (ctx) =>
           new Rec(
             parts[0] as string[],
@@ -1689,6 +1691,7 @@ export class Runtime {
                 return [k, () => v];
               }),
             ),
+            types,
           );
       }
       case "if": {
@@ -1715,12 +1718,19 @@ export class Runtime {
 
   /** A random value (docs/spec/evaluation.md, rule random-values). */
   private compileRandom(parts: unknown[]): Compiled {
-    const [name, site, [id, attr], exprs] = parts as [string, number, Target, Expr[]];
+    const [name, written, [id, attr], exprs, around] = parts as [string, number, Target, Expr[], Expr[]];
     const args = exprs.map((p) => this.compileKept(p));
+    const parameters = around.map((p) => [this.compileKept(p), p[1]] as const);
     return (ctx) => {
       const seed = this.value(id, attr) as number | bigint;
       const vs = args.map((f) => f(ctx));
       if (vs.includes(null)) return null;
+      let site = written;
+      if (parameters.length > 0) {
+        const numbers: number[] = [];
+        for (const [f, t] of parameters) this.addNumbers(f(ctx), t, numbers);
+        site = siteFor(written, numbers);
+      }
       if (name === "shuffled") return shuffle(vs[0] as unknown[], seed, site);
       if (name === "choice") {
         const xs = vs[0] as unknown[];
@@ -1734,6 +1744,54 @@ export class Runtime {
       const [a, b] = [toReal(lo) as number, toReal(hi) as number];
       return a > b ? null : within(a, b, seed, site);
     };
+  }
+
+  /** Adds the whole numbers that stand for a value of a type in the hash of a random call
+   * (docs/spec/evaluation.md, rule random-argument-numbers). */
+  private addNumbers(v: unknown, t: Type, out: number[]): void {
+    const c = this.core(t);
+    if (v === null) out.push(0);
+    else if (v instanceof Tagged) {
+      const member = typeof c === "object" && "tagged" in c ? this.memberOfKind(c, v.kind) : undefined;
+      this.addNumbers(v.value, member ?? v.kind, out);
+    } else if (typeof v === "boolean") out.push(1, v ? 1 : 0);
+    else if (typeof v === "number" || isBig(v)) {
+      out.push(2);
+      addBits(toReal(v) as number, out);
+    } else if (v instanceof Complex) {
+      out.push(v.im === 0 ? 2 : 3);
+      addBits(v.re, out);
+      if (v.im !== 0) addBits(v.im, out);
+    } else if (typeof v === "string") {
+      // A value of an interface may be a color, which its text tells.
+      if (c === "color" || (c !== "string" && isColorText(v))) {
+        out.push(6);
+        for (const x of [...channels(light(v)), ...channels(dark(v))]) addBits(x, out);
+      } else {
+        const text = [...v];
+        out.push(4, text.length);
+        for (const x of text) out.push(x.codePointAt(0)!);
+      }
+    } else if (Array.isArray(v)) {
+      // A point is the list of its x and its y.
+      const item: Type = typeof c === "object" && "list" in c ? c.list : "real";
+      out.push(5, v.length);
+      for (const x of v) this.addNumbers(x, item, out);
+    } else {
+      const font = this.fontsRead(v);
+      if (font instanceof FontParts) {
+        out.push(7);
+        for (const x of font.parts) this.addNumbers(x, "string", out);
+      } else if (v instanceof Ref) out.push(8, v.id);
+      else if (v instanceof Rec) {
+        const attrs = Object.entries(v.read);
+        out.push(9, attrs.length);
+        for (const [name, read] of attrs) {
+          this.addNumbers(name, "string", out);
+          this.addNumbers(read(), v.types[name]!, out);
+        }
+      } else throw new Error("a random call depends on a value that has no numbers");
+    }
   }
 
   private compileCall(t: Type, f: string | number | Expr, exprs: Expr[], named: Record<string, Expr>): Compiled {
@@ -2880,6 +2938,9 @@ function holds(op: string, v: unknown, lim: unknown): boolean {
   const [x, y] = [v as number, lim as number];
   return op === ">=" ? x >= y : op === ">" ? x > y : op === "<=" ? x <= y : op === "<" ? x < y : false;
 }
+
+/** Whether a text has the form in which the runtime holds a color (see colors.ts). */
+const isColorText = (text: string): boolean => /^(#[0-9a-f]{8}$|color\(srgb |light-dark\()/.test(text);
 
 /** The first smallest or the first largest of several ints and ratios, and none for none. */
 function extremeOf(name: string, xs: Exact[]): Exact | null {

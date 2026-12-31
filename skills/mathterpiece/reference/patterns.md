@@ -271,18 +271,18 @@ directions may be negative or above 180. `mod` and `min` correct that. Copy the 
 
 ## Many random values
 
-Each copy of the `foreach` declares one variable with a random value of its own, and the list collects
-them. A random call in the function of a `map` is an error, and `(repeated (rand-int 1 6) 200)` is one
-value 200 times. `(dice-roll)` draws all of them again.
+A random call in the function of a `map` gives an independent value for each item, and
+`(repeated (rand-int 1 6) 200)` is one value 200 times. A function that is called for each item takes the
+item as a parameter, `(func roll ((int k)) (rand-int 1 6))`, since `(roll)` without one is always the same
+value. `(dice-roll)` draws all of them again.
 
 ```mtp
 ; The mean of many rolls of a die settles near 3.5, however wild it is at the start.
 (import style ink soft accent red number)
 (import rand rand-int dice-roll)
 
-; 200 rolls: each copy draws a value of its own
-(foreach k 200 (int @'roll-{k}' (rand-int 1 6)))
-(list[int] rolls (map (range 0 200) (fn k @'roll-{k}')))
+; 200 rolls: each k draws a value of its own
+(list[int] rolls (map (range 0 200) (fn k (rand-int 1 6))))
 (int shown 200 (>= 1) (<= 200))
 (func mean-of-first (((int (>= 1)) k)) (/ (sum (slice rolls 0 k)) k))
 

@@ -235,7 +235,7 @@ class Check:
                 self.expression(where, arg, names)
         elif form == "random":
             self.reference(where, rest[2])
-            for arg in rest[3]:
+            for arg in [arg for args in rest[3:] for arg in args]:
                 self.expression(where, arg, names)
         elif form == "move":
             m = rest[0]

@@ -240,7 +240,7 @@ class Loader {
         return [form, type, Array.isArray(parts[0]) ? x(parts[0]) : parts[0], all(parts[1]), named];
       }
       case "random":
-        return [form, type, parts[0], parts[1], targetOf(parts[2]), all(parts[3])];
+        return [form, type, parts[0], parts[1], targetOf(parts[2]), all(parts[3]), all(parts[4] ?? [])];
       case "move": {
         const m = parts[0] as Record<string, unknown>;
         const target = m.target === null ? null : (m.target as unknown[]).map(targetOf);

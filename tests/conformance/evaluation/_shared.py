@@ -1,6 +1,7 @@
 """What the conformance tests of docs/spec/evaluation.md share: imports, sources and helpers."""
 
 import math
+import struct
 from fractions import Fraction
 
 import pytest
@@ -77,7 +78,51 @@ def _sites(d: dict) -> dict:
     return found
 
 
+def random_hash(*xs: int) -> int:
+    """The hash of Rule random-hash."""
+    h = 0x811C9DC5
+    for x in xs:
+        h = (h ^ x % 2**32) * 0x01000193 % 2**32
+        h ^= h >> 15
+        h = h * 0x2C1B3C6D % 2**32
+        h ^= h >> 12
+        h = h * 0x297A2D39 % 2**32
+        h ^= h >> 15
+    return h
+
+
+def bits(x) -> list[int]:
+    """The bits of a number, as Rule random-argument-numbers reads them."""
+    return list(struct.unpack(">II", struct.pack(">d", float(x) + 0.0)))
+
+
+def numbers(v) -> list[int]:
+    """The numbers of none, a bool, a number, a string, a point or a list (Rule
+    random-argument-numbers)."""
+    if v is None:
+        return [0]
+    if isinstance(v, bool):
+        return [1, int(v)]
+    if isinstance(v, complex) and v.imag != 0:
+        return [3, *bits(v.real), *bits(v.imag)]
+    if isinstance(v, (int, float, Fraction, complex)):
+        return [2, *bits(v.real)]
+    if isinstance(v, str):
+        return [4, len(v), *map(ord, v)]
+    return [5, len(v), *(n for x in v for n in numbers(x))]
+
+
+def drawn(seed: int, site: int, around: list[int], k: int = 0) -> float:
+    """The number u from 0 up to 1 of a random call in a function, whose parameters have the numbers
+    of around (Rule random-in-function)."""
+    return random_hash(seed, random_hash(site, *around), k) / 2**32
+
+
 __all__ = [
+    "bits",
+    "drawn",
+    "numbers",
+    "random_hash",
     "Fraction",
     "pytest",
     "accepted",
