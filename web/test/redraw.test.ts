@@ -82,24 +82,28 @@ describe("drawing again", () => {
     expect(at("b")).toBe(b);
   });
 
-  it("follows a write to any number in each example", () => {
-    const docs = import.meta.glob("./data/examples/*.mtpc", { query: "?raw", import: "default", eager: true });
+  const docs = import.meta.glob("./data/examples/*.mtpc", { query: "?raw", import: "default", eager: true });
+
+  it("has examples to draw", () => {
     expect(Object.keys(docs).length).toBeGreaterThan(0);
-    for (const raw of Object.values(docs)) {
-      const rt = new FileRuntime(JSON.parse(raw as string) as Doc);
-      const canvases = rt.objects.flatMap((o, i) => (o.kind === "canvas" ? [i] : []));
-      const views = canvases.map((c) => redrawn(rt, c));
-      // A few free numbers in each, each moved a little.
-      const free = rt.objects
-        .flatMap((o, i) =>
-          Object.entries({ ...(o.value ? { "": o.value } : {}), ...(o.attrs ?? {}) }).map(([a, p]) => [i, a === "" ? null : a, p] as const),
-        )
-        .filter(([i, a, p]) => "free" in p && typeof rt.value(i, a) === "number")
-        .slice(0, 6);
-      for (const [i, a] of free) {
-        rt.write(i, a, (rt.value(i, a) as number) + 1);
-        for (const v of views) v.again();
-      }
+  });
+
+  // One test for each example, since all of them together go over the time limit of one test on a busy
+  // computer.
+  it.each(Object.keys(docs))("follows a write to any number in %s", (path) => {
+    const rt = new FileRuntime(JSON.parse(docs[path] as string) as Doc);
+    const canvases = rt.objects.flatMap((o, i) => (o.kind === "canvas" ? [i] : []));
+    const views = canvases.map((c) => redrawn(rt, c));
+    // A few free numbers in each, each moved a little.
+    const free = rt.objects
+      .flatMap((o, i) =>
+        Object.entries({ ...(o.value ? { "": o.value } : {}), ...(o.attrs ?? {}) }).map(([a, p]) => [i, a === "" ? null : a, p] as const),
+      )
+      .filter(([i, a, p]) => "free" in p && typeof rt.value(i, a) === "number")
+      .slice(0, 6);
+    for (const [i, a] of free) {
+      rt.write(i, a, (rt.value(i, a) as number) + 1);
+      for (const v of views) v.again();
     }
   });
 });

@@ -29,3 +29,15 @@ class TestKnownLengths:
         accepted("(bool c true) (real v (. (if c {1 2} {3 4}) 1))")
         accepted("(bool c true) (list[real] w (if c {1 2} {3 4})) (real v w[1])")
         compile_error("(bool c true) (real v (. (if c {1 2} {3}) 1))")
+
+    GROUPS = (
+        "(scene s (group g (circle_ (r 1)) (circle_ (r 2)))"
+        " (group h (foreach m OVER (circle_ (r 3))))) "
+    )
+
+    @pytest.mark.parametrize("over", ["g.members", "(reversed g.members)", "g.r", "2"])
+    def test_the_members_that_a_foreach_makes_of_the_members_of_another_group(self, over):
+        groups = self.GROUPS.replace("OVER", over)
+        accepted(groups + "(real v h.members[1].r)")
+        accepted(groups + "(list[real] xs (map h.members (fn p p.r))) (real v xs[1])")
+        compile_error(groups + "(real v h.members[2].r)")

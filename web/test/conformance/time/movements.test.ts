@@ -1,5 +1,5 @@
 // Conformance tests of the rules drawing-instants, movement-value, absent-target, list-ends,
-// ends-read-at-start, movement-duration and start-times-fixed (docs/spec/time.md).
+// ends-read-at-start, movement-duration, movement-signatures and start-times-fixed (docs/spec/time.md).
 import { describe, expect, it } from "vitest";
 import { runtimeOf } from "../../../src/elements.ts";
 import { input, open, pass } from "../accessibility/shared.ts";
@@ -116,6 +116,31 @@ describe("rule movement-duration", () => {
   ])("%s", (movement, seconds) => {
     const f = figure(`(real k 0) (real j 0) (real|none d (. ${movement} 'duration')) (button b ${movement})`);
     expect(f.get("d")).toBe(seconds);
+  });
+});
+
+describe("rule movement-signatures", () => {
+  it.each<[string, string, unknown]>([
+    ["(move k (to 1))", "m.name", null],
+    ["grow", "(= m.name 'grow')", true],
+    ["(move k (to 1))", "(= m m)", true],
+    ["(move k (to 1))", "(= m none)", false],
+    ["(move k (to 1) (duration 2))", "(if (= m.name none) m.duration 0)", 2],
+  ])("a let name bound to %s, read as %s", (movement, read, value) => {
+    const before = "(real k 0) (movement grow k (to 2)) (button b grow)";
+    expect(figure(`${before} (real|string|bool|none n (let ((m ${movement})) ${read}))`).get("n")).toBe(value);
+    expect(figure(`${before} (let ((m ${movement})) (real|string|bool|none n ${read}))`).get("n")).toBe(value);
+  });
+
+  it("a control plays the movement that a let around it binds", () => {
+    const f = figure("(real k 0) (let ((m (move k (to (+ k 1)) (duration 1)))) (button b (in-order m (wait m.duration) m)))");
+    f.start();
+    pass(1);
+    expect(f.get("k")).toBe(1);
+    pass(1);
+    expect(f.get("k")).toBe(1);
+    pass(1);
+    expect(f.get("k")).toBe(2);
   });
 });
 

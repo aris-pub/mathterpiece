@@ -2,6 +2,7 @@
 
 from ._shared import (
     accepted,
+    compile_error,
     examples,
     expr_range_is,
     given,
@@ -48,3 +49,40 @@ class TestListItemRanges:
     @pytest.mark.parametrize("index", [0, 1])
     def test_an_item_of_a_list_written_out_and_chosen_by_a_known_index(self, index):
         expr_range_is(real_var("k", 0, 1), f"(. {{k 5}} {index})", 0, 5)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(list[nonneg] v (somes {j none}))",
+            "(list[(int (>= 0))] v (somes {n none}))",
+            "(list[nonneg] v (somes (reversed {j none})))",
+            "(list[nonneg] v (joined (somes {j none}) {j}))",
+            "(list[nonneg] v (joined {j} {1}))",
+            "(list[nonneg] v (flattened {{j} {2}}))",
+            "(list[nonneg] v (repeated j 3))",
+            "(list[nonneg] v (map (somes {j none}) (fn q (sqrt q))))",
+            "(list[nonneg|none] v {j none})",
+            "(list[nonneg|none] v {1 none})",
+            "(list[nonneg|none] v (let ((xs {j none})) xs))",
+        ],
+    )
+    def test_an_item_that_is_none_leaves_the_range_of_the_other_items(self, src):
+        accepted("(nonneg j 1) (int n 1 (>= 0)) " + src)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "(list[nonneg] v (somes {j k none}))",
+            "(list[nonneg] v (somes {-1 none j}))",
+            "(list[nonneg|none] v {k none})",
+            "(list[nonneg|none] v {-1 none})",
+            "(list[nonneg] v {j none})",
+            # A list that a variable or an attribute holds keeps the none of its items.
+            "(list[real|none] xs {j none}) (list[real] v xs)",
+            "(list[real|none] xs {(if (> j 0) j none)}) (list[real] v xs)",
+            "(record r (list[real|none] xs {j none})) (list[real] v r.xs)",
+            "(list[real|none] xs {j none}) (real v xs[1])",
+        ],
+    )
+    def test_an_item_outside_the_type_is_still_an_error(self, src):
+        compile_error("(nonneg j 1) (real k 1) " + src)

@@ -5,6 +5,14 @@ is light-dark(L, D)."""
 import re
 from fractions import Fraction
 
+
+class Color(str):
+    """The text of a color. A string may have the same text and is another value (Rule
+    equality-by-content), so the type of a known value that is a color is Color and not str."""
+
+    __slots__ = ()
+
+
 # The CSS named colors.
 CSS_COLORS: dict[str, str] = {
     "aliceblue": "f0f8ff",
@@ -161,7 +169,7 @@ HEX_RE = re.compile(r"#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})")
 HEX_TEXT_RE = re.compile(r"#?([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})")
 
 
-def color_of(text: str) -> str | None:
+def color_of(text: str) -> Color | None:
     """The color that a string names, as #rrggbbaa: a CSS color name, transparent, or 3, 4, 6 or
     8 hex digits, with or without #, in either case. None for any other text (Rule
     color-literals)."""
@@ -173,20 +181,20 @@ def color_of(text: str) -> str | None:
     return None
 
 
-def parse_color(text: str) -> str | None:
+def parse_color(text: str) -> Color | None:
     """A hex color or a CSS color name, as #rrggbbaa; None if it is not one."""
     s = text.strip().lower()
     if s == "transparent":
-        return "#00000000"
+        return Color("#00000000")
     if s in CSS_COLORS:
-        return f"#{CSS_COLORS[s]}ff"
+        return Color(f"#{CSS_COLORS[s]}ff")
     m = HEX_RE.fullmatch(s)
     if not m:
         return None
     digits = m.group(1)
     if len(digits) in (3, 4):
         digits = "".join(d * 2 for d in digits)
-    return f"#{digits}" if len(digits) == 8 else f"#{digits}ff"
+    return Color(f"#{digits}" if len(digits) == 8 else f"#{digits}ff")
 
 
 LIGHT_DARK = "light-dark("
@@ -196,19 +204,23 @@ REAL = "color(srgb "
 
 def light(color: str) -> str:
     """A color's value on a light page."""
-    return color[len(LIGHT_DARK) : color.index(",")] if color.startswith(LIGHT_DARK) else color
+    if color.startswith(LIGHT_DARK):
+        return Color(color[len(LIGHT_DARK) : color.index(",")])
+    return color
 
 
 def dark(color: str) -> str:
     """A color's value on a dark page."""
-    return color[color.index(",") + 2 : -1] if color.startswith(LIGHT_DARK) else color
+    if color.startswith(LIGHT_DARK):
+        return Color(color[color.index(",") + 2 : -1])
+    return color
 
 
 def light_dark(a: str, b: str) -> str:
     """a on a light page and b on a dark one; one color when the two are the same, so two equal
     colors are always written alike."""
     la, db = light(a), dark(b)
-    return la if la == db else f"{LIGHT_DARK}{la}, {db})"
+    return la if la == db else Color(f"{LIGHT_DARK}{la}, {db})")
 
 
 def channels(color: str) -> list[float]:
@@ -222,21 +234,21 @@ def channels(color: str) -> list[float]:
     return [int(rgba[k : k + 2], 16) / 255 for k in (1, 3, 5, 7)]
 
 
-def from_channels(written: list) -> str:
+def from_channels(written: list) -> Color:
     """The color with the channels given, each brought into the range from 0 to 1. A color whose
     channels are all k / 255 is #rrggbbaa, and every other one color(srgb r g b / a), so that equal
     colors are always written alike."""
     cs = [min(max(float(c), 0.0), 1.0) + 0.0 for c in written]
     steps = [round(c * 255) for c in cs]
     if all(k / 255 == c for k, c in zip(steps, cs, strict=True)):
-        return "#" + "".join(f"{k:02x}" for k in steps)
+        return Color("#" + "".join(f"{k:02x}" for k in steps))
     r, g, b, a = (repr(c).removesuffix(".0") for c in cs)
-    return f"{REAL}{r} {g} {b} / {a})"
+    return Color(f"{REAL}{r} {g} {b} / {a})")
 
 
 def is_color(text: str) -> bool:
-    """Whether a text is a color as the compiler holds one."""
-    return text.startswith((LIGHT_DARK, REAL)) or re.fullmatch("#[0-9a-f]{8}", text) is not None
+    """Whether a text known when compiling is a color, and not a string."""
+    return isinstance(text, Color)
 
 
 def mix(a: str, b: str, t: float) -> str:
@@ -259,6 +271,6 @@ def _mix(a: str, b: str, t: float) -> str:
     wa, wb = ca[3] * (1 - t), cb[3] * t
     alpha = wa + wb
     if alpha == 0:
-        return "#00000000"
+        return Color("#00000000")
     rgb = [(x * wa + y * wb) / alpha for x, y in zip(ca[:3], cb[:3], strict=True)]
     return from_channels([*rgb, alpha])
