@@ -8659,13 +8659,22 @@ class _Prover:
             isinstance(x, Ref) and x.decl in self.animation_params for x in _walk_nodes(node)
         )
 
+    def values_of_copy(self, use: Form) -> dict:
+        """The values of the names of the foreach forms and of the lets around an animation whose
+        name a string builds, in the copy that a use names."""
+        head = use.items[0]
+        if not isinstance(head, Ref) or head.decl not in self.templates or head.decl > 0:
+            return {}
+        env = self.copy_values_of.get((head.decl, head.text.rpartition(".")[2]), {})
+        return self.with_lets(self.templates[head.decl], env)
+
     def use_durations(self, template: Form, given: list, node: Form) -> None:
         """The durations and lags of the body of an animation, or of a function that evaluates to
         a movement, that read its parameters, with the arguments of one use in place of them: each
         known when compiling, and not below 0 (Rules known-durations and animation-movements)."""
         params = template.items[2].items
         keys = {_param_key(p) for p in params}
-        values = {}
+        values = self.values_of_copy(node)
         # The parameters whose arguments read a parameter of the body around the use. The expand
         # step checks them, with the arguments of that parameter.
         later = set()
@@ -8836,7 +8845,7 @@ class _Prover:
         rest is the greatest depth of a call of a function that calls itself, and seen holds the
         uses already checked."""
         seen = set() if seen is None else seen
-        values = {}
+        values = self.values_of_copy(node)
         for k, prm in enumerate(template.items[2].items):
             arg = (
                 given[k]
