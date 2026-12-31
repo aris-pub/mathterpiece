@@ -307,7 +307,13 @@ class TestADeclaredTypeInAnError:
         assert value(TYPES + "(string k (type-of (if true s.a s.b)))", "k") == "m"
 
 
-@rule("form-types", "string-functions")
+@rule(
+    "form-types",
+    "string-functions",
+    "constraint-proof",
+    "foreach-count",
+    "none-for-known-arguments",
+)
 class TestAValueInAnError:
     """An error gives a value as the source writes it."""
 
@@ -324,6 +330,29 @@ class TestAValueInAnError:
     )
     def test_a_choice(self, src, choices):
         assert f"may break the conditions of {choices}" in refusal(src)
+
+    @pytest.mark.parametrize(
+        ("src", "shown"),
+        [
+            (
+                "(func g ((int k)) (mix #'red' #'blue' (/ (* (- k 5) (- k 5)) 25)))",
+                "(its range is -4e+148 to 4e+148)",
+            ),
+            ("(unit u (* 12 (^ 10 148)))", "(its range is 1.2e+149 to 1.2e+149)"),
+            ("(unit u (/ -1 (^ 10 60)))", "(its range is -1e-60 to -1e-60)"),
+            ("(unit u 12345678901234567)", "(its range is 12345678901234567 to 12345678901234567)"),
+            ("(unit u -1/12345678)", "(its range is -1/12345678 to -1/12345678)"),
+            ("(scene s (circle c (opacity (^ 10 40))))", "is 1e+40, and circle needs it in 0 to 1"),
+            ("(int k 5 (one-of 1 (^ 10 40)))", "(int (one-of 1 1e+40))"),
+        ],
+    )
+    def test_a_number_with_many_digits(self, src, shown):
+        assert shown in refusal(src)
+
+    def test_a_count_and_an_index_with_many_digits(self):
+        found = refusal("(foreach i (^ 10 40) (real @'x{i}' 1))")
+        assert "a count of 1e+40 has no range" in found
+        assert "the index 1e+40 is outside a list" in refusal("(real x (. {1 2} (^ 10 40)))")
 
     def test_a_text_with_a_quote(self):
         assert refusal("(string v (fmt 1 'it\\'s'))") == "'it\\'s' is no format spec for int"

@@ -2381,7 +2381,7 @@ class _Prover:
                 known = exact and isinstance(v, int) and not isinstance(v, bool)
                 if known and not -n <= v < n:
                     self.fail(
-                        f"the group has no member {v}",
+                        f"the group has no member {_shown(v)}",
                         key,
                         rules=("none-for-known-arguments",),
                     )
@@ -5678,7 +5678,7 @@ class _Prover:
         if isinstance(v, int) and not isinstance(v, bool):
             if v > RANGE_ITEMS:
                 self.fail(
-                    f"a foreach over a count of {v} has no range: a range holds at most"
+                    f"a foreach over a count of {_shown(v)} has no range: a range holds at most"
                     f" {RANGE_ITEMS} items",
                     over,
                     rules=("foreach-count", "none-for-known-arguments"),
@@ -8088,7 +8088,7 @@ class _Prover:
                     and not -len(xs) <= i < len(xs)
                 ):
                     self.fail(
-                        f"the index {i} is outside a list of {len(xs)} items",
+                        f"the index {_shown(i)} is outside a list of {len(xs)} items",
                         key,
                         rules=("none-for-known-arguments",),
                     )

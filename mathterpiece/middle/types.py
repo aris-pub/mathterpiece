@@ -18,6 +18,10 @@ from mathterpiece.middle import numbers as num
 NUMBERS = ("int", "ratio", "real", "complex")
 
 
+# The length of the longest number that an error gives in full. The text of a real is shorter.
+MOST_DIGITS = 25
+
+
 def shown(v) -> str:
     """A value known when compiling, as it is written in a source."""
     if v is None:
@@ -36,7 +40,9 @@ def shown(v) -> str:
         return f"{shown(v.real)}{'-' if v.imag < 0 else '+'}{shown(abs(v.imag))}i"
     if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
         return str(int(v))
-    return str(v)
+    text = str(v)
+    # An int or a ratio near the number limit has 150 digits, of which the first few tell enough.
+    return text if len(text) <= MOST_DIGITS else f"{float(v):.3g}"
 
 
 class Type:
