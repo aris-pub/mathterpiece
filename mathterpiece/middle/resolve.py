@@ -12,6 +12,7 @@ import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 from mathterpiece.errors import CompileError, FileError
@@ -130,6 +131,11 @@ BUILTIN_FUNCTIONS = (
 )
 # The names of the file rand, which Rule name-lookup names in its message.
 RAND_NAMES = frozenset({"rand", "rand-int", "choice", "shuffled", "next-seed", "seed", "dice-roll"})
+# The names of the standard library that have a signature. A source has them only through an
+# import, unlike the other names with a signature.
+LIBRARY_HEADS = frozenset(
+    h for h, sigs in SIGNATURES.items() if all(s["page"] == "stdlib" for s in sigs)
+)
 # The kinds of declaration whose names hold no value that a writer may change.
 NOT_CONTAINERS = frozenset(
     """builtin binding func colormap type interface motif variant animation""".split()
@@ -429,9 +435,22 @@ class _Scope:
             # A name built from a string, (name S), is known only once S is: the prove step
             # resolves the names that may be among them (docs/spec/scope.md).
             return self.r.left_name(text, pos)
-        raise CompileError(
-            f"no declaration of {text!r} comes before this use", pos, rules=("declare-before-use",)
-        )
+        message = f"no declaration of {text!r} comes before this use"
+        file = _library_names(self.r.library).get(text)
+        if file is not None:
+            message += f", and the standard library has one: (import {file} {text})"
+        raise CompileError(message, pos, rules=("declare-before-use",))
+
+
+@cache
+def _library_names(library: Path) -> dict[str, str]:
+    """The file of each name that the standard library declares."""
+    return {
+        name: path.stem
+        for path in sorted(library.glob("*.mtp"))
+        for form in parse(path.read_text(encoding="utf-8"), path.stem)
+        if _head(form) != "import" and (name := _text(form.items[1])) is not None
+    }
 
 
 # The number of arguments of each argument that is a function, by the function that takes it and the
@@ -836,7 +855,7 @@ class _Resolver:
             # A motif of the standard library, as measure, has a signature on its page, but a
             # shape declared with it is a shape declared with a motif.
             return self.instance(node, scope, self.kind_of(first, scope))
-        if head in SIGNATURES or head in SHAPE_HEADS:
+        if (head in SIGNATURES and head not in LIBRARY_HEADS) or head in SHAPE_HEADS:
             return self.signed(node, scope, head)
         # Only a variable written with const@X ends with (const), also one whose type takes its
         # name from a string.
@@ -1962,7 +1981,7 @@ class _Resolver:
         if (
             head in SIGNATURES
             and head not in BUILTIN_FUNCTIONS
-            and head not in RAND_NAMES
+            and head not in LIBRARY_HEADS
             and scope.r.kind_of(items[0], scope) is None
         ):
             # A declaration in an expression is an error, except in a branch that is not taken,
