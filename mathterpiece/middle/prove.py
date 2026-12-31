@@ -898,6 +898,9 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        # The shape of each clip, which may not be declared H|none (Rule clips), and that of each
+        # variant, by their ids.
+        self.always_there: dict[int, Node] = {}
         self.animation_params: set = set()
         self.seed_params: set = set()
         # The types declared with (type …) as rand-seed, or as another such type.
@@ -1697,6 +1700,8 @@ class _Prover:
                             )
                         self.movement_member(x, "the body of an animation")
                     else:
+                        if label == "variant":
+                            self.always_there[id(x)] = x
                         self.item(x)
             finally:
                 self.animation_params = saved_params
@@ -1974,7 +1979,7 @@ class _Prover:
                     # The shape is none while an argument of it is (Rule none-only-where-allowed).
                     expected = union(expected, NONE)
                     expected = self.unless_checked(expected, x.items[1])
-                self.check(values[0], expected, x.items[1], f"the argument {label}")
+                self.check_argument(node, label, values[0], expected, x.items[1])
             if values and label in self.const_param_labels(template):
                 self.known_argument(x.items[1], label)
         given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) > 1}
@@ -3487,6 +3492,7 @@ class _Prover:
                         shape,
                         rules=("clips",),
                     )
+                self.always_there[id(shape)] = shape
                 self.item(shape)
                 if (
                     isinstance(shape, Form)
@@ -3529,7 +3535,7 @@ class _Prover:
                     expected = signature_type(a["type"])
                     t = self.expr(v)
                     expected = union(expected, NONE) if nullable else expected
-                    self.check(t, self.unless_checked(expected, v), v, f"the argument {label}")
+                    self.check_argument(node, label, t, self.unless_checked(expected, v), v)
                 if kind == "play" and label in KNOWN_OF_A_PLAY:
                     self.known_of_a_play(x, label)
             elif label in named and isinstance(x.items[0], Name):
@@ -3558,7 +3564,7 @@ class _Prover:
                     if nullable and _label(x.items[1]) != "free":
                         expected = union(expected, NONE)
                     expected = self.unless_checked(expected, x.items[1])
-                    self.check(values[0], expected, x.items[1], f"the argument {label}")
+                    self.check_argument(node, label, values[0], expected, x.items[1])
                 if label == "priority" and not self.compile_time(x.items[1]):
                     # The .mtpc holds the int of a priority (Rule mtpc-writers).
                     self.fail(
@@ -3672,7 +3678,7 @@ class _Prover:
                             and expected.kind in ("movement", "movement-group")
                         )
                     ):
-                        self.check(t, expected, x, f"the argument {slot['name']}")
+                        self.check_argument(node, slot["name"], t, expected, x)
                 if slot is not None and slot["mult"] not in ("*", "+"):
                     k += 1
         if kind in SELECTS:
@@ -6428,6 +6434,46 @@ class _Prover:
                 node,
                 rules=("form-types",),
             )
+
+    def check_argument(
+        self, form: Form, label: str, actual: Type, expected: Type, node: Node
+    ) -> None:
+        """The check of an argument of a form. When the argument may be none and the form declares a
+        shape, the error also gives the other fix, the shape declared H|none (Rule
+        none-only-where-allowed), where that fix compiles."""
+        try:
+            self.check(actual, expected, node, f"the argument {label}")
+        except CompileError as e:
+            a = _strip(actual)
+            kind = self.kind_with_none(form)
+            if a == NONE or not has_none(a) or has_none(expected) or kind is None:
+                raise
+            if _label(node) == "free":
+                # A free argument never makes its shape none.
+                raise
+            try:
+                self.check(a, self.unless_checked(union(expected, NONE), node), node, label)
+            except CompileError:
+                raise e from None
+            name = form.items[1]
+            named = isinstance(name, Def) and is_name(name.text)
+            shape = name.text if named else f"the {kind}"
+            self.fail(f"{e.msg}, or declare {shape} as {kind}|none", node, rules=("form-types",))
+
+    def kind_with_none(self, form: Form) -> str | None:
+        """The H of a shape that may be declared H|none, or None for any other form."""
+        head = form.items[0]
+        if id(form) in self.always_there:
+            return None
+        if isinstance(head, Ref):
+            # A motif written through its file, as lib.m, takes no |none. A shape of a variant takes
+            # it, but no value of the shape is then none on the page.
+            motif = _label(self.templates.get(head.decl)) == "motif"
+            return head.text if motif and head.decl in self.keys_named(head.text) else None
+        # A row and a column are of the type group, so row and column are no types (Rule
+        # the-types).
+        label = _label(form)
+        return label if label in SHAPE_HEADS - {"row", "column"} else None
 
     def lasts_no_time(self, node: Node, expected: Type) -> bool:
         """Whether an expression is a movement whose duration is 0, which the types instant and
