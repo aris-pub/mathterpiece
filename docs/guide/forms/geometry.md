@@ -26,6 +26,7 @@ Functions on points, segments and circles. The file is part of the standard libr
 | `(line-meet a b)` | where two lines meet, and `none` when they are parallel |
 | `(line-circle-meet a c)` | the points where a line meets a circle, in a list |
 | `(circle-meet c d)` | the points where two circles meet, in a list |
+| `(segment-box-meet a lo hi)` | the points where a segment crosses the edge of the box with the corners lo and hi, in a list |
 | `(projection p a)` | the point of a line nearest to p |
 | `(nearest-point-on-segment p a)` | the point of a segment nearest to p |
 | `(angle-bisector p vertex q)` | the segment that halves an angle |
@@ -89,6 +90,29 @@ A line or a segment is any value with a `from` and a `to`, such as a {doc}`line`
   s
   (on-drag c (as q)
     (jump c.pos (snapped q spots 0.3))))
+```
+
+```{mtp-example}
+:title: An arrow to a dot that is out of view
+(import geometry segment-box-meet)
+(real far 3 (>= 0.5) (<= 4))
+(real turned 25 (>= 0) (<= 360))
+(scene s
+  (circle dot (pos (polar far turned)) (r 0.12)
+      (fill #'crimson'))
+  (line ray (to dot.pos) (stroke #'gray')
+      (dash {4 4}))
+  (let ((ps (segment-box-meet
+              ray [-1.9 -1.1] [1.9 1.1])))
+    (line|none_ (from (* 0.8 ps[0])) (to ps[0])
+        (stroke #'crimson') (stroke-width 3)
+        (head-end 'dart'))))
+(canvas v (x -2) (y -1.2) (width 4) (height 2.4)
+  s)
+(slider sf far (from 0.5) (to 4)
+    (label 'distance'))
+(slider st turned (from 0) (to 360)
+    (label 'direction'))
 ```
 
 ## See also

@@ -269,6 +269,12 @@ class _Rewriter:
                 return node
             first = self.node(node.items[0])
             at = PARAMETERS_AT.get(head if head else _plain_head(node))
+            if at is not None and len(node.items) > at and isinstance(node.items[at], PointLit):
+                raise CompileError(
+                    "parameters stand in parentheses and not in brackets, as in (fn (x) (+ x 1))",
+                    node.items[at].pos,
+                    rules=("form-template",),
+                )
             if at is not None and len(node.items) > at and isinstance(node.items[at], Form):
                 # A parameter such as (on-pointermove r) names a type and is not the sugar of a
                 # listener (Rule the-types).

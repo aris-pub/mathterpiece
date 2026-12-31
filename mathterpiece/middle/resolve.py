@@ -12,6 +12,7 @@ import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from difflib import get_close_matches
 from functools import cache
 from pathlib import Path
 
@@ -169,6 +170,21 @@ SCENE_ATTRIBUTES = frozenset(
 LISTENER_HEADS = frozenset(
     h for h, sigs in SIGNATURES.items() if any("listener" in s["like"] for s in sigs)
 ) | frozenset({"on-view", "on-ready", "on-live", "on-quiet", "on-show", "on-hide"})
+# The labels of all named arguments. A form with one of them as its head that names nothing else is
+# an argument in the wrong place.
+ARGUMENT_LABELS = frozenset(k for sigs in SIGNATURES.values() for s in sigs for k in s["named"])
+# What other languages call some arguments.
+OTHER_NAMES = {
+    "radius": "r",
+    "center": "pos",
+    "centre": "pos",
+    "position": "pos",
+    "cx": "x",
+    "cy": "y",
+    "color": "fill",
+    "colour": "fill",
+    "thickness": "stroke-width",
+}
 # Forms whose body is a scope of its own (Rule scopes).
 CONDITION_HEADS = frozenset({">=", ">", "<=", "<", "length", "one-of", "const"})
 # (like positioned) stands for (x:real 0) (y:real 0) (docs/spec/scene.md).
@@ -1294,6 +1310,22 @@ class _Resolver:
                 out.append(self.named_or_expr(x, scope, labels))
         return Form((node.items[0], name, *out), node.pos)
 
+    def no_such_item(self, x: Node, head: str, named, scope: _Scope) -> str:
+        """The message for an item that a form does not take, which names the argument that was
+        meant when there is one."""
+        h = _head(x)
+        if h is None or self.known_head(x, scope):
+            return f"{head} takes no item like this one"
+        message = f"{'an' if head[0] in 'aeiou' else 'a'} {head} has no argument {h!r}"
+        meant = OTHER_NAMES.get(h)
+        if meant not in named and not (meant == "pos" and "x" in named):
+            meant = next(iter(get_close_matches(h, named, 1)), None)
+        if meant is not None:
+            return f"{message}, and it has {meant!r}"
+        if h in ("x", "y", "pos") and "shift-x" in named:
+            return f"{message}, and (shift [1 0]) moves it"
+        return message
+
     def known_head(self, x: Form, scope: _Scope) -> bool:
         """Whether the head of a form names a declaration, a built-in or a form of the language,
         so that the form is an expression and not a named argument."""
@@ -1720,7 +1752,7 @@ class _Resolver:
                 slot = slots[k]
             if slot is None or (k >= len(slots) and slot["mult"] not in ("*", "+")):
                 pos = getattr(x, "pos", node.pos)
-                message = f"{head} takes no item like this one"
+                message = self.no_such_item(x, head, named, scope)
                 if head in SHAPE_HEADS:
                     raise CompileError(message, pos, rules=("shape-signatures", "shape-arguments"))
                 if head in ("on-show", "on-hide", "on-view", "on-ready", "on-live", "on-quiet"):
@@ -1732,6 +1764,16 @@ class _Resolver:
                         message, pos, rules=("movement-signatures", "movement-arguments")
                     )
                 raise CompileError(message, pos, rules=("form-template",))
+            if (
+                h in ARGUMENT_LABELS
+                and len(x.items) > 1
+                and slot["name"] != "NAME"
+                and not self.known_head(x, scope)
+            ):
+                # A call of a name that no declaration has.
+                raise CompileError(
+                    self.no_such_item(x, head, named, scope), x.pos, rules=("declare-before-use",)
+                )
             if slot["mult"] not in ("*", "+"):
                 k += 1
             if slot["name"] == "N" and head == "term":
