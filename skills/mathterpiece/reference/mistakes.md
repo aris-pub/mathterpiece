@@ -237,12 +237,9 @@ recursive figure with a `func[…]` that calls itself, and draw them with one `p
 
 | Message | Usual cause |
 |---|---|
-| a point has two items, not 1 | `[x]` around parameters, as in Clojure |
 | a point has two items, not 3 | `[1 2 3]` for a list. Write `{1 2 3}` |
 | a type is written where a value is expected | `(list 1 2 3)` for a list. Write `{1 2 3}` |
-| no declaration of 'x' comes before this use, for a form such as `(x …)`, `(fill …)` or `(from …)` | the form around it has no such argument: a group has no `x` and no `fill`, a dial and a number field have no `from` |
-| circle takes no item like this one | the argument at that column has another name in mtp. Look it up in [forms.md](forms.md) |
-| a docstring comes before the body of a declaration | `doc@'…'` stands before an argument. Write it after all of them |
+| a circle has no argument 'corners' | the argument has another name in mtp, or belongs to another form. Look it up in [forms.md](forms.md) |
 | points is of a list type with `none` in it, where a list of points is expected | one y may be `none`. Look in the function: a division by a parameter without `(>= 1)`, or a `range` up to a parameter without `(<= …)` |
 | the head of a call is a function | `(0 0)` for a point, or `(1 2 3)` for a list |
 | the body of a button holds no declaration, for `(play go)` | `play` is a control. In a button, write the animation itself: `(go)` |
