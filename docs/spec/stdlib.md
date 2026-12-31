@@ -418,6 +418,25 @@ an empty list when they do not meet or share a center.'
         (u (* (/ 1 n) [(- (- q.y p.y)) (- q.x p.x)])))
     (somes {(+ m (* h u)) (- m (* h u))})))
 
+(func segment-box-meet ((segment a) (point lo) (point hi))
+  doc@'Where the segment a crosses the edge of the box with the corners lo and hi, in the order
+from a.from to a.to: two points, one, or none.'
+  (let ((d (- a.to a.from))
+        ; Where on a, from 0 to 1, the lines of the four sides are. A segment parallel to two of
+        ; them has no such places for these two, and is between them or outside the box.
+        (x0 (/ (- lo.x a.from.x) d.x))
+        (x1 (/ (- hi.x a.from.x) d.x))
+        (y0 (/ (- lo.y a.from.y) d.y))
+        (y1 (/ (- hi.y a.from.y) d.y))
+        (outside (or (and (= d.x 0) (or (< a.from.x lo.x) (> a.from.x hi.x)))
+                     (and (= d.y 0) (or (< a.from.y lo.y) (> a.from.y hi.y)))))
+        (enter (max (somes {(min x0 x1) (min y0 y1)})))
+        (leave (min (somes {(max x0 x1) (max y0 y1)}))))
+    (if (or outside (or? (> enter leave) true))
+        {}
+        (map (where (somes {enter leave}) (fn t (and (>= t 0) (<= t 1))))
+             (fn t (+ a.from (* t d)))))))
+
 (func projection ((point p) (segment a))
   doc@'The point of the line through a nearest to p, and none when a has no length.'
   (let ((d (- a.to a.from)))
