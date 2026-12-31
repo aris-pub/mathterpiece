@@ -233,10 +233,14 @@ export interface Showing {
   governs(id: number): boolean;
   hidden(id: number): boolean;
   standIn(id: number): boolean;
+  /** Runs work that draws a shape, with the scene as its stand-in sees it, if it has one. */
+  drawing<T>(id: number, work: () => T): T;
   /** What a stand-in is moved by, after its own frame, by a move of the frame of a container around it. */
   carried(id: number, pixel: number): number[] | null;
-  /** Whether a container holds stand-ins that a move of the frame of a container around them moves. */
+  /** Whether the clip of a container cuts off stand-ins in it at another place than the scene has it. */
   parted(container: number): boolean;
+  /** Whether the shape of the clip of a container is another one for a stand-in than in the scene. */
+  recut(id: number, container: number): boolean;
   /** The frames around a shape inside a container, as they are for its stand-in. */
   within(id: number, container: number, pixel: number): number[];
 }
@@ -598,7 +602,7 @@ function drawObject(pass: Pass, i: number, into: Drawn[], unitsPerPx: number, sh
     if (showing.hidden(i)) return;
     if (showing.standIn(i)) {
       // A stand-in changes with the clock, not with the scene, so it is never kept.
-      const drawn = absent(rt, i) ? [] : shapeDrawn(pass, i, unitsPerPx);
+      const drawn = showing.drawing(i, () => (absent(rt, i) ? [] : shapeDrawn(pass, i, unitsPerPx)));
       for (const d of drawn) d.attrs["data-mtp-stand-in"] = "";
       into.push(...drawn);
       return;
@@ -814,7 +818,7 @@ function cutOff(pass: Pass, i: number, own: number[], into: Drawn[]): string | n
     // With a scale of 0, nothing is drawn to cut off.
     if (inside[0]! * inside[3]! === inside[1]! * inside[2]!) return null;
     let id = `mtp-clip-${pass.prefix}-${j}`;
-    if (outer !== null || !isIdentity(inside)) {
+    if (outer !== null || !isIdentity(inside) || pass.showing!.recut(i, j)) {
       id += `-${i}`;
       const path = clipPath(pass, pass.rt.objects[j]!.clip!, id, pass.parted.get(j)!, invert(inside));
       if (outer !== null) path.attrs["clip-path"] = outer;
