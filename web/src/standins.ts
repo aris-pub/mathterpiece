@@ -269,7 +269,10 @@ export class Showings implements Showing {
     for (let j: number | null = leaf; j !== null; j = this.scene.parent(j)) {
       const o = this.scene.objects[j]!;
       if (o.kind === "scene") break;
-      out.set(j, new Map(Object.keys(o.attrs).map((attr) => [attr, this.scene.value(j!, attr)])));
+      // The clip of a container goes with it, and is read as none once the container does not exist.
+      for (const id of typeof o.clip === "number" ? [j, o.clip] : [j]) {
+        out.set(id, new Map(Object.keys(this.scene.objects[id]!.attrs).map((attr) => [attr, this.scene.value(id, attr)])));
+      }
     }
     return out;
   }
@@ -461,6 +464,27 @@ export class Showings implements Showing {
     // A container with a scale of 0 draws nothing, wherever its stand-ins are.
     if (drawn[0]! * drawn[3]! === drawn[1]! * drawn[2]!) return null;
     return compose(...there, invert(drawn));
+  }
+
+  /** Whether a move moves the frame of a container around a stand-in in this container. The stand-ins
+   * of one container may each be moved by a different amount, so each is then cut off by itself. */
+  parted(container: number): boolean {
+    for (const [leaf, s] of this.states) {
+      if (!s.standIn?.frames.size) continue;
+      for (let j = this.scene.parent(leaf); j !== null; j = this.scene.parent(j)) if (j === container) return true;
+    }
+    return false;
+  }
+
+  /** The frames of the containers around a shape that are inside a container, from the nearest out, as
+   * they are for the stand-in of the shape. */
+  within(leaf: number, container: number, pixel: number): number[] {
+    const carrying = this.carrying(leaf);
+    const steps: number[][] = [];
+    for (let j = this.scene.parent(leaf)!; j !== container; j = this.scene.parent(j)!) {
+      steps.push(carrying === this.rt ? this.rt.local(j, true, pixel) : Runtime.prototype.local.call(carrying, j, true, pixel));
+    }
+    return compose(...steps);
   }
 
   private put(leaf: number, attr: string, value: unknown, move: StageMove): void {
