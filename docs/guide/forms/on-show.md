@@ -57,10 +57,9 @@ MOVEMENT: The movement. It sets both `drawn` and `opacity` of the shape, and may
 :title: In and out through the side
 (int k 0)
 (animation enter ((shape q))
-  (at-once (defaults (duration 0.5))
-    (jump q.drawn 1)
-    (move q.opacity (from 0) (to 1))
-    (move q.shift-x (from 2) (to 0))))
+  (at-once (jump q.drawn 1)
+    (move q.opacity (from 0) (to 1) (duration 0.5))
+    (move q.shift-x (from 2) (to 0) (duration 0.5))))
 (animation leave ((shape q))
   (at-once (defaults (duration 0.5))
     (jump q.drawn 0)
