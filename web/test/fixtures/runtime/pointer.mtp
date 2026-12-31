@@ -14,5 +14,4 @@
   (on-leave a (move left (to (+ left 1)) (duration 0)))
   (on-enter g (move into-g (to (+ into-g 1)) (duration 0)))
   (on-pointermove b (as at) (move p (to at) (duration 0)))
-  (on-pointermove c.pos (<= c.x 2))
-  (on-pointermove h.shift))
+  (on-pointermove (as at) (at-once (jump c.pos at) (jump h.shift at)) (<= c.x 2)))

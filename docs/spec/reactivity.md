@@ -122,7 +122,7 @@ triggered, and executes the `MOVEMENT` of an `on-drag` at each motion of the poi
 that triggers the `on-drag` to the release. An `on-pointermove` or an `on-click` without a source is
 triggered by the pointer anywhere on the canvas whose body holds it ({numref}`listener-triggers`).
 Two listeners of the same kind with the same `SOURCE` in the body of one view are a
-{term}`compile error`, and so are two `on-click` without a source.
+{term}`compile error`, and so are two of the same kind without a source.
 ````
 
 So `(on-drag c (as p) (move c.pos (to p) (duration 1)))` is a compile error, since the movement of
