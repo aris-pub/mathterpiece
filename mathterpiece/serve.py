@@ -5,6 +5,7 @@ imports is saved. A build that fails shows its error on the page until the next 
 import html
 import os
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -103,11 +104,19 @@ class Server:
             try:
                 _, parts = build_with_page(self.path, looked)
                 self.html = page(*parts, RELOAD)
-            except (ParseError, CompileError, BuildError, FileError, OSError) as e:
+            except (ParseError, CompileError, BuildError, FileError) as e:
                 pos = getattr(e, "pos", None)
                 named = isinstance(e, FileError) or (pos is not None and pos.file)
                 where = str(e) if named else f"{self.path.name}:{e}"
                 self.html = _error_page(self.path.name, where)
+            except Exception:
+                # Without this, the thread that watches the files would end here.
+                traceback.print_exc()
+                self.html = _error_page(
+                    self.path.name,
+                    f"{self.path.name}: the compiler stopped with an error of its own, which is a"
+                    " bug in mathterpiece. The terminal has the details.",
+                )
             self.version += 1
 
     def start(self) -> None:

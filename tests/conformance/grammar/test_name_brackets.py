@@ -1,5 +1,7 @@
 """Conformance tests of the rule name-brackets (docs/spec/grammar.md)."""
 
+from mathterpiece.parse import ParseError, parse
+
 from ._shared import (
     Brackets,
     IntLit,
@@ -41,3 +43,18 @@ class TestNameBrackets:
     @pytest.mark.parametrize("src", ["(f xs[])", "(f xs[0)", "(f xs[0].)"])
     def test_errors(self, src):
         syntax_error(src)
+
+    @pytest.mark.parametrize(
+        "rest",
+        ["", "1", "1 2", "1:", "1: ", "1:\n; c", "1:2", ":", ": ", ":2", "0][1:", "0].b[:"],
+    )
+    def test_a_file_that_ends_inside_brackets(self, rest):
+        src = f"(f x[{rest}"
+        with pytest.raises(ParseError) as e:
+            parse(src)
+        assert e.value.rules == ("name-brackets",)
+        assert (e.value.pos.line, e.value.pos.col) == (1, src.rindex("[") + 1)
+
+    def test_a_file_that_ends_inside_a_slice_in_an_interpolated_string(self):
+        syntax_error("(f f'{x[1:")
+        syntax_error("(f f'{x[:")

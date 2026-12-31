@@ -78,6 +78,8 @@ def _run(argv: list[str] | None) -> None:
     except (ParseError, CompileError) as e:
         _fail(_where(args.file, e))
     out = Path(args.output) if args.output else path.with_suffix(".mtpc")
+    if _same_file(out, path):
+        _fail(f"{out}: cannot be written: it is the source")
     save(out, write(model))
     logger.info("wrote %s", out)
 
@@ -120,6 +122,15 @@ def _read(path: Path, shown: str) -> str:
         _fail(f"{shown}: cannot be read: it is not UTF-8 text")
     except OSError as e:
         _fail(f"{shown}: cannot be read: {e.strerror}")
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Two different paths can lead to one file: through a link, or with other capital letters on
+    a file system that does not tell these apart."""
+    try:
+        return a.samefile(b)
+    except OSError:
+        return False
 
 
 def _parsed(src: str, shown: str) -> tuple:
