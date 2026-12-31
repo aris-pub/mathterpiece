@@ -245,7 +245,7 @@
    "full-name": null,
    "classes": [],
    "parent": 11,
-   "attrs": {"active": {"type": 10, "free": true}},
+   "attrs": {"active": {"type": 10, "free": true}, "tap-to-move": {"type": 10, "free": true}},
    "source": 7,
    "movement": [
     "move",

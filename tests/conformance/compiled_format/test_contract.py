@@ -266,7 +266,7 @@ def test_only_an_on_pointermove_has_no_source(d):
     listener["source"] = None
     broken(d)
     listener["kind"] = "on-pointermove"
-    listener["attrs"]["stop-propagation"] = listener["attrs"]["active"]
+    listener["attrs"]["stop-propagation"] = listener["attrs"].pop("tap-to-move")
     valid(d)
 
 

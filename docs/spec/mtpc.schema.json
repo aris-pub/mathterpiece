@@ -1259,6 +1259,9 @@
      "properties": {
       "active": {
        "$ref": "#/$defs/container"
+      },
+      "tap-to-move": {
+       "$ref": "#/$defs/container"
       }
      },
      "required": [],
@@ -7618,6 +7621,9 @@
      "type": "object",
      "properties": {
       "active": {
+       "$ref": "#/$defs/container"
+      },
+      "tap-to-move": {
        "$ref": "#/$defs/container"
       }
      },

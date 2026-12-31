@@ -755,6 +755,9 @@ class Contract:
                 attrs["stop-propagation"] = (
                     self.flag(False) if stop is None else self.container(stop)
                 )
+            if kind == "on-drag":
+                taps = o.data.get("tap-to-move")
+                attrs["tap-to-move"] = self.flag(True) if taps is None else self.container(taps)
             view = o.data.get("view")
             parent = o.data["in"][0] if view is None else view
         self.pointer = None

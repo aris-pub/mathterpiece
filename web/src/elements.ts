@@ -916,10 +916,10 @@ export class MtpCanvas extends MtpPart {
     // The tap alternative to a drag (WCAG 2.2, 2.5.7): a tap on a draggable shape selects it, and
     // the next tap on the canvas drags it from the press point to there; a tap on it again ends
     // the selection, and so does any press that is not a tap. Gives the shape moved, if any.
-    const tapped = (event: PointerEvent, grabbed: number | null): number | null => {
+    const tapped = (event: PointerEvent, grabbed: number | null, byTaps: boolean): number | null => {
       const tap = press !== null && press.id === event.pointerId && !press.moved;
       const chosen = selection;
-      if (tap && chosen === null && grabbed !== null) {
+      if (tap && chosen === null && grabbed !== null && byTaps) {
         selection = { hit: pressed!, shape: grabbed, at: press!.at };
         mark();
         return null;
@@ -939,9 +939,11 @@ export class MtpCanvas extends MtpPart {
       // As JS's dragend, only a drag that moved ends.
       const ended = drags.moved ? drags.shape : null;
       const grabbed = drags.shape;
+      // A file compiled before on-drag had a tap-to-move does not have the attribute.
+      const byTaps = drags.listener !== null && (!("tap-to-move" in drags.listener.attrs) || holds(rt, drags.listener, "tap-to-move"));
       drags.release();
       scheduler.letGo(drags);
-      const moved = touch ? tapped(event, grabbed) : null;
+      const moved = touch ? tapped(event, grabbed, byTaps) : null;
       const released = touch && press?.id === event.pointerId && !press.moved ? pressed : hitOf(event);
       // pointerup comes before click, as in JS; the end of a drag comes between them.
       // As JS's click: on the nearest shape holding both the pressed and the released one,
