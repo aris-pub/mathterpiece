@@ -14,15 +14,19 @@
     (line_ (from [left 0]) (to [right 0]))
     (line_ (from [0 bottom]) (to [0 top])))
   ; Each tick is in screen pixels, so it keeps its size when the reader zooms, as angle-mark does.
-  (foreach v (or? (where (range (* ticks (ceil (/ left ticks))) (+ right (/ ticks 2)) (gap ticks))
-                         (fn ((real v)) (!= v 0)))
+  ; The ticks are counted in whole numbers, since a sum of tenths misses 0 by its rounding. 1e-9 lets
+  ; an end that is a multiple up to its rounding, as 0.3 is of 0.1, have a tick.
+  (foreach v (or? (map (where (range (ceil (- (/ left ticks) 1e-9)) (+ 1 (floor (+ (/ right ticks) 1e-9))))
+                              (fn k (!= k 0)))
+                       (fn k (* k (or? ticks 1))))
                   {})
     (group_ (fixed-size true) (shift-x v) (defaults (stroke (or? stroke ink)) (stroke-width 1))
       (line_ (from [0 -4]) (to [0 4]))
       (text|none_ (when numbers (fmt v 'g')) (pos [0 -8]) (fill (or? stroke ink)) (stroke none)
           (halign 'middle') (valign 'top'))))
-  (foreach v (or? (where (range (* ticks (ceil (/ bottom ticks))) (+ top (/ ticks 2)) (gap ticks))
-                         (fn ((real v)) (!= v 0)))
+  (foreach v (or? (map (where (range (ceil (- (/ bottom ticks) 1e-9)) (+ 1 (floor (+ (/ top ticks) 1e-9))))
+                              (fn k (!= k 0)))
+                       (fn k (* k (or? ticks 1))))
                   {})
     (group_ (fixed-size true) (shift-y v) (defaults (stroke (or? stroke ink)) (stroke-width 1))
       (line_ (from [-4 0]) (to [4 0]))
@@ -35,12 +39,12 @@
              ((real (>= 0) (<= 1)) stroke-opacity 0.25))
   doc@'A line at every step from left to right, and from bottom to top, counting from 0.'
   (group lines (defaults (stroke (or? stroke ink)) (stroke-width 1) (stroke-opacity stroke-opacity))
-    (foreach k (+ 1 (- (floor (/ right step)) (ceil (/ left step))))
-      (line_ (from [(* step (+ k (ceil (/ left step)))) bottom])
-          (to [(* step (+ k (ceil (/ left step)))) top])))
-    (foreach k (+ 1 (- (floor (/ top step)) (ceil (/ bottom step))))
-      (line_ (from [left (* step (+ k (ceil (/ bottom step))))])
-          (to [right (* step (+ k (ceil (/ bottom step))))])))))
+    (foreach k (+ 1 (- (floor (+ (/ right step) 1e-9)) (ceil (- (/ left step) 1e-9))))
+      (line_ (from [(* step (+ k (ceil (- (/ left step) 1e-9)))) bottom])
+          (to [(* step (+ k (ceil (- (/ left step) 1e-9)))) top])))
+    (foreach k (+ 1 (- (floor (+ (/ top step) 1e-9)) (ceil (- (/ bottom step) 1e-9))))
+      (line_ (from [left (* step (+ k (ceil (- (/ bottom step) 1e-9))))])
+          (to [right (* step (+ k (ceil (- (/ bottom step) 1e-9))))])))))
 
 ; In screen pixels, so it keeps its size when the reader zooms, as a label does. A right angle is
 ; marked with a square, as geometry does.

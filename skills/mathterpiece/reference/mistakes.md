@@ -269,7 +269,6 @@ At the top level:
 
 | This compiles | You probably meant | What happens |
 |---|---|---|
-| `(import marks axes) (scene s (axes_ (left 0) (right 3) (bottom 0) (top 1.8) (ticks 1)))` | `(import marks axes) (scene s (axes_ (left 0) (right 3) (bottom 0) (top 2) (ticks 1)))` | an axis may get a tick past its end. End each axis at a tick, or less than half a gap after one |
 | `(import rand rand-int) (list[int] ys (repeated (rand-int 1 6) 9))` | `(import rand rand-int) (list[int] ys (map (range 0 9) (fn k (rand-int 1 6))))` | one call is one value, so the list has the same number nine times |
 | `(import rand rand-int) (func roll () (rand-int 1 6)) (list[int] ys (map (range 0 9) (fn k (roll))))` | `(import rand rand-int) (func roll ((int k)) (rand-int 1 6)) (list[int] ys (map (range 0 9) (fn k (roll k))))` | each call of a `func` with the same arguments has the same random value, so the list has the same number nine times. Give the `func` a parameter |
 | `(button go (move a (to 5)))` | `(button go (move a (to 5) (duration 1)))` | with no `duration`, the value jumps |

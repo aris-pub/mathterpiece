@@ -68,9 +68,9 @@ canvas.
 ## Look at the figure with a headless browser
 
 Open `build_wave/index.html` in the headless browser that you have. Wait until `<mtp-model>` has the
-attribute `data-mtp-ready`, and take a picture at a width of 390 pixels. This page may be wider than
-the window, and it is always light: the example below has the CSS that corrects both. To try a control,
-press the part of it with the right `data-mtp-input`:
+attribute `data-mtp-ready`, and take a picture at a width of 390 pixels. This page is always
+light: the example below has the CSS for a dark one. To try a control, press the part of it with the
+right `data-mtp-input`:
 
 | Element | Its parts |
 |---|---|
@@ -86,7 +86,6 @@ With Playwright, for example:
 ```js
 await page.waitForSelector("mtp-model[data-mtp-ready]", { state: "attached" });
 await page.click('mtp-stepper [data-mtp-input="next"]');
-await page.addStyleTag({ content: ".mtp-inv, .mtp-inv-entry { grid-template-columns: minmax(0, 1fr) }" });
 await page.screenshot({ path: "light.png", fullPage: true });
 await page.addStyleTag({ content: ":root { color-scheme: dark }" });
 await page.screenshot({ path: "dark.png", fullPage: true });

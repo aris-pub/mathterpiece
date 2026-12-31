@@ -62,6 +62,13 @@ describe("rule marks-shapes", () => {
     expect(tenths.texts).toEqual(["0.1", "0.2", "0.3", "0.4", "0.5"]);
   });
 
+  it("axes: no tick past an end, and one at an end that is a multiple of ticks", () => {
+    const past = mark("axes", "(axes_ (left -1.8) (right 2.9) (bottom 0) (top 1.8) (ticks 1))");
+    expect(past.texts.map(Number)).toEqual([-1, 1, 2, 1]);
+    const tenths = mark("axes", "(axes_ (left -0.3) (right 0.7) (bottom -0.6) (top 0.3) (ticks 0.1))");
+    expect(tenths.texts.map(Number)).toEqual([-0.3, -0.2, -0.1, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, -0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0.1, 0.2, 0.3]);
+  });
+
   it("axes: no numbers when numbers is false, and heads when arrows is true", () => {
     const { lines, texts } = mark("axes", "(axes_ (ticks 5) (numbers false) (arrows true))");
     expect([lines.length >= 2 + 8, texts]).toEqual([true, []]);
@@ -78,6 +85,11 @@ describe("rule marks-shapes", () => {
     ]);
     const line = rt.objects.findIndex((o) => o.kind === "line");
     expect([rt.value(line, "stroke-opacity"), rt.value(line, "stroke-width")]).toEqual([0.25, 1]);
+  });
+
+  it("grid: a line at an end that is a multiple of step up to its rounding", () => {
+    const { lines } = mark("grid", "(grid_ (left -0.3) (right 0.7) (bottom -0.6) (top 0.3) (step 0.1))");
+    expect(lines.length).toBe(11 + 10);
   });
 
   it("angle-mark: an arc, and its label 12 pixels outside its middle", () => {
