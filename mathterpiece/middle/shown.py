@@ -141,6 +141,9 @@ class _Shown:
                 return []
             called.add(movement[2])
             return self.written(self.functions[movement[2]]["body"], called)
+        if movement[0] == "if":
+            # Its test may name a shape, which is no movement.
+            movement = movement[3:]
         return [ref for x in movement for ref in self.written(x, called)]
 
     def moves(self, t: int) -> bool:

@@ -196,7 +196,7 @@ of {numref}`sugar-rewrites`:
 | `(is X T)` | `["is", t, e, t]`, the last t the type T |
 | a value that the prover cannot prove to be in the type t without `none` | `["check", t, e]`: the value of e when it is in t, and `none` otherwise |
 | a number that goes into a modular type | `["wrap", t, e]`, with t the modular type ({numref}`modular-types`), or the union of it and `none` when e may evaluate to `none` |
-| a `func`, or a built-in function, as a value | `["function", t, i]`, with i its index in `functions`, or `["function", t, "F"]`, with F its name in {doc}`builtins` |
+| a `func`, or a built-in function, as a value | `["function", t, i]`, with i the index of one entry of it in `functions`, the same for every reference, or `["function", t, "F"]`, with F its name in {doc}`builtins` |
 | `(fn PARAMS B)` | `["fn", t, [["N", t], …], e]` |
 | a call | {numref}`mtpc-calls` |
 | a random value | {numref}`mtpc-random-values` |
@@ -422,6 +422,11 @@ This rule exists so that the runtime can call each function that the compiler co
 calls or names, in the order of the source. Each is written
 `{"name": "N", "params": [["N", t], …], "result": t, "body": e}`, and has `"doc"` when the function has
 a docstring. The body may call the function itself ({numref}`call-depth-proof`).
+
+When the movement of a function that calls itself writes to a shape given by a parameter, or has a
+duration, a lag or rounds given by a parameter, the function has one entry for each combination of
+shapes and of these times with which it is called. More than 1,000,000 entries for one function are a
+compile error.
 ```
 
 ## A complete example

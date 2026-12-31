@@ -93,3 +93,74 @@ describe("rule on-view-trigger: an on-view that calls a function that calls itse
     expect(f.get("k")).toBe(after);
   });
 });
+
+describe("rule mtpc-functions: a function with one entry for each combination of shapes and times", () => {
+  const SHAPES = "(int k 3 (>= 0) (<= 3)) (bool on true) (scene s (circle c (r 1)) (circle d (r 1)))\n";
+  const WRITES = `${SHAPES}(func[movement] f ((int n) (circle w)) (if (<= n 0) (move w.r (to 2)) (f (- n 1) w)))\n`;
+
+  it("writes to the shape that is the argument", () => {
+    const f = figure(`${WRITES}(button b (f k c))`, "mtp-button b");
+    press();
+    pass(0.1);
+    expect([f.get("c", "r"), f.get("d", "r")]).toEqual([2, 1]);
+  });
+
+  it.each([
+    [3, [1, 5]],
+    [2, [5, 1]],
+    [0, [5, 1]],
+  ])("with two shapes that change places in each step, and %s steps", (k, radii) => {
+    const f = figure(
+      `${SHAPES}(func[movement] f ((int n) (circle v) (circle w) ((real (>= 0)) t))
+  (if (<= n 0) (move v.r (to 5) (duration (* 2 t))) (f (- n 1) w v t)))
+(button b (f k c d 1))`,
+      "mtp-button b",
+    );
+    f.write("k", k);
+    press();
+    pass(1);
+    expect([f.get("c", "r"), f.get("d", "r")]).toEqual(radii.map((r) => (r + 1) / 2));
+    pass(1.1);
+    expect([f.get("c", "r"), f.get("d", "r")]).toEqual(radii);
+  });
+
+  it("starts the next member after the duration that the argument gives", () => {
+    const f = figure(
+      `${SHAPES}(func[movement] f ((int n) (circle w) ((real (>= 0)) t)) (if (<= n 0) (move w.r (to 2) (duration t)) (f (- n 1) w t)))
+(button b (in-order (f k c 1) (f k d 3)))`,
+      "mtp-button b",
+    );
+    press();
+    pass(1);
+    expect([f.get("c", "r"), f.get("d", "r")]).toEqual([2, 1]);
+    pass(1.5);
+    expect(f.get("d", "r")).toBe(1.5);
+    pass(1.6);
+    expect(f.get("d", "r")).toBe(2);
+  });
+
+  it("plays a function written in place that writes to its parameter", () => {
+    const f = figure(
+      `${SHAPES}(func[movement] run ((int n) (func[circle movement] p) (circle w)) (if (<= n 0) (p w) (run (- n 1) p w)))
+(button b (run k (fn ((circle y)) (move y.r (to 4))) d))`,
+      "mtp-button b",
+    );
+    press();
+    pass(0.1);
+    expect([f.get("c", "r"), f.get("d", "r")]).toEqual([1, 4]);
+  });
+
+  it("is one function in =, also with several entries", () => {
+    const f = figure(
+      `${WRITES}(func[movement] h ((int n) (circle w)) (move w.x (to n)))
+(bool same (= (if on f h) f)) (button b (in-order (f k c) (f k d)))`,
+      "mtp-button b",
+    );
+    expect(f.get("same")).toBe(true);
+    f.write("on", false);
+    expect(f.get("same")).toBe(false);
+    press();
+    pass(0.1);
+    expect([f.get("c", "r"), f.get("d", "r")]).toEqual([2, 2]);
+  });
+});

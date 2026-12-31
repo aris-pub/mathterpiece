@@ -22,7 +22,7 @@ from mathterpiece.middle import correct
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import ranges as rg
 from mathterpiece.middle.counts import check_counts
-from mathterpiece.middle.depth import Depths, is_deep, is_fn
+from mathterpiece.middle.depth import Depths, greatest_depth, is_fn
 from mathterpiece.middle.evaluate import SPECIAL_FORMS, BadColor, ObjectValue, fmt, known_color
 from mathterpiece.middle.latex import latex_problem
 from mathterpiece.middle.marks import marks_of
@@ -1087,6 +1087,9 @@ class _Prover:
         # The functions whose calls may nest as deep as the call depth limit.
         self.deep: set[int] = set()
         self.in_recursive = False
+        # The greatest depth of each call of a function that evaluates to a movement, by the
+        # position of the call.
+        self.depth_at: dict[Pos, int] = {}
         # The search for the greatest depth of a call that this copy of the prover works for.
         self.depths: Depths | None = None
 
@@ -4318,17 +4321,18 @@ class _Prover:
         elif isinstance(name, Def):
             self.types[name.decl] = FuncT(tuple(param_types), result)
 
-    def without_calls(self, node: Node, key: int) -> Node | None:
+    def without_calls(self, node: Node, key: int, known=None) -> Node | None:
         """An expression with each if in it replaced by one of its branches, which calls the
-        function key nowhere, or None when there is no such branch."""
+        function key nowhere, or None when there is no such branch. known gives the value of a
+        test, or NOT_KNOWN."""
         if not isinstance(node, Form):
             return None if isinstance(node, Ref) and node.decl == key else node
         if _label(node) == "if" and len(node.items) == 4:
-            test = self.known(node.items[1])
+            test = (known or self.known)(node.items[1])
             taken = [x for x, t in zip(node.items[2:], (False, True), strict=True) if test is not t]
-            found = (self.without_calls(x, key) for x in taken)
+            found = (self.without_calls(x, key, known) for x in taken)
             return next((x for x in found if x is not None), None)
-        items = [self.without_calls(x, key) for x in node.items]
+        items = [self.without_calls(x, key, known) for x in node.items]
         return None if None in items else Form(tuple(items), node.pos)
 
     def expected_function(self, x: Node, want: Type) -> None:
@@ -4360,9 +4364,15 @@ class _Prover:
             isinstance(x, Ref) and x.decl in self.deep for x in (f, *_walk_nodes(call))
         ):
             return
-        if self.known(call) is not NOT_KNOWN and f is not call:
+        known = self.known(call) is not NOT_KNOWN and f is not call
+        result = getattr(self.types.get(getattr(f, "decl", None)), "result", None)
+        moves = result is not None and _is_movement_type(without_none(result))
+        if known and not moves:
             return
-        if is_deep(self, CALL_DEPTH, f, types, args):
+        depth = greatest_depth(self, CALL_DEPTH, f, types, args)
+        if moves and depth is not None and getattr(f, "decl", None) in self.bodies:
+            self.depth_at[call.pos] = max(depth, self.depth_at.get(call.pos, 0))
+        if depth is None and not known:
             self.fail(
                 f"this call may start a chain of more than {CALL_DEPTH} calls: give its arguments"
                 " conditions that end the chain sooner",
@@ -6046,29 +6056,31 @@ class _Prover:
         """The two branches of an if whose test is known only while drawing, when both are
         movements: the duration of the if must be known when compiling, so both branches last
         the same time, and have the same lag in a movement group (Rule known-durations)."""
-        a, b = self.known(then), self.known(other)
+        problem = self.different_times(self.known(then), self.known(other))
+        if problem is not None:
+            self.fail(problem, then, rules=("known-durations",))
+
+    def different_times(self, a, b) -> str | None:
+        """The error for the values of the two branches of such an if, or None."""
         if not (isinstance(a, tuple) and isinstance(b, tuple)):
-            return
+            return None
         if not a[:1] == b[:1] == ("movement",):
-            return
+            return None
         # A move with no duration of its own has that of the group around it (Rule
         # movement-defaults).
         first, second = (v[1] if v[3] else self.group_duration for v in (a, b))
         if first != second:
-            self.fail(
+            return (
                 "the two branches of an if whose test is known only while drawing last the same"
-                f" time, not {_seconds(first)} and {_seconds(second)} seconds",
-                then,
-                rules=("known-durations",),
+                f" time, not {_seconds(first)} and {_seconds(second)} seconds"
             )
         first, second = (self.group_lag if v[2] is None else v[2] for v in (a, b))
         if self.group_lag is not None and first != second:
-            self.fail(
+            return (
                 "the two branches of an if whose test is known only while drawing have the same"
-                f" lag, not {first} and {second}",
-                then,
-                rules=("known-durations",),
+                f" lag, not {first} and {second}"
             )
+        return None
 
     def runs_never(self, branch: Node) -> bool:
         return id(branch) in self.never_run and id(branch) not in self.some_run

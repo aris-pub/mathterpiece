@@ -423,6 +423,12 @@ no message in this spec yet.
 | {numref}`select-options` | prove | the value of an option is known when compiling, and breaks a condition of the target, or, in a multi-select, of its items ({numref}`written-values`) | "the value V is written to N, and breaks the condition C of N" |
 | {numref}`select-options` | prove | an option is not written `(opt V)` or `(opt V L)` | "an option is (opt V L), a value with an optional label" |
 
+## Compiled format
+
+| Rule | Step | The source is rejected when | Message |
+|---|---|---|---|
+| {numref}`mtpc-functions` | prove | a function that calls itself is called with more than 1,000,000 combinations of shapes and times | "a function has at most 1000000 combinations of shapes and times" |
+
 ## Built-ins and the standard library
 
 | Rule | Step | The source is rejected when | Message |

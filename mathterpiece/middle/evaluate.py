@@ -237,8 +237,9 @@ class Evaluator:
         # The declared animations by the keys of their names, whose uses are movements.
         self.animations: dict = {}
         # For a function that calls itself and evaluates to a movement, the value of a call of it,
-        # while its body is proved.
-        self.lasting: dict[int, tuple] = {}
+        # while its body is proved, or a function that gives it for the node of a call and the
+        # values of the names.
+        self.lasting: dict = {}
         # The value of (font_ …), given its node and a function that evaluates a part.
         self.font_value = None
         # For the key of a parameter, whether its type leaves none out.
@@ -412,7 +413,8 @@ class Evaluator:
                 raise NotKnown
             return self.evaluate(body[0], inner)
         if isinstance(head, Ref) and head.decl in self.lasting:
-            return self.lasting[head.decl]
+            lasts = self.lasting[head.decl]
+            return lasts(node, env) if callable(lasts) else lasts
         fn = self.evaluate(items[0], env)
         named = {}
         args = []

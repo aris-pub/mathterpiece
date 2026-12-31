@@ -18,6 +18,7 @@ from mathterpiece.colors import Color
 from mathterpiece.errors import CompileError
 from mathterpiece.middle import numbers as num
 from mathterpiece.middle import types as new
+from mathterpiece.middle.copies import SHAPE, Copies
 from mathterpiece.middle.evaluate import (
     CONSTANTS,
     SPECIAL_FORMS,
@@ -482,10 +483,7 @@ class _Lowerer:
         self.movement_functions: dict[int, Form] = {}
         # Those that call themselves.
         self.recursive: set[int] = set()
-        # Whether the body being written has a target or a time that reads a parameter, which no
-        # function of the .mtpc can hold, and the functions that call themselves with such a body.
-        self.reads_parameter = False
-        self.unwritten: set[int] = set()
+        self.repeats = Copies(self)
         for forms in (*resolved.imported, resolved.forms):
             for f in _nested(forms):
                 if _label(f) == "movement" and len(f.items) > 2 and isinstance(f.items[1], Def):
@@ -1291,11 +1289,9 @@ class _Lowerer:
         self.model.functions.append(f)
         self.model.funcs[_text(name)] = fid
         body = [x for x in node.items[3:] if _label(x) != "doc"][0]
-        if name.decl in self.recursive:
-            self.reads_parameter = False
-            f.body = Expr("movement", result, (self.movement(body, env),))
-            if self.reads_parameter:
-                self.unwritten.add(name.decl)
+        if name.decl in self.movement_functions:
+            keys = [_param_key(p) for p in node.items[2].items]
+            f.body = self.repeats.first_body(name.decl, keys, f, fid, body, env)
         else:
             f.body = self.expr(body, env)
         declared = self.prover.bodies.get(name.decl, (None, None, None))[2]
@@ -2005,6 +2001,9 @@ class _Lowerer:
         if whole.length is not None:
             return [({}, {name: item(k)}, ()) for k in range(whole.length)]
         most, start, gap = self.prover.list_bound(listed, self.known_or_not)
+        if most is None and self.repeats.noted is not None:
+            # The members of a parameter, which only a copy of the function knows.
+            self.repeats.unknown(listed, env, SHAPE)
         count = Form((Name((".",), listed.pos), listed, StrLit("length", listed.pos)), listed.pos)
         return [
             (
@@ -2393,6 +2392,7 @@ class _Lowerer:
             taken = self.only_branch(node)
             if taken is not None:
                 return self.movement(taken, env, of)
+            self.repeats.same_times(*node.items[2:4])
             branches = (self.movement(x, env, of) for x in node.items[2:4])
             return ("if", test, *branches)
         if isinstance(node, Ref) and node.decl in self.movements:
@@ -2417,7 +2417,8 @@ class _Lowerer:
             # A call of a function is its body with each parameter replaced by its argument, as a
             # use of an animation, but the movement has no class of its own.
             body, inner = self.animation_body(node, env)
-            return self.movement(body, inner, of) if body is not None else ("none",)
+            with self.repeats.within(node):
+                return self.movement(body, inner, of) if body is not None else ("none",)
         if _is_dice_roll(node, self) and len(node.items) > 1:
             # (dice-roll s) moves s to (next-seed s) at once (docs/spec/stdlib.md).
             seed = self.expr(node.items[1], env)
@@ -2450,7 +2451,8 @@ class _Lowerer:
             return self.expr(named[label].items[1], env) if label in named else None
 
         target = None if isinstance(node.items[1], NoneLit) else self.target(node.items[1], env)
-        self.reads_parameter |= target is not None and target[0] is None
+        if target is not None and target[0] is None:
+            self.repeats.unknown(node.items[1], env, SHAPE)
         to = written("to")
         held = self.container_type(target) if target is not None else None
         if to is not None and to.known and to.value is not None and held is not None:
@@ -2460,42 +2462,41 @@ class _Lowerer:
         return {
             "target": target,
             "to": to,
-            "duration": self.number_of(named.get("duration"), None, None),
+            "duration": self.number_of(named.get("duration"), env),
             "ease": written("ease"),
             "path": written("path"),
-            "lag": self.number_of(named.get("lag"), None, None),
+            "lag": self.number_of(named.get("lag"), env),
         }
 
     def group_parts(self, node: Form, env: dict) -> dict:
         named = {_label(x): x for x in node.items[1:] if _label(x) in ("lag", "rounds", "defaults")}
         given = {_label(d): d for d in named["defaults"].items[1:]} if "defaults" in named else {}
+        defaults = {x: self.number_of(given.get(x), env) for x in ("duration", "lag")}
         members: list = []
+        p = self.prover
+        around = p.group_duration, p.group_lag
+        p.group_duration = defaults["duration"] or 0
+        p.group_lag = 0.5 if defaults["lag"] is None else defaults["lag"]
         for x in node.items[1:]:
             if _label(x) == "foreach":
                 members += self.movement_copies(x, env, lambda y, inner: self.movement(y, inner))
             elif _label(x) not in ("lag", "rounds", "defaults", "doc"):
                 members.append(self.movement(x, env))
+        p.group_duration, p.group_lag = around
         return {
-            "lag": self.number_of(named.get("lag"), None, None),
-            "rounds": self.known(named["rounds"].items[1]) if "rounds" in named else 1,
+            "lag": self.number_of(named.get("lag"), env),
+            "rounds": self.repeats.time(named["rounds"], env) if "rounds" in named else 1,
             "defaults": {
-                "duration": self.number_of(given.get("duration"), None, None),
+                "duration": defaults["duration"],
                 "ease": self.expr(given["ease"].items[1], env) if "ease" in given else None,
-                "lag": self.number_of(given.get("lag"), None, None),
+                "lag": defaults["lag"],
             },
             "members": members,
         }
 
-    def number_of(self, node: Form | None, default: Form | None, fallback):
-        for x in (node, default):
-            if x is not None:
-                try:
-                    v = self.known(x.items[1])
-                    return float(v) if v is not None else fallback
-                except NotKnown:
-                    self.reads_parameter = True
-                    return fallback
-        return fallback
+    def number_of(self, x: Form | None, env: dict) -> float | None:
+        v = self.repeats.time(x, env)
+        return None if v is None else float(v)
 
     def movement_copies(self, node: Form, env: dict, make) -> list:
         """What make returns for each member of each copy of a foreach in a movement group, in the
@@ -3279,6 +3280,8 @@ class _Lowerer:
             ]
             parts = [self.expr(x, env) for x in used or items[1:2]]
             return parts[0] if len(parts) == 1 else Expr("or?", t, tuple(parts))
+        node = self.repeats.named(node, env)
+        items = node.items
         if self.makes_movement(node):
             return Expr("movement", t, (self.movement(node, env),))
         if label == "type-of":
@@ -3295,10 +3298,14 @@ class _Lowerer:
                 # nothing while drawing.
                 return Expr("unwrap", t, (self.expr(args[0], env),))
             if decl is not None and decl.kind == "builtin":
-                return self.builtin(fn.text, node, args, t, env)
+                out = self.builtin(fn.text, node, args, t, env)
+                given = [x for x in out.args if isinstance(x, Expr)]
+                if fn.text not in ("=", "!=") and any(map(self.repeats.passes, given)):
+                    self.repeats.refuse_function(node.pos)
+                return out
             if fn.decl in self.fids or fn.decl in self.evaluator.functions:
                 fid = self.fids.get(fn.decl)
-                if fid is None or fn.decl in self.unwritten:
+                if fid is None:
                     raise Unwritten(node)
                 f = self.model.functions[fid]
                 keys = self.evaluator.functions.get(fn.decl, ((), None))[0]
@@ -3311,14 +3318,18 @@ class _Lowerer:
                     for k, x in enumerate(args)
                 ]
                 parts += self.defaults_of(fn.decl, f, len(parts))
-                return Expr("call", t, (fid, *parts))
+                if self.prover.type_of_node(node) == new.UNKNOWN and fn.decl in self.recursive:
+                    # A let around the call wrote values into its arguments, which made a new node.
+                    t = f.result
+                return Expr("call", t, (self.repeats.call(node, fn.decl, fid, parts, env), *parts))
         f = self.expr(fn, env)
         taken = getattr(new.without_none(self.prover.type_of_node(fn)), "params", None) or ()
         parts = [
             self.received(self.expr(x, env), x, _modular_ends(taken[k]) if k < len(taken) else None)
             for k, x in enumerate(args)
         ]
-        return Expr("apply", t, (f, *parts))
+        written = self.repeats.written_out(node, f, parts, env)
+        return Expr("apply", t, (f, *parts)) if written is None else Expr("movement", t, (written,))
 
     def received(self, e: Expr, node: Node, ends: tuple | None) -> Expr:
         """An argument as its parameter receives it: brought into the interval of the type of the
@@ -3660,10 +3671,15 @@ class _Lowerer:
             inner[key] = local
             pt = ft.params[k] if ft is not None and k < len(ft.params) else old.REAL
             params.append(Param(local, pt))
-        body = self.expr(body_node, inner)
+        with self.repeats.in_place({p.name for p in params}) as reads_own:
+            body = self.expr(body_node, inner)
         fid = len(self.model.functions)
         f = FuncDef(None, tuple(params), body.type, body, node.pos)
         self.model.functions.append(f)
+        if reads_own:
+            # Each call of it is replaced by its body, so its value has none.
+            self.repeats.placed[fid] = (keys, body_node, env, dict(self.values))
+            f.body = _lit(old.NONE, None)
         own = {p.name for p in params}
         captured = tuple(sorted(_locals(body) - own))
         return Expr("func", t, (fid, captured))
