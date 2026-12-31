@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from mathterpiece.build import BuildError, about, build, inventory_script, page
-from mathterpiece.errors import CompileError
+from mathterpiece.errors import CompileError, FileError
 from mathterpiece.parse import ParseError
 
 # The page asks for the build's number and reloads when it changes.
@@ -22,6 +22,10 @@ RELOAD = """<script>
     } catch {}
   }, 400);
 </script>"""
+
+
+class PortError(Exception):
+    pass
 
 
 class Server:
@@ -50,7 +54,14 @@ class Server:
             def log_message(self, format, *args):
                 pass
 
-        self.http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        try:
+            self.http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        except OverflowError as e:
+            raise PortError(
+                f"port {port}: cannot be used: a port is a number from 0 to 65535"
+            ) from e
+        except OSError as e:
+            raise PortError(f"port {port}: cannot be used: {e.strerror}") from e
         self.port = self.http.server_address[1]
         self.check()
 
@@ -70,9 +81,10 @@ class Server:
                 js = (out / "mathterpiece.js").read_text(encoding="utf-8")
                 text = about(self.path.read_text(encoding="utf-8"))
                 self.html = page(self.path.stem, mtpc, js, inventory_script(), text, RELOAD)
-            except (ParseError, CompileError, BuildError, OSError) as e:
+            except (ParseError, CompileError, BuildError, FileError, OSError) as e:
                 pos = getattr(e, "pos", None)
-                where = str(e) if pos is not None and pos.file else f"{self.path.name}:{e}"
+                named = isinstance(e, FileError) or (pos is not None and pos.file)
+                where = str(e) if named else f"{self.path.name}:{e}"
                 self.html = _error_page(self.path.name, where)
             self.version += 1
 

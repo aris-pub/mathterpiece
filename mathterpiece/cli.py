@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import NoReturn
 
 from mathterpiece import nodes
-from mathterpiece.errors import CompileError
+from mathterpiece.build import BuildError, build, save
+from mathterpiece.errors import CompileError, FileError
 from mathterpiece.log import setup
 from mathterpiece.middle.compile import compile_forms as compile_model
 from mathterpiece.middle.contract import write
@@ -29,6 +30,13 @@ COMMANDS = {
 
 
 def main(argv: list[str] | None = None):
+    try:
+        _run(argv)
+    except FileError as e:
+        _fail(str(e))
+
+
+def _run(argv: list[str] | None) -> None:
     ap = argparse.ArgumentParser(prog="mtp", description="Build a mathterpiece figure.")
     commands = ap.add_subparsers(dest="command", required=True)
     for name, help in COMMANDS.items():
@@ -51,7 +59,7 @@ def main(argv: list[str] | None = None):
         _parsed(src, args.file)
         out = layout(src)
         if out != src:
-            path.write_text(out, encoding="utf-8")
+            save(path, out)
         return
     if args.command in ("build", "serve"):
         return _build(path, args)
@@ -70,14 +78,12 @@ def main(argv: list[str] | None = None):
     except (ParseError, CompileError) as e:
         _fail(_where(args.file, e))
     out = Path(args.output) if args.output else path.with_suffix(".mtpc")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(write(model))
+    save(out, write(model))
     logger.info("wrote %s", out)
 
 
 def _build(path: Path, args) -> None:
-    from mathterpiece.build import BuildError, build
-    from mathterpiece.serve import Server
+    from mathterpiece.serve import PortError, Server
 
     if args.command == "build":
         try:
@@ -88,7 +94,10 @@ def _build(path: Path, args) -> None:
             _fail(f"{args.file}: {e}")
         print(f"wrote {out / 'index.html'}")
         return
-    server = Server(path, args.port)
+    try:
+        server = Server(path, args.port)
+    except PortError as e:
+        _fail(str(e))
     server.start()
     print(
         f"serving {args.file} at http://127.0.0.1:{server.port}, building again on each save",

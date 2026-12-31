@@ -2,6 +2,7 @@
 implementation (docs/spec/compiler-runtime.md, Rule compiler-input-output), so these are not
 conformance tests."""
 
+import errno
 import json
 import os
 import shutil
@@ -23,9 +24,9 @@ def xfail(bead: str, why: str):
     return pytest.mark.xfail(strict=True, reason=f"{bead}: {why}")
 
 
-NOT_WRITTEN = xfail("mtp-vrzc", "a folder that cannot be written prints a Python traceback")
 SERVE_IMPORTS = xfail("mtp-q02m", "mtp serve compares only the modification time of the source")
 NEEDS_PNPM = pytest.mark.skipif(shutil.which("pnpm") is None, reason="pnpm is not installed")
+NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root can read and write every file")
 
 FIGURE = "(real k 1 (>= 0) (<= 2))\n(scene s (circle c (r k)))\n(canvas v s)\n"
 
@@ -44,6 +45,22 @@ def figure(tmp_path):
     src = tmp_path / "dot.mtp"
     src.write_text(FIGURE)
     return src
+
+
+@pytest.fixture
+def locked():
+    """Gives a function that takes the write permission from a folder until the test is over."""
+    folders = []
+
+    def lock(folder):
+        folder.mkdir(exist_ok=True)
+        folder.chmod(0o555)
+        folders.append(folder)
+        return folder
+
+    yield lock
+    for folder in folders:
+        folder.chmod(0o755)
 
 
 class TestSubcommands:
@@ -92,41 +109,165 @@ class TestCommandErrors:
         assert capsys.readouterr().err
         assert sorted(p.name for p in tmp_path.iterdir()) == ["bad.mtp"]
 
-    @pytest.mark.parametrize("command", ["parse", "check", "compile", "build", "fmt"])
+    @pytest.mark.parametrize("command", ["parse", "check", "compile", "build", "serve", "fmt"])
     def test_a_file_that_cannot_be_read(self, tmp_path, command, capsys):
         assert run(command, str(tmp_path / "missing.mtp")) == 1
         assert len(capsys.readouterr().err.strip().splitlines()) == 1
         assert list(tmp_path.iterdir()) == []
 
-    def test_a_folder_given_as_the_file(self, tmp_path, capsys):
-        assert run("compile", str(tmp_path)) == 1
+    @pytest.mark.parametrize("command", ["parse", "check", "compile", "build", "serve", "fmt"])
+    def test_a_folder_given_as_the_file(self, tmp_path, command, capsys):
+        assert run(command, str(tmp_path)) == 1
         assert len(capsys.readouterr().err.strip().splitlines()) == 1
 
-    def test_a_file_that_is_not_utf8(self, tmp_path, capsys):
+    @pytest.mark.parametrize("command", ["parse", "check", "compile", "build", "serve", "fmt"])
+    def test_a_file_that_is_not_utf8(self, tmp_path, command, capsys):
         src = tmp_path / "f.mtp"
         src.write_bytes(b"(real k 1) ; \xff\n")
-        assert run("compile", str(src)) == 1
+        assert run(command, str(src)) == 1
         assert len(capsys.readouterr().err.strip().splitlines()) == 1
 
-    @NOT_WRITTEN
-    def test_a_file_that_cannot_be_written(self, figure, capsys):
+    @NOT_ROOT
+    @pytest.mark.parametrize("command", ["parse", "check", "compile", "build", "serve", "fmt"])
+    def test_a_file_without_read_permission(self, figure, command, capsys):
+        figure.chmod(0)
+        assert run(command, str(figure)) == 1
+        assert capsys.readouterr().err == f"{figure}: cannot be read: Permission denied\n"
+
+    @NOT_ROOT
+    @pytest.mark.parametrize("command", ["check", "compile", "build"])
+    def test_an_imported_file_without_read_permission(self, tmp_path, command, capsys):
+        (tmp_path / "lib.mtp").write_text("(color ink #'navy')\n")
+        (tmp_path / "lib.mtp").chmod(0)
+        src = tmp_path / "fig.mtp"
+        src.write_text("(import lib)\n")
+        assert run(command, str(src)) == 1
+        lib = tmp_path / "lib.mtp"
+        assert capsys.readouterr().err == f"{lib}: cannot be read: Permission denied\n"
+
+    @pytest.mark.parametrize("command", ["check", "compile", "build"])
+    def test_an_imported_file_that_is_a_link_to_nothing(self, tmp_path, command, capsys):
+        (tmp_path / "lib.mtp").symlink_to(tmp_path / "gone.mtp")
+        src = tmp_path / "fig.mtp"
+        src.write_text("(import lib)\n")
+        assert run(command, str(src)) == 1
+        lib = tmp_path / "lib.mtp"
+        assert capsys.readouterr().err == f"{lib}: cannot be read: No such file or directory\n"
+
+    @pytest.mark.parametrize("inside", ["out.mtpc", "deeper/out.mtpc"])
+    def test_compile_into_a_file_as_if_it_were_a_folder(self, figure, inside, capsys):
         blocker = figure.parent / "blocker"
         blocker.write_text("a file, so no folder can be made here")
-        status = run("compile", str(figure), "-o", str(blocker / "out.mtpc"))
-        assert status == 1
-        assert len(capsys.readouterr().err.strip().splitlines()) == 1
+        out = blocker / inside
+        assert run("compile", str(figure), "-o", str(out)) == 1
+        assert (
+            capsys.readouterr().err == f"{out}: cannot be written: {out.parent} is not a folder\n"
+        )
+        assert blocker.read_text() == "a file, so no folder can be made here"
 
-    @NOT_WRITTEN
+    def test_compile_to_a_path_that_is_a_folder(self, figure, capsys):
+        out = figure.parent / "folder"
+        out.mkdir()
+        assert run("compile", str(figure), "-o", str(out)) == 1
+        assert capsys.readouterr().err == f"{out}: cannot be written: it is a folder\n"
+
+    @NOT_ROOT
+    @pytest.mark.parametrize("inside", ["out.mtpc", "deeper/out.mtpc"])
+    def test_compile_into_a_folder_without_write_permission(self, figure, locked, inside, capsys):
+        out = locked(figure.parent / "folder") / inside
+        assert run("compile", str(figure), "-o", str(out)) == 1
+        assert capsys.readouterr().err == f"{out}: cannot be written: Permission denied\n"
+
+    @NOT_ROOT
+    def test_compile_onto_a_file_without_write_permission(self, figure, capsys):
+        out = figure.parent / "dot.mtpc"
+        out.write_text("mine")
+        out.chmod(0o444)
+        assert run("compile", str(figure)) == 1
+        assert capsys.readouterr().err == f"{out}: cannot be written: Permission denied\n"
+        assert out.read_text() == "mine"
+
+    @NOT_ROOT
+    def test_compile_next_to_a_source_in_a_folder_without_write_permission(
+        self, figure, locked, capsys
+    ):
+        locked(figure.parent)
+        assert run("compile", str(figure)) == 1
+        out = figure.parent / "dot.mtpc"
+        assert capsys.readouterr().err == f"{out}: cannot be written: Permission denied\n"
+
+    @NEEDS_PNPM
+    def test_build_when_its_folder_is_a_file(self, figure, capsys):
+        out = figure.parent / "build_dot"
+        out.write_text("mine")
+        assert run("build", str(figure)) == 1
+        printed = capsys.readouterr()
+        assert printed.err == f"{out / 'dot.mtpc'}: cannot be written: {out} is not a folder\n"
+        assert printed.out == ""
+        assert out.read_text() == "mine"
+
+    @NEEDS_PNPM
+    def test_build_when_a_file_to_write_is_a_folder(self, figure, capsys):
+        page = figure.parent / "build_dot" / "index.html"
+        page.mkdir(parents=True)
+        assert run("build", str(figure)) == 1
+        assert capsys.readouterr().err == f"{page}: cannot be written: it is a folder\n"
+
+    @NEEDS_PNPM
+    @NOT_ROOT
+    @pytest.mark.parametrize("which", [".", "build_dot"])
+    def test_build_into_a_folder_without_write_permission(self, figure, locked, which, capsys):
+        locked(figure.parent / which)
+        assert run("build", str(figure)) == 1
+        out = figure.parent / "build_dot" / "dot.mtpc"
+        assert capsys.readouterr().err == f"{out}: cannot be written: Permission denied\n"
+
+    @NOT_ROOT
+    def test_fmt_of_a_file_without_write_permission(self, tmp_path, capsys):
+        src = tmp_path / "f.mtp"
+        src.write_text(TestMtpFmt.SRC)
+        src.chmod(0o444)
+        assert run("fmt", str(src)) == 1
+        assert capsys.readouterr().err == f"{src}: cannot be written: Permission denied\n"
+        assert src.read_text() == TestMtpFmt.SRC
+
     def test_a_port_that_is_taken(self, figure, capsys):
-        taken = socket.socket()
-        taken.bind(("127.0.0.1", 0))
-        taken.listen()
-        try:
-            status = run("serve", str(figure), "-p", str(taken.getsockname()[1]))
-        finally:
-            taken.close()
-        assert status == 1
-        assert len(capsys.readouterr().err.strip().splitlines()) == 1
+        with socket.socket() as taken:
+            taken.bind(("127.0.0.1", 0))
+            taken.listen()
+            port = taken.getsockname()[1]
+            assert run("serve", str(figure), "-p", str(port)) == 1
+        assert capsys.readouterr().err == f"port {port}: cannot be used: Address already in use\n"
+        assert sorted(p.name for p in figure.parent.iterdir()) == ["dot.mtp"]
+
+    @pytest.mark.parametrize("port", ["-1", "65536"])
+    def test_a_number_that_is_no_port(self, figure, port, capsys):
+        assert run("serve", str(figure), "-p", port) == 1
+        assert capsys.readouterr().err == (
+            f"port {port}: cannot be used: a port is a number from 0 to 65535\n"
+        )
+
+    def test_a_port_that_is_not_allowed(self, figure, monkeypatch, capsys):
+        # Which ports are refused depends on the system, so the refusal is put in here.
+        def refused(*args):
+            raise PermissionError(errno.EACCES, "Permission denied")
+
+        monkeypatch.setattr("mathterpiece.serve.ThreadingHTTPServer", refused)
+        assert run("serve", str(figure), "-p", "80") == 1
+        assert capsys.readouterr().err == "port 80: cannot be used: Permission denied\n"
+
+    @pytest.mark.parametrize("error", [KeyError("x"), FileNotFoundError(2, "No such file", "x")])
+    @pytest.mark.parametrize("command", ["check", "compile", "build"])
+    def test_an_error_inside_the_compiler_keeps_its_traceback(
+        self, figure, command, error, monkeypatch
+    ):
+        def broken(*args):
+            raise error
+
+        monkeypatch.setattr("mathterpiece.cli.compile_model", broken)
+        monkeypatch.setattr("mathterpiece.build.compile_model", broken)
+        with pytest.raises(type(error)):
+            run(command, str(figure))
 
 
 class TestMtpCompile:

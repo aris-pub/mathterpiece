@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from mathterpiece.errors import FileError
 from mathterpiece.middle.compile import compile_forms as compile_model
 from mathterpiece.middle.contract import write
 from mathterpiece.parse import parse
@@ -133,6 +134,15 @@ def page(
 """
 
 
+def save(path: Path, text: str) -> None:
+    """Writes a file, and makes the folders above it that do not exist."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    except OSError as e:
+        raise FileError(path, "written", e) from e
+
+
 def build(path: Path) -> Path:
     """Builds the .mtp at path into build_<name>/ next to it, and gives that folder. Nothing is
     written when the source has an error."""
@@ -141,8 +151,7 @@ def build(path: Path) -> Path:
     js = runtime()
     inv = inventory_script()
     out = path.parent / f"build_{path.stem}"
-    out.mkdir(exist_ok=True)
-    (out / f"{path.stem}.mtpc").write_text(mtpc, encoding="utf-8")
-    (out / "mathterpiece.js").write_text(js, encoding="utf-8")
-    (out / "index.html").write_text(page(path.stem, mtpc, js, inv, about(src)), encoding="utf-8")
+    save(out / f"{path.stem}.mtpc", mtpc)
+    save(out / "mathterpiece.js", js)
+    save(out / "index.html", page(path.stem, mtpc, js, inv, about(src)))
     return out

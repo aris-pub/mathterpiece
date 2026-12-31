@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mathterpiece.errors import CompileError
+from mathterpiece.errors import CompileError, FileError
 from mathterpiece.middle.rewrite import BUILTIN_TYPES, _walk
 from mathterpiece.middle.signatures import SIGNATURES
 from mathterpiece.nodes import NOPOS, Bar, Form, Name, Node, NoneLit, Pos, StrLit
@@ -594,6 +594,8 @@ class _Resolver:
             raise CompileError(
                 f"{path.name} is not a text in UTF-8", pos, rules=("source-text",)
             ) from e
+        except OSError as e:
+            raise FileError(path, "read", e) from e
         from mathterpiece.middle.rewrite import rewrite
 
         forms = rewrite(forms, self.hides)
