@@ -672,6 +672,31 @@ def _shown(v) -> str:
     return str(v)
 
 
+def _limits(t: Refined) -> str:
+    """The comparisons of a number type, as they are written in a source."""
+    out = []
+    if t.lo is not None:
+        out.append(f"({'>' if t.lo_open else '>='} {_shown(t.lo)})")
+    if t.hi is not None:
+        out.append(f"({'<' if t.hi_open else '<='} {_shown(t.hi)})")
+    return " ".join(out)
+
+
+def _limits_in_words(t: Type) -> str | None:
+    """What a type whose only conditions are comparisons needs of a number, or None for any other
+    type."""
+    if not isinstance(t, Refined) or t.one_of is not None or t.length is not None:
+        return None
+    if None not in (t.lo, t.hi) and not t.lo_open and not t.hi_open:
+        return f"in {_shown(t.lo)} to {_shown(t.hi)}"
+    parts = []
+    if t.lo is not None:
+        parts.append(f"{'above' if t.lo_open else 'at least'} {_shown(t.lo)}")
+    if t.hi is not None:
+        parts.append(f"{'below' if t.hi_open else 'at most'} {_shown(t.hi)}")
+    return "to be " + " and ".join(parts) if parts else None
+
+
 def _broken_message(v, name: Node, broken: tuple[str, bool]) -> str:
     """The error for a written value known when compiling that breaks a condition of its target
     (Rule written-values)."""
@@ -898,6 +923,9 @@ class _Prover:
         # The values known in the prove step: of const variables and of let names bound to them.
         self.values: dict[int, object] = {}
         self.clips: set[int] = set()
+        # The shape of each clip, which may not be declared H|none (Rule clips), and that of each
+        # variant, by their ids.
+        self.always_there: dict[int, Node] = {}
         self.animation_params: set = set()
         self.seed_params: set = set()
         # The types declared with (type …) as rand-seed, or as another such type.
@@ -1001,6 +1029,8 @@ class _Prover:
         self.plan: dict | None = None
         self.let_values: dict[int, Node] = {}
         self.foreach_of: dict[int, Form] = {}
+        # The test of each if around the node being checked, and whether it holds there.
+        self.tests_around: list[tuple[Node, bool]] = []
         self.built_keys: dict[int, tuple] = {}
         self.left_ids: set[int] = set()
         # The values of the names of the foreach forms around in the copy whose types are read.
@@ -1697,6 +1727,8 @@ class _Prover:
                             )
                         self.movement_member(x, "the body of an animation")
                     else:
+                        if label == "variant":
+                            self.always_there[id(x)] = x
                         self.item(x)
             finally:
                 self.animation_params = saved_params
@@ -1974,7 +2006,7 @@ class _Prover:
                     # The shape is none while an argument of it is (Rule none-only-where-allowed).
                     expected = union(expected, NONE)
                     expected = self.unless_checked(expected, x.items[1])
-                self.check(values[0], expected, x.items[1], f"the argument {label}")
+                self.check_argument(node, label, values[0], expected, x.items[1])
             if values and label in self.const_param_labels(template):
                 self.known_argument(x.items[1], label)
         given = {_label(x): x.items[1] for x in node.items[2:] if _label(x) and len(x.items) > 1}
@@ -3487,6 +3519,7 @@ class _Prover:
                         shape,
                         rules=("clips",),
                     )
+                self.always_there[id(shape)] = shape
                 self.item(shape)
                 if (
                     isinstance(shape, Form)
@@ -3529,7 +3562,7 @@ class _Prover:
                     expected = signature_type(a["type"])
                     t = self.expr(v)
                     expected = union(expected, NONE) if nullable else expected
-                    self.check(t, self.unless_checked(expected, v), v, f"the argument {label}")
+                    self.check_argument(node, label, t, self.unless_checked(expected, v), v)
                 if kind == "play" and label in KNOWN_OF_A_PLAY:
                     self.known_of_a_play(x, label)
             elif label in named and isinstance(x.items[0], Name):
@@ -3558,7 +3591,7 @@ class _Prover:
                     if nullable and _label(x.items[1]) != "free":
                         expected = union(expected, NONE)
                     expected = self.unless_checked(expected, x.items[1])
-                    self.check(values[0], expected, x.items[1], f"the argument {label}")
+                    self.check_argument(node, label, values[0], expected, x.items[1])
                 if label == "priority" and not self.compile_time(x.items[1]):
                     # The .mtpc holds the int of a priority (Rule mtpc-writers).
                     self.fail(
@@ -3672,7 +3705,7 @@ class _Prover:
                             and expected.kind in ("movement", "movement-group")
                         )
                     ):
-                        self.check(t, expected, x, f"the argument {slot['name']}")
+                        self.check_argument(node, slot["name"], t, expected, x)
                 if slot is not None and slot["mult"] not in ("*", "+"):
                     k += 1
         if kind in SELECTS:
@@ -5992,9 +6025,13 @@ class _Prover:
         out = []
         for holds, branch in ((True, then), (False, other)):
 
-            def prove(branch=branch) -> Type:
+            def prove(holds=holds, branch=branch) -> Type:
                 self.some_run[id(branch)] = branch
-                return self.expr(branch)
+                self.tests_around.append((test, holds))
+                try:
+                    return self.expr(branch)
+                finally:
+                    self.tests_around.pop()
 
             out.append(self.where(test, holds, prove))
             if out[-1] is None:
@@ -6354,9 +6391,17 @@ class _Prover:
 
     # Checks.
 
-    def check(self, actual: Type, expected: Type, node: Node, what: str) -> None:
+    def check(
+        self,
+        actual: Type,
+        expected: Type,
+        node: Node,
+        what: str,
+        argument: tuple[str, str] | None = None,
+    ) -> None:
         """A value of type actual where expected is expected (Rule form-types), with the conditions
-        left out: those are proved by the ranges."""
+        left out: those are proved by the ranges. argument has the words for an argument of a call
+        and the name of the function."""
         a, e = _strip(actual), _strip(expected)
         if isinstance(without_none(e), Obj) and without_none(e).kind == "interface":
             # Any value with the attributes that the interface lists, each of a subtype of the
@@ -6421,6 +6466,12 @@ class _Prover:
         if not self.meets(actual, expected, self.known(node)) and not self.meets_in_each_copy(
             expected, node
         ):
+            if argument is not None:
+                self.fail(
+                    self.broken_argument(*argument, node, actual, expected),
+                    node,
+                    rules=("form-types",),
+                )
             r = _rng(actual)
             self.fail(
                 f"{what} may break the conditions of {expected}"
@@ -6428,6 +6479,121 @@ class _Prover:
                 node,
                 rules=("form-types",),
             )
+
+    def check_argument(
+        self, form: Form, label: str, actual: Type, expected: Type, node: Node
+    ) -> None:
+        """The check of an argument of a form. When the argument may be none and the form declares a
+        shape, the error also gives the other fix, the shape declared H|none (Rule
+        none-only-where-allowed), where that fix compiles."""
+        try:
+            self.check(actual, expected, node, f"the argument {label}")
+        except CompileError as e:
+            a = _strip(actual)
+            kind = self.kind_with_none(form)
+            if a == NONE or not has_none(a) or has_none(expected) or kind is None:
+                raise
+            if _label(node) == "free":
+                # A free argument never makes its shape none.
+                raise
+            try:
+                self.check(a, self.unless_checked(union(expected, NONE), node), node, label)
+            except CompileError:
+                raise e from None
+            name = form.items[1]
+            named = isinstance(name, Def) and is_name(name.text)
+            shape = name.text if named else f"the {kind}"
+            self.fail(f"{e.msg}, or declare {shape} as {kind}|none", node, rules=("form-types",))
+
+    def kind_with_none(self, form: Form) -> str | None:
+        """The H of a shape that may be declared H|none, or None for any other form."""
+        head = form.items[0]
+        if id(form) in self.always_there:
+            return None
+        if isinstance(head, Ref):
+            # A motif written through its file, as lib.m, takes no |none. A shape of a variant takes
+            # it, but no value of the shape is then none on the page.
+            motif = _label(self.templates.get(head.decl)) == "motif"
+            return head.text if motif and head.decl in self.keys_named(head.text) else None
+        # A row and a column are of the type group, so row and column are no types (Rule
+        # the-types).
+        label = _label(form)
+        return label if label in SHAPE_HEADS - {"row", "column"} else None
+
+    def broken_argument(
+        self, which: str, name: str, node: Node, actual: Type, expected: Type
+    ) -> str:
+        """The error for an argument of a call that the prover does not count as meeting the
+        conditions of its parameter (Rule constraint-proof). It gives the value that breaks them
+        only when the prove step knows that value."""
+        t = without_none(expected)
+        words = _limits_in_words(t)
+        value = self.breaking_value(node, actual, expected)
+        if value is not None:
+            needs = f"needs it {words}" if words else f"takes {expected}"
+            return f"{which} of {name} is {value}, and {name} {needs}"
+        past = []
+        if words and t.lo is not None:
+            if not self.meets(actual, Refined(t.base, t.lo, None, t.lo_open)):
+                lo = _shown(t.lo)
+                past.append(f"{lo} or less" if t.lo_open else f"below {lo}")
+        if words and t.hi is not None:
+            if not self.meets(actual, Refined(t.base, None, t.hi, False, t.hi_open)):
+                hi = _shown(t.hi)
+                past.append(f"{hi} or more" if t.hi_open else f"above {hi}")
+        if not past:
+            return (
+                f"{which} of {name} may break the conditions of {expected}: give what it reads"
+                " such conditions too"
+            )
+        r = _rng(actual)
+        either = ", or " if t.lo_open or t.hi_open else " or "
+        known = r is not None and -num.REAL_LIMIT < r[0] and r[1] < num.REAL_LIMIT
+        its_range = f" (its range is {_shown(r[0])} to {_shown(r[1])})" if known else ""
+        return (
+            f"{which} of {name} may be {either.join(past)}{its_range}, and {name} needs it {words}:"
+            f" give what it reads conditions such as {_limits(t)}"
+        )
+
+    def breaking_value(self, node: Node, actual: Type, expected: Type) -> str | None:
+        """The value of a node that breaks the conditions of the expected type, as it is written in
+        a source, with the first copy of the foreach forms around the node where it has that value.
+        None when the prove step knows no such value."""
+        v = self.known(node)
+        if v is not NOT_KNOWN:
+            return None if v is None or self.meets(actual, expected, v) else _shown(v)
+        if not self.loops_read([node]):
+            return None
+        # The tests around the node may read other foreach names than the node does.
+        loops = self.loops_read([Form((node, *(t for t, _ in self.tests_around)))])
+        direct, indirect = self.names_read(node)
+        try:
+            for values in self.loop_copies(loops, {}):
+                if not self.reached(tuple(loops), values, direct, indirect) or any(
+                    self.evaluate_in(t, self.with_lets(t, values)) is (not holds)
+                    for t, holds in self.tests_around
+                ):
+                    continue
+                v = self.evaluate_in(node, self.with_lets(node, values))
+                if v is NOT_KNOWN or v is None or self.meets(actual, expected, v):
+                    continue
+                names = [f.items[1] for f in loops if f.items[1].decl in values]
+                copy = ", ".join(f"{n.text} = {self.shown_item(values[n.decl])}" for n in names)
+                return f"{_shown(v)} for {copy}"
+        except CompileError:
+            # Another error of a copy, which the check of its own node gives.
+            return None
+        return None
+
+    def shown_item(self, v) -> str:
+        """The value of the name of a foreach, as it is written in a source."""
+        from mathterpiece.middle.evaluate import ObjectValue
+
+        if isinstance(v, ObjectValue):
+            return self.decls[v.decl].text
+        if isinstance(v, tuple):
+            return "[" + " ".join(map(_shown, v)) + "]"
+        return _shown(v)
 
     def lasts_no_time(self, node: Node, expected: Type) -> bool:
         """Whether an expression is a movement whose duration is 0, which the types instant and
@@ -8215,11 +8381,12 @@ class _Prover:
                         rules=("type-values",),
                     )
         propagates = False
-        for a, p, x in zip(args, t.params, node.items[1:], strict=False):
+        name = getattr(node.items[0], "text", "the function")
+        for k, (a, p, x) in enumerate(zip(args, t.params, node.items[1:], strict=False), 1):
             if has_none(_strip(a)) and not has_none(_strip(p)):
                 propagates = True
                 a = without_none(a)
-            self.check(a, p, x, "an argument")
+            self.check(a, p, x, "an argument", (f"argument {k}", name))
         if key in self.bodies:
             for k, x in zip(self.bodies[key][0], node.items[1:], strict=False):
                 if k in self.const_params:
@@ -9067,7 +9234,7 @@ class _Prover:
             if letter == "N" and _number(u) is None:
                 self.fail(f"a number is expected, not {u}", node, rules=("matching",))
             chosen[letter] = u
-        for a, p in pairs:
+        for k, (a, p) in enumerate(pairs):
             expected = _subst(p, chosen)
             if isinstance(expected, FuncT) and a not in (UNKNOWN, NONE):
                 if not isinstance(without_none(a), FuncT):
@@ -9084,8 +9251,9 @@ class _Prover:
                     rules=("matching",),
                 )
             if not isinstance(expected, FuncT) and not self.meets(a, expected):
+                which, x = self.argument_of(node, k)
                 self.fail(
-                    f"an argument may break the conditions of {expected}",
+                    self.broken_argument(which, node.items[0].text, x, a, expected),
                     node,
                     rules=("constraint-proof",),
                 )
@@ -9114,6 +9282,16 @@ class _Prover:
             # not worked out yet, so their result has no range rather than the whole limit.
             result = _no_range(result)
         return union(result, NONE) if propagates else result
+
+    def argument_of(self, node: Form, k: int) -> tuple[str, Node]:
+        """The words for the argument k of a call of a built-in function, counted from 0 with the
+        named arguments last, and its value."""
+        given = [x for x in node.items[1:] if not self.named_arg(x)]
+        if k < len(given):
+            return f"argument {k + 1}", given[k]
+        named = {_label(x): x for x in node.items[1:] if self.named_arg(x) and len(x.items) > 1}
+        x = list(named.values())[k - len(given)]
+        return f"the argument {_label(x)}", x.items[1]
 
     def bind(self, p: Type, a: Type, bindings: dict) -> None:
         if isinstance(p, Letter):

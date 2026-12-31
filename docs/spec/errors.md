@@ -245,7 +245,7 @@ no message in this spec yet.
 | {numref}`form-types` | prove | a `(list-of …)` has no items, or only `none` items, and no list type is expected | "an empty list needs its type: write list[T]" |
 | {numref}`form-types` | prove | the type of the `X` of a `(. X K)` is a union, and one of its types has no attribute `K` | "not every shape has the attribute 'A'" |
 | {numref}`none-only-where-allowed` | prove | a value whose type includes `none` goes to a variable whose type does not | "N may be none: give it a default with (or? value default), or declare it T\|none" |
-| {numref}`none-only-where-allowed` | prove | a value whose type includes `none` goes to an attribute of a shape that is not declared `T\|none` | "N's A may be none: give it a default with (or? value default), or declare N as T\|none" |
+| {numref}`none-only-where-allowed` | prove | a value whose type includes `none` goes to an attribute of a shape that is not declared `T\|none` | "the argument A may be none, and none is not allowed here: give it a default with (or? value default), or declare N as T\|none" |
 | {numref}`none-only-where-allowed` | prove | an argument of a view, a control, a listener or a {term}`movement`, other than `active`, has a type that does not include `none`, and the type of its value includes `none` | "the argument A may be none, and none is not allowed here: give it a default with (or? value default)" |
 | {numref}`none-only-where-allowed` | prove | a function that may evaluate to `none` is passed where a function that never does is expected | "the function passed here may evaluate to none" |
 | {numref}`interfaces` | prove | a value whose type is an {term}`interface` is read through an attribute that the interface does not list | "a T has no attribute 'A'" |

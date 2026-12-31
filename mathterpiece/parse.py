@@ -42,6 +42,11 @@ COMPLEX_RE = re.compile(rf"([+-]?{_UREAL})([+-]{_UREAL})i")
 LOOKS_NUMERIC_RE = re.compile(r"[+-]?\.?[0-9]")
 # The H@ of a form that is written H@X.
 PREFIXED = re.compile(rf"{NAME_PART_RE.pattern}(\.{NAME_PART_RE.pattern})*@")
+# The rest of a word up to a quote, and the rest of the text in braces up to one.
+WORD_TO_QUOTE = re.compile(r"[^\s()\[\]{}']*'")
+TEXT_TO_QUOTE = re.compile(r"[^'{}\n]*'")
+# A '}' and then a quote, as at the end of an interpolated string.
+CLOSES = re.compile(r"[^'{}\n]*\}[^'{}\n]*'")
 BOM = "\ufeff"
 WHITESPACE = " \t\n"
 # Characters that unicodedata gives no name.
@@ -220,7 +225,8 @@ class _Parser:
         self.i = 0
         self.line = 1
         self.col = 1
-        self.in_braces = False
+        # How many braces of interpolated strings are open here.
+        self.in_braces = 0
 
     def pos(self) -> Pos:
         return Pos(self.line, self.col, self.file)
@@ -604,7 +610,7 @@ class _Parser:
 
     # Inside an interpolated string's braces, a value may end at the closing brace or a format spec.
     def ends_braces(self) -> bool:
-        return self.in_braces and self.peek() in "}:"
+        return self.in_braces > 0 and self.peek() in "}:"
 
     def expect_delimiter(self):
         if self.peek() and not (
@@ -746,21 +752,53 @@ class _Parser:
                 rules=("interpolated-strings",),
             )
 
+    def ends_string(self, quote: int, depth: int) -> bool:
+        """Whether a quote inside depth open braces of interpolated strings ends the innermost
+        of these strings: what may follow a string comes next, and fewer than depth braces are
+        closed later in the line."""
+        after = quote + 1
+        if after < len(self.src) and not (
+            _is_delimiter(self.src[after]) or self.src[after] in "]}"
+        ):
+            return False
+        closed = 0
+        while found := CLOSES.match(self.src, after):
+            closed, after = closed + 1, found.end()
+        return closed < depth
+
+    def unclosed(self, brace: Pos, rules: tuple[str, ...]) -> ParseError:
+        msg = (
+            "unclosed '{': write '}' before the quote that ends the string, or '{{' for a literal"
+            " brace"
+        )
+        return ParseError(msg, brace, rules)
+
     def interp_part(self) -> Form:
-        brace = self.pos()
+        brace, opened = self.pos(), self.i
         self.advance()
         self.skip_space_in_braces()
         if self.peek() in ("}", ":", ""):
             raise ParseError(
                 "expected an expression inside braces", brace, rules=("interpolated-strings",)
             )
-        # Inside braces, '}' and ':' may follow a string or a list. The old value is set back, since
-        # these braces may be inside a string that is itself inside braces, as in f'{f'{a}'}'.
-        outer, self.in_braces = self.in_braces, True
+        # Inside braces, '}' and ':' may follow a string or a list. The braces are counted, since
+        # these may be inside a string that is itself inside braces, as in f'{f'{a}'}'.
+        self.in_braces += 1
         try:
             expr = self.node()
+        except ParseError as e:
+            # A quote right after a value ends the string, so the braces are the mistake, and not
+            # the word with the quote in it.
+            at = opened
+            for _ in range(e.pos.line - brace.line):
+                at = self.src.index("\n", at) + 1
+            at += e.pos.col - (brace.col if e.pos.line == brace.line else 1)
+            word = WORD_TO_QUOTE.match(self.src, at)
+            if word and self.ends_string(word.end() - 1, self.in_braces):
+                raise self.unclosed(brace, e.rules) from None
+            raise
         finally:
-            self.in_braces = outer
+            self.in_braces -= 1
         self.skip_space_in_braces()
         spec = None
         if self.peek() == ":":
@@ -776,6 +814,15 @@ class _Parser:
                     rules=("interpolated-strings",),
                 )
         if self.peek() != "}":
+            text = TEXT_TO_QUOTE.match(self.src, self.i)
+            if text and self.ends_string(text.end() - 1, self.in_braces + 1):
+                raise self.unclosed(brace, ("interpolated-strings",))
+            if spec is not None and self.peek() == "'":
+                raise ParseError(
+                    "a format spec cannot hold a quote: write \\' outside the braces",
+                    brace,
+                    rules=("interpolated-strings",),
+                )
             raise ParseError(
                 "expected a single expression and '}' inside braces",
                 brace,
