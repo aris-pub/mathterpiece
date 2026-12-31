@@ -1,8 +1,10 @@
 """Conformance tests of the rule show-and-hide-movements (docs/spec/lifecycle.md)."""
 
-from ._shared import accepted, appear, compile_error, pytest, rule, shown
+from ._shared import EACH, accepted, appear, compile_error, in_a_foreach, pytest, rule, shown
 
 KINDS = pytest.mark.parametrize("kind", ["on-show", "on-hide"])
+OVER = pytest.mark.parametrize("over", EACH)
+HOW = pytest.mark.parametrize("how", ["inline", "an animation", "an animation in an animation"])
 
 
 @rule("show-and-hide-movements")
@@ -43,3 +45,10 @@ class TestShowAndHideMovements:
         accepted(shown(f"({kind} g.a {appear('g.a')})"))
         compile_error(shown(f"({kind} g.a (move g.a.r (to 1) (duration 1)))"))
         compile_error(shown(f"({kind} g.a (move g.a.drawn (to 1) (duration 1)))"))
+
+    @KINDS
+    @OVER
+    @HOW
+    @pytest.mark.parametrize("written", ["drawn", "opacity"])
+    def test_a_movement_in_a_foreach_that_writes_to_one_of_the_two(self, kind, over, how, written):
+        compile_error(in_a_foreach(over, kind, f"(move X.{written} (to 1) (duration 1))", how))

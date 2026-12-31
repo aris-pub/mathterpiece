@@ -7,8 +7,9 @@
 import type { Obj } from "./doc.ts";
 import type { Scheduler } from "./animate.ts";
 import { compose, invert } from "./builtins.ts";
+import { moved } from "./correct.ts";
 import { Player, type Stage, type StageMove } from "./player.ts";
-import { Runtime, itemAt, itemOf, withItem } from "./runtime.ts";
+import { type Placing, Runtime, itemAt, itemOf, withItem } from "./runtime.ts";
 import type { Showing } from "./svg.ts";
 import { along } from "./transitions.ts";
 
@@ -27,11 +28,19 @@ type Own =
 
 type Snapshot = Map<string, unknown>;
 
+// What a move of an attribute starts from: the stand-in's value then and the original's, as a writer
+// reads them, whether the stand-in followed the original then, and how a writer writes the attribute.
+interface Start {
+  now: unknown;
+  base: unknown;
+  live: boolean;
+  placing: Placing | null;
+}
+
 interface StandIn {
   own: Map<string, Own>;
-  // For each attribute a move of it has started on: the stand-in's value then, the original's,
-  // and whether the stand-in followed the original then.
-  starts: Map<string, { now: unknown; base: unknown; live: boolean }>;
+  // The start of the last move of each attribute.
+  starts: Map<string, Start>;
   // The offset of each frame attribute of a container around the shape that a move moves, by the entry
   // of the container and the attribute, as "id:attr". Each stand-in has its own, since another shape
   // of the container may have no stand-in, or one of another play.
@@ -73,10 +82,28 @@ function minus(a: unknown, b: unknown): number | number[] {
   return 0;
 }
 
+/** The offset, in the coordinates of a shape, of a stand-in that a writer sees at a distance d from the
+ * shape. was is the offset that it had: with a frame that turns, a write to one coordinate changes both
+ * numbers, and leaves the other coordinate that the writer reads as it was (rule point-writes). null
+ * when a scale of 0 cannot be undone. */
+function offsetIn(p: Placing, was: number[], d: number | number[]): number[] | null {
+  if (p.back === null) return null;
+  // The distance between two points does not depend on the shifts.
+  const turned = (parts: typeof p.out, by: number[]): number[] => moved(parts.filter((part) => part.by !== "shift"), by as [number, number]);
+  if (p.axis === null) return turned(p.back, d as number[]);
+  const seen = p.turned ? turned(p.out, was) : [0, 0];
+  seen[p.axis] = d as number;
+  const by = turned(p.back, seen);
+  if (!p.turned) by[1 - p.axis] = was[1 - p.axis]!;
+  return by;
+}
+
 /** The on-show and on-hide of one canvas, and the stand-ins it draws while they play. */
 export class Showings implements Showing {
   /** What the canvas draws from: the scene, with each stand-in in place of its shape. */
   readonly rt: Runtime;
+  // The scene, with the last values of each shape that has stopped existing.
+  private originals: Runtime;
   private listeners = new Map<number, { show: Obj[]; hide: Obj[] }>();
   // Each shape with an on-show or on-hide, and every container around one.
   private holding = new Set<number>();
@@ -95,6 +122,8 @@ export class Showings implements Showing {
     private scheduler: Scheduler,
     private redraw: () => void,
   ) {
+    this.originals = Object.create(scene) as Runtime;
+    this.originals.value = (id: number, attr: string | null = null) => (attr === null ? scene.value(id, attr) : this.original(id, attr));
     const own = new Map<number, { show?: Obj; hide?: Obj }>();
     for (const o of scene.objects) {
       if ((o.kind !== "on-show" && o.kind !== "on-hide") || o.parent !== canvas) continue;
@@ -350,16 +379,16 @@ export class Showings implements Showing {
     };
     return {
       moves: (id) => leavesOf(id).length > 0,
-      value: (id, attr) => {
-        const leaf = leavesOf(id)[0]!;
-        return leaf === id ? this.standInValue(leaf, attr!) : this.framed(leaf, id, attr!);
-      },
-      rest: (id, attr) => this.original(id, attr!),
+      value: (id, attr) => this.carrying(leavesOf(id)[0]!).outside(id, attr, this.originals.placing(id, attr)),
+      rest: (id, attr) => this.originals.outside(id, attr),
       starts: (id, attr) => {
+        const placing = this.originals.placing(id, attr);
+        const base = this.originals.outside(id, attr, placing);
         for (const leaf of leavesOf(id)) {
           const s = this.states.get(leaf)!.standIn!;
+          const now = this.carrying(leaf).outside(id, attr, placing);
           if (leaf !== id) {
-            s.starts.set(`${id}:${attr}`, { now: this.framed(leaf, id, attr!), base: this.original(id, attr!), live: false });
+            s.starts.set(`${id}:${attr}`, { now, base, live: false, placing });
             continue;
           }
           const live =
@@ -368,7 +397,7 @@ export class Showings implements Showing {
               : attr === "shift"
                 ? !s.own.has("shift-x") && !s.own.has("shift-y")
                 : !s.own.has(attr!);
-          s.starts.set(attr!, { now: this.standInValue(leaf, attr!), base: this.original(leaf, attr!), live });
+          s.starts.set(attr!, { now, base, live, placing });
         }
       },
       write: (id, attr, value, move) => {
@@ -394,9 +423,26 @@ export class Showings implements Showing {
     const s = this.states.get(leaf)!.standIn!;
     const start = s.starts.get(`${id}:${attr}`)!;
     const by = minus(move.between(start.now, move.toGiven ? move.to : start.base), start.base);
+    if (start.placing !== null) {
+      // The x and the y of a shape declared with a motif are inside its frame.
+      const [x, y] = [`${id}:x`, `${id}:y`];
+      const next = offsetIn(start.placing, [s.frames.get(x) ?? 0, s.frames.get(y) ?? 0], by);
+      if (next !== null) s.frames.set(x, next[0]!).set(y, next[1]!);
+      return;
+    }
     const at = PAIRS[attr];
     if (at) at.forEach((a, k) => s.frames.set(`${id}:${a}`, (by as number[])[k]!));
     else s.frames.set(`${id}:${attr}`, by as number);
+  }
+
+  // What the canvas draws from, with each frame around a shape as it is for the stand-in of the shape.
+  private carrying(leaf: number): Runtime {
+    const frames = this.states.get(leaf)?.standIn?.frames;
+    if (!frames?.size) return this.rt;
+    const carrying = Object.create(this.rt) as Runtime;
+    carrying.value = (id: number, attr: string | null = null) =>
+      (PAIRS[attr ?? ""] ?? [attr]).some((a) => frames.has(`${id}:${a}`)) ? this.framed(leaf, id, attr!) : this.rt.value(id, attr);
+    return carrying;
   }
 
   /** What a stand-in is moved by, after its own frame, when a move moves the frame of a container
@@ -405,12 +451,11 @@ export class Showings implements Showing {
   carried(leaf: number, pixel: number): number[] | null {
     const frames = this.states.get(leaf)?.standIn?.frames;
     if (!frames?.size) return null;
-    const moved = Object.create(this.rt) as Runtime;
-    moved.value = (id: number, attr: string | null = null) => (frames.has(`${id}:${attr}`) ? this.framed(leaf, id, attr!) : this.rt.value(id, attr));
+    const carrying = this.carrying(leaf);
     const [here, there]: [number[][], number[][]] = [[], []];
     for (let j = this.scene.parent(leaf); j !== null && this.scene.objects[j]!.kind !== "scene"; j = this.scene.parent(j)) {
       here.push(this.rt.local(j, true, pixel));
-      there.push(Runtime.prototype.local.call(moved, j, true, pixel));
+      there.push(Runtime.prototype.local.call(carrying, j, true, pixel));
     }
     const drawn = compose(...here);
     // A container with a scale of 0 draws nothing, wherever its stand-ins are.
@@ -425,6 +470,10 @@ export class Showings implements Showing {
     const to = move.toGiven ? move.to : start?.base;
     // Each shape of a spread moves between its own ends.
     const v = start === undefined ? value : move.between(from, to);
+    if (start && start.placing !== null) {
+      this.putPlaced(leaf, attr, v, start, start.placing, move);
+      return;
+    }
     const item = itemOf(attr);
     if (item) {
       // A write to the x or the y of a point is held as an offset from the point in the scene, as
@@ -474,6 +523,35 @@ export class Showings implements Showing {
       return;
     }
     s.own.set(attr, { kind: "offset", by: minus(v, base) });
+  }
+
+  // A write of a point, a list of points or a coordinate of a point through the frames around it.
+  private putPlaced(leaf: number, attr: string, v: unknown, start: Start, p: Placing, move: StageMove): void {
+    const { own } = this.states.get(leaf)!.standIn!;
+    const whole = p.whole!;
+    if ((typeof v === "number" || isPoint(v)) && itemOf(whole) === null) {
+      // A line that has stopped existing has no last position, only its last ends.
+      if (start.base === null) return;
+      const parts = whole === "pos" && !fromPoints(this.scene.objects[leaf]!.kind) ? ["x", "y"] : [whole];
+      const offsets = parts.map((a) => own.get(a)).map((o) => (o?.kind === "offset" ? o.by : null));
+      const was = parts.length === 2 ? offsets.map((by) => (by as number | null) ?? 0) : ((offsets[0] as number[] | null) ?? [0, 0]);
+      const by = offsetIn(p, was, minus(v, start.base));
+      if (by === null) return;
+      if (parts.length === 2) parts.forEach((a, k) => own.set(a, { kind: "offset", by: by[k]! }));
+      else own.set(whole, { kind: "offset", by });
+      return;
+    }
+    if (move.moves === "jump" && !move.toGiven) {
+      own.delete(attr);
+      return;
+    }
+    // A list, and an item of one, is held as a new value.
+    for (const [[, at], w] of this.rt.inside(leaf, attr, v, p)) {
+      const item = itemOf(at);
+      const held = item?.[0] ?? at!;
+      const value = item ? withItem(this.standInValue(leaf, held), item[1], w) : w;
+      if (value !== undefined) own.set(held, { kind: "value", value });
+    }
   }
 
   // The original's value: the scene's, or its last one when it has stopped existing.

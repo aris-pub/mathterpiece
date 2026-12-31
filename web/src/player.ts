@@ -14,7 +14,8 @@ import { type Moves, along, jumps } from "./transitions.ts";
  * What a player moves in place of the model: a canvas's stand-ins (docs/spec/lifecycle.md, rule
  * stand-ins). A move reads the value of what it moves from here when it starts, ends here at the
  * resting value when it has no to, and hands each value over with how far along it is, so that what
- * it moves can follow values the scene goes on changing.
+ * it moves can follow values the scene goes on changing. Each value is in the coordinates in which a
+ * writer reads and writes the container (docs/spec/evaluation.md, rule point-writes).
  */
 export interface Stage {
   /** Whether it holds a stand-in that a write to an attribute of the entry moves. */
@@ -438,14 +439,12 @@ export class Player {
     // A move to a spread starts at the value of the first container (rule group-target-start).
     const [id, attr] = targets[0]!;
     // The frames are read when the movement starts, as its ends are (rule point-writes).
-    const placed = targets.map((target) => this.holdersOf(target).map((h) => ({ h, p: rt.placing(...h) })));
-    const first = placed[0]![0]?.p ?? null;
+    const placed = into ? [] : targets.map((target) => this.holdersOf(target).map((h) => ({ h, p: rt.placing(...h) })));
+    const first = placed[0]?.[0]?.p ?? null;
     const here = into ? into.value(id, attr) : first === null ? rt.value(id, attr) : rt.outside(...placed[0]![0]!.h, first);
     if (into) for (const [i, a] of targets) into.starts(i, a);
     else targets.forEach((target) => this.remember(target));
-    const given = parts.to ? rt.evaluate(parts.to, m.locals) : null;
-    // A stand-in is moved in the coordinates of its shape.
-    const to = parts.to ? (into && first !== null ? (rt.inside(id, attr, given, { ...first, turned: false })[0]?.[1] ?? here) : given) : into ? into.rest(id, attr) : here;
+    const to = parts.to ? rt.evaluate(parts.to, m.locals) : into ? into.rest(id, attr) : here;
     const ease = parts.ease ? rt.evaluate(parts.ease, m.locals) : defaults.ease ? rt.evaluate(defaults.ease, defaults.locals) : null;
     this.together!.push({
       targets,
