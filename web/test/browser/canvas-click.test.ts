@@ -28,25 +28,30 @@ const middle = (selector: string): Point => {
   return [r.left + r.width / 2, r.top + r.height / 2];
 };
 
-/** Presses the mouse at the first point, moves it along the others, and releases it at the last. The
- * test runs in a frame, and the mouse is placed on the page around it. */
+const send = (type: "mouseMoved" | "mousePressed" | "mouseReleased", [x, y]: Point, buttons: number) =>
+  session.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
+
+let heard: string[] = [];
+for (const type of ["pointermove", "pointerdown"]) window.addEventListener(type, () => heard.push(type), true);
+
+/** Presses the mouse at the first point, moves it along the others, and releases it at the last. */
 async function mouse(...points: Point[]): Promise<void> {
-  const frame = window.frameElement?.getBoundingClientRect();
-  const scale = frame ? frame.width / window.innerWidth : 1;
-  const send = (type: string, [x, y]: Point, buttons: number) =>
-    session.send("Input.dispatchMouseEvent", {
-      type: type as "mouseMoved",
-      x: (frame?.left ?? 0) + x * scale,
-      y: (frame?.top ?? 0) + y * scale,
-      button: type === "mouseMoved" ? "none" : "left",
-      buttons,
-      clickCount: type === "mouseMoved" ? 0 : 1,
-    });
+  heard = [];
   await send("mouseMoved", points[0]!, 0);
   await send("mousePressed", points[0]!, 1);
   for (const p of points.slice(1)) await send("mouseMoved", p, 1);
   await send("mouseReleased", points.at(-1)!, 0);
   await frames();
+  if (!heard.includes("pointerdown")) throw new Error("the browser sent no press to the page");
+}
+
+/** Waits until the browser sends the events of the mouse to the page. */
+async function listening(): Promise<void> {
+  heard = [];
+  for (let k = 0; k < 60 && heard.length === 0; k++) {
+    await send("mouseMoved", [300 + (k % 2), 500], 0);
+    await frames();
+  }
 }
 
 beforeEach(async () => {
@@ -60,6 +65,7 @@ beforeEach(async () => {
   rt = runtimeOf(model)!;
   for (const svg of document.querySelectorAll<SVGSVGElement>("mtp-canvas svg")) Object.assign(svg.style, { display: "block", width: "200px", height: "200px" });
   await frames();
+  await listening();
 });
 
 describe("an on-click without a source, with a mouse", () => {
