@@ -390,6 +390,60 @@ describe("a canvas that the page scales", () => {
   });
 });
 
+// No event comes to the canvas when the page moves it, so where it is must be measured again (mtp-kwy2.3).
+describe("a canvas that the page moves while the pointer is on it", () => {
+  const at = (svg: SVGSVGElement, type: string, [clientX, clientY]: [number, number], target: Element = svg) =>
+    target.dispatchEvent(new PointerEvent(type, { bubbles: type !== "pointerenter", clientX, clientY, pointerId: 1, pointerType: "mouse" }));
+  const spotOf = (svg: SVGSVGElement) => svg.querySelectorAll("circle")[1]!;
+  const move = (css: string) => ((document.querySelector("#inner") as HTMLElement).style.cssText = css);
+
+  for (const css of ["transform: scale(2)", "zoom: 2", "transform: rotate(40deg)", "margin-left: 50px"]) {
+    describe(`with ${css}`, () => {
+      const opened = async () => {
+        const { svg } = await sized("", "", "", "followed");
+        at(svg, "pointerenter", [400, 350]);
+        at(svg, "pointermove", [400, 350]);
+        return svg;
+      };
+
+      it("keeps the point under the pointer when the reader turns the wheel", async () => {
+        const svg = await opened();
+        move(css);
+        const from = center(dotOf(svg));
+        // Chromium gives a wheel event whole pixels only.
+        const [clientX, clientY] = from.map(Math.round) as [number, number];
+        svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, deltaY: -Math.log(2) / 0.002 }));
+        near(center(dotOf(svg)), [2 * from[0] - clientX, 2 * from[1] - clientY], 1);
+      });
+
+      it("gives an on-pointermove the point under the pointer", async () => {
+        const svg = await opened();
+        move(css);
+        at(svg, "pointermove", [420, 380]);
+        near(center(spotOf(svg)), [420, 380], 1);
+      });
+
+      it("keeps a dragged shape under the pointer", async () => {
+        const svg = await opened();
+        at(svg, "pointerdown", center(dotOf(svg)), dotOf(svg));
+        move(css);
+        at(svg, "pointermove", [420, 380]);
+        near(center(dotOf(svg)), [420, 380], 1);
+      });
+
+      // A pan needs only the motion of the pointer, so a canvas that the page has only shifted is no test.
+      it.skipIf(css.startsWith("margin"))("pans by the motion of the pointer", async () => {
+        const svg = await opened();
+        at(svg, "pointerdown", [400, 350]);
+        move(css);
+        const from = center(dotOf(svg));
+        at(svg, "pointermove", [410, 355]);
+        near(center(dotOf(svg)), [from[0] + 10, from[1] + 5], 1);
+      });
+    });
+  }
+});
+
 describe("the width that sizes in screen pixels follow", () => {
   it.each([
     ["a width that is no whole number", "width: 300.4px", 300.4],

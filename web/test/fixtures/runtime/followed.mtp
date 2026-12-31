@@ -1,0 +1,9 @@
+; A canvas that the page scales while the pointer is on it (mtp-kwy2.3). At 300 pixels wide, the canvas
+; has 10 pixels a unit. The spot follows the pointer.
+(point p [0 0])
+(scene s
+  (circle dot (pos [-6 0]) (r 0.5))
+  (circle spot (pos p) (r 0.1) (pointer-events false)))
+(canvas v (pan true) (zoom 1 4) (x -15) (y -7.5) (width 30) (height 15) s
+  (on-drag dot dot.pos)
+  (on-pointermove (as at) (move p (to at) (duration 0))))

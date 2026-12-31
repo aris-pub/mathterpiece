@@ -28,6 +28,11 @@ export class Pointer {
     }
   }
 
+  /** Whether the canvas has an on-pointermove. */
+  get hearsMoves(): boolean {
+    return this.moves.length > 0;
+  }
+
   /** Whether an on-pointermove listens to the canvas itself. */
   get onCanvas(): boolean {
     return this.moves.some((l) => l.source === null);

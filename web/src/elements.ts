@@ -697,7 +697,6 @@ export class MtpCanvas extends MtpPart {
     // Font sizes are in screen pixels, so the drawing depends on the canvas's width.
     let width = 0;
     new ResizeObserver(() => {
-      forget();
       const now = layoutWidth(svg);
       memo.width = now;
       if (now !== width) {
@@ -737,16 +736,15 @@ export class MtpCanvas extends MtpPart {
       return nearest(event.clientX, event.clientY) ?? hit;
     };
     // The pointer in the SVG's own coordinates, and in scene coordinates through the canvas's view.
+    // The page can move, turn or scale the canvas at any time, and no event tells of it, so where the
+    // canvas is on the page is measured again for each event that needs it.
     let screen: Screen | null = null;
-    const measure = () => {
-      screen = screenOf(svg);
-    };
     const forget = () => {
       screen = null;
     };
-    window.addEventListener("resize", forget, { passive: true });
-    document.addEventListener("scroll", forget, { passive: true, capture: true });
-    svg.addEventListener("pointerenter", measure);
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave", "wheel"]) {
+      svg.addEventListener(type, forget, { passive: true, capture: true });
+    }
     const toUser = (event: { clientX: number; clientY: number }): [number, number] => {
       const at: [number, number] = [event.clientX, event.clientY];
       const box = svg.viewBox?.baseVal;
@@ -818,7 +816,7 @@ export class MtpCanvas extends MtpPart {
     // it stays entered until the reader presses elsewhere, here or anywhere on the page.
     const follow = (event: PointerEvent, hit: number | null) => {
       play(event, pointer.onto(hit));
-      if (hears()) pointer.move(toScene(event), unitsPerPx(), (l, write) => scheduler.instant(l, { ...howOf(l, true), held: true }, write));
+      if (hears() && pointer.hearsMoves) pointer.move(toScene(event), unitsPerPx(), (l, write) => scheduler.instant(l, { ...howOf(l, true), held: true }, write));
     };
     const deselect = () => {
       if (selection === null) return;
@@ -829,6 +827,7 @@ export class MtpCanvas extends MtpPart {
       "pointerdown",
       (event) => {
         if (!svg.isConnected || !touchy(event) || svg.contains(event.target as Node)) return;
+        forget();
         play(event, pointer.onto(null));
         deselect();
       },
@@ -839,7 +838,6 @@ export class MtpCanvas extends MtpPart {
       if (!touchy(event)) play(event, pointer.onto(null));
     });
     svg.addEventListener("pointerdown", (event) => {
-      measure();
       const touch = touchy(event);
       pressed = touch ? targetOf(event) : hitOf(event);
       held = touch && pressed !== null && reaches(pressed);
