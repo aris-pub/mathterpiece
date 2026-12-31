@@ -2041,8 +2041,8 @@ class _Lowerer:
                 data["priority"] = self.known(x.items[1])
             elif label == "active":
                 data["active"] = self.attribute(x.items[1], old.BOOL)
-            elif label == "stop-propagation":
-                data["stop-propagation"] = self.attribute(x.items[1], old.BOOL)
+            elif label in ("stop-propagation", "tap-to-move"):
+                data[label] = self.attribute(x.items[1], old.BOOL)
             elif label == "label":
                 attrs["label"] = self.attribute(x.items[1], old.STRING)
             elif label == "in":

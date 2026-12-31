@@ -9,6 +9,7 @@ from ._shared import (
     canvas,
     compile_error,
     display,
+    listener,
     mtpc,
     pytest,
     rejected,
@@ -108,6 +109,22 @@ class TestListenerSignatures:
 
     def test_no_stop_propagation_on_an_on_drag(self):
         compile_error(canvas("(on-drag c c.pos (stop-propagation true))"))
+
+    @pytest.mark.parametrize(("written", "free"), [("", True), (" (tap-to-move false)", False)])
+    def test_tap_to_move_on_an_on_drag(self, written, free):
+        d = mtpc(canvas(f"(on-drag c c.pos{written})"))
+        assert listener(d, "on-drag")["attrs"]["tap-to-move"]["free"] is free
+
+    def test_a_tap_to_move_that_reads_a_variable(self):
+        d = mtpc("(bool on false) " + canvas("(on-drag c c.pos (tap-to-move on))"))
+        assert "bound" in listener(d, "on-drag")["attrs"]["tap-to-move"]
+
+    @pytest.mark.parametrize("values", ["", " true true", " 1", " none"])
+    def test_tap_to_move_holds_one_bool(self, values):
+        compile_error(canvas(f"(on-drag c c.pos (tap-to-move{values}))"))
+
+    def test_no_tap_to_move_on_another_listener(self):
+        compile_error(canvas(f"(on-click c {MOVE} (tap-to-move false))"))
 
 
 TWO = (

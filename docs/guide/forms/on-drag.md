@@ -22,6 +22,7 @@ Changes a value while the reader drags a shape. Mostly it is the position of the
 ```{mtp-arguments} on-drag
 SOURCE: The shape or the group that is dragged.
 MOVEMENT: What the drag changes: an attribute of the shape, such as `c.pos`, `c.x` or `g.shift`, or a {doc}`move` with no duration, which can read the pointer with `(as p)`.
+tap-to-move: On a touch screen, a tap on the shape selects it, and the next tap moves it there. With `false`, a tap does not select it. Then give readers who cannot drag another way to move it.
 ```
 
 ## Nice examples

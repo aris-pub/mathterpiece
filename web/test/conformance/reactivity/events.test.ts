@@ -192,4 +192,36 @@ describe("rules touch-events and drag-by-taps", () => {
     f.send(null, "pointerup", 20, 0, finger);
     expect(f.get("c", "x")).toBe(0);
   });
+
+  it("a tap on a shape whose on-drag has a false tap-to-move selects nothing, and a drag still moves it", () => {
+    const f = figure("(circle c (r 3))", `(on-drag c c.pos (tap-to-move false)) (on-click c ${say("click")})`);
+    f.click("c", finger);
+    expect(rings()).toBe(0);
+    f.click(null, finger);
+    f.send(null, "pointerdown", 20, 0, finger);
+    f.send(null, "pointerup", 20, 0, finger);
+    expect(f.get("c", "x")).toBe(0);
+    f.send("c", "pointerdown", 0, 0, finger);
+    f.send("c", "pointermove", 12, 0, finger);
+    f.send("c", "pointerup", 12, 0, finger);
+    expect(f.get("c", "x")).toBe(12);
+  });
+
+  it("a tap on such a shape moves another shape that is selected", () => {
+    const f = figure("(circle c (r 3)) (circle e (r 3) (x 30))", "(on-drag c c.pos (tap-to-move false)) (on-drag e e.pos)");
+    f.click("e", finger);
+    expect(rings()).toBe(1);
+    f.send("c", "pointerdown", 2, 0, finger);
+    f.send("c", "pointerup", 2, 0, finger);
+    expect([f.get("e", "x"), f.get("c", "x"), rings()]).toEqual([32, 0, 0]);
+  });
+
+  it("tap-to-move is read at the moment of the tap", () => {
+    const f = figure("(circle c (r 3))", "(on-drag c c.pos (tap-to-move on))", "(bool on false)");
+    f.click("c", finger);
+    expect(rings()).toBe(0);
+    f.write("on", true);
+    f.click("c", finger);
+    expect(rings()).toBe(1);
+  });
 });

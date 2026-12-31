@@ -283,6 +283,7 @@ of the built-in function from that declaration or binding on.
 | `active` | core | a clause | {doc}`reactivity` |
 | `priority` | core | a clause | {doc}`concurrency` |
 | `stop-propagation` | core | a clause | {doc}`reactivity` |
+| `tap-to-move` | core | a clause | {doc}`reactivity` |
 | `in` | core | a clause | {doc}`page-interface`, {doc}`lifecycle` |
 | a guard | core | a call or a special form | {doc}`reactivity` |
 | `doc` on a component | core | a clause | {doc}`compiled-format` |

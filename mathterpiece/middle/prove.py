@@ -3776,7 +3776,7 @@ class _Prover:
         """A named argument of a listener that does not hold exactly one value, with the rule
         that gives that argument."""
         msg = f"({label} …) holds one value"
-        if label == "stop-propagation":
+        if label in ("stop-propagation", "tap-to-move"):
             self.fail(msg, node, rules=("listener-signatures",))
         if kind in ("on-show", "on-hide"):
             self.fail(msg, node, rules=("view-listener-signatures",))

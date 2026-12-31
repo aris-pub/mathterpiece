@@ -93,7 +93,8 @@ so that the compiler can check each listener against them.
 The listeners that the reader triggers with the pointer have these signatures:
 
 ```mtp-sig
-(on-drag SOURCE:shape MOVEMENT:instant (like listener))
+(on-drag SOURCE:shape MOVEMENT:instant (like listener)
+  (tap-to-move:bool true))
 
 (on-pointermove SOURCE:shape? MOVEMENT:instant (like listener)
   (stop-propagation:bool false))
@@ -246,18 +247,23 @@ shape would trigger ({numref}`listener-triggers`). The next press of a finger el
 triggers the `on-leave` listeners of the same shapes.
 ```
 
-This rule exists so that a reader who cannot drag can make every drag with two taps, to meet
+This rule exists so that a reader who cannot drag can make a drag with two taps, to meet
 success criterion 2.5.7 of WCAG 2.2.
 
 ```{rule} drag-by-taps
 A tap ({numref}`touch-events`) on a shape that a press would drag ({numref}`dragged-shape`) selects
-the shape, and the runtime draws a ring around it. The next tap on the same canvas drags the shape
+the shape, and the runtime draws a ring around it. A tap selects nothing when the argument
+`tap-to-move` ({numref}`listener-signatures`) of the `on-drag` that the press would trigger is false
+at the moment of the tap. The next tap on the same canvas after a selection drags the shape
 as a drag from the point of the first tap to the point of the second would: the runtime triggers its
 `on-dragstart`, executes the movement of its `on-drag` once, triggers its `on-dragend`, and ends the
 selection. A tap on the selected shape, a press of a finger off the canvas, and a press that is not
 a tap end the selection with no drag. The tap that drags the shape triggers every other listener
 that a tap at that point triggers, and selects nothing.
 ```
+
+So with `(on-drag c c.pos (tap-to-move false))`, a tap on `c` triggers only its other listeners. A
+figure that turns this off should give another way to move the shape, for a reader who cannot drag.
 
 ## What the runtime computes again
 

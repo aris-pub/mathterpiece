@@ -30,8 +30,8 @@
     "numbers" "opacity" "outline" "outline-width" "padding" "pan" "path" "pointer-events"
     "points" "pos" "positions" "priority" "r" "rest" "right" "rotate" "rounding" "rounds" "rx"
     "ry" "scale-x" "scale-y" "seed" "shift" "shift-x" "shift-y" "size" "step" "stop-propagation"
-    "stroke" "stroke-opacity" "stroke-width" "style" "ticks" "to" "top" "typing" "valign"
-    "weight" "width" "x" "y" "zoom")
+    "stroke" "stroke-opacity" "stroke-width" "style" "tap-to-move" "ticks" "to" "top" "typing"
+    "valign" "weight" "width" "x" "y" "zoom")
   "Keyword arguments: the heads of the forms a form takes as its optional arguments,
 such as (x -8), (duration 0.8) and (fill teal).")
 
