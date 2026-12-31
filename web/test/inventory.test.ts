@@ -1,5 +1,5 @@
 // The inventory page (mtp-4he1): every component live with the HTML that places it, the
-// listeners, and the tokens with controls that restyle the components on the page.
+// listeners, and the fonts with controls that restyle the components on the page.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Doc } from "../src/doc.ts";
 import { define, type MtpModel } from "../src/elements.ts";
@@ -107,9 +107,9 @@ describe("the inventory", () => {
   });
 });
 
-describe("its tokens", () => {
+describe("its fonts", () => {
   const row = (root: HTMLElement, name: string) =>
-    [...root.querySelectorAll(".mtp-inv-tokens tr")].find((r) => r.firstElementChild!.firstChild!.textContent === name)!;
+    [...root.querySelectorAll(".mtp-inv-fonts tr")].find((r) => r.firstElementChild!.firstChild!.textContent === name)!;
 
   it("restyles each part of a font", () => {
     const root = show();

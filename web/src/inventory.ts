@@ -1,7 +1,7 @@
 // The inventory (mtp-4he1): what an author needs to put a world model's components on a page.
 // It shows the lines that load the runtime and the compiled model, then every component in
 // source order, each live with its name and the HTML that places it, then the listeners, which
-// have no element, and the tokens, each with a control that restyles the components live.
+// have no element, and the fonts, each with controls that restyle the components live.
 import { cssVariable } from "./css.ts";
 import { type Doc, type Expr, type GroupParts, type MoveParts, type Obj, type Target, load } from "./doc.ts";
 
@@ -55,14 +55,14 @@ export function inventory(root: HTMLElement, source: string, opts: InventoryOpti
     else if (LISTENERS.has(o.kind)) page.append(listener(doc, o, name));
   }
 
-  const tokens = doc.objects.filter((o) => o.kind === "font" && o["full-name"]);
-  if (tokens.length) {
-    page.append(el("h2", "", "Tokens"));
+  const fonts = doc.objects.filter((o) => o.kind === "font" && o["full-name"]);
+  if (fonts.length) {
+    page.append(el("h2", "", "Fonts"));
     page.append(
       el("p", "", "The page restyles these with CSS. The controls set each one on this page, so you can see what it changes."),
     );
-    const table = el("table", "mtp-inv-tokens");
-    for (const o of tokens) table.append(token(o));
+    const table = el("table", "mtp-inv-fonts");
+    for (const o of fonts) table.append(fontRow(o));
     page.append(table);
   }
   root.replaceChildren(page);
@@ -124,14 +124,14 @@ function listener(doc: Doc, o: Obj, name: (id: number) => string): HTMLElement {
   return entry;
 }
 
-// A token's name, with its doc under it when it has one.
-function tokenName(o: Obj): HTMLElement {
+// A font's name, with its doc under it when it has one.
+function fontName(o: Obj): HTMLElement {
   const cell = el("td", "", o["full-name"]!);
   if (o.doc) cell.append(el("div", "mtp-inv-doc", o.doc));
   return cell;
 }
 
-function token(o: Obj): HTMLElement {
+function fontRow(o: Obj): HTMLElement {
   const row = el("tr");
   const variable = cssVariable(o["full-name"]!);
   const root = document.documentElement.style;
@@ -166,7 +166,7 @@ function token(o: Obj): HTMLElement {
     }
     const namesCell = el("td");
     namesCell.append(names);
-    row.append(tokenName(o), namesCell, control, code(`${font.size ?? 16}px`));
+    row.append(fontName(o), namesCell, control, code(`${font.size ?? 16}px`));
   const last = el("td");
   last.append(reset);
   row.append(last);
@@ -244,12 +244,12 @@ function el(tag: string, cls = "", text?: string): HTMLElement {
 function style(): HTMLStyleElement {
   const s = document.createElement("style");
   s.textContent = `
-.mtp-inv { display: grid; gap: 0.9rem; }
+.mtp-inv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
 .mtp-inv h2 { margin: 1.2rem 0 0; font-size: 1.15rem; }
 .mtp-inv h3 { margin: 0; font-size: 1rem; font-weight: 600; }
 .mtp-inv p { margin: 0; }
 .mtp-inv-kind { font-weight: 400; opacity: 0.7; }
-.mtp-inv-entry { display: grid; gap: 0.5rem; padding-top: 0.9rem; border-top: 1px solid rgb(128 128 128 / 0.25); }
+.mtp-inv-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding-top: 0.9rem; border-top: 1px solid rgb(128 128 128 / 0.25); }
 .mtp-inv-note { opacity: 0.7; font-size: 0.9em; }
 .mtp-inv-doc { font-style: italic; }
 .mtp-inv-snippet { display: flex; gap: 0.5rem; align-items: flex-start; min-width: 0; }
@@ -257,9 +257,14 @@ function style(): HTMLStyleElement {
   font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; background: rgb(128 128 128 / 0.1); border-radius: 6px; }
 .mtp-inv-live mtp-canvas { display: block; width: 100%; }
 .mtp-inv-live mtp-canvas svg { display: block; width: 100%; height: auto; }
-.mtp-inv-tokens { border-collapse: collapse; font-size: 14px; }
-.mtp-inv-tokens td { padding: 0.35rem 0.8rem 0.35rem 0; border-bottom: 1px solid rgb(128 128 128 / 0.25); vertical-align: top; }
+.mtp-inv-fonts { border-collapse: collapse; font-size: 14px; }
+.mtp-inv-fonts td { padding: 0.35rem 0.8rem 0.35rem 0; border-bottom: 1px solid rgb(128 128 128 / 0.25); vertical-align: top; }
 .mtp-inv code { font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+@media (max-width: 760px) {
+  .mtp-inv-fonts tr { display: grid; gap: 0.35rem; padding: 0.6rem 0; border-bottom: 1px solid rgb(128 128 128 / 0.25); }
+  .mtp-inv-fonts td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .mtp-inv-fonts input, .mtp-inv-fonts select { max-width: 100%; }
+}
 `;
   return s;
 }
