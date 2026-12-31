@@ -8,17 +8,44 @@ is never rejected for a form that the prover does not check."""
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 
+from mathterpiece import colors
 from mathterpiece.middle import numbers as num
 
 # The number types, each a subset of the next (Rule number-types).
 NUMBERS = ("int", "ratio", "real", "complex")
 
 
+def shown(v) -> str:
+    """A value known when compiling, as it is written in a source."""
+    if v is None:
+        return "none"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str) and colors.is_color(v):
+        return f"#'{v[1:]}'" if v.startswith("#") else str(v)
+    if isinstance(v, str):
+        return "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    if isinstance(v, list):
+        return "{" + " ".join(map(shown, v)) + "}"
+    if isinstance(v, tuple):
+        return "[" + " ".join(map(shown, v)) + "]"
+    if isinstance(v, complex):
+        return f"{shown(v.real)}{'-' if v.imag < 0 else '+'}{shown(abs(v.imag))}i"
+    if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
+        return str(int(v))
+    return str(v)
+
+
 class Type:
     pass
+
+
+# The name of a declared type by the key of its declaration. The prove step sets it to a function
+# that knows the names of the source.
+NAMES: list = [str]
 
 
 @dataclass(frozen=True)
@@ -67,10 +94,14 @@ class Obj(Type):
     key: int | str | tuple | None = None
     # The interfaces of an intersection, as movement&zero-duration (Rule type-forms).
     also: tuple = ()
+    # The name of the type for an error, when a value builds it: one declaration in a foreach
+    # declares several types.
+    name: str | None = field(default=None, compare=False)
 
     def __str__(self) -> str:
-        name = self.kind if self.key is None or self.kind == "record" else f"{self.kind}#{self.key}"
-        return "&".join((name, *map(str, self.also)))
+        plain = self.key is None or self.kind == "record"
+        name = self.kind if plain else self.name or NAMES[0](self.key)
+        return "&".join((name, *map(NAMES[0], self.also)))
 
 
 # Whether each value of a type has the attributes that an interface lists. The prove step sets it
@@ -109,11 +140,11 @@ class Refined(Type):
         if self.length is not None:
             parts.append(f"(length {self.length})")
         if self.lo is not None:
-            parts.append(f"({'>' if self.lo_open else '>='} {self.lo})")
+            parts.append(f"({'>' if self.lo_open else '>='} {shown(self.lo)})")
         if self.hi is not None:
-            parts.append(f"({'<' if self.hi_open else '<='} {self.hi})")
+            parts.append(f"({'<' if self.hi_open else '<='} {shown(self.hi)})")
         if self.one_of is not None:
-            parts.append("(one-of " + " ".join(map(repr, self.one_of)) + ")")
+            parts.append("(one-of " + " ".join(map(shown, self.one_of)) + ")")
         return "(" + " ".join(parts) + ")"
 
 
@@ -143,7 +174,7 @@ class Modular(Type):
     hi: Fraction | float
 
     def __str__(self) -> str:
-        return f"(modular {self.base} {self.lo} {self.hi})"
+        return f"(modular {self.base} {shown(self.lo)} {shown(self.hi)})"
 
 
 @dataclass(frozen=True)

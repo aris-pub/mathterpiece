@@ -421,6 +421,10 @@ class _Lowerer:
         self.maybe_absent: dict[int, int] = {}
         # For a motif declared inside a let or a foreach, the values of the names of that copy.
         self.captured: dict[int, dict] = {}
+        # The same for the names that are known only while drawing, also for an animation.
+        self.captured_env: dict[int, dict] = {}
+        # The names that each imported file builds from strings, by the name of the file.
+        self.built_in: dict[str, dict[str, int]] = {}
         self.prover = prover
         self.model = Model()
         self.ids: dict[int, int] = {}
@@ -574,8 +578,11 @@ class _Lowerer:
         stems = self.resolved.stems or ("",) * len(self.resolved.imported)
         for stem, forms in zip(stems, self.resolved.imported, strict=False):
             self.prefix = f"{stem}." if stem else ""
+            outside, self.built = self.built, dict(self.built)
             for f in forms:
-                if self.is_function(f):
+                if len(f.items) > 1 and _label(f.items[1]) == "name":
+                    self.imported_item(f)
+                elif self.is_function(f):
                     self.function(f)
                 elif _label(f) == "colormap":
                     self.colormap(f)
@@ -588,14 +595,10 @@ class _Lowerer:
                     # source reads it, named through the file, as lib.hs.
                     self.lazy[f.items[1].decl] = (f, self.prefix)
                 elif _label(f) in ("let", "foreach"):
-                    first = len(self.model.objects)
-                    self.item(f, None)
-                    for obj in self.model.objects[first:]:
-                        # An imported variable has the name through its file (Rule
-                        # import-puts-in).
-                        obj.data["imported"] = True
-                        if obj.name is not None and obj.parent is None:
-                            obj.name = self.prefix + obj.name
+                    self.imported_item(f)
+            self.built_in[stem] = {t: k for t, k in self.built.items() if outside.get(t) != k}
+            self.file_of |= dict.fromkeys(self.built_in[stem].values(), stem)
+            self.built = outside | {f"{stem}.{t}": k for t, k in self.built_in[stem].items()}
         self.prefix = ""
         for f in self.resolved.forms:
             self.item(f, None)
@@ -607,6 +610,17 @@ class _Lowerer:
             if name is not None:
                 self.model.interfaces[name] = {k: old_type(t) for k, t in attrs.items()}
         return self.model
+
+    def imported_item(self, node: Form) -> None:
+        """A let, a foreach or a declaration with a name built from a string, of a file to
+        import."""
+        first = len(self.model.objects)
+        self.item(node, None)
+        for obj in self.model.objects[first:]:
+            # An imported variable has the name through its file (Rule import-puts-in).
+            obj.data["imported"] = True
+            if obj.name is not None and obj.parent is None:
+                obj.name = self.prefix + obj.name
 
     def mark_unused(self) -> None:
         """Marks each declaration in a let or a foreach of an imported file that the source does
@@ -814,6 +828,7 @@ class _Lowerer:
         if label in ("motif", "variant") and len(node.items) > 2 and isinstance(node.items[1], Def):
             self.note_motif(node)
             self.captured[node.items[1].decl] = dict(self.values)
+            self.captured_env[node.items[1].decl] = self.base_env
             return
         if label == "animation" and len(node.items) > 3 and isinstance(node.items[1], Def):
             # An animation of a copy of a foreach or of the body of a let, under the name built
@@ -821,6 +836,7 @@ class _Lowerer:
             params = {_param_key(x) for x in node.items[2].items}
             saved = {k: self.values.pop(k) for k in params if k in self.values}
             self.animations[node.items[1].decl] = self.with_values(node)
+            self.captured_env[node.items[1].decl] = self.base_env
             self.values.update(saved)
             return
         if label in ("motif", "variant", "animation", "type", "interface", "import", "doc"):
@@ -970,10 +986,11 @@ class _Lowerer:
         except NotKnown:
             return NOT_KNOWN
 
-    def object_named(self, text: str) -> int | None:
+    def object_named(self, text: str, file: str | None = None) -> int | None:
         """The object that a name built from values names: one of the shape declared with the
-        motif whose body is written out, or one of the scopes around the motif (Rule scopes)."""
-        for prefix in dict.fromkeys((self.prefix, "")):
+        motif whose body is written out, or one of the scopes around the motif (Rule scopes). file
+        is the file that holds the name, None for the source."""
+        for prefix in dict.fromkeys((self.prefix, f"{file}." if file else "", "")):
             if prefix + text in self.model.names:
                 return self.model.names[prefix + text]
         return None
@@ -1170,6 +1187,9 @@ class _Lowerer:
             self.prover.types[key] = self.prover.types.get(proved[1], new.UNKNOWN)
             if proved[1] in self.prover.named_types:
                 self.prover.named_types[key] = self.prover.named_type(proved[1], text)
+            if [k for k, _ in self.prover.copy_values_of].count(proved[1]) == 1:
+                # The types of the prove step hold its key.
+                TYPE_NAMES[proved[1]] = self.prefix + text
         return Def(text, key, form.pos)
 
     def variable(self, node: Form, parent: int | None) -> None:
@@ -2647,7 +2667,8 @@ class _Lowerer:
         self.values.update(held)
         self.given.update(given)
         self.repeats.given_at.update(at)
-        inner = {k: v for k, v in env.items() if k not in held} | bound
+        around = {**self.captured_env.get(decl, {}), **env}
+        inner = {k: v for k, v in around.items() if k not in held} | bound
         body = [x for x in form.items[3:] if _label(x) != "doc"]
         return (body[0] if body else None), inner
 
@@ -2937,7 +2958,7 @@ class _Lowerer:
             defaults = {**defaults, **own}
         saved = (self.prefix, self.base_env)
         self.prefix = f"{saved[0]}{obj.name}." if obj.name else saved[0]
-        self.base_env = {**saved[1], **env}
+        self.base_env = {**saved[1], **self.captured_env.get(motif.items[1].decl, {}), **env}
         try:
             with self.sites.copy(node):
                 for x in motif.items[3:]:
@@ -2983,7 +3004,7 @@ class _Lowerer:
             if _text(node.items[1]) is not None:
                 self.model.names.pop(self.prefix + _text(node.items[1]), None)
             saved = self.base_env
-            self.base_env = {**saved, **env}
+            self.base_env = {**saved, **self.captured_env.get(variant.items[1].decl, {}), **env}
             try:
                 head = body.items[0]
                 of_motif = isinstance(head, Ref) and head.decl in self.motifs
@@ -3174,13 +3195,24 @@ class _Lowerer:
         except NotKnown:
             return None
 
+    def built_key(self, text: str, node: Node) -> int | None:
+        """The key of a name built from a string, as the file that holds the node names it."""
+        return self.built_in.get(node.pos.file, {}).get(text, self.built.get(text))
+
     def relink(self, node: Node) -> Node:
         """The node with each name built from a string in a copy of a foreach written as a
         reference to its declaration (Rule names-from-values)."""
         if not self.built:
             return node
-        if isinstance(node, Name) and len(node.parts) == 1 and node.parts[0] in self.built:
-            ref = Ref(node.parts[0], self.built[node.parts[0]], node.pos)
+        if isinstance(node, Ref) and node.decl < 0:
+            # A motif or a variant of a copy of a foreach.
+            key = self.built_key(node.text, node)
+            return node if key is None else Ref(node.text, key, node.pos)
+        key = None
+        if isinstance(node, Name) and len(node.parts) == 1:
+            key = self.built_key(node.parts[0], node)
+        if key is not None:
+            ref = Ref(node.parts[0], key, node.pos)
             t = self.prover.types.get(ref.decl, new.UNKNOWN)
             if new.has_none(self.prover.type_of_node(node)) and not new.has_none(t):
                 # The copy may be none where it is read here (Rule foreach-bounded-length).
@@ -3265,7 +3297,7 @@ class _Lowerer:
         i = None
         if isinstance(node, Name) and len(node.parts) == 1:
             # A name built from a string, which the expand step finds by its text.
-            i = self.object_named(node.parts[0])
+            i = self.object_named(node.parts[0], node.pos.file)
         if i is not None:
             obj = self.model.objects[i]
             if obj.kind == "variable":

@@ -326,7 +326,7 @@ no message in this spec yet.
 | {numref}`writer-guards` | prove | a {term}`guard` is not a comparison with `<`, `<=`, `>` or `>=` of the target of the writer, or of a container that the target stands for | |
 | {numref}`writer-guards` | prove | the limit of a guard depends on the container that the guard compares | |
 | {numref}`unproved-conditions` | prove | a value known in the prove step breaks a condition of the type expected there | "V breaks C" |
-| {numref}`unproved-conditions` | prove | the prover cannot count an argument of a call, or of `(M …)` or `(A …)`, as meeting a condition | "N may break C" |
+| {numref}`unproved-conditions` | prove | the prover cannot count an argument of a call, or of `(M …)` or `(A …)`, as meeting a condition | "the argument A of H may be V, and H needs it C" |
 | {numref}`unproved-conditions` | prove | the prover cannot count the body of a function as meeting a condition of its result type, which does not include `none` | "N's result may break C: constrain what it reads so this can be proved, or declare it T\|none" |
 | {numref}`unproved-conditions` | prove | the prover cannot count an item of a list `{X…}` as meeting a condition of the item type of the expected list type | |
 
