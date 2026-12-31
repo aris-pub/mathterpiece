@@ -2,6 +2,7 @@
 // leaves the CSS transforms of the HTML elements around an SVG out of getScreenCTM (WebKit bug
 // 308970), so each test also runs with a getScreenCTM that keeps only the translation.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { type MtpModel, define, runtimeOf } from "../../src/elements.ts";
 import { doc } from "../helpers.ts";
 
@@ -76,10 +77,10 @@ for (const ios of [false, true]) {
 }
 
 // The canvas of the fixture is 30 by 15 units, drawn here at 300 by 150 pixels: 10 pixels a unit.
-async function sized(outer: string, inner = "", svgCss = "", name = "turned"): Promise<{ model: MtpModel; svg: SVGSVGElement }> {
+async function sized(outer: string, inner = "", svgCss = "", name = "turned", canvas = "v"): Promise<{ model: MtpModel; svg: SVGSVGElement }> {
   document.body.innerHTML = `<style>mtp-canvas, mtp-canvas svg { display: block } mtp-canvas svg { width: 300px; height: auto; ${svgCss} }</style>
     <mtp-model id="m"></mtp-model>
-    <div id="outer" style="position: absolute; left: 300px; top: 300px; width: 300px; ${outer}"><div style="${inner}"><mtp-canvas model="m" name="v"></mtp-canvas></div></div>`;
+    <div id="outer" style="position: absolute; left: 300px; top: 300px; width: 300px; ${outer}"><div id="inner" style="${inner}"><mtp-canvas model="m" name="${canvas}"></mtp-canvas></div></div>`;
   const model = document.querySelector("mtp-model") as MtpModel;
   model.doc = doc(name);
   await frames();
@@ -216,16 +217,187 @@ for (const ios of [false, true]) {
   });
 }
 
-describe("sizes in screen pixels in a canvas that the page scales", () => {
-  // What is sized in screen pixels keeps its size on the screen, as it did before mtp-ut4k.
+// How much of the screen is black, in square pixels.
+async function ink(): Promise<number> {
+  const img = new Image();
+  img.src = `data:image/png;base64,${await page.screenshot({ save: false })}`;
+  await img.decode();
+  const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+  g.drawImage(img, 0, 0);
+  const { data } = g.getImageData(0, 0, img.width, img.height);
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) sum += 1 - data[i]! / 255;
+  return sum;
+}
+
+function press(el: Element, [x, y]: [number, number], svg: SVGSVGElement, [dx, dy]: [number, number]): void {
+  const at = (target: Element, type: string, clientX: number, clientY: number) =>
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, clientY, pointerId: 1, pointerType: "mouse" }));
+  at(el, "pointerdown", x, y);
+  if (dx || dy) at(svg, "pointermove", x + dx, y + dy);
+  at(dx || dy ? svg : el, "pointerup", x + dx, y + dy);
+}
+
+const wheel = (svg: SVGSVGElement, by: number) => {
+  const [clientX, clientY] = center(svg);
+  svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, deltaY: -Math.log(by) / 0.002 }));
+};
+
+// The page scales the canvas as a whole, as an enlarged photo (the author, 2026-12-31).
+describe("a canvas that the page scales", () => {
+  for (const way of ["transform", "zoom"]) {
+    for (const by of [1, 2, 0.5]) {
+      for (const angle of [0, 30]) {
+        const css = way === "zoom" ? `zoom: ${by}; transform: rotate(${angle}deg)` : `transform: rotate(${angle}deg) scale(${by})`;
+        const [cos, sin] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+        const scaled = (canvas = "v") => sized("", css, "", "scaled", canvas);
+
+        describe(`with ${css}`, () => {
+          it("draws texts, heads and groups with a fixed size at their size times the scale", async () => {
+            const plain = (await sized("", "", "", "scaled")).svg.querySelector("text")!.getBoundingClientRect();
+            const { svg } = await scaled();
+            near(sizes(svg), AT_300);
+            // The box on the screen around a turned box of w by h is w cos + h sin wide, and w sin + h cos high.
+            const disk = svg.querySelector("[data-mtp-fixed-size] circle")!.getBoundingClientRect();
+            expect(disk.width).toBeCloseTo(20 * by * (cos + sin), 1);
+            const text = svg.querySelector("text")!.getBoundingClientRect();
+            // The browser rounds the height of a line of text to whole pixels of the screen, at each scale.
+            expect(Math.abs(text.width / by - (plain.width * cos + plain.height * sin))).toBeLessThan(1);
+            expect(Math.abs(text.height / by - (plain.width * sin + plain.height * cos))).toBeLessThan(1);
+          });
+
+          // At scale 1: a line of 200 by 8 pixels, a dash of 50 by 8, and a disk of radius 10. A head of
+          // 40 pixels covers 35 of the 100 squares of its box, of 4 by 4 pixels each, and 9.6 of them
+          // are on the line.
+          it.each([
+            ["bars", 200 * 8],
+            ["dashed", 50 * 8],
+            ["heads", 200 * 8 + (35 - 9.6) * 16],
+            ["tags", Math.PI * 100],
+          ])("covers the screen in %s by what it covers at scale 1, times the scale squared", async (canvas, area) => {
+            await page.viewport(1000, 1000);
+            await scaled(canvas);
+            const got = (await ink()) / (area * by * by);
+            expect(got).toBeGreaterThan(0.97);
+            expect(got).toBeLessThan(1.03);
+          });
+
+          it("drags a shape to stay under the pointer", async () => {
+            const { svg } = await scaled();
+            const from = center(dotOf(svg));
+            press(dotOf(svg), from, svg, [37, -23]);
+            await frames();
+            near(center(dotOf(svg)), [from[0] + 37, from[1] - 23], 1);
+          });
+
+          it("puts a shape in a group with a fixed size under the pointer", async () => {
+            const { svg } = await scaled();
+            const disk = () => svg.querySelector("[data-mtp-fixed-size] circle")!;
+            const [x, y] = center(disk());
+            press(disk(), [x + 3, y + 2], svg, [0, 0]);
+            await frames();
+            near(center(disk()), [x + 3, y + 2], 1);
+          });
+
+          it("pans the drawing by the motion of the pointer on the screen", async () => {
+            const { svg } = await scaled();
+            near(await pan(svg, 10, 0), [10, 0], 1);
+            near(await pan(svg, -4, 7), [-4, 7], 1);
+          });
+
+          it("pans the drawing by the motion of the pointer once the reader has zoomed", async () => {
+            const { svg } = await scaled();
+            wheel(svg, 2);
+            near(await pan(svg, 10, 5), [10, 5], 1);
+          });
+
+          it("keeps the size of a text on the screen when the reader zooms", async () => {
+            const { svg } = await scaled();
+            const before = svg.querySelector("text")!.getBoundingClientRect();
+            const dot = dotOf(svg).getBoundingClientRect().width;
+            wheel(svg, 2);
+            near(sizes(svg), AT_300.map((n) => n / 2));
+            const after = svg.querySelector("text")!.getBoundingClientRect();
+            expect(after.height / before.height).toBeCloseTo(1, 1);
+            expect(after.width / before.width).toBeCloseTo(1, 1);
+            expect(dotOf(svg).getBoundingClientRect().width / dot).toBeCloseTo(2, 3);
+          });
+
+          it("draws the same fitted box as at scale 1", async () => {
+            const box = (svg: SVGSVGElement) => svg.getAttribute("viewBox")!.split(" ").map(Number);
+            const plain = box((await sized("", "", "", "fit-text")).svg);
+            near(box((await sized("", css, "", "fit-text")).svg), plain, 1);
+          });
+
+          it("gives the same point above a text as at scale 1", async () => {
+            const above = (svg: SVGSVGElement) => ["cx", "cy"].map((k) => Number(svg.querySelectorAll(":scope > g > circle")[1]!.getAttribute(k)));
+            const plain = above((await sized("", "", "", "scaled")).svg);
+            expect(above((await scaled()).svg)).toEqual(plain);
+          });
+        });
+      }
+    }
+
+    it(`draws the same when the page changes its scale with ${way}`, async () => {
+      const { model, svg } = await sized("");
+      const rt = runtimeOf(model)!;
+      const inner = document.querySelector("#inner") as HTMLElement;
+      for (const by of [2, 0.5, 3, 1]) {
+        inner.style.cssText = way === "zoom" ? `zoom: ${by}` : `transform: scale(${by})`;
+        near(sizes(svg), AT_300);
+        rt.write(rt.id("k"), null, by);
+        near(sizes(svg), AT_300);
+        // A turn of the wheel by 0 draws the canvas at the width that it measures then.
+        wheel(svg, 1);
+        near(sizes(svg), AT_300);
+        await frames();
+        near(sizes(svg), AT_300);
+      }
+    });
+  }
+
+  it("grows as a whole with scales that differ along x and y", async () => {
+    near(sizes((await sized("transform: scale(1.5, 0.8)")).svg), AT_300);
+    const { svg } = await sized("transform: rotate(30deg) scale(1.5, 0.8)");
+    near(await pan(svg, 10, 0), [10, 0], 1);
+    near(await pan(svg, -4, 7), [-4, 7], 1);
+  });
+
+  it("grows as a whole when the page scales the SVG itself", async () => {
+    near(sizes((await sized("", "", "transform: scale(2)")).svg), AT_300);
+    near(sizes((await sized("", "", "zoom: 2")).svg), AT_300);
+  });
+
+  // An opening movement of a page often starts at scale 0, and no resize event comes after it.
+  it("draws its sizes when it opens at scale 0", async () => {
+    const { svg } = await sized("transform: scale(0)");
+    near(sizes(svg), AT_300);
+  });
+
+  it("draws its sizes when the page hid it at first", async () => {
+    const { svg } = await sized("display: none; zoom: 2", "transform: scale(2)");
+    (document.querySelector("#outer") as HTMLElement).style.display = "block";
+    await frames();
+    near(sizes(svg), AT_300);
+  });
+
+  it("follows the width that the page lays it out at when a zoom changes that width", async () => {
+    // The page keeps the box around the zoomed element at 300 pixels, so the canvas is laid out at 150.
+    const { svg } = await sized("", "", "width: 100%");
+    (document.querySelector("#inner") as HTMLElement).style.cssText = "zoom: 2";
+    await frames();
+    near(sizes(svg), AT_300.map((n) => n * 2));
+  });
+});
+
+describe("the width that sizes in screen pixels follow", () => {
   it.each([
-    ["transform: scale(2)", 2],
-    ["transform: scale(1.5, 0.8)", 1.5],
-    ["zoom: 2", 2],
-    ["transform: rotate(30deg) scale(2)", 2],
-    ["zoom: 2; transform: rotate(90deg)", 2],
-  ])("keep their size on the screen with %s", async (css, by) => {
-    near(sizes((await sized(css)).svg), AT_300.map((n) => n / by));
+    ["a width that is no whole number", "width: 300.4px", 300.4],
+    ["a border and a padding outside the width", "border: 5px solid; padding: 10px", 300],
+    ["a border and a padding inside the width", "border: 5px solid; padding: 10px; box-sizing: border-box", 270],
+  ])("is that of the drawing, with %s", async (_, svgCss, width) => {
+    const at = AT_300.map((n) => (n * 300) / width);
+    for (const css of ["", "zoom: 2", "transform: rotate(30deg) scale(2)"]) near(sizes((await sized("", css, svgCss)).svg), at);
   });
 });
 

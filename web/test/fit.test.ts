@@ -2,7 +2,7 @@
 // first draws them, with a margin of 5% of the box's larger side on each side, and keeps that box
 // (docs/spec/page-interface.md, "The view box of a canvas"). happy-dom lays nothing out, so a
 // text counts here by its position; test/browser/fit.test.ts measures one.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type MtpModel, define, frames, runtimeOf } from "../src/elements.ts";
 import type { Runtime } from "../src/runtime.ts";
 import { doc } from "./helpers.ts";
@@ -25,10 +25,14 @@ beforeEach(load);
 /** Loads the page with each canvas 200 pixels wide, since only a copy with a size keeps its box (Rule
  * canvas-fit). */
 function loadSized(): void {
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 200, height: 200 } as DOMRect);
+  Object.defineProperty(SVGElement.prototype, "clientWidth", { configurable: true, value: 200 });
+  document.head.innerHTML = "<style>mtp-canvas svg { width: 200px }</style>";
   load();
 }
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  Reflect.deleteProperty(SVGElement.prototype, "clientWidth");
+  document.head.innerHTML = "";
+});
 
 const svg = (name: string) => document.querySelector(`mtp-canvas[name="${name}"] svg`)!;
 

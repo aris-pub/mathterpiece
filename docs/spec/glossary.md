@@ -434,6 +434,10 @@ movement group
   `(in-order …)` and `(at-once …)` are movement groups whose members run one after another, or
   together. Defined in {doc}`time`.
 
+screen pixel
+  A CSS pixel of the page before the transforms and the zoom that the page puts on the canvas: the
+  unit of a stroke width and of the size of a font ({numref}`coordinates`).
+
 motif
   A shape type, `(motif M PARAMS ITEM…)`. `(M N …)` declares an `M`: the body of the motif with the
   values of its parameters. Defined in {doc}`scene`.
