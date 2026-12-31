@@ -6,6 +6,8 @@ import { type MtpCanvas, runtimeOf } from "../../../src/elements.ts";
 import { el, open, pass } from "../accessibility/shared.ts";
 
 const move = (target: string, ends: string) => `(move ${target} ${ends} (duration 1))`;
+/** A movement from a value to that of the shape: it has no to. */
+const moveIn = (target: string, start: string) => `(in-order (jump ${target} ${start}) (move ${target} (duration 1)))`;
 const listener = (kind: string, shape: string, from: number, more = "") =>
   `(${kind} ${shape} (at-once ${["drawn", "opacity"].map((a) => move(`${shape}.${a}`, `(from ${from}) (to ${1 - from})`)).join(" ")} ${more}))`;
 const show = (shape: string, more = "") => listener("on-show", shape, 0, more);
@@ -51,7 +53,7 @@ describe("rule stand-in-values", () => {
   });
 
   it("moves each point of a shape with no position of its own", () => {
-    const f = figure("(line d (from [0 0]) (to [4 0]))", `z (when on d) ${show("d", move("d.pos", "(from [2 10])"))}`);
+    const f = figure("(line d (from [0 0]) (to [4 0]))", `z (when on d) ${show("d", moveIn("d.pos", "[2 10]"))}`);
     f.turn(true);
     pass(0.45);
     expect([f.drawn("d", "from"), f.drawn("d", "to")]).toEqual([[0, 5], [4, 5]]);
@@ -61,7 +63,7 @@ describe("rule stand-in-values", () => {
   });
 
   it("moves each stand-in by the shift of its group, from the shift that the group holds", () => {
-    const f = figure("(group g (shift [5 0]) (circle a (r 1)))", `z (when on g) ${show("g", move("g.shift", "(from [5 -4])"))}`);
+    const f = figure("(group g (shift [5 0]) (circle a (r 1)))", `z (when on g) ${show("g", moveIn("g.shift", "[5 -4]"))}`);
     f.turn(true);
     pass(0.45);
     expect(f.center()).toEqual([5, -2]);
@@ -83,7 +85,7 @@ describe("rule stand-in-values", () => {
   });
 
   it("moves each stand-in of the body of a motif by the x of the shape declared with it", () => {
-    const f = figure("(m d (x 3))", `z (when on d) ${show("d", move("d.x", "(from 1)"))}`);
+    const f = figure("(m d (x 3))", `z (when on d) ${show("d", moveIn("d.x", "1"))}`);
     f.turn(true);
     pass(0.45);
     expect(f.center()).toEqual([2, 0]);
@@ -118,7 +120,7 @@ describe("rules show-and-hide and show-and-hide-sources", () => {
   it("each shape of a group moves between values of its own", () => {
     // The movement has no to, so each stand-in ends on the opacity of its shape.
     const group = "(group g (circle a (r 1) (opacity 0.4)) (circle e (r 2) (opacity 0.8)))";
-    const f = figure(group, `z (when on g) (on-show g (at-once ${move("g.drawn", "(from 0)")} ${move("g.opacity", "(from 0)")}))`);
+    const f = figure(group, `z (when on g) (on-show g (at-once ${moveIn("g.drawn", "0")} ${moveIn("g.opacity", "0")}))`);
     f.turn(true);
     pass(0.45);
     expect([f.drawn("a", "opacity"), f.drawn("e", "opacity")]).toEqual([0.2, 0.4]);

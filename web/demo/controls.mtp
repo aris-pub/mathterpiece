@@ -29,7 +29,7 @@
 (readout r f'angle = {heading:.1f}°')
 ; The label fades in and out over half a second.
 (animation appear ((shape who))
-  (at-once (move who.drawn (to 1) (duration 0)) (move who.opacity (from 0) (duration 0.5))))
+  (at-once (move who.drawn (to 1) (duration 0)) (move who.opacity (from 0) (to who.opacity) (duration 0.5))))
 (animation vanish ((shape who))
   (in-order (move who.opacity (to 0) (duration 0.5)) (move who.drawn (to 0) (duration 0))))
 (canvas figure (pan true) (zoom 1 10) (x -7) (y -7) (width 14) (height 14)

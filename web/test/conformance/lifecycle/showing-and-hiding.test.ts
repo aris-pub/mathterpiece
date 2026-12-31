@@ -95,10 +95,10 @@ describe("rule show-and-hide-sources", () => {
 
 describe("rule stand-in-values", () => {
   const MOVED = (more: string) =>
-    `(bool on false) (scene s (circle c) (circle d (y -4) (fill #'#ff0000'))) (canvas v c (when on d) (on-show d (at-once (move d.drawn (from 0) (to 1) (duration 1)) (move d.opacity (from 0) (duration 1)) ${more})))`;
+    `(bool on false) (scene s (circle c) (circle d (y -4) (fill #'#ff0000'))) (canvas v c (when on d) (on-show d (at-once (move d.drawn (from 0) (to 1) (duration 1)) (move d.opacity (from 0) (to d.opacity) (duration 1)) ${more})))`;
 
   it("a movement writes an offset from the value of the shape, which the stand-in follows", () => {
-    const f = figure(MOVED("(move d.y (from -6) (duration 1))"));
+    const f = figure(MOVED("(move d.y (from -6) (to d.y) (duration 1))"));
     f.write("on", true);
     expect(f.drawn("d", "y")).toBeCloseTo(-6, 0);
     pass(0.45);
@@ -106,7 +106,7 @@ describe("rule stand-in-values", () => {
   });
 
   it("a write to the shape while the on-show runs moves the stand-in by as much", () => {
-    const f = figure(MOVED("(move d.y (from -6) (duration 1))"));
+    const f = figure(MOVED("(move d.y (from -6) (to d.y) (duration 1))"));
     f.write("on", true);
     pass(0.45);
     const rt = runtimeOf(f.model as MtpModel)!;
@@ -118,7 +118,7 @@ describe("rule stand-in-values", () => {
   });
 
   it("a color is the color that the movement writes, with that of the shape for the end it does not have", () => {
-    const f = figure(MOVED("(move d.fill (from #'#0000ff') (duration 1))"));
+    const f = figure(MOVED("(in-order (jump d.fill #'#0000ff') (move d.fill (duration 1)))"));
     f.write("on", true);
     pass(0.45);
     // Halfway from blue to the red of the shape.
@@ -139,7 +139,7 @@ describe("rule stand-in-values", () => {
 describe("rule show-and-hide-reversed", () => {
   it("the on-hide starts from what the on-show had drawn", () => {
     const f = figure(
-      `${SHOWN} (canvas v c (when on d) (on-show d (at-once (move d.drawn (from 0) (to 1) (duration 1)) (move d.opacity (from 0) (duration 1)))) (on-hide d (at-once (move d.drawn (to 0) (duration 1)) (move d.opacity (to 0) (duration 1)))))`,
+      `${SHOWN} (canvas v c (when on d) (on-show d (at-once (move d.drawn (from 0) (to 1) (duration 1)) (move d.opacity (from 0) (to d.opacity) (duration 1)))) (on-hide d (at-once (move d.drawn (to 0) (duration 1)) (move d.opacity (to 0) (duration 1)))))`,
     );
     f.write("on", true);
     pass(0.45);

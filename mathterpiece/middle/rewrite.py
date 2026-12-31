@@ -489,6 +489,11 @@ class _Rewriter:
             raise CompileError(
                 "a move has at most one (from F)", form.pos, rules=("sugar-rewrites",)
             )
+        if not any(_head(a) == "to" for a in form.items):
+            # The jump to F comes first, so the move would end where it starts.
+            raise CompileError(
+                "a move with a from takes a to as well", form.pos, rules=("sugar-rewrites",)
+            )
         pos, k = form.pos, froms[0]
         target, start = form.items[1], form.items[k].items[1]
         rest = Form(form.items[:k] + form.items[k + 1 :], pos)

@@ -73,7 +73,7 @@
 ; A square fades in and out over 0.4 seconds as the triangles move.
 (animation appear ((shape s))
   doc@'s fades in.'
-  (at-once (move s.drawn (to 1) (duration 0)) (move s.opacity (from 0) (duration 0.4))))
+  (at-once (move s.drawn (to 1) (duration 0)) (move s.opacity (from 0) (to s.opacity) (duration 0.4))))
 (animation vanish ((shape s))
   doc@'s fades out.'
   (in-order (move s.opacity (to 0) (duration 0.4)) (move s.drawn (to 0) (duration 0))))

@@ -331,9 +331,10 @@ shape. The `drawn` and the `opacity` of a stand-in of an `on-show` are 0 until t
 movement writes them.
 ```
 
-So a movement with no `to` ends on the value of the shape. For example, the stand-in of a text
-`name` whose `y` is -4 moves from -6 to -4 during an `on-show` that writes to `name.y` from -6, and
-ends on -3 when a writer writes -3 to `name.y` while the `on-show` is executed.
+So a movement whose `to` is the attribute that it writes ends on the value of the shape. For example,
+with `(move name.y (from -6) (to name.y) (duration 1))` in the `on-show` of a text `name` whose `y`
+is -4, the stand-in moves from -6 to -4, and ends on -3 when a writer writes -3 to `name.y` while the
+`on-show` is executed.
 
 This rule exists so that a shape that comes into a canvas and leaves it again in quick succession
 turns back from where it is drawn, with no jump.

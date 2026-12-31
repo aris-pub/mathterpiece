@@ -71,7 +71,7 @@ describe("rule writable-targets: an on-show that moves the shift of its shape", 
     model.doc = compile(
       "(bool show false)\n(scene s (circle c (r 1)))\n" +
         "(canvas v (when show c) (on-show c (at-once (move c.drawn (to 1) (duration 0))\n" +
-        "  (move c.opacity (to 1) (duration 0)) (move c.shift (from [-4 0]) (duration 1)))))",
+        "  (move c.opacity (to 1) (duration 0)) (move c.shift (from [-4 0]) (to c.shift) (duration 1)))))",
     );
     const rt = runtimeOf(model) as Runtime;
     const canvas = document.querySelector("mtp-canvas") as MtpCanvas;

@@ -260,6 +260,36 @@ THREE = "(scene s (foreach k 3 (circle @'c-{k}' (r 1)))) "
 
 
 @rule("sugar-rewrites")
+class TestAMoveWithAFrom:
+    CIRCLE = "(bool on true) (scene s (circle c (r 1))) "
+
+    @pytest.mark.parametrize(
+        "around",
+        [
+            "(button b {})",
+            "(button b (in-order {} (wait 1)))",
+            "(animation a () {})",
+            "(canvas v c (on-view {}))",
+            "(canvas v c (on-click c {}))",
+            "(canvas v (when on c) (on-show c (at-once (jump c.drawn 1) {})))",
+        ],
+    )
+    def test_it_takes_a_to(self, around):
+        src = self.CIRCLE + around
+        accepted(src.format("(move c.opacity (from 0) (to 1) (duration 1))"))
+        compile_error(src.format("(move c.opacity (from 0) (duration 1))"))
+
+    def test_a_move_with_neither_may_have_no_to(self):
+        accepted(self.CIRCLE + "(button b (move c.opacity (duration 1)))")
+
+    def test_in_an_on_show_it_may_end_at_the_value_of_the_shape(self):
+        accepted(
+            self.CIRCLE + "(canvas v (when on c) (on-show c (at-once (jump c.drawn 1)"
+            " (move c.opacity (from 0) (to c.opacity)) (move c.y (from -6) (to c.y)))))"
+        )
+
+
+@rule("sugar-rewrites")
 class TestADragOfAShapeNamedByAString:
     @pytest.mark.parametrize("part", ["pos", "x", "y", "shift", "shift-x", "shift-y"])
     @pytest.mark.parametrize(

@@ -3,7 +3,7 @@
 ; The on-show and on-hide of v and swap fade a shape in or out over a second. The other canvases
 ; show and hide a shape at once.
 (animation appear ((shape who))
-  (at-once (move who.drawn (to 1) (duration 0)) (move who.opacity (from 0) (duration 1))))
+  (at-once (move who.drawn (to 1) (duration 0)) (move who.opacity (from 0) (to who.opacity) (duration 1))))
 (animation vanish ((shape who))
   (in-order (move who.opacity (to 0) (duration 1)) (move who.drawn (to 0) (duration 0))))
 (canvas v (pan true) (zoom 1 10) c (when show d) (on-show d (appear d)) (on-hide d (vanish d)))

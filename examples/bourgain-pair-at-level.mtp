@@ -109,7 +109,7 @@
 ; A part of the tree fades in and out over a quarter of a second as a piece is picked.
 (animation appear ((shape s))
   doc@'s fades in.'
-  (at-once (move s.drawn (to 1) (duration 0)) (move s.opacity (from 0) (duration 0.25))))
+  (at-once (move s.drawn (to 1) (duration 0)) (move s.opacity (from 0) (to s.opacity) (duration 0.25))))
 (animation vanish ((shape s))
   doc@'s fades out.'
   (in-order (move s.opacity (to 0) (duration 0.25)) (move s.drawn (to 0) (duration 0))))
