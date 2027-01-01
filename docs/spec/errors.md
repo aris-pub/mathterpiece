@@ -133,7 +133,7 @@ no message in this spec yet.
 | {numref}`dot-name-part` | prove | the `K` of a `(. X K)` is neither a string nor an int | "a part is chosen by a name, a string or an int" |
 | {numref}`dot-name-part` | prove | the `K` of a `(. X K)` is a string that chooses an attribute, and is not known when compiling | "a string that chooses an attribute must be known when compiling" |
 | {numref}`dot-name-part` | prove | the `K` of a `(. X K)` is a string that is the label of no attribute of `X`, and `X` is neither a group nor a shape declared with a motif, such as `c.foo` for a circle `c` | "a T has no attribute 'A'" |
-| {numref}`dot-name-part` | prove | the `K` of a `(. X K)` is a number, and `X` has neither items nor members, such as `t[0]` for a string `t` | "a T has no items" |
+| {numref}`dot-name-part` | prove | the `K` of a `(. X K)` is a number, and `X` has neither items nor members, such as `t[0]` for a string `t`, `c[0]` for a circle `c`, or `p[0]` for a palette `p` | "a T has no items" |
 | {numref}`dot-name-part` | prove | a member of a group is named like an attribute of the group | |
 | {numref}`names-from-values` | prove | for some value of `S`, no object named by `S` is declared before `(name S)` | "unknown name 'N'" |
 

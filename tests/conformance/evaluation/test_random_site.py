@@ -1,5 +1,7 @@
 """Conformance tests of the rule random-site (docs/spec/evaluation.md)."""
 
+import pytest
+
 from ..support import raw_mtpc
 from ._shared import RAND, _sites, mtpc, obj, rule
 
@@ -78,3 +80,35 @@ class TestSitesInFunctions:
     def test_a_let_of_a_function_that_is_a_movement_holds_one_value(self):
         src = "(func f ((int k)) (let ((a (rand))) (at-once (move y (to a)) (move z (to a)))))"
         assert all_sites(src + " (button b (f 1)) (real d (rand))") == [0, 0, 1]
+
+
+@rule("random-site", "forms-evaluate-some-parts")
+class TestALetAroundMovementsHoldsOneValue:
+    BOTH = "(at-once (move y (to a)) (move z (to a)))"
+
+    def test_in_an_animation(self):
+        src = f"(animation go () (let ((a (rand))) {self.BOTH})) (button b (go)) (real d (rand))"
+        assert all_sites(src) == [0, 0, 1]
+
+    def test_in_each_use_of_an_animation(self):
+        src = f"(animation go () (let ((a (rand))) {self.BOTH})) (button b (in-order (go) (go)))"
+        assert all_sites(src + " (real d (rand))") == [0, 0, 1, 1, 2]
+
+    def test_in_a_button(self):
+        src = f"(button b (let ((a (rand))) {self.BOTH})) (real d (rand))"
+        assert all_sites(src) == [0, 0, 1]
+
+    @pytest.mark.parametrize("head", ["(animation go ()", "(func[movement] go ((int k))"])
+    def test_around_a_foreach(self, head):
+        use = "(go)" if "animation" in head else "(go 1)"
+        src = f"{head} (let ((a (rand))) (in-order (foreach i 3 (move y (to (+ a i)))))))"
+        assert all_sites(f"{src} (button b {use}) (real d (rand))") == [0, 0, 0, 1]
+
+    def test_in_each_copy_of_a_foreach(self):
+        each = f"(foreach i 2 (let ((a (rand))) {self.BOTH}))"
+        assert all_sites(f"(button b (in-order {each})) (real d (rand))") == [0, 0, 1, 1, 2]
+
+    def test_two_names_with_a_value_each(self):
+        both = "(at-once (move y (to c)) (move z (to a)))"
+        src = f"(button b (let ((a (rand)) (c (+ a (rand)))) {both}))"
+        assert all_sites(src + " (real d (rand))") == [0, 0, 1, 2]

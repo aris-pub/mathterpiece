@@ -118,3 +118,25 @@ class TestAnAttributeIsChosenWhenCompiling:
         accepted(
             before + "(func f (((string (one-of 'r' 'x')) k const@'r')) (. a k)) (real v (f 'x'))"
         )
+
+
+@rule("dot-name-part")
+class TestAnIndexOnWhatHasNoItems:
+    PALETTE = "(palette p (a #'red') (b #'blue')) (color k #'red') "
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            PALETTE + "(color c p[1])",
+            PALETTE + "(color c (if (= k #'red') p[1] k))",
+            PALETTE + "(int n 1) (scene s (circle d (fill p[n])))",
+            "(import colors) (color c colors.okabe-ito[1])",
+            "(record r (real a 1)) (real c r[0])",
+            SCENE + "(real c p[0])",
+        ],
+    )
+    def test_a_record_and_a_shape(self, src):
+        compile_error(src)
+
+    def test_the_colors_of_a_palette_in_a_list(self):
+        accepted(self.PALETTE + "(color c (if (= k #'red') {p.a p.b}[1] k))")
