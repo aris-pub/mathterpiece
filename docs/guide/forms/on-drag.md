@@ -1,6 +1,6 @@
 # `on-drag`
 
-Changes a value while the reader drags a shape. Mostly it is the position of the shape itself.
+Changes a value while the reader drags a shape. Mostly it is the position of the shape itself. With a mouse, only the main button drags.
 
 ```{mtp-signature} on-drag
 ```

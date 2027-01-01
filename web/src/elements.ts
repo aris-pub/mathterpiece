@@ -805,6 +805,8 @@ export class MtpCanvas extends MtpPart {
     // The pointer that last pressed this canvas, on a shape or beside all of them, for a click. As in
     // JS, only a press of the main button makes one.
     let pressedBy: number | null = null;
+    // Whether the last press on this canvas was of another button, whose release is no on-release.
+    let pressedByOther = false;
     // Where a finger came down, to tell a tap from a drag: a finger is never quite still.
     let press: { id: number; x: number; y: number; at: [number, number]; moved: boolean } | null = null;
     // A drag the reader holds is a held writer from its first move to the release: a grab that
@@ -837,6 +839,7 @@ export class MtpCanvas extends MtpPart {
         if (!svg.isConnected || svg.contains(event.target as Node)) return;
         // The canvas gets no release of a mouse that left it, so its press ends at the next one.
         if (event.pointerId === pressedBy) pressedBy = null;
+        pressedByOther = false;
         if (!touchy(event)) return;
         forget();
         play(event, pointer.onto(null));
@@ -851,8 +854,9 @@ export class MtpCanvas extends MtpPart {
     svg.addEventListener("pointerdown", (event) => {
       const touch = touchy(event);
       pressed = touch ? targetOf(event) : hitOf(event);
-      pressedBy = event.button === 0 ? event.pointerId : null;
-      held = touch && pressed !== null && reaches(pressed);
+      pressedByOther = event.button !== 0;
+      pressedBy = pressedByOther ? null : event.pointerId;
+      held = !pressedByOther && touch && pressed !== null && reaches(pressed);
       if (held && event.target !== svg) (event.target as Element).addEventListener("touchstart", hold, { passive: false, once: true });
       if (touch) {
         // A finger comes onto the shape with its press.
@@ -863,6 +867,8 @@ export class MtpCanvas extends MtpPart {
         play(event, pointer.onto(pressed));
         deselect();
       }
+      // The browser does its own action, such as opening its menu (the author, 2027-01-01).
+      if (pressedByOther) return;
       if (touch && event.isPrimary) {
         press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: toScene(event), moved: false };
       }
@@ -961,19 +967,23 @@ export class MtpCanvas extends MtpPart {
       // whatever the pointer did between.
       const both = pressed !== null && released !== null ? holding(rt, pressed, released) : null;
       const onCanvas = pressedBy !== null && (tap || svg.contains(under(event)));
+      // A pointer that was pressed off the canvas is known only by the button that it releases.
+      const byMain = pressedBy !== null || (!pressedByOther && event.button === 0);
       play(event, [
-        ...(released !== null ? releases.find(released, canvas) : []),
+        ...(byMain && released !== null ? releases.find(released, canvas) : []),
         ...(ended !== null ? dragends.find(ended, canvas) : []),
         ...(moved !== null ? dragends.find(moved, canvas) : []),
         ...(onCanvas ? clicks.findInCanvas(both, canvas) : []),
       ]);
       pressed = null;
       pressedBy = null;
+      pressedByOther = false;
       if (press?.id === event.pointerId) press = null;
     });
     svg.addEventListener("pointercancel", (event) => {
       lift(event);
       pressedBy = null;
+      pressedByOther = false;
       drags.release();
       scheduler.letGo(drags);
       if (!touchy(event)) {

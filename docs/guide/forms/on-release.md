@@ -1,6 +1,6 @@
 # `on-release`
 
-Starts a movement when the reader lets go of the pointer over a shape, wherever the press began.
+Starts a movement when the reader lets go of the pointer over a shape, wherever the press began. With a mouse, only the main button counts.
 
 ```{mtp-signature} on-release
 ```

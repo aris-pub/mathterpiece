@@ -170,10 +170,11 @@ So a press on a point where a circle `c` is drawn over a rect `q` happens on `c`
 This rule exists so that one press drags exactly one shape.
 
 ```{rule} dragged-shape
-A press drags at most one shape: the first that is the source of an `on-drag` whose `active` is true
-({numref}`writer-active`), among the shapes on which the press happens ({numref}`shape-hit`), from
-the shape hit out. The press triggers only the first written of those `on-drag` listeners on that
-shape.
+A press of a finger, the tip of a pen or the main button of the mouse drags at most one shape: the
+first that is the source of an `on-drag` whose `active` is true ({numref}`writer-active`), among the
+shapes on which the press happens ({numref}`shape-hit`), from the shape hit out. The press triggers
+only the first written of those `on-drag` listeners on that shape. A press of another button drags
+no shape.
 ```
 
 So a press on a circle `c` in a group `g` drags `g` when `g` is the source of an `on-drag` and `c`
@@ -190,7 +191,7 @@ The runtime triggers each listener at the event of its row.
 | `on-drag` | a press that drags its source ({numref}`dragged-shape`) |
 | `on-dragstart` | the first motion of the pointer after a press that drags its source, before the movement of the `on-drag` is executed for that motion |
 | `on-dragend` | the release that ends a drag of its source in which the pointer moved |
-| `on-release` | a release of the pointer over its source |
+| `on-release` | a release of a finger, the tip of a pen or the main button of the mouse over its source |
 | `on-click` | a release after a press of a finger, the tip of a pen or the main button of the mouse, on the innermost shape or term that holds both the one pressed and the one released, or anywhere on the canvas for one without a source, when both the press and the release are on the canvas |
 | `on-enter` | the pointer coming onto its source, or onto a shape that it holds, from off all of them |
 | `on-leave` | the pointer going off its source and off every shape that it holds |

@@ -172,7 +172,7 @@ describe("rule listener-triggers", () => {
     });
   });
 
-  describe("only the main button makes a click", () => {
+  describe("only the main button triggers listeners", () => {
     const SCENE = "(group g (circle c (r 1)))";
     const CLICKS = `(on-click c ${say("c")}) (on-click g ${say("g")}) (on-click ${say("canvas")})`;
 
@@ -207,12 +207,52 @@ describe("rule listener-triggers", () => {
       expect(f.log()).toBe("c g canvas");
     });
 
-    it("the other listeners are triggered as before by the other buttons", () => {
-      const f = figure(SCENE, `(on-dragstart c ${say("start")}) (on-drag c c.pos) (on-dragend c ${say("end")}) (on-release c ${say("release")}) ${CLICKS}`);
-      f.send("c", "pointerdown", 0, 0, { button: 2 });
-      f.send("c", "pointermove", 4, 0, { button: -1 });
-      f.send("c", "pointerup", 4, 0, { button: 2 });
-      expect([f.get("c", "x"), f.log()]).toEqual([4, "start release end"]);
+    describe("nor a drag, a pan or an on-release", () => {
+      const DRAG = `(on-dragstart c ${say("start")}) (on-drag c c.pos) (on-dragend c ${say("end")}) (on-release c ${say("release")})`;
+      const box = () => el("mtp-canvas svg").getAttribute("viewBox");
+
+      it.each([
+        ["the right button", 2, {}],
+        ["the middle button", 1, {}],
+        ["the button on the side of a pen", 2, { pointerType: "pen" }],
+      ])("with %s", (_, button, init) => {
+        const f = figure("(circle c (r 9))", DRAG, "", "(pan true)");
+        const before = box();
+        for (const name of ["c", null]) {
+          f.send(name, "pointerdown", 0, 0, { button, ...init });
+          f.send(name, "pointermove", 30, 0, { button: -1, buttons: 2, ...init });
+          f.send(name, "pointerup", 30, 0, { button, ...init });
+        }
+        f.send("c", "pointerup", 30, 0, { button, ...init });
+        expect([f.get("c", "x"), f.log(), box()]).toEqual([0, "", before]);
+        f.send("c", "pointerdown", 0, 0);
+        f.send("c", "pointermove", 4, 0);
+        f.send("c", "pointerup", 4, 0);
+        expect([f.get("c", "x"), f.log()]).toEqual([4, "start release end"]);
+        f.send(null, "pointerdown", 50, 0);
+        f.send(null, "pointermove", 80, 0);
+        f.send(null, "pointerup", 80, 0);
+        expect(box()).not.toBe(before);
+      });
+
+      it("and the browser does its own action for that press", () => {
+        const f = figure("(circle c (r 9))", DRAG, "", "(pan true)");
+        const press = (button: number) => {
+          const event = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button });
+          f.shape("c").dispatchEvent(event);
+          f.send("c", "pointerup", 0, 0, { button });
+          return event.defaultPrevented;
+        };
+        expect([press(2), press(0)]).toEqual([false, true]);
+      });
+
+      it("a release of the main button that was pressed off the canvas triggers on-release", () => {
+        const f = figure("(circle c (r 9))", DRAG);
+        f.click("c", { button: 2 });
+        pointer(document.body, "pointerdown", 500, 500, { pointerType: "mouse" });
+        f.send("c", "pointerup");
+        expect(f.log()).toBe("release");
+      });
     });
   });
 
