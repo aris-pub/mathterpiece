@@ -94,3 +94,38 @@ class TestTheCopiesOfAForeachDeclareTypesOfTheirOwn:
             src = f"{start} (scene s ({dot}v-0 a) ({dot}v-1 b)) (real y ({dot}f NAME))"
             assert live(src.replace("NAME", "b") + f" (var x {dot}v-1 b)", path)["y"] == 2
             compile_error(src.replace("NAME", "a"), path)
+
+
+@rule("motif-and-variant-types")
+class TestTheNameOfTheShapeInAVariant:
+    @pytest.mark.parametrize(
+        ("variant", "shape", "read"),
+        [
+            ("(variant v () (as self) (circle_ (x self.y)))", "(v a (y 3))", 3),
+            ("(variant v ((real q 1)) (as self) (circle_ (x self.q)))", "(v a (q 4))", 4),
+            ("(variant v ((real q 1)) (as self) (circle_ (x self.q)))", "(v a)", 1),
+            (
+                "(variant u () (circle_ (r 1))) (variant v () (as me) (u_ (x me.y)))",
+                "(v a (y 3))",
+                3,
+            ),
+            ("(motif m () (circle c)) (variant v () (as me) (m_ (x me.y)))", "(v a (y 3))", 3),
+            ("(motif v () (circle c))", "(v a (y 3) (x a.y))", 3),
+        ],
+    )
+    def test_the_x_that_it_reads(self, variant, shape, read):
+        assert live(f"{variant} (scene s {shape}) (real k a.x)")["k"] == read
+
+    def test_its_name(self):
+        assert (
+            live("(variant v () (as self) (text_ self.name)) (scene s (v a)) (string k a.value)")[
+                "k"
+            ]
+            == "a"
+        )
+
+    def test_it_is_not_needed(self):
+        accepted("(variant v () (as self) (circle_ (x 2))) (scene s (v a))")
+
+    def test_a_parameter_that_the_shape_does_not_read(self):
+        compile_error("(variant v ((real q 1)) (as self) (circle_ (x self.y))) (scene s (v a))")

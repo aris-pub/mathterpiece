@@ -2811,9 +2811,19 @@ class _Writers:
         whole, key = node.items[1], node.items[2]
         if isinstance(whole, Ref) and whole.decl in args:
             whole = args[whole.decl]
+        while isinstance(whole, Ref) and whole.decl in self.prover.let_values:
+            whole = self.prover.let_values[whole.decl]
         v = key.value if isinstance(key, StrLit) else self.prover.known(key)
         if not isinstance(v, (int, str)) and self.copy:
             v = self.prover.evaluate_in(key, self.prover.with_lets(key, self.copy))
+        if _label(whole) == "list-of":
+            items = whole.items[1:]
+            if type(v) is int:
+                items = items[v:][:1] if -len(items) <= v < len(items) else ()
+            return [x for item in items for x in self.owners(item, args)]
+        if _label(whole) == "." and whole.items[2] == StrLit("members"):
+            # g.members[0] is g[0].
+            whole = whole.items[1]
         out = []
         for form, env in self.prover.collections_of(whole):
             members, exact = self.prover.members(form, env)

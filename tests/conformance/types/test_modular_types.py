@@ -49,3 +49,25 @@ class TestModularTypes:
     def test_a_starting_value_known_only_while_drawing_is_brought_in(self):
         start = obj(mtpc("(real a 400) (angle v free@a)"), "v")["value"]["free-from"]
         assert start[::2] == ["wrap", ["read", "real", 0, None]]
+
+
+@rule("modular-types")
+class TestEndsThatReadAForeachName:
+    EACH = "(foreach i 3 ((modular int 0 (+ i 5)) @'x-{i}' 6)) "
+
+    def test_each_copy_has_ends_of_its_own(self):
+        d = mtpc(self.EACH)
+        assert [obj(d, f"x-{i}")["value"]["free"] for i in range(3)] == [1, 0, 6]
+
+    def test_through_a_let(self):
+        d = mtpc("(foreach i 2 (let ((n (+ i 5))) ((modular int 0 n) @'x-{i}' 6)))")
+        assert [obj(d, f"x-{i}")["value"]["free"] for i in range(2)] == [1, 0]
+
+    def test_one_copy_used_after_the_foreach(self):
+        accepted(self.EACH + "(int a (unwrap x-2)) (button b (jump x-1 (+ x-1 1)))")
+
+    def test_a_copy_with_the_lo_above_the_hi(self):
+        compile_error("(foreach i 3 ((modular int 0 (- 2 i)) @'x-{i}' 6))")
+
+    def test_an_end_that_no_copy_knows(self):
+        compile_error("(real z 2) (foreach i 3 ((modular real 0 (+ z i)) @'x-{i}' 6))")

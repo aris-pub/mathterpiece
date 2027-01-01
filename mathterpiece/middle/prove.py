@@ -35,6 +35,7 @@ from mathterpiece.middle.resolve import (
     LISTENER_HEADS,
     NO_NAME,
     SHAPE_HEADS,
+    TYPE_KINDS,
     Decl,
     Def,
     Ref,
@@ -1195,6 +1196,8 @@ class _Prover:
                         node,
                         rules=("declare-before-use",),
                     )
+                if self.decls[keys[0]].kind not in TYPE_KINDS:
+                    self.fail(f"{text!r} is not a type", node, rules=("type-notation",))
                 # The name of a type of a file is written F.N, and its declaration N.
                 t = self.named_type(keys[0], text.rpartition(".")[2])
                 if isinstance(t, Obj) and t.key == keys[0]:
@@ -1233,27 +1236,16 @@ class _Prover:
                 self.fail(
                     "a modular type is of int or of real", node.items[1], rules=("modular-types",)
                 )
-            ends = [self.known(x) for x in node.items[2:4]]
-            if not all(_is_plain_number(v) for v in ends):
-                self.fail(
-                    "the ends of a modular type are numbers known when compiling",
-                    node,
-                    rules=("modular-types",),
-                )
-            lo, hi = (Fraction(v) for v in ends)
-            if base == INT and not lo.denominator == hi.denominator == 1:
-                self.fail(
-                    "the ends of a modular type of ints are ints",
-                    node.items[2],
-                    rules=("modular-types",),
-                )
-            if not lo < hi:
-                self.fail(
-                    "the lo of a modular type is below its hi",
-                    node.items[2],
-                    rules=("modular-types",),
-                )
-            return Modular(base, lo, hi)
+            ends = node.items[2:4]
+            found = [[self.known(x) for x in ends]]
+            loops = self.loops_read(ends) if NOT_KNOWN in found[0] else []
+            if self.copy_env is not None:
+                envs = [self.copy_env]
+            else:
+                envs = list(self.loop_copies(loops, {})) if loops else []
+            if NOT_KNOWN in found[0] and envs:
+                found = [[self.evaluate_in(x, self.with_lets(x, e)) for x in ends] for e in envs]
+            return union(*(self.modular(base, each, node) for each in found))
         if isinstance(node, Form) and node.items:
             for c in node.items[1:]:
                 if _label(c) == "const":
@@ -1356,6 +1348,29 @@ class _Prover:
             own = SHAPE_ATTRIBUTES[core.kind]
             return POINT if label == "shift" else own.get(label) if label not in SPREAD else None
         return POINT if label == "shift" else self.attribute_of(core, label)
+
+    def modular(self, base: Type, ends: list, node: Form) -> Modular:
+        """The modular type with these values of its ends (Rule modular-types)."""
+        if not all(_is_plain_number(v) for v in ends):
+            self.fail(
+                "the ends of a modular type are numbers known when compiling",
+                node,
+                rules=("modular-types",),
+            )
+        lo, hi = (Fraction(v) for v in ends)
+        if base == INT and not lo.denominator == hi.denominator == 1:
+            self.fail(
+                "the ends of a modular type of ints are ints",
+                node.items[2],
+                rules=("modular-types",),
+            )
+        if not lo < hi:
+            self.fail(
+                "the lo of a modular type is below its hi",
+                node.items[2],
+                rules=("modular-types",),
+            )
+        return Modular(base, lo, hi)
 
     def refined(self, t: Type, conditions) -> Type:
         # ((T C) D) is (T C D), so the conditions that T has already hold too (Rule
@@ -1736,7 +1751,8 @@ class _Prover:
         if not self.left_pair(node) and not (built and _label(node.items[1]) == "name"):
             return None
         keys = self.keys_named(node.items[0].parts[0])
-        kept = (k for k in keys if k in self.templates or self.decls[k].kind == "type")
+        types = ("type", "interface")
+        kept = (k for k in keys if k in self.templates or self.decls[k].kind in types)
         return next(kept, None)
 
     def left_pair(self, node: Form) -> bool:
@@ -2745,6 +2761,15 @@ class _Prover:
         """Each parameter of a variant is read by its shape, and has the name of no attribute of
         that shape (Rule motif-and-variant-types)."""
         read = {x.decl for x in _walk_nodes(shape) if isinstance(x, Ref)}
+        selves = {x.items[1].decl for x in node.items[3:] if _label(x) == "as"}
+        through = {
+            x.items[2].value
+            for x in _walk_nodes(shape)
+            if _label(x) == "."
+            and isinstance(x.items[1], Ref)
+            and x.items[1].decl in selves
+            and isinstance(x.items[2], StrLit)
+        }
         taken = set(FRAME_LABELS)
         below: Node | None = shape
         while isinstance(below, Form):
@@ -2764,7 +2789,7 @@ class _Prover:
                     prm,
                     rules=("motif-and-variant-types",),
                 )
-            if key not in read:
+            if key not in read and text not in through:
                 self.fail(
                     f"the shape of {node.items[1].text} does not read its parameter {text}",
                     prm,
@@ -8068,7 +8093,7 @@ class _Prover:
                 )
         elif whole == COMPLEX and label in ("re", "im"):
             t = REAL
-        elif whole in (STRING, COLOR, COMPLEX, BOOL) and label is None:
+        elif label is None and (whole in (STRING, COLOR, COMPLEX, BOOL) or _has_no_items(whole)):
             # An index chooses an item of a list, a coordinate of a point or a member (Rule
             # dot-name-part).
             self.fail(f"a {whole} has no items", key, rules=("form-types", "dot-name-part"))
@@ -10006,6 +10031,14 @@ def _replaced(node: Node, nodes: dict) -> Node:
     if isinstance(node, Form):
         return Form(tuple(_replaced(x, nodes) for x in node.items), node.pos)
     return node
+
+
+def _has_no_items(t: Type) -> bool:
+    """Whether a type is a record or a shape without members, which only a string has parts of
+    (Rule dot-name-part)."""
+    if not isinstance(t, Obj) or t.kind in ("group", "row", "column"):
+        return False
+    return t.kind == "record" or t.kind in SHAPE_ATTRIBUTES
 
 
 def _with_parts(node: Node, nodes: dict) -> Node:

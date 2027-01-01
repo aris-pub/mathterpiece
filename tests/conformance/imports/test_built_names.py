@@ -211,3 +211,27 @@ class TestOnlyWhatIsUsedIsWritten:
         (tmp_path / "lib.mtp").write_text(lib, encoding="utf-8")
         doc = json.loads(write(compile_source(main, path=tmp_path / "main.mtp")))
         assert sorted(o["full-name"] for o in doc["objects"]) == names
+
+
+@rule("names-from-values", "type-notation")
+class TestABuiltNameInThePlaceOfAType:
+    INTERFACES = "(foreach i 2 (interface @'t-{i}' (real r))) "
+
+    def test_an_interface_in_its_own_file(self):
+        compile_source(self.INTERFACES + "(scene s (circle c)) (t-1 x c) (real y x.r)")
+
+    def test_an_interface_that_the_value_does_not_meet(self):
+        with pytest.raises(CompileError) as found:
+            compile_source(self.INTERFACES + "(scene s (rect c)) (t-1 x c)")
+        because(found.value)
+
+    @pytest.mark.parametrize("use", ["(func f ((v-1 a)) a)", "(list[v-1] a {})"])
+    def test_a_variable_is_no_type(self, use):
+        with pytest.raises(CompileError) as found:
+            compile_source("(foreach i 2 (real @'v-{i}' const@i)) " + use)
+        because(found.value)
+
+    def test_an_imported_variable_is_no_type(self, tmp_path):
+        lib = "(foreach i 2 (real @'v-{i}' const@i))"
+        refused(tmp_path, lib, "(import lib v-1) (func f ((v-1 a)) a)")
+        refused(tmp_path, lib, "(import lib) (func f ((lib.v-1 a)) a)")

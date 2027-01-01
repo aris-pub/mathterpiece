@@ -47,6 +47,15 @@ class TestShowAndHideMovements:
         compile_error(shown(f"({kind} g.a (move g.a.drawn (to 1) (duration 1)))"))
 
     @KINDS
+    @pytest.mark.parametrize("source", ["g.members[0]", "g[0]", "g.members[-2]", "{a e}[0]"])
+    def test_a_source_written_with_an_index(self, kind, source):
+        accepted(shown(f"({kind} {source} {appear('a')})"))
+        if source.startswith("g"):
+            accepted(shown(f"({kind} {source} {appear(source)})"))
+        compile_error(shown(f"({kind} {source} {appear('e')})"))
+        compile_error(shown(f"({kind} {source} (move a.r (to 1) (duration 1)))"))
+
+    @KINDS
     @OVER
     @HOW
     @pytest.mark.parametrize("written", ["drawn", "opacity"])

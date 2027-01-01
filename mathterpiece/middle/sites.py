@@ -66,15 +66,16 @@ class Sites:
     # function written in place, by its index in the model.
     declared: dict[int, Body] = field(default_factory=dict)
     placed: dict[int, Body] = field(default_factory=dict)
-    # The numbers of the calls in the values of a let whose names are replaced by their values.
-    held: set[int] = field(default_factory=set)
+    # Where the values of a let whose names are replaced by their values are written, by the numbers
+    # of the calls in them.
+    held: dict[int, tuple] = field(default_factory=dict)
 
     def of(self, call: Form) -> Site:
         at, seen = (self.body.path, self.body.seen) if self.body else (self.path, self.seen)
-        path = (*at, _number(call))
-        if self.body and _number(call) in self.held:
-            self.written.append(Site(path))
+        if _number(call) in self.held:
+            self.written.append(Site((*self.held[_number(call)], _number(call))))
             return self.written[-1]
+        path = (*at, _number(call))
         k = seen[path] = seen.get(path, -1) + 1
         # A call that another rule copies, such as a default of a group, has a site for each copy.
         self.written.append(Site((*path, k) if k else path))
@@ -95,10 +96,12 @@ class Sites:
 
     def hold(self, let: Form) -> None:
         """Notes the calls in the values of a let that the lower step replaces by its body with each
-        name replaced by its value. In a function, each copy of a value has the site of the one call
-        that the source has."""
-        if self.body:
-            self.held |= {_number(x) for pair in let.items[1].items for x in _forms(pair)}
+        name replaced by its value. A let evaluates each value once (Rule
+        forms-evaluate-some-parts), so each copy of a value has the site of the one call that the
+        source has."""
+        at = self.body.path if self.body else self.path
+        calls = {_number(x) for pair in let.items[1].items for x in _forms(pair)}
+        self.held |= dict.fromkeys(calls - {0}, at)
 
     @contextmanager
     def copy(self, node: Node, k: int = 0):

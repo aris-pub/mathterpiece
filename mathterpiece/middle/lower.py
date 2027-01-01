@@ -3014,6 +3014,9 @@ class _Lowerer:
             if _text(node.items[1]) is not None:
                 self.model.names.pop(self.prefix + _text(node.items[1]), None)
             saved = self.base_env
+            for x in variant.items[3:]:
+                if _label(x) == "as" and len(x.items) == 2:
+                    env = {**env, x.items[1].decl: Expr("obj", self.model.objects[i].type, (i,))}
             self.base_env = {**saved, **self.captured_env.get(variant.items[1].decl, {}), **env}
             try:
                 head = body.items[0]
@@ -3691,7 +3694,8 @@ class _Lowerer:
                 ):
                     parts = [Expr("read", old.REAL, (i, c)) for c in ("x", "y")]
                     return Expr("list", old.POINT, tuple(parts))
-                if obj.kind == "instance" and label not in obj.attrs and self.has(i, label):
+                own = label in obj.attrs or label in ("x", "y", *FRAME)
+                if obj.kind == "instance" and not own and self.has(i, label):
                     # An attribute that a collection may set, read on each shape of the body
                     # (Rule spreads).
                     return self.spread(i, label, t)
