@@ -409,8 +409,8 @@ The first box of a copy of a canvas is the box that the copy draws before the re
 it ({numref}`canvas-view-box`, {numref}`canvas-fit`), and each of these changes the box that the
 copy draws, within what {numref}`canvas-pan-and-zoom` allows:
 
-- A press that drags no shape ({numref}`dragged-shape`), followed by a motion of the pointer, pans
-  the copy by that motion.
+- A press of a finger, the tip of a pen or the main button of the mouse that drags no shape
+  ({numref}`dragged-shape`), followed by a motion of the pointer, pans the copy by that motion.
 - A turn of the mouse wheel zooms the copy about the point under the pointer, and a pinch of two
   fingers zooms it about the point midway between them.
 - A double click draws the first box again.
